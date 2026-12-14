@@ -1,7 +1,7 @@
 """Tests for GroupStoryRequest model, lifecycle services, and the read-only ViewSet (#2119).
 
 Player->GM recruitment loop: a covenant officer posts an open, broadcast ask
-for a GM; any registered GM may claim it, creating the GROUP-scope Story and
+for a GM; any registered GM may claim it, creating the GROUP-owned Story and
 seating the covenant's active members at the GM's table in one step.
 """
 
@@ -23,7 +23,7 @@ from world.narrative.models import NarrativeMessageDelivery
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.services import set_active_persona
-from world.stories.constants import GroupStoryRequestStatus, StoryScope
+from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.exceptions import GroupStoryRequestError
 from world.stories.factories import GroupStoryRequestFactory
 from world.stories.models import GroupStoryProgress, GroupStoryRequest
@@ -181,7 +181,7 @@ class ClaimGroupStoryRequestServiceTest(TestCase):
         assert claimed.responded_at is not None
         story = claimed.created_story
         assert story is not None
-        assert story.scope == StoryScope.GROUP
+        assert story.owner == StoryOwner.GROUP
         assert story.covenant_id == self.covenant.pk
         assert story.primary_table_id == self.gm_table.pk
         assert story.title == "A Test Tale"

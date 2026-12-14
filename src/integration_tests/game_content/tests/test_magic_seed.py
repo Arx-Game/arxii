@@ -1494,12 +1494,12 @@ class SeedHallowedThresholdStoryTests(TestCase):
 
     def test_seeds_story(self):
         from world.seeds.game_content.magic import _seed_hallowed_threshold_story
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.models import Story
 
         _seed_hallowed_threshold_story()
         story = Story.objects.get(title="The Hallowed Threshold")
-        self.assertEqual(story.scope, StoryScope.CHARACTER)
+        self.assertEqual(story.owner, StoryOwner.CHARACTER)
         self.assertIsNone(story.character_sheet)  # template, not per-playthrough
 
     def test_seeds_chapter_and_four_episodes(self):

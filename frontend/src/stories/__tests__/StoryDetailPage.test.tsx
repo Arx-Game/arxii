@@ -85,7 +85,7 @@ const mockStory = {
   description: 'A personal story of growth.',
   status: 'active',
   privacy: 'private',
-  scope: 'character',
+  owner: 'character',
   owners: ['player1'],
   active_gms: [],
   character_sheet: 42,
@@ -99,7 +99,7 @@ const mockStory = {
 const mockActiveEntry = {
   story_id: 1,
   story_title: 'A Knights Tale',
-  scope: 'character',
+  owner: 'character',
   current_episode_id: 10,
   current_episode_title: 'The Journey',
   chapter_title: 'Chapter One',
@@ -271,7 +271,7 @@ describe('StoryDetailPage', () => {
     vi.clearAllMocks();
   });
 
-  it('renders story title and scope badge', () => {
+  it('renders story title and owner badge', () => {
     setupMocks();
     renderWithProviders(
       <Routes>
@@ -333,7 +333,7 @@ describe('StoryDetailPage', () => {
     expect(screen.getByText('Story Log')).toBeInTheDocument();
   });
 
-  it('shows "Offer to a GM" CTA for CHARACTER-scope owned story seeking a GM', () => {
+  it('shows "Offer to a GM" CTA for CHARACTER-owned owned story seeking a GM', () => {
     setupMocks();
     renderWithProviders(
       <Routes>
@@ -342,15 +342,15 @@ describe('StoryDetailPage', () => {
       { initialEntries: ['/stories/1'] }
     );
 
-    // mockStory has scope='character', primary_table=null, and is in character_stories
+    // mockStory has owner='character', primary_table=null, and is in character_stories
     expect(screen.getByTestId('change-gm-button')).toBeInTheDocument();
     expect(screen.getByTestId('change-gm-button')).toHaveTextContent('Offer to a GM');
   });
 
-  it('does not show CTA for GROUP-scope story', () => {
-    // Override useStory to return a group-scope story
+  it('does not show CTA for GROUP-owned story', () => {
+    // Override useStory to return a group-owned story
     vi.mocked(queries.useStory).mockReturnValue({
-      data: { ...mockStory, scope: 'group' },
+      data: { ...mockStory, owner: 'group' },
       isLoading: false,
       isSuccess: true,
       error: null,

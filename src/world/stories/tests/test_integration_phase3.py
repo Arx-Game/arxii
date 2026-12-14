@@ -27,7 +27,7 @@ from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
     StoryMilestoneType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -53,9 +53,9 @@ class Phase3EndToEndTests(EvenniaTestCase):
         crucible_sheet = CharacterSheetFactory()
         crucible_persona = PersonaFactory(character_sheet=crucible_sheet)
 
-        # CHARACTER-scope story for Crucible.
+        # CHARACTER-owned story for Crucible.
         char_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=crucible_sheet,
         )
         char_chapter1 = ChapterFactory(story=char_story, order=1)
@@ -81,10 +81,10 @@ class Phase3EndToEndTests(EvenniaTestCase):
             current_episode=char_ep1,
         )
 
-        # GROUP-scope story for a covenant Crucible belongs to.
+        # GROUP-owned story for a covenant Crucible belongs to.
         covenant_table = GMTableFactory()
         GMTableMembershipFactory(table=covenant_table, persona=crucible_persona)
-        group_story = StoryFactory(scope=StoryScope.GROUP, character_sheet=None)
+        group_story = StoryFactory(owner=StoryOwner.GROUP, character_sheet=None)
         group_chapter = ChapterFactory(story=group_story)
         group_episode = EpisodeFactory(chapter=group_chapter)
         scarred_condition = ConditionTemplateFactory()
@@ -101,8 +101,8 @@ class Phase3EndToEndTests(EvenniaTestCase):
             current_episode=group_episode,
         )
 
-        # GLOBAL-scope story gated on the CHARACTER-scope advancing to ch2.
-        global_story = StoryFactory(scope=StoryScope.GLOBAL, character_sheet=None)
+        # GLOBAL-owned story gated on the CHARACTER-owned advancing to ch2.
+        global_story = StoryFactory(owner=StoryOwner.GLOBAL, character_sheet=None)
         global_chapter = ChapterFactory(story=global_story)
         global_episode = EpisodeFactory(chapter=global_chapter)
         StoryParticipationFactory(
@@ -171,9 +171,9 @@ class Phase3EndToEndTests(EvenniaTestCase):
         group_beat.refresh_from_db()
         self.assertEqual(group_beat.outcome, BeatOutcome.SUCCESS)
 
-        # ---- Act 4: CHARACTER-scope story advances to ch2 via resolve_episode.
+        # ---- Act 4: CHARACTER-owned story advances to ch2 via resolve_episode.
         # The Wave 4 internal cascade re-evaluates STORY_AT_MILESTONE beats
-        # referencing char_story. The GLOBAL-scope global_beat flips. ----
+        # referencing char_story. The GLOBAL-owned global_beat flips. ----
         with (
             mock.patch.object(character.sessions, "all", return_value=[fake_session]),
             mock.patch.object(character, "msg"),

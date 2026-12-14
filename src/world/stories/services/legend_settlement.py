@@ -66,16 +66,16 @@ def authored_risk_awards() -> dict[str, int]:
     }
 
 
-def effective_scope(stake_scope: str, subject_kind: str, story_reach: str) -> str:
+def effective_scope(stake_scope: str, subject_kind: str, story_scope: str) -> str:
     """A stake's scope as settlement reads it: never wider than its story, Personal if jeopardy.
 
     The write path refuses a wider scope (``validate_stake_scope``); this clamp covers a
-    story whose reach was lowered after its stakes were written (#4599, part 4).
+    story whose scope was lowered after its stakes were written (#4599, part 4).
     """
     if subject_kind == StakeSubjectKind.PERSONAL_JEOPARDY:
         return ImpactTier.PERSONAL
-    if impact_tier_rank(stake_scope) > impact_tier_rank(story_reach):
-        return story_reach
+    if impact_tier_rank(stake_scope) > impact_tier_rank(story_scope):
+        return story_scope
     return stake_scope
 
 
@@ -91,9 +91,7 @@ def held_stakes_for_activation(activation: StakeContractActivation) -> list[Held
     outcomes = StakeOutcome.objects.filter(activation=activation).select_related("stake")
     return [
         HeldStake(
-            scope=effective_scope(
-                outcome.stake.scope, outcome.stake.subject_kind, story.impact_tier
-            ),
+            scope=effective_scope(outcome.stake.scope, outcome.stake.subject_kind, story.scope),
             severity=outcome.stake.severity,
             held_share=1.0 if outcome.column == StakeResolutionColumn.WIN else 0.0,
         )

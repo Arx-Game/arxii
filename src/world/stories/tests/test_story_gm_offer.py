@@ -16,7 +16,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.constants import GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
-from world.stories.constants import StoryGMOfferStatus, StoryScope
+from world.stories.constants import StoryGMOfferStatus, StoryOwner
 from world.stories.exceptions import StoryGMOfferError
 from world.stories.factories import StoryFactory, StoryGMOfferFactory
 from world.stories.models import StoryGMOffer
@@ -71,7 +71,7 @@ class StoryGMOfferUniquePendingConstraintTest(TestCase):
     def test_two_pending_offers_same_story_same_gm_raises(self):
         """Creating a second PENDING offer for the same (story, GM) pair raises IntegrityError."""
         gm = GMProfileFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         account = AccountFactory()
         StoryGMOffer.objects.create(
             story=story,
@@ -90,7 +90,7 @@ class StoryGMOfferUniquePendingConstraintTest(TestCase):
     def test_pending_and_declined_same_pair_is_ok(self):
         """A PENDING and a DECLINED offer for the same (story, GM) pair is allowed."""
         gm = GMProfileFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         account = AccountFactory()
         StoryGMOffer.objects.create(
             story=story,
@@ -111,7 +111,7 @@ class StoryGMOfferUniquePendingConstraintTest(TestCase):
         """Two PENDING offers to different GMs for the same story are allowed."""
         gm1 = GMProfileFactory()
         gm2 = GMProfileFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         account = AccountFactory()
         o1 = StoryGMOffer.objects.create(story=story, offered_to=gm1, offered_by_account=account)
         o2 = StoryGMOffer.objects.create(story=story, offered_to=gm2, offered_by_account=account)
@@ -141,7 +141,7 @@ class OfferStoryToGMServiceTest(TestCase):
 
     def test_happy_path_creates_pending_offer(self):
         """offer_story_to_gm creates a PENDING offer for a detached CHARACTER story."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = offer_story_to_gm(
             story=story,
             offered_to=self.gm,
@@ -157,8 +157,8 @@ class OfferStoryToGMServiceTest(TestCase):
         assert offer.responded_at is None
 
     def test_rejects_non_character_scope(self):
-        """offer_story_to_gm raises StoryGMOfferError for GROUP-scope stories."""
-        group_story = StoryFactory(scope=StoryScope.GROUP, primary_table=None)
+        """offer_story_to_gm raises StoryGMOfferError for GROUP-owned stories."""
+        group_story = StoryFactory(owner=StoryOwner.GROUP, primary_table=None)
         with self.assertRaises(StoryGMOfferError):
             offer_story_to_gm(
                 story=group_story,
@@ -168,7 +168,7 @@ class OfferStoryToGMServiceTest(TestCase):
 
     def test_rejects_story_with_primary_table(self):
         """offer_story_to_gm raises StoryGMOfferError when story already has a primary_table."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=self.gm_table)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=self.gm_table)
         with self.assertRaises(StoryGMOfferError):
             offer_story_to_gm(
                 story=story,
@@ -178,7 +178,7 @@ class OfferStoryToGMServiceTest(TestCase):
 
     def test_offer_persists_in_db(self):
         """The offer is persisted and retrievable from the database."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = offer_story_to_gm(
             story=story,
             offered_to=self.gm,
@@ -199,7 +199,7 @@ class AcceptStoryOfferServiceTest(TestCase):
 
     def _make_pending_offer(self, story=None):
         if story is None:
-            story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+            story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         return StoryGMOfferFactory(
             story=story,
             offered_to=self.gm,
@@ -229,7 +229,7 @@ class AcceptStoryOfferServiceTest(TestCase):
     def test_rejects_when_gm_has_no_active_table(self):
         """accept_story_offer raises StoryGMOfferError when the GM has no ACTIVE table."""
         gm_no_table = GMProfileFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=gm_no_table,
@@ -250,7 +250,7 @@ class DeclineStoryOfferServiceTest(TestCase):
 
     def test_happy_path_declines_offer(self):
         """decline_story_offer transitions offer to DECLINED; story's primary_table unchanged."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm,
@@ -267,7 +267,7 @@ class DeclineStoryOfferServiceTest(TestCase):
 
     def test_rejects_non_pending_offer(self):
         """decline_story_offer raises StoryGMOfferError for non-PENDING offers."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm,
@@ -288,7 +288,7 @@ class WithdrawStoryOfferServiceTest(TestCase):
 
     def test_happy_path_withdraws_offer(self):
         """withdraw_story_offer transitions offer to WITHDRAWN."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm,
@@ -301,7 +301,7 @@ class WithdrawStoryOfferServiceTest(TestCase):
 
     def test_rejects_non_pending_offer(self):
         """withdraw_story_offer raises StoryGMOfferError for non-PENDING offers."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm,
@@ -331,7 +331,7 @@ class OfferToGMActionTest(APITestCase):
 
         # A story owned by the player's character
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=None,
             character_sheet=cls.char_sheet,
         )
@@ -340,7 +340,7 @@ class OfferToGMActionTest(APITestCase):
         return reverse("story-offer-to-gm", args=[self.story.pk])
 
     def test_player_offers_own_story_returns_201(self):
-        """A player can offer their own detached CHARACTER-scope story to a GM."""
+        """A player can offer their own detached CHARACTER-owned story to a GM."""
         self.client.force_authenticate(user=self.player_account)
         resp = self.client.post(
             self._url(), {"gm_profile_id": self.gm.pk, "message": "Please!"}, format="json"
@@ -363,7 +363,7 @@ class OfferToGMActionTest(APITestCase):
     def test_player_offers_story_with_table_returns_400(self):
         """A story that already has a primary_table cannot be offered."""
         story_with_table = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=self.gm_table,
             character_sheet=self.char_sheet,
         )
@@ -396,7 +396,7 @@ class StoryGMOfferViewSetListTest(APITestCase):
         cls.other_account = AccountFactory()
 
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER, primary_table=None, character_sheet=cls.char_sheet
+            owner=StoryOwner.CHARACTER, primary_table=None, character_sheet=cls.char_sheet
         )
         # The offer from player to gm
         cls.offer = StoryGMOfferFactory(
@@ -453,7 +453,7 @@ class AcceptOfferActionTest(APITestCase):
 
     def _make_fresh_pending_offer(self):
         """Create a new PENDING offer + story for each test that needs mutation."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm_profile,
@@ -500,7 +500,7 @@ class DeclineOfferActionTest(APITestCase):
         cls.other_account = AccountFactory()
 
     def _make_fresh_pending_offer(self):
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm_profile,
@@ -543,7 +543,7 @@ class WithdrawOfferActionTest(APITestCase):
         cls.other_player = AccountFactory()
 
     def _make_fresh_pending_offer(self):
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         return StoryGMOfferFactory(
             story=story,
             offered_to=self.gm_profile,
@@ -608,7 +608,7 @@ class OfferNotificationRoutingTest(TestCase):
         play_as(cls.gm.account, cls.gm_sheet, select=True)
 
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=None,
             character_sheet=cls.player_sheet,
         )
@@ -666,7 +666,7 @@ class OfferNotificationRoutingTest(TestCase):
         from world.narrative.models import NarrativeMessage
 
         story2 = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=None,
             character_sheet=self.player_sheet,
         )
@@ -697,7 +697,7 @@ class OfferNotificationRoutingTest(TestCase):
         gm_no_sheet = GMProfileFactory()
         GMTableFactory(gm=gm_no_sheet, status=GMTableStatus.ACTIVE)
         story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=None,
             character_sheet=self.player_sheet,
         )
@@ -728,7 +728,7 @@ class AcceptViewReturns400WhenGMHasNoActiveTableTest(APITestCase):
 
     def test_accept_returns_400_when_gm_has_no_active_table(self):
         """Race condition: GM's table disappears after serializer passes; view returns 400."""
-        story = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         offer = StoryGMOfferFactory(
             story=story,
             offered_to=self.gm_profile,

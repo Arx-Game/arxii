@@ -10,7 +10,7 @@ class EraStatus(models.TextChoices):
     CONCLUDED = "concluded", "Concluded"
 
 
-class StoryScope(models.TextChoices):
+class StoryOwner(models.TextChoices):
     UNASSIGNED = "unassigned", "Unassigned"
     CHARACTER = "character", "Personal"
     GROUP = "group", "Group"

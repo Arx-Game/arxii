@@ -9,7 +9,7 @@ from django.test import TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory
 from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
-from world.stories.constants import ProgressStatus, StoryScope
+from world.stories.constants import ProgressStatus, StoryOwner
 from world.stories.factories import (
     GlobalStoryProgressFactory,
     GroupStoryProgressFactory,
@@ -27,7 +27,7 @@ class ResolveForeclosedProgressTests(TestCase):
     def test_resolves_foreclosed_character_progress(self):
         sheet = CharacterSheetFactory()
         story = StoryFactory(
-            status=StoryStatus.ACTIVE, scope=StoryScope.CHARACTER, character_sheet=sheet
+            status=StoryStatus.ACTIVE, owner=StoryOwner.CHARACTER, character_sheet=sheet
         )
         progress = StoryProgressFactory(
             story=story, character_sheet=sheet, status=ProgressStatus.ACTIVE, is_active=True
@@ -46,7 +46,7 @@ class ResolveForeclosedProgressTests(TestCase):
         )
 
     def test_idempotent_already_resolved_is_noop(self):
-        story = StoryFactory(status=StoryStatus.ACTIVE, scope=StoryScope.GROUP)
+        story = StoryFactory(status=StoryStatus.ACTIVE, owner=StoryOwner.GROUP)
         progress = GroupStoryProgressFactory(
             story=story, status=ProgressStatus.ACTIVE, is_active=True
         )
@@ -67,7 +67,7 @@ class ResolveForeclosedProgressTests(TestCase):
     def test_non_foreclosed_raises_value_error(self):
         sheet = CharacterSheetFactory()
         story = StoryFactory(
-            status=StoryStatus.ACTIVE, scope=StoryScope.CHARACTER, character_sheet=sheet
+            status=StoryStatus.ACTIVE, owner=StoryOwner.CHARACTER, character_sheet=sheet
         )
         progress = StoryProgressFactory(
             story=story, character_sheet=sheet, status=ProgressStatus.ACTIVE, is_active=True
@@ -76,7 +76,7 @@ class ResolveForeclosedProgressTests(TestCase):
             resolve_foreclosed_progress(progress=progress, resolved_by=self._gm())
 
     def test_resolves_global_progress(self):
-        story = StoryFactory(status=StoryStatus.ACTIVE, scope=StoryScope.GLOBAL)
+        story = StoryFactory(status=StoryStatus.ACTIVE, owner=StoryOwner.GLOBAL)
         progress = GlobalStoryProgressFactory(
             story=story, status=ProgressStatus.ACTIVE, is_active=True
         )
@@ -90,7 +90,7 @@ class NotifyForeclosedResolvedTests(TestCase):
     def test_fans_out_honest_closure_message(self):
         sheet = CharacterSheetFactory()
         story = StoryFactory(
-            status=StoryStatus.ACTIVE, scope=StoryScope.CHARACTER, character_sheet=sheet
+            status=StoryStatus.ACTIVE, owner=StoryOwner.CHARACTER, character_sheet=sheet
         )
         progress = StoryProgressFactory(
             story=story, character_sheet=sheet, status=ProgressStatus.ACTIVE, is_active=True

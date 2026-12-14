@@ -2,7 +2,7 @@
  * StaffWorkloadPage Tests
  *
  * Covers:
- *  - Renders all five sections (stat cards, scope counts, per-GM table,
+ *  - Renders all five sections (stat cards, owner counts, per-GM table,
  *    stale stories, frontier stories)
  *  - Empty states per table section
  *  - ExpireBeatsButton: confirm dialog then fires mutation
@@ -70,14 +70,14 @@ const emptyResponse: StaffWorkloadResponse = {
   stories_at_frontier: [],
   pending_agm_claims_count: 0,
   open_session_requests_count: 0,
-  counts_by_scope: {},
+  counts_by_owner: {},
   pending_canon_reviews: [],
 };
 
 const fullResponse: StaffWorkloadResponse = {
   pending_agm_claims_count: 3,
   open_session_requests_count: 5,
-  counts_by_scope: { character: 4, group: 2, global: 1 },
+  counts_by_owner: { character: 4, group: 2, global: 1 },
   pending_canon_reviews: [
     {
       review_id: 30,
@@ -122,8 +122,8 @@ const fullResponse: StaffWorkloadResponse = {
     },
   ],
   stories_at_frontier: [
-    { story_id: 20, story_title: 'The Reckoning', scope: 'character' },
-    { story_id: 21, story_title: 'Rise of Northhold', scope: 'group' },
+    { story_id: 20, story_title: 'The Reckoning', owner: 'character' },
+    { story_id: 21, story_title: 'Rise of Northhold', owner: 'group' },
   ],
 };
 
@@ -166,7 +166,7 @@ describe('StaffWorkloadPage', () => {
       expect(screen.getByTestId('stat-cards-section')).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId('scope-section')).toBeInTheDocument();
+    expect(screen.getByTestId('owner-section')).toBeInTheDocument();
     expect(screen.getByTestId('per-gm-section')).toBeInTheDocument();
     expect(screen.getByTestId('stale-stories-section')).toBeInTheDocument();
     expect(screen.getByTestId('frontier-section')).toBeInTheDocument();
@@ -194,15 +194,15 @@ describe('StaffWorkloadPage', () => {
     expect(within(section).getByText('At Frontier')).toBeInTheDocument();
   });
 
-  it('renders scope counts strip', async () => {
+  it('renders owner counts strip', async () => {
     mockSuccess(fullResponse);
     render(<StaffWorkloadPage />, { wrapper: createWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByTestId('scope-counts')).toBeInTheDocument();
+      expect(screen.getByTestId('owner-counts')).toBeInTheDocument();
     });
 
-    const strip = screen.getByTestId('scope-counts');
+    const strip = screen.getByTestId('owner-counts');
     expect(within(strip).getByText('Character:')).toBeInTheDocument();
     expect(within(strip).getByText('Group:')).toBeInTheDocument();
     expect(within(strip).getByText('Global:')).toBeInTheDocument();

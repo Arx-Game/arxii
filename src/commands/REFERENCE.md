@@ -1302,7 +1302,7 @@ read it when working on a specific command. The traps that apply to every comman
   (`IsSceneGMPrerequisite`), not story Lead-GM standing like the subverbs above, since it paces
   the scene, not the story. The subverbs are covered by the journeys in
   `integration_tests/test_running_a_story_journeys.py` (list, beats, mark, resolve, promote,
-  complete, impact, review-status, surrender) and
+  complete, scope, review-status, surrender) and
   `integration_tests/test_sharing_a_story_journeys.py` (protect, clearance, crossover, clock,
   signoff), typed through the handler (#3657). The hand-built tests that called
   `CmdStory.func()` and `CmdCanonReview.func()` directly are gone (#3657 tranche 4 step 3,

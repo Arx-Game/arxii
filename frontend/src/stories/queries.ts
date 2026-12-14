@@ -257,10 +257,10 @@ export function useStoryList(params?: ListStoriesParams) {
 
 /**
  * Browse all stories the current user can see (backend-scoped).
- * Optionally filtered by scope. Used by BrowseStoriesPage.
+ * Optionally filtered by owner. Used by BrowseStoriesPage.
  */
-export function useBrowseStories(scope?: string) {
-  const params: ListStoriesParams = scope ? { scope } : {};
+export function useBrowseStories(owner?: string) {
+  const params: ListStoriesParams = owner ? { owner } : {};
   return useQuery({
     queryKey: storiesKeys.storyList(params),
     queryFn: () => api.listStories(params),

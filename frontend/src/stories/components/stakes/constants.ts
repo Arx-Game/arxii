@@ -39,22 +39,20 @@ export const SEVERITY_OPTIONS: { value: StakeSeverity; label: string }[] = [
 ];
 
 // Mirrors `world.societies.constants.ImpactTier`: how big the thing wagered is, narrowest first.
-// PLACEHOLDER hints: the maintainer confirms the wording before it merges (#4599).
 export const SCOPE_OPTIONS: { value: string; label: string; hint: string }[] = [
   {
     value: 'personal',
     label: 'Personal',
-    hint: 'Only the characters themselves: their lives and belongings.',
+    hint: 'The characters and those close to them: families and friends.',
   },
-  { value: 'family', label: 'Family', hint: 'One family or household: a handful of named people.' },
   { value: 'local', label: 'Local', hint: 'A village, a neighborhood, or a single business.' },
-  { value: 'city', label: 'City', hint: 'A whole city, or a district of a great one.' },
+  { value: 'city', label: 'City', hint: 'A whole city.' },
   {
     value: 'regional',
     label: 'Regional',
-    hint: "A province or a great house's holdings, many cities and towns.",
+    hint: "A province, or a great house's lands.",
   },
-  { value: 'nation', label: 'Nation', hint: 'A whole nation, its throne or its people.' },
+  { value: 'nation', label: 'Nation', hint: 'A nation, its throne, or its people.' },
   {
     value: 'world',
     label: 'World',

@@ -26,7 +26,7 @@ from world.stories.constants import (
     AssistantClaimStatus,
     BeatVisibility,
     SessionRequestStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.exceptions import (
     CustodyClearanceAuthorityError,
@@ -360,10 +360,10 @@ class StoryViewSet(viewsets.ModelViewSet):
     - Staff: all stories.
     - GM (table owner): all stories at their tables PLUS all owned stories.
     - Authenticated user: stories they own, stories they actively participate in,
-      and all GLOBAL-scope stories (publicly browsable).
+      and all GLOBAL-owned stories (publicly browsable).
     - Unauthenticated: none (permission class rejects).
 
-    GROUP-scope stories are visible if the user is an active GMTableMember at the
+    GROUP-owned stories are visible if the user is an active GMTableMember at the
     story's primary_table AND has an active StoryParticipation.
     """
 
@@ -386,10 +386,10 @@ class StoryViewSet(viewsets.ModelViewSet):
         Visibility rules (Phase 5 Task 1.3):
         - Staff: all stories.
         - GM (table owner): all stories at tables they own.
-        - CHARACTER-scope: story.character_sheet is the character the user is acting as.
+        - CHARACTER-owned: story.character_sheet is the character the user is acting as.
         - Participant: active StoryParticipation of the character the user is acting as.
         - Story owner (M2M): user in story.owners.
-        - GLOBAL scope: visible to all authenticated users (public metaplot).
+        - GLOBAL owner: visible to all authenticated users (public metaplot).
 
         The character_sheet path covers personal stories that have no StoryParticipation
         (the story "belongs to" the player by virtue of their character sheet FK).
@@ -413,11 +413,11 @@ class StoryViewSet(viewsets.ModelViewSet):
         # Stories the user owns (by account M2M).
         owned_q = models.Q(owners=user)
 
-        # CHARACTER-scope: story belongs to the character the user is acting as, found
+        # CHARACTER-owned: story belongs to the character the user is acting as, found
         # through the selection and not through db_account (#5288).
         acting_sheet_ids = _acting_sheet_ids(user)
         character_sheet_q = models.Q(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet_id__in=acting_sheet_ids,
         )
 
@@ -427,8 +427,8 @@ class StoryViewSet(viewsets.ModelViewSet):
             participants__is_active=True,
         )
 
-        # GLOBAL-scope stories are publicly browsable by any authenticated user.
-        global_q = models.Q(scope=StoryScope.GLOBAL)
+        # GLOBAL-owned stories are publicly browsable by any authenticated user.
+        global_q = models.Q(owner=StoryOwner.GLOBAL)
 
         # PUBLIC-privacy stories are discoverable by any authenticated user — this
         # is required to allow players to find and apply to participate in stories.
@@ -456,11 +456,11 @@ class StoryViewSet(viewsets.ModelViewSet):
         story.owners.add(self.request.user)
 
     def perform_update(self, serializer: BaseSerializer) -> None:
-        """Persist story edits; wire the canon-review seam when impact_tier changes (#3304).
+        """Persist story edits; wire the canon-review seam when scope changes (#3304).
 
-        ``impact_tier`` is a writable ``StoryDetailSerializer`` field (no dedicated
+        ``scope`` is a writable ``StoryDetailSerializer`` field (no dedicated
         action endpoint exists) — this generic PATCH/PUT is the web half of the
-        impact-tier request-loop seam, mirroring telnet's ``_handle_impact``
+        scope request-loop seam, mirroring telnet's ``_handle_scope``
         (``commands/story.py``) so the review queue fills regardless of which
         surface a Lead GM used.
         """
@@ -468,9 +468,9 @@ class StoryViewSet(viewsets.ModelViewSet):
             ensure_canon_review_for_story,
         )
 
-        old_tier = serializer.instance.impact_tier if serializer.instance else None
+        old_tier = serializer.instance.scope if serializer.instance else None
         story = serializer.save()
-        if story.impact_tier != old_tier:
+        if story.scope != old_tier:
             gm_profile = self.request.user.gm_profile_or_none
             ensure_canon_review_for_story(story, gm_profile)
 
@@ -590,7 +590,7 @@ class StoryViewSet(viewsets.ModelViewSet):
         """POST /api/stories/{id}/detach-from-table/ — clear a story's primary_table.
 
         Allowed by: current Lead GM (story.primary_table.gm), the story's
-        character-scope owner (the user plays character_sheet),
+        character-owner (the user plays character_sheet),
         or staff. Story history and participations are preserved; the story
         enters 'seeking GM' state. Returns 200 with the updated Story.
         """
@@ -630,25 +630,25 @@ class StoryViewSet(viewsets.ModelViewSet):
     @action(
         detail=True,
         methods=[HTTPMethod.POST],
-        url_path="assign-to-scope",
+        url_path="assign-to-owner",
         permission_classes=[IsLeadGMOnStoryOrStaff],
     )
     def assign(self, request: Request, pk: int | None = None) -> Response:
-        """POST /api/stories/{id}/assign-to-scope/ — lift a story out of UNASSIGNED.
+        """POST /api/stories/{id}/assign-to-owner/ — lift a story out of UNASSIGNED.
 
-        Lead GM (story.primary_table.gm) or staff picks the scope and the
-        matching target; this sets ``Story.scope`` and creates the
-        scope-appropriate progress record so the story can run:
+        Lead GM (story.primary_table.gm) or staff picks the owner and the
+        matching target; this sets ``Story.owner`` and creates the
+        owner-appropriate progress record so the story can run:
 
         - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
         - GROUP: creates GroupStoryProgress for the given gm_table
         - GLOBAL: creates the GlobalStoryProgress singleton
 
-        The scope <-> target invariant, AND (for GLOBAL) the
+        The owner <-> target invariant, AND (for GLOBAL) the
         ``allow_global_scope_authoring`` GMLevelCap gate (#3304), are enforced
         by AssignStoryInputSerializer.validate(), so an invalid combination or
-        an under-leveled GM's GLOBAL attempt is a 400 (no scope change, no
-        progress row). Because scope is set before the create_*_progress
+        an under-leveled GM's GLOBAL attempt is a 400 (no owner change, no
+        progress row). Because owner is set before the create_*_progress
         call, StoryNotAssignedError cannot fire — no try/except is needed.
         """
         from world.stories.services.progress import (  # noqa: PLC0415
@@ -663,19 +663,19 @@ class StoryViewSet(viewsets.ModelViewSet):
         )
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
-        scope = data["scope"]
+        owner = data["owner"]
 
         with transaction.atomic():
-            story.scope = scope
-            if scope == StoryScope.CHARACTER:
+            story.owner = owner
+            if owner == StoryOwner.CHARACTER:
                 story.character_sheet = data["character_sheet"]
-                story.save(update_fields=["scope", "character_sheet"])
+                story.save(update_fields=["owner", "character_sheet"])
                 create_character_progress(story=story, character_sheet=data["character_sheet"])
-            elif scope == StoryScope.GROUP:
-                story.save(update_fields=["scope"])
+            elif owner == StoryOwner.GROUP:
+                story.save(update_fields=["owner"])
                 create_group_progress(story=story, gm_table=data["gm_table"])
-            else:  # StoryScope.GLOBAL
-                story.save(update_fields=["scope"])
+            else:  # StoryOwner.GLOBAL
+                story.save(update_fields=["owner"])
                 create_global_progress(story=story)
 
         return Response(StoryDetailSerializer(story, context=self.get_serializer_context()).data)
@@ -695,7 +695,7 @@ class StoryViewSet(viewsets.ModelViewSet):
         IsStoryLeadGMOrStaff in permission_classes; has_object_permission fires
         automatically when get_object() is called).
         Input serializer validates body length (>= 1 char).
-        Service resolves scope-appropriate recipients and fans out
+        Service resolves owner-appropriate recipients and fans out
         NarrativeMessageDelivery rows with category=STORY.
 
         Returns 201 with the created NarrativeMessage.
@@ -724,12 +724,12 @@ class StoryViewSet(viewsets.ModelViewSet):
         permission_classes=[permissions.IsAuthenticated],
     )
     def offer_to_gm(self, request: Request, pk: int | None = None) -> Response:
-        """POST /api/stories/{id}/offer-to-gm/ — player offers their CHARACTER-scope story to a GM.
+        """POST /api/stories/{id}/offer-to-gm/ — player offers their CHARACTER-owned story to a GM.
 
         Body: { gm_profile_id: number, message?: string }
 
         The serializer enforces:
-        - story.scope == CHARACTER
+        - story.owner == CHARACTER
         - story.primary_table is None
         - the requesting user plays story.character_sheet (or is staff)
 
@@ -2317,8 +2317,8 @@ class TransitionRequiredOutcomeViewSet(viewsets.ModelViewSet):
 class MyActiveStoriesView(APIView):
     """GET /api/stories/my-active/
 
-    Returns the requesting account's active stories across all three scopes
-    (CHARACTER / GROUP / GLOBAL), grouped by scope. Each entry carries a
+    Returns the requesting account's active stories across all three owners
+    (CHARACTER / GROUP / GLOBAL), grouped by owner. Each entry carries a
     computed status line summarising what the player should do next.
     """
 
@@ -2424,7 +2424,7 @@ def _group_progress_by_story(
     manager: Manager,
     story_ids: list[int],
 ) -> dict[int, list[AnyStoryProgress]]:
-    """One batched active-progress query for a scope, grouped by story_id.
+    """One batched active-progress query for an owner, grouped by story_id.
 
     ``order_by("pk")`` makes the per-story order deterministic; the old code
     relied on unspecified DB order and no test asserts progress ordering, so
@@ -2448,35 +2448,35 @@ def _collect_active_progress(
 ) -> list[tuple[Story, str, AnyStoryProgress]]:
     """Return (story, progress_type, progress) tuples for all active progress.
 
-    Active progress is fetched in three batched queries (one per scope, over
+    Active progress is fetched in three batched queries (one per owner, over
     all candidate stories at once) instead of one query per story. The result
     is then assembled story-by-story in ``lead_stories`` order so the bucket
     append order is identical to the old per-story loop.
     """
-    by_scope = {
-        StoryScope.CHARACTER: _group_progress_by_story(
+    by_owner = {
+        StoryOwner.CHARACTER: _group_progress_by_story(
             StoryProgress.objects,
-            [s.pk for s in lead_stories if s.scope == StoryScope.CHARACTER],
+            [s.pk for s in lead_stories if s.owner == StoryOwner.CHARACTER],
         ),
-        StoryScope.GROUP: _group_progress_by_story(
+        StoryOwner.GROUP: _group_progress_by_story(
             GroupStoryProgress.objects,
-            [s.pk for s in lead_stories if s.scope == StoryScope.GROUP],
+            [s.pk for s in lead_stories if s.owner == StoryOwner.GROUP],
         ),
-        StoryScope.GLOBAL: _group_progress_by_story(
+        StoryOwner.GLOBAL: _group_progress_by_story(
             GlobalStoryProgress.objects,
-            [s.pk for s in lead_stories if s.scope not in (StoryScope.CHARACTER, StoryScope.GROUP)],
+            [s.pk for s in lead_stories if s.owner not in (StoryOwner.CHARACTER, StoryOwner.GROUP)],
         ),
     }
 
     rows: list[tuple[Story, str, AnyStoryProgress]] = []
     for story in lead_stories:
-        if story.scope == StoryScope.CHARACTER:
-            scope = StoryScope.CHARACTER
-        elif story.scope == StoryScope.GROUP:
-            scope = StoryScope.GROUP
+        if story.owner == StoryOwner.CHARACTER:
+            owner = StoryOwner.CHARACTER
+        elif story.owner == StoryOwner.GROUP:
+            owner = StoryOwner.GROUP
         else:
-            scope = StoryScope.GLOBAL
-        rows.extend((story, scope, progress) for progress in by_scope[scope].get(story.pk, []))
+            owner = StoryOwner.GLOBAL
+        rows.extend((story, owner, progress) for progress in by_owner[owner].get(story.pk, []))
     return rows
 
 
@@ -2601,7 +2601,7 @@ def _append_progress_row(
             {
                 "story_id": story.pk,
                 "story_title": story.title,
-                "scope": story.scope,
+                "owner": story.owner,
                 "progress_type": progress_type,
                 "progress_id": progress.pk,
                 "episode_id": progress.current_episode_id,
@@ -2631,7 +2631,7 @@ def _append_progress_row(
         {
             "story_id": story.pk,
             "story_title": story.title,
-            "scope": story.scope,
+            "owner": story.owner,
             "episode_id": episode.pk,
             "episode_title": episode.title,
             "progress_type": progress_type,
@@ -2816,7 +2816,7 @@ def _first_active_progress_by_story(
     """First active progress per story, mirroring get_active_progress_for_story.
 
     The old per-GM loop called ``get_active_progress_for_story(story)`` once
-    per story, which dispatches on scope and returns the first active
+    per story, which dispatches on owner and returns the first active
     progress (``.first()`` for CHARACTER/GROUP, the OneToOne for GLOBAL,
     ``None`` for UNASSIGNED/other). This reproduces that exactly with three
     batched queries (one per progress model) instead of one query per story.
@@ -2829,7 +2829,7 @@ def _first_active_progress_by_story(
     """
     by_story: dict[int, AnyStoryProgress] = {}
 
-    char_ids = [s.pk for s in lead_stories if s.scope == StoryScope.CHARACTER]
+    char_ids = [s.pk for s in lead_stories if s.owner == StoryOwner.CHARACTER]
     if char_ids:
         for progress in (
             StoryProgress.objects.filter(story_id__in=char_ids, is_active=True)
@@ -2838,7 +2838,7 @@ def _first_active_progress_by_story(
         ):
             by_story.setdefault(progress.story_id, progress)
 
-    group_ids = [s.pk for s in lead_stories if s.scope == StoryScope.GROUP]
+    group_ids = [s.pk for s in lead_stories if s.owner == StoryOwner.GROUP]
     if group_ids:
         for progress in (
             GroupStoryProgress.objects.filter(story_id__in=group_ids, is_active=True)
@@ -2847,7 +2847,7 @@ def _first_active_progress_by_story(
         ):
             by_story.setdefault(progress.story_id, progress)
 
-    global_ids = [s.pk for s in lead_stories if s.scope == StoryScope.GLOBAL]
+    global_ids = [s.pk for s in lead_stories if s.owner == StoryOwner.GLOBAL]
     if global_ids:
         # GLOBAL is a OneToOne (story.global_progress). The old code returned
         # it regardless of is_active; preserve that (no is_active filter).
@@ -2856,7 +2856,7 @@ def _first_active_progress_by_story(
         ):
             by_story.setdefault(progress.story_id, progress)
 
-    # UNASSIGNED / any other scope → no progress (old code returned None).
+    # UNASSIGNED / any other owner → no progress (old code returned None).
     return by_story
 
 
@@ -3101,7 +3101,7 @@ class StaffWorkloadView(APIView):
                     status=ProgressStatus.WAITING_FOR_GM,
                 )
                 .select_related("story")
-                .values("story__id", "story__title", "story__scope", "last_advanced_at")
+                .values("story__id", "story__title", "story__owner", "last_advanced_at")
             )
             + list(
                 GroupStoryProgress.objects.filter(
@@ -3109,7 +3109,7 @@ class StaffWorkloadView(APIView):
                     status=ProgressStatus.WAITING_FOR_GM,
                 )
                 .select_related("story")
-                .values("story__id", "story__title", "story__scope", "last_advanced_at")
+                .values("story__id", "story__title", "story__owner", "last_advanced_at")
             )
             + list(
                 GlobalStoryProgress.objects.filter(
@@ -3117,14 +3117,14 @@ class StaffWorkloadView(APIView):
                     status=ProgressStatus.WAITING_FOR_GM,
                 )
                 .select_related("story")
-                .values("story__id", "story__title", "story__scope", "last_advanced_at")
+                .values("story__id", "story__title", "story__owner", "last_advanced_at")
             )
         )
         stories_waiting_for_gm: list[WaitingStoryEntry] = [
             WaitingStoryEntry(
                 story_id=row["story__id"],
                 story_title=row["story__title"],
-                scope=row["story__scope"],
+                owner=row["story__owner"],
                 last_advanced_at=row["last_advanced_at"],
                 days_waiting=(now - row["last_advanced_at"]).days,
             )
@@ -3138,7 +3138,7 @@ class StaffWorkloadView(APIView):
                 current_episode__isnull=True,
             )
             .select_related("story")
-            .values("story__id", "story__title", "story__scope")
+            .values("story__id", "story__title", "story__owner")
         )
         frontier_group = list(
             GroupStoryProgress.objects.filter(
@@ -3146,7 +3146,7 @@ class StaffWorkloadView(APIView):
                 current_episode__isnull=True,
             )
             .select_related("story")
-            .values("story__id", "story__title", "story__scope")
+            .values("story__id", "story__title", "story__owner")
         )
         frontier_global = list(
             GlobalStoryProgress.objects.filter(
@@ -3154,13 +3154,13 @@ class StaffWorkloadView(APIView):
                 current_episode__isnull=True,
             )
             .select_related("story")
-            .values("story__id", "story__title", "story__scope")
+            .values("story__id", "story__title", "story__owner")
         )
         stories_at_frontier: list[FrontierStoryEntry] = [
             FrontierStoryEntry(
                 story_id=row["story__id"],
                 story_title=row["story__title"],
-                scope=row["story__scope"],
+                owner=row["story__owner"],
             )
             for row in frontier_char + frontier_group + frontier_global
         ]
@@ -3174,8 +3174,8 @@ class StaffWorkloadView(APIView):
             status=SessionRequestStatus.OPEN,
         ).count()
 
-        counts_by_scope_qs = Story.objects.values("scope").annotate(count=Count("pk"))
-        counts_by_scope: dict[str, int] = {row["scope"]: row["count"] for row in counts_by_scope_qs}
+        counts_by_owner_qs = Story.objects.values("owner").annotate(count=Count("pk"))
+        counts_by_owner: dict[str, int] = {row["owner"]: row["count"] for row in counts_by_owner_qs}
 
         # --- pending canon reviews (#2003) ---
         from world.stories.services.canon_review import pending_canon_reviews  # noqa: PLC0415
@@ -3214,7 +3214,7 @@ class StaffWorkloadView(APIView):
                 "stories_at_frontier": stories_at_frontier,
                 "pending_agm_claims_count": pending_agm_count,
                 "open_session_requests_count": open_session_req_count,
-                "counts_by_scope": counts_by_scope,
+                "counts_by_owner": counts_by_owner,
                 "pending_canon_reviews": pending_canon_reviews_payload,
                 "idle_tables": idle_tables_payload,
             }
@@ -4100,7 +4100,7 @@ class CanonReviewViewSet(
     ``clear`` (approve — staked beats may now pay) and ``changes`` (send the
     review back to the Lead GM with notes). Both delegate to
     ``world.stories.services.canon_review``; no create/update/destroy — a
-    review is created via the ``story impact`` / ``request_canon_review`` seam.
+    review is created via the ``story scope`` / ``request_canon_review`` seam.
     """
 
     queryset = CanonReview.objects.select_related("story", "reviewer").order_by("-created_at")

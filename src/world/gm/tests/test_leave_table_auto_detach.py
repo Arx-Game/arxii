@@ -1,7 +1,7 @@
-"""Tests for leave_table auto-detach of CHARACTER-scope personal stories.
+"""Tests for leave_table auto-detach of CHARACTER-owned personal stories.
 
-Wave 2, Task 2.2: When a member leaves a table, their CHARACTER-scope stories
-at that table have their primary_table cleared (non-destructively). GROUP-scope
+Wave 2, Task 2.2: When a member leaves a table, their CHARACTER-owned stories
+at that table have their primary_table cleared (non-destructively). GROUP-owned
 stories at the table are not affected.
 """
 
@@ -14,7 +14,7 @@ from world.gm.factories import (
     GMTableMembershipFactory,
 )
 from world.scenes.factories import PersonaFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 
 
@@ -24,7 +24,7 @@ def _sheet_for_persona(persona):
 
 
 class LeaveTableAutoDetachTest(TestCase):
-    """leave_table detaches the leaving member's CHARACTER-scope stories."""
+    """leave_table detaches the leaving member's CHARACTER-owned stories."""
 
     def _make_member(self, table):
         """Build a (persona, membership) pair with a full character_sheet chain."""
@@ -35,13 +35,13 @@ class LeaveTableAutoDetachTest(TestCase):
         return persona, membership, sheet
 
     def test_character_scope_story_detached_on_leave(self):
-        """A CHARACTER-scope story at the table has primary_table cleared."""
+        """A CHARACTER-owned story at the table has primary_table cleared."""
         from world.gm.services import leave_table
 
         table = GMTableFactory()
         _persona, membership, sheet = self._make_member(table)
         story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             primary_table=table,
         )
@@ -64,18 +64,18 @@ class LeaveTableAutoDetachTest(TestCase):
         assert membership.left_at is not None
 
     def test_multiple_character_scope_stories_all_detached(self):
-        """All CHARACTER-scope stories at the same table are detached."""
+        """All CHARACTER-owned stories at the same table are detached."""
         from world.gm.services import leave_table
 
         table = GMTableFactory()
         _persona, membership, sheet = self._make_member(table)
         story1 = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             primary_table=table,
         )
         story2 = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             primary_table=table,
         )
@@ -87,14 +87,14 @@ class LeaveTableAutoDetachTest(TestCase):
         assert story2.primary_table_id is None
 
     def test_story_at_different_table_not_affected(self):
-        """A CHARACTER-scope story at a different table is not detached."""
+        """A CHARACTER-owned story at a different table is not detached."""
         from world.gm.services import leave_table
 
         table = GMTableFactory()
         other_table = GMTableFactory()
         _persona, membership, sheet = self._make_member(table)
         story_elsewhere = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             primary_table=other_table,
         )
@@ -104,13 +104,13 @@ class LeaveTableAutoDetachTest(TestCase):
         assert story_elsewhere.primary_table_id == other_table.pk
 
     def test_group_scope_story_at_table_not_detached(self):
-        """GROUP-scope stories at the table are not affected by a member's leave."""
+        """GROUP-owned stories at the table are not affected by a member's leave."""
         from world.gm.services import leave_table
 
         table = GMTableFactory()
         _, membership, _ = self._make_member(table)
         group_story = StoryFactory(
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             character_sheet=None,
             primary_table=table,
         )
@@ -128,7 +128,7 @@ class LeaveTableAutoDetachTest(TestCase):
         table = GMTableFactory()
         _persona, membership, sheet = self._make_member(table)
         story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             primary_table=table,
         )

@@ -3,12 +3,12 @@
 Verifies the queryset scoping rules added in Wave 1:
 - Staff see all stories.
 - GM (table owner) sees all stories at their tables.
-- CHARACTER-scope: visible to the character sheet's owner.
+- CHARACTER-owned: visible to the character sheet's owner.
 - Active StoryParticipation: visible to participants.
 - Owned stories (M2M): visible to owners.
-- GLOBAL scope: visible to any authenticated user.
+- GLOBAL owner: visible to any authenticated user.
 - PUBLIC privacy: visible to any authenticated user (for apply-to-participate).
-- GROUP scope + no membership: not enumerable by non-members.
+- GROUP owner + no membership: not enumerable by non-members.
 """
 
 from django.test import tag
@@ -20,7 +20,7 @@ from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.scenes.factories import PersonaFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     StoryFactory,
     StoryParticipationFactory,
@@ -70,9 +70,9 @@ class StoryQuerysetScopeTest(APITestCase):
         # Story at GM's table
         cls.table_story = StoryFactory(primary_table=cls.gm_table)
 
-        # CHARACTER-scope story owned via character_sheet
+        # CHARACTER-owned story owned via character_sheet
         cls.character_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.character_owner_sheet,
             privacy=StoryPrivacy.PRIVATE,  # private — only visible via character_sheet path
         )
@@ -91,9 +91,9 @@ class StoryQuerysetScopeTest(APITestCase):
             privacy=StoryPrivacy.PRIVATE,
         )
 
-        # GLOBAL-scope story
+        # GLOBAL-owned story
         cls.global_story = StoryFactory(
-            scope=StoryScope.GLOBAL,
+            owner=StoryOwner.GLOBAL,
             privacy=StoryPrivacy.PRIVATE,
         )
 
@@ -102,7 +102,7 @@ class StoryQuerysetScopeTest(APITestCase):
 
         # GROUP story that nobody in our test has membership for
         cls.group_story = StoryFactory(
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             privacy=StoryPrivacy.PRIVATE,
         )
 
@@ -144,7 +144,7 @@ class StoryQuerysetScopeTest(APITestCase):
         # GM should NOT see a private story at someone else's table
         assert private_story.pk not in ids
 
-    # --- CHARACTER-scope via character_sheet ----------------------------------
+    # --- CHARACTER-owned via character_sheet ----------------------------------
 
     def test_character_owner_sees_their_character_story(self):
         ids = self._ids(self.character_owner_account)
@@ -174,7 +174,7 @@ class StoryQuerysetScopeTest(APITestCase):
         ids = self._ids(self.outsider_account)
         assert self.owned_story.pk not in ids
 
-    # --- GLOBAL scope ---------------------------------------------------------
+    # --- GLOBAL owner ---------------------------------------------------------
 
     def test_any_user_sees_global_story(self):
         ids = self._ids(self.outsider_account)
@@ -187,17 +187,17 @@ class StoryQuerysetScopeTest(APITestCase):
         ids = self._ids(self.outsider_account)
         assert self.public_story.pk in ids
 
-    # --- GROUP scope, no membership -------------------------------------------
+    # --- GROUP owner, no membership -------------------------------------------
 
     def test_non_member_cannot_see_private_group_story(self):
-        """Non-participants cannot enumerate GROUP-scope private stories."""
+        """Non-participants cannot enumerate GROUP-owned private stories."""
         ids = self._ids(self.outsider_account)
         assert self.group_story.pk not in ids
 
     def test_lead_gm_can_see_group_story_at_their_table(self):
         """Lead GM can enumerate GROUP stories at their table."""
         group_table_story = StoryFactory(
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             privacy=StoryPrivacy.PRIVATE,
             primary_table=self.gm_table,
         )

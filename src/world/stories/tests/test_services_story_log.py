@@ -1,6 +1,6 @@
 """Tests for world.stories.services.story_log and the viewer-role classifier.
 
-Scenario: a CHARACTER-scope story with 2 chapters, 3 episodes, 4 beats
+Scenario: a CHARACTER-owned story with 2 chapters, 3 episodes, 4 beats
 (HINTED, SECRET, VISIBLE, and a second HINTED beat), 3 BeatCompletions,
 and 2 EpisodeResolutions.
 
@@ -19,7 +19,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
-from world.stories.constants import BeatOutcome, BeatVisibility, StoryScope
+from world.stories.constants import BeatOutcome, BeatVisibility, StoryOwner
 from world.stories.factories import (
     BeatCompletionFactory,
     BeatFactory,
@@ -63,12 +63,12 @@ class ClassifyStoryLogViewerRoleTests(EvenniaTestCase):
         cls.lead_gm_profile = GMProfileFactory(account=cls.lead_gm_account)
         cls.gm_table = GMTableFactory(gm=cls.lead_gm_profile)
 
-        # CHARACTER-scope story with character belonging to player_account
+        # CHARACTER-owned story with character belonging to player_account
         cls.player_account = AccountFactory()
         cls.player_sheet = _make_character_sheet_for_account(cls.player_account)
 
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.player_sheet,
             primary_table=cls.gm_table,
         )
@@ -91,7 +91,7 @@ class ClassifyStoryLogViewerRoleTests(EvenniaTestCase):
         self.assertEqual(role, "lead_gm")
 
     def test_character_owner_returns_player(self):
-        """CHARACTER-scope: account whose character owns the story → 'player'."""
+        """CHARACTER-owned: account whose character owns the story → 'player'."""
         role = classify_story_log_viewer_role(self.player_account, self.story, self.progress)
         self.assertEqual(role, "player")
 
@@ -106,13 +106,13 @@ class ClassifyStoryLogViewerRoleTests(EvenniaTestCase):
         staff_gm_account = AccountFactory(is_staff=True)
         gm_profile = GMProfileFactory(account=staff_gm_account)
         table = GMTableFactory(gm=gm_profile)
-        story = StoryFactory(scope=StoryScope.GLOBAL, primary_table=table)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, primary_table=table)
         role = classify_story_log_viewer_role(staff_gm_account, story)
         self.assertEqual(role, "staff")
 
     def test_global_scope_any_authenticated_is_player(self):
-        """GLOBAL-scope stories grant player-tier access to any authenticated user."""
-        global_story = StoryFactory(scope=StoryScope.GLOBAL, primary_table=None)
+        """GLOBAL-owned stories grant player-tier access to any authenticated user."""
+        global_story = StoryFactory(owner=StoryOwner.GLOBAL, primary_table=None)
         role = classify_story_log_viewer_role(self.stranger, global_story)
         self.assertEqual(role, "player")
 
@@ -137,7 +137,7 @@ class SerializeStoryLogTests(EvenniaTestCase):
 
         # Story structure: story → chapter → 2 episodes
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.player_sheet,
             primary_table=cls.gm_table,
         )

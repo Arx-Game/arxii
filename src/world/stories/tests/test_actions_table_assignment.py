@@ -17,7 +17,7 @@ from world.gm.factories import (
     GMProfileFactory,
     GMTableFactory,
 )
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 from world.stories.tests.played_by import play_as
 
@@ -47,9 +47,9 @@ class AssignToTableActionTest(APITestCase):
         cls.staff_account = AccountFactory(is_staff=True)
         cls.random_account = AccountFactory()
 
-        # A CHARACTER-scope story with no primary table (orphaned / seeking GM)
+        # A CHARACTER-owned story with no primary table (orphaned / seeking GM)
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=None,
         )
 
@@ -116,7 +116,7 @@ class DetachFromTableActionTest(APITestCase):
         cls.lead_gm_profile = GMProfileFactory(account=cls.lead_gm_account)
         cls.gm_table = GMTableFactory(gm=cls.lead_gm_profile)
 
-        # Player who owns the CHARACTER-scope story (via character sheet)
+        # Player who owns the CHARACTER-owned story (via character sheet)
         cls.owner_account = AccountFactory()
         cls.owner_sheet = _character_with_account(cls.owner_account)
 
@@ -127,7 +127,7 @@ class DetachFromTableActionTest(APITestCase):
         """Create a fresh story per-test with primary_table set to cls.gm_table."""
         super().setUp()
         self.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=self.owner_sheet,
             primary_table=self.gm_table,
         )

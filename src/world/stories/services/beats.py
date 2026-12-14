@@ -8,8 +8,8 @@ Public API:
     record_gm_marked_outcome(*, progress, beat, outcome, gm_notes,
         participants, extra_participants) — GM's manual call to mark a GM_MARKED
         beat with SUCCESS or FAILURE. ``participants`` is the explicit list of
-        Persona instances for GROUP-scope LEGEND_AWARD pools; ``extra_participants``
-        extends the primary persona for CHARACTER-scope pools.
+        Persona instances for GROUP-owned LEGEND_AWARD pools; ``extra_participants``
+        extends the primary persona for CHARACTER-owned pools.
 
     record_aggregate_contribution(*, beat, character_sheet, points, source_note) —
         records a per-character contribution toward an AGGREGATE_THRESHOLD beat and
@@ -65,7 +65,7 @@ from world.stories.constants import (
     BeatPredicateType,
     ProgressStatus,
     StoryMilestoneType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.models import AggregateBeatContribution, Beat, BeatCompletion, Era, StoryProgress
 from world.stories.types import AnyStoryProgress, StoryStatus
@@ -92,8 +92,8 @@ def evaluate_auto_beats(progress: AnyStoryProgress) -> None:
     """Re-evaluate all auto-detectable beats in the progress's current episode.
 
     For each beat whose predicate_type is not GM_MARKED:
-        - Evaluate the predicate against the progress's character (CHARACTER scope)
-          or skip character-specific checks (GROUP / GLOBAL scope, where auto-beats
+        - Evaluate the predicate against the progress's character (CHARACTER owner)
+          or skip character-specific checks (GROUP / GLOBAL owner, where auto-beats
           must be non-character predicates such as STORY_AT_MILESTONE).
         - If the beat is currently UNSATISFIED and the predicate now yields a
           resolved outcome (SUCCESS / FAILURE / EXPIRED), flip the outcome
@@ -110,20 +110,20 @@ def evaluate_auto_beats(progress: AnyStoryProgress) -> None:
     if progress.current_episode is None:
         return
 
-    scope = progress.story.scope
+    owner = progress.story.owner
     era = Era.objects.get_active()
 
-    # CHARACTER scope: we need the character sheet for predicate evaluation.
+    # CHARACTER owner: we need the character sheet for predicate evaluation.
     sheet: CharacterSheet | None = None
     roster_entry = None
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         sheet = progress.character_sheet
         roster_entry = _current_roster_entry(sheet)
 
     beats = Beat.objects.filter(episode=progress.current_episode)
     with transaction.atomic():
         for beat in beats:
-            _evaluate_and_record_beat(beat, progress, scope, sheet, roster_entry, era)
+            _evaluate_and_record_beat(beat, progress, owner, sheet, roster_entry, era)
 
         # Write-path hook: open a SessionRequest if the episode is now ready-to-run
         # and requires a GM session. Idempotent — safe to call unconditionally.
@@ -149,18 +149,18 @@ def record_gm_marked_outcome(  # noqa: PLR0913
 ) -> BeatCompletion:
     """Record a GM's manual outcome on a GM_MARKED beat.
 
-    Works across all three scopes:
+    Works across all three owners:
       - CHARACTER: writes character_sheet (from StoryProgress).
       - GROUP:     writes gm_table (from GroupStoryProgress).
-      - GLOBAL:    writes neither (the beat's story scope is the sole identifier).
+      - GLOBAL:    writes neither (the beat's story owner is the sole identifier).
 
-    ``participants`` — explicit list of Persona instances for GROUP-scope
+    ``participants`` — explicit list of Persona instances for GROUP-owned
         LEGEND_AWARD pools. Required when the matching pool contains a
-        LEGEND_AWARD effect; otherwise ignored for GROUP scope.
+        LEGEND_AWARD effect; otherwise ignored for GROUP owner.
 
     ``extra_participants`` — additional Persona instances to credit alongside
-        the progress's primary persona in CHARACTER scope. Ignored for other
-        scopes.
+        the progress's primary persona in CHARACTER owner. Ignored for other
+        owners.
 
     ``resolved_by`` — the GM (Lead GM or an approved Assistant GM — whoever
         actually called this) credited with GM Story Reward XP (#2123) when
@@ -172,8 +172,8 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         when this GM_MARKED beat completed via the mission→beat seam (#3560).
         Blank for an actual GM manual call.
 
-    ``danger_declared_after`` - danger the GM says the beat carried that nobody wrote down
-        ahead (#4599, rule 31). The serializer already capped it by the GM's level cap;
+    ``danger_declared_after`` - danger the GM adds when marking the beat, beyond the risk set
+        beforehand (#4599, rule 31). The serializer already capped it by the GM's level cap;
         settlement takes the higher of it and the contract's locked risk.
 
     Defensive assertions (programmer errors — the API serializer validates these
@@ -198,14 +198,14 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         )
         raise ValueError(msg)
 
-    scope = progress.story.scope
-    completion_kwargs = _scope_completion_kwargs(
+    owner = progress.story.owner
+    completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=outcome,
         era=Era.objects.get_active(),
         gm_notes=gm_notes,
         progress=progress,
-        scope=scope,
+        owner=owner,
         outcome_key=outcome_key,
     )
     completion_kwargs["danger_declared_after"] = danger_declared_after
@@ -214,28 +214,28 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         outcome=outcome,
         completion_kwargs=completion_kwargs,
         progress=progress,
-        scope=scope,
-        explicit_participants=participants if scope == StoryScope.GROUP else extra_participants,
+        owner=owner,
+        explicit_participants=participants if owner == StoryOwner.GROUP else extra_participants,
         resolved_by=resolved_by,
         outcome_key=outcome_key,
     )
 
 
-def _scope_completion_kwargs(  # noqa: PLR0913
+def _owner_completion_kwargs(  # noqa: PLR0913
     *,
     beat: Beat,
     outcome: BeatOutcome,
     era: Era | None,
     gm_notes: str,
     progress: AnyStoryProgress,
-    scope: str,
+    owner: str,
     outcome_tier: CheckOutcome | None = None,
     outcome_key: str = "",
 ) -> dict:
-    """Build BeatCompletion.objects.create() kwargs for the given story scope.
+    """Build BeatCompletion.objects.create() kwargs for the given story owner.
 
     Shared by record_gm_marked_outcome, record_outcome_tier_completion and
-    record_scenario_outcome - all write the same scope-aware FK shape
+    record_scenario_outcome - all write the same owner-aware FK shape
     (character_sheet+roster_entry for CHARACTER, gm_table for GROUP, neither
     for GLOBAL); the machine-driven paths also carry outcome_tier/outcome_key.
     """
@@ -248,17 +248,17 @@ def _scope_completion_kwargs(  # noqa: PLR0913
     }
     if outcome_tier is not None:
         kwargs["outcome_tier"] = outcome_tier
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         sheet: CharacterSheet = progress.character_sheet
         kwargs["character_sheet"] = sheet
         kwargs["roster_entry"] = _current_roster_entry(sheet)
-    elif scope == StoryScope.GROUP:
+    elif owner == StoryOwner.GROUP:
         kwargs["gm_table"] = progress.gm_table
         # Audit: which table's session actually resolved this beat. Defaults to
         # the story's own table today; a crossover resolution path may override
         # this with the resolving table (#2002). Read-only; no behavior change.
         kwargs["ran_by_table"] = progress.gm_table
-    # GLOBAL: no scope-specific FK
+    # GLOBAL: no owner-specific FK
     return kwargs
 
 
@@ -284,7 +284,7 @@ def _settlement_sheets(
     activation: StakeContractActivation,
     completion: BeatCompletion,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None,
 ) -> list[CharacterSheet]:
     """Resolve every participant sheet with provenance for an activation.
@@ -296,7 +296,7 @@ def _settlement_sheets(
     personas = _resolve_participants_for_pool(
         completion=completion,
         progress=progress,
-        scope=scope,
+        owner=owner,
         explicit_participants=explicit_participants,
     )
     sheets: dict[int, CharacterSheet] = {
@@ -357,7 +357,7 @@ def _settle_completion_legend(  # noqa: PLR0913
     activation: StakeContractActivation | None,
     completion: BeatCompletion,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None,
     pool: ConsequencePool | None,
 ) -> list[LegendEntry]:
@@ -382,7 +382,7 @@ def _settle_completion_legend(  # noqa: PLR0913
         sheets = _declared_danger_sheets(
             completion=completion,
             progress=progress,
-            scope=scope,
+            owner=owner,
             explicit_participants=explicit_participants,
         )
         report = settle_declared_danger(
@@ -399,7 +399,7 @@ def _settle_completion_legend(  # noqa: PLR0913
             activation=activation,
             completion=completion,
             progress=progress,
-            scope=scope,
+            owner=owner,
             explicit_participants=explicit_participants,
         )
         report = settle_legend_for_activation(
@@ -420,14 +420,14 @@ def _declared_danger_sheets(
     *,
     completion: BeatCompletion,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None,
 ) -> list[CharacterSheet]:
     """The sheets a no-contract beat's declared danger pays: the beat's resolved participants."""
     personas = _resolve_participants_for_pool(
         completion=completion,
         progress=progress,
-        scope=scope,
+        owner=owner,
         explicit_participants=explicit_participants,
     )
     return list({p.character_sheet_id: p.character_sheet for p in personas}.values())
@@ -444,21 +444,21 @@ def _story_end_sheets(completions: list[BeatCompletion]) -> list[CharacterSheet]
     )
 
 
-def _run_completions(story_id: int, progress: AnyStoryProgress, scope: str) -> list[BeatCompletion]:
+def _run_completions(story_id: int, progress: AnyStoryProgress, owner: str) -> list[BeatCompletion]:
     """This table's staked completions of the story's beats: the beats a story end adds up."""
     completions = BeatCompletion.objects.filter(
         beat__episode__chapter__story_id=story_id,
         stake_activation__isnull=False,
     ).select_related("stake_activation__beat__episode__chapter__story")
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         completions = completions.filter(character_sheet=progress.character_sheet)
-    elif scope == StoryScope.GROUP:
+    elif owner == StoryOwner.GROUP:
         completions = completions.filter(gm_table=progress.gm_table)
     return list(completions)
 
 
 def _settle_story_end_if_final(
-    *, beat: Beat, outcome: BeatOutcome, progress: AnyStoryProgress, scope: str
+    *, beat: Beat, outcome: BeatOutcome, progress: AnyStoryProgress, owner: str
 ) -> None:
     """Pay a table's bulk Legend at its final beat, once (#4599, rules 18 to 21).
 
@@ -477,12 +477,12 @@ def _settle_story_end_if_final(
         return
     set_progress_status(progress, ProgressStatus.COMPLETED)
     settle_story_end_for_run(
-        story=episode.chapter.story, progress=progress, scope=scope, scene=_settlement_scene(beat)
+        story=episode.chapter.story, progress=progress, owner=owner, scene=_settlement_scene(beat)
     )
 
 
 def settle_story_end_for_run(
-    *, story: Story, progress: AnyStoryProgress, scope: str, scene: SceneModel | None = None
+    *, story: Story, progress: AnyStoryProgress, owner: str, scene: SceneModel | None = None
 ) -> None:
     """Pay one table's bulk Legend for a story it has finished (#4599, rules 18 to 21).
 
@@ -493,7 +493,7 @@ def settle_story_end_for_run(
     from world.societies.models import LegendSourceType  # noqa: PLC0415
     from world.stories.services.legend_settlement import settle_story_end  # noqa: PLC0415
 
-    completions = _run_completions(story.pk, progress, scope)
+    completions = _run_completions(story.pk, progress, owner)
     if not completions:
         return
     source_type, _ = LegendSourceType.objects.get_or_create(
@@ -516,7 +516,7 @@ def _credit_completion_gm_reward(
     beat: Beat,
     outcome: BeatOutcome,
     progress: AnyStoryProgress,
-    scope: str,
+    owner: str,
     resolved_by: GMProfile | None,
 ) -> None:
     """Credit a GM for a qualifying marked outcome after the completion commits."""
@@ -525,12 +525,12 @@ def _credit_completion_gm_reward(
     from world.gm.models import GMRewardConfig  # noqa: PLC0415
     from world.stories.services.gm_rewards import credit_gm_story_reward  # noqa: PLC0415
 
-    reward_character_sheet = progress.character_sheet if scope == StoryScope.CHARACTER else None
-    reward_gm_table = progress.gm_table if scope == StoryScope.GROUP else None
+    reward_character_sheet = progress.character_sheet if owner == StoryOwner.CHARACTER else None
+    reward_gm_table = progress.gm_table if owner == StoryOwner.GROUP else None
     config = GMRewardConfig.load()
     credit_gm_story_reward(
         resolved_by=resolved_by,
-        scope=scope,
+        owner=owner,
         character_sheet=reward_character_sheet,
         gm_table=reward_gm_table,
         per_player_xp=config.beat_xp_per_player,
@@ -545,7 +545,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     outcome: BeatOutcome,
     completion_kwargs: dict,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None,
     outcome_tier: CheckOutcome | None = None,
     outcome_key: str = "",
@@ -628,7 +628,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
         _maybe_fire_pool_on_completion(
             completion=completion,
             progress=progress,
-            scope=scope,
+            owner=owner,
             explicit_participants=explicit_participants,
             outcome_tier=outcome_tier,
             skip_effect_types=completion_skip,
@@ -640,7 +640,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
             outcome=outcome,
             completion=completion,
             progress=progress,
-            scope=scope,
+            owner=owner,
             explicit_participants=explicit_participants,
             outcome_tier=outcome_tier,
             outcome_key=completion.outcome_key,
@@ -657,7 +657,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
                 activation=activation,
                 completion=completion,
                 progress=progress,
-                scope=scope,
+                owner=owner,
                 explicit_participants=explicit_participants,
                 pool=settlement_pool,
             )
@@ -679,7 +679,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
         # and requires a GM session. Idempotent — safe to call unconditionally.
         if progress is not None:
             maybe_create_session_request(progress)
-            _settle_story_end_if_final(beat=beat, outcome=outcome, progress=progress, scope=scope)
+            _settle_story_end_if_final(beat=beat, outcome=outcome, progress=progress, owner=owner)
 
     if progress is not None:
         if defer_notify:
@@ -689,7 +689,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
 
     if progress is not None:
         _credit_completion_gm_reward(
-            beat=beat, outcome=outcome, progress=progress, scope=scope, resolved_by=resolved_by
+            beat=beat, outcome=outcome, progress=progress, owner=owner, resolved_by=resolved_by
         )
 
     return completion
@@ -734,16 +734,16 @@ def record_outcome_tier_completion(  # noqa: PLR0913 - keyword-only options
         )
         raise ValueError(msg)
 
-    scope = progress.story.scope
+    owner = progress.story.owner
     outcome = _derive_outcome_tier_outcome(beat, outcome_tier)
 
-    completion_kwargs = _scope_completion_kwargs(
+    completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=outcome,
         era=Era.objects.get_active(),
         gm_notes=gm_notes,
         progress=progress,
-        scope=scope,
+        owner=owner,
         outcome_tier=outcome_tier,
     )
     return _create_completion_and_fire_pool(
@@ -751,8 +751,8 @@ def record_outcome_tier_completion(  # noqa: PLR0913 - keyword-only options
         outcome=outcome,
         completion_kwargs=completion_kwargs,
         progress=progress,
-        scope=scope,
-        explicit_participants=participants if scope == StoryScope.GROUP else None,
+        owner=owner,
+        explicit_participants=participants if owner == StoryOwner.GROUP else None,
         outcome_tier=outcome_tier,
         pays_legend=pays_legend,
     )
@@ -786,14 +786,14 @@ def record_scenario_outcome(  # noqa: PLR0913
     if outcome not in _GM_MARKED_VALID_OUTCOMES:
         msg = f"Outcome {outcome!r} is not a scenario ending; must be SUCCESS or FAILURE."
         raise ValueError(msg)
-    scope = progress.story.scope
-    completion_kwargs = _scope_completion_kwargs(
+    owner = progress.story.owner
+    completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=outcome,
         era=Era.objects.get_active(),
         gm_notes="",
         progress=progress,
-        scope=scope,
+        owner=owner,
         outcome_tier=outcome_tier,
         outcome_key=outcome_key,
     )
@@ -802,8 +802,8 @@ def record_scenario_outcome(  # noqa: PLR0913
         outcome=outcome,
         completion_kwargs=completion_kwargs,
         progress=progress,
-        scope=scope,
-        explicit_participants=participants if scope == StoryScope.GROUP else None,
+        owner=owner,
+        explicit_participants=participants if owner == StoryOwner.GROUP else None,
         outcome_tier=outcome_tier,
         outcome_key=outcome_key,
     )
@@ -864,7 +864,7 @@ def record_aggregate_contribution(
     roster_entry = _current_roster_entry(character_sheet)
 
     story = beat.episode.chapter.story
-    scope = story.scope
+    owner = story.owner
 
     with transaction.atomic():
         contrib = AggregateBeatContribution.objects.create(
@@ -883,7 +883,7 @@ def record_aggregate_contribution(
                 _finalize_aggregate_crossing(
                     beat=beat,
                     story=story,
-                    scope=scope,
+                    owner=owner,
                     character_sheet=character_sheet,
                     roster_entry=roster_entry,
                     era=era,
@@ -906,7 +906,7 @@ def _finalize_aggregate_crossing(  # noqa: PLR0913
     *,
     beat: Beat,
     story: Story,
-    scope: str,
+    owner: str,
     character_sheet: CharacterSheet,
     roster_entry: RosterEntry | None,
     era: Era | None,
@@ -915,11 +915,11 @@ def _finalize_aggregate_crossing(  # noqa: PLR0913
 
     Called by record_aggregate_contribution only after the contribution ledger
     has crossed the beat's required_points threshold. Must run inside the
-    caller's atomic transaction. Persists the outcome, writes a scope-aware
+    caller's atomic transaction. Persists the outcome, writes a owner-aware
     BeatCompletion, fires the consequence pool, and fans out the narrative
     notification.
 
-    BeatCompletion attribution is scope-aware:
+    BeatCompletion attribution is owner-aware:
       - CHARACTER: attribute to the character who crossed it.
       - GROUP: attribute to the group (gm_table); individual contributions are
         already in the AggregateBeatContribution ledger.
@@ -934,14 +934,14 @@ def _finalize_aggregate_crossing(  # noqa: PLR0913
         "outcome": BeatOutcome.SUCCESS,
         "era": era,
     }
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         completion_kwargs["character_sheet"] = character_sheet
         completion_kwargs["roster_entry"] = roster_entry
     progress = get_active_progress_for_story(story)
-    if scope == StoryScope.GROUP and progress is not None:
+    if owner == StoryOwner.GROUP and progress is not None:
         completion_kwargs["gm_table"] = progress.gm_table
         completion_kwargs["ran_by_table"] = progress.gm_table
-    # GLOBAL: no scope-specific FK
+    # GLOBAL: no owner-specific FK
 
     # The shared completion tail settles it like any marked beat: the pool fires (its
     # participants derived from the contribution ledger), the stakes grade at the WIN
@@ -951,7 +951,7 @@ def _finalize_aggregate_crossing(  # noqa: PLR0913
         outcome=BeatOutcome.SUCCESS,
         completion_kwargs=completion_kwargs,
         progress=progress,
-        scope=scope,
+        owner=owner,
         explicit_participants=None,
     )
 
@@ -1023,14 +1023,14 @@ def complete_beat_expired(beat: Beat) -> BeatCompletion | None:
         beat.save(update_fields=["outcome", "updated_at"])
         return None
 
-    scope = story.scope
-    completion_kwargs = _scope_completion_kwargs(
+    owner = story.owner
+    completion_kwargs = _owner_completion_kwargs(
         beat=beat,
         outcome=BeatOutcome.EXPIRED,
         era=Era.objects.get_active(),
         gm_notes=_EXPIRY_NOTE,
         progress=progress,
-        scope=scope,
+        owner=owner,
         outcome_tier=None,
     )
     return _create_completion_and_fire_pool(
@@ -1038,8 +1038,8 @@ def complete_beat_expired(beat: Beat) -> BeatCompletion | None:
         outcome=BeatOutcome.EXPIRED,
         completion_kwargs=completion_kwargs,
         progress=progress,
-        scope=scope,
-        explicit_participants=_expiry_participants(progress, scope),
+        owner=owner,
+        explicit_participants=_expiry_participants(progress, owner),
         outcome_tier=None,
         skip_effect_types=frozenset({EffectType.LEGEND_AWARD}),
         defer_notify=True,
@@ -1086,7 +1086,7 @@ def _notify_beat_completion(
 def _evaluate_and_record_beat(  # noqa: PLR0913
     beat: Beat,
     progress: AnyStoryProgress,
-    scope: str,
+    owner: str,
     sheet: CharacterSheet | None,
     roster_entry: RosterEntry | None,
     era: Era | None,
@@ -1104,13 +1104,13 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
     if beat.outcome != BeatOutcome.UNSATISFIED:
         return
 
-    # Dispatch by scope:
+    # Dispatch by owner:
     #   CHARACTER + character-state predicate → evaluate against the owner's sheet.
     #   GROUP/GLOBAL + character-state predicate → ANY-member semantics
     #       (iterate active members; SUCCESS on first match).
-    #   Any scope + non-character predicate (STORY_AT_MILESTONE, GM_MARKED skipped above)
+    #   Any owner + non-character predicate (STORY_AT_MILESTONE, GM_MARKED skipped above)
     #       → evaluate via the no-sheet path.
-    if scope == StoryScope.CHARACTER and sheet is not None:
+    if owner == StoryOwner.CHARACTER and sheet is not None:
         new_outcome = _evaluate_predicate(beat, cast(StoryProgress, progress))
     elif _requires_character_sheet(beat):
         new_outcome = _evaluate_predicate_any_member(beat, progress)
@@ -1120,13 +1120,13 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
         return
 
     completion_kwargs: dict = {"beat": beat, "outcome": new_outcome, "era": era}
-    if scope == StoryScope.CHARACTER and sheet is not None:
+    if owner == StoryOwner.CHARACTER and sheet is not None:
         completion_kwargs["character_sheet"] = sheet
         completion_kwargs["roster_entry"] = roster_entry
-    elif scope == StoryScope.GROUP:
+    elif owner == StoryOwner.GROUP:
         completion_kwargs["gm_table"] = progress.gm_table
         completion_kwargs["ran_by_table"] = progress.gm_table
-    # GLOBAL: no scope-specific FK
+    # GLOBAL: no owner-specific FK
 
     # The shared completion tail flips the outcome and settles it like any marked beat:
     # stakes grade, the beat share and the story end pay, and the lock closes (#4599).
@@ -1135,7 +1135,7 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
         outcome=new_outcome,
         completion_kwargs=completion_kwargs,
         progress=progress,
-        scope=scope,
+        owner=owner,
         explicit_participants=None,
     )
 
@@ -1169,10 +1169,10 @@ def _evaluate_predicate_no_sheet(beat: Beat) -> BeatOutcome:
 
 
 def _evaluate_predicate_any_member(beat: Beat, progress: AnyStoryProgress) -> BeatOutcome:
-    """Evaluate character-state predicates for GROUP/GLOBAL scope stories.
+    """Evaluate character-state predicates for GROUP/GLOBAL owner stories.
 
     Semantics: "ANY active member satisfies the predicate" — iterate the
-    scope's active members and short-circuit on first SUCCESS. Returns
+    owner's active members and short-circuit on first SUCCESS. Returns
     UNSATISFIED when no member matches.
 
     SUCCESS is sticky at the caller level — _evaluate_and_record_beat only
@@ -1180,7 +1180,7 @@ def _evaluate_predicate_any_member(beat: Beat, progress: AnyStoryProgress) -> Be
     member leaving the group after the beat flipped cannot un-flip it.
 
     Uses the per-sheet predicate helpers (_evaluate_achievement_held etc.)
-    so the member-check logic stays consistent with CHARACTER scope.
+    so the member-check logic stays consistent with CHARACTER owner.
     """
     for member_sheet in _members_for_beat(beat, progress):
         match beat.predicate_type:
@@ -1205,22 +1205,22 @@ def _members_for_beat(
     beat: Beat,
     progress: AnyStoryProgress,
 ) -> Iterator[CharacterSheet]:
-    """Yield active member CharacterSheets for the beat's story scope.
+    """Yield active member CharacterSheets for the beat's story owner.
 
-    GROUP scope: walk progress.gm_table.memberships filtering on
+    GROUP owner: walk progress.gm_table.memberships filtering on
         left_at__isnull=True (active) → persona → character_sheet.
-    GLOBAL scope: walk the story's participants (StoryParticipation with
+    GLOBAL owner: walk the story's participants (StoryParticipation with
         is_active=True) → character (ObjectDB) → sheet_data.
-    CHARACTER scope: yield the single owning sheet (progress.character_sheet).
+    CHARACTER owner: yield the single owning sheet (progress.character_sheet).
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
     story = beat.episode.chapter.story
-    match story.scope:
-        case StoryScope.CHARACTER:
+    match story.owner:
+        case StoryOwner.CHARACTER:
             if progress.character_sheet_id:
                 yield progress.character_sheet
-        case StoryScope.GROUP:
+        case StoryOwner.GROUP:
             table = progress.gm_table
             memberships = table.memberships.filter(left_at__isnull=True).select_related(
                 "persona__character_sheet",
@@ -1229,7 +1229,7 @@ def _members_for_beat(
                 persona = membership.persona
                 if persona.character_sheet_id:
                     yield persona.character_sheet
-        case StoryScope.GLOBAL:
+        case StoryOwner.GLOBAL:
             participations = story.participants.filter(is_active=True).select_related(
                 "character",
             )
@@ -1525,30 +1525,30 @@ def _resolve_participants_for_pool(
     *,
     completion: BeatCompletion,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None,
 ) -> list[Persona]:
     """Resolve the participant list for pool firing per spec §3.5.
 
-    CHARACTER scope: the face worn + optional extras from explicit_participants.
-    GROUP scope: use explicit_participants if provided; auto-derive from
+    CHARACTER owner: the face worn + optional extras from explicit_participants.
+    GROUP owner: use explicit_participants if provided; auto-derive from
         AggregateBeatContribution rows for AGGREGATE_THRESHOLD beats; empty list
         otherwise (will raise LegendAwardParticipantMissingError if pool needs it).
-    GLOBAL scope: always empty (raises LegendAwardScopeError if pool needs it).
+    GLOBAL owner: always empty (raises LegendAwardScopeError if pool needs it).
     """
-    if scope == StoryScope.CHARACTER:
-        return _character_scope_participants(progress, explicit_participants)
-    if scope == StoryScope.GROUP:
-        return _group_scope_participants(completion, explicit_participants)
+    if owner == StoryOwner.CHARACTER:
+        return _character_owner_participants(progress, explicit_participants)
+    if owner == StoryOwner.GROUP:
+        return _group_owner_participants(completion, explicit_participants)
     # GLOBAL: no auto-derived participants.
     return []
 
 
-def _character_scope_participants(
+def _character_owner_participants(
     progress: AnyStoryProgress | None,
     explicit_participants: list[Persona] | None,
 ) -> list[Persona]:
-    """Resolve CHARACTER-scope pool participants: the face worn (#5403) plus optional extras."""
+    """Resolve CHARACTER-owned pool participants: the face worn (#5403) plus optional extras."""
     if progress is None:
         return list(explicit_participants) if explicit_participants else []
     face = worn_persona_of_sheet(progress.character_sheet)
@@ -1558,11 +1558,11 @@ def _character_scope_participants(
     return participants
 
 
-def _group_scope_participants(
+def _group_owner_participants(
     completion: BeatCompletion,
     explicit_participants: list[Persona] | None,
 ) -> list[Persona]:
-    """Resolve GROUP-scope pool participants.
+    """Resolve GROUP-owned pool participants.
 
     Uses explicit_participants when provided; otherwise auto-derives from the
     AggregateBeatContribution ledger for AGGREGATE_THRESHOLD beats; otherwise
@@ -1577,20 +1577,20 @@ def _group_scope_participants(
     return []
 
 
-def _expiry_participants(progress: AnyStoryProgress, scope: str) -> list[Persona]:
+def _expiry_participants(progress: AnyStoryProgress, owner: str) -> list[Persona]:
     """Who an expiry credits: the character, or the table's present members.
 
-    GROUP scope has no completing character to derive from, so the table's
+    GROUP owner has no completing character to derive from, so the table's
     members whose membership is still open stand in (#3558 Decision 7).
-    GLOBAL scope credits nobody. CHARACTER scope returns [] deliberately:
-    _character_scope_participants already prepends the face
+    GLOBAL owner credits nobody. CHARACTER owner returns [] deliberately:
+    _character_owner_participants already prepends the face
     progress.character_sheet wears, so returning it here too would double it in the
     resolved participant list (stake writers/reward lines iterate participants
     and would double-apply, e.g. subject_standing_delta).
     """
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         return []
-    if scope == StoryScope.GROUP:
+    if owner == StoryOwner.GROUP:
         from world.gm.models import GMTableMembership  # noqa: PLC0415
 
         memberships = GMTableMembership.objects.filter(
@@ -1604,7 +1604,7 @@ def _derive_aggregate_participants(beat: Beat) -> list[Persona]:
     """The face each contributing character first contributed under (#5403).
 
     One face per character, so wearing several never pays twice. A row with no face recorded
-    falls back to the primary persona; a sheet with neither is skipped. Used for GROUP-scope
+    falls back to the primary persona; a sheet with neither is skipped. Used for GROUP-owned
     AGGREGATE_THRESHOLD pools where participants are not explicitly supplied.
     """
     from world.scenes.constants import PersonaType  # noqa: PLC0415
@@ -1631,7 +1631,7 @@ def _maybe_fire_pool_on_completion(  # noqa: PLR0913
     *,
     completion: BeatCompletion,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None = None,
     outcome_tier: CheckOutcome | None = None,
     skip_effect_types: frozenset[str] = frozenset(),
@@ -1645,8 +1645,8 @@ def _maybe_fire_pool_on_completion(  # noqa: PLR0913
         completion: The just-created BeatCompletion row.
         progress: The active progress record (may be None for AGGREGATE path when
             no group progress was found).
-        scope: The story scope string (StoryScope.CHARACTER / GROUP / GLOBAL).
-        explicit_participants: Caller-supplied Persona list; semantics vary by scope:
+        owner: The story owner string (StoryOwner.CHARACTER / GROUP / GLOBAL).
+        explicit_participants: Caller-supplied Persona list; semantics vary by owner:
             - CHARACTER: extra personas to credit alongside the primary persona.
             - GROUP: the explicit participant list (required for LEGEND_AWARD pools).
             - GLOBAL: ignored.
@@ -1666,14 +1666,14 @@ def _maybe_fire_pool_on_completion(  # noqa: PLR0913
     participants = _resolve_participants_for_pool(
         completion=completion,
         progress=progress,
-        scope=scope,
+        owner=owner,
         explicit_participants=explicit_participants,
     )
     _fire_pool_with_context(
         pool=pool,
         beat=completion.beat,
         progress=progress,
-        scope=scope,
+        owner=owner,
         participants=participants,
         outcome_tier=outcome_tier,
         skip_effect_types=skip_effect_types,
@@ -1681,7 +1681,7 @@ def _maybe_fire_pool_on_completion(  # noqa: PLR0913
 
 
 def _check_legend_award_guards(
-    *, pool: ConsequencePool, scope: str, participants: list[Persona], skipping_legend: bool
+    *, pool: ConsequencePool, owner: str, participants: list[Persona], skipping_legend: bool
 ) -> None:
     """Refuse a pool whose LEGEND_AWARD could not be attributed to anyone.
 
@@ -1695,18 +1695,18 @@ def _check_legend_award_guards(
 
     if skipping_legend or not _pool_has_legend_award(pool):
         return
-    if scope == StoryScope.GLOBAL:
+    if owner == StoryOwner.GLOBAL:
         raise LegendAwardScopeError
     if not participants:
         raise LegendAwardParticipantMissingError
 
 
 def _resolution_character(
-    *, scope: str, progress: AnyStoryProgress | None, participants: list[Persona]
+    *, owner: str, progress: AnyStoryProgress | None, participants: list[Persona]
 ) -> ObjectDB:
     """The character a ResolutionContext hangs off.
 
-    CHARACTER scope uses the sheet driving the progress; GROUP and GLOBAL fall
+    CHARACTER owner uses the sheet driving the progress; GROUP and GLOBAL fall
     back to the first participant's. When neither resolves we hand back an
     unsaved stub: ResolutionContext requires a non-None character, and this path
     is only reached for pools with no character-targeted effects (LEGEND_AWARD is
@@ -1715,7 +1715,7 @@ def _resolution_character(
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
     character = None
-    if scope == StoryScope.CHARACTER and progress is not None:
+    if owner == StoryOwner.CHARACTER and progress is not None:
         character = progress.character_sheet.character
     elif participants and participants[0].character_sheet_id:
         character = participants[0].character_sheet.character
@@ -1762,7 +1762,7 @@ def _fire_pool_with_context(  # noqa: PLR0913
     pool: ConsequencePool,
     beat: Beat,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     participants: list[Persona],
     outcome_tier: CheckOutcome | None = None,
     skip_effect_types: frozenset[str] = frozenset(),
@@ -1782,12 +1782,12 @@ def _fire_pool_with_context(  # noqa: PLR0913
 
     _check_legend_award_guards(
         pool=pool,
-        scope=scope,
+        owner=owner,
         participants=participants,
         skipping_legend=EffectType.LEGEND_AWARD in skip_effect_types,
     )
     context = ResolutionContext(
-        character=_resolution_character(scope=scope, progress=progress, participants=participants),
+        character=_resolution_character(owner=owner, progress=progress, participants=participants),
         beat=beat,
         story=beat.episode.chapter.story,
         scene=None,

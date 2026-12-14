@@ -35,7 +35,7 @@ from world.missions.models import MissionNode
 from world.roster.factories import RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
-from world.stories.constants import BeatKind, BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatKind, BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -103,7 +103,7 @@ class ScenarioJourneyTests(APITestCase):
 
         self.story = StoryFactory(
             owners=[self.gm_account],
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=self.gm_table,
             status=StoryStatus.ACTIVE,
         )

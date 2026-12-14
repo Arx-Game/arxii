@@ -11,7 +11,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
 from world.scenes.factories import PersonaFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
@@ -53,8 +53,8 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         # Unrelated account — no relationship to the table
         cls.unrelated_account = AccountFactory()
 
-        # A GROUP-scope story with a progress record
-        cls.story = StoryFactory(scope=StoryScope.GROUP)
+        # A GROUP-owned story with a progress record
+        cls.story = StoryFactory(owner=StoryOwner.GROUP)
         cls.progress = GroupStoryProgressFactory(
             story=cls.story,
             gm_table=cls.gm_table,
@@ -122,7 +122,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
 
     def test_staff_can_create(self):
         """Staff can create a group progress record."""
-        other_story = StoryFactory(scope=StoryScope.GROUP)
+        other_story = StoryFactory(owner=StoryOwner.GROUP)
         other_table = GMTableFactory(gm=self.lead_gm_profile)
         self.client.force_authenticate(user=self.staff)
         url = reverse("groupstoryprogress-list")
@@ -136,7 +136,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
 
     def test_lead_gm_can_create(self):
         """Lead GM of the table can create a progress record for that table."""
-        other_story = StoryFactory(scope=StoryScope.GROUP)
+        other_story = StoryFactory(owner=StoryOwner.GROUP)
         other_table = GMTableFactory(gm=self.lead_gm_profile)
         self.client.force_authenticate(user=self.lead_gm_account)
         url = reverse("groupstoryprogress-list")
@@ -151,7 +151,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
     @suppress_permission_errors
     def test_member_cannot_create(self):
         """Table member (non-Lead-GM) cannot create progress records."""
-        other_story = StoryFactory(scope=StoryScope.GROUP)
+        other_story = StoryFactory(owner=StoryOwner.GROUP)
         self.client.force_authenticate(user=self.member_account)
         url = reverse("groupstoryprogress-list")
         data = {
@@ -167,7 +167,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
     def test_staff_can_update(self):
         """Staff can update a progress record."""
         # Create a fresh record (no current_episode) to avoid stale FK with --keepdb.
-        fresh_story = StoryFactory(scope=StoryScope.GROUP)
+        fresh_story = StoryFactory(owner=StoryOwner.GROUP)
         fresh_table = GMTableFactory(gm=self.lead_gm_profile)
         fresh_progress = GroupStoryProgressFactory(
             story=fresh_story, gm_table=fresh_table, current_episode=None
@@ -180,7 +180,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
 
     def test_lead_gm_can_update_own_table(self):
         """Lead GM can update progress for their own table."""
-        fresh_story = StoryFactory(scope=StoryScope.GROUP)
+        fresh_story = StoryFactory(owner=StoryOwner.GROUP)
         fresh_table = GMTableFactory(gm=self.lead_gm_profile)
         fresh_progress = GroupStoryProgressFactory(
             story=fresh_story, gm_table=fresh_table, current_episode=None
@@ -204,7 +204,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
 
     def test_filter_by_story(self):
         """Filter by story ID returns only matching records."""
-        other_story = StoryFactory(scope=StoryScope.GROUP)
+        other_story = StoryFactory(owner=StoryOwner.GROUP)
         other_table = GMTableFactory(gm=self.lead_gm_profile)
         other_progress = GroupStoryProgressFactory(story=other_story, gm_table=other_table)  # noqa: F841
 
@@ -230,7 +230,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
     def test_filter_by_gm_table(self):
         """Filter by gm_table ID returns only records for that table."""
         other_table = GMTableFactory(gm=self.lead_gm_profile)
-        other_story = StoryFactory(scope=StoryScope.GROUP)
+        other_story = StoryFactory(owner=StoryOwner.GROUP)
         GroupStoryProgressFactory(story=other_story, gm_table=other_table)
 
         self.client.force_authenticate(user=self.staff)
@@ -244,8 +244,8 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
 
     @suppress_permission_errors
     def test_create_rejects_non_group_scope_story(self):
-        """Creating with a CHARACTER-scope story returns 400."""
-        char_story = StoryFactory(scope=StoryScope.CHARACTER)
+        """Creating with a CHARACTER-owned story returns 400."""
+        char_story = StoryFactory(owner=StoryOwner.CHARACTER)
         self.client.force_authenticate(user=self.staff)
         url = reverse("groupstoryprogress-list")
         data = {

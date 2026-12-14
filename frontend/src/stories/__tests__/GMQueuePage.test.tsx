@@ -1,7 +1,7 @@
 /**
  * GMQueuePage Tests
  *
- * Tests rendering of the three sections, empty states, scope filter chips,
+ * Tests rendering of the three sections, empty states, owner filter chips,
  * loading skeleton, and the 403 not-a-GM error state.
  */
 
@@ -66,7 +66,7 @@ const fullResponse: GMQueueResponse = {
     {
       story_id: 1,
       story_title: 'Who Am I?',
-      scope: 'character',
+      owner: 'character',
       episode_id: 10,
       episode_title: 'The Reckoning',
       progress_type: 'character',
@@ -77,7 +77,7 @@ const fullResponse: GMQueueResponse = {
     {
       story_id: 2,
       story_title: 'Siege of Northhold',
-      scope: 'group',
+      owner: 'group',
       episode_id: 20,
       episode_title: 'The Siege',
       progress_type: 'group',
@@ -217,7 +217,7 @@ describe('GMQueuePage', () => {
     expect(screen.getByText(/You don't have a GM profile/i)).toBeInTheDocument();
   });
 
-  it('scope filter chip filters episodes by scope', async () => {
+  it('owner filter chip filters episodes by owner', async () => {
     const user = userEvent.setup();
     mockSuccess(fullResponse);
     render(<GMQueuePage />, { wrapper: createWrapper() });
@@ -227,10 +227,10 @@ describe('GMQueuePage', () => {
       expect(screen.getAllByTestId('episode-ready-card')).toHaveLength(2);
     });
 
-    // Click "Group" filter chip — filters to only group-scope episodes
+    // Click "Group" filter chip — filters to only group-owned episodes
     await user.click(screen.getByRole('button', { name: 'Group' }));
 
-    // Only the group-scope episode card should be visible
+    // Only the group-owned episode card should be visible
     expect(screen.getAllByTestId('episode-ready-card')).toHaveLength(1);
     // "Siege of Northhold" appears in the episode card (and also in the claim row)
     expect(screen.getAllByText('Siege of Northhold').length).toBeGreaterThanOrEqual(1);
@@ -239,7 +239,7 @@ describe('GMQueuePage', () => {
     expect(episodesSection.querySelectorAll('[data-testid="episode-ready-card"]')).toHaveLength(1);
   });
 
-  it('scope filter "All" shows all episodes', async () => {
+  it('owner filter "All" shows all episodes', async () => {
     const user = userEvent.setup();
     mockSuccess(fullResponse);
     render(<GMQueuePage />, { wrapper: createWrapper() });

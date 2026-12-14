@@ -70,11 +70,11 @@ test.describe('GM Stories — GM Queue page', () => {
     await expect(page.locator('h1').first()).toBeVisible();
   });
 
-  test('scope filter chips or section headings are present', async ({ page }) => {
+  test('owner filter chips or section headings are present', async ({ page }) => {
     await page.goto('/stories/gm-queue');
     await page.waitForLoadState('networkidle');
 
-    // GMQueuePage renders scope filter chips ("All / Personal / Group / Global")
+    // GMQueuePage renders owner filter chips ("All / Personal / Group / Global")
     // while data is loading. In no-backend mode the loading state resolves to
     // either the 403-fallback (NotGMPage) or an empty queue. Either way,
     // the page must render something meaningful.

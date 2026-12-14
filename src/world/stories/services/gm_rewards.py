@@ -18,19 +18,19 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.gm.services import award_gm_story_reward
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.gm.models import GMProfile, GMTable
 
-# A GROUP-scope award never scales past this many players, regardless of table size.
+# A GROUP-owned award never scales past this many players, regardless of table size.
 MAX_GROUP_PLAYERS_SERVED = 8
 
 
-def players_served_for_scope(
+def players_served_for_owner(
     *,
-    scope: str,
+    owner: str,
     gm_profile: GMProfile,
     character_sheet: CharacterSheet | None = None,
     gm_table: GMTable | None = None,
@@ -44,9 +44,9 @@ def players_served_for_scope(
         ``gm_table``, excluding the GM's own persona if seated, capped at
         ``MAX_GROUP_PLAYERS_SERVED``. 0 when no gm_table was resolvable.
     GLOBAL (or any other value): 0 — no players-served formula fits a
-        world-scope story yet (deferred, per the spec's Scope/follow-ups).
+        world-owned story yet (deferred, per the spec's Scope/follow-ups).
     """
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         if character_sheet is None:
             return 0
         from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
@@ -57,7 +57,7 @@ def players_served_for_scope(
         if player is not None and player.pk == gm_profile.account_id:
             return 0
         return 1
-    if scope == StoryScope.GROUP:
+    if owner == StoryOwner.GROUP:
         if gm_table is None:
             return 0
         from world.gm.models import GMTableMembership  # noqa: PLC0415
@@ -76,7 +76,7 @@ def players_served_for_scope(
 def credit_gm_story_reward(  # noqa: PLR0913
     *,
     resolved_by: GMProfile | None,
-    scope: str,
+    owner: str,
     character_sheet: CharacterSheet | None,
     gm_table: GMTable | None,
     per_player_xp: int,
@@ -86,14 +86,14 @@ def credit_gm_story_reward(  # noqa: PLR0913
     """Compute players_served and fire the GM Story Reward award; no-ops safely.
 
     No-ops when ``resolved_by`` is None (no GM identity resolved by the
-    caller) or when ``players_served_for_scope`` returns 0 (self-dealing,
-    GLOBAL scope, or an unresolvable anchor). ``label`` becomes the aggregate
+    caller) or when ``players_served_for_owner`` returns 0 (self-dealing,
+    GLOBAL owner, or an unresolvable anchor). ``label`` becomes the aggregate
     (never player-naming) tail of the XP transaction description.
     """
     if resolved_by is None:
         return
-    players_served = players_served_for_scope(
-        scope=scope,
+    players_served = players_served_for_owner(
+        owner=owner,
         gm_profile=resolved_by,
         character_sheet=character_sheet,
         gm_table=gm_table,

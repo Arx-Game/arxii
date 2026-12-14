@@ -94,7 +94,7 @@ const mockMyActiveResponse = {
     {
       story_id: 1,
       story_title: 'A tale of two cities',
-      scope: 'character' as const,
+      owner: 'character' as const,
       current_episode_id: 10,
       current_episode_title: 'The Arrival',
       chapter_title: 'Chapter One',
@@ -117,7 +117,7 @@ const mockGMQueueResponse = {
     {
       story_id: 5,
       story_title: 'The Siege',
-      scope: 'group' as const,
+      owner: 'group' as const,
       episode_id: 20,
       episode_title: 'The Final Push',
       progress_type: 'group' as const,
@@ -136,7 +136,7 @@ const mockStory = {
   description: 'A story of revolution.',
   status: 'active' as const,
   privacy: 'private' as const,
-  scope: 'character' as const,
+  owner: 'character' as const,
   owners: ['player1'],
   active_gms: [],
   character_sheet: 42,

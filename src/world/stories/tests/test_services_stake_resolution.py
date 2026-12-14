@@ -37,7 +37,7 @@ from world.stories.constants import (
     StakeOutcomeMethod,
     StakeResolutionColumn,
     StakeSubjectKind,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -67,9 +67,9 @@ from world.vitals.factories import CharacterVitalsFactory
 
 
 def _character_story_beat(**beat_kwargs):
-    """A CHARACTER-scope story with an OUTCOME_TIER beat and active progress."""
+    """A CHARACTER-owned story with an OUTCOME_TIER beat and active progress."""
     sheet = CharacterSheetFactory()
-    story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+    story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
     chapter = ChapterFactory(story=story)
     episode = EpisodeFactory(chapter=chapter)
     beat_kwargs.setdefault("predicate_type", BeatPredicateType.OUTCOME_TIER)

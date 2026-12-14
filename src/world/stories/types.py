@@ -143,11 +143,11 @@ class StoryLogEpisodeEntry:
 
 
 class MyActiveStoryEntry(TypedDict):
-    """One active-story row in MyActiveStoriesView (any scope)."""
+    """One active-story row in MyActiveStoriesView (any owner)."""
 
     story_id: int
     story_title: str
-    scope: str
+    owner: str
     current_episode_id: int | None
     current_episode_title: str | None
     chapter_title: str | None
@@ -180,7 +180,7 @@ class EpisodeReadyEntry(TypedDict):
 
     story_id: int
     story_title: str
-    scope: str
+    owner: str
     episode_id: int
     episode_title: str
     progress_type: str
@@ -226,7 +226,7 @@ class WaitingForGMEntry(TypedDict):
 
     story_id: int
     story_title: str
-    scope: str
+    owner: str
     progress_type: str
     progress_id: int
     episode_id: int | None
@@ -258,7 +258,7 @@ class WaitingStoryEntry(TypedDict):
 
     story_id: int
     story_title: str
-    scope: str
+    owner: str
     last_advanced_at: datetime
     days_waiting: int
 
@@ -268,7 +268,7 @@ class FrontierStoryEntry(TypedDict):
 
     story_id: int
     story_title: str
-    scope: str
+    owner: str
 
 
 class PendingCanonReviewEntry(TypedDict):

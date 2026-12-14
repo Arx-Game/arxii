@@ -13,7 +13,7 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.services import beat as beat_service, on_mission_complete_for_beat
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -90,7 +90,7 @@ class MissionBeatCompletionTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.template = MissionTemplateFactory(name="beat-completion-tmpl")
         cls.sheet = CharacterSheetFactory()
-        cls.story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
+        cls.story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
         cls.chapter = ChapterFactory(story=cls.story)
         cls.episode = EpisodeFactory(chapter=cls.chapter)
 

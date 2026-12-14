@@ -428,7 +428,7 @@ class GMLevelCap(SharedMemoryModel):
         default=ImpactTier.LOCAL,
         db_default=ImpactTier.LOCAL.value,
         help_text=(
-            "Widest scope a GM at this level may tell: a story's reach and each stake's "
+            "Widest scope a GM at this level may tell: a story's scope and each stake's "
             "scope (#4599, rule 30). Staff are never capped."
         ),
     )
@@ -443,12 +443,12 @@ class GMLevelCap(SharedMemoryModel):
     )
     allow_global_scope_authoring = models.BooleanField(
         default=False,
-        help_text="Whether a GM at this level may author global-scope content.",
+        help_text="Whether a GM at this level may author global-owned content.",
     )
     auto_clear_regional = models.BooleanField(
         default=False,
         help_text=(
-            "Whether a GM at this level auto-clears REGIONAL impact-tier "
+            "Whether a GM at this level auto-clears REGIONAL scope "
             "stories without a manual CanonReview (#2003)."
         ),
     )

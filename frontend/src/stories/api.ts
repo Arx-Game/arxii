@@ -3,7 +3,7 @@
  *
  * Covers the full Phase 1-3 backend surface:
  * - Story / Chapter / Episode / Beat CRUD
- * - Progress models (GROUP / GLOBAL; CHARACTER scope has no ViewSet)
+ * - Progress models (GROUP / GLOBAL; CHARACTER owner has no ViewSet)
  * - Action endpoints (resolve, mark, contribute, AGM claims, session requests)
  * - Dashboards (my-active, gm-queue, staff-workload)
  *
@@ -192,7 +192,7 @@ export async function requestCanonReviewChanges(
 
 export interface ListStoriesParams {
   status?: string;
-  scope?: string;
+  owner?: string;
   privacy?: string;
   search?: string;
   ordering?: string;
@@ -486,7 +486,7 @@ export async function getConsequencePoolDetail(id: number): Promise<ConsequenceP
 }
 
 // ---------------------------------------------------------------------------
-// Progress reads (GROUP and GLOBAL; CHARACTER scope has no ViewSet)
+// Progress reads (GROUP and GLOBAL; CHARACTER owner has no ViewSet)
 // ---------------------------------------------------------------------------
 
 export interface ListGroupProgressParams {
@@ -987,23 +987,23 @@ export async function deleteTransitionRequiredOutcome(id: number): Promise<void>
 // ---------------------------------------------------------------------------
 
 /**
- * POST /api/stories/{id}/assign-to-scope/
- * Body: { scope: "character" | "group" | "global", character_sheet?: number,
+ * POST /api/stories/{id}/assign-to-owner/
+ * Body: { owner: "character" | "group" | "global", character_sheet?: number,
  *         gm_table?: number }
  * Lifts a story out of UNASSIGNED. Returns 200 with the updated Story.
  * Re-assigning an already-assigned story is rejected by the backend with 400;
  * the caller surfaces that error — no special handling here.
  */
 export async function assignStory(storyId: number, body: AssignStoryBody): Promise<Story> {
-  const res = await apiFetch(`/api/stories/${storyId}/assign-to-scope/`, {
+  const res = await apiFetch(`/api/stories/${storyId}/assign-to-owner/`, {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
     // Preserve the response for the caller to inspect field errors
-    // (ScopeAssignDialog surfaces the re-assign-guard 400 message).
-    const err = new Error('Failed to assign story to scope') as Error & {
+    // (OwnerAssignDialog surfaces the re-assign-guard 400 message).
+    const err = new Error('Failed to assign story to owner') as Error & {
       response?: Response;
     };
     err.response = res;

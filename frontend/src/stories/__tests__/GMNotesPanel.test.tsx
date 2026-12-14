@@ -18,7 +18,7 @@
  *  - on error: surfaces a minimal INLINE error (mirrors PromoteMaturityButton's
  *    DRF-error pattern — err.response.json() → body / non_field_errors / detail)
  *
- * Mirrors the PromoteMaturityButton / ScopeAssignDialog harness: mock
+ * Mirrors the PromoteMaturityButton / OwnerAssignDialog harness: mock
  * `../queries` so useStoryNotes returns controllable data/loading/empty and
  * useCreateStoryNote a controllable mock mutation; mock `sonner`.
  */

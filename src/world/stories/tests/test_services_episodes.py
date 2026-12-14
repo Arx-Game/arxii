@@ -207,12 +207,12 @@ class ResolveEpisodeStoryCascadeTests(EvenniaTestCase):
         from world.stories.constants import (
             BeatPredicateType,
             StoryMilestoneType,
-            StoryScope,
+            StoryOwner,
         )
 
         # The referenced story (ref_story) starts at ch1, will advance to ch2.
         ref_sheet = CharacterSheetFactory()
-        ref_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=ref_sheet)
+        ref_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=ref_sheet)
         ref_ch1 = ChapterFactory(story=ref_story, order=1)
         ref_ch2 = ChapterFactory(story=ref_story, order=2)
         ref_ep1 = EpisodeFactory(chapter=ref_ch1)
@@ -230,7 +230,7 @@ class ResolveEpisodeStoryCascadeTests(EvenniaTestCase):
         # The gated story has a STORY_AT_MILESTONE beat on ref_ch2.
         gated_sheet = CharacterSheetFactory()
         gated_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=gated_sheet,
         )
         gated_episode = EpisodeFactory(chapter=ChapterFactory(story=gated_story))

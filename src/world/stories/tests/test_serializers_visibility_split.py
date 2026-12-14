@@ -22,7 +22,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
-from world.stories.constants import StoryMaturity, StoryScope
+from world.stories.constants import StoryMaturity, StoryOwner
 from world.stories.factories import ChapterFactory, EpisodeFactory, StoryFactory
 from world.stories.serializers import (
     ChapterDetailSerializer,
@@ -56,7 +56,7 @@ class StoryDetailVisibilitySplitTests(APITestCase):
         cls.player_sheet = _make_character_sheet_for_account(cls.player_account)
 
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.player_sheet,
             primary_table=cls.gm_table,
             description=DESCRIPTION_SENTINEL,
@@ -196,7 +196,7 @@ class StoryDetailVisibilitySplitTests(APITestCase):
         owner_account = AccountFactory()
         owner_sheet = _make_character_sheet_for_account(owner_account)
         owner_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=owner_sheet,
             primary_table=self.gm_table,
             description=DESCRIPTION_SENTINEL,
@@ -246,7 +246,7 @@ class DefaultDenyVisibilityTests(TestCase):
         cls.player_sheet = _make_character_sheet_for_account(cls.player_account)
 
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.player_sheet,
             primary_table=cls.gm_table,
             description=DESCRIPTION_SENTINEL,
@@ -364,19 +364,19 @@ class StoryDetailTenureIdTests(TestCase):
     """
 
     def test_character_scope_story_with_current_tenure_returns_tenure_id(self):
-        """A CHARACTER-scope story whose character has a current tenure."""
+        """A CHARACTER-owned story whose character has a current tenure."""
         sheet = CharacterSheetFactory()
         roster_entry = RosterEntryFactory(character_sheet=sheet)
         tenure = RosterTenureFactory(roster_entry=roster_entry)
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
 
         data = StoryDetailSerializer(story, context={}).data
 
         self.assertEqual(data["tenure_id"], tenure.pk)
 
     def test_group_scope_story_has_no_character_sheet_and_null_tenure_id(self):
-        """A GROUP-scope story has no ``character_sheet`` — ``tenure_id`` is null."""
-        story = StoryFactory(scope=StoryScope.GROUP, character_sheet=None)
+        """A GROUP-owned story has no ``character_sheet`` — ``tenure_id`` is null."""
+        story = StoryFactory(owner=StoryOwner.GROUP, character_sheet=None)
 
         data = StoryDetailSerializer(story, context={}).data
 
@@ -384,8 +384,8 @@ class StoryDetailTenureIdTests(TestCase):
         self.assertIsNone(data["tenure_id"])
 
     def test_global_scope_story_has_no_character_sheet_and_null_tenure_id(self):
-        """A GLOBAL-scope story has no ``character_sheet`` — ``tenure_id`` is null."""
-        story = StoryFactory(scope=StoryScope.GLOBAL, character_sheet=None)
+        """A GLOBAL-owned story has no ``character_sheet`` — ``tenure_id`` is null."""
+        story = StoryFactory(owner=StoryOwner.GLOBAL, character_sheet=None)
 
         data = StoryDetailSerializer(story, context={}).data
 
@@ -393,9 +393,9 @@ class StoryDetailTenureIdTests(TestCase):
         self.assertIsNone(data["tenure_id"])
 
     def test_character_with_no_current_tenure_returns_null_tenure_id(self):
-        """A CHARACTER-scope story whose character has no roster tenure at all."""
+        """A CHARACTER-owned story whose character has no roster tenure at all."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
 
         data = StoryDetailSerializer(story, context={}).data
 

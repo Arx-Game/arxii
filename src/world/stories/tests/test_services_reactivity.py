@@ -20,7 +20,7 @@ from world.scenes.factories import PersonaFactory
 from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -52,8 +52,8 @@ class OnCharacterLevelChangedTests(EvenniaTestCase):
             story=episode.chapter.story,
             current_episode=episode,
         )
-        # Update the story scope and owner for CHARACTER scope to validate.
-        progress.story.scope = StoryScope.CHARACTER
+        # Update the story owner for CHARACTER owner to validate.
+        progress.story.owner = StoryOwner.CHARACTER
         progress.story.character_sheet = sheet
         progress.story.save()
 
@@ -92,7 +92,7 @@ class OnAchievementEarnedTests(EvenniaTestCase):
         persona = PersonaFactory(character_sheet=sheet)
         table = GMTableFactory()
         GMTableMembershipFactory(table=table, persona=persona)
-        story = StoryFactory(scope=StoryScope.GROUP, character_sheet=None)
+        story = StoryFactory(owner=StoryOwner.GROUP, character_sheet=None)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         GroupStoryProgressFactory(
             story=story,
@@ -108,7 +108,7 @@ class OnAchievementEarnedTests(EvenniaTestCase):
             outcome=BeatOutcome.UNSATISFIED,
         )
         # Member earns the achievement; Wave 5 ANY-member semantics flip
-        # GROUP-scope ACHIEVEMENT_HELD beats as soon as any active member
+        # GROUP-owned ACHIEVEMENT_HELD beats as soon as any active member
         # has the achievement.
         CharacterAchievementFactory(character_sheet=sheet, achievement=achievement)
         on_achievement_earned(sheet, achievement)
@@ -130,7 +130,7 @@ class OnAchievementEarnedTests(EvenniaTestCase):
 class OnConditionAppliedTests(EvenniaTestCase):
     def test_reevaluates_character_scope_condition_beat(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -155,7 +155,7 @@ class OnConditionExpiredTests(EvenniaTestCase):
     def test_does_not_reflip_satisfied_beat(self) -> None:
         """on_condition_expired runs without error and doesn't un-flip SUCCESS."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -181,7 +181,7 @@ class OnCodexEntryUnlockedTests(EvenniaTestCase):
         roster_entry = RosterEntryFactory(character_sheet=sheet, roster=roster)
         codex_entry = CodexEntryFactory()
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -210,7 +210,7 @@ class OnStoryAdvancedCascadeTests(EvenniaTestCase):
         required chapter flips to SUCCESS."""
         from world.stories.constants import StoryMilestoneType
 
-        referenced_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=None)
+        referenced_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=None)
         # Build two chapters on referenced_story (ch1 establishes the
         # "already advanced" ordering; ch2 is the target the beat cares about).
         ChapterFactory(story=referenced_story, order=1)
@@ -228,7 +228,7 @@ class OnStoryAdvancedCascadeTests(EvenniaTestCase):
 
         # Build the gated story with a STORY_AT_MILESTONE beat.
         gated_sheet = CharacterSheetFactory()
-        gated_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=gated_sheet)
+        gated_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=gated_sheet)
         gated_episode = EpisodeFactory(chapter=ChapterFactory(story=gated_story))
         StoryProgressFactory(
             story=gated_story,
@@ -254,11 +254,11 @@ class OnStoryAdvancedCascadeTests(EvenniaTestCase):
         progress are not re-evaluated."""
         from world.stories.constants import StoryMilestoneType
 
-        referenced_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=None)
+        referenced_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=None)
         ref_ch = ChapterFactory(story=referenced_story, order=1)
 
         gated_sheet = CharacterSheetFactory()
-        gated_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=gated_sheet)
+        gated_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=gated_sheet)
         gated_ch = ChapterFactory(story=gated_story)
         beat_episode = EpisodeFactory(chapter=gated_ch, order=1)
         current_episode = EpisodeFactory(chapter=gated_ch, order=2)
@@ -287,7 +287,7 @@ class OnStoryAdvancedCascadeTests(EvenniaTestCase):
 class HookIdempotencyTests(EvenniaTestCase):
     def test_double_call_does_not_duplicate_beat_completions(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -313,14 +313,14 @@ class GlobalScopeProgressIterationTests(EvenniaTestCase):
     def test_global_progress_picked_up_via_participation(self) -> None:
         """Hook walks through StoryParticipation → GlobalStoryProgress."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.GLOBAL, character_sheet=None)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, character_sheet=None)
         StoryParticipationFactory(story=story, character=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         GlobalStoryProgressFactory(story=story, current_episode=episode)
 
         from world.stories.constants import StoryMilestoneType
 
-        ref_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=None)
+        ref_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=None)
         ref_ch = ChapterFactory(story=ref_story, order=1)
         BeatFactory(
             episode=episode,

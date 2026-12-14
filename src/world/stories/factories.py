@@ -27,7 +27,7 @@ from world.stories.constants import (
     StakeRewardSink,
     StakeSubjectKind,
     StoryGMOfferStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.models import (
     AggregateBeatContribution,
@@ -104,7 +104,7 @@ class StoryFactory(factory_django.DjangoModelFactory):
     description = factory.Faker("paragraph", nb_sentences=3)
     status = StoryStatus.ACTIVE
     privacy = StoryPrivacy.PUBLIC
-    scope = StoryScope.CHARACTER
+    owner = StoryOwner.CHARACTER
     character_sheet = None  # Tests that need character-scoped stories set this explicitly.
     created_in_era = None
 
@@ -130,9 +130,9 @@ class StoryFactory(factory_django.DjangoModelFactory):
 
 
 class PersonalStoryFactory(StoryFactory):
-    """Factory for creating CHARACTER-scope stories (personal arcs).
+    """Factory for creating CHARACTER-owned stories (personal arcs).
 
-    scope=CHARACTER is already the StoryFactory default; this subclass exists
+    owner=CHARACTER is already the StoryFactory default; this subclass exists
     as a named alias for tests that historically referenced PersonalStoryFactory.
     Set character_sheet explicitly when a FK to CharacterSheet is needed.
     """
@@ -455,8 +455,8 @@ class TransitionRequiredOutcomeFactory(factory_django.DjangoModelFactory):
 class BeatCompletionFactory(factory_django.DjangoModelFactory):
     """Factory for creating BeatCompletion audit ledger entries.
 
-    Defaults to CHARACTER-scope (character_sheet populated, gm_table null).
-    For GROUP-scope completions override beat and set gm_table; for GLOBAL-scope
+    Defaults to CHARACTER-owned (character_sheet populated, gm_table null).
+    For GROUP-owned completions override beat and set gm_table; for GLOBAL-owned
     override beat and leave both character_sheet and gm_table as None.
     """
 
@@ -489,8 +489,8 @@ class AggregateBeatContributionFactory(factory_django.DjangoModelFactory):
 class EpisodeResolutionFactory(factory_django.DjangoModelFactory):
     """Factory for creating EpisodeResolution audit ledger entries.
 
-    Defaults to a CHARACTER-scope episode/story with character_sheet populated.
-    For GROUP or GLOBAL scope tests, override episode and set the appropriate FK.
+    Defaults to a CHARACTER-owned episode/story with character_sheet populated.
+    For GROUP or GLOBAL owner tests, override episode and set the appropriate FK.
     """
 
     class Meta:
@@ -523,7 +523,7 @@ class GroupStoryProgressFactory(factory_django.DjangoModelFactory):
     class Meta:
         model = GroupStoryProgress
 
-    story = factory.SubFactory(StoryFactory, scope=StoryScope.GROUP)
+    story = factory.SubFactory(StoryFactory, owner=StoryOwner.GROUP)
     gm_table = factory.SubFactory("world.gm.factories.GMTableFactory")
     current_episode = None
     is_active = True
@@ -535,7 +535,7 @@ class GlobalStoryProgressFactory(factory_django.DjangoModelFactory):
     class Meta:
         model = GlobalStoryProgress
 
-    story = factory.SubFactory(StoryFactory, scope=StoryScope.GLOBAL)
+    story = factory.SubFactory(StoryFactory, owner=StoryOwner.GLOBAL)
     current_episode = None
     is_active = True
 
@@ -566,7 +566,7 @@ class StoryGMOfferFactory(factory_django.DjangoModelFactory):
     class Meta:
         model = StoryGMOffer
 
-    story = factory.SubFactory(StoryFactory, scope=StoryScope.CHARACTER, primary_table=None)
+    story = factory.SubFactory(StoryFactory, owner=StoryOwner.CHARACTER, primary_table=None)
     offered_to = factory.SubFactory(_GM_PROFILE_FACTORY)
     offered_by_account = factory.SubFactory("evennia_extensions.factories.AccountFactory")
     status = StoryGMOfferStatus.PENDING

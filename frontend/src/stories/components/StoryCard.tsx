@@ -5,7 +5,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatRelativeTime } from '@/lib/relativeTime';
-import { ScopeBadge } from './ScopeBadge';
+import { OwnerBadge } from './OwnerBadge';
 import { StatusBadge } from './StatusBadge';
 import type { MyActiveStoryEntry } from '../types';
 
@@ -38,7 +38,7 @@ export function StoryCard({ entry }: StoryCardProps) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-base font-semibold">{entry.story_title}</span>
-            <ScopeBadge scope={entry.scope} />
+            <OwnerBadge owner={entry.owner} />
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">

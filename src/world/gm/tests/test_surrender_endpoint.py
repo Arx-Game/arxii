@@ -8,7 +8,7 @@ from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.narrative.models import NarrativeMessage
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 
 
@@ -27,7 +27,7 @@ class StorySurrenderEndpointTest(APITestCase):
         return StoryFactory(
             owners=[self.lead_gm_account],
             primary_table=self.gm_table,
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=self.character_sheet,
         )
 

@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from web.api.permissions import account_may_play
 from world.gm.models import GMProfile, GMTable
 from world.gm.services import played_sheet_ids
-from world.stories.constants import AssistantClaimStatus, StoryScope
+from world.stories.constants import AssistantClaimStatus, StoryOwner
 from world.stories.models import (
     AssistantGMClaim,
     Beat,
@@ -968,7 +968,7 @@ class CanDetachStoryFromTable(permissions.BasePermission):
     - Staff — always.
     - Lead GM of the story's current primary_table
       (story.primary_table.gm == request.user.gm_profile).
-    - The story owner (CHARACTER scope): the user plays the story's character_sheet.
+    - The story owner (CHARACTER owner): the user plays the story's character_sheet.
     """
 
     message = (
@@ -998,7 +998,7 @@ class CanDetachStoryFromTable(permissions.BasePermission):
             if gm_profile is not None and story.primary_table.gm_id == gm_profile.pk:
                 return True
 
-        # CHARACTER-scope story owner: the user plays the story's character.
+        # CHARACTER-owned story owner: the user plays the story's character.
         if story.character_sheet_id is not None and account_may_play(
             request.user, story.character_sheet_id
         ):
@@ -1200,7 +1200,7 @@ def classify_story_log_viewer_role(
     Priority order:
     - staff: user.is_staff
     - lead_gm: user has a GMProfile and is the Lead GM of story.primary_table
-    - player: user has access to the story (participant, owner, or appropriate scope)
+    - player: user has access to the story (participant, owner, or appropriate owner)
     - no_access: none of the above
     """
     if not user.is_authenticated:
@@ -1260,16 +1260,16 @@ def _story_log_user_has_access(
     progress: "AnyStoryProgress | None",
 ) -> bool:
     """Return True if ``user`` is a player-tier viewer of this story."""
-    # CHARACTER scope: this user plays the story's character.
+    # CHARACTER owner: this user plays the story's character.
     if (
-        story.scope == StoryScope.CHARACTER
+        story.owner == StoryOwner.CHARACTER
         and story.character_sheet_id is not None
         and account_may_play(user, story.character_sheet_id)
     ):
         return True
 
-    # GROUP scope: user is an active member of the GMTable with progress.
-    if story.scope == StoryScope.GROUP and progress is not None:
+    # GROUP owner: user is an active member of the GMTable with progress.
+    if story.owner == StoryOwner.GROUP and progress is not None:
         gm_table = progress.gm_table if isinstance(progress, GroupStoryProgress) else None
         if gm_table is not None:
             return (
@@ -1281,13 +1281,13 @@ def _story_log_user_has_access(
                 .exists()
             )
 
-    # GLOBAL scope: any authenticated user has player-tier access.
-    if story.scope == StoryScope.GLOBAL:
+    # GLOBAL owner: any authenticated user has player-tier access.
+    if story.owner == StoryOwner.GLOBAL:
         return True
 
     # Fallback: explicit StoryParticipation covers non-owner participants
     # on CHARACTER stories that belong to a different character, and
-    # any edge cases not covered by scope rules above.
+    # any edge cases not covered by owner rules above.
     return (
         cast(Any, story)
         .participants.filter(

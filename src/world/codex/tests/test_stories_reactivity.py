@@ -11,7 +11,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.codex.factories import CharacterCodexKnowledgeFactory, CodexEntryFactory
 from world.roster.factories import RosterEntryFactory, RosterFactory
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -28,7 +28,7 @@ class CodexAddProgressReactivityTests(EvenniaTestCase):
         roster_entry = RosterEntryFactory(character_sheet=sheet, roster=roster)
         codex_entry = CodexEntryFactory(learn_threshold=10)
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -59,7 +59,7 @@ class CodexAddProgressReactivityTests(EvenniaTestCase):
         roster_entry = RosterEntryFactory(character_sheet=sheet, roster=roster)
         codex_entry = CodexEntryFactory(learn_threshold=10)
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,

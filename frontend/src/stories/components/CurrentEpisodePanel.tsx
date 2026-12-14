@@ -10,12 +10,12 @@ interface CurrentEpisodePanelProps {
   episodeId: number;
   /**
    * Character sheet ID forwarded to BeatList for the contribute action.
-   * Pass story.character_sheet for CHARACTER-scope stories.
+   * Pass story.character_sheet for CHARACTER-owned stories.
    */
   characterSheetId?: number | null;
   /**
    * Roster tenure ID forwarded to BeatList so it can auto-surface pending
-   * treasured-subject sign-offs on beats (#1853). Same scope rule as
+   * treasured-subject sign-offs on beats (#1853). Same owner rule as
    * characterSheetId — pass the viewer's tenure for this story's character.
    */
   tenureId?: number | null;

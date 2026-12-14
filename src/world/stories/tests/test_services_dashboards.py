@@ -7,7 +7,7 @@ A foreclosed record must surface an honest nudge (unresolved) or closure line
 from django.test import TestCase
 from django.utils import timezone
 
-from world.stories.constants import ProgressStatus, StoryScope
+from world.stories.constants import ProgressStatus, StoryOwner
 from world.stories.factories import StoryFactory, StoryProgressFactory
 from world.stories.services.dashboards import compute_story_status_line
 from world.stories.types import StoryStatus
@@ -15,7 +15,7 @@ from world.stories.types import StoryStatus
 
 class ComputeStoryStatusLineForeclosedTests(TestCase):
     def _foreclosed_progress(self, *, resolved_at=None):
-        story = StoryFactory(status=StoryStatus.COMPLETED, scope=StoryScope.CHARACTER)
+        story = StoryFactory(status=StoryStatus.COMPLETED, owner=StoryOwner.CHARACTER)
         return StoryProgressFactory(
             story=story,
             status=ProgressStatus.FORECLOSED,

@@ -7,15 +7,15 @@ from world.stories.constants import (
     CustodyScope,
     ProgressStatus,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
     custody_scope_index,
 )
 
 
 class BackboneConstantsTests(SimpleTestCase):
     def test_story_scope_has_unassigned(self):
-        self.assertEqual(StoryScope.UNASSIGNED, "unassigned")
-        self.assertIn(StoryScope.UNASSIGNED, StoryScope.values)
+        self.assertEqual(StoryOwner.UNASSIGNED, "unassigned")
+        self.assertIn(StoryOwner.UNASSIGNED, StoryOwner.values)
 
     def test_story_maturity_members(self):
         self.assertEqual(set(StoryMaturity.values), {"pitch", "outline", "plot"})

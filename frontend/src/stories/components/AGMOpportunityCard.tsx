@@ -1,7 +1,7 @@
 /**
  * AGMOpportunityCard — a single AGM-eligible beat row on the Opportunities page.
  *
- * Shows beat context (description, story/episode hierarchy, scope badge),
+ * Shows beat context (description, story/episode hierarchy, owner badge),
  * an indicator if the current user already has an active claim, and the
  * RequestClaimDialog trigger.
  */
@@ -51,7 +51,7 @@ export function AGMOpportunityCard({ beat, myClaimsOnBeat }: AGMOpportunityCardP
   return (
     <Card data-testid="agm-opportunity-card">
       <CardContent className="py-4">
-        {/* Header: story + scope */}
+        {/* Header: story + owner */}
         <div className="flex flex-wrap items-center gap-2">
           {beat.story_title && <span className="text-base font-semibold">{beat.story_title}</span>}
           {hasActiveClaim && (

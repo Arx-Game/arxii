@@ -2,8 +2,8 @@
  * StoryDetailPage — player read-only view of a single story.
  *
  * Shows:
- *  1. Story header (title, scope badge, status, breadcrumb)
- *  2. "Change my GM" / "Offer to a GM" CTA (CHARACTER-scope, owned stories only)
+ *  1. Story header (title, owner badge, status, breadcrumb)
+ *  2. "Change my GM" / "Offer to a GM" CTA (CHARACTER-owned, owned stories only)
  *  3. Current Episode Panel (beats)
  *  4. Story Log timeline
  *  5. Session request status
@@ -15,7 +15,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useStory, useMyActiveStories } from '../queries';
-import { ScopeBadge } from '../components/ScopeBadge';
+import { OwnerBadge } from '../components/OwnerBadge';
 import { StatusBadge } from '../components/StatusBadge';
 import { CurrentEpisodePanel } from '../components/CurrentEpisodePanel';
 import { StoryLog } from '../components/StoryLog';
@@ -62,12 +62,12 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
   const activeEntry = allEntries.find((e) => e.story_id === storyId);
 
   // The "Change my GM" CTA is visible only when:
-  //   1. The story is CHARACTER-scope.
+  //   1. The story is CHARACTER-owned.
   //   2. This story appears in myActive.character_stories — this means the
   //      current user's character is the owner of this story.
   const isOwnedCharacterStory =
     story != null &&
-    story.scope === 'character' &&
+    story.owner === 'character' &&
     (myActive?.character_stories ?? []).some((e) => e.story_id === storyId);
 
   // The "Send OOC notice" CTA is rendered optimistically when the story has an
@@ -118,7 +118,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{story.title}</h1>
-          <ScopeBadge scope={story.scope ?? 'character'} />
+          <OwnerBadge owner={story.owner ?? 'character'} />
           <MuteStoryToggle storyId={storyId} />
         </div>
 

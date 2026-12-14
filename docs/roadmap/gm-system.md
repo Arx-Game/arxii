@@ -90,9 +90,9 @@ unlocks, never grants" makes XP scarce, so this is the pull). Built:
   (`world.stories.services.feedback.submit_story_feedback` — a served participant only,
   never a spectator; self-feedback already excluded upstream).
 - Award magnitude scales by players served (`world.stories.services.gm_rewards
-  .players_served_for_scope`, capped at 8 for GROUP scope) and event weight (beat <
+  .players_served_for_owner`, capped at 8 for GROUP owner) and event weight (beat <
   episode < story completion) — never flattened to a boolean. A GM running their own
-  solo CHARACTER-scope arc is a self-dealing no-op.
+  solo CHARACTER-owned arc is a self-dealing no-op.
 - Machine-graded combat/mission outcome tiers (`record_outcome_tier_completion`) never
   award — that path never passes a GM identity through, by construction.
 

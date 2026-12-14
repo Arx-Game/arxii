@@ -1,8 +1,8 @@
-"""Tests for the web impact-tier request-loop seam (#3304).
+"""Tests for the web scope request-loop seam (#3304).
 
 ``StoryViewSet.perform_update`` wires ``ensure_canon_review_for_story`` into
-the generic PATCH /api/stories/{id}/ path whenever ``impact_tier`` changes —
-the web half of the seam telnet's ``story impact`` covers on the other side
+the generic PATCH /api/stories/{id}/ path whenever ``scope`` changes —
+the web half of the seam telnet's ``story scope`` covers on the other side
 (``integration_tests/test_running_a_story_journeys.py::CallingTheCanon``).
 
 PATCH on this endpoint is staff-only today (``IsStoryOwnerOrStaff.
@@ -24,7 +24,7 @@ from world.stories.models import CanonReview
 
 
 class StoryImpactUpdateViewSetTest(APITestCase):
-    """PATCH /api/stories/{id}/ with a raised impact_tier requests a review."""
+    """PATCH /api/stories/{id}/ with a raised scope requests a review."""
 
     @classmethod
     def setUpTestData(cls):
@@ -36,10 +36,10 @@ class StoryImpactUpdateViewSetTest(APITestCase):
         return self.client.patch(url, body, format="json")
 
     def test_raising_to_world_creates_pending_review(self):
-        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(scope=ImpactTier.LOCAL)
         self.client.force_authenticate(user=self.staff_account)
 
-        response = self._patch(story, {"impact_tier": "world"})
+        response = self._patch(story, {"scope": "world"})
 
         assert response.status_code == 200, response.data
         review = CanonReview.objects.get(story=story)
@@ -48,10 +48,10 @@ class StoryImpactUpdateViewSetTest(APITestCase):
 
     def test_raising_to_regional_with_no_actor_gm_profile_stays_pending(self):
         """A staff actor has no GMProfile — auto-clear never applies to them."""
-        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(scope=ImpactTier.LOCAL)
         self.client.force_authenticate(user=self.staff_account)
 
-        response = self._patch(story, {"impact_tier": "regional"})
+        response = self._patch(story, {"scope": "regional"})
 
         assert response.status_code == 200, response.data
         review = CanonReview.objects.get(story=story)
@@ -60,10 +60,10 @@ class StoryImpactUpdateViewSetTest(APITestCase):
     def test_raising_to_regional_auto_clears_for_experienced_staff_gm(self):
         """A staff account that also holds an EXPERIENCED GMProfile auto-clears."""
         GMProfileFactory(account=self.staff_account, level=GMLevel.EXPERIENCED)
-        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(scope=ImpactTier.LOCAL)
         self.client.force_authenticate(user=self.staff_account)
 
-        response = self._patch(story, {"impact_tier": "regional"})
+        response = self._patch(story, {"scope": "regional"})
 
         assert response.status_code == 200, response.data
         review = CanonReview.objects.get(story=story)
@@ -72,7 +72,7 @@ class StoryImpactUpdateViewSetTest(APITestCase):
         assert review.notes == "auto-cleared by GM level cap"
 
     def test_unchanged_tier_creates_no_review(self):
-        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(scope=ImpactTier.LOCAL)
         self.client.force_authenticate(user=self.staff_account)
 
         response = self._patch(story, {"title": "Renamed"})

@@ -5,7 +5,7 @@ from evennia_extensions.factories import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
@@ -34,7 +34,7 @@ class StoryModelTestCase(TestCase):
         cls.user = AccountFactory()
         cls.story = StoryFactory()
         cls.private_story = StoryFactory(privacy=StoryPrivacy.PRIVATE)
-        # PersonalStoryFactory is a CHARACTER-scope story; no legacy fields.
+        # PersonalStoryFactory is a CHARACTER-owned story; no legacy fields.
         cls.personal_story = PersonalStoryFactory()
 
     def test_is_active_returns_false_without_gms(self):
@@ -63,8 +63,8 @@ class StoryModelTestCase(TestCase):
         assert not self.private_story.can_player_apply(self.user)
 
     def test_personal_story_has_character_scope(self):
-        """CHARACTER-scope stories created via PersonalStoryFactory have scope=CHARACTER."""
-        assert self.personal_story.scope == StoryScope.CHARACTER
+        """CHARACTER-owned stories created via PersonalStoryFactory have owner=CHARACTER."""
+        assert self.personal_story.owner == StoryOwner.CHARACTER
 
     def test_owner_account_ids_caches_and_invalidates(self):
         """owner_account_ids is identity-map cached; invalidate_owner_cache

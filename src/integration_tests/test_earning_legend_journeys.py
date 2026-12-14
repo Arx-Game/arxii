@@ -47,7 +47,7 @@ from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
     StakeResolutionColumn,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -144,7 +144,7 @@ class _Village(JourneyCase):
         """Two episodes, the second the ending, each with one staked beat."""
         story = StoryFactory(
             title=f"The Village of {table.name}",
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             primary_table=table,
         )
         chapter = ChapterFactory(story=story, order=1, is_active=True)
@@ -234,7 +234,7 @@ class DeclaringDangerAfterwards(_Village):
         ysmay = _leveled("Ysmay", PARTY_LEVEL, self.hall)
         story = StoryFactory(
             title="A Quiet Errand",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=ysmay.sheet_data,
             primary_table=table,
         )
@@ -310,7 +310,7 @@ class DeclaringDangerAfterwards(_Village):
         ysmay = _leveled("Ysmay", PARTY_LEVEL, self.hall)
         story = StoryFactory(
             title="A Quiet Errand",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=ysmay.sheet_data,
             primary_table=table,
         )
@@ -377,17 +377,17 @@ class AnEncountersRiskIsCappedByTheGMLevel(_Village):
         self.assertEqual(encounter.risk_level, "low")
 
 
-class DangerAndReachSetTheValue(_Village):
-    """A lesser danger pays less, a wider reach pays more, and no class level pays nothing."""
+class DangerAndScopeSetTheValue(_Village):
+    """A lesser danger pays less, a wider scope pays more, and no class level pays nothing."""
 
     def _one_beat_for(self, gm, table, hero, *, risk, scope):
         """A one-beat story for ``hero`` whose stake would remove a character at ``scope``."""
         story = StoryFactory(
-            title=f"A {risk} tale at {scope} reach",
-            scope=StoryScope.CHARACTER,
+            title=f"A {risk} tale at {scope} scope",
+            owner=StoryOwner.CHARACTER,
             character_sheet=hero.sheet_data,
             primary_table=table,
-            impact_tier=ImpactTier.REGIONAL,
+            scope=ImpactTier.REGIONAL,
         )
         episode = EpisodeFactory(chapter=ChapterFactory(story=story, order=1, is_active=True))
         progress = StoryProgressFactory(
@@ -412,16 +412,16 @@ class DangerAndReachSetTheValue(_Village):
         # Every beat holds a removal (100%) and pays a beat's 10% share. By hand:
         #   Moderate (50) at City (100%):     50 x 1.00 x 0.1 = 5
         #   Moderate (50) at Regional (200%): 50 x 2.00 x 0.1 = 10
-        #   Moderate (50) at Family (25%):    50 x 0.25 x 0.1 = 1.25, which pays 1
+        #   Moderate (50) at Personal (12%):  50 x 0.12 x 0.1 = 0.6, which pays 1
         #   Low (10) at Regional (200%):      10 x 2.00 x 0.1 = 2
         cases = [
             ("Ysmay", RenownRisk.MODERATE, ImpactTier.CITY, 5),
             ("Hobb", RenownRisk.MODERATE, ImpactTier.REGIONAL, 10),
-            ("Wren", RenownRisk.MODERATE, ImpactTier.FAMILY, 1),
+            ("Wren", RenownRisk.MODERATE, ImpactTier.PERSONAL, 1),
             ("Lowen", RenownRisk.LOW, ImpactTier.REGIONAL, 2),
         ]
         for name, risk, scope, expected in cases:
-            with self.subTest(f"{risk} danger at {scope} reach"):
+            with self.subTest(f"{risk} danger at {scope} scope"):
                 hero = _leveled(name, PARTY_LEVEL, self.hall)
                 self._one_beat_for(gm, table, hero, risk=risk, scope=scope)
                 (deed,) = self._deeds_of(hero, hero)
@@ -475,7 +475,7 @@ class EveryWayAStoryEndsPays(_Village):
         ysmay = _leveled("Ysmay", PARTY_LEVEL, self.hall)
         hobb = _leveled("Hobb", PARTY_LEVEL, self.hall)
         players = [ysmay, hobb]
-        story = StoryFactory(title="Raising the Wall", scope=StoryScope.GROUP, primary_table=table)
+        story = StoryFactory(title="Raising the Wall", owner=StoryOwner.GROUP, primary_table=table)
         chapter = ChapterFactory(story=story, order=1, is_active=True)
         first = EpisodeFactory(chapter=chapter, order=1, is_active=True)
         last = EpisodeFactory(chapter=chapter, order=2, is_ending=True)
@@ -517,7 +517,7 @@ class EveryWayAStoryEndsPays(_Village):
         ysmay = _leveled("Ysmay", PARTY_LEVEL, self.hall)
         story = StoryFactory(
             title="A Level Earned",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=ysmay.sheet_data,
             primary_table=table,
         )
@@ -553,7 +553,7 @@ class ABattleOverAStakedBeatPaysOnce(_Village):
         ysmay = _leveled("Ysmay", PARTY_LEVEL, self.hall)
         story = StoryFactory(
             title="The Salt Marsh",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=ysmay.sheet_data,
             primary_table=table,
         )

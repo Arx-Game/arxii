@@ -22,7 +22,7 @@ from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
     EraStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.exceptions import ProgressionRequirementNotMetError
 from world.stories.factories import (
@@ -62,7 +62,7 @@ class FullLoopPhase1IntegrationTest(EvenniaTestCase):
         roster_entry = RosterEntryFactory(character_sheet=sheet, roster=roster)
 
         story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             created_in_era=era,
         )

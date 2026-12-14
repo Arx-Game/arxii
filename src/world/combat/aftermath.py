@@ -157,7 +157,7 @@ def build_aftermath_digest(
                     recorded_at__gte=start,
                     recorded_at__lt=end,
                 )
-                # CHARACTER-scope stories write character_sheet; GROUP/GLOBAL leave
+                # CHARACTER-owned stories write character_sheet; GROUP/GLOBAL leave
                 # it null, so this still matches those (#3551 minor 5) - only a
                 # completion recorded for a *different* sheet is excluded.
                 .filter(Q(character_sheet=sheet) | Q(character_sheet__isnull=True))

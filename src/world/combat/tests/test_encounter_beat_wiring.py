@@ -22,7 +22,7 @@ from world.stories.constants import (
     BeatPredicateType,
     StakeOutcomeMethod,
     StakeResolutionColumn,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -138,7 +138,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
             check_outcome=tier,
         )
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -170,7 +170,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
     def test_unlinked_encounter_grades_nothing(self) -> None:
         """No story_beat and no running ENCOUNTER beat: the episode's beat stays open."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -198,7 +198,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
     def test_running_encounter_beat_is_graded(self) -> None:
         """scene.running_beat of kind ENCOUNTER grades even with no explicit story_beat."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -228,7 +228,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
     def test_running_beat_of_other_kind_is_not_graded(self) -> None:
         """A running beat that isn't kind ENCOUNTER never grades from a fight."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -260,7 +260,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
         and resolve_stakes_for_withdrawal fires the open stake's WITHDRAWAL branch.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -293,7 +293,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
         resolution-less StakeOutcome rather than being left to a GM's pick.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -336,7 +336,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
             check_outcome=mapped_tier,
         )
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -366,7 +366,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
         a pause (#3559): it's logged as an error and the beat is left open.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -400,7 +400,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
         partial = CheckOutcome.objects.create(name="Standoff Partial Terms", success_level=0)
         full = CheckOutcome.objects.create(name="Standoff Full Terms", success_level=1)
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         beat = BeatFactory(
             episode=episode,
@@ -424,7 +424,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
     def test_story_beat_routes_to_only_that_beat(self) -> None:
         """Two beats share one scene; only the encounter's own story_beat resolves."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         gate_beat = BeatFactory(
@@ -467,7 +467,7 @@ class EncounterCompletedBeatWiringTests(EvenniaTestCase):
         outcome onto an already-resolved beat instead of no-opping.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -500,7 +500,7 @@ class CombatEncounterStoryBeatFieldTests(EvenniaTestCase):
 
     def test_story_beat_survives_beat_deletion_as_set_null(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(episode=episode)

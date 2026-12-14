@@ -16,7 +16,7 @@ from world.stories.constants import (
     BeatOutcome,
     ProgressStatus,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.exceptions import NoEligibleTransitionError
 from world.stories.factories import (
@@ -41,7 +41,7 @@ class FrontierWiringTests(TestCase):
         outbound transitions) — that contract is unchanged — but the
         status side effect must have landed before the raise.
         """
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story, maturity=StoryMaturity.PLOT)
         ep = EpisodeFactory(
             chapter=chapter,
@@ -60,7 +60,7 @@ class FrontierWiringTests(TestCase):
     def test_resolving_terminal_episode_with_immature_content_waits_for_gm(self):
         """If any episode in the story is below PLOT, the frontier lands in
         WAITING_FOR_GM (the author intends more content)."""
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story, maturity=StoryMaturity.PLOT)
         ep = EpisodeFactory(
             chapter=chapter,
@@ -89,7 +89,7 @@ class FrontierWiringTests(TestCase):
         resolve_episode must still raise NoEligibleTransitionError but
         must NOT flip status away from ACTIVE.
         """
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story, maturity=StoryMaturity.PLOT)
         ep = EpisodeFactory(chapter=chapter, maturity=StoryMaturity.PLOT)
 
@@ -136,7 +136,7 @@ class FrontierWiringTests(TestCase):
         frontier). After a successful advance through a PLOT episode the
         status must be reconciled back to ACTIVE.
         """
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story, maturity=StoryMaturity.PLOT)
         source = EpisodeFactory(chapter=chapter, maturity=StoryMaturity.PLOT)
         target = EpisodeFactory(chapter=chapter, maturity=StoryMaturity.PLOT)
@@ -166,7 +166,7 @@ class FrontierWiringTests(TestCase):
         idempotent — last_advanced_at must NOT be re-stamped, otherwise
         days_waiting / stale_stories detection never accrues.
         """
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story, maturity=StoryMaturity.PLOT)
         ep = EpisodeFactory(
             chapter=chapter,

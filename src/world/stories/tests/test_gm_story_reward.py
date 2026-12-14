@@ -16,7 +16,7 @@ from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryMaturity, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryMaturity, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -37,9 +37,9 @@ def _character_gm_marked_setup():
     sheet = CharacterSheetFactory()
     episode = EpisodeFactory()
     story = episode.chapter.story
-    story.scope = StoryScope.CHARACTER
+    story.owner = StoryOwner.CHARACTER
     story.character_sheet = sheet
-    story.save(update_fields=["scope", "character_sheet"])
+    story.save(update_fields=["owner", "character_sheet"])
     progress = StoryProgressFactory(story=story, character_sheet=sheet, current_episode=episode)
     beat = BeatFactory(
         episode=episode, predicate_type=BeatPredicateType.GM_MARKED, outcome=BeatOutcome.UNSATISFIED
@@ -72,7 +72,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
         )
 
     def test_self_dealing_gm_owns_the_character_awards_nothing(self) -> None:
-        """A GM running their own solo CHARACTER-scope arc gets no reward."""
+        """A GM running their own solo CHARACTER-owned arc gets no reward."""
         progress, beat, sheet = _character_gm_marked_setup()
         gm = GMProfileFactory()
         play_as(gm.account, sheet)
@@ -104,7 +104,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
     @tag("regression")
     def test_group_count_leaves_out_the_gms_logged_out_character(self) -> None:
         """Regression for #5288. The GM's seated persona is not a player served."""
-        from world.stories.services.gm_rewards import players_served_for_scope
+        from world.stories.services.gm_rewards import players_served_for_owner
 
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
@@ -115,13 +115,13 @@ class BeatMarkRewardTests(EvenniaTestCase):
         GMTableMembershipFactory(table=table, persona=gm_persona)
 
         self.assertEqual(
-            players_served_for_scope(scope=StoryScope.GROUP, gm_profile=gm, gm_table=table), 1
+            players_served_for_owner(owner=StoryOwner.GROUP, gm_profile=gm, gm_table=table), 1
         )
 
     def test_group_scope_scales_by_active_members_excluding_gms_own_persona(self) -> None:
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
-        story = StoryFactory(scope=StoryScope.GROUP, primary_table=table)
+        story = StoryFactory(owner=StoryOwner.GROUP, primary_table=table)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         progress = GroupStoryProgressFactory(story=story, gm_table=table, current_episode=episode)
@@ -150,7 +150,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
 
     def test_group_scope_caps_players_served_at_eight(self) -> None:
         """The players_served formula itself caps at 8, independent of the event cap."""
-        from world.stories.services.gm_rewards import players_served_for_scope
+        from world.stories.services.gm_rewards import players_served_for_owner
 
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
@@ -158,8 +158,8 @@ class BeatMarkRewardTests(EvenniaTestCase):
             persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
             GMTableMembershipFactory(table=table, persona=persona)
 
-        players_served = players_served_for_scope(
-            scope=StoryScope.GROUP, gm_profile=gm, gm_table=table
+        players_served = players_served_for_owner(
+            owner=StoryOwner.GROUP, gm_profile=gm, gm_table=table
         )
         self.assertEqual(players_served, 8)
 
@@ -179,7 +179,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
     def test_machine_graded_completion_never_awards(self) -> None:
         """record_outcome_tier_completion never passes resolved_by — no award, ever."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         progress = StoryProgressFactory(story=story, character_sheet=sheet, current_episode=episode)
@@ -245,7 +245,7 @@ class StoryCompletionRewardTests(EvenniaTestCase):
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet, primary_table=table)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet, primary_table=table)
 
         complete_story(story=story)
 
@@ -266,7 +266,7 @@ class StoryCompletionRewardTests(EvenniaTestCase):
         gm = GMProfileFactory()
         table = GMTableFactory(gm=gm)
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet, primary_table=table)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet, primary_table=table)
 
         complete_story(story=story)
         complete_story(story=story)

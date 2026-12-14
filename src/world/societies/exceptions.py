@@ -30,18 +30,18 @@ class LegendAwardParticipantMissingError(LegendError):
 
 
 class LegendAwardScopeError(LegendError):
-    """Raised when a LEGEND_AWARD effect is attached to a GLOBAL-scope beat.
+    """Raised when a LEGEND_AWARD effect is attached to a GLOBAL-owned beat.
 
-    GLOBAL-scope beats do not map to a concrete set of participants, so legend
+    GLOBAL-owned beats do not map to a concrete set of participants, so legend
     cannot be awarded. Task 13 (beat resolution wiring) raises this during
-    pool application when it detects a GLOBAL-scope beat with a LEGEND_AWARD
+    pool application when it detects a GLOBAL-owned beat with a LEGEND_AWARD
     effect.
     """
 
-    user_message = "Legend awards from GLOBAL-scope beats are not supported."
+    user_message = "A beat on a Global story cannot award legend."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Legend awards from GLOBAL-scope beats are not supported.",
+            "A beat on a Global story cannot award legend.",
         }
     )
 

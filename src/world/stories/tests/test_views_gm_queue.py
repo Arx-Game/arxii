@@ -23,7 +23,7 @@ from world.stories.constants import (
     BeatPredicateType,
     ProgressStatus,
     SessionRequestStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     AssistantGMClaimFactory,
@@ -102,10 +102,10 @@ class GMQueueEpisodesReadyTest(APITestCase):
     def setUpTestData(cls):
         cls.account, cls.profile, cls.table = _make_lead_gm()
 
-        # CHARACTER-scope story whose primary table is our GM's table.
+        # CHARACTER-owned story whose primary table is our GM's table.
         cls.char_sheet = CharacterSheetFactory()
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.char_sheet,
             primary_table=cls.table,
         )
@@ -141,7 +141,7 @@ class GMQueueEpisodesReadyTest(APITestCase):
         for field in [
             "story_id",
             "story_title",
-            "scope",
+            "owner",
             "episode_id",
             "episode_title",
             "progress_type",
@@ -171,7 +171,7 @@ class GMQueueWaitingForGMTest(APITestCase):
 
         cls.char_sheet = CharacterSheetFactory()
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.char_sheet,
             primary_table=cls.table,
         )
@@ -195,7 +195,7 @@ class GMQueueWaitingForGMTest(APITestCase):
         for field in [
             "story_id",
             "story_title",
-            "scope",
+            "owner",
             "progress_type",
             "progress_id",
             "episode_id",
@@ -212,7 +212,7 @@ class GMQueueWaitingForGMTest(APITestCase):
         """An ACTIVE progress (default) must not appear in waiting_for_gm."""
         other_sheet = CharacterSheetFactory()
         other_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=other_sheet,
             primary_table=self.table,
         )
@@ -239,7 +239,7 @@ class GMQueuePendingClaimsTest(APITestCase):
 
         cls.char_sheet = CharacterSheetFactory()
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.char_sheet,
             primary_table=cls.table,
         )
@@ -293,7 +293,7 @@ class GMQueueAssignedSessionRequestsTest(APITestCase):
 
         cls.char_sheet = CharacterSheetFactory()
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.char_sheet,
             primary_table=cls.table,
         )
@@ -347,7 +347,7 @@ class GMQueueAssignedSessionRequestsTest(APITestCase):
 
 
 def _make_ready_story(table):
-    """Create a CHARACTER-scope story that surfaces in episodes_ready_to_run.
+    """Create a CHARACTER-owned story that surfaces in episodes_ready_to_run.
 
     Mirrors GMQueueEpisodesReadyTest.setUpTestData: a story whose primary
     table is the given table, with a current episode that has an eligible
@@ -356,7 +356,7 @@ def _make_ready_story(table):
     """
     char_sheet = CharacterSheetFactory()
     story = StoryFactory(
-        scope=StoryScope.CHARACTER,
+        owner=StoryOwner.CHARACTER,
         character_sheet=char_sheet,
         primary_table=table,
     )

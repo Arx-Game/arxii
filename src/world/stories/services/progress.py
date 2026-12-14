@@ -1,8 +1,8 @@
 """Scope-polymorphic helpers for looking up and advancing story progress.
 
-CHARACTER scope uses StoryProgress (owned by CharacterSheet).
-GROUP scope uses GroupStoryProgress (owned by GMTable).
-GLOBAL scope uses GlobalStoryProgress (singleton per story).
+CHARACTER owner uses StoryProgress (owned by CharacterSheet).
+GROUP owner uses GroupStoryProgress (owned by GMTable).
+GLOBAL owner uses GlobalStoryProgress (singleton per story).
 
 All three share the same (current_episode, last_advanced_at, is_active)
 shape — these helpers abstract over that.
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -28,22 +28,22 @@ if TYPE_CHECKING:
 
 
 def get_active_progress_for_story(story: Story) -> AnyStoryProgress | None:
-    """Return the active progress record for a story, dispatching on scope.
+    """Return the active progress record for a story, dispatching on owner.
 
     Returns None if no progress record exists (e.g., GLOBAL story that
     hasn't been started yet, or no characters have begun a CHARACTER story).
-    For GROUP scope, returns the first active GroupStoryProgress; if the
+    For GROUP owner, returns the first active GroupStoryProgress; if the
     story has multiple GMTables assigned, callers should query more
     specifically.
     """
     from world.stories.models import GlobalStoryProgress  # noqa: PLC0415
 
-    match story.scope:
-        case StoryScope.CHARACTER:
+    match story.owner:
+        case StoryOwner.CHARACTER:
             return story.progress_records.filter(is_active=True).first()
-        case StoryScope.GROUP:
+        case StoryOwner.GROUP:
             return story.group_progress_records.filter(is_active=True).first()
-        case StoryScope.GLOBAL:
+        case StoryOwner.GLOBAL:
             try:
                 return story.global_progress
             except GlobalStoryProgress.DoesNotExist:
@@ -82,7 +82,7 @@ def create_character_progress(
     from world.stories.models import StoryProgress  # noqa: PLC0415
     from world.stories.services.beats import evaluate_auto_beats  # noqa: PLC0415
 
-    if story.scope == StoryScope.UNASSIGNED:
+    if story.owner == StoryOwner.UNASSIGNED:
         raise StoryNotAssignedError
 
     progress = StoryProgress.objects.create(
@@ -102,7 +102,7 @@ def create_group_progress(
 ) -> GroupStoryProgress:
     """Create a GroupStoryProgress and immediately evaluate auto-beats.
 
-    Mirrors create_character_progress for GROUP scope — catches retroactive
+    Mirrors create_character_progress for GROUP owner — catches retroactive
     matches where a group member already satisfies the beat when the group
     story is created (with Wave 5 ANY-member evaluation).
     """
@@ -110,7 +110,7 @@ def create_group_progress(
     from world.stories.models import GroupStoryProgress  # noqa: PLC0415
     from world.stories.services.beats import evaluate_auto_beats  # noqa: PLC0415
 
-    if story.scope == StoryScope.UNASSIGNED:
+    if story.owner == StoryOwner.UNASSIGNED:
         raise StoryNotAssignedError
 
     progress = GroupStoryProgress.objects.create(
@@ -129,7 +129,7 @@ def create_global_progress(
 ) -> GlobalStoryProgress:
     """Create a GlobalStoryProgress singleton and immediately evaluate auto-beats.
 
-    A GLOBAL-scope story at WORLD impact tier additionally requires a CLEARED
+    A GLOBAL-owned story at WORLD scope additionally requires a CLEARED
     canon review before it may be activated (#2003) — world-touching content
     must pass staff sign-off before the metaplot moves. Raises ``StoryError``
     if the story is WORLD-tier and uncleared.
@@ -140,12 +140,12 @@ def create_global_progress(
     from world.stories.services.beats import evaluate_auto_beats  # noqa: PLC0415
     from world.stories.services.canon_review import story_is_cleared  # noqa: PLC0415
 
-    if story.scope == StoryScope.UNASSIGNED:
+    if story.owner == StoryOwner.UNASSIGNED:
         raise StoryNotAssignedError
 
-    if canon_review_class(story.impact_tier) == ImpactTier.WORLD and not story_is_cleared(story):
+    if canon_review_class(story.scope) == ImpactTier.WORLD and not story_is_cleared(story):
         msg = (
-            f"Story {story.pk!r} is a WORLD impact-tier GLOBAL story without a "
+            f"Story {story.pk!r} is a WORLD-scope GLOBAL story without a "
             "cleared canon review; it cannot be activated until staff clears it."
         )
         raise StoryError(msg)

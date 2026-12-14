@@ -3,7 +3,7 @@ from django.db import IntegrityError, transaction
 from evennia.utils.test_resources import EvenniaTestCase
 
 from world.gm.factories import GMTableFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     EpisodeFactory,
     GroupStoryProgressFactory,
@@ -12,7 +12,7 @@ from world.stories.factories import (
 
 
 class GroupStoryProgressModelTests(EvenniaTestCase):
-    """Unit tests for GroupStoryProgress GROUP-scope progress pointer model."""
+    """Unit tests for GroupStoryProgress GROUP-owned progress pointer model."""
 
     def test_progress_links_story_to_gm_table(self) -> None:
         """GroupStoryProgress correctly stores story and gm_table FKs."""
@@ -20,7 +20,7 @@ class GroupStoryProgressModelTests(EvenniaTestCase):
         self.assertIsNotNone(progress.story)
         self.assertIsNotNone(progress.gm_table)
         self.assertTrue(progress.is_active)
-        self.assertEqual(progress.story.scope, StoryScope.GROUP)
+        self.assertEqual(progress.story.owner, StoryOwner.GROUP)
 
     def test_progress_tracks_current_episode(self) -> None:
         """current_episode round-trips through the database."""
@@ -32,8 +32,8 @@ class GroupStoryProgressModelTests(EvenniaTestCase):
         self.assertEqual(progress.current_episode, episode)
 
     def test_group_scope_required(self) -> None:
-        """GroupStoryProgress with a non-GROUP-scope story raises ValidationError."""
-        character_story = StoryFactory(scope=StoryScope.CHARACTER)
+        """GroupStoryProgress with a non-GROUP-owned story raises ValidationError."""
+        character_story = StoryFactory(owner=StoryOwner.CHARACTER)
         gm_table = GMTableFactory()
         with self.assertRaises(ValidationError) as ctx:
             GroupStoryProgressFactory(story=character_story, gm_table=gm_table)
@@ -66,7 +66,7 @@ class GroupStoryProgressUniqueConstraintTests(EvenniaTestCase):
 
     def test_unique_per_story_per_table(self) -> None:
         """UniqueConstraint prevents duplicate (story, gm_table) pairs."""
-        story = StoryFactory(scope=StoryScope.GROUP)
+        story = StoryFactory(owner=StoryOwner.GROUP)
         gm_table = GMTableFactory()
         GroupStoryProgressFactory(story=story, gm_table=gm_table)
         with transaction.atomic(), self.assertRaises(IntegrityError):

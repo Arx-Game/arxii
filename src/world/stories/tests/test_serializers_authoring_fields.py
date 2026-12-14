@@ -121,7 +121,7 @@ class AuthoringFieldExposureTests(APITestCase):
                 "description": "GM desc",
                 "summary": "story recap text",
                 "privacy": "private",
-                "scope": "unassigned",
+                "owner": "unassigned",
             },
             format="json",
         )

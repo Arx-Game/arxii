@@ -1,6 +1,6 @@
 from django.test import TestCase
 
-from world.stories.constants import ProgressStatus, StoryMaturity, StoryScope
+from world.stories.constants import ProgressStatus, StoryMaturity, StoryOwner
 from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
@@ -12,7 +12,7 @@ from world.stories.services.frontier import resolve_frontier, set_progress_statu
 
 class FrontierTests(TestCase):
     def _story_with_episode(self, ep_maturity):
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story)
         ep = EpisodeFactory(chapter=chapter, maturity=ep_maturity)
         progress = StoryProgressFactory(story=story, current_episode=ep)

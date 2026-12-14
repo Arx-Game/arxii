@@ -10,7 +10,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition, remove_condition
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -23,7 +23,7 @@ from world.stories.factories import (
 class ApplyConditionReactivityTests(EvenniaTestCase):
     def test_apply_condition_flips_condition_held_beat(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -58,7 +58,7 @@ class RemoveConditionReactivityTests(EvenniaTestCase):
     def test_remove_condition_runs_without_error(self) -> None:
         """Remove doesn't un-flip SUCCESS (sticky) but the hook fires cleanly."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,

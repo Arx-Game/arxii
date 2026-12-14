@@ -20,7 +20,7 @@ from world.societies.constants import RenownRisk
 from world.societies.exceptions import LegendAwardParticipantMissingError, LegendAwardScopeError
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import LegendEntry, LegendEvent
-from world.stories.constants import BeatOutcome, BeatPredicateType, EraStatus, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, EraStatus, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -70,7 +70,7 @@ def _make_era():
 
 
 class CharacterScopeSuccessPoolTests(EvenniaTestCase):
-    """CHARACTER-scope beat with success_consequences pool containing LEGEND_AWARD."""
+    """CHARACTER-owned beat with success_consequences pool containing LEGEND_AWARD."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -79,7 +79,7 @@ class CharacterScopeSuccessPoolTests(EvenniaTestCase):
         sheet = _leveled_sheet()
         # CharacterSheetFactory creates a PRIMARY persona by default.
         cls.primary_persona = sheet.primary_persona
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -113,7 +113,7 @@ class CharacterScopeSuccessPoolTests(EvenniaTestCase):
         """success_consequences pool set but FAILURE outcome → success pool does NOT fire."""
         # Use a separate beat so the previous test's flip doesn't interfere.
         sheet2 = _leveled_sheet()
-        story2 = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet2)
+        story2 = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet2)
         chapter2 = ChapterFactory(story=story2)
         episode2 = EpisodeFactory(chapter=chapter2)
         beat2 = BeatFactory(
@@ -144,7 +144,7 @@ class FailurePoolFiresTests(EvenniaTestCase):
         cls.failure_pool = _make_legend_award_pool()
         sheet = _leveled_sheet()
         cls.primary_persona = sheet.primary_persona
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -177,7 +177,7 @@ class NoPoolNoConsequencesTests(EvenniaTestCase):
     def setUpTestData(cls) -> None:
         _make_era()
         sheet = _leveled_sheet()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -206,13 +206,13 @@ class NoPoolNoConsequencesTests(EvenniaTestCase):
 
 
 class GroupScopeLegendAwardRequiresParticipantsTests(EvenniaTestCase):
-    """GROUP-scope GM_MARKED beat + LEGEND_AWARD pool + no participants → error."""
+    """GROUP-owned GM_MARKED beat + LEGEND_AWARD pool + no participants → error."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         _make_era()
         cls.pool = _make_legend_award_pool()
-        story = StoryFactory(scope=StoryScope.GROUP)
+        story = StoryFactory(owner=StoryOwner.GROUP)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -235,12 +235,12 @@ class GroupScopeLegendAwardRequiresParticipantsTests(EvenniaTestCase):
             )
 
     def test_group_scope_with_participants_fires_pool(self) -> None:
-        """Providing participants for GROUP scope fires pool successfully."""
+        """Providing participants for GROUP owner fires pool successfully."""
         sheet = _leveled_sheet()
         # CharacterSheetFactory creates a PRIMARY persona; use it directly.
         persona = sheet.primary_persona
         # Use a fresh beat so it hasn't been flipped already.
-        story2 = StoryFactory(scope=StoryScope.GROUP)
+        story2 = StoryFactory(owner=StoryOwner.GROUP)
         chapter2 = ChapterFactory(story=story2)
         episode2 = EpisodeFactory(chapter=chapter2)
         beat2 = BeatFactory(
@@ -265,13 +265,13 @@ class GroupScopeLegendAwardRequiresParticipantsTests(EvenniaTestCase):
 
 
 class GlobalScopeLegendAwardRaisesTests(EvenniaTestCase):
-    """GLOBAL-scope beat with LEGEND_AWARD pool → LegendAwardScopeError."""
+    """GLOBAL-owned beat with LEGEND_AWARD pool → LegendAwardScopeError."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         _make_era()
         cls.pool = _make_legend_award_pool()
-        story = StoryFactory(scope=StoryScope.GLOBAL)
+        story = StoryFactory(owner=StoryOwner.GLOBAL)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -283,7 +283,7 @@ class GlobalScopeLegendAwardRaisesTests(EvenniaTestCase):
         cls.progress = GlobalStoryProgressFactory(story=story)
 
     def test_global_scope_legend_award_raises_scope_error(self) -> None:
-        """GLOBAL scope + LEGEND_AWARD in pool raises LegendAwardScopeError."""
+        """GLOBAL owner + LEGEND_AWARD in pool raises LegendAwardScopeError."""
         with self.assertRaises(LegendAwardScopeError):
             record_gm_marked_outcome(
                 progress=self.progress,
@@ -299,7 +299,7 @@ class AggregateThresholdAutoDerivesParticipantsTests(EvenniaTestCase):
     def setUpTestData(cls) -> None:
         _make_era()
         cls.pool = _make_legend_award_pool()
-        story = StoryFactory(scope=StoryScope.GROUP)
+        story = StoryFactory(owner=StoryOwner.GROUP)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -336,7 +336,7 @@ class AggregateThresholdAutoDerivesParticipantsTests(EvenniaTestCase):
 
 
 class CharacterExtraParticipantsTests(EvenniaTestCase):
-    """CHARACTER-scope mark with extra_participants extends credit beyond primary persona."""
+    """CHARACTER-owned mark with extra_participants extends credit beyond primary persona."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -347,7 +347,7 @@ class CharacterExtraParticipantsTests(EvenniaTestCase):
         # Extra persona on a different sheet.
         extra_sheet = _leveled_sheet()
         cls.extra_persona = extra_sheet.primary_persona
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(

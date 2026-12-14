@@ -49,7 +49,7 @@ const fullResponse: MyActiveStoriesResponse = {
     {
       story_id: 1,
       story_title: 'A Knights Tale',
-      scope: 'character',
+      owner: 'character',
       current_episode_id: 10,
       current_episode_title: 'The Journey',
       chapter_title: 'Chapter One',
@@ -67,7 +67,7 @@ const fullResponse: MyActiveStoriesResponse = {
     {
       story_id: 2,
       story_title: 'The Siege of Iron Keep',
-      scope: 'group',
+      owner: 'group',
       current_episode_id: 20,
       current_episode_title: 'Final Push',
       chapter_title: 'Chapter Two',
@@ -85,7 +85,7 @@ const fullResponse: MyActiveStoriesResponse = {
     {
       story_id: 3,
       story_title: 'The Ancient Prophecy',
-      scope: 'global',
+      owner: 'global',
       current_episode_id: 30,
       current_episode_title: 'The Awakening',
       chapter_title: 'Chapter Three',
@@ -119,7 +119,7 @@ describe('MyActiveStoriesPage', () => {
     vi.clearAllMocks();
   });
 
-  it('renders all three scope sections under the All filter', () => {
+  it('renders all three owner sections under the All filter', () => {
     setupMock(fullResponse);
     render(<MyActiveStoriesPage />, { wrapper: createWrapper() });
 
@@ -137,17 +137,17 @@ describe('MyActiveStoriesPage', () => {
     expect(screen.getByText('The Ancient Prophecy')).toBeInTheDocument();
   });
 
-  it('renders scope badges on each card', () => {
+  it('renders owner badges on each card', () => {
     setupMock(fullResponse);
     render(<MyActiveStoriesPage />, { wrapper: createWrapper() });
 
-    // Filter chips and scope badges both show these labels; use getAllByText
+    // Filter chips and owner badges both show these labels; use getAllByText
     expect(screen.getAllByText('Personal').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Group').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Global').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('filter chip switching shows only the matching scope', async () => {
+  it('filter chip switching shows only the matching owner', async () => {
     const user = userEvent.setup();
     setupMock(fullResponse);
     render(<MyActiveStoriesPage />, { wrapper: createWrapper() });

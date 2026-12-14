@@ -2,7 +2,7 @@
 
 from django.test import TestCase
 
-from world.stories.constants import ProgressStatus, StoryScope
+from world.stories.constants import ProgressStatus, StoryOwner
 from world.stories.factories import (
     GlobalStoryProgressFactory,
     GroupStoryProgressFactory,
@@ -31,7 +31,7 @@ class CompleteStoryTests(TestCase):
         self.assertEqual(story.completed_at, first_ts)
 
     def test_in_flight_group_progress_foreclosed(self):
-        story = StoryFactory(status=StoryStatus.ACTIVE, scope=StoryScope.GROUP)
+        story = StoryFactory(status=StoryStatus.ACTIVE, owner=StoryOwner.GROUP)
         progress = GroupStoryProgressFactory(
             story=story, status=ProgressStatus.ACTIVE, is_active=True
         )
@@ -41,7 +41,7 @@ class CompleteStoryTests(TestCase):
         self.assertFalse(progress.is_active)
 
     def test_in_flight_character_progress_foreclosed(self):
-        story = StoryFactory(status=StoryStatus.ACTIVE, scope=StoryScope.CHARACTER)
+        story = StoryFactory(status=StoryStatus.ACTIVE, owner=StoryOwner.CHARACTER)
         progress = StoryProgressFactory(story=story, status=ProgressStatus.RESTING, is_active=True)
         complete_story(story=story)
         progress.refresh_from_db()
@@ -49,7 +49,7 @@ class CompleteStoryTests(TestCase):
         self.assertFalse(progress.is_active)
 
     def test_in_flight_global_progress_foreclosed(self):
-        story = StoryFactory(status=StoryStatus.ACTIVE, scope=StoryScope.GLOBAL)
+        story = StoryFactory(status=StoryStatus.ACTIVE, owner=StoryOwner.GLOBAL)
         progress = GlobalStoryProgressFactory(
             story=story, status=ProgressStatus.ACTIVE, is_active=True
         )
@@ -59,7 +59,7 @@ class CompleteStoryTests(TestCase):
         self.assertFalse(progress.is_active)
 
     def test_already_completed_progress_preserved(self):
-        story = StoryFactory(status=StoryStatus.ACTIVE, scope=StoryScope.GROUP)
+        story = StoryFactory(status=StoryStatus.ACTIVE, owner=StoryOwner.GROUP)
         progress = GroupStoryProgressFactory(
             story=story, status=ProgressStatus.COMPLETED, is_active=False
         )

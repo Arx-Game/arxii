@@ -19,7 +19,7 @@ from world.scenes.decisive_check_services import (
     maybe_fire_decisive_check,
 )
 from world.scenes.factories import SceneFactory
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -37,7 +37,7 @@ class DecisiveCheckMarkerCreationTests(EvenniaTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.scene = SceneFactory()
-        self.story = StoryFactory(scope=StoryScope.GLOBAL)
+        self.story = StoryFactory(owner=StoryOwner.GLOBAL)
         self.chapter = ChapterFactory(story=self.story)
         self.episode = EpisodeFactory(chapter=self.chapter)
         # Link the episode to the scene via EpisodeScene
@@ -113,7 +113,7 @@ class DecisiveCheckMarkerCancelTests(EvenniaTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.scene = SceneFactory()
-        self.story = StoryFactory(scope=StoryScope.GLOBAL)
+        self.story = StoryFactory(owner=StoryOwner.GLOBAL)
         self.chapter = ChapterFactory(story=self.story)
         self.episode = EpisodeFactory(chapter=self.chapter)
         EpisodeSceneFactory(episode=self.episode, scene=self.scene)
@@ -150,7 +150,7 @@ class MaybeFireDecisiveCheckTests(EvenniaTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.scene = SceneFactory()
-        self.story = StoryFactory(scope=StoryScope.GLOBAL)
+        self.story = StoryFactory(owner=StoryOwner.GLOBAL)
         self.chapter = ChapterFactory(story=self.story)
         self.episode = EpisodeFactory(chapter=self.chapter)
         EpisodeSceneFactory(episode=self.episode, scene=self.scene)
@@ -242,7 +242,7 @@ class MaybeFireDecisiveCheckTests(EvenniaTestCase):
     def test_fire_with_no_progress_returns_none(self) -> None:
         """When no story progress exists, the marker stays PENDING."""
         # Create a separate story/episode/beat with no progress
-        no_progress_story = StoryFactory(scope=StoryScope.GLOBAL)
+        no_progress_story = StoryFactory(owner=StoryOwner.GLOBAL)
         no_progress_chapter = ChapterFactory(story=no_progress_story)
         no_progress_episode = EpisodeFactory(chapter=no_progress_chapter)
         EpisodeSceneFactory(episode=no_progress_episode, scene=self.scene)

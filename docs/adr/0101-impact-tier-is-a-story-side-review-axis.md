@@ -1,6 +1,6 @@
 # Impact tier is a story-side review axis
 
-`Story.impact_tier` (`ImpactTier`: TABLE / REGIONAL / WORLD,
+`Story.scope` (`ImpactTier`: TABLE / REGIONAL / WORLD,
 `world/stories/constants.py`, default TABLE) is the story-level canon-impact
 review axis — how far a story touches the shared world, authored by the story's
 Lead GM at pitch time and gated by a staff `CanonReview` before world-touching
@@ -8,7 +8,7 @@ content pays.
 
 This is deliberately distinct from the three pre-existing "stakes" vocabularies
 named in ADR-0067's disambiguation table (`Beat.risk`, `combat.RiskLevel`,
-`StakesLevel`) — `Story.impact_tier` is a *review* axis, not a danger/reward or
+`StakesLevel`) — `Story.scope` is a *review* axis, not a danger/reward or
 access-scope axis. ADR-0067's table is extended to list it as the fourth
 vocabulary so the four never conflate.
 

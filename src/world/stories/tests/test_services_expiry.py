@@ -21,7 +21,7 @@ from world.stories.constants import (
     StakeOutcomeMethod,
     StakeResolutionColumn,
     StakeSubjectKind,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -71,7 +71,7 @@ def _pool_with_condition_and_legend(template):
 def _pool_with_legend_only():
     """A pool whose one consequence only awards legend (no character-targeted effect).
 
-    Used where no participant/character is resolvable (GROUP scope, no
+    Used where no participant/character is resolvable (GROUP owner, no
     participants) — a character-targeted effect (e.g. APPLY_CONDITION to SELF)
     would fail against the unsaved stub ObjectDB that _fire_pool_with_context
     falls back to in that case, which is a pre-existing, unrelated constraint.
@@ -92,7 +92,7 @@ def _pool_with_legend_only():
 class SkipEffectTypesTests(EvenniaTestCase):
     def test_skip_legend_fires_other_effects_and_no_legend(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         beat = BeatFactory(episode=EpisodeFactory(chapter=ChapterFactory(story=story)))
         progress = StoryProgressFactory(story=story, character_sheet=sheet)
         template = ConditionTemplateFactory()
@@ -102,7 +102,7 @@ class SkipEffectTypesTests(EvenniaTestCase):
             pool=pool,
             beat=beat,
             progress=progress,
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             participants=[sheet.primary_persona],
             skip_effect_types=frozenset({EffectType.LEGEND_AWARD}),
         )
@@ -112,7 +112,7 @@ class SkipEffectTypesTests(EvenniaTestCase):
 
     def test_skip_legend_needs_no_participants(self) -> None:
         """With LEGEND_AWARD skipped the participant guard must not raise."""
-        story = StoryFactory(scope=StoryScope.GROUP)
+        story = StoryFactory(owner=StoryOwner.GROUP)
         beat = BeatFactory(episode=EpisodeFactory(chapter=ChapterFactory(story=story)))
         pool = _pool_with_legend_only()
 
@@ -120,7 +120,7 @@ class SkipEffectTypesTests(EvenniaTestCase):
             pool=pool,
             beat=beat,
             progress=None,
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             participants=[],
             skip_effect_types=frozenset({EffectType.LEGEND_AWARD}),
         )
@@ -133,7 +133,7 @@ def _past(hours: int = 1):
 
 def _character_beat(**beat_kwargs):
     sheet = CharacterSheetFactory()
-    story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+    story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
     episode = EpisodeFactory(chapter=ChapterFactory(story=story))
     beat = BeatFactory(episode=episode, deadline=_past(), **beat_kwargs)
     progress = StoryProgressFactory(story=story, character_sheet=sheet)
@@ -178,9 +178,9 @@ class CompleteBeatExpiredTests(EvenniaTestCase):
         assert get_open_activation(beat) is None
 
     def test_faction_standing_delta_applies_once_on_character_scope(self) -> None:
-        """Regression: CHARACTER-scope expiry must not double-credit the persona.
+        """Regression: CHARACTER-owned expiry must not double-credit the persona.
 
-        _expiry_participants returns [] for CHARACTER scope (the completion tail's
+        _expiry_participants returns [] for CHARACTER owner (the completion tail's
         _character_scope_participants already prepends the primary persona itself);
         a stake writer that iterates participants (subject_standing_delta) must
         apply exactly once, not twice.
@@ -203,7 +203,7 @@ class CompleteBeatExpiredTests(EvenniaTestCase):
         assert rep.value == -5
 
     def test_no_active_progress_flips_only(self) -> None:
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=CharacterSheetFactory())
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=CharacterSheetFactory())
         beat = BeatFactory(
             episode=EpisodeFactory(chapter=ChapterFactory(story=story)), deadline=_past()
         )
@@ -214,7 +214,7 @@ class CompleteBeatExpiredTests(EvenniaTestCase):
         assert not BeatCompletion.objects.filter(beat=beat).exists()
 
     def test_group_scope_uses_table_members(self) -> None:
-        story = StoryFactory(scope=StoryScope.GROUP)
+        story = StoryFactory(owner=StoryOwner.GROUP)
         table = GMTableFactory()
         member = GMTableMembershipFactory(table=table)
         GMTableMembershipFactory(table=table, left_at=timezone.now())  # gone; excluded

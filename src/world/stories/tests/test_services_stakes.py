@@ -25,7 +25,7 @@ from world.stories.constants import (
     StakeResolutionColumn,
     StakeRewardSink,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -485,7 +485,7 @@ class ActivationTests(EvenniaTestCase):
         """record_outcome_tier_completion on a beat with an open activation closes it."""
         decisive = CheckOutcomeFactory(name="Decisive Victory Activation", success_level=6)
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = self._ready_beat()
@@ -622,7 +622,7 @@ class LegendPaysEffectiveRiskTests(EvenniaTestCase):
         = 1.7, whole 2.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = self._ready_beat(episode)
@@ -654,7 +654,7 @@ class LegendPaysEffectiveRiskTests(EvenniaTestCase):
         no held stakes mints no deed; the completion still fires and resolves the contract.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(

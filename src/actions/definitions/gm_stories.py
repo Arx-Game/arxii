@@ -630,7 +630,7 @@ class RequestGMForCovenantAction(Action):
 
 @dataclass
 class ClaimGroupStoryRequestAction(Action):
-    """A GM claims a covenant's open request, creating the GROUP-scope story."""
+    """A GM claims a covenant's open request, creating the GROUP-owned story."""
 
     key: str = "claim_group_story_request"
     name: str = "Claim Group Story Request"

@@ -1,6 +1,6 @@
 from django.test import TestCase
 
-from world.stories.constants import ProgressStatus, StoryScope
+from world.stories.constants import ProgressStatus, StoryOwner
 from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
@@ -16,7 +16,7 @@ FORBIDDEN_FINALITY_WORDS = ("over", "done", "complete", "the end")
 
 class StatusLineTests(TestCase):
     def _progress(self, status, current_episode=...):
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         if current_episode is ...:
             current_episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         return StoryProgressFactory(story=story, current_episode=current_episode, status=status)
@@ -41,7 +41,7 @@ class StatusLineTests(TestCase):
         self.assertEqual(line, "This story has reached its conclusion.")
 
     def test_active_with_current_episode_describes_position(self):
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         ep = EpisodeFactory(chapter=ChapterFactory(story=story), title="The Sunken Vault")
         progress = StoryProgressFactory(
             story=story, current_episode=ep, status=ProgressStatus.ACTIVE

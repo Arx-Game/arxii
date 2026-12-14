@@ -74,8 +74,9 @@ system-agnostic inputs, ADR-0010) and the seam prices it. Per participant:
    chance of death pays something, and each step down at least halves the value. Safe play
    cannot advance anyone.
 2. **Worth.** The sum over held stakes of scope size x severity size x held share. A stake
-   lost adds nothing; a source with no stakes counts as 100%. `ImpactTier` has seven scope
-   steps (Personal, Family, Local, City, Regional, Nation, World).
+   lost adds nothing; a source with no stakes counts as 100%. `ImpactTier` has six scope
+   steps (Personal, Local, City, Regional, Nation, World). Personal covers the characters and
+   their families: heroism starts when strangers are at risk (ADR-4599-B).
 3. **Stage.** A beat pays a share (10%) scaled by its **fight size** (skirmish 50, fight 100,
    major 150, battle 200); the **story end** pays 100% once per table run (per progress
    record), summing every staked beat that table completed; a **mission end** and an Audere
@@ -110,8 +111,10 @@ when marking it (`BeatCompletion.danger_declared_after`, never above their
 the beat's own risk and the worst danger on its failure cascade (a later
 beat counts at its risk, a fight linked to a later beat at its risk level; a reachable
 removal is the readiness gate, not a grade). A GM's
-`GMLevelCap.max_impact_tier` caps the reach of any story or stake they write, and
-`MissionTemplate.scope` sizes a mission.
+`GMLevelCap.max_impact_tier` caps the scope of any story or stake they write, and
+`MissionTemplate.scope` sizes a mission. "Scope" means size everywhere: `Story.scope`,
+`Stake.scope` and `MissionTemplate.scope` share the `ImpactTier` ladder, and a stake's
+scope may not exceed its story's scope. Who a story belongs to is `Story.owner`.
 
 Authored tuning: `LegendSize`, `RiskCalibration.legend_award`, `RenownMagnitudeAward`,
 `LegendSettlementConfig` (standout dials). Python constants are fallbacks only.

@@ -2,7 +2,7 @@
 
 Covers the E2E win payout (money + resonance to every participant), the
 anti-farming gate (no activation / unready / effective NONE pays nothing while
-loss consequences keep firing), GROUP-scope machine grading honoring the same
+loss consequences keep firing), GROUP-owned machine grading honoring the same
 gate with explicit participants, and the StakeRewardLine serializer gates
 (lock, ownership, sink shape). #3561 retired the GM constrained pick; every
 payout now flows through machine grading.
@@ -46,7 +46,7 @@ from world.stories.constants import (
     StakeResolutionColumn,
     StakeRewardSink,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -87,13 +87,13 @@ def _add_removal_jeopardy(beat):
 
 
 def _character_story_ready_beat(*, target_level=4, money=300, resonance_amount=0, resonance=None):
-    """A CHARACTER-scope story whose HIGH beat clears readiness with reward lines.
+    """A CHARACTER-owned story whose HIGH beat clears readiness with reward lines.
 
     Returns (sheet, beat, progress, stake, win_resolution). Reward total must
     stay within HIGH's seeded band (300..1500) for the contract to be ready.
     """
     sheet = CharacterSheetFactory()
-    story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+    story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
     chapter = ChapterFactory(story=story)
     episode = EpisodeFactory(chapter=chapter)
     beat = BeatFactory(
@@ -258,8 +258,8 @@ class AntiFarmingGateTests(EvenniaTestCase):
 
 
 def _group_story_ready_beat():
-    """A GROUP-scope story with a ready, activated HIGH beat awaiting completion."""
-    story = StoryFactory(scope=StoryScope.GROUP)
+    """A GROUP-owned story with a ready, activated HIGH beat awaiting completion."""
+    story = StoryFactory(owner=StoryOwner.GROUP)
     chapter = ChapterFactory(story=story)
     episode = EpisodeFactory(chapter=chapter)
     gm_table = GMTableFactory()
@@ -281,7 +281,7 @@ def _group_story_ready_beat():
 
 
 class GroupRewardMachineGradingTests(EvenniaTestCase):
-    """GROUP-scope machine grading honors the same anti-farming gate, threading
+    """GROUP-owned machine grading honors the same anti-farming gate, threading
     explicit participants the same way the retired GM constrained pick did
     (#1770 PR3; #3561 folded this coverage onto the machine path)."""
 
@@ -761,7 +761,7 @@ class ClaimBeforePayTests(EvenniaTestCase):
                 method=StakeOutcomeMethod.MACHINE,
                 activation=activation,
                 progress=None,
-                scope=StoryScope.CHARACTER,
+                owner=StoryOwner.CHARACTER,
                 participants=[persona],
             )
 

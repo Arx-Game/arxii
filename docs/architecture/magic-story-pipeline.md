@@ -117,7 +117,7 @@ The slice is composed of nine units, each with one purpose:
 7. Authored achievement content: 3 StatDefinitions, 3 ConditionStatRules, 3 Achievements +
    AchievementStatRequirements (CRITICAL_SUCCESS + SUCCESS + CRITICAL_FAILURE paths; Burning path
    gets no achievement).
-8. Authored story content: 1 Story (CHARACTER scope), 1 Chapter, 4 Episodes, 4 Beats on
+8. Authored story content: 1 Story (CHARACTER owner), 1 Chapter, 4 Episodes, 4 Beats on
    Episode 1, 4 Transitions, 4 TransitionRequiredOutcomes.
 9. Pipeline test + seed orchestrators: `seed_canonical_affinities()`,
    `seed_canonical_resonances()`, and `seed_starter_magic_story()` wired into

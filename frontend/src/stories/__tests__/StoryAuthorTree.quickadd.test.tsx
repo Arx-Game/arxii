@@ -86,7 +86,7 @@ const story: Story = {
   id: 1,
   title: 'Who Am I?',
   description: 'A personal identity story.',
-  scope: 'character',
+  owner: 'character',
   status: 'active',
   privacy: 'public',
   owners: ['player1'],

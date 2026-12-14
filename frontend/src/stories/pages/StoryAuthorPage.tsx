@@ -33,8 +33,8 @@ import { Switch } from '@/components/ui/switch';
 import { listStories, getStory } from '../api';
 import { storiesKeys, useDeleteStory } from '../queries';
 import type { Story, StoryList } from '../types';
-import { ScopeBadge } from '../components/ScopeBadge';
-import { ScopeAssignDialog } from '../components/ScopeAssignDialog';
+import { OwnerBadge } from '../components/OwnerBadge';
+import { OwnerAssignDialog } from '../components/OwnerAssignDialog';
 import { StoryFormDialog } from '../components/StoryFormDialog';
 import { GMNotesPanel } from '../components/GMNotesPanel';
 import { ProtectedSubjectsPanel } from '../components/ProtectedSubjectsPanel';
@@ -104,7 +104,7 @@ function StoryListItem({ story, selected, onSelect }: StoryListItemProps) {
       data-testid="story-sidebar-item"
     >
       <span className="block truncate">{story.title}</span>
-      <ScopeBadge scope={story.scope ?? 'character'} className="mt-0.5 text-xs" />
+      <OwnerBadge owner={story.owner ?? 'character'} className="mt-0.5 text-xs" />
     </button>
   );
 }
@@ -161,13 +161,13 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-semibold">{story.title}</h2>
-            {story.scope === 'unassigned' || !story.scope ? (
-              // Unassigned: offer the scope-assign control. The server forbids
-              // re-assigning an already-scoped story, so assigned stories show
-              // only the read-only scope badge below (no trigger).
-              <ScopeAssignDialog storyId={story.id} />
+            {story.owner === 'unassigned' || !story.owner ? (
+              // Unassigned: offer the owner-assign control. The server forbids
+              // re-assigning an already-owned story, so assigned stories show
+              // only the read-only owner badge below (no trigger).
+              <OwnerAssignDialog storyId={story.id} />
             ) : (
-              <ScopeBadge scope={story.scope} />
+              <OwnerBadge owner={story.owner} />
             )}
           </div>
           {story.description && (
@@ -221,7 +221,7 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
       </div>
 
       {/* Inline progress-state context — always visible regardless of tab */}
-      <ProgressStateBanner storyId={story.id} scope={story.scope ?? 'unassigned'} />
+      <ProgressStateBanner storyId={story.id} owner={story.owner ?? 'unassigned'} />
 
       {/* Tree / DAG tabs */}
       <Tabs defaultValue="tree" data-testid="author-view-tabs">

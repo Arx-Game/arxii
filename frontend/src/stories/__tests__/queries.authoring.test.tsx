@@ -2,7 +2,7 @@
  * Stories Authoring API + Query Hooks Tests (Task D2)
  *
  * Covers the authoring data layer: episode maturity promotion, story
- * scope assignment, and OOC StoryNote read/create. Mirrors the Vitest +
+ * owner assignment, and OOC StoryNote read/create. Mirrors the Vitest +
  * React Query wrapper pattern in queries.test.tsx exactly.
  */
 
@@ -72,7 +72,7 @@ const mockStory = {
   description: 'A story of revolution.',
   status: 'active' as const,
   privacy: 'private' as const,
-  scope: 'character' as const,
+  owner: 'character' as const,
   owners: ['player1'],
   active_gms: [],
   character_sheet: 42,
@@ -174,7 +174,7 @@ describe('Stories Authoring Hooks (D2)', () => {
   // api: assignStory
   // -------------------------------------------------------------------------
   describe('assignStory', () => {
-    it('POSTs to /api/stories/{id}/assign-to-scope/', async () => {
+    it('POSTs to /api/stories/{id}/assign-to-owner/', async () => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(JSON.stringify(mockStory), {
           status: 200,
@@ -185,13 +185,13 @@ describe('Stories Authoring Hooks (D2)', () => {
       const { assignStory: realAssignStory } =
         await vi.importActual<typeof import('../api')>('../api');
 
-      const result = await realAssignStory(1, { scope: 'character', character_sheet: 42 });
+      const result = await realAssignStory(1, { owner: 'character', character_sheet: 42 });
 
       const [url, init] = fetchSpy.mock.calls[0];
-      expect(String(url)).toContain('/api/stories/1/assign-to-scope/');
+      expect(String(url)).toContain('/api/stories/1/assign-to-owner/');
       expect(init?.method).toBe('POST');
       expect(JSON.parse(String(init?.body))).toEqual({
-        scope: 'character',
+        owner: 'character',
         character_sheet: 42,
       });
       expect(result).toEqual(mockStory);
@@ -201,11 +201,11 @@ describe('Stories Authoring Hooks (D2)', () => {
 
     it('attaches the failed Response to the thrown error on a non-ok response', async () => {
       // Drives the REAL api.assignStory through a 400 to prove the
-      // api->component error seam: ScopeAssignDialog.handleError reads
+      // api->component error seam: OwnerAssignDialog.handleError reads
       // `'response' in err` then `response.json()`. Locks the real contract,
       // not a fabricated `{ response }`.
       const errorBody = {
-        scope: 'This story is already assigned to a scope and cannot be re-assigned.',
+        owner: 'This story is already assigned to a owner and cannot be re-assigned.',
       };
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(JSON.stringify(errorBody), {
@@ -219,7 +219,7 @@ describe('Stories Authoring Hooks (D2)', () => {
 
       let caught: unknown;
       try {
-        await realAssignStory(1, { scope: 'character', character_sheet: 42 });
+        await realAssignStory(1, { owner: 'character', character_sheet: 42 });
       } catch (err) {
         caught = err;
       }
@@ -392,13 +392,13 @@ describe('Stories Authoring Hooks (D2)', () => {
       await act(async () => {
         await result.current.mutateAsync({
           storyId: 1,
-          scope: 'character',
+          owner: 'character',
           character_sheet: 42,
         });
       });
 
       expect(api.assignStory).toHaveBeenCalledWith(1, {
-        scope: 'character',
+        owner: 'character',
         character_sheet: 42,
       });
       expect(invalidateSpy).toHaveBeenCalledWith(

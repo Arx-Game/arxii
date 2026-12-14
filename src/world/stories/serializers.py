@@ -39,7 +39,7 @@ from world.stories.constants import (
     StakeSubjectKind,
     StoryGMOfferStatus,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.exceptions import MaturityPromotionError
 from world.stories.models import (
@@ -183,8 +183,8 @@ class StoryListSerializer(serializers.ModelSerializer):
             "title",
             "status",
             "privacy",
+            "owner",
             "scope",
-            "impact_tier",
             "owners_count",
             "active_gms_count",
             "participants_count",
@@ -283,16 +283,16 @@ class StoryDetailSerializer(serializers.ModelSerializer):
     primary_table = serializers.PrimaryKeyRelatedField(read_only=True)
     chapters_count = serializers.IntegerField(source="chapters.count", read_only=True)
 
-    def validate_impact_tier(self, value: str) -> str:
-        """A GM who is not staff may not set a reach wider than their level allows (rule 30)."""
+    def validate_scope(self, value: str) -> str:
+        """A GM who is not staff may not set a scope wider than their level allows (rule 30)."""
         from world.gm.services import impact_tier_problem  # noqa: PLC0415
         from world.stories.services.canon_review import story_is_cleared  # noqa: PLC0415
 
-        if self.instance is not None and value == self.instance.impact_tier:
+        if self.instance is not None and value == self.instance.scope:
             return value  # unchanged: not the writer's to answer for
         # A tier is frozen once a review clears it, on the web as on telnet (#4599).
         if self.instance is not None and story_is_cleared(self.instance):
-            msg = "This story's reach cannot change, because a canon review has cleared it."
+            msg = "This story's scope cannot change, because a canon review has cleared it."
             raise serializers.ValidationError(msg)
         request = self.context.get("request")
         problem = impact_tier_problem(request.user if request is not None else None, value)
@@ -310,8 +310,8 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "maturity",
             "status",
             "privacy",
+            "owner",
             "scope",
-            "impact_tier",
             "owners",
             "active_gms",
             "character_sheet",
@@ -353,14 +353,14 @@ class StoryDetailSerializer(serializers.ModelSerializer):
         return [str(account) for account in owners]
 
     def get_tenure_id(self, obj: Story) -> int | None:
-        """The current tenure of this CHARACTER-scope story's character (whoever is
+        """The current tenure of this CHARACTER-owned story's character (whoever is
         currently playing them) — coincides with the viewer's own tenure only for
         that player; other viewers get an inert value since
         `TreasuredSignoffPrompt`'s own player-scoped queries return nothing for a
         `tenure_id` that isn't theirs.
 
-        Null for GROUP/GLOBAL-scope stories (no character_sheet) and for a
-        CHARACTER-scope story whose character has no current tenure.
+        Null for GROUP/GLOBAL-owned stories (no character_sheet) and for a
+        CHARACTER-owned story whose character has no current tenure.
         """
         sheet = obj.character_sheet
         if sheet is None:
@@ -392,7 +392,7 @@ class StoryCreateSerializer(serializers.ModelSerializer):
             "description",
             "summary",
             "privacy",
-            "scope",
+            "owner",
         ]
 
     # Title validation constants
@@ -852,7 +852,7 @@ class GroupStoryProgressSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "started_at", "last_advanced_at"]
 
     def validate(self, attrs: Any) -> Any:
-        """Enforce scope invariant via model's clean() — surfaces as 400."""
+        """Enforce owner invariant via model's clean() — surfaces as 400."""
         # Build a temporary instance merging existing fields (for partial updates)
         # with the incoming attrs so clean() has a complete picture.
         existing: dict[str, Any] = {}
@@ -884,7 +884,7 @@ class GlobalStoryProgressSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "started_at", "last_advanced_at"]
 
     def validate(self, attrs: Any) -> Any:
-        """Enforce scope invariant via model's clean() — surfaces as 400."""
+        """Enforce owner invariant via model's clean() — surfaces as 400."""
         existing: dict[str, Any] = {}
         if self.instance is not None:
             for field in ["story", "current_episode", "is_active"]:
@@ -990,7 +990,7 @@ def _gm_allows_custom_stakes(user) -> bool:
 
 
 def _gm_allows_global_scope(user) -> bool:
-    """Whether a non-staff author's GMLevelCap permits GLOBAL-scope authoring (#3304).
+    """Whether a non-staff author's GMLevelCap permits GLOBAL-owned authoring (#3304).
 
     No GMProfile or no cap row → False (most-restrictive fallback, mirrors
     ``_gm_allows_custom_stakes``).
@@ -2055,24 +2055,24 @@ class SaveTransitionWithOutcomesInputSerializer(serializers.Serializer):
 def _resolve_progress(episode: "Episode", progress_id: int | None) -> "AnyStoryProgress | None":
     """Return the active progress record for the episode's story.
 
-    If progress_id is supplied, fetch it directly from the scope-appropriate
+    If progress_id is supplied, fetch it directly from the owner-appropriate
     table and require it to belong to this story and be active.
-    Otherwise dispatch on story.scope via get_active_progress_for_story.
+    Otherwise dispatch on story.owner via get_active_progress_for_story.
     """
     from world.stories.services.progress import get_active_progress_for_story  # noqa: PLC0415
 
     story = episode.chapter.story
     if progress_id is not None:
-        match story.scope:
-            case StoryScope.CHARACTER:
+        match story.owner:
+            case StoryOwner.CHARACTER:
                 return StoryProgress.objects.filter(
                     pk=progress_id, story=story, is_active=True
                 ).first()
-            case StoryScope.GROUP:
+            case StoryOwner.GROUP:
                 return GroupStoryProgress.objects.filter(
                     pk=progress_id, story=story, is_active=True
                 ).first()
-            case StoryScope.GLOBAL:
+            case StoryOwner.GLOBAL:
                 return GlobalStoryProgress.objects.filter(
                     pk=progress_id, story=story, is_active=True
                 ).first()
@@ -2187,7 +2187,7 @@ class MarkBeatInputSerializer(serializers.Serializer):
         required=False,
         default=list,
         help_text=(
-            "Required for GROUP-scope LEGEND_AWARD pools; ignored otherwise. "
+            "Required for GROUP-owned LEGEND_AWARD pools; ignored otherwise. "
             "List of Persona PKs who receive legend credit."
         ),
     )
@@ -2197,7 +2197,7 @@ class MarkBeatInputSerializer(serializers.Serializer):
         required=False,
         default=list,
         help_text=(
-            "CHARACTER scope only: additional personas to credit alongside the "
+            "CHARACTER owner only: additional personas to credit alongside the "
             "progress's primary persona."
         ),
     )
@@ -2206,7 +2206,7 @@ class MarkBeatInputSerializer(serializers.Serializer):
         required=False,
         default=RenownRisk.NONE,
         help_text=(
-            "Danger nobody wrote down ahead that the beat turned out to carry (#4599). "
+            "Danger a GM adds when marking the beat, beyond the risk set beforehand (#4599). "
             "Allowed but discouraged; never above the risk your GM level may author."
         ),
     )
@@ -2570,22 +2570,22 @@ class AssignStoryToTableInputSerializer(serializers.Serializer):
 
 
 class AssignStoryInputSerializer(serializers.Serializer):
-    """Input for POST /api/stories/{id}/assign-to-scope/ (Task B2).
+    """Input for POST /api/stories/{id}/assign-to-owner/ (Task B2).
 
-    Lifts a Story out of UNASSIGNED scope: picks the scope and the matching
+    Lifts a Story out of UNASSIGNED owner: picks the owner and the matching
     target so a progress record can be created.
 
-    Layer 2 invariant — scope <-> target:
+    Layer 2 invariant — owner <-> target:
         - CHARACTER requires ``character_sheet`` and forbids ``gm_table``.
         - GROUP requires ``gm_table`` and forbids ``character_sheet``.
         - GLOBAL forbids both targets.
-        - UNASSIGNED is not an acceptable input scope (you cannot assign a
+        - UNASSIGNED is not an acceptable input owner (you cannot assign a
           story *to* unassigned); the ChoiceField excludes it so it 400s.
     """
 
-    scope = serializers.ChoiceField(
+    owner = serializers.ChoiceField(
         choices=[
-            (choice.value, choice.label) for choice in StoryScope if choice != StoryScope.UNASSIGNED
+            (choice.value, choice.label) for choice in StoryOwner if choice != StoryOwner.UNASSIGNED
         ],
     )
     character_sheet = serializers.PrimaryKeyRelatedField(
@@ -2600,26 +2600,26 @@ class AssignStoryInputSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs: Any) -> Any:  # type: ignore[override]
-        """Enforce the scope <-> target invariant.
+        """Enforce the owner <-> target invariant.
 
         Precondition: the target story must currently be UNASSIGNED. The
         assign contract is "lift a story OUT of UNASSIGNED"; re-assigning an
         already-scoped story would either 500 (duplicate progress record) or
-        silently corrupt data (scope change with a stale character_sheet and
+        silently corrupt data (owner change with a stale character_sheet and
         an orphan progress row), so it is rejected as invalid input here.
         """
         story = self.context["story"]
-        if story.scope != StoryScope.UNASSIGNED:
-            msg = "This story is already assigned to a scope and cannot be re-assigned."
-            raise serializers.ValidationError({"scope": msg})
+        if story.owner != StoryOwner.UNASSIGNED:
+            msg = "This story is already assigned to an owner and cannot be re-assigned."
+            raise serializers.ValidationError({"owner": msg})
 
-        self._validate_scope_target_invariant(attrs)
-        if attrs["scope"] == StoryScope.GLOBAL:
+        self._validate_owner_target_invariant(attrs)
+        if attrs["owner"] == StoryOwner.GLOBAL:
             self._validate_global_scope_authoring()
         return attrs
 
     def _validate_global_scope_authoring(self) -> None:
-        """Gate GLOBAL-scope authoring to staff or a permitting GMLevelCap (#3304).
+        """Gate GLOBAL-owned authoring to staff or a permitting GMLevelCap (#3304).
 
         Mirrors ``_gm_allows_custom_stakes``'s most-restrictive fallback: no
         request in context, no GMProfile, or no cap row all refuse.
@@ -2629,36 +2629,36 @@ class AssignStoryInputSerializer(serializers.Serializer):
         if user is not None and user.is_staff:
             return
         if user is None or not _gm_allows_global_scope(user):
-            msg = "Your GM level does not permit authoring GLOBAL-scope stories."
-            raise serializers.ValidationError({"scope": msg})
+            msg = "Your GM level does not permit authoring a story with a Global owner."
+            raise serializers.ValidationError({"owner": msg})
 
     @staticmethod
-    def _validate_scope_target_invariant(attrs: Any) -> None:
-        """Enforce the scope <-> target invariant (CHARACTER/GROUP/GLOBAL)."""
-        scope = attrs["scope"]
+    def _validate_owner_target_invariant(attrs: Any) -> None:
+        """Enforce the owner <-> target invariant (CHARACTER/GROUP/GLOBAL)."""
+        owner = attrs["owner"]
         character_sheet = attrs.get("character_sheet")
         gm_table = attrs.get("gm_table")
 
-        if scope == StoryScope.CHARACTER:
+        if owner == StoryOwner.CHARACTER:
             if character_sheet is None:
-                msg = "CHARACTER scope requires a character_sheet."
+                msg = "CHARACTER owner requires a character_sheet."
                 raise serializers.ValidationError({"character_sheet": msg})
             if gm_table is not None:
-                msg = "CHARACTER scope does not accept a gm_table."
+                msg = "CHARACTER owner does not accept a gm_table."
                 raise serializers.ValidationError({"gm_table": msg})
-        elif scope == StoryScope.GROUP:
+        elif owner == StoryOwner.GROUP:
             if gm_table is None:
-                msg = "GROUP scope requires a gm_table."
+                msg = "GROUP owner requires a gm_table."
                 raise serializers.ValidationError({"gm_table": msg})
             if character_sheet is not None:
-                msg = "GROUP scope does not accept a character_sheet."
+                msg = "GROUP owner does not accept a character_sheet."
                 raise serializers.ValidationError({"character_sheet": msg})
-        elif scope == StoryScope.GLOBAL:
+        elif owner == StoryOwner.GLOBAL:
             if character_sheet is not None:
-                msg = "GLOBAL scope does not accept a character_sheet."
+                msg = "GLOBAL owner does not accept a character_sheet."
                 raise serializers.ValidationError({"character_sheet": msg})
             if gm_table is not None:
-                msg = "GLOBAL scope does not accept a gm_table."
+                msg = "GLOBAL owner does not accept a gm_table."
                 raise serializers.ValidationError({"gm_table": msg})
 
 
@@ -2715,7 +2715,7 @@ class OfferStoryToGMInputSerializer(serializers.Serializer):
         request: DRF request (for user identity + staff check).
 
     Validates:
-        - story.scope == CHARACTER (service will catch this, but serializer validates first)
+        - story.owner == CHARACTER (service will catch this, but serializer validates first)
         - story.primary_table is None
         - gm_profile_id points to an existing GMProfile
 
@@ -2737,17 +2737,17 @@ class OfferStoryToGMInputSerializer(serializers.Serializer):
         story: Story = self.context["story"]
         request = self.context["request"]
 
-        # Permission: only the character-scope owner (or staff) can offer this story.
+        # Permission: only the owner of a CHARACTER-owned story (or staff) can offer this story.
         if not request.user.is_staff:
-            if story.scope != StoryScope.CHARACTER or story.character_sheet_id is None:
-                msg = "Only CHARACTER-scope stories with an owner can be offered to a GM."
+            if story.owner != StoryOwner.CHARACTER or story.character_sheet_id is None:
+                msg = "Only a story with a Personal owner and a character can be offered to a GM."
                 raise serializers.ValidationError({"non_field_errors": msg})
             if not account_may_play(request.user, story.character_sheet_id):
                 msg = "You can only offer your own story."
                 raise serializers.ValidationError({"non_field_errors": msg})
 
-        if story.scope != StoryScope.CHARACTER:
-            msg = "Only CHARACTER-scope stories support GM offers."
+        if story.owner != StoryOwner.CHARACTER:
+            msg = "Only a story with a Personal owner can be offered to a GM."
             raise serializers.ValidationError({"non_field_errors": msg})
         if story.primary_table_id is not None:
             msg = "Withdraw from the current GM's table before offering this story to another GM."
@@ -3331,14 +3331,14 @@ class ResolveForeclosureInputSerializer(serializers.Serializer):
     Context required:
         story (Story): the story whose foreclosed thread is being wrapped up.
 
-    Validates (Layer 2): scope matches the story, the target discriminator is
-    correct for the scope, and the resolved progress record is FORECLOSED and
+    Validates (Layer 2): owner matches the story, the target discriminator is
+    correct for the owner, and the resolved progress record is FORECLOSED and
     not already resolved. Surfaces violations as 400. ``resolved_by`` is
     stamped from the requesting user's GMProfile in the view — never accepted
     from client input.
     """
 
-    scope = serializers.ChoiceField(choices=StoryScope.choices)
+    owner = serializers.ChoiceField(choices=StoryOwner.choices)
     character_sheet = serializers.PrimaryKeyRelatedField(
         queryset=CharacterSheet.objects.all(), required=False, allow_null=True
     )
@@ -3348,13 +3348,13 @@ class ResolveForeclosureInputSerializer(serializers.Serializer):
 
     def validate(self, attrs: Any) -> Any:  # type: ignore[override]
         story: Story = self.context["story"]
-        scope = attrs["scope"]
-        if scope != story.scope:
-            msg = f"Scope {scope!r} does not match this story's scope {story.scope!r}."
-            raise serializers.ValidationError({"scope": msg})
-        progress = self._resolve_progress(story, scope, attrs)
+        owner = attrs["owner"]
+        if owner != story.owner:
+            msg = f"Owner {owner!r} does not match this story's owner {story.owner!r}."
+            raise serializers.ValidationError({"owner": msg})
+        progress = self._resolve_progress(story, owner, attrs)
         if progress is None:
-            msg = "No progress record found for this story and scope."
+            msg = "No progress record found for this story and owner."
             raise serializers.ValidationError({"non_field_errors": msg})
         if progress.status != ProgressStatus.FORECLOSED:
             msg = "This thread is not foreclosed."
@@ -3362,15 +3362,15 @@ class ResolveForeclosureInputSerializer(serializers.Serializer):
         attrs["progress"] = progress
         return attrs
 
-    def _resolve_progress(self, story: Story, scope: str, attrs: Any) -> AnyStoryProgress | None:
-        if scope == StoryScope.CHARACTER:
+    def _resolve_progress(self, story: Story, owner: str, attrs: Any) -> AnyStoryProgress | None:
+        if owner == StoryOwner.CHARACTER:
             if attrs.get("character_sheet") is None:
-                msg = "character_sheet is required for CHARACTER scope."
+                msg = "character_sheet is required for CHARACTER owner."
                 raise serializers.ValidationError({"character_sheet": msg})
             return story.progress_records.filter(character_sheet=attrs["character_sheet"]).first()
-        if scope == StoryScope.GROUP:
+        if owner == StoryOwner.GROUP:
             if attrs.get("gm_table") is None:
-                msg = "gm_table is required for GROUP scope."
+                msg = "gm_table is required for GROUP owner."
                 raise serializers.ValidationError({"gm_table": msg})
             return story.group_progress_records.filter(gm_table=attrs["gm_table"]).first()
         return story.global_progress if hasattr(story, "global_progress") else None
@@ -3480,16 +3480,16 @@ class StakeSerializer(serializers.ModelSerializer):
             return
         if beat is None:
             return
-        reach = beat.episode.chapter.story.impact_tier
+        story_scope = beat.episode.chapter.story.scope
         cap = None if is_staff else gm_max_impact_tier(user)
         scope = attrs.get("scope")
         if scope is None:
             if self.instance is not None:
                 return
-            limits = [ImpactTier.LOCAL.value, reach, *([cap] if cap else [])]
+            limits = [ImpactTier.LOCAL.value, story_scope, *([cap] if cap else [])]
             attrs["scope"] = IMPACT_TIER_ORDER[min(impact_tier_rank(t) for t in limits)]
             return
-        problem = scope_problem(scope, reach=reach, cap=cap)
+        problem = scope_problem(scope, story_scope=story_scope, cap=cap)
         if problem:
             raise serializers.ValidationError({"scope": problem})
 

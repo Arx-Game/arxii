@@ -10,7 +10,7 @@ from evennia.accounts.models import AccountDB
 
 from world.gm.constants import GMTableStatus
 from world.gm.models import GMProfile, GMTable
-from world.stories.constants import GroupStoryRequestStatus, StoryGMOfferStatus, StoryScope
+from world.stories.constants import GroupStoryRequestStatus, StoryGMOfferStatus, StoryOwner
 from world.stories.exceptions import GroupStoryRequestError, StoryGMOfferError
 from world.stories.models import GroupStoryProgress, GroupStoryRequest, Story, StoryGMOffer
 
@@ -59,10 +59,10 @@ def offer_story_to_gm(
     offered_by_account: AccountDB,
     message: str = "",
 ) -> StoryGMOffer:
-    """Player offers a personal CHARACTER-scope story to a specific GM.
+    """Player offers a personal CHARACTER-owned story to a specific GM.
 
     Pre-conditions (validated by caller; service performs defensive checks):
-    - story.scope == CHARACTER
+    - story.owner == CHARACTER
     - story.primary_table is None (must withdraw from current GM first)
 
     A DB-level partial unique constraint prevents duplicate PENDING offers
@@ -71,8 +71,8 @@ def offer_story_to_gm(
     On success: creates StoryGMOffer with status=PENDING; sends a
     NarrativeMessage to the GM so they see the offer in their feed.
     """
-    if story.scope != StoryScope.CHARACTER:
-        msg = "Only CHARACTER-scope stories support GM offers."
+    if story.owner != StoryOwner.CHARACTER:
+        msg = "Only a story with a Personal owner can be offered to a GM."
         raise StoryGMOfferError(msg)
     if story.primary_table_id is not None:
         msg = "Withdraw from the current GM's table before offering this story to another GM."
@@ -239,7 +239,7 @@ def claim_group_story_request(
     title: str = "",
     description: str = "",
 ) -> GroupStoryRequest:
-    """GM claims a covenant's open request: creates the GROUP-scope Story and
+    """GM claims a covenant's open request: creates the GROUP-owned Story and
     seats the covenant's active members at the GM's table in one step.
 
     Raises GroupStoryRequestError if the request is not PENDING or the GM
@@ -259,7 +259,7 @@ def claim_group_story_request(
 
     covenant = request.covenant
     story = Story.objects.create(
-        scope=StoryScope.GROUP,
+        owner=StoryOwner.GROUP,
         covenant=covenant,
         primary_table=table,
         title=title or f"{covenant.name}: a story begins",

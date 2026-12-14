@@ -7,7 +7,7 @@ session. Offline recipients keep their delivery queued (delivered_at=None)
 for login catch-up via deliver_queued_messages.
 
 send_story_ooc_message fans out an OOC notice from a Lead GM or staff to
-all scope-appropriate participants of a story.
+all owner-appropriate participants of a story.
 
 broadcast_gemit pushes a staff-authored server-wide broadcast to all
 online sessions and persists a Gemit record for retroactive viewing.
@@ -265,13 +265,13 @@ def broadcast_gemit(  # noqa: PLR0913
 
 
 def _character_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
-    """Yield the CHARACTER-scope story's owning CharacterSheet, if any."""
+    """Yield the CHARACTER-owned story's owning CharacterSheet, if any."""
     if story.character_sheet_id is not None:
         yield story.character_sheet
 
 
 def _group_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
-    """Yield CharacterSheets for active memberships of a GROUP-scope story's primary_table."""
+    """Yield CharacterSheets for active memberships of a GROUP-owned story's primary_table."""
     if story.primary_table_id is None:
         return
     memberships = story.primary_table.memberships.filter(left_at__isnull=True).select_related(
@@ -284,7 +284,7 @@ def _group_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
 
 
 def _global_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
-    """Yield CharacterSheets for a GLOBAL-scope story's active StoryParticipation members."""
+    """Yield CharacterSheets for a GLOBAL-owned story's active StoryParticipation members."""
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
     participations = story.participants.filter(is_active=True).select_related("character")
@@ -298,19 +298,19 @@ def _global_scope_story_participants(story: Story) -> Generator[CharacterSheet]:
 def _resolve_story_participants(story: Story) -> Generator[CharacterSheet]:
     """Yield CharacterSheet for every active participant of the story.
 
-    CHARACTER scope: the story's owning character_sheet (via story.character_sheet).
-    GROUP scope: active GMTableMembership personas' character_sheets for
+    CHARACTER owner: the story's owning character_sheet (via story.character_sheet).
+    GROUP owner: active GMTableMembership personas' character_sheets for
                  story.primary_table.
-    GLOBAL scope: active StoryParticipation members' character sheets.
+    GLOBAL owner: active StoryParticipation members' character sheets.
     """
-    from world.stories.constants import StoryScope  # noqa: PLC0415
+    from world.stories.constants import StoryOwner  # noqa: PLC0415
 
-    match story.scope:
-        case StoryScope.CHARACTER:
+    match story.owner:
+        case StoryOwner.CHARACTER:
             yield from _character_scope_story_participants(story)
-        case StoryScope.GROUP:
+        case StoryOwner.GROUP:
             yield from _group_scope_story_participants(story)
-        case StoryScope.GLOBAL:
+        case StoryOwner.GLOBAL:
             yield from _global_scope_story_participants(story)
 
 

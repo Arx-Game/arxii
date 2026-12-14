@@ -12,7 +12,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 from world.achievements.factories import AchievementFactory, CharacterAchievementFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.narrative.factories import NarrativeMessageDeliveryFactory
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -28,7 +28,7 @@ class LoginCatchupStoriesTests(EvenniaTestCase):
         """A character gained an achievement offline (no hook fired);
         login catch-up re-evaluates and flips the beat."""
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -108,7 +108,7 @@ class LoginCatchupStoriesTests(EvenniaTestCase):
 
         sheet = CharacterSheetFactory()
         story = StoryFactory(
-            status=StoryStatus.ACTIVE, scope=StoryScope.CHARACTER, character_sheet=sheet
+            status=StoryStatus.ACTIVE, owner=StoryOwner.CHARACTER, character_sheet=sheet
         )
         StoryProgressFactory(
             story=story, character_sheet=sheet, status=ProgressStatus.ACTIVE, is_active=True

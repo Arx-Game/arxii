@@ -136,9 +136,9 @@ def danger_problem(user, risk: str) -> str | None:
 
 
 def impact_tier_problem(user, tier: str) -> str | None:
-    """Why ``user`` may not tell a story reaching ``tier``, or None when they may (#4599).
+    """Why ``user`` may not tell a story of scope ``tier``, or None when they may (#4599).
 
-    Staff are uncapped. Every door that sets a story's reach (the web serializer and the
+    Staff are uncapped. Every door that sets a story's scope (the web serializer and the
     telnet command) asks here, so the two cannot drift apart.
     """
     from world.societies.constants import impact_tier_rank  # noqa: PLC0415
@@ -464,11 +464,11 @@ def leave_table(membership: GMTableMembership) -> None:
 
     Side effects:
     - GMTableMembership.left_at set to now (deactivates the membership).
-    - Any CHARACTER-scope Story owned by this persona's character_sheet whose
+    - Any CHARACTER-owned Story owned by this persona's character_sheet whose
       primary_table matches the leaving table is detached (primary_table=None).
       Story history and participations are preserved; the story enters
       'seeking GM' state.
-    - GROUP-scope stories at the table are not affected — those stories belong
+    - GROUP-owned stories at the table are not affected — those stories belong
       to the table, not to the individual member.
     """
     if membership.left_at is not None:
@@ -476,15 +476,15 @@ def leave_table(membership: GMTableMembership) -> None:
     membership.left_at = timezone.now()
     membership.save(update_fields=["left_at"])
 
-    # Auto-detach CHARACTER-scope stories owned by this persona's character.
+    # Auto-detach CHARACTER-owned stories owned by this persona's character.
     # Imported inside the function to avoid circular imports between gm and stories.
-    from world.stories.constants import StoryScope  # noqa: PLC0415
+    from world.stories.constants import StoryOwner  # noqa: PLC0415
     from world.stories.models import Story  # noqa: PLC0415
     from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
     sheet = membership.persona.character_sheet
     stories_to_detach = Story.objects.filter(
-        scope=StoryScope.CHARACTER,
+        owner=StoryOwner.CHARACTER,
         character_sheet=sheet,
         primary_table=membership.table,
     )

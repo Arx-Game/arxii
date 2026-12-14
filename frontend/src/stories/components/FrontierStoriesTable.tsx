@@ -2,11 +2,11 @@
  * FrontierStoriesTable — table of stories currently at the authoring frontier.
  *
  * Story titles are clickable links to /stories/:id.
- * Scope shown as a badge.
+ * Owner shown as a badge.
  */
 
 import { Link } from 'react-router-dom';
-import { ScopeBadge } from './ScopeBadge';
+import { OwnerBadge } from './OwnerBadge';
 import type { FrontierStoryEntry } from '../types';
 
 interface FrontierStoriesTableProps {
@@ -28,7 +28,7 @@ export function FrontierStoriesTable({ entries }: FrontierStoriesTableProps) {
         <thead>
           <tr className="border-b text-left text-muted-foreground">
             <th className="pb-2 pr-4 font-medium">Story</th>
-            <th className="pb-2 font-medium">Scope</th>
+            <th className="pb-2 font-medium">Owner</th>
           </tr>
         </thead>
         <tbody>
@@ -47,7 +47,7 @@ export function FrontierStoriesTable({ entries }: FrontierStoriesTableProps) {
                 </Link>
               </td>
               <td className="py-3">
-                <ScopeBadge scope={entry.scope} />
+                <OwnerBadge owner={entry.owner} />
               </td>
             </tr>
           ))}
