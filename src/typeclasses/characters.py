@@ -896,6 +896,8 @@ class Character(ObjectParent, DefaultCharacter):
 
         quiet_move = kwargs.pop(QUIET_MOVE_KWARG, False)
         caller_announces = kwargs.pop(ARRIVAL_ANNOUNCED_KWARG, False)
+        if source_location is not None and source_location == self.location:
+            return  # Put back where she already stood: nobody arrived.
         still_sneaking = reroll_on_arrival(self)
         if self.location is not None and is_concealed(self):
             announce_unseen_arrival(self.location, arriver=self)

@@ -425,8 +425,12 @@ def is_intangible(target: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
 def is_concealed(target: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     """True if *target* holds any active perception-concealing condition.
 
-    Mirrors is_intangible's derive-on-read pattern (#1225).
+    Mirrors is_intangible's derive-on-read pattern (#1225). It reads the handler's cached
+    rows, so the several checks one move makes cost one query at most (#5534).
     """
+    handler = _conditions_handler(target)
+    if handler is not None:
+        return bool(_concealing_rows(handler))
     return active_concealments(target).exists()
 
 
