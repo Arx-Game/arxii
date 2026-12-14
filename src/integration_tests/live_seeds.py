@@ -7929,3 +7929,51 @@ def seed_legend_scope_spec() -> LegendScopeSeed:
         open_beat_id=open_beat.pk,
         logged_beat_id=logged_beat.pk,
     )
+
+
+@dataclass(frozen=True)
+class StoryOwnerScopeSeed:
+    """What `frontend/e2e/evidence/story-owner-scope-5525.spec.ts` reads back (#5525)."""
+
+    legend: LegendScopeSeed
+    unassigned_story_id: int
+    unassigned_story_title: str
+    staff_account: str
+
+
+STORY_OWNER_SCOPE_UNASSIGNED = "The Unclaimed Charter"
+
+
+def seed_story_owner_scope_spec() -> StoryOwnerScopeSeed:
+    """Everything the #5525 evidence spec reads, in an ``rt_`` database only.
+
+    Builds on :func:`seed_legend_scope_spec` (the Holloway Ford story, its stake beat and its
+    open beat, all Group owned) and adds "The Unclaimed Charter": a story at City scope that
+    ``rt_4599_gm`` owns by account and that has no owner yet, so its author page offers the
+    Assign owner dialog. ``rt_4599_staff`` signs in to the Story admin list. Idempotent: the
+    spec never submits the dialog, and a second run changes nothing.
+    """
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.societies.constants import ImpactTier  # noqa: PLC0415
+    from world.stories.constants import StoryOwner  # noqa: PLC0415
+    from world.stories.factories import StoryFactory  # noqa: PLC0415
+    from world.stories.models import Story  # noqa: PLC0415
+
+    legend = seed_legend_scope_spec()
+    account = AccountDB.objects.get(username=LEGEND_SCOPE_GM)
+    story = Story.objects.filter(title=STORY_OWNER_SCOPE_UNASSIGNED).first()
+    if story is None:
+        story = StoryFactory(
+            title=STORY_OWNER_SCOPE_UNASSIGNED,
+            description="A guild charter nobody has claimed yet.",
+            owner=StoryOwner.UNASSIGNED,
+            scope=ImpactTier.CITY,
+            owners=[account],
+        )
+    return StoryOwnerScopeSeed(
+        legend=legend,
+        unassigned_story_id=story.pk,
+        unassigned_story_title=story.title,
+        staff_account=LEGEND_SCOPE_STAFF,
+    )
