@@ -39,8 +39,7 @@ class DreamwalkViewerConsistencyTests(DreamSleeperTestMixin, TestCase):
         """Call ``Character.send_room_state()`` and return the pushed room's identity.
 
         ``has_account`` reads ``sessions.count()``, not an attached account row — fake
-        it so send_room_state's own online guard passes (mirrors
-        world/scenes/tests/test_unseen_observer.py) — then patch ``msg`` to capture the
+        it so send_room_state's own online guard passes — then patch ``msg`` to capture the
         ``room_state`` kwarg without an actual outbound send.
         """
         character = walker.character

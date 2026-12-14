@@ -228,7 +228,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     """
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
-        _register_unseen_observer_if_concealing,
+        _refresh_room_if_concealing,
         _teardown_removed_condition_instance,
     )
 
@@ -249,5 +249,5 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     instance.awaiting_consent = False
     instance.save(update_fields=["is_suppressed", "suppressed_until", "awaiting_consent"])
     _invalidate_condition_handler(bearer)
-    _register_unseen_observer_if_concealing(bearer, instance.condition)
+    _refresh_room_if_concealing(bearer, instance.condition)
     return ConsentAnswer(accepted=True, line=f"You accept {name}. It takes hold of you.")

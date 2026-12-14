@@ -15,7 +15,7 @@ suppressed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
@@ -134,3 +134,66 @@ class UnsneakAction(Action):
         message_location(actor_state, "PLACEHOLDER $You() $conj(step) out of the shadows.")
         stealth.refresh_room_state(actor)
         return ActionResult(success=True, message="PLACEHOLDER You reveal yourself.")
+
+
+@dataclass
+class RevealToAction(Action):
+    """Let one person here see you through your concealment (#5534).
+
+    The owner's rule: sneaking allies see each other, by the hider's own choice. The
+    chosen person is written into the detection list of the hider's active concealments
+    (``reveal_concealment_to``), which every reader of concealment already honours. The
+    room's nameless presence marker stays: everyone else still cannot see who. The list
+    belongs to the concealment, so a failed re-roll, an unsneak or a new concealment
+    starts it empty.
+
+    Telnet: ``sneak/reveal <name>``, the person in front of you by the face they wear.
+    Web: the persona menu's item, which sends ``target_persona_id``.
+    """
+
+    key: str = "reveal_to"
+    name: str = "Let them see you"
+    icon: str = "eye"
+    category: str = "movement"
+    target_type: TargetType = TargetType.SINGLE
+    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [HasCharacterSheetPrerequisite()]
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
+        from typeclasses.mixins import ObjectParent  # noqa: PLC0415
+        from world.conditions.services import (  # noqa: PLC0415
+            can_perceive,
+            is_concealed,
+            reveal_concealment_to,
+        )
+        from world.stealth.constants import (  # noqa: PLC0415
+            NOT_HIDING_MESSAGE,
+            REVEALED_BY_LINE,
+            REVEALED_TO_LINE,
+        )
+
+        if not is_concealed(actor):
+            return ActionResult(success=False, message=NOT_HIDING_MESSAGE)
+        target = kwargs.get("target")
+        if not isinstance(target, ObjectParent) or target == actor:
+            return ActionResult(success=False, message=CANNOT_SEE_THEM_MESSAGE)
+        sheet = target.character_sheet
+        if sheet is None or not can_perceive(actor, target):
+            return ActionResult(success=False, message=CANNOT_SEE_THEM_MESSAGE)
+
+        reveal_concealment_to(actor, [sheet])
+        target.msg(REVEALED_BY_LINE.format(name=actor.get_display_name(target)))
+        if hasattr(target, "send_room_state"):
+            target.send_room_state()
+        return ActionResult(
+            success=True,
+            message=REVEALED_TO_LINE.format(name=target.get_display_name(actor)),
+        )

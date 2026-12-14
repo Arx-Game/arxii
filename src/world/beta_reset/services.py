@@ -180,7 +180,6 @@ from world.scenes.models import (
     SceneRound,
     SceneRoundParticipant,
     SceneSummaryRevision,
-    SceneUnseenObserver,
 )
 from world.secrets.models import Secret
 from world.societies.models import LegendEntry, LegendEvent, LegendHonor, refresh_legend_views
@@ -375,7 +374,6 @@ SCOPE_TABLE: list[ScopeEntry] = [
     # DecisiveCheckMarker, ...) are SET_NULL rather than CASCADE, so they're listed
     # explicitly instead of relying on cascade behavior. ---
     ScopeEntry(SceneParticipation, None, "Scene attendance rows."),
-    ScopeEntry(SceneUnseenObserver, None, "Scene late-join visibility rows."),
     ScopeEntry(PersonaDiscovery, None, "Persona alt-identity discovery pairs."),
     ScopeEntry(InteractionFavorite, None, "Pose favorites."),
     ScopeEntry(InteractionReaction, None, "Pose reactions."),

@@ -143,6 +143,11 @@ export interface SceneDetail extends SceneListItem {
   is_ephemeral?: boolean;
   is_active: boolean;
   is_owner: boolean;
+  /**
+   * #5534: someone hidden is in the scene's room now. Room-derived and nameless, the same
+   * marker the room panel shows; false for a finished scene. Absent reads as false.
+   */
+  has_unseen_presence?: boolean;
   /** True when the viewer is the scene GM/owner or has staff privileges. */
   viewer_can_gm: boolean;
   /**

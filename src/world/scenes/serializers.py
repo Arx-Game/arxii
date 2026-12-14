@@ -540,6 +540,7 @@ class SceneDetailSerializer(SceneListSerializer):
     is_ephemeral = serializers.BooleanField(read_only=True)
     beat_level = serializers.SerializerMethodField()
     viewer_can_set_level = serializers.SerializerMethodField()
+    has_unseen_presence = serializers.SerializerMethodField()
 
     class Meta(SceneListSerializer.Meta):
         model = Scene
@@ -562,6 +563,7 @@ class SceneDetailSerializer(SceneListSerializer):
             "level",
             "beat_level",
             "viewer_can_set_level",
+            "has_unseen_presence",
         ]
         extra_kwargs = {"name": {"required": False}}
 
@@ -571,6 +573,16 @@ class SceneDetailSerializer(SceneListSerializer):
         if not self._may_set_level(instance):
             data["level"] = None
         return data
+
+    def get_has_unseen_presence(self, obj: Scene) -> bool:
+        """Whether someone hidden is in the scene's room now (#5534), never who.
+
+        The same room-derived marker the room panel and telnet show, so the scene page
+        never lets anyone watch unannounced. A finished scene has nobody watching it live.
+        """
+        from world.conditions.services import has_unseen_presence  # noqa: PLC0415
+
+        return obj.is_active and obj.room is not None and has_unseen_presence(obj.room)
 
     def get_viewer_can_set_level(self, obj: Scene) -> bool:
         """Staff, or an account that GMs this scene and holds a GM rank (#5405)."""

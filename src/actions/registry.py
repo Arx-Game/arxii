@@ -638,7 +638,7 @@ from actions.definitions.standoff import (
     StandoffShareAngleAction,
     StandoffTermsAction,
 )
-from actions.definitions.stealth import SneakAction, UnsneakAction
+from actions.definitions.stealth import RevealToAction, SneakAction, UnsneakAction
 from actions.definitions.story_builder import (
     CloseSceneRoomAction,
     CreateStoryAreaAction,
@@ -840,6 +840,7 @@ _ALL_ACTIONS: list[Action] = [
     SetActivePersonaAction(),
     EditDetailsBoxAction(),
     SneakAction(),
+    RevealToAction(),
     UnsneakAction(),
     # #1866 — Places join/leave telnet coverage.
     JoinPlaceAction(),

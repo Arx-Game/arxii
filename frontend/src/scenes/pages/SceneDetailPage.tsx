@@ -62,6 +62,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
+import { UnseenPresenceRow } from '@/game/components/room-panel/UnseenPresenceRow';
 
 function EncounterChooser({
   encounters,
@@ -267,6 +268,11 @@ export function SceneDetailPage() {
     [myRosterEntries, activeCharacter]
   );
   const personaId = actingPersonaId(activeEntry);
+  const liveRoom = session?.room;
+  const hasUnseenPresence =
+    liveRoom != null && liveRoom.id === scene?.location?.id
+      ? Boolean(liveRoom.has_unseen_presence)
+      : Boolean(scene?.has_unseen_presence);
   const characterSheetId = activeEntry?.character_id ?? 0;
   // The active character's own RosterEntry id (#2156 Task 7) — the FriendButton's
   // `viewerEntryId` inside the character-card drawer.
@@ -461,6 +467,14 @@ export function SceneDetailPage() {
         <div className="flex h-full flex-col">
           <div className="shrink-0 px-4 pt-4">
             <SceneHeader scene={scene} onRefresh={() => refetch()} />
+            {/* #5534: nobody watches this scene unannounced. The live room state wins
+                when the viewer's character stands in the scene's room; otherwise the
+                scene payload's own flag, refreshed with the page. */}
+            {isActive && hasUnseenPresence && (
+              <ul className="mt-1" data-testid="scene-unseen-presence">
+                <UnseenPresenceRow viewerPersonaId={personaId} />
+              </ul>
+            )}
             {battle && battle.outcome === 'unresolved' && (
               <Link
                 to={`/scenes/${id}/battle`}

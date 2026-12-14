@@ -809,7 +809,6 @@ arxii.sceneround scenes
 arxii.scenerounddefaultsconfig scenes
 arxii.sceneroundparticipant scenes
 arxii.scenesummaryrevision scenes
-arxii.sceneunseenobserver scenes
 arxii.scheduledtaskrecord game_clock
 arxii.seancemanifestationoffer ceremonies
 arxii.secondaryvowconfig covenants

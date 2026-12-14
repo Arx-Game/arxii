@@ -49,7 +49,8 @@ class MoveAnnouncementKindTests(TestCase):
     def test_a_stealthy_arrival_is_still_typed_arrive(self) -> None:
         with (
             patch("world.stealth.services.reroll_on_arrival", return_value=True),
-            patch("world.stealth.services.is_sneaking", return_value=True),
+            # #5534: the hooks ask about any concealment, not only sneaking.
+            patch("world.conditions.services.is_concealed", return_value=True),
         ):
             self.mover.move_to(self.destination)
 

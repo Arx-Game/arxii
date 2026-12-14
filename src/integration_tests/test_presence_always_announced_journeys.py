@@ -76,6 +76,11 @@ class _Tavern(JourneyCase):
     def payload_for(self, viewer, room=None) -> dict:
         return build_room_state_payload(viewer.scene_state, (room or viewer.location).scene_state)
 
+    def listed_for(self, viewer) -> list[str]:
+        """Every name in the viewer's room panel (a player with no session is an object)."""
+        payload = self.payload_for(viewer)
+        return [row["name"] for row in payload["characters"] + payload["objects"]]
+
     def frames_pushed(self, who) -> list[dict]:
         return [
             kwargs["room_state"][1]
@@ -86,6 +91,8 @@ class _Tavern(JourneyCase):
     def signed_in(self, *characters):
         """Let ``characters`` receive room_state pushes, as a signed-in player does."""
         self.watch(*characters)
+        for character in characters:
+            self.connect_telnet(character)
         return patch.object(
             type(self.ysmay), "has_account", new_callable=PropertyMock, return_value=True
         )
@@ -143,6 +150,7 @@ class TheStandingMarker(_Tavern):
             pushed = self.frames_pushed(self.ysmay)
             self.assertTrue(pushed)
             self.assertIs(pushed[-1]["has_unseen_presence"], True)
+            self.assertNotIn(self.hobb_name, str(pushed[-1]))
 
             remove_condition(self.hobb, self.invisible)
             self.assertIs(self.frames_pushed(self.ysmay)[-1]["has_unseen_presence"], False)
@@ -241,8 +249,7 @@ class EveryArrivalIsAnnounced(_Tavern):
 
         payload = self.payload_for(self.ysmay)
 
-        listed = [row["name"] for row in payload["characters"] + payload["objects"]]
-        self.assertNotIn(self.hobb_name, listed)
+        self.assertNotIn(self.hobb_name, self.listed_for(self.ysmay))
         self.assertIs(payload["has_unseen_presence"], True)
 
     @tag("regression")
@@ -296,10 +303,8 @@ class SneakingAllies(_Tavern):
         result = self.web(self.hobb, "reveal_to", target_persona_id=ysmay_face.pk).detail
 
         self.assertTrue(result.success, result.message)
-        names = [row["name"] for row in self.payload_for(self.ysmay)["characters"]]
-        self.assertIn(self.hobb_name, names)
-        odo_names = [row["name"] for row in self.payload_for(self.odo)["characters"]]
-        self.assertNotIn(self.hobb_name, odo_names)
+        self.assertIn(self.hobb_name, self.listed_for(self.ysmay))
+        self.assertNotIn(self.hobb_name, self.listed_for(self.odo))
 
     def test_revealing_when_not_hidden_is_refused(self) -> None:
         self.telnet(self.hobb, "unsneak")

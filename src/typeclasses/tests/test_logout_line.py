@@ -58,7 +58,8 @@ class LogoutLineTests(TestCase):
         assert heard == [("Leaver has left the game (connection lost).", {"type": "move"})]
 
     def test_a_sneaking_character_logs_out_silently(self) -> None:
-        with patch("world.stealth.services.is_sneaking", return_value=True):
+        # #5534: any concealment leaves silently, not only sneaking.
+        with patch("world.conditions.services.is_concealed", return_value=True):
             heard = self._lines_heard(session=Mock())
 
         assert heard == []

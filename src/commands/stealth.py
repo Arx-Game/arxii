@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from actions.definitions.stealth import SneakAction, UnsneakAction
+from actions.definitions.stealth import RevealToAction, SneakAction, UnsneakAction
 from commands.command import ArxCommand
 
 # The command verb that drops the stance (vs. ``sneak`` which attempts it).
 CMD_UNSNEAK = "unsneak"
+# ``sneak/reveal <name>``: let one person here see you (#5534).
+SWITCH_REVEAL = "reveal"
 
 
 class CmdSneak(ArxCommand):
@@ -26,9 +28,12 @@ class CmdSneak(ArxCommand):
     is announced anonymously. One attempt per room: fail, and you must move on
     before trying again. Guards contest your stealth when you enter their turf.
 
+    You can let an ally see you. They stay able to see you until your hiding ends.
+
     Usage:
-      sneak      - attempt to hide (one roll per room)
-      unsneak    - step out of the shadows
+      sneak                - attempt to hide (one roll per room)
+      sneak/reveal <name>  - let someone here see you
+      unsneak              - step out of the shadows
     """
 
     key = "sneak"
@@ -37,8 +42,16 @@ class CmdSneak(ArxCommand):
     help_category = "General"
     action = None
 
+    takes_switches: ClassVar[bool] = True
+
     def func(self) -> None:
-        action = UnsneakAction() if self.cmdstring == CMD_UNSNEAK else SneakAction()
-        result = action.run(actor=self.caller)
+        if SWITCH_REVEAL in self.switches:
+            name = self.require_args("Let whom see you?")
+            target = self.search_or_raise(name)
+            result = RevealToAction().run(actor=self.caller, target=target)
+        elif self.cmdstring == CMD_UNSNEAK:
+            result = UnsneakAction().run(actor=self.caller)
+        else:
+            result = SneakAction().run(actor=self.caller)
         if result.message:
             self.msg(result.message)

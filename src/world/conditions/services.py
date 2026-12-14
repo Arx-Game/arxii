@@ -523,57 +523,75 @@ def register_detection(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
 ) -> None:
     """Record that observer_sheet has pierced target's active concealment(s) (#1225)."""
+    reveal_concealment_to(target, [observer_sheet])
+
+
+def reveal_concealment_to(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    observer_sheets: Iterable["CharacterSheet"],
+) -> None:
+    """Let each of ``observer_sheets`` perceive ``target`` through its active concealment.
+
+    The one writer of ``detected_by``: a Search that pierces a hider (``register_detection``)
+    and a hider who lets allies see them (#5534) both write here. Every reader of concealment
+    (``passes_concealment_check``, ``can_perceive``, the batched ``concealed_from``) then
+    agrees with no reader changed. The rows are the target's active concealments now, so a
+    concealment that ends takes its list with it and a new one starts empty.
+    """
+    sheets = list(observer_sheets)
+    if not sheets:
+        return
     for instance in active_concealments(target):
-        instance.detected_by.add(observer_sheet)
+        instance.detected_by.add(*sheets)
 
 
-def _register_unseen_observer_if_concealing(
+def has_unseen_presence(room: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether anyone in ``room`` holds an active concealing condition (#3288, #5534).
+
+    The one source of the nameless presence marker: the web room panel's
+    ``has_unseen_presence``, the scene badge, the scene page and the telnet room text all
+    read it. It is the room's, never the viewer's: a viewer who has pierced the concealment
+    still sees the marker, and the marker never says who. Occupants in memory answer from
+    their own condition rows, read for all of them in one query the first time.
+    """
+    from world.conditions.handlers import fill_condition_rows  # noqa: PLC0415
+
+    handlers = []
+    unread: list[int] = []
+    for occupant in room.contents:
+        if occupant.pk is None:
+            continue
+        handler = _conditions_handler(occupant)
+        if handler is None:
+            unread.append(occupant.pk)
+        else:
+            handlers.append(handler)
+    fill_condition_rows(handlers)
+    if any(_concealing_rows(handler) for handler in handlers):
+        return True
+    if not unread:
+        return False
+    return _concealing(ConditionInstance.objects.filter(target_id__in=unread)).exists()
+
+
+def _refresh_room_if_concealing(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     condition: ConditionTemplate,
 ) -> None:
-    """OOC-notice hook (#1225): any conceals_from_perception condition, on apply,
-    registers an unseen-observer grant for the scene at target's location — generic
-    across every current and future concealing condition, no per-mechanism plumbing."""
+    """Push fresh room state when a concealing condition starts or ends (#1225, #5534).
+
+    Every path that applies, removes, suppresses, expires or restores a condition calls
+    this, so the occupant list and the nameless presence marker change for everyone in
+    the room the moment the concealment does, whatever caused it. The target's cached
+    rows are dropped first so the push reads the change.
+    """
     if not condition.category.conceals_from_perception:
         return
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-    from world.scenes.services import register_unseen_observer  # noqa: PLC0415
-
-    scene = get_active_scene(target.location)
-    if scene is None:
+    location = target.location
+    if location is None or not hasattr(location, "_broadcast_room_state"):
         return
-    try:
-        sheet = target.sheet_data
-    except CharacterSheet.DoesNotExist:
-        return
-    register_unseen_observer(scene, sheet, "concealment")
-
-
-def _clear_unseen_observer_if_concealing(
-    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    condition: ConditionTemplate,
-) -> None:
-    """Inverse of _register_unseen_observer_if_concealing (#1225)."""
-    if not condition.category.conceals_from_perception:
-        return
-    if is_concealed(target):
-        # Another independently-applied concealing condition is still active on
-        # target — the OOC banner must stay up until the LAST concealment clears,
-        # not the first (#1225 review fix).
-        return
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-    from world.scenes.services import clear_unseen_observer  # noqa: PLC0415
-
-    scene = get_active_scene(target.location)
-    if scene is None:
-        return
-    try:
-        sheet = target.sheet_data
-    except CharacterSheet.DoesNotExist:
-        return
-    clear_unseen_observer(scene, sheet)
+    _invalidate_condition_handler(target)
+    location._broadcast_room_state()  # noqa: SLF001
 
 
 def _concealing(instances: QuerySet[ConditionInstance]) -> QuerySet[ConditionInstance]:
@@ -969,7 +987,7 @@ def _remove_interaction_instance(  # noqa: PLR0913 - all args are mutation state
     removed_condition = instance.condition
     removed_target_id = instance.target_id
     instance.delete()
-    _clear_unseen_observer_if_concealing(target, removed_condition)
+    _refresh_room_if_concealing(target, removed_condition)
     active_instances.remove(instance)
     active_condition_ids.discard(match_id)
     # Clean existing_pairs so later batch entries don't resurrect it.
@@ -1431,7 +1449,7 @@ def apply_condition(  # noqa: PLR0913
         _fire_condition_discovery(target, condition, discovery_fallback or source_character)
         _install_reactive_side_effects(target, condition, result.instance)
         _make_just_installed_triggers_live(target)
-        _register_unseen_observer_if_concealing(target, condition)
+        _refresh_room_if_concealing(target, condition)
         if condition.breaks_held_breath:
             take_breath(target)
 
@@ -1556,7 +1574,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         _fire_condition_discovery(app.target, app.template, source_character)
         _install_reactive_side_effects(app.target, app.template, result.instance)
         _make_just_installed_triggers_live(app.target)
-        _register_unseen_observer_if_concealing(app.target, app.template)
+        _refresh_room_if_concealing(app.target, app.template)
         _stamp_cast_positions(result.instance, app)
         _stamp_modifier_sizing(result.instance, app)
         if app.cast_success_level is not None:
@@ -2034,7 +2052,7 @@ def _teardown_removed_condition_instance(
             location=target_location,
         )
     _notify_stories_condition_expired(target, condition)
-    _clear_unseen_observer_if_concealing(target, condition)
+    _refresh_room_if_concealing(target, condition)
     _resolve_deferred_death_on_expiry(target, condition)
     return condition
 
@@ -2490,7 +2508,7 @@ def process_damage_interactions(
             result.removed_conditions.append(instance)
             removed_condition = instance.condition
             instance.delete()
-            _clear_unseen_observer_if_concealing(target, removed_condition)
+            _refresh_room_if_concealing(target, removed_condition)
             del instance_map[interaction.condition_id]
 
         # Handle applying new condition
@@ -4055,7 +4073,7 @@ def _process_duration_and_progression(
                 # Drop the cached active list now, so what runs later in this tick (the
                 # stage triggers below read it) never counts a condition that just ran out.
                 _invalidate_condition_handler(target)
-                _clear_unseen_observer_if_concealing(target, expired_condition)
+                _refresh_room_if_concealing(target, expired_condition)
                 _breath_ran_out(target, expired_condition)
                 continue
 
@@ -4116,7 +4134,7 @@ def suppress_condition(
         )
     instance.save()
     _invalidate_condition_handler(target)
-    _clear_unseen_observer_if_concealing(target, condition)
+    _refresh_room_if_concealing(target, condition)
     return True
 
 
@@ -4142,7 +4160,7 @@ def unsuppress_condition(
     instance.suppressed_until = None
     instance.save()
     _invalidate_condition_handler(target)
-    _register_unseen_observer_if_concealing(target, condition)
+    _refresh_room_if_concealing(target, condition)
     return True
 
 
@@ -4652,7 +4670,7 @@ def _persist_advanced_severity(instance: ConditionInstance, was_resolved: bool) 
     instance.save(update_fields=update_fields)
     _invalidate_condition_handler(instance.target)
     if was_resolved and instance.resolved_at is None:
-        _register_unseen_observer_if_concealing(instance.target, instance.condition)
+        _refresh_room_if_concealing(instance.target, instance.condition)
 
 
 def _try_hold_stage_overflow(
@@ -5007,7 +5025,7 @@ def decay_condition_severity(
     _invalidate_condition_handler(instance.target)
 
     if resolved and not previously_resolved:
-        _clear_unseen_observer_if_concealing(instance.target, instance.condition)
+        _refresh_room_if_concealing(instance.target, instance.condition)
 
     if new_stage != previous_stage:
         target_location = instance.target.location

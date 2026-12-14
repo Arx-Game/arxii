@@ -27,7 +27,7 @@
  * without polling.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { ArrowDown, ArrowUp, Moon, Wind } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -36,6 +36,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload } from '@/hooks/types';
 import { useGameSocket } from '@/hooks/useGameSocket';
+import { useAppSelector } from '@/store/hooks';
 
 import { dreamKeys, useDreamState } from '../queries';
 
@@ -60,6 +61,14 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
     [characterId, queryClient]
   );
   useActionResult(handleActionResult);
+
+  // #5534: a dreamwalker arriving pushes each co-dreamer a fresh room state, so a new
+  // frame for this character refetches who is in the dream. Nobody arrives unseen.
+  const roomFrame = useAppSelector((state) => state.game.sessions?.[characterName]?.room);
+  useEffect(() => {
+    if (!roomFrame) return;
+    queryClient.invalidateQueries({ queryKey: dreamKeys.state(characterId) }).catch(() => {});
+  }, [roomFrame, characterId, queryClient]);
 
   const dispatch = useCallback(
     (key: string, kwargs: Record<string, unknown> = {}) => {

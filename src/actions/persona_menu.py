@@ -40,6 +40,7 @@ BLOCK_UNAVAILABLE = "You need a face in play to block someone."
 SCENE_EMPTY_STATE = (
     "Scene actions (Treat, Succor, Interpose, techniques) show here once a scene is running."
 )
+REVEAL_LABEL = "Let them see you"
 SELF_NOTICE = "Nothing here targets yourself. Your own actions are in the Actions panel."
 
 
@@ -95,6 +96,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
             PersonaMenuGroupKey.PERCEPTION,
             {"target_persona_id": persona.pk},
         ),
+        *_reveal_items(actor, persona),
         *_challenge_items(actor, persona),
     ]
     scene_actions = []
@@ -161,6 +163,27 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         scene_actions=scene_actions,
         anima_ritual_available=anima_ritual_available,
     )
+
+
+def _reveal_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """Let them see you (#5534), offered only while the viewer is hidden.
+
+    A viewer who is not hiding has nothing to reveal, so the row is left out rather than
+    greyed with a reason on every menu in the game.
+    """
+    from world.conditions.services import is_concealed  # noqa: PLC0415
+
+    if not is_concealed(actor):
+        return []
+    return [
+        _registry_item(
+            actor,
+            "reveal_to",
+            REVEAL_LABEL,
+            PersonaMenuGroupKey.PERCEPTION,
+            {"target_persona_id": persona.pk},
+        )
+    ]
 
 
 def _challenge_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
