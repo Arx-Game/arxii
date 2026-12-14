@@ -5,7 +5,7 @@ present and never who. ``PLACEHOLDER`` lines await the owner's wording.
 """
 
 #: The room's line when a hidden character arrives (any concealment, any kind of move).
-UNSEEN_ARRIVAL_LINE = "PLACEHOLDER An unseen presence arrived, stealthily avoiding notice."
+UNSEEN_ARRIVAL_LINE = "An unseen presence arrived, stealthily avoiding notice."
 
 #: The sneaker's own line when they arrive still hidden.
 SLIP_IN_LINE = "PLACEHOLDER You slip in, keeping to the shadows."
@@ -15,10 +15,10 @@ SLIP_IN_LINE = "PLACEHOLDER You slip in, keeping to the shadows."
 UNSEEN_PRESENCE_MARKER = "Someone here is hidden."
 
 #: The hider's confirmation after letting someone see them; ``{name}`` is that person.
-REVEALED_TO_LINE = "PLACEHOLDER {name} can see you now."
+REVEALED_TO_LINE = "{name} can see you now."
 
 #: What the person let in is told; ``{name}`` is the hider as that person sees them.
-REVEALED_BY_LINE = "PLACEHOLDER {name} lets you see them."
+REVEALED_BY_LINE = "{name} lets you see them."
 
 #: Refusal when the would-be revealer is not hidden (the existing unsneak refusal).
 NOT_HIDING_MESSAGE = "You aren't hiding."

@@ -207,7 +207,7 @@ const dropdownKit: MenuKit = {
 };
 
 /** #5534: shown only if the server sends no refusal line of its own. */
-const REVEAL_FAILED = 'PLACEHOLDER Could not let them see you.';
+const REVEAL_FAILED = 'Could not let them see you.';
 
 // One icon per server item key (#4030). 'look' is drawn separately (always first).
 const ITEM_ICONS: Record<string, LucideIcon> = {
