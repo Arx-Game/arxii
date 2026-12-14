@@ -378,6 +378,17 @@ ensure_scene_participation(scene, character)
 
 ---
 
+## Nobody watches a scene unannounced (#5534, ADR-5534)
+
+The scene badge "an unseen observer is present" (`has_unseen_observer` on the room-state
+scene payload) and the scene page's `SceneDetailSerializer.has_unseen_presence` are both read
+from the scene's room through `world.conditions.services.has_unseen_presence`, so they follow
+whoever is hidden there now and clear when they leave. A finished scene reports False. The
+scene page shows the same nameless "Unseen presence" row as the room panel, preferring the
+live room state when the viewer's character stands in the scene's room. Public-scene reads
+over the API and staff or GM reads are not watching (owner ruling, 2026-12-14) and announce
+nothing.
+
 ## Scene level (#5405, ADR-5405)
 
 A check with no target is measured from the scene's level. `Scene.level` is a nullable column

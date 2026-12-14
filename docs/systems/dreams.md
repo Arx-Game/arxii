@@ -54,6 +54,8 @@ walker does not know, unless the two are tethered (#5403).
 
 `DreamwalkAction` anchors the walker via `start_dreamwalk(dreamer=sheet, host=target_sheet)` — a persisted `DreamwalkPresence` row (#3003; see ADR-0198), replacing the earlier process-local `actor.ndb.dreamwalk_destination` stash. That row does more than back the escape lever: for as long as it exists, every viewer-facing perception call (`look`, the web room-state push, the wake-danger gate) routes through `dreamspace_for()` and resolves to the host's dreamspace instead of the walker's own room, so the walker actually experiences the host's dream — shares the same co-dreamer list (`co_dreamers_for`), sees the same peril, and follows the host if the host's physical body moves while the walk is active.
 
+**Arrival is announced (#5534, ADR-5534).** A dreamwalk moves perception, not the body, so no move hook announces it. `DreamwalkAction` calls `announce_dreamwalk_arrival(sheet)` right after `start_dreamwalk`: every co-dreamer (`co_dreamers_for`) is sent the nameless arrival line and a fresh room state, and the web dream panel refetches its co-dreamer list on that frame. Nobody watches a dream unannounced.
+
 **Escape lever**: when the dreamwalker wakes, `WakeAction` calls `end_dreamwalk(sheet)` to pop the row and moves their body to the host's *current* location (resolved fresh at wake time, not the location stored at dreamwalk-start) — an escape from physical confinement.
 
 ## Deep Dreaming

@@ -33,10 +33,11 @@ presence (silent lurking, undisclosed scry-from-a-distance, omniscient unseen
 observation) is redesigned around the constraint: surface the presence, or enter
 as a separate (visible) persona to watch a scene without participating.
 
-(The mechanism is built in #1225 / ADR-0083: a mechanism-agnostic
-`register_unseen_observer`/`clear_unseen_observer` primitive delivers an
-identity-free, persistent OOC scene-state flag, independent of any IC
-detection check.)
+(The mechanism: `world.conditions.services.has_unseen_presence(room)` is the one
+room-derived, identity-free flag read by the web room panel, the scene badge, the
+scene page and the telnet room text, and every arrival is announced, nameless while
+hidden (#5534, ADR-5534; it replaced #1225's stored per-scene rows). It is
+independent of any IC detection check.)
 
 ### Public means public
 

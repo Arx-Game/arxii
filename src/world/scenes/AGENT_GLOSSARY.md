@@ -6,8 +6,8 @@ Root term — the primary roleplay-session entity (participants, personas, recor
 **Persona**:
 Root term — the identity a participant wears within a scene (PRIMARY/ESTABLISHED/TEMPORARY), anchored by FK to the source-of-truth CharacterSheet. Not redefined here.
 
-**SceneUnseenObserver**:
-An active unseen-observation grant on a `Scene` — records that some mechanism (concealment today, a future scrying/remote-viewing feature later) lets a `CharacterSheet` witness the scene without other participants' characters being aware. Powers an OOC-only, identity-free "someone is watching" notice (ADR-0083) via `register_unseen_observer`/`clear_unseen_observer`/`has_unseen_observers` — never reveals *who*, only *that* someone is watching.
+**Unseen presence (scene badge)**:
+The scene's "an unseen observer is present" badge (`has_unseen_observer` on the room-state scene payload) and the scene page's `has_unseen_presence` flag. Both are derived from the scene's room through `world.conditions.services.has_unseen_presence` (#5534, ADR-5534), so they follow whoever is hidden there now. Never stored per scene; never says *who*, only *that* someone is there.
 _Avoid_: lurker, hidden watcher, silent observer (this system explicitly guarantees no silent/undisclosed observation)
 
 **Viewer** (of the reveal rule; #1109, #4413, ADR-4413-A):

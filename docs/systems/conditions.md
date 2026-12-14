@@ -1033,6 +1033,29 @@ PROTECT.
 - **Abstract base effects**: `ConditionOrStageEffect` uses mutually exclusive FKs for condition-level vs stage-specific effects.
 - **Batch queries**: Views aggregate effects in 3 queries instead of N per condition type.
 
+## Concealment: presence is always announced (#1225, #3288, #5534) [BUILT & WIRED]
+
+A category with `conceals_from_perception` hides *who*, never *that* (ADR-0228, ADR-5534).
+
+- **The marker.** `has_unseen_presence(room)` is True while any occupant holds an active
+  concealing condition. It is the one source for the web room panel, the scene badge, the
+  scene page and the telnet room text, and it never says who. It reads each occupant's cached
+  condition rows (one query for the room the first time).
+- **Every change pushes.** Every path that applies, removes, suppresses, restores, decays or
+  expires a concealing condition calls `_refresh_room_if_concealing`, which drops the
+  target's cached rows and re-sends `room_state` to the room. (It replaced #1225's
+  `SceneUnseenObserver` rows, which were written once where concealment began.)
+- **Every arrival announces.** The `Character` move hooks announce a concealed arrival with
+  the nameless line and keep a concealed departure silent, for every concealment, not only
+  sneaking; see the stealth entry in `INDEX.md`.
+- **Who can see through it.** `detected_by` on each active concealing instance. Its one
+  writer is `reveal_concealment_to(target, sheets)`: Search's `register_detection` and a
+  hider's own `reveal_to` (letting allies see them) both use it, and every reader
+  (`passes_concealment_check`, `can_perceive`, `concealed_from`) honours it unchanged. The
+  list belongs to the instance, so a concealment that ends takes it with it.
+- **No session is no exception.** A concealed character with no session (an NPC) is left out
+  of `room_state.objects` and of the telnet "You see:" line too.
+
 ## Behavior-altering categories
 
 `ConditionCategory.alters_behavior` marks conditions that change how a character
