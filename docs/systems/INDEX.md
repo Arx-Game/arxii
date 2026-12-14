@@ -1796,7 +1796,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   character's local search any match failing `passes_concealment_check`, so every verb that
   resolves a name through `search` / `search_or_raise` answers a concealed target with the
   same "Could not find" line an unknown name gets, never a numbered list naming it; global and
-  `#dbref` searches, and searches by rooms or things, are unfiltered. The global presence directories (`where_listing`,
+  `#dbref` searches, searches by rooms or things, and searches by staff or a GM acting as one
+  (`finds_by_real_name`) are unfiltered. The global presence directories (`where_listing`,
   `who_listing`) instead consult the unconditional `is_concealed()` directly (no per-observer
   detection concept for an anonymous global directory) — a concealed character never appears in
   `where`/`who`, regardless of who's asking. Every condition-removal path that can end

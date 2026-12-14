@@ -248,11 +248,13 @@ def _perceived_by(searcher: "DefaultObject", found: list) -> list:
     nothing, the way the room's list of characters already leaves it out. Evennia's
     candidates are already what is in reach, so only the concealment half of
     ``can_perceive`` is asked. The searcher always finds itself. Only a character perceives:
-    a room or a thing that searches keeps every match.
+    a room or a thing that searches keeps every match. Staff and a GM acting as one keep
+    every match too, as they do for real names, so their tools can name a hidden character.
     """
     from typeclasses.characters import Character  # characters imports this module
     from world.conditions.services import passes_concealment_check
+    from world.scenes.name_search import finds_by_real_name
 
-    if not isinstance(searcher, Character):
+    if not isinstance(searcher, Character) or finds_by_real_name(searcher):
         return found
     return [obj for obj in found if obj == searcher or passes_concealment_check(searcher, obj)]
