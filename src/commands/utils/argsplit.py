@@ -54,24 +54,22 @@ def strip_leading_word(args: str, word: str) -> str | None:
 def split_possessive(args: str) -> tuple[str, str] | None:
     """Split ``"alice's sword"`` into ``("alice", "sword")``.
 
-    Scans for the first apostrophe rather than matching a pattern, so there is no
-    backtracking to bound. Returns ``None`` when the string is not a possessive
-    form, when either side is empty, or when the ``'s`` is not followed by
-    whitespace (``"alice'sword"`` is one word, not a possessive).
+    Splits at the first apostrophe followed by ``s`` and whitespace, so a name with an
+    apostrophe of its own (``"L'Aurelia's cape"``) keeps it (#5350). Scans rather than
+    matching a pattern, so there is no backtracking to bound. Returns ``None`` when there
+    is no such mark (``"alice'sword"`` is one word, not a possessive) or either side is
+    empty.
     """
     marker = args.find("'")
-    if marker <= 0:
-        return None
-    rest = args[marker + 1 :]
-    if rest[:1].lower() != "s":
-        return None
-    rest = rest[1:]
-    if not rest[:1].isspace():
-        return None
-    owner, item = args[:marker].strip(), rest.strip()
-    if not owner or not item:
-        return None
-    return owner, item
+    while marker != -1:
+        after = args[marker + 1 : marker + 3]
+        if after[:1].lower() == "s" and after[1:].isspace():
+            owner, item = args[:marker].strip(), args[marker + 2 :].strip()
+            if not owner or not item:
+                return None
+            return owner, item
+        marker = args.find("'", marker + 1)
+    return None
 
 
 def split_bracketed_prefix(

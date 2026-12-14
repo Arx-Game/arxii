@@ -20,10 +20,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from actions.constants import ActionBackend
 from actions.definitions.study import StudyAction, StudyItemAction
+from actions.player_interface import dispatch_player_action
 from actions.prerequisites import resolve_actor_sheet
+from actions.types import ActionRef, ActionResult
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from commands.utils.argsplit import split_possessive
 from world.forms.constants import StudyKind
 
 _STUDY_WHOM = "Usage: study <name> [for <thing>] [with <sight>]"
@@ -43,7 +47,6 @@ _ITEM_KWARG = "item"
 # ``<name> with <technique>`` and ``<name> for <thing>``, in either order.
 _WITH_WORD = "with"
 _FOR_WORD = "for"
-_POSSESSIVE_MARK = "'s "
 
 
 def _study_clauses(text: str) -> tuple[str, str, str]:
@@ -98,8 +101,11 @@ class CmdStudy(ArxCommand):
     def _execute(self) -> None:
         kwargs = self.resolve_action_args()
         action = StudyItemAction() if _ITEM_KWARG in kwargs else self.action
-        result = action.run(actor=self.caller, **kwargs)
-        if result.message:
+        # Through the dispatcher the web uses, so a study takes its turn in a scene round
+        # (``costs_turn``) on telnet too (#5350).
+        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=action.key)
+        result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True).detail
+        if isinstance(result, ActionResult) and result.message:
             self.send_result(result.message, failed=not result.success)
 
     def resolve_action_args(self) -> dict[str, Any]:
@@ -128,10 +134,10 @@ class CmdStudy(ArxCommand):
             return {**kwargs, "target": self.search_or_raise(name)}
         kwargs["purpose"] = purpose.lower() if purpose.lower() in _NAMED else purpose
 
-        owner_name, mark, item_name = name.partition(_POSSESSIVE_MARK)
-        if mark and owner_name.strip() and item_name.strip():
-            owner = self.search_or_raise(owner_name.strip())
-            return {**kwargs, "item": self._worn_item(owner, item_name.strip())}
+        if possessive := split_possessive(name):
+            owner_name, item_name = possessive
+            owner = self.search_or_raise(owner_name)
+            return {**kwargs, "item": self._worn_item(owner, item_name)}
         found = self.search_or_raise(name)
         if resolve_actor_sheet(found) is None and _item_of(found) is not None:
             return {**kwargs, "item": found}

@@ -1228,9 +1228,12 @@ read it when working on a specific command. The traps that apply to every comman
   tranche 14; the hand-built `tests/test_network_command.py`, whose caller was a
   `MagicMock`, is gone). Agents are named by `persona.name` on every line and in the
   API's `agent_name`: `str(persona)` reads "Wren (Established)".
-- **`study.py`**: `CmdStudy` (`study`, aliases `identify` and `sense`, #5423) - a bare
-  `ArxCommand` delegate to `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or a
-  thing on the floor (`actions/definitions/study.py`); no consent flow (a private perception
+- **`study.py`**: `CmdStudy` (`study`, aliases `identify` and `sense`, #5423) - an
+  `ArxCommand` that dispatches `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or
+  a thing on the floor (`actions/definitions/study.py`), as a REGISTRY ref through
+  `dispatch_player_action(from_telnet=True)`, so a typed study takes its scene-round turn
+  (`costs_turn`) as the web's does (#5350); the possessive splits with `split_possessive`;
+  no consent flow (a private perception
   roll, ADR-0024). Grammar: `study <name> [for <thing>] [with <sight>]`, `/discreet`,
   `/tell`; `identify <name>[=<guess>]` is a study for identity and `sense <name>` one for mood.
   `study <name> for threat` names a fight's opponent (`opponent_id`) when one by that name is

@@ -59,7 +59,7 @@ class SplitPossessiveTests(SimpleTestCase):
     def test_is_case_insensitive_on_the_s(self):
         self.assertEqual(split_possessive("ALICE'S SWORD"), ("ALICE", "SWORD"))
 
-    def test_splits_on_the_first_apostrophe(self):
+    def test_splits_at_the_first_possessive(self):
         self.assertEqual(split_possessive("alice's friend's sword"), ("alice", "friend's sword"))
 
     def test_rejects_a_contraction_without_a_following_space(self):
