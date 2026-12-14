@@ -96503,6 +96503,16 @@ components:
           description: Staff, or an account that GMs this scene and holds a GM rank
             (#5405).
           readOnly: true
+        has_unseen_presence:
+          type: boolean
+          description: |-
+            Whether someone in the scene's room is hidden from this viewer now (#5534).
+
+            The same marker the room panel and telnet show, never who, so the scene page never
+            lets anyone watch unannounced. The viewer is the account's own character in the
+            room when it has one (a hider is not told of himself); an account with no character
+            there has detected nobody. A finished scene has nobody watching it live.
+          readOnly: true
       required:
       - active_round
       - art_url
@@ -96510,6 +96520,7 @@ components:
       - clock
       - date_started
       - declared_risk
+      - has_unseen_presence
       - id
       - is_ephemeral
       - is_owner

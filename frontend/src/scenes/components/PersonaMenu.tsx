@@ -54,6 +54,7 @@ import {
   Reply,
   ScanEye,
   ScrollText,
+  UserCheck,
   Shield,
   Swords,
   Umbrella,
@@ -205,6 +206,9 @@ const dropdownKit: MenuKit = {
   SubContent: DropdownMenuSubContent,
 };
 
+/** #5534: shown only if the server sends no refusal line of its own. */
+const REVEAL_FAILED = 'PLACEHOLDER Could not let them see you.';
+
 // One icon per server item key (#4030). 'look' is drawn separately (always first).
 const ITEM_ICONS: Record<string, LucideIcon> = {
   study: Eye,
@@ -221,6 +225,8 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   charm_asset: Heart,
   mute: VolumeX,
   block: Ban,
+  // #5534: a hider lets this person see them.
+  reveal_to: UserCheck,
 };
 
 export interface PersonaMenuProps {
@@ -346,6 +352,9 @@ export function PersonaMenu({
   );
   const { mutateAsync: dispatchCharmAsset, isPending: isCharmAssetPending } =
     useDispatchPlayerAction(characterId ?? 0);
+  const { mutateAsync: dispatchReveal, isPending: isRevealPending } = useDispatchPlayerAction(
+    characterId ?? 0
+  );
 
   const performAction = useMutation({
     mutationFn: (params: {
@@ -538,6 +547,24 @@ export function PersonaMenu({
       });
   }
 
+  /** #5534: let this person see you through your concealment. */
+  function handleReveal() {
+    dispatchReveal({
+      ref: { backend: 'registry', registry_key: 'reveal_to' },
+      kwargs: { target_persona_id: personaId },
+    })
+      .then((result) => {
+        if (isDispatchFailure(result)) {
+          toast.error(result.message ?? REVEAL_FAILED);
+          return;
+        }
+        if (result.message) toast.success(result.message);
+      })
+      .catch((err: unknown) => {
+        toast.error(err instanceof Error ? err.message : REVEAL_FAILED);
+      });
+  }
+
   function handleCharmAsset() {
     dispatchCharmAsset({
       ref: { backend: 'registry', registry_key: 'charm_asset' },
@@ -599,6 +626,8 @@ export function PersonaMenu({
         return handleSendAway;
       case 'charm_asset':
         return handleCharmAsset;
+      case 'reveal_to':
+        return handleReveal;
       case 'treat':
         return () => setTreatDialogOpen(true);
       case 'rally':
@@ -628,6 +657,7 @@ export function PersonaMenu({
     scene_interpose: isGuardPending,
     send_away: isSendAwayPending,
     charm_asset: isCharmAssetPending,
+    reveal_to: isRevealPending,
     rally: isRallyPending,
     mute: createMute.isPending,
   };

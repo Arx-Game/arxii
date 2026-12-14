@@ -72,6 +72,22 @@ class RoomState(BaseState):
                     desc = f"{desc}\n\n{suffix}"
         return desc
 
+    def get_display_characters(self, **kwargs: Any) -> str:
+        """The Characters line, then the nameless marker while someone is hidden from the looker.
+
+        #5534: the telnet twin of the web panel's ``has_unseen_presence`` row, from the same
+        ``has_unseen_presence`` check, so a telnet player is never watched unannounced.
+        """
+        from world.conditions.services import has_unseen_presence  # noqa: PLC0415
+        from world.stealth.constants import UNSEEN_PRESENCE_MARKER  # noqa: PLC0415
+
+        listed = super().get_display_characters(**kwargs)
+        looker = kwargs.get("looker")
+        viewer = looker.obj if isinstance(looker, BaseState) else looker
+        if not has_unseen_presence(self.obj, viewer):
+            return listed
+        return f"{listed}\n{UNSEEN_PRESENCE_MARKER}" if listed else UNSEEN_PRESENCE_MARKER
+
     def get_categories(self) -> dict:
         # For now, no extra room-specific categories.
         return {}

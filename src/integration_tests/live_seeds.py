@@ -7977,3 +7977,121 @@ def seed_story_owner_scope_spec() -> StoryOwnerScopeSeed:
         unassigned_story_title=story.title,
         staff_account=LEGEND_SCOPE_STAFF,
     )
+
+
+@dataclass(frozen=True)
+class PresenceSeed:
+    """What `frontend/e2e/evidence/presence-5535.spec.ts` reads back (#5534)."""
+
+    scene_id: int
+    watcher_account: str
+    hider_account: str
+
+
+#: Names the #5534 presence spec shows on screen; all invented.
+PRESENCE_SPEC_ROOM = "The Lantern Taproom"
+PRESENCE_SPEC_SCENE = "Quiet Hour at the Lantern"
+PRESENCE_SPEC_WATCHER = ("rt_5535_watcher", "Ysmay Arden")
+PRESENCE_SPEC_HIDER = ("rt_5535_hider", "Hobb Rook")
+PRESENCE_SPEC_POSE = "Ysmay wipes down the bar and listens to the rain."
+
+
+def seed_presence_spec() -> PresenceSeed:
+    """Everything the #5534 evidence spec reads, in an ``rt_`` database only.
+
+    Ysmay (``rt_5535_watcher``) and Hobb (``rt_5535_hider``) stand in the Lantern Taproom, where
+    a public scene runs and Ysmay has posed once. Hobb holds the seeded Concealed condition
+    (sneaking), so the room and the scene report an unseen presence and Ysmay cannot see him.
+    Each account's selected character is the one seeded, so the scene page acts as it. Each
+    account logs in with the shared e2e password. Idempotent: a second run moves both back,
+    keeps Hobb hidden and posts no second pose.
+
+    The server must have been started once on the database, which makes the default home room
+    a new room needs.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.conditions.services import is_concealed  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.scenes.interaction_services import create_interaction  # noqa: PLC0415
+    from world.scenes.models import Interaction  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+    from world.stealth.services import start_sneaking  # noqa: PLC0415
+
+    _require_throwaway_database()
+    _presence_concealed_template()
+    accounts = {}
+    for username, _name in (PRESENCE_SPEC_WATCHER, PRESENCE_SPEC_HIDER):
+        seed_test_account(username=username, email=f"{username}@example.com")
+        accounts[username] = AccountDB.objects.get(username=username)
+    with transaction.atomic():
+        room = _attested_room(PRESENCE_SPEC_ROOM)
+        sheets = {}
+        for username, name in (PRESENCE_SPEC_WATCHER, PRESENCE_SPEC_HIDER):
+            tenure = _played_character(accounts[username], name, room)
+            set_selected_entry(
+                PlayerData.objects.get(account=accounts[username]), tenure.roster_entry
+            )
+            sheets[username] = tenure.roster_entry.character_sheet
+        watcher = sheets[PRESENCE_SPEC_WATCHER[0]]
+        hider = sheets[PRESENCE_SPEC_HIDER[0]]
+        for sheet in (watcher, hider):
+            if sheet.character.location != room:
+                sheet.character.move_to(room, quiet=True)
+        scene = _attested_scene(
+            room,
+            tuple((account, False, False) for account in accounts.values()),
+            name=PRESENCE_SPEC_SCENE,
+        )
+        if not Interaction.objects.filter(scene=scene, content=PRESENCE_SPEC_POSE).exists():
+            create_interaction(  # noqa: UNDELIVERED - a seed row, read from the feed
+                persona=watcher.primary_persona,
+                content=PRESENCE_SPEC_POSE,
+                mode=InteractionMode.POSE,
+                scene=scene,
+            )
+        if not is_concealed(hider.character):
+            start_sneaking(hider.character)
+    return PresenceSeed(
+        scene_id=scene.pk,
+        watcher_account=PRESENCE_SPEC_WATCHER[0],
+        hider_account=PRESENCE_SPEC_HIDER[0],
+    )
+
+
+def _presence_concealed_template() -> None:
+    """The Concealed category and template that sneaking applies, made once.
+
+    The real rows are authored content; in a throwaway database they are written here with
+    the values ``world.seeds.perception_conditions`` uses for its sample.
+    """
+    from world.conditions.constants import DurationType  # noqa: PLC0415
+    from world.conditions.models import ConditionCategory, ConditionTemplate  # noqa: PLC0415
+    from world.stealth.services import CONCEALED_TEMPLATE_NAME  # noqa: PLC0415
+
+    category, _ = ConditionCategory.objects.get_or_create(
+        name=CONCEALED_TEMPLATE_NAME,
+        defaults={
+            "description": "Conditions that make the bearer imperceptible to others.",
+            "is_negative": False,
+            "display_order": 40,
+            "alters_behavior": False,
+            "conceals_from_perception": True,
+        },
+    )
+    ConditionTemplate.objects.get_or_create(
+        name=CONCEALED_TEMPLATE_NAME,
+        defaults={
+            "description": "The bearer cannot be perceived by anyone who hasn't detected them.",
+            "category": category,
+            "default_duration_type": DurationType.PERMANENT,
+            "default_duration_value": 0,
+            "is_stackable": False,
+            "max_stacks": 1,
+            "has_progression": False,
+            "can_be_dispelled": True,
+        },
+    )

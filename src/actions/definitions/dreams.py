@@ -233,6 +233,7 @@ class DreamwalkAction(Action):
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
         from world.dreams.services import (  # noqa: PLC0415
+            announce_dreamwalk_arrival,
             get_dream_space,
             has_dream_bond,
             start_dreamwalk,
@@ -309,6 +310,7 @@ class DreamwalkAction(Action):
         # Anchor the walker's perception to the target's dreamspace (#3003) —
         # the presence row is the escape lever ``wake`` reads via end_dreamwalk().
         start_dreamwalk(dreamer=sheet, host=target_sheet)
+        announce_dreamwalk_arrival(sheet)
 
         return ActionResult(
             success=True,

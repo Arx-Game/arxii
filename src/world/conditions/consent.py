@@ -165,7 +165,10 @@ def hold_for_consent(
     the bearer once the enclosing transaction commits, so a cast that rolls back tells
     nobody. ``offer`` names the part of the cast that offers it.
     """
-    from world.conditions.services import _invalidate_condition_handler  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        _invalidate_condition_handler,
+        _refresh_room_if_concealing,
+    )
 
     instance.is_suppressed = True
     instance.suppressed_until = None
@@ -173,6 +176,8 @@ def hold_for_consent(
     instance.save(update_fields=["is_suppressed", "suppressed_until", "awaiting_consent"])
     bearer = instance.target
     _invalidate_condition_handler(bearer)
+    # A held condition is suppressed, so a concealment it carried no longer hides (#5534).
+    _refresh_room_if_concealing(bearer, instance.condition)
 
     mend = _is_a_mend(technique)
     name = condition_display_name(instance)
@@ -228,7 +233,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     """
     from world.conditions.services import (  # noqa: PLC0415
         _invalidate_condition_handler,
-        _register_unseen_observer_if_concealing,
+        _refresh_room_if_concealing,
         _teardown_removed_condition_instance,
     )
 
@@ -249,5 +254,5 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     instance.awaiting_consent = False
     instance.save(update_fields=["is_suppressed", "suppressed_until", "awaiting_consent"])
     _invalidate_condition_handler(bearer)
-    _register_unseen_observer_if_concealing(bearer, instance.condition)
+    _refresh_room_if_concealing(bearer, instance.condition)
     return ConsentAnswer(accepted=True, line=f"You accept {name}. It takes hold of you.")

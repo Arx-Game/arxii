@@ -35,6 +35,11 @@ from world.roster.models import RosterEntry
 
 logger = logging.getLogger(__name__)
 _DREAMSPACE_UNAVAILABLE = "dreamspace_unavailable"
+# Move kwargs read by the announce hooks (#5534). ``move_to`` sets QUIET_MOVE_KWARG for a
+# quiet move; a caller that sends its own named arrival line (portal travel) passes
+# ARRIVAL_ANNOUNCED_KWARG.
+QUIET_MOVE_KWARG = "quiet_move"
+ARRIVAL_ANNOUNCED_KWARG = "arrival_announced"
 _STATE_UNAVAILABLE = "state_unavailable"
 # Process epoch distinguishes revision counters after a server restart.
 ROOM_STATE_EPOCH = uuid.uuid4().hex
@@ -732,6 +737,13 @@ class Character(ObjectParent, DefaultCharacter):
         """
         if not self.location:
             return
+        from world.conditions.services import is_concealed
+        from world.stealth.services import announce_unseen_arrival
+
+        if is_concealed(self):
+            # Concealment hides who, never that (#5534): a hidden login is announced, nameless.
+            announce_unseen_arrival(self.location, arriver=self)
+            return
         self.location.msg_contents(
             ("{name} has entered the game.", {"type": TextFrameType.ARRIVE.value}),
             exclude=[self, *resolve_broadcast_exclusions(self.location)],
@@ -829,11 +841,11 @@ class Character(ObjectParent, DefaultCharacter):
         broadcast-exclusion seam (#2997). A sneaking character leaves without a
         word, as it does walking out (#3288: departures are silent). The name is
         each listener's own display name for the character, so a mask shows the
-        mask.
+        mask. Any concealment leaves silently, not only sneaking (#5534).
         """
-        from world.stealth.services import is_sneaking
+        from world.conditions.services import is_concealed
 
-        if is_sneaking(self):
+        if is_concealed(self):
             return
         location.msg_contents(
             ("{name} has left the game{reason}.", {"type": TextFrameType.MOVE.value}),
@@ -843,47 +855,59 @@ class Character(ObjectParent, DefaultCharacter):
         )
 
     def announce_move_from(self, destination, msg=None, mapping=None, **kwargs):
-        """Departure broadcast — suppressed entirely while sneaking (#3288).
+        """Departure broadcast: silent while concealed, or on a quiet move (#3288, #5534).
 
         Disclosure is one-way: the "RP is never observed unknowingly" guarantee
         protects against unannounced watchers, not unannounced exits, so a hidden
-        character slips out with no message of any kind.
+        character slips out with no message of any kind. Any concealing condition
+        counts, not only sneaking, so invisibility leaves as namelessly as a sneak.
+        A quiet move (``quiet_move``, set by ``move_to``) drops the departure too.
         """
-        from world.stealth.services import is_sneaking
+        from world.conditions.services import is_concealed
 
-        if is_sneaking(self):
+        if kwargs.pop(QUIET_MOVE_KWARG, False) or is_concealed(self):
             return
         super().announce_move_from(destination, msg=msg, mapping=mapping, **kwargs)
 
     def announce_move_to(self, source_location, msg=None, mapping=None, **kwargs):
-        """Arrival broadcast — anonymous while sneaking, never silent (#3288).
+        """Arrival broadcast: nameless while concealed, never silent (#3288, #5534).
 
-        The per-room concealment re-roll resolves here, BEFORE any arrival
-        message: still-hidden arrivals replace the normal announce with the
-        identity-free unseen-presence echo (arrivals always announce — one-way
-        disclosure), while a failed re-roll quietly strips the stance and falls
-        through to the normal, visible announce.
+        Every arrival announces, whatever moved the character: a walk, a quiet move,
+        staff ``tel/quiet``. The per-room sneak re-roll resolves first. A character
+        still concealed afterwards (a passed re-roll, or concealment that is not
+        sneaking, such as invisibility) is announced with the nameless line; a failed
+        re-roll strips the stance and falls through to the normal, named arrival.
 
-        Either way the line is typed ``arrive`` for the web feed (#3856). Evennia
-        types both broadcasts with the ``move_type`` it was moved with (``move``,
-        ``traverse``, ``expel``), which reaches the wire as the ``text`` frame's
-        ``type`` option; the client shows an arrival as something to act on and a
-        departure as a quiet line, so the arrival is retyped here. Nothing else
-        reads ``move_type`` on this path.
+        ``quiet_move`` (set by ``move_to`` for ``quiet=True``) drops only the flavour:
+        the named line leaves out where the character came from. ``arrival_announced``
+        is passed by a caller that sends its own named arrival line (portal travel),
+        and is honoured only while the character
+        can be seen; a hidden arrival always gets the nameless line.
+
+        The named line is typed ``arrive`` for the web feed (#3856). Evennia types both
+        broadcasts with the ``move_type`` it was moved with (``move``, ``traverse``,
+        ``expel``), which reaches the wire as the ``text`` frame's ``type`` option; the
+        client shows an arrival as something to act on and a departure as a quiet line,
+        so the arrival is retyped here. Nothing else reads ``move_type`` on this path.
         """
-        from world.stealth.services import reroll_on_arrival
+        from world.conditions.services import is_concealed
+        from world.stealth.constants import SLIP_IN_LINE
+        from world.stealth.services import announce_unseen_arrival, reroll_on_arrival
 
-        if reroll_on_arrival(self):
-            if self.location is not None:
-                self.location.msg_contents(
-                    (
-                        "PLACEHOLDER An unseen presence arrived, stealthily avoiding notice.",
-                        {"type": TextFrameType.ARRIVE.value},
-                    ),
-                    exclude=self,
-                )
-            self.msg("PLACEHOLDER You slip in, keeping to the shadows.")
+        quiet_move = kwargs.pop(QUIET_MOVE_KWARG, False)
+        caller_announces = kwargs.pop(ARRIVAL_ANNOUNCED_KWARG, False)
+        if source_location is not None and source_location == self.location:
+            return  # Put back where she already stood: nobody arrived.
+        still_sneaking = reroll_on_arrival(self)
+        if self.location is not None and is_concealed(self):
+            announce_unseen_arrival(self.location, arriver=self)
+            if still_sneaking:
+                self.msg(SLIP_IN_LINE)
             return
+        if caller_announces:
+            return
+        if quiet_move:
+            source_location = None
         kwargs["move_type"] = TextFrameType.ARRIVE.value
         super().announce_move_to(source_location, msg=msg, mapping=mapping, **kwargs)
 
@@ -1066,6 +1090,8 @@ class Character(ObjectParent, DefaultCharacter):
             def _companion_follow_on_move() -> None:
                 for companion in self.companions.active():
                     if companion.objectdb is not None:
+                        # A quiet move still announces the companion (#5534): named, or
+                        # nameless while it is hidden.
                         companion.objectdb.move_to(self.location, quiet=True)
 
             run_safely("companion_follow_on_move", _companion_follow_on_move, actor=self)
@@ -1202,11 +1228,21 @@ class Character(ObjectParent, DefaultCharacter):
                     return False
                 destination = resolved
 
+        if quiet:
+            # #5534: a quiet move still announces the arrival, nameless while hidden, and
+            # still runs the sneak re-roll. Only the flavour is dropped: the departure
+            # line, and where the character came from (``announce_move_to``). Evennia's
+            # own ``quiet`` would skip both announce hooks, so it is never passed on.
+            kwargs[QUIET_MOVE_KWARG] = True
+        from world.conditions.services import is_concealed
+
+        source = self.location
+        left_hidden = source is not None and is_concealed(self)
         self.ndb.suppress_move_pre_depart = True
         try:
-            return super().move_to(
+            moved = super().move_to(
                 destination,
-                quiet=quiet,
+                quiet=False,
                 emit_to_obj=emit_to_obj,
                 use_destination=use_destination,
                 to_none=to_none,
@@ -1216,6 +1252,11 @@ class Character(ObjectParent, DefaultCharacter):
             )
         finally:
             self.ndb.suppress_move_pre_depart = False
+        if moved and left_hidden and self.location != source:
+            # The room's leave push runs before Evennia changes the location, so it still
+            # counted her; push again so the presence marker clears there (#5534).
+            self._refresh_room_for_others(source)
+        return moved
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.

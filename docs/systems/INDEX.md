@@ -1801,8 +1801,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `who_listing`) instead consult the unconditional `is_concealed()` directly (no per-observer
   detection concept for an anonymous global directory) — a concealed character never appears in
   `where`/`who`, regardless of who's asking. Every condition-removal path that can end
-  a concealing condition fires the same register/clear teardown `remove_condition`
-  uses, so none of them bypass the OOC unseen-observer hook: the bulk-clear paths
+  a concealing condition fires the same room refresh `remove_condition` uses
+  (`_refresh_room_if_concealing`, #5534), so none of them leaves the room's presence
+  marker stale: the bulk-clear paths
   (`remove_conditions_by_category`, `clear_all_conditions`), the severity
   advance/decay paths (`advance_condition_severity` re-advancing from zero,
   `decay_condition_severity` decaying to zero), the admin-authorable interaction
@@ -6180,32 +6181,50 @@ enters, the intruder rolls Stealth vs. a difficulty constant.
 - **Deferred:** persistent security log.
 - **Source:** `src/world/npc_services/guard_services.py`
 
-### Mundane Stealth — sneak/unsneak stance (#3288, ADR-0228)
+### Mundane Stealth — sneak/unsneak stance (#3288, ADR-0228, ADR-5534)
 Hidden identity, disclosed presence: a sneaking character drops off IC
 surfaces via the #1225 `Concealed` condition (sneak-sourced instances only —
 magical concealment is untouched), while every room they occupy discloses an
 identity-free unseen presence. Disclosure is one-way: arrivals always announce
 (anonymous echo + `room_state` flag), departures are silent (normal "X leaves"
-broadcast suppressed while sneaking, and the logout line too, #4336). One concealment roll per room per visit
+broadcast suppressed while concealed by anything, and the logout line too, #4336, #5534).
+Every arrival announces whatever moved the character (#5534): a quiet move and staff
+`tel/quiet` still re-roll and announce, a hidden login and a dreamwalk announce the
+same nameless line. One concealment roll per room per visit
 (`.ndb` anti-spam token); arriving re-rolls automatically — failure strips the
 stance quietly and the arrival is a normal visible one.
 
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
   `roll_sneak` (SNEAK oracle at Normal for the scene's level, #5405),
-  `reroll_on_arrival`, per-room token helpers, `refresh_room_state`.
+  `reroll_on_arrival`, per-room token helpers (a concealment change pushes room
+  state from `world.conditions.services._refresh_room_if_concealing`, #5534),
+  `announce_unseen_arrival` (the one nameless arrival line, through the
+  broadcast-exclusion seam). Player lines live in `world.stealth.constants`.
+- **Presence marker (#5534):** `world.conditions.services.has_unseen_presence(room, viewer)`
+  (someone here is hidden from this viewer, by `concealed_from`) is the one source: the web room panel, the scene badge (`has_unseen_observer`), the scene page
+  (`SceneDetailSerializer.has_unseen_presence`) and the telnet room text ("Someone here is
+  hidden.", `RoomState.get_display_characters`) all read it.
+- **Allies (#5534):** `RevealToAction` (`reveal_to`; telnet `sneak/reveal <name>`, web
+  persona menu "Let them see you", shown only while the viewer is hidden) writes the chosen
+  person into `detected_by` through `reveal_concealment_to`. The list ends with the
+  concealment (a failed re-roll, an unsneak).
 - **Oracle:** `resolve_security_check` (`world.checks.security_services`) now
   delegates to `perform_check_with_modifiers` — conditions/equipment reach
   security rolls; first live caller of the #2180 SNEAK kind.
 - **Actions:** `sneak` / `unsneak` (REGISTRY, `target_type=SELF`,
   `actions/definitions/stealth.py`). **Telnet:** `sneak` / `unsneak`
   (`commands/stealth.py`, `CmdHide`-style verb branch).
-- **Movement hooks:** `Character.announce_move_from` (silent while sneaking) /
-  `announce_move_to` (re-roll resolves BEFORE the announce; still-hidden →
-  anonymous echo, never silence).
-- **Disclosure:** `room_state` payload's `has_unseen_presence` — room-derived
-  (any occupant with active concealment; scene-independent, unlike the
-  scene-scoped #1225 unseen-observer banner, which is unchanged). Frontend:
+- **Movement hooks:** `Character.move_to` turns `quiet=True` into the `quiet_move` kwarg
+  so the announce hooks always run; `announce_move_from` (silent while concealed or
+  quiet) / `announce_move_to` (re-roll resolves BEFORE the announce; still concealed →
+  anonymous echo, never silence; quiet drops only the origin). A caller with its own
+  named arrival line passes `arrival_announced` (portal travel).
+- **Disclosure:** `room_state` payload's `has_unseen_presence` — per recipient
+  (an occupant concealed from that viewer; scene-independent). The scene badge
+  `has_unseen_observer` reads the same check for the scene's room (#5534 removed the
+  stored `SceneUnseenObserver` rows). A concealed character with no session is left
+  out of `objects` too. Frontend:
   unseen-presence row in the room panel (`UnseenPresenceRow.tsx`) with the
   identity-free report dialog.
 - **Report path:** `POST /api/player-submissions/player-reports/hidden-presence/`

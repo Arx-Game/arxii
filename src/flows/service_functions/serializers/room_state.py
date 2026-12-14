@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from rest_framework import serializers
 
 from flows.object_states.base_state import BaseState
+from flows.object_states.character_state import CharacterState
 from flows.object_states.exit_state import ExitState
 from flows.types import RealmInfo, SerializedObjectState
 from world.roster.services.roster_page import roster_page_entry_id
@@ -195,15 +196,18 @@ class SceneDataSerializer(serializers.Serializer):
         except AttributeError:
             description = ""
 
+        from world.conditions.services import has_unseen_presence  # noqa: PLC0415
         from world.scenes.participation import has_entered  # noqa: PLC0415
-        from world.scenes.services import has_unseen_observers  # noqa: PLC0415
 
         return {
             "id": scene_id,
             "name": name,
             "description": description,
             "is_owner": is_owner,
-            "has_unseen_observer": has_unseen_observers(instance),
+            # #5534: the presence marker for this viewer, so the badge follows whoever is
+            # hidden from them here now and clears when they leave. Never stored per scene.
+            "has_unseen_observer": instance.room is not None
+            and has_unseen_presence(instance.room, caller.obj),
             # #3867 — the viewer's own threshold: False until their first line, which
             # the composer shows as the entrance state.
             "viewer_entered": has_entered(instance, caller.obj.pk),
@@ -331,7 +335,11 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         if obj is caller:
             return None
         is_character = self._is_character(obj)
-        if is_character and not can_perceive(caller.obj, obj.obj):
+        # #5534: a concealed character with no session (an NPC) is hidden too; it falls
+        # under objects rather than characters, so the check is by state type, not session.
+        if (is_character or isinstance(obj, CharacterState)) and not can_perceive(
+            caller.obj, obj.obj
+        ):
             return None
         if isinstance(obj, ExitState) and self._exit_hidden_from_looker(
             obj, caller, instance_by_room_id
@@ -521,7 +529,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             "npc_givers": self._get_npc_givers(room),
             "decorations": self._get_decorations(room),
             "comfort_level": self._get_comfort_level(room),
-            "has_unseen_presence": self._has_unseen_presence(room),
+            "has_unseen_presence": self._has_unseen_presence(caller, room),
             "primum": self._get_primum(caller, room),
             "charge": self._get_charge(caller, room),
         }
@@ -545,27 +553,16 @@ class RoomStatePayloadSerializer(serializers.Serializer):
 
         return charge_block(caller.obj, room.obj)
 
-    def _has_unseen_presence(self, room: BaseState) -> bool:
-        """#3288 — whether ANY occupant carries active concealment, room-derived.
+    def _has_unseen_presence(self, caller: BaseState, room: BaseState) -> bool:
+        """#3288: whether anyone here is hidden from this viewer (viewer-relative, #5534).
 
-        The mandatory OOC disclosure ("hidden identity, disclosed presence"):
-        unconditional and scene-independent, closing the gap where a room with
-        players but no formal Scene disclosed nothing. Deliberately ignores
-        per-viewer detection piercing — a viewer who has pierced the concealment
-        simply has strictly more information; the flag never carries identity.
-        One batched EXISTS query over the room's occupants (no-queries-in-loops).
+        The mandatory OOC disclosure ("hidden identity, disclosed presence"), read from
+        ``has_unseen_presence``, the one source the telnet room text, the scene badge and
+        the scene page share. It never carries identity.
         """
-        from world.conditions.models import ConditionInstance  # noqa: PLC0415
+        from world.conditions.services import has_unseen_presence  # noqa: PLC0415
 
-        occupant_ids = [state.obj.pk for state in room.contents if state.obj.pk is not None]
-        if not occupant_ids:
-            return False
-        return ConditionInstance.objects.filter(
-            target_id__in=occupant_ids,
-            condition__category__conceals_from_perception=True,
-            is_suppressed=False,
-            resolved_at__isnull=True,
-        ).exists()
+        return has_unseen_presence(room.obj, caller.obj)
 
     def _get_decorations(self, room: BaseState) -> list[str]:
         """#2991 — placed decoration names, oldest first, so decor is legible in scenes.

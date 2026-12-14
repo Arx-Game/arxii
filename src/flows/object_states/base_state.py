@@ -400,6 +400,15 @@ class BaseState:
 
     def get_display_things(self, **kwargs: Kwargs) -> str:
         things = self._get_contents("object")
+        looker = kwargs.get("looker")
+        looker_obj = looker.obj if isinstance(looker, BaseState) else looker
+        if isinstance(looker_obj, ObjectDB) and things:
+            from world.conditions.services import concealed_from  # noqa: PLC0415
+
+            # #5534: a concealed character with no session (an NPC) is listed here, not
+            # under Characters, so the concealment check runs here too, batched.
+            unseen = concealed_from(looker_obj.character_sheet, [th.obj.pk for th in things])
+            things = [th for th in things if th.obj.pk not in unseen or th.obj == looker_obj]
         grouped = defaultdict(list)
         for thing in things:
             grouped[thing.get_display_name(**kwargs)].append(thing)

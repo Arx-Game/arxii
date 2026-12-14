@@ -53748,6 +53748,15 @@ export interface components {
       readonly beat_level: number | null;
       /** @description Staff, or an account that GMs this scene and holds a GM rank (#5405). */
       readonly viewer_can_set_level: boolean;
+      /**
+       * @description Whether someone in the scene's room is hidden from this viewer now (#5534).
+       *
+       *     The same marker the room panel and telnet show, never who, so the scene page never
+       *     lets anyone watch unannounced. The viewer is the account's own character in the
+       *     room when it has one (a hider is not told of himself); an account with no character
+       *     there has detected nobody. A finished scene has nobody watching it live.
+       */
+      readonly has_unseen_presence: boolean;
     };
     /** @description Full scene representation with personas */
     SceneDetailRequest: {

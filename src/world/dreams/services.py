@@ -124,6 +124,27 @@ def start_dreamwalk(*, dreamer: CharacterSheet, host: CharacterSheet) -> Dreamwa
     return presence
 
 
+def announce_dreamwalk_arrival(walker: CharacterSheet) -> None:
+    """Tell everyone already in the walker's new dreamspace that someone arrived (#5534).
+
+    A dreamwalk moves perception, not the body, so no move hook announces it. Each
+    co-dreamer is sent the nameless arrival line and a fresh room state, which also
+    refreshes their dream panel's list of who is there, where the walker is named.
+    The line is nameless on purpose (#5534): a dreamer arrives as a presence, and the
+    panel says who. Nobody watches a dream unannounced.
+    """
+    from core.wire_options import TextFrameType  # noqa: PLC0415
+    from world.stealth.constants import UNSEEN_ARRIVAL_LINE  # noqa: PLC0415
+
+    for sheet in co_dreamers_for(walker):
+        character = sheet.character
+        if character is None:
+            continue
+        character.msg((UNSEEN_ARRIVAL_LINE, {"type": TextFrameType.ARRIVE.value}))
+        if hasattr(character, "send_room_state"):
+            character.send_room_state()
+
+
 def end_dreamwalk(sheet: CharacterSheet) -> ObjectDB | None:
     """Clear any dreamwalk and return the host's location (the wake escape lever)."""
     from world.dreams.models import DreamwalkPresence  # noqa: PLC0415

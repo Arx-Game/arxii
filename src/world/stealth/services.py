@@ -124,17 +124,28 @@ def stop_sneaking(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
     return True
 
 
-def refresh_room_state(character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
-    """Re-broadcast room_state at the character's location.
+def announce_unseen_arrival(room: ObjectDB, *, arriver: ObjectDB | None = None) -> None:  # noqa: OBJECTDB_PARAM
+    """Tell ``room`` that someone it cannot see has arrived, naming nobody (#3288, #5534).
 
-    Concealment flips (sneak, unsneak, guard strip, failed arrival re-roll) change
-    both the occupant list and the ``has_unseen_presence`` flag; the natural
-    receive/leave broadcasts fire before the arrival re-roll resolves, so state
-    flips re-broadcast explicitly.
+    The one nameless arrival line in a room: a hidden walk-in, a hidden quiet move and a
+    hidden login all send it. (A dreamwalk reaches no room; ``announce_dreamwalk_arrival``
+    sends the same line to each co-dreamer.) It goes through the
+    broadcast-exclusion seam (#2997), so occupants perceiving the dream side of a waking
+    room do not hear it. ``arriver`` is left out of the room's copy.
     """
-    location = character.location
-    if location is not None and hasattr(location, "_broadcast_room_state"):
-        location._broadcast_room_state()  # noqa: SLF001
+    from core.wire_options import TextFrameType  # noqa: PLC0415
+    from flows.service_functions.perception_registry import (  # noqa: PLC0415
+        resolve_broadcast_exclusions,
+    )
+    from world.stealth.constants import UNSEEN_ARRIVAL_LINE  # noqa: PLC0415
+
+    exclude = [*resolve_broadcast_exclusions(room)]
+    if arriver is not None:
+        exclude.append(arriver)
+    room.msg_contents(
+        (UNSEEN_ARRIVAL_LINE, {"type": TextFrameType.ARRIVE.value}),
+        exclude=exclude,
+    )
 
 
 def reroll_on_arrival(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
@@ -152,11 +163,10 @@ def reroll_on_arrival(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
         result = roll_sneak(character)
     except ValueError:
         # Stealth CheckType unseeded — fail toward visibility, never a stuck stance.
+        # Removing the condition pushes the room fresh state itself (#5534).
         stop_sneaking(character)
-        refresh_room_state(character)
         return False
     if result.success_level > 0:
         return True
     stop_sneaking(character)
-    refresh_room_state(character)
     return False

@@ -2008,7 +2008,6 @@
   - tagged_checks <- quirks.TaggedCheck
   - relationships_as_source <- relationships.CharacterRelationship
   - relationships_as_target <- relationships.CharacterRelationship
-  - unseen_observations <- scenes.SceneUnseenObserver
   - personas <- scenes.Persona
   - persona_discoveries <- scenes.PersonaDiscovery
   - scene_round_participations <- scenes.SceneRoundParticipant
@@ -3694,6 +3693,7 @@
 - `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
 - `has_condition_property(target: 'ObjectDB', property_name: str) -> bool - Whether an active condition on ``target`` carries the named ``Property`` (#5381).`
 - `has_death_deferred(character: 'ObjectDB') -> bool - Return True if the character has any active condition granting death_deferred.`
+- `has_unseen_presence(room: 'ObjectDB') -> bool - Whether anyone in ``room`` holds an active concealing condition (#3288, #5534).`
 - `held_breath_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active conditions that last only while she holds her breath.`
 - `held_step_points(instance: world.conditions.models.ConditionInstance, tenths: int) -> int - A condition's authored difficulty in tenths of a level, as points, on top of the caster.`
 - `is_concealed(target: 'ObjectDB') -> bool - True if *target* holds any active perception-concealing condition.`
@@ -3732,6 +3732,7 @@
 - `resist_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Break Free try for now.`
 - `resolved_damage_type(damage_type: 'DamageType | None') -> 'DamageType | None' - The damage type a hit really is: untyped damage is Physical (#4742).`
 - `retaliating_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active strike-back instances, oldest first, in one query (#4584).`
+- `reveal_concealment_to(target: 'ObjectDB', observer_sheets: collections.abc.Iterable['CharacterSheet']) -> None - Let each of ``observer_sheets`` perceive ``target`` through its active concealment.`
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `scaled_condition_effect_value(effect: world.conditions.models.ConditionModifierEffect, instance: world.conditions.models.ConditionInstance, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> int - One ConditionModifierEffect's contribution on one active instance (#4090).`
 - `scaled_damage_dealt_percent(modifier: 'ConditionDamageDealtModifier', instance: world.conditions.models.ConditionInstance) -> int - One ConditionDamageDealtModifier's percent on one active instance (#4742).`
@@ -4504,6 +4505,7 @@
   - host -> character_sheets.CharacterSheet [FK]
 
 ### Service Functions
+- `announce_dreamwalk_arrival(walker: 'CharacterSheet') -> 'None' - Tell everyone already in the walker's new dreamspace that someone arrived (#5534).`
 - `co_dreamers_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Other dreamside sheets resolving to the same dreamspace as ``sheet``.`
 - `dreamspace_for(sheet: 'CharacterSheet | None') -> 'ObjectDB | None' - The dreamspace this sheet perceives, honouring an active dreamwalk.`
 - `dreamwalk_candidates_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Bonded characters ``sheet`` could dreamwalk to right now (#3003).`
@@ -10753,7 +10755,6 @@
   - affection_shifts <- relationships.AffectionShift
   - clocks <- scenes.SceneClock
   - participations <- scenes.SceneParticipation
-  - unseen_observers <- scenes.SceneUnseenObserver
   - interactions <- scenes.Interaction
   - summary_revisions <- scenes.SceneSummaryRevision
   - check_modifiers <- scenes.SceneCheckModifier
@@ -10878,11 +10879,6 @@
   - scene -> scenes.Scene [FK]
   - persona -> scenes.Persona [FK]
 
-### SceneUnseenObserver
-**Foreign Keys:**
-  - scene -> scenes.Scene [FK]
-  - observer -> character_sheets.CharacterSheet [FK]
-
 ### SpeakerQueue
 **Foreign Keys:**
   - room -> evennia_extensions.RoomProfile [FK]
@@ -10904,11 +10900,9 @@
 ### Service Functions
 - `active_persona_for_sheet(sheet: 'CharacterSheet') -> 'Persona' - The face a character is currently presenting as (#981).`
 - `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to all accounts in the scene's location.`
-- `clear_unseen_observer(scene: 'Scene', observer: 'CharacterSheet') -> 'None' - Clear observer's unseen-observation grant on scene; broadcast if it changed`
 - `create_mask(sheet: 'CharacterSheet', *, name: 'str', disguise_form: 'CharacterForm | None' = None, disguise_kind: 'str | None' = None) -> 'Persona' - Create a TEMPORARY anonymous **mask** — the "put on a mask" path (#1127).`
 - `create_persona(sheet: 'CharacterSheet', *, name: 'str', persona_type: 'str', is_fake_name: 'bool' = False, bypass_cap: 'bool' = False) -> 'Persona' - Create a new ESTABLISHED or TEMPORARY persona for a character (#1127).`
 - `faces_known_as(viewer_sheet: 'CharacterSheet | None', persona: 'Persona') -> 'set[int]' - ``persona``'s id and the id of every face the viewer has linked to it (#5403).`
-- `has_unseen_observers(scene: 'Scene') -> 'bool' - Whether any unseen-observation grant is currently active on scene (#1225).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
 - `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
 - `persona_discovery_between(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - The existing ``PersonaDiscovery`` row for this (unordered) persona pair + discoverer, if`
@@ -10916,7 +10910,6 @@
 - `persona_names_for_sheets(sheet_ids: 'Iterable[int]') -> 'dict[int, str]' - Batched ``active_persona_for_sheet`` name lookup, ONE round trip (two queries).`
 - `personas_for_sheets(sheet_ids: 'Iterable[int]') -> 'dict[int, Persona]' - Batched ``active_persona_for_sheet``: the face each sheet presents, two queries.`
 - `record_persona_discovery(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - Record that ``discovered_by`` learned ``persona`` and ``linked`` are the same person.`
-- `register_unseen_observer(scene: 'Scene', observer: 'CharacterSheet', source_label: 'str') -> 'None' - Record that observer can unseen-witness scene; broadcast the OOC state if new.`
 - `same_face_for(viewer_sheet: 'CharacterSheet | None', persona: 'Persona', other: 'Persona') -> 'bool' - Whether ``viewer_sheet`` may treat ``persona`` and ``other`` as one face (#5403).`
 - `set_active_persona(sheet: 'CharacterSheet', persona: 'Persona') -> 'None' - Set the character's active face (#981) — the ONLY mutator.`
 - `set_persona_profile(persona: 'Persona', *, concept: 'str | None' = None, quote: 'str | None' = None, background: 'str | None' = None, edited_by: 'AccountDB | None' = None) -> 'Profile' - Author the fabricated bio a non-primary persona presents — its **Guise Sheet** (#1270).`
@@ -12246,10 +12239,10 @@
 ## world.stealth
 
 ### Service Functions
+- `announce_unseen_arrival(room: 'ObjectDB', *, arriver: 'ObjectDB | None' = None) -> 'None' - Tell ``room`` that someone it cannot see has arrived, naming nobody (#3288, #5534).`
 - `concealed_template() -> 'ConditionTemplate | None' - The seeded Concealed ConditionTemplate, or None when unseeded.`
 - `is_sneaking(character: 'ObjectDB') -> 'bool' - Whether the character currently holds sneak-sourced concealment.`
 - `mark_room_rolled(character: 'ObjectDB') -> 'None' - Stamp the per-room anti-spam token: one sneak roll per room per visit.`
-- `refresh_room_state(character: 'ObjectDB') -> 'None' - Re-broadcast room_state at the character's location.`
 - `reroll_on_arrival(character: 'ObjectDB') -> 'bool' - Per-room re-roll as a sneaking character arrives somewhere new.`
 - `roll_sneak(character: 'ObjectDB') -> 'CheckResult' - One concealment roll — the SNEAK security oracle at Normal for the scene's level (#5405).`
 - `room_already_rolled(character: 'ObjectDB') -> 'bool' - Whether this room's one sneak roll has already happened this visit.`

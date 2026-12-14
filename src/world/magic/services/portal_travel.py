@@ -255,6 +255,8 @@ def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
         send_room_state,
     )
     from flows.service_functions.movement import move_object  # noqa: PLC0415
+    from typeclasses.characters import ARRIVAL_ANNOUNCED_KWARG  # noqa: PLC0415
+    from world.conditions.services import is_concealed  # noqa: PLC0415
     from world.magic.services.anima import deduct_anima  # noqa: PLC0415
     from world.npc_services.expulsion_services import active_bar_for  # noqa: PLC0415
 
@@ -276,20 +278,25 @@ def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
     # "steps into" reads "You steps into ..." on the traveler's own screen. Every
     # viewer, including the traveler, sees the identical third-person line (#2222
     # task-2 review).
-    message_location(
-        actor_state,
-        f"{actor_name} {route.origin_anchor.kind.departure_verb} {route.origin_anchor.name}.",
-    )
+    # A hidden traveller is never named (#5534): no departure line, and the arrival is the
+    # move hook's nameless line instead of the portal's named one.
+    hidden = is_concealed(character)
+    if not hidden:
+        message_location(
+            actor_state,
+            f"{actor_name} {route.origin_anchor.kind.departure_verb} {route.origin_anchor.name}.",
+        )
 
     dest_state = sdm.initialize_state_for_object(destination_room)
-    move_object(actor_state, dest_state, quiet=True)
+    move_object(actor_state, dest_state, quiet=True, **{ARRIVAL_ANNOUNCED_KWARG: True})
 
     actor_state = sdm.initialize_state_for_object(character)
     dest_anchor = route.destination_anchor
-    message_location(
-        actor_state,
-        f"{actor_name} {dest_anchor.kind.arrival_verb} {dest_anchor.name}.",
-    )
+    if not is_concealed(character):
+        message_location(
+            actor_state,
+            f"{actor_name} {dest_anchor.kind.arrival_verb} {dest_anchor.name}.",
+        )
     send_room_state(actor_state)
 
     # #2177 whole-branch review, Important #2: portal travel bypassed the

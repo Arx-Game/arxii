@@ -1,6 +1,6 @@
 # ADR-0228: Stealth conceals identity, never presence — and disclosure is one-way
 
-**Status:** Accepted (2026-08-21, ruled by ApostateCD on #3288)
+**Status:** Accepted (2026-08-21, ruled by ApostateCD on #3288); superseded in part by ADR-5534, which extends "arrivals always announce" to quiet moves, logins and dreamwalks, and to every concealment, not only sneaking
 
 **Decision.** No stealth mechanic may ever OOC-conceal a *presence* from the players
 in a room. Mundane stealth (`sneak`/`unsneak`, #3288) hides *who* — the concealed

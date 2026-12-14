@@ -380,6 +380,7 @@ class ActionRegistryTests(TestCase):
             "edit_details_box",
             "sneak",
             "unsneak",
+            "reveal_to",
             "join_place",
             "leave_place",
             "shift_form",
