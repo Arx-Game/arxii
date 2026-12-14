@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
@@ -86,8 +86,12 @@ from world.mechanics.test_helpers import grant_lever
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneFactory
-from world.scenes.models import Persona, PersonaDiscovery
+from world.scenes.factories import (
+    SceneFactory,
+    SceneRoundFactory,
+    SceneRoundParticipantFactory,
+)
+from world.scenes.models import Persona, PersonaDiscovery, SceneRound
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.investigation_checks import seed_investigation_check_content
 from world.traits.factories import (
@@ -330,6 +334,26 @@ class StudyingAPerson(StudyingScenario):
             self.look_on_the_web(self.mira, self.sable)
         self.assertEqual(capture.calls, [])
         self.assertEqual(len(self.shown_rows(self.sable, LOOK_NOTICED)), 1)
+
+    @tag("regression")
+    def test_a_study_takes_her_turn_in_the_scene_round_typed_or_clicked(self) -> None:
+        """Regression for #5350. A study costs a turn, so it moves the scene's round on.
+
+        Mira takes turns in a round at the Lantern. Studying Hobb on the web moves the round
+        on once, and typing the same study moves it on again.
+        """
+        rnd = SceneRoundFactory(room=self.mira.location.room_profile)
+        SceneRoundParticipantFactory(scene_round=rnd, character_sheet=self.mira.sheet_data)
+
+        def round_number() -> int:
+            return SceneRound.objects.filter(pk=rnd.pk).values_list("round_number").get()[0]
+
+        with force_every_check_outcome(self.success):
+            self.web(self.mira, "study", target_persona_id=self.face(self.hobb).pk)
+        self.assertEqual(round_number(), 1)
+        with force_every_check_outcome(self.success):
+            self.told(self.mira, "study Hobb")
+        self.assertEqual(round_number(), 2)
 
     def test_a_plain_look_at_someone_with_nothing_hidden_rolls_nothing(self) -> None:
         self.sight_up()
