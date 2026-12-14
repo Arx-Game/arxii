@@ -101,5 +101,7 @@ test('a hidden viewer is offered Let them see you', async ({ page }, testInfo) =
   const menu = page.getByRole('menu').first();
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: REVEAL })).toBeVisible({ timeout: 30000 });
-  await page.screenshot({ path: testInfo.outputPath('3-persona-menu-reveal.png'), fullPage: true });
+  // The menu opens near the page foot, so a full-page shot clips it; shoot the menu itself.
+  await menu.getByRole('menuitem', { name: REVEAL }).scrollIntoViewIfNeeded();
+  await menu.screenshot({ path: testInfo.outputPath('3-persona-menu-reveal.png') });
 });
