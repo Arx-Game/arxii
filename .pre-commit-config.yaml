@@ -538,7 +538,7 @@ repos:
         # shape; this catches the instances a regex can name. `noqa: OVEREXPLAIN`
         # with a reason suppresses.
       - id: player-copy
-        name: Ratchet the owner's mechanical player-copy rules (commas, service desk, trailing participles)
+        name: Ratchet the owner's mechanical player-copy rules (commas, service desk, trailing participles, nobody clauses)
         entry: uv run python tools/lint_player_copy.py
         language: system
         pass_filenames: false

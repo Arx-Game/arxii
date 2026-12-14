@@ -23,6 +23,15 @@ Rules, each a token in ``tools/player_copy_baseline.txt``:
   participle and a preposition (", leaving them with nothing", ", drawn from
   the well"). Kept narrow on purpose: an ``-ing`` word followed by a preposition,
   or an ``-ed`` word followed by "by", and only in the last clause of a sentence.
+- ``NOBODY_CLAUSE``: "nobody" or "no one" (with an optional "else") followed by a
+  verb or an auxiliary: "danger nobody wrote down", "a row nobody reads", "nobody
+  is told", "no one can". "'nobody <x>' is very much a claudism" (2026-12-13, on a
+  GM dialog caption). The plain wording names the actual thing: "Use this for
+  danger the story has not covered". A presence fact is not a hit: "Nobody else
+  here.", "No one is home.", "No one is out in public spaces.", "No one has honored
+  this deed yet." (an empty state says a fact about the world, not about the
+  screen). The existing "nobody else can/may/sees" captions stay with
+  ``tools/lint_overexplaining_copy.py``.
 
 Suppress with ``# noqa: PLAYER_COPY - <reason>`` (``// noqa: ...`` or
 ``{/* noqa: ... */}`` in TSX) on the string's line or the line above. A bare
@@ -99,9 +108,89 @@ _SUBORDINATE_START = re.compile(
     r"whenever|where|while)\b",
     re.IGNORECASE,
 )
+# "nobody"/"no one", an optional "else", then the next word. A verb, an auxiliary or a
+# modal after it makes a clause; a place or a noun ("here", "home", "in the room") does not.
+_NOBODY = re.compile(
+    r"\b(?:nobody|no one)(?:\s+else)?\s+(?P<word>[A-Za-z]+(?:['’][a-z]+)?)", re.IGNORECASE
+)
+_NOBODY_AUXILIARIES = frozenset(
+    {
+        "is", "are", "was", "were", "be", "been", "am", "has", "have", "had", "will",
+        "would", "can", "could", "may", "might", "must", "should", "shall", "do", "does",
+        "did", "need",
+        "isn't", "aren't", "wasn't", "weren't", "hasn't", "haven't", "hadn't", "won't",
+        "wouldn't", "can't", "couldn't", "mustn't", "shouldn't", "doesn't", "didn't",
+        "don't",
+        # An adverb ahead of the verb: "nobody ever reads", "nobody really knows".
+        "ever", "never", "always", "really", "actually", "yet", "still", "even", "just",
+        "usually", "often", "likely", "truly", "simply", "quite",
+    }
+)  # fmt: skip
+# Irregular verbs and short verbs the suffix test misses: "nobody wrote", "nobody sees".
+_NOBODY_VERBS = frozenset(
+    {
+        "wrote", "knew", "told", "saw", "heard", "felt", "found", "made", "took", "gave",
+        "got", "went", "came", "thought", "meant", "said", "left", "sent", "kept", "held",
+        "put", "ran", "won", "lost", "met", "paid", "built", "taught", "caught", "brought",
+        "bought", "sold", "stood", "spoke", "chose", "forgot", "began", "drew", "read",
+        "sees", "says", "asks", "owns", "uses", "tries",
+    }
+)  # fmt: skip
+# Words ending in -s or -ed after "nobody" that are not a verb.
+_NOBODY_NOT_VERBS = frozenset(
+    {
+        "sometimes", "besides", "perhaps", "this", "his", "its", "yes", "less",
+        "plus", "thus", "towards", "afterwards", "upstairs", "downstairs", "indoors",
+        "outdoors", "nowadays", "ahead", "instead", "indeed", "seed", "weed",
+        "feed", "speed", "breed", "hundred",
+    }
+)  # fmt: skip
+#: A word of at least this many letters ending in -s or -ed is read as a verb.
+_MIN_VERB_SUFFIX_LETTERS = 4
 _SENTENCE_END = re.compile(r"[.!?…]+[\"'’)]*(?:\s+|$)")
 
-RULES = ("COMMA_IN_SHORT_LINE", "SERVICE_DESK", "TRAILING_PARTICIPLE")
+RULES = ("COMMA_IN_SHORT_LINE", "SERVICE_DESK", "TRAILING_PARTICIPLE", "NOBODY_CLAUSE")
+_AUXILIARY_BE = frozenset({"is", "are", "was", "were"})
+_AUXILIARY_HAVE = frozenset({"has", "have", "had"})
+# Past participles that do not end in -ed: "No one is told", "nobody is seen".
+_IRREGULAR_PARTICIPLES = frozenset(
+    {
+        "told", "seen", "known", "given", "shown", "heard", "read", "written", "made",
+        "taken", "kept", "sent", "held", "found", "lost", "paid", "built", "taught",
+        "caught", "brought", "bought", "sold", "chosen", "spoken", "forgotten", "drawn",
+    }
+)  # fmt: skip
+_NEXT_WORD = re.compile(r"^\s+([A-Za-z]+)")
+_YET = re.compile(r"\byet\b", re.IGNORECASE)
+
+
+def _is_participle(word: str) -> bool:
+    lowered = word.lower()
+    return lowered.endswith("ed") or lowered in _IRREGULAR_PARTICIPLES
+
+
+def _is_presence_fact(word: str, rest: str) -> bool:
+    """True for an empty state that says a fact about the world, not the screen.
+
+    "No one is out in public spaces." (a state or a place after "is"), "No one has
+    honored this deed yet." and "Nobody nominated yet this week." (an -ed word and
+    "yet"). "No one is told" and "nobody wrote down" are claudisms, not presence facts.
+    """
+    lowered = word.lower()
+    sentence = _SENTENCE_END.split(rest, maxsplit=1)[0]
+    following = _NEXT_WORD.match(rest)
+    if lowered in _AUXILIARY_BE:
+        if following is None:
+            return False
+        next_word = following.group(1)
+        return not (_is_participle(next_word) or next_word.lower().endswith("ing"))
+    if lowered in _AUXILIARY_HAVE:
+        return (
+            following is not None
+            and _is_participle(following.group(1))
+            and bool(_YET.search(sentence))
+        )
+    return lowered.endswith("ed") and bool(_YET.search(sentence))
 
 
 @dataclass(frozen=True)
@@ -124,10 +213,38 @@ def _sentences(text: str) -> Iterator[str]:
         yield text[start:]
 
 
+def _is_clause_word(word: str) -> bool:
+    lowered = word.lower().replace("’", "'")
+    if lowered in _NOBODY_NOT_VERBS or lowered.endswith("'s"):
+        return False
+    if lowered in _NOBODY_AUXILIARIES or lowered in _NOBODY_VERBS:
+        return True
+    return (
+        len(lowered) >= _MIN_VERB_SUFFIX_LETTERS
+        and lowered.endswith(("ed", "s"))
+        and not lowered.endswith("ss")
+    )
+
+
+def _nobody_clause(literal: str) -> str | None:
+    """The first "nobody <verb>" phrase in ``literal``, or None."""
+    for match in _NOBODY.finditer(literal):
+        word = match.group("word")
+        if not _is_clause_word(word):
+            continue
+        if _is_presence_fact(word, literal[match.end() :]):
+            continue
+        return match.group(0)
+    return None
+
+
 def check_string(string: PlayerString) -> Iterator[Hit]:
     """Yield every rule ``string`` breaks."""
     text = string.text
     literal = _SLOT.sub(" ", text)
+    nobody = _nobody_clause(literal)
+    if nobody:
+        yield Hit("NOBODY_CLAUSE", string, f'("{nobody}")')
     words = _WORD.findall(literal)
     if 0 < len(words) <= SHORT_LINE_WORDS and _COMMA.search(literal):
         yield Hit("COMMA_IN_SHORT_LINE", string, f"(a comma in a {len(words)}-word line)")
