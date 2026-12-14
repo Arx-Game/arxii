@@ -6191,7 +6191,8 @@ stance quietly and the arrival is a normal visible one.
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
   `roll_sneak` (SNEAK oracle at Normal for the scene's level, #5405),
-  `reroll_on_arrival`, per-room token helpers, `refresh_room_state`,
+  `reroll_on_arrival`, per-room token helpers (a concealment change pushes room
+  state from `world.conditions.services._refresh_room_if_concealing`, #5534),
   `announce_unseen_arrival` (the one nameless arrival line, through the
   broadcast-exclusion seam). Player lines live in `world.stealth.constants`.
 - **Presence marker (#5534):** `world.conditions.services.has_unseen_presence(room)` is the
@@ -6212,7 +6213,7 @@ stance quietly and the arrival is a normal visible one.
   so the announce hooks always run; `announce_move_from` (silent while concealed or
   quiet) / `announce_move_to` (re-roll resolves BEFORE the announce; still concealed →
   anonymous echo, never silence; quiet drops only the origin). A caller with its own
-  named arrival line passes `arrival_announced` (portal travel, companions).
+  named arrival line passes `arrival_announced` (portal travel).
 - **Disclosure:** `room_state` payload's `has_unseen_presence` — room-derived
   (any occupant with active concealment; scene-independent). The scene badge
   `has_unseen_observer` reads the same check for the scene's room (#5534 removed the

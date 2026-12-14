@@ -12243,7 +12243,6 @@
 - `concealed_template() -> 'ConditionTemplate | None' - The seeded Concealed ConditionTemplate, or None when unseeded.`
 - `is_sneaking(character: 'ObjectDB') -> 'bool' - Whether the character currently holds sneak-sourced concealment.`
 - `mark_room_rolled(character: 'ObjectDB') -> 'None' - Stamp the per-room anti-spam token: one sneak roll per room per visit.`
-- `refresh_room_state(character: 'ObjectDB') -> 'None' - Re-broadcast room_state at the character's location.`
 - `reroll_on_arrival(character: 'ObjectDB') -> 'bool' - Per-room re-roll as a sneaking character arrives somewhere new.`
 - `roll_sneak(character: 'ObjectDB') -> 'CheckResult' - One concealment roll — the SNEAK security oracle at Normal for the scene's level (#5405).`
 - `room_already_rolled(character: 'ObjectDB') -> 'bool' - Whether this room's one sneak roll has already happened this visit.`

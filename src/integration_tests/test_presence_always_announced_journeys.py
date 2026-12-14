@@ -76,6 +76,14 @@ class _Tavern(JourneyCase):
     def payload_for(self, viewer, room=None) -> dict:
         return build_room_state_payload(viewer.scene_state, (room or viewer.location).scene_state)
 
+    def arrivals_told(self, who) -> list[str]:
+        """The lines ``who`` was sent typed ``arrive``: the web feed files them as arrivals."""
+        return [
+            args[0][0]
+            for args, _kwargs in self.mailbox(who).calls
+            if isinstance(args[0], tuple) and args[0][1] == {"type": "arrive"}
+        ]
+
     def listed_for(self, viewer) -> list[str]:
         """Every name in the viewer's room panel (a player with no session is an object)."""
         payload = self.payload_for(viewer)
@@ -137,9 +145,12 @@ class TheStandingMarker(_Tavern):
         self.arrive(self.hobb, self.tavern)
         self.assertIs(self.payload_for(self.ysmay)["scene"]["has_unseen_observer"], True)
 
-        self.arrive(self.hobb, self.street)
+        with self.signed_in(self.ysmay):
+            self.arrive(self.hobb, self.street)
+            last_pushed = self.frames_pushed(self.ysmay)[-1]
+        self.assertIs(last_pushed["scene"]["has_unseen_observer"], False)
+        self.assertIs(last_pushed["has_unseen_presence"], False)
         self.assertIs(self.payload_for(self.ysmay)["scene"]["has_unseen_observer"], False)
-        self.assertIs(self.payload_for(self.ysmay)["has_unseen_presence"], False)
 
     @tag("regression")
     def test_a_concealment_cast_in_place_pushes_the_marker(self) -> None:
@@ -166,6 +177,7 @@ class EveryArrivalIsAnnounced(_Tavern):
         self.arrive(self.hobb, self.tavern, quiet=True)
 
         self.assertTold(self.ysmay, UNSEEN_ARRIVAL)
+        self.assertTrue(any(UNSEEN_ARRIVAL in line for line in self.arrivals_told(self.ysmay)))
         self.assertNotTold(self.ysmay, self.hobb_name)
         self.assertTrue(is_sneaking(self.hobb))
 
@@ -274,7 +286,7 @@ class EveryArrivalIsAnnounced(_Tavern):
             self.assertTrue(result.success, result.message)
             pushed = self.frames_pushed(self.ysmay)
 
-        self.assertTold(self.ysmay, UNSEEN_ARRIVAL)
+        self.assertTrue(any(UNSEEN_ARRIVAL in line for line in self.arrivals_told(self.ysmay)))
         self.assertTrue(pushed)
 
 
@@ -300,9 +312,17 @@ class SneakingAllies(_Tavern):
         """Regression for #5534. The web had no control to let an ally see a hider."""
         ysmay_face = active_persona_for_sheet(self.ysmay.character_sheet)
 
-        result = self.web(self.hobb, "reveal_to", target_persona_id=ysmay_face.pk).detail
+        with self.signed_in(self.ysmay):
+            result = self.web(self.hobb, "reveal_to", target_persona_id=ysmay_face.pk).detail
+            pushed = self.frames_pushed(self.ysmay)
 
         self.assertTrue(result.success, result.message)
+        self.assertIn(self.ysmay_name, result.message)
+        self.assertTold(self.ysmay, f"{self.hobb_name} lets you see them.")
+        frame = pushed[-1]
+        self.assertIn(
+            self.hobb_name, [row["name"] for row in frame["characters"] + frame["objects"]]
+        )
         self.assertIn(self.hobb_name, self.listed_for(self.ysmay))
         self.assertNotIn(self.hobb_name, self.listed_for(self.odo))
 
@@ -321,3 +341,18 @@ class SneakingAllies(_Tavern):
         self.sneak(self.hobb)
 
         self.assertNotIn(self.hobb_name, self.telnet(self.ysmay, "look"))
+
+    def test_two_sneaking_allies_end_up_seeing_each_other(self) -> None:
+        """Hobb hides and lets Wren see him; Wren hides too and, seeing Hobb, lets him in."""
+        wren = self.make_player("Wren", room=self.tavern)
+        wren_name = self.name_of(wren)
+        self.telnet(self.hobb, f"sneak/reveal {wren_name}")
+        self.sneak(wren)
+
+        self.telnet(wren, f"sneak/reveal {self.hobb_name}")
+
+        self.assertIn(wren_name, self.telnet(self.hobb, "look"))
+        self.assertIn(self.hobb_name, self.telnet(wren, "look"))
+        odo_sees = self.telnet(self.odo, "look")
+        self.assertNotIn(wren_name, odo_sees)
+        self.assertNotIn(self.hobb_name, odo_sees)

@@ -124,24 +124,12 @@ def stop_sneaking(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
     return True
 
 
-def refresh_room_state(character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
-    """Re-broadcast room_state at the character's location.
-
-    Concealment flips (sneak, unsneak, guard strip, failed arrival re-roll) change
-    both the occupant list and the ``has_unseen_presence`` flag; the natural
-    receive/leave broadcasts fire before the arrival re-roll resolves, so state
-    flips re-broadcast explicitly.
-    """
-    location = character.location
-    if location is not None and hasattr(location, "_broadcast_room_state"):
-        location._broadcast_room_state()  # noqa: SLF001
-
-
 def announce_unseen_arrival(room: ObjectDB, *, arriver: ObjectDB | None = None) -> None:  # noqa: OBJECTDB_PARAM
     """Tell ``room`` that someone it cannot see has arrived, naming nobody (#3288, #5534).
 
-    The one nameless arrival line: a hidden walk-in, a hidden quiet move, a hidden login
-    and a dreamwalker reaching a dreamspace all send it. It goes through the
+    The one nameless arrival line in a room: a hidden walk-in, a hidden quiet move and a
+    hidden login all send it. (A dreamwalk reaches no room; ``announce_dreamwalk_arrival``
+    sends the same line to each co-dreamer.) It goes through the
     broadcast-exclusion seam (#2997), so occupants perceiving the dream side of a waking
     room do not hear it. ``arriver`` is left out of the room's copy.
     """

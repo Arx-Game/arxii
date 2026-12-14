@@ -92,7 +92,6 @@ def check_guard_detection(character: ObjectDB, room: ObjectDB) -> None:
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.stealth.services import (  # noqa: PLC0415
         is_sneaking,
-        refresh_room_state,
         stop_sneaking,
     )
 
@@ -110,8 +109,8 @@ def check_guard_detection(character: ObjectDB, room: ObjectDB) -> None:
             result = None
         if result is not None and result.success_level > 0:
             return
+        # Removing the concealment pushes the room fresh state itself (#5534).
         stop_sneaking(character)
-        refresh_room_state(character)
 
     _emit_guard_alert(character, room, guard_assignment)
 

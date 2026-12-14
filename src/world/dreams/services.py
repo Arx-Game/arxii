@@ -129,8 +129,9 @@ def announce_dreamwalk_arrival(walker: CharacterSheet) -> None:
 
     A dreamwalk moves perception, not the body, so no move hook announces it. Each
     co-dreamer is sent the nameless arrival line and a fresh room state, which also
-    refreshes their dream panel's list of who is there. Nobody watches a dream
-    unannounced.
+    refreshes their dream panel's list of who is there, where the walker is named.
+    The line is nameless on purpose (#5534): a dreamer arrives as a presence, and the
+    panel says who. Nobody watches a dream unannounced.
     """
     from core.wire_options import TextFrameType  # noqa: PLC0415
     from world.stealth.constants import UNSEEN_ARRIVAL_LINE  # noqa: PLC0415

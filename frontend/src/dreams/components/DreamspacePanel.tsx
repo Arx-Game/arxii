@@ -27,7 +27,7 @@
  * without polling.
  */
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Moon, Wind } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -64,9 +64,11 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
 
   // #5534: a dreamwalker arriving pushes each co-dreamer a fresh room state, so a new
   // frame for this character refetches who is in the dream. Nobody arrives unseen.
+  // The frame already on hand at mount is skipped: the query has just fetched.
   const roomFrame = useAppSelector((state) => state.game.sessions?.[characterName]?.room);
+  const mountedFrame = useRef(roomFrame);
   useEffect(() => {
-    if (!roomFrame) return;
+    if (!roomFrame || roomFrame === mountedFrame.current) return;
     queryClient.invalidateQueries({ queryKey: dreamKeys.state(characterId) }).catch(() => {});
   }, [roomFrame, characterId, queryClient]);
 

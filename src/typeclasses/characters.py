@@ -36,7 +36,8 @@ from world.roster.models import RosterEntry
 logger = logging.getLogger(__name__)
 _DREAMSPACE_UNAVAILABLE = "dreamspace_unavailable"
 # Move kwargs read by the announce hooks (#5534). ``move_to`` sets QUIET_MOVE_KWARG for a
-# quiet move; a caller that sends its own named arrival line passes ARRIVAL_ANNOUNCED_KWARG.
+# quiet move; a caller that sends its own named arrival line (portal travel) passes
+# ARRIVAL_ANNOUNCED_KWARG.
 QUIET_MOVE_KWARG = "quiet_move"
 ARRIVAL_ANNOUNCED_KWARG = "arrival_announced"
 _STATE_UNAVAILABLE = "state_unavailable"
@@ -879,8 +880,8 @@ class Character(ObjectParent, DefaultCharacter):
 
         ``quiet_move`` (set by ``move_to`` for ``quiet=True``) drops only the flavour:
         the named line leaves out where the character came from. ``arrival_announced``
-        is passed by a caller that sends its own named arrival line (portal travel,
-        companions following their owner), and is honoured only while the character
+        is passed by a caller that sends its own named arrival line (portal travel),
+        and is honoured only while the character
         can be seen; a hidden arrival always gets the nameless line.
 
         The named line is typed ``arrive`` for the web feed (#3856). Evennia types both
@@ -1087,11 +1088,9 @@ class Character(ObjectParent, DefaultCharacter):
             def _companion_follow_on_move() -> None:
                 for companion in self.companions.active():
                     if companion.objectdb is not None:
-                        # Her own arrival line announces the party; a hidden companion
-                        # still gets the nameless line (#5534).
-                        companion.objectdb.move_to(
-                            self.location, quiet=True, **{ARRIVAL_ANNOUNCED_KWARG: True}
-                        )
+                        # A quiet move still announces the companion (#5534): named, or
+                        # nameless while it is hidden.
+                        companion.objectdb.move_to(self.location, quiet=True)
 
             run_safely("companion_follow_on_move", _companion_follow_on_move, actor=self)
 
@@ -1233,9 +1232,13 @@ class Character(ObjectParent, DefaultCharacter):
             # line, and where the character came from (``announce_move_to``). Evennia's
             # own ``quiet`` would skip both announce hooks, so it is never passed on.
             kwargs[QUIET_MOVE_KWARG] = True
+        from world.conditions.services import is_concealed
+
+        source = self.location
+        left_hidden = source is not None and is_concealed(self)
         self.ndb.suppress_move_pre_depart = True
         try:
-            return super().move_to(
+            moved = super().move_to(
                 destination,
                 quiet=False,
                 emit_to_obj=emit_to_obj,
@@ -1247,6 +1250,11 @@ class Character(ObjectParent, DefaultCharacter):
             )
         finally:
             self.ndb.suppress_move_pre_depart = False
+        if moved and left_hidden and self.location != source:
+            # The room's leave push runs before Evennia changes the location, so it still
+            # counted her; push again so the presence marker clears there (#5534).
+            self._refresh_room_for_others(source)
+        return moved
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.

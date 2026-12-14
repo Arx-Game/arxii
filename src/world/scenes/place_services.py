@@ -99,7 +99,7 @@ def broadcast_room_state_for_persona(persona: Persona) -> None:
     """Re-broadcast room_state at the persona's character's location, if any.
 
     Guards on location being set (and carrying the broadcast hook) the same way
-    ``world.stealth.services.refresh_room_state`` does, since not every persona
+    ``world.conditions.services._refresh_room_if_concealing`` does, since not every persona
     fixture (or off-screen character) has a real room to broadcast into.
     """
     location = persona.character_sheet.character.location

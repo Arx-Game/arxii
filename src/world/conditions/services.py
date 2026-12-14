@@ -551,27 +551,22 @@ def has_unseen_presence(room: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     The one source of the nameless presence marker: the web room panel's
     ``has_unseen_presence``, the scene badge, the scene page and the telnet room text all
     read it. It is the room's, never the viewer's: a viewer who has pierced the concealment
-    still sees the marker, and the marker never says who. Occupants in memory answer from
-    their own condition rows, read for all of them in one query the first time.
+    still sees the marker, and the marker never says who. An occupant whose condition rows
+    are already in memory answers from them; the rest are asked in one query together.
     """
-    from world.conditions.handlers import fill_condition_rows  # noqa: PLC0415
-
-    handlers = []
-    unread: list[int] = []
+    cold: list[int] = []
     for occupant in room.contents:
         if occupant.pk is None:
             continue
         handler = _conditions_handler(occupant)
-        if handler is None:
-            unread.append(occupant.pk)
+        if handler is not None and "_rows" in handler.__dict__:  # noqa: STRING_LITERAL - the handler's cached rows
+            if _concealing_rows(handler):
+                return True
         else:
-            handlers.append(handler)
-    fill_condition_rows(handlers)
-    if any(_concealing_rows(handler) for handler in handlers):
-        return True
-    if not unread:
+            cold.append(occupant.pk)
+    if not cold:
         return False
-    return _concealing(ConditionInstance.objects.filter(target_id__in=unread)).exists()
+    return _concealing(ConditionInstance.objects.filter(target_id__in=cold)).exists()
 
 
 def _refresh_room_if_concealing(

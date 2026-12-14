@@ -95,7 +95,7 @@ class SneakAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         # In-place success names the character — the room just watched them do it.
         message_location(actor_state, "PLACEHOLDER $You() $conj(slip) into the shadows.")
-        stealth.refresh_room_state(actor)
+        # Applying the concealment pushed the room fresh state itself (#5534).
         return ActionResult(
             success=True,
             message=(
@@ -132,7 +132,7 @@ class UnsneakAction(Action):
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(actor_state, "PLACEHOLDER $You() $conj(step) out of the shadows.")
-        stealth.refresh_room_state(actor)
+        # Removing the concealment pushed the room fresh state itself (#5534).
         return ActionResult(success=True, message="PLACEHOLDER You reveal yourself.")
 
 
