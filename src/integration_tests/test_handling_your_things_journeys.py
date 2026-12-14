@@ -9,6 +9,7 @@ and what the rows hold.
 
 from __future__ import annotations
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 
 from actions.constants import TargetKind
@@ -797,6 +798,40 @@ class LookingAtThings(JourneyCase):
         register_detection(sheet_of(self.ysmay), self.hobb)
         self.assertIn(
             "Linen Shirt\nA Linen Shirt.", self.telnet(self.ysmay, "look Hobb's Linen Shirt")
+        )
+
+    @tag("regression")
+    def test_a_typed_name_finds_only_who_she_can_see(self) -> None:
+        """Regression for #5350. A typed name never matches someone hidden from her.
+
+        Charlotte is hidden and Charlie is not, and "char" names them both. The look
+        finds Charlie alone, with no list naming Charlotte. Charlotte alone is answered
+        in the words a name that matches nobody gets, by any verb, here a study.
+        """
+        charlotte = self.make_player("Charlotte", room=self.room)
+        self.make_player("Charlie", room=self.room)
+        hidden = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=charlotte, condition=hidden)
+
+        looked = self.telnet(self.ysmay, "look char")
+        self.assertIn("Charlie", looked)
+        self.assertNotIn("More than one match", looked)
+        self.assertNotIn("Charlotte", looked)
+        self.assertEqual(
+            NOT_HERE.format("Charlotte"), self.telnet(self.ysmay, "study Charlotte").strip()
+        )
+        self.assertEqual(NOT_HERE.format("Nobody"), self.telnet(self.ysmay, "study Nobody").strip())
+
+    @tag("regression")
+    def test_she_looks_at_what_a_name_with_an_apostrophe_wears(self) -> None:
+        """Regression for #5350. The possessive is read at the "'s", not the first apostrophe."""
+        aurelia = self.make_player("L'Aurelia", room=self.room)
+        wearable(aurelia, "Velvet Cape")
+        self.telnet(aurelia, "wear Velvet Cape")
+        self.assertIn(
+            "Velvet Cape\nA Velvet Cape.", self.telnet(self.ysmay, "look L'Aurelia's Velvet Cape")
         )
 
     def test_a_hidden_bag_is_not_there_either(self) -> None:
