@@ -1791,7 +1791,13 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   the next natural refresh), and `LookAction`'s direct-target gate (naming a concealed character
   directly fails with the same not-found message a genuinely absent target would — `CmdLook`
   rewrites the message from the player's own raw input so a prefix/case-variant probe can't
-  distinguish "concealed" from "never there"). The global presence directories (`where_listing`,
+  distinguish "concealed" from "never there"). Typed-name search itself is filtered too
+  (#5350): `ObjectParent.get_search_result` (`typeclasses/mixins.py`) drops from a
+  character's local search any match failing `passes_concealment_check`, so every verb that
+  resolves a name through `search` / `search_or_raise` answers a concealed target with the
+  same "Could not find" line an unknown name gets, never a numbered list naming it; global and
+  `#dbref` searches, searches by rooms or things, and searches by staff or a GM acting as one
+  (`finds_by_real_name`) are unfiltered. The global presence directories (`where_listing`,
   `who_listing`) instead consult the unconditional `is_concealed()` directly (no per-observer
   detection concept for an anonymous global directory) — a concealed character never appears in
   `where`/`who`, regardless of who's asking. Every condition-removal path that can end
