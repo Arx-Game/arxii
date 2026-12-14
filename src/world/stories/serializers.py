@@ -2629,7 +2629,7 @@ class AssignStoryInputSerializer(serializers.Serializer):
         if user is not None and user.is_staff:
             return
         if user is None or not _gm_allows_global_scope(user):
-            msg = "Your GM level does not permit authoring GLOBAL-owned stories."
+            msg = "Your GM level does not permit authoring a story with a Global owner."
             raise serializers.ValidationError({"owner": msg})
 
     @staticmethod
@@ -2740,14 +2740,14 @@ class OfferStoryToGMInputSerializer(serializers.Serializer):
         # Permission: only the owner of a CHARACTER-owned story (or staff) can offer this story.
         if not request.user.is_staff:
             if story.owner != StoryOwner.CHARACTER or story.character_sheet_id is None:
-                msg = "Only CHARACTER-owned stories with an owner can be offered to a GM."
+                msg = "Only a story with a Personal owner and a character can be offered to a GM."
                 raise serializers.ValidationError({"non_field_errors": msg})
             if not account_may_play(request.user, story.character_sheet_id):
                 msg = "You can only offer your own story."
                 raise serializers.ValidationError({"non_field_errors": msg})
 
         if story.owner != StoryOwner.CHARACTER:
-            msg = "Only CHARACTER-owned stories support GM offers."
+            msg = "Only a story with a Personal owner can be offered to a GM."
             raise serializers.ValidationError({"non_field_errors": msg})
         if story.primary_table_id is not None:
             msg = "Withdraw from the current GM's table before offering this story to another GM."

@@ -72,7 +72,7 @@ def offer_story_to_gm(
     NarrativeMessage to the GM so they see the offer in their feed.
     """
     if story.owner != StoryOwner.CHARACTER:
-        msg = "Only CHARACTER-owned stories support GM offers."
+        msg = "Only a story with a Personal owner can be offered to a GM."
         raise StoryGMOfferError(msg)
     if story.primary_table_id is not None:
         msg = "Withdraw from the current GM's table before offering this story to another GM."

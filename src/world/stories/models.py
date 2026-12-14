@@ -1773,7 +1773,7 @@ class GroupStoryProgress(SharedMemoryModel):
     def clean(self) -> None:
         super().clean()
         if self.story_id and self.story.owner != StoryOwner.GROUP:
-            raise ValidationError({"story": "GroupStoryProgress requires a GROUP-owned story."})
+            raise ValidationError({"story": "Group progress needs a story with a Group owner."})
 
     def save(self, *args: object, **kwargs: object) -> None:
         self.clean()
@@ -1824,7 +1824,7 @@ class GlobalStoryProgress(SharedMemoryModel):
     def clean(self) -> None:
         super().clean()
         if self.story_id and self.story.owner != StoryOwner.GLOBAL:
-            raise ValidationError({"story": "GlobalStoryProgress requires a GLOBAL-owned story."})
+            raise ValidationError({"story": "Global progress needs a story with a Global owner."})
 
     def save(self, *args: object, **kwargs: object) -> None:
         self.clean()
