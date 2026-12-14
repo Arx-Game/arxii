@@ -15,8 +15,10 @@ import { test, expect, type Page } from '@playwright/test';
  *     reading "Unseen presence" and a Report button. Hobb's name appears nowhere on the page.
  *  2. Room panel in the game, signed in as Ysmay: the characters list holds the same
  *     "Unseen presence" row, and Hobb is not listed.
- *  3. Scene page, signed in as Hobb: the persona menu opened on Ysmay's pose offers
- *     "Let them see you". The spec does not click it, so it can run again.
+ *  3. Signed in as Hobb, who is hidden: his own room panel shows no "Unseen presence" row
+ *     (the marker means someone is hidden from you), and on the scene page the persona menu
+ *     opened on Ysmay's pose offers "Let them see you". The spec does not click it, so it
+ *     can run again.
  * The screenshots are the evidence: one named PNG per screen state.
  */
 
@@ -26,6 +28,7 @@ const WATCHER = 'Ysmay Arden';
 const HIDER_ACCOUNT = 'rt_5535_hider';
 const HIDER = 'Hobb Rook';
 const SCENE_NAME = 'Quiet Hour at the Lantern';
+const ROOM_NAME = 'The Lantern Taproom';
 const POSE = 'Ysmay wipes down the bar and listens to the rain.';
 const MARKER = 'Unseen presence';
 const REVEAL = 'Let them see you';
@@ -79,14 +82,24 @@ test('room panel shows the nameless marker', async ({ page }, testInfo) => {
 
 test('a hidden viewer is offered Let them see you', async ({ page }, testInfo) => {
   await signIn(page, HIDER_ACCOUNT);
+  // The menu offers the reveal only to a hider standing in the room, so enter the world first.
+  await page.goto('/game');
+  await page
+    .locator(
+      `button[title="Connect as ${HIDER}"], button[title="Switch to ${HIDER}"], ` +
+        `button[title="${HIDER}"]`
+    )
+    .first()
+    .click({ timeout: 30000 });
+  // The marker means someone is hidden from you: the hider is never shown his own.
+  await expect(page.getByText(ROOM_NAME).first()).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('unseen-presence-row')).toHaveCount(0);
   await openScene(page);
   const pose = page.getByTestId('pose-unit').filter({ hasText: POSE }).first();
   await expect(pose).toBeVisible({ timeout: 30000 });
   await pose.getByTestId('pose-avatar').getByRole('button').click();
   const menu = page.getByRole('menu').first();
   await expect(menu).toBeVisible();
-  // The server's answer is in once the Identify row shows, so the menu is read once it is final.
-  await expect(menu.getByText('Identify', { exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(menu.getByRole('menuitem', { name: REVEAL })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: REVEAL })).toBeVisible({ timeout: 30000 });
   await page.screenshot({ path: testInfo.outputPath('3-persona-menu-reveal.png'), fullPage: true });
 });

@@ -549,28 +549,22 @@ def reveal_concealment_to(
         instance.detected_by.add(*sheets)
 
 
-def has_unseen_presence(room: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
-    """Whether anyone in ``room`` holds an active concealing condition (#3288, #5534).
+def has_unseen_presence(
+    room: "ObjectDB",  # noqa: OBJECTDB_PARAM - a room has no narrower model here
+    viewer: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - whoever is looking, if anyone
+) -> bool:
+    """Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).
 
     The one source of the nameless presence marker: the web room panel's
     ``has_unseen_presence``, the scene badge, the scene page and the telnet room text all
-    read it. It is the room's, never the viewer's: a viewer who has pierced the concealment
-    still sees the marker, and the marker never says who. An occupant whose condition rows
-    are already in memory answers from them; the rest are asked in one query together.
+    read it. It means "someone here is hidden from you", never who, by the same
+    ``concealed_from`` rule that decides who is listed: the hider is never hidden from
+    himself, and a person he has let see him (``reveal_concealment_to``) is not told of him.
+    A viewer of ``None`` (an account with no character here) has detected nobody.
     """
-    cold: list[int] = []
-    for occupant in room.contents:
-        if occupant.pk is None:
-            continue
-        handler = _conditions_handler(occupant)
-        if handler is not None and "_rows" in handler.__dict__:  # noqa: STRING_LITERAL - the handler's cached rows
-            if _concealing_rows(handler):
-                return True
-        else:
-            cold.append(occupant.pk)
-    if not cold:
-        return False
-    return _concealing(ConditionInstance.objects.filter(target_id__in=cold)).exists()
+    sheet = viewer.character_sheet if viewer is not None else None
+    others = [occupant.pk for occupant in room.contents if occupant.pk and occupant != viewer]
+    return bool(others) and bool(concealed_from(sheet, others))
 
 
 def _refresh_room_if_concealing(

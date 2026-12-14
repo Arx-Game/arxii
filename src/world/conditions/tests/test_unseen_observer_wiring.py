@@ -51,22 +51,22 @@ class ConcealmentOOCWiringTests(TestCase):
 
     def test_apply_registers_unseen_observer(self) -> None:
         apply_condition(target=self.character, condition=self.template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
     def test_remove_clears_unseen_observer(self) -> None:
         apply_condition(target=self.character, condition=self.template)
         remove_condition(self.character, self.template)
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_suppress_clears_unseen_observer(self) -> None:
         apply_condition(target=self.character, condition=self.template)
         suppress_condition(self.character, self.template)
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_non_concealing_condition_does_not_register(self) -> None:
         plain_template = ConditionTemplateFactory()
         apply_condition(target=self.character, condition=plain_template)
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_remove_one_of_two_concealments_keeps_banner_up(self) -> None:
         """Two independently-applied concealing conditions on the same target;
@@ -77,11 +77,11 @@ class ConcealmentOOCWiringTests(TestCase):
 
         apply_condition(target=self.character, condition=self.template)
         apply_condition(target=self.character, condition=other_template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         remove_condition(self.character, self.template)
 
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
     def test_bulk_apply_registers_unseen_observer(self) -> None:
         """bulk_apply_conditions (the magic/combat/covenant apply path, #1225 review
@@ -90,18 +90,18 @@ class ConcealmentOOCWiringTests(TestCase):
         bulk_apply_conditions(
             [BulkConditionApplication(target=self.character, template=self.template)]
         )
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
     def test_remove_conditions_by_category_clears_unseen_observer(self) -> None:
         """remove_conditions_by_category (final-review gap) previously bypassed the
         per-instance teardown via a raw queryset ``.delete()`` — it must clear the
         OOC banner when it removes the last concealing condition on target."""
         apply_condition(target=self.character, condition=self.template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         remove_conditions_by_category(self.character, self.template.category)
 
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_remove_conditions_by_category_keeps_banner_if_other_concealment_remains(
         self,
@@ -114,22 +114,22 @@ class ConcealmentOOCWiringTests(TestCase):
 
         apply_condition(target=self.character, condition=self.template)
         apply_condition(target=self.character, condition=other_template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         remove_conditions_by_category(self.character, self.template.category)
 
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
     def test_clear_all_conditions_clears_unseen_observer(self) -> None:
         """clear_all_conditions (final-review gap) previously bypassed the
         per-instance teardown via a raw queryset ``.delete()`` — it must clear the
         OOC banner when it removes the last concealing condition on target."""
         apply_condition(target=self.character, condition=self.template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         clear_all_conditions(self.character)
 
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_decay_to_zero_severity_clears_unseen_observer(self) -> None:
         """Natural severity decay to zero (final-review gap, #1225) — a concealing
@@ -146,13 +146,13 @@ class ConcealmentOOCWiringTests(TestCase):
         instance = apply_condition(
             target=self.character, condition=self.template, severity=1
         ).instance
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         decay_condition_severity(instance, amount=1)
 
         self.assertEqual(instance.severity, 0)
         self.assertIsNotNone(instance.resolved_at)
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_decay_that_holds_above_zero_does_not_clear_banner(self) -> None:
         """A partial decay that leaves severity above zero must NOT clear the OOC
@@ -160,13 +160,13 @@ class ConcealmentOOCWiringTests(TestCase):
         instance = apply_condition(
             target=self.character, condition=self.template, severity=3
         ).instance
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         decay_condition_severity(instance, amount=1)
 
         self.assertEqual(instance.severity, 2)
         self.assertIsNone(instance.resolved_at)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
     def test_advance_from_zero_reregisters_unseen_observer(self) -> None:
         """Inverse of the decay-to-zero case — a resolved concealing condition
@@ -174,15 +174,15 @@ class ConcealmentOOCWiringTests(TestCase):
         instance = apply_condition(
             target=self.character, condition=self.template, severity=1
         ).instance
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
         decay_condition_severity(instance, amount=1)
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
         advance_condition_severity(instance, amount=1)
 
         self.assertEqual(instance.severity, 1)
         self.assertIsNone(instance.resolved_at)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
     def test_condition_condition_interaction_removal_clears_unseen_observer(
         self,
@@ -201,11 +201,11 @@ class ConcealmentOOCWiringTests(TestCase):
         )
 
         apply_condition(target=self.character, condition=self.template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         bulk_apply_conditions([BulkConditionApplication(target=self.character, template=incoming)])
 
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_damage_interaction_removal_clears_unseen_observer(self) -> None:
         """process_damage_interactions (final-review gap) previously deleted a
@@ -220,11 +220,11 @@ class ConcealmentOOCWiringTests(TestCase):
         )
 
         apply_condition(target=self.character, condition=self.template)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         process_damage_interactions(self.character, force)
 
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))
 
     def test_rounds_duration_expiry_clears_unseen_observer(self) -> None:
         """_process_duration_and_progression's ROUNDS-duration countdown-to-zero
@@ -234,8 +234,8 @@ class ConcealmentOOCWiringTests(TestCase):
         decay/advance fix — the same producer class round 4 pre-emptively closed
         for natural severity decay was missed for natural ROUNDS expiry."""
         apply_condition(target=self.character, condition=self.template, duration_rounds=1)
-        self.assertTrue(has_unseen_presence(self.room))
+        self.assertTrue(has_unseen_presence(self.room, None))
 
         process_round_end(self.character)
 
-        self.assertFalse(has_unseen_presence(self.room))
+        self.assertFalse(has_unseen_presence(self.room, None))

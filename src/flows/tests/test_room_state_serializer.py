@@ -413,12 +413,6 @@ class RoomStateSerializerConcealmentTests(TestCase):
         payload = build_room_state_payload(self.caller_state, self.room_state)
         assert payload["has_unseen_presence"] is True
 
-    def test_flag_stays_true_for_detecting_viewer(self):
-        """#3288 — piercing gives the viewer MORE info; the disclosure never retracts."""
-        register_detection(self.caller_sheet, self.concealed)
-        payload = build_room_state_payload(self.caller_state, self.room_state)
-        assert payload["has_unseen_presence"] is True
-
 
 class RoomStatePlaceAssignmentTests(TestCase):
     """#3810: room_state carries each character's Place, and the viewer's own."""

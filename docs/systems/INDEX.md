@@ -6195,8 +6195,8 @@ stance quietly and the arrival is a normal visible one.
   state from `world.conditions.services._refresh_room_if_concealing`, #5534),
   `announce_unseen_arrival` (the one nameless arrival line, through the
   broadcast-exclusion seam). Player lines live in `world.stealth.constants`.
-- **Presence marker (#5534):** `world.conditions.services.has_unseen_presence(room)` is the
-  one source: the web room panel, the scene badge (`has_unseen_observer`), the scene page
+- **Presence marker (#5534):** `world.conditions.services.has_unseen_presence(room, viewer)`
+  (someone here is hidden from this viewer, by `concealed_from`) is the one source: the web room panel, the scene badge (`has_unseen_observer`), the scene page
   (`SceneDetailSerializer.has_unseen_presence`) and the telnet room text ("Someone here is
   hidden.", `RoomState.get_display_characters`) all read it.
 - **Allies (#5534):** `RevealToAction` (`reveal_to`; telnet `sneak/reveal <name>`, web
@@ -6214,8 +6214,8 @@ stance quietly and the arrival is a normal visible one.
   quiet) / `announce_move_to` (re-roll resolves BEFORE the announce; still concealed →
   anonymous echo, never silence; quiet drops only the origin). A caller with its own
   named arrival line passes `arrival_announced` (portal travel).
-- **Disclosure:** `room_state` payload's `has_unseen_presence` — room-derived
-  (any occupant with active concealment; scene-independent). The scene badge
+- **Disclosure:** `room_state` payload's `has_unseen_presence` — per recipient
+  (an occupant concealed from that viewer; scene-independent). The scene badge
   `has_unseen_observer` reads the same check for the scene's room (#5534 removed the
   stored `SceneUnseenObserver` rows). A concealed character with no session is left
   out of `objects` too. Frontend:

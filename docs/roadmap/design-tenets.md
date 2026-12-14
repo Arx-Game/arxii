@@ -33,8 +33,8 @@ presence (silent lurking, undisclosed scry-from-a-distance, omniscient unseen
 observation) is redesigned around the constraint: surface the presence, or enter
 as a separate (visible) persona to watch a scene without participating.
 
-(The mechanism: `world.conditions.services.has_unseen_presence(room)` is the one
-room-derived, identity-free flag read by the web room panel, the scene badge, the
+(The mechanism: `world.conditions.services.has_unseen_presence(room, viewer)` is the one
+identity-free flag, true while someone here is hidden from that viewer, read by the web room panel, the scene badge, the
 scene page and the telnet room text, and every arrival is announced, nameless while
 hidden (#5534, ADR-5534; it replaced #1225's stored per-scene rows). It is
 independent of any IC detection check.)

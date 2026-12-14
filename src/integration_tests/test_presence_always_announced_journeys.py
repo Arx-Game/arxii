@@ -166,6 +166,40 @@ class TheStandingMarker(_Tavern):
             remove_condition(self.hobb, self.invisible)
             self.assertIs(self.frames_pushed(self.ysmay)[-1]["has_unseen_presence"], False)
 
+    @tag("regression")
+    def test_the_hider_does_not_see_his_own_marker(self) -> None:
+        """Regression for #5534. The marker was the room's, so a hider was told about himself."""
+        scene = SceneFactory(location=self.tavern_profile, is_active=True)
+        self.arrive(self.hobb, self.tavern)
+        self.sneak(self.hobb)
+
+        self.assertNotIn(UNSEEN_MARKER, self.telnet(self.hobb, "look"))
+        payload = self.payload_for(self.hobb)
+        self.assertIs(payload["has_unseen_presence"], False)
+        self.assertIs(payload["scene"]["has_unseen_observer"], False)
+        page = self.api(self.account_of(self.hobb)).get(f"/api/scenes/{scene.pk}/")
+        self.assertIs(page.json()["has_unseen_presence"], False)
+        # Ysmay, who cannot see him, still reads it everywhere.
+        self.assertIn(UNSEEN_MARKER, self.telnet(self.ysmay, "look"))
+        self.assertIs(self.payload_for(self.ysmay)["scene"]["has_unseen_observer"], True)
+        page = self.api(self.account_of(self.ysmay)).get(f"/api/scenes/{scene.pk}/")
+        self.assertIs(page.json()["has_unseen_presence"], True)
+
+    @tag("regression")
+    def test_a_revealed_ally_sees_no_marker_while_a_stranger_does(self) -> None:
+        """Regression for #5534. An ally the hider let see him was still shown the marker."""
+        self.arrive(self.hobb, self.tavern)
+        self.sneak(self.hobb)
+
+        with self.signed_in(self.ysmay, self.odo):
+            self.telnet(self.hobb, f"sneak/reveal {self.ysmay_name}")
+            ysmay_pushed = self.frames_pushed(self.ysmay)[-1]
+
+        self.assertIs(ysmay_pushed["has_unseen_presence"], False)
+        self.assertNotIn(UNSEEN_MARKER, self.telnet(self.ysmay, "look"))
+        self.assertIs(self.payload_for(self.odo)["has_unseen_presence"], True)
+        self.assertIn(UNSEEN_MARKER, self.telnet(self.odo, "look"))
+
 
 class EveryArrivalIsAnnounced(_Tavern):
     @tag("regression")
@@ -304,7 +338,7 @@ class SneakingAllies(_Tavern):
         self.assertIn(self.ysmay_name, told)
         self.assertIn(self.hobb_name, self.telnet(self.ysmay, "look"))
         self.assertNotIn(self.hobb_name, self.telnet(self.odo, "look"))
-        # Ysmay still sees the marker: Odo cannot see him, and the marker never names.
+        # Odo still cannot see him, so Odo still reads the nameless marker.
         self.assertIn(UNSEEN_MARKER, self.telnet(self.odo, "look"))
 
     @tag("regression")

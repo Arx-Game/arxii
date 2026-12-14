@@ -204,9 +204,10 @@ class SceneDataSerializer(serializers.Serializer):
             "name": name,
             "description": description,
             "is_owner": is_owner,
-            # #5534: the room's own presence marker, so the badge follows whoever is
-            # hidden here now and clears when they leave. Never stored per scene.
-            "has_unseen_observer": instance.room is not None and has_unseen_presence(instance.room),
+            # #5534: the presence marker for this viewer, so the badge follows whoever is
+            # hidden from them here now and clears when they leave. Never stored per scene.
+            "has_unseen_observer": instance.room is not None
+            and has_unseen_presence(instance.room, caller.obj),
             # #3867 — the viewer's own threshold: False until their first line, which
             # the composer shows as the entrance state.
             "viewer_entered": has_entered(instance, caller.obj.pk),
@@ -528,7 +529,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             "npc_givers": self._get_npc_givers(room),
             "decorations": self._get_decorations(room),
             "comfort_level": self._get_comfort_level(room),
-            "has_unseen_presence": self._has_unseen_presence(room),
+            "has_unseen_presence": self._has_unseen_presence(caller, room),
             "primum": self._get_primum(caller, room),
             "charge": self._get_charge(caller, room),
         }
@@ -552,16 +553,16 @@ class RoomStatePayloadSerializer(serializers.Serializer):
 
         return charge_block(caller.obj, room.obj)
 
-    def _has_unseen_presence(self, room: BaseState) -> bool:
-        """#3288: whether ANY occupant carries active concealment, room-derived.
+    def _has_unseen_presence(self, caller: BaseState, room: BaseState) -> bool:
+        """#3288: whether anyone here is hidden from this viewer (viewer-relative, #5534).
 
         The mandatory OOC disclosure ("hidden identity, disclosed presence"), read from
         ``has_unseen_presence``, the one source the telnet room text, the scene badge and
-        the scene page share (#5534). It never carries identity.
+        the scene page share. It never carries identity.
         """
         from world.conditions.services import has_unseen_presence  # noqa: PLC0415
 
-        return has_unseen_presence(room.obj)
+        return has_unseen_presence(room.obj, caller.obj)
 
     def _get_decorations(self, room: BaseState) -> list[str]:
         """#2991 — placed decoration names, oldest first, so decor is legible in scenes.

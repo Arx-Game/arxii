@@ -1037,8 +1037,9 @@ PROTECT.
 
 A category with `conceals_from_perception` hides *who*, never *that* (ADR-0228, ADR-5534).
 
-- **The marker.** `has_unseen_presence(room)` is True while any occupant holds an active
-  concealing condition. It is the one source for the web room panel, the scene badge, the
+- **The marker.** `has_unseen_presence(room, viewer)` is True while the room holds someone
+  the viewer cannot perceive (`concealed_from`): never the viewer himself, never a hider who
+  let the viewer see him. A viewer of `None` has detected nobody. It is the one source for the web room panel, the scene badge, the
   scene page and the telnet room text, and it never says who. It reads each occupant's cached
   condition rows (one query for the room the first time).
 - **Every change pushes.** Every path that applies, removes, suppresses, restores, decays or

@@ -575,14 +575,26 @@ class SceneDetailSerializer(SceneListSerializer):
         return data
 
     def get_has_unseen_presence(self, obj: Scene) -> bool:
-        """Whether someone hidden is in the scene's room now (#5534), never who.
+        """Whether someone in the scene's room is hidden from this viewer now (#5534).
 
-        The same room-derived marker the room panel and telnet show, so the scene page
-        never lets anyone watch unannounced. A finished scene has nobody watching it live.
+        The same marker the room panel and telnet show, never who, so the scene page never
+        lets anyone watch unannounced. The viewer is the account's own character in the
+        room when it has one (a hider is not told of himself); an account with no character
+        there has detected nobody. A finished scene has nobody watching it live.
         """
         from world.conditions.services import has_unseen_presence  # noqa: PLC0415
 
-        return obj.is_active and obj.room is not None and has_unseen_presence(obj.room)
+        if not obj.is_active or obj.room is None:
+            return False
+        request = self.context.get("request")
+        account = request.user if request is not None else None
+        played = (
+            account.played_character_sheet_ids
+            if account is not None and account.is_authenticated
+            else frozenset()
+        )
+        viewer = next((o for o in obj.room.contents if o.pk in played), None)
+        return has_unseen_presence(obj.room, viewer)
 
     def get_viewer_can_set_level(self, obj: Scene) -> bool:
         """Staff, or an account that GMs this scene and holds a GM rank (#5405)."""

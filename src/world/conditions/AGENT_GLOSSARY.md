@@ -161,7 +161,7 @@ The mundane-stealth producer of the Concealed condition — `world.stealth.servi
 applies/strips sneak-sourced instances (discriminated by
 `source_description="sneaking"`; magical concealment is never that module's to
 touch). "Unseen presence" is the mandatory identity-free OOC disclosure of ANY
-concealed occupant: the room-derived `has_unseen_presence(room)` check (read by
+occupant hidden from the viewer: the `has_unseen_presence(room, viewer)` check (read by
 the web panel, the scene badge, the scene page and the telnet room text) plus the
 anonymous arrival echo on every kind of arrival (#5534). Disclosure is one-way —
 arrivals always announce, departures are silent. Concealment rolls are per room
