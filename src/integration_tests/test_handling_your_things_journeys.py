@@ -449,7 +449,10 @@ class UsingWhatSheCarries(JourneyCase):
             name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
         )
         ConditionInstanceFactory(target=self.hobb, condition=hidden)
-        self.assertIn("You can't see that.", self.telnet(self.ysmay, "use Soothing Salve on Hobb"))
+        # A hidden Hobb is answered as an absent one (#5350).
+        self.assertIn(
+            NOT_HERE.format("Hobb"), self.telnet(self.ysmay, "use Soothing Salve on Hobb")
+        )
         self.assertEqual(charges_of(self.salve), 1)
 
         elsewhere = self.make_room("The Yard")

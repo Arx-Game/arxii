@@ -217,8 +217,9 @@ class ObjectParent:
 
         Every typed lookup (``look``, any command that resolves a name through ``search``)
         passes here. A character whose real name the searcher may not know is never found by
-        it, and is found by the name of the persona worn now. Searches by attribute or by
-        dbref are Evennia's own.
+        it, and is found by the name of the persona worn now. A search near the searcher
+        never finds what it cannot perceive (#5350). Searches by attribute or by dbref are
+        Evennia's own.
         """
         results = super().get_search_result(
             searchdata,
@@ -236,4 +237,22 @@ class ObjectParent:
             return results
         from world.scenes.name_search import narrow_to_worn_names
 
-        return narrow_to_worn_names(self, searchdata, results, candidates=candidates, exact=exact)
+        found = narrow_to_worn_names(self, searchdata, results, candidates=candidates, exact=exact)
+        return _perceived_by(self, found) if candidates is not None else found
+
+
+def _perceived_by(searcher: "DefaultObject", found: list) -> list:
+    """The matches of a local name search that ``searcher`` perceives (#5350).
+
+    A concealed character or thing is left out, so a typed name answers as if it matched
+    nothing, the way the room's list of characters already leaves it out. Evennia's
+    candidates are already what is in reach, so only the concealment half of
+    ``can_perceive`` is asked. The searcher always finds itself. Only a character perceives:
+    a room or a thing that searches keeps every match.
+    """
+    from typeclasses.characters import Character  # characters imports this module
+    from world.conditions.services import passes_concealment_check
+
+    if not isinstance(searcher, Character):
+        return found
+    return [obj for obj in found if obj == searcher or passes_concealment_check(searcher, obj)]
