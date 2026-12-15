@@ -186,22 +186,22 @@ class SettlingByEmbracing(_TheAura):
     def test_nothing_settles_without_a_reflection(self) -> None:
         told = self.telnet(self.hobb, "aura settle anything")
 
-        self.assertIn("You have no reflections waiting.", told)
+        self.assertIn("'anything' not found.", told)
         self.assertEqual(self.abyssal_settled(self.hobb), 10)
         self.assertEqual(self.abyssal_settled(self.ysmay), 10)
 
     def test_the_old_accept_verb_and_endpoint_are_gone(self) -> None:
-        self.assertIn("Usage: aura", self.telnet(self.ysmay, "aura accept"))
+        self.assertIn("aura settle <offering>", self.telnet(self.ysmay, "aura accept"))
         aura = _aura_payload(self.api(self.account_of(self.ysmay)), self.ysmay)
         response = self.api(self.account_of(self.ysmay)).post(f"{AURAS}{aura['id']}/accept/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(self.abyssal_settled(self.ysmay), 10)
 
     def test_an_unknown_subverb_prints_the_usage(self) -> None:
-        self.assertIn("Usage: aura", self.telnet(self.ysmay, "aura frobnicate"))
+        self.assertIn("aura settle <offering>", self.telnet(self.ysmay, "aura frobnicate"))
 
     def test_the_old_drift_verb_is_gone(self) -> None:
-        self.assertNotIn("Usage: aura", self.telnet(self.ysmay, "drift"))
+        self.assertNotIn("aura settle <offering>", self.telnet(self.ysmay, "drift"))
         self.assertNotIn("unsettled", self.telnet(self.ysmay, "drift"))
 
 

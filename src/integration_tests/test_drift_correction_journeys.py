@@ -385,7 +385,7 @@ class TheRitesRollCarriesTheSkillOfWhereItTurns(DriftJourneyCase):
         self.carry(self.ysmay, self.ruin, "Ruin-iron Ring")
         self.reflect(self.ysmay, "Ruin", "embrace")
 
-        call = self.rite_roll("Ring")
+        call = self.rite_roll("Ruin-iron")
 
         self.assertEqual(call.extra_traits, ())
         self.assertEqual(SettlingRite.objects.count(), 1)
@@ -430,7 +430,7 @@ class WhenTheRiteRefuses(DriftJourneyCase):
         with force_check_outcome(self.outcomes["Success"]):
             on_the_web = self.web(self.ysmay, "perform_settling_rite", components_provided=[])
 
-        self.assertIn("You carry nothing called 'Thread'", told)
+        self.assertIn("'Thread' not found.", told)
         self.assertFalse(on_the_web.detail.success)
         self.assertEqual(self.waiting(self.ysmay), 2)
         self.assertEqual(SettlingRite.objects.count(), 0)
@@ -458,9 +458,9 @@ class WhenTheRiteRefuses(DriftJourneyCase):
         self.deed(self.ysmay)
         self.reflect(self.ysmay, "Ruin", "disown")
 
-        told = self.settle(self.ysmay, "Candle")
+        told = self.settle(self.ysmay, "Sunrise")
 
-        self.assertIn("Sunrise Candle does not count as an offering", told)
+        self.assertIn("That is not a valid target.", told)
         self.assertFalse(consumed(stranger))
         self.assertEqual(self.waiting(self.ysmay), 1)
         self.assertEqual(SettlingRite.objects.count(), 0)
@@ -487,11 +487,11 @@ class WhenTheRiteRefuses(DriftJourneyCase):
         self.assertIn(
             "Offering you carry: Sigil Cloak.", strip_ansi(self.telnet(self.ysmay, "aura"))
         )
-        self.assertIn("You carry nothing called 'Thread'", self.settle(self.ysmay, "Thread"))
+        self.assertIn("'Thread' not found.", self.settle(self.ysmay, "Thread"))
         self.assertFalse(consumed(cloak.pk))
 
         cloak_pk = cloak.pk
-        told = self.settle(self.ysmay, "cloak")
+        told = self.settle(self.ysmay, "Sigil")
         self.assertIn("You disown your Ruin: 10 Ruin became 5 Dawnlight.", told)
         self.assertTrue(consumed(cloak_pk))
 
@@ -613,7 +613,7 @@ class AcceptingWhatSheHasBecome(DriftJourneyCase):
         self.assertGreater(drift_for(sheet).steps_past, 0)
         self.reflect(self.ysmay, "Ruin", "embrace")
 
-        told = self.settle(self.ysmay, "Ring")
+        told = self.settle(self.ysmay, "Ruin-iron")
 
         self.assertIn("You become more abyssal.", told)
         self.assertEqual(drift_for(sheet).steps_past, 0)
@@ -627,7 +627,7 @@ class AcceptingWhatSheHasBecome(DriftJourneyCase):
         self.carry(self.ysmay, self.ruin, "Ruin-iron Ring")
         self.reflect(self.ysmay, "Ruin", "embrace")
 
-        told = self.settle(self.ysmay, "Ring", "Partial Success")
+        told = self.settle(self.ysmay, "Ruin-iron", "Partial Success")
 
         self.assertIn("You move part of the way toward being more abyssal.", told)
         share = CharacterAuraShare.objects.get(aura__character=sheet, affinity=self.abyssal)
@@ -722,7 +722,7 @@ class AJournalEntryEmbracingWhatUnsettlesHer(DriftJourneyCase):
             ).exists()
         )
 
-        settled = self.settle(self.ysmay, "Ring", "Partial Success")
+        settled = self.settle(self.ysmay, "Ruin-iron", "Partial Success")
 
         self.assertIn("You move part of the way toward being more abyssal.", settled)
         after = CharacterAuraShare.objects.get(aura__character=sheet, affinity=self.abyssal)
