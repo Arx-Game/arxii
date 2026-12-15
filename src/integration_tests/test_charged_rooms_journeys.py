@@ -1612,7 +1612,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
 
     def test_the_strike_rolls_the_resist_and_its_technique_roll_is_penalised(self) -> None:
         self.telnet(
-            self.hobb, "strike Bandit archer with parrying dagger thrown using wreathe the blade"
+            self.hobb, "strike/thrown Bandit archer with parrying dagger using wreathe the blade"
         )
         self.force(self.hobb, "Success")
         since = self.listen(self.hobb)
