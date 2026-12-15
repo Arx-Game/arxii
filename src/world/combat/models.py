@@ -5783,6 +5783,15 @@ class ResistanceProfile(NaturalKeyMixin, SharedMemoryModel):
     """
 
     name = models.CharField(max_length=100, unique=True)
+    area_extra_levels = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        default=0,
+        help_text=(
+            "Levels added to the toughness level against an area strike. "
+            "A negative value is a weakness to area attacks."
+        ),
+    )
 
     objects = NaturalKeyManager()
 

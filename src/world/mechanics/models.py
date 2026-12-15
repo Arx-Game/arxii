@@ -1572,6 +1572,55 @@ class PropertyDetonation(SharedMemoryModel):
         return f"{self.property.name} (volatile)"
 
 
+class PropertyDurability(SharedMemoryModel):
+    """Marks a Property as "tough": a thing holding it can be struck and broken (#5350).
+
+    A thing is tough when it holds an ``ObjectProperty`` whose ``property`` has this row.
+    The ``ObjectProperty.value`` is its toughness level; its pool is that level's HEALTH
+    lane value. ``resistance_profile`` adds levels against a damage type, or against area
+    strikes, the way a creature's profile does.
+    """
+
+    property = models.OneToOneField(
+        Property,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="durability",
+    )
+    resistance_profile = models.ForeignKey(
+        "arxii.ResistanceProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="durable_properties",
+        help_text="Levels this kind of thing adds or loses against a damage type.",
+    )
+
+    def __str__(self) -> str:
+        return f"{self.property.name} (durable)"
+
+
+class ObjectDamage(SharedMemoryModel):
+    """The damage a struck thing has taken into its pool (#5350).
+
+    One row per struck object, made on its first blow. ``broken_at`` is set when the pool
+    empties; a repair project clears both.
+    """
+
+    # Any object can be struck: a door, a wall, a vase.  noqa: OBJECTDB_FIELD
+    objectdb = models.OneToOneField(
+        OBJECTDB_MODEL,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="object_damage",
+    )
+    damage_taken = models.PositiveIntegerField(default=0)
+    broken_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.damage_taken} damage on object {self.objectdb_id}"
+
+
 class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """
     Pure eligibility record: Capability + Property = 'you can attempt this'.
