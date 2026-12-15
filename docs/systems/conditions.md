@@ -374,6 +374,43 @@ result = apply_condition(
 # result.success, result.instance, result.was_prevented, result.removed_conditions
 ```
 
+### A condition's texts, by moment (#5560) [BUILT & WIRED]
+
+Each text has one moment (ApostateCD, 2026-12-15: "I want split by moment").
+
+| Text | Moment | Who reads it | Sent or read by |
+| --- | --- | --- | --- |
+| `ConditionTemplate.player_description` | The condition lands on a character | The bearer | `tell_condition_landed`, called for every new instance; the hazard prompt (`hazard_prompt.py`) |
+| `ConditionStage.description` | The character rises into that stage | The bearer | `tell_stage_reached`, from the severity gain (`_emit_stage_advanced`), the round tick and `advance_condition_stage` |
+| `ConditionTemplate.description` | A player looks the condition up | Any player who can see the condition | `ConditionInstanceSerializer.description`, shown by the condition box (`ConditionDetailModal`), which the "Your conditions" row opens; a technique's effect summary (`technique_effects.condition_payload`) |
+| `ConditionTemplate.observer_description` | Someone looks at the bearer | Onlookers and the bearer | The Status line of a look |
+| `ConditionTemplate.sight_text` | Someone studies the bearer with a sight | The one who studies | `world/forms/services/study.py` |
+
+Rules of the two lines (`world/conditions/services.py`):
+
+- **First time, then each stage.** A new instance tells the player description, and so does
+  an instance that had faded to nothing and is gained again. A stage's
+  description is told when the instance rises into that stage, including a new instance
+  whose severity has already reached a stage. Applying the condition again (stack or
+  refresh), a gain that stays in the same stage and a fade into a lower stage tell nothing.
+- **Who is not told.** A bearer who is not aware of the condition (`is_aware`), a
+  condition held for the bearer's answer (the line is told when she accepts,
+  `consent.answer_condition_consent`), a condition a place laid (the place tells its own
+  line in its own tone, `world.magic.services.place_conditions._lay`), and the stages of a
+  clash lock. These are read when the transaction commits (`_send_condition_line`), so a
+  caller that marks the instance after applying it is respected.
+- **How it is sent.** One private message to the bearer on commit, with the frame a place's
+  line uses (`condition_change_message`): the web draws it red for a condition in a negative
+  category and green otherwise, and reads the bearer's conditions again.
+- **A first stage below its points.** A new instance of a staged condition starts at its
+  first stage whatever its severity. That stage's line is told only when the severity has
+  reached the stage's threshold, or the stage has none. A caller that counts in points
+  moves the instance afterwards (`set_stage_from_severity`), and the stage it rises into
+  tells its line then.
+- **Not covered.** A stage set directly by `world/vitals/services.py` (bleeding out,
+  surrounded) and a corruption condition made by `world/magic/services/corruption.py` do not
+  go through these seams and tell nothing here.
+
 ### Resisting Application (#1738)
 
 When `condition.resist_check_type` is set, `apply_condition`/`bulk_apply_conditions`
