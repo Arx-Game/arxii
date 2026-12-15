@@ -489,25 +489,50 @@ _STAT_BOUNDS: tuple[tuple[str, int, int], ...] = (
 )
 
 
-def seed_value_rows() -> None:
-    """Create the rows that hold tuning numbers the code used to hardcode (#5350).
+def seed_opponent_tier_templates() -> None:
+    """Create one ``OpponentTierTemplate`` per opponent tier, if missing (#5350).
 
-    One ``OpponentTierTemplate`` per opponent tier (its toughness offset is the point; the rest
-    are the authored scaling defaults), one ``EffortCheckModifier`` per effort level and one
-    ``LocationStatBound`` per location stat. A missing row raises where it is read, so a
-    bootstrap or E2E database, which runs no migrations, needs them seeded. Written from
-    explicit values, never a factory, and create-if-missing so a staff retune survives.
+    The tier's toughness offset is the point (a missing row raises where it is read); the
+    other stats are the authored scaling defaults. Written from explicit values, never a
+    factory, and create-if-missing so a staff retune survives.
     """
     for tier, stats in DEFAULT_TIER_TEMPLATES.items():
         OpponentTierTemplate.objects.get_or_create(tier=tier, defaults=stats)
+
+
+def seed_effort_check_modifiers() -> None:
+    """Create one ``EffortCheckModifier`` per effort level, if missing (#5350).
+
+    A check at an effort level with no row raises, so every level needs one. Written from
+    explicit values, never a factory, and create-if-missing so a staff retune survives.
+    """
     for effort_level, modifier_value in _EFFORT_CHECK_MODIFIERS:
         EffortCheckModifier.objects.get_or_create(
             effort_level=effort_level, defaults={"modifier_value": modifier_value}
         )
+
+
+def seed_location_stat_bounds() -> None:
+    """Create one ``LocationStatBound`` per location stat, if missing (#5350).
+
+    Reading a stat with no row raises, so every stat needs one. Written from explicit values,
+    never a factory, and create-if-missing so a staff retune survives.
+    """
     for stat_key, minimum, maximum in _STAT_BOUNDS:
         LocationStatBound.objects.get_or_create(
             stat_key=stat_key, defaults={"minimum": minimum, "maximum": maximum}
         )
+
+
+def seed_value_rows() -> None:
+    """Create the rows that hold tuning numbers the code used to hardcode (#5350).
+
+    The tier, effort and stat bound rows. A missing row raises where it is read, and bootstrap,
+    E2E and test databases run no migrations, so each needs them seeded.
+    """
+    seed_opponent_tier_templates()
+    seed_effort_check_modifiers()
+    seed_location_stat_bounds()
 
 
 def seed_modifier_value_tables() -> None:

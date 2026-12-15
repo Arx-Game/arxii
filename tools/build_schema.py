@@ -117,6 +117,18 @@ def main() -> None:
 
     call_command("migrate", run_syncdb=True, interactive=False, verbosity=0)
 
+    # The effort and stat bound rows (#5350): no test database replays the data migration that
+    # fills them in production, and a check or a location stat read raises without its row.
+    # Idempotent, so it runs on an already built schema too.
+    from world.seeds.modifier_values import (  # noqa: PLC0415
+        seed_effort_check_modifiers,
+        seed_location_stat_bounds,
+    )
+
+    seed_effort_check_modifiers()
+    seed_location_stat_bounds()
+    print("seeded world.seeds.modifier_values effort modifiers and location stat bounds")
+
     if _schema_already_built(connection):
         print("schema already built (arxii_interaction is partitioned) — skipping SQL + seeds")
         return
