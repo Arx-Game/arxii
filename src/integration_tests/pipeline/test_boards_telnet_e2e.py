@@ -16,7 +16,7 @@ from django.test import TestCase
 
 from actions.definitions.boards import PostToBoardAction, RemoveBoardPostAction
 from actions.tests.room_test_helpers import character_in_room
-from commands.boards import CmdBoard
+from commands.boards import CmdBoard, CmdBoardPost
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.boards.models import BoardPost
 from world.boards.services import visible_posts_for_board
@@ -32,6 +32,7 @@ def _run(cmd_cls: type, caller: object, args: str = "") -> object:
     cmd.caller = caller
     cmd.args = args
     cmd.raw_string = f"{cmd_cls.key} {args}".strip()
+    cmd.switches = []
     caller.msg = MagicMock()
     return cmd
 
@@ -48,7 +49,7 @@ class LocationBoardJourneyTests(TestCase):
 
     def test_full_journey(self) -> None:
         # Post as a present character.
-        cmd = _run(CmdBoard, self.poster, "post Lost Cat=Answers to Whiskers, seen near the well.")
+        cmd = _run(CmdBoardPost, self.poster, "Lost Cat=Answers to Whiskers, seen near the well.")
         cmd.func()
         self.assertEqual(BoardPost.objects.count(), 1)
         post = BoardPost.objects.get()
@@ -64,7 +65,7 @@ class LocationBoardJourneyTests(TestCase):
         # board at all — CmdBoard reports the refusal rather than raising past func().
         elsewhere = RoomProfileFactory()
         _, absent_character = character_in_room(elsewhere)
-        cmd = _run(CmdBoard, absent_character, "post Sneaky=Should not land.")
+        cmd = _run(CmdBoardPost, absent_character, "Sneaky=Should not land.")
         cmd.func()
         absent_character.msg.assert_called_with("There is no board here.")
         self.assertEqual(BoardPost.objects.count(), 1)

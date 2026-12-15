@@ -86,7 +86,9 @@ from actions.definitions.battles import (
 )
 from actions.definitions.boards import (
     EditBoardPostAction,
+    ListBoardAction,
     PostToBoardAction,
+    ReadBoardPostAction,
     RemoveBoardPostAction,
 )
 from actions.definitions.captivity import DemandRansomAction
@@ -1507,6 +1509,8 @@ _ALL_ACTIONS: list[Action] = [
     PostToBoardAction(),
     EditBoardPostAction(),
     RemoveBoardPostAction(),
+    ListBoardAction(),
+    ReadBoardPostAction(),
     # #3289 — IC missives.
     SendMissiveAction(),
     ReplyMissiveAction(),

@@ -837,6 +837,8 @@ class ActionRegistryTests(TestCase):
             "post_to_board",
             "edit_board_post",
             "remove_board_post",
+            "list_board",
+            "read_board_post",
             # #3289 — IC missives.
             "send_missive",
             "reply_missive",

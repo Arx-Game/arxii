@@ -28,7 +28,7 @@ from commands.allegiance import CmdRetain, CmdSendAway, CmdSettle
 from commands.alterations import CmdMageScar
 from commands.assets import CmdIntroduce
 from commands.battle import CmdBattle
-from commands.boards import CmdBoard
+from commands.boards import CmdBoard, CmdBoardPost
 from commands.canon_review import CmdCanonReview
 from commands.captivity import CmdDemandRansom
 from commands.carry import CmdCarry, CmdSetDown  # #2852
@@ -574,6 +574,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdCovenant,
             # #3286 — player-postable bulletin boards.
             CmdBoard,
+            CmdBoardPost,
             # #2239 — in-play domain management + office delegation.
             CmdDomain,
             # #2999 — org pacts + betrothal telnet namespace.

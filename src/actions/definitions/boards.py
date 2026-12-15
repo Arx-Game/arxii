@@ -9,9 +9,16 @@ and the web dispatch seam (OrgPage Board tab, room panel post dialog).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.board_shapes import (
+    BoardPostNumbered,
+    room_board,
+    visible_room_posts,
+)
+from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import InputKind, Record
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -19,6 +26,7 @@ if TYPE_CHECKING:
 
     from actions.types import ActionContext
     from world.boards.models import Board, BoardPost
+    from world.scenes.models import Persona
 
 _NO_ACTIVE_CHARACTER_MESSAGE = "No active character."
 
@@ -133,6 +141,9 @@ class PostToBoardAction(Action):
 def _resolve_target_post(kwargs: dict[str, Any]) -> tuple[BoardPost | None, str]:
     from world.boards.models import BoardPost  # noqa: PLC0415
 
+    bound = kwargs.get("post")
+    if isinstance(bound, BoardPost):
+        return bound, ""
     post_id = kwargs.get("post_id")
     if post_id is None:
         return None, "No post specified."
@@ -191,6 +202,11 @@ class RemoveBoardPostAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    # Typed, the number the board listing shows; sent by the web, the posting's id.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "post": Record(BoardPostNumbered(), kwarg_for_web="post_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -219,3 +235,82 @@ class RemoveBoardPostAction(Action):
         except BoardError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(success=True, message=f"You take down '{post.title}'.")
+
+
+def _author_display(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    persona: Persona,
+) -> str:
+    """The author's name as ``actor`` is shown it (a mask stays a mask)."""
+    from core_management.permissions import is_staff_observer  # noqa: PLC0415
+    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
+
+    name, _ = resolve_display_for_viewer(
+        persona, viewer_sheet=actor.character_sheet, is_staff=is_staff_observer(actor)
+    )
+    return name
+
+
+@dataclass
+class ListBoardAction(Action):
+    """List the notices on the board in the actor's room, numbered (#3286)."""
+
+    key: str = "list_board"
+    name: str = "List Board"
+    icon: str = "list"
+    category: str = "social"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.boards.types import BoardError  # noqa: PLC0415
+
+        if actor.location is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        board = room_board(actor)
+        if board is None:
+            return ActionResult(success=False, message=BoardError.NO_BOARD)
+        posts = visible_room_posts(actor, board)
+        if not posts:
+            return ActionResult(success=True, message=f"{board.name} carries no notices right now.")
+        lines = [f"|w{board.name}|n"]
+        lines.extend(
+            f"  {i}. {post.title} (by {_author_display(actor, post.author_persona)})"
+            for i, post in enumerate(posts, start=1)
+        )
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ReadBoardPostAction(Action):
+    """Read one notice on the board in the actor's room (#3286)."""
+
+    key: str = "read_board_post"
+    name: str = "Read Board Post"
+    icon: str = "scroll"
+    category: str = "social"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "post": Record(BoardPostNumbered(), kwarg_for_web="post_id"),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        post, error = _resolve_target_post(kwargs)
+        if post is None:
+            return ActionResult(success=False, message=error)
+        return ActionResult(
+            success=True,
+            message=(
+                f"|w{post.title}|n\nBy {_author_display(actor, post.author_persona)}\n\n{post.body}"
+            ),
+        )
