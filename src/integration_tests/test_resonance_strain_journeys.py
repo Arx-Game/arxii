@@ -29,6 +29,8 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
+from evennia.utils.ansi import strip_ansi
+
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from integration_tests.harness import JourneyCase
@@ -809,7 +811,8 @@ class BurningResonanceInCombat(_BurningResonance):
             f"pull={thread.name} resonance={resonance.name}",
         )
 
-        self.assertIn(f"'{thread.name} resonance={resonance.name}' not found.", told)
+        # The clash has no resonance keyword, so the typed line is not a clash and the usage shows.
+        self.assertIn("clash <opponent> with <technique> [pull=<pull>]", strip_ansi(told))
         self.assertEqual(self.balance(ysmay, resonance), 10)
         self.assertFalse(CombatPull.objects.filter(participant__character_sheet=ysmay.sheet_data))
 
