@@ -53,17 +53,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from actions.definitions.gm_tables import ListIdleTablesAction
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
+from commands.syntax.forms import Form
 
 if TYPE_CHECKING:
     from actions.base import Action
     from world.gm.models import GMPrompt
 
 _USAGE_DASHBOARD = "Usage: gm dashboard"
-_USAGE_IDLE = "Usage: gm idle"
 _USAGE_CLAIM = "Usage: gm claim <request-id>"
 _USAGE_CHECK = (
     "Usage: gm check [find <term>] | gm check <character> <check-type>=<band>"
@@ -944,31 +945,12 @@ class CmdGMDashboard(ArxCommand):  # noqa: COMMAND_FORMS - name=value text optio
         self.msg("\n".join(lines))
 
 
-class CmdGMIdle(ArxCommand):  # noqa: COMMAND_FORMS - a staff listing with no action
-    """List idle GM tables (staff-only, #2004).
-
-    Usage:
-      gm idle
-    """
+class CmdGMIdle(ArxCommand):
+    """List idle GM tables (staff-only, #2004)."""
 
     key = "gm idle"
     aliases = ()
     locks = "cmd:perm(Admin)"
     help_category = "Staff"
-    action = None
-
-    def func(self) -> None:
-        """List idle tables whose GM hasn't been active recently."""
-        from world.gm.services import idle_tables  # noqa: PLC0415
-
-        tables = list(idle_tables())
-        if not tables:
-            self.msg("No idle tables.")
-            return
-        lines = [f"Idle tables ({len(tables)}):"]
-        for table in tables:
-            gm_name = table.gm.account.username
-            last = table.gm.last_active_at
-            last_str = last.strftime("%Y-%m-%d") if last else "never"
-            lines.append(f"  [{table.pk}] {table.name} — GM: {gm_name} (last active: {last_str})")
-        self.msg("\n".join(lines))
+    action = ListIdleTablesAction()
+    forms = (Form("", ListIdleTablesAction),)
