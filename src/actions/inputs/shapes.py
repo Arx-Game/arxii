@@ -80,16 +80,21 @@ def perceives(
 
 
 def label_of(value: object) -> str:
-    """What the actor sees ``value`` called: the face worn, an item's name, a technique's."""
+    """What the actor sees ``value`` called: the face worn, an item's name, a row's own name."""
     if isinstance(value, PersonInput):
         return value.persona.name
     if isinstance(value, ObjectDB):
         return shown_name(value)
     if isinstance(value, ItemInstance):
         return value.display_name
-    from world.magic.models import Technique  # noqa: PLC0415
-
-    return value.name if isinstance(value, Technique) else str(value)
+    # A row with a name of its own is called by it, never by its ``str`` (a resonance prints
+    # with its affinity, a trait with its kind), which is no name a player types.
+    row: Any = value
+    try:
+        name = row.name
+    except AttributeError:
+        return str(value)
+    return name if isinstance(name, str) and name.strip() else str(value)
 
 
 def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[str]]) -> list[T]:
@@ -144,6 +149,15 @@ class Shape(ABC):
     ) -> list[Any] | None:
         """The web picker's list, or None for a shape with no local list."""
         return None
+
+    def label(self, value: object) -> str:
+        """The name a player types for ``value``: what the numbered list and the picker print.
+
+        Rows that share a name share a label, so the list numbers them under it and ``2-name``
+        binds the second. A shape whose rows read as something else under ``str`` (a trait's
+        type, an organization's society) answers with the row's own name.
+        """
+        return label_of(value)
 
     @abstractmethod
     def lookup_id(
@@ -953,6 +967,9 @@ class NamedRow(Shape):
         for part in self.name_field.split("."):
             value = getattr(value, part)
         return [str(value)]
+
+    def label(self, value: object) -> str:
+        return self._names(value)[0] if isinstance(value, self.model) else label_of(value)
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return (

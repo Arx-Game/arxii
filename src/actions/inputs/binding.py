@@ -566,15 +566,16 @@ def _narrowed(text: str) -> tuple[str, int] | None:
     return None
 
 
-def _numbered_list(typed: str, matches: list[Any]) -> str:
+def _numbered_list(shape: Shape, typed: str, matches: list[Any]) -> str:
     """The lines Evennia's search words for several matches, numbered within each name.
 
-    The number is the one ``2-lantern`` narrows by: it counts matches called the same.
+    The number is the one ``2-lantern`` narrows by: it counts matches the shape labels the
+    same, and the label is the name a player types.
     """
     lines = [f"More than one match for '{typed}' (please narrow target):"]
     seen: dict[str, int] = {}
     for match in matches:
-        label = label_of(match)
+        label = shape.label(match)
         seen[label] = seen.get(label, 0) + 1
         lines.append(f" {seen[label]}-{label}")
     return "\n".join(lines)
@@ -598,11 +599,15 @@ def _pick(
         if narrowed is not None:
             name, number = narrowed
             listed = shape.named(actor, name, bound)
+            # The list numbers rows within one label, so ``2-name`` counts the rows called
+            # exactly that; with none, it counts everything the name finds.
+            called = [each for each in listed if shape.label(each).lower() == name.lower()]
+            listed = called or listed
             if 1 <= number <= len(listed):
                 return listed[number - 1]
         raise not_found(quoted)
     if len(matches) > 1:
-        raise InputRefused(_numbered_list(typed.strip(), matches))
+        raise InputRefused(_numbered_list(shape, typed.strip(), matches))
     return matches[0]
 
 
@@ -677,5 +682,7 @@ def offered_rows(
                 values.setdefault("act", action.name)
                 if reason is not None:
                     reasons.append(REASON_TEMPLATES[reason].format(**values))
-        rows.append(OfferedRow(entry, label_of(entry), available=available, reasons=reasons))
+        rows.append(
+            OfferedRow(entry, kind.shape.label(entry), available=available, reasons=reasons)
+        )
     return rows

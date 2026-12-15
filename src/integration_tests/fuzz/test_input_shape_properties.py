@@ -36,8 +36,10 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from actions.base import Action
 from actions.constants import ActionBackend
 from actions.definitions.currency import GiveCoinsAction
+from actions.definitions.magic_shapes import OwnThread
 from actions.definitions.movement import GiveAction
 from actions.definitions.perception import LookAtItemAction
+from actions.definitions.standoff_inputs import GROUP_HERE
 from actions.definitions.study import StudyAction, StudyItemAction
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
@@ -51,6 +53,7 @@ from actions.inputs.kinds import (
     Number,
     Pair,
     PairValue,
+    Record,
     ShapedInput,
     Target,
     Text,
@@ -62,6 +65,7 @@ from actions.inputs.shapes import (
     Here,
     ItemSeen,
     KnownTechnique,
+    NamedRow,
     OpponentInFight,
     PersonSeen,
     Present,
@@ -81,13 +85,17 @@ from commands.evennia_overrides.movement import CmdGive
 from commands.evennia_overrides.perception import CmdLook
 from commands.study import CmdStudy
 from commands.syntax.forms import parse_line
+from commands.utils.thread_lookup import anchor_labels, thread_label
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.combat.factories import CreatureTemplateFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.covenants.constants import CovenantType
+from world.covenants.factories import CovenantRoleFactory
 from world.currency.constants import parse_coppers
 from world.forms.constants import StudyKind
 from world.forms.services.study import PERSON_PURPOSES
@@ -95,8 +103,14 @@ from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
 from world.items.models import ItemInstance
 from world.items.services.equip import equip_item
+from world.magic.factories import ThreadFactory
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.roster.factories import grant_test_tenure
+from world.societies.factories import OrganizationFactory
+from world.societies.models import Organization
+from world.standoffs.factories import StandoffGroupFactory
+from world.traits.factories import TraitFactory
+from world.traits.models import Trait
 
 CONCEALED = "Charlotte"
 
@@ -1218,3 +1232,78 @@ class InputShapeProperties(HypothesisTestCase):
 
     def thing_held(self, key: str) -> ObjectDB:
         return ObjectDB.objects.get(db_key=key, db_location_id=self.person_pks["Ysmay"])
+
+
+class RowLabelProperties(HypothesisTestCase):
+    """Rows are listed and numbered under the name a player types, never an internal label.
+
+    "Several visible matches give the numbered list; ``2-bob`` narrows." The list prints each
+    row as the shape labels it, so rows sharing one name are numbered 1, 2, ... under that
+    name, and ``N-name`` binds the Nth.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.character_pk = CharacterFactory(db_key="Ysmay").pk
+        flush_cache()
+
+    def actor(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.character_pk)
+
+    @given(count=st.integers(2, 3), name=st.sampled_from(["Warden", "Bravery", "Sword Sworn"]))
+    @settings(max_examples=12, deadline=None)
+    def test_rows_sharing_a_name_are_numbered_under_that_name_and_bind_by_number(
+        self, count: int, name: str
+    ) -> None:
+        from world.covenants.models import CovenantRole
+
+        CovenantRole.objects.filter(name=name).delete()
+        # A role's name is unique within its covenant type, so the roles sharing one name sit
+        # in different types.
+        roles = [
+            CovenantRoleFactory(
+                name=name, slug=f"{name.lower().replace(' ', '-')}-{kind}", covenant_type=kind
+            )
+            for kind in list(CovenantType)[:count]
+        ]
+        action = probe(
+            {"role": Target(NamedRow(CovenantRole, lambda _: CovenantRole.objects.order_by("pk")))}
+        )
+        actor = self.actor()
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"role": name})
+        listed = [f" {number}-{name}" for number in range(1, count + 1)]
+        self.assertEqual(
+            caught.exception.user_message,
+            "\n".join([f"More than one match for '{name}' (please narrow target):", *listed]),
+        )
+        for number, role in enumerate(roles, start=1):
+            bound = bind_inputs(action, actor, {"role": f"{number}-{name}"})["role"]
+            self.assertEqual(bound.pk, role.pk)
+
+    def test_a_row_is_labelled_by_its_name_not_its_internal_label(self) -> None:
+        """Trait and Organization print ``Bravery (Stat)`` and ``Name (society)`` as text."""
+        trait = TraitFactory(name="Bravery")
+        organization = OrganizationFactory(name="Road Wardens")
+        self.assertNotEqual(str(trait), "Bravery")
+        self.assertNotEqual(str(organization), "Road Wardens")
+        self.assertEqual(NamedRow(Trait, lambda _: Trait.objects.all()).label(trait), "Bravery")
+        self.assertEqual(
+            NamedRow(Organization, lambda _: Organization.objects.all()).label(organization),
+            "Road Wardens",
+        )
+        action = probe({"trait": Record(NamedRow(Trait, lambda _: Trait.objects.all()))})
+        rows = offered_rows(action, self.actor(), "trait")
+        self.assertIn("Bravery", [row.label for row in rows])
+
+    def test_a_standoff_group_is_labelled_by_the_name_a_player_calls_it(self) -> None:
+        group = StandoffGroupFactory(creature_template=CreatureTemplateFactory(name="Road Bandits"))
+        self.assertNotEqual(str(group), "Road Bandits")
+        self.assertEqual(GROUP_HERE.label(group), "Road Bandits")
+
+    def test_a_thread_is_labelled_as_threads_lists_it(self) -> None:
+        sheet = CharacterSheetFactory(character=self.actor())
+        thread = ThreadFactory(owner=sheet, name="Flame", _trait_value=100)
+        anchors = anchor_labels([thread])
+        self.assertEqual(OwnThread().label(thread), thread_label(thread, anchors[thread.pk]))

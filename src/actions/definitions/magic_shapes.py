@@ -99,6 +99,15 @@ class OwnThread(Shape):
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         return _active_threads(actor)
 
+    def label(self, value: object) -> str:
+        """The thread as ``threads`` lists it, so a list of matches prints names it answers to."""
+        from commands.utils.thread_lookup import anchor_labels, thread_label  # noqa: PLC0415
+        from world.magic.models import Thread  # noqa: PLC0415
+
+        if not isinstance(value, Thread):
+            return super().label(value)
+        return thread_label(value, anchor_labels([value])[value.pk])
+
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         thread_id = id_kwarg(raw_id)
         return next((row for row in _active_threads(actor) if row.pk == thread_id), None)
