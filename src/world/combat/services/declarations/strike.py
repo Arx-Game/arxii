@@ -165,21 +165,31 @@ def strike_reaches(attacker: Character, weapon: StrikeWeapon, opponent: CombatOp
     attacker's own position or the next, the waiting strike's melee reach. Lenient when
     either side is unplaced, as every reach check is.
     """
+    if opponent.objectdb is None:
+        return True
+    return strike_reaches_object(attacker, weapon, opponent.objectdb)
+
+
+def strike_reaches_object(
+    attacker: Character,
+    weapon: StrikeWeapon,
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a fighter's game object or a thing in the room
+) -> bool:
+    """Whether ``weapon`` reaches ``target``, a person or a thing, from where ``attacker``
+    stands: the one reach rule for every Strike, with the same lenience for the unplaced."""
     from world.areas.positioning.services import position_of, position_reachable  # noqa: PLC0415
     from world.magic.constants import TechniqueReach  # noqa: PLC0415
 
-    if opponent.objectdb is None:
-        return True
     origin = position_of(attacker)
-    target = position_of(opponent.objectdb)
-    if origin is None or target is None:
+    spot = position_of(target)
+    if origin is None or spot is None:
         return True
     reach = (
         TechniqueReach.ANY
         if weapon.gear_archetype in RANGED_ARCHETYPES
         else TechniqueReach.ADJACENT
     )
-    return position_reachable(origin, target, reach)
+    return position_reachable(origin, spot, reach)
 
 
 def _weapon_of(action: CombatRoundAction) -> StrikeWeapon:
@@ -335,6 +345,9 @@ def declare_strike_thing(
     weapon = _declared_weapon(character, item_instance, thrown=thrown)
     if strike_check_type(weapon) is None:
         msg = f"Cannot strike with {weapon.name}: {weapon.check_type_name} is not set up yet."
+        raise ValueError(msg)
+    if not strike_reaches_object(character, weapon, thing):
+        msg = f"Cannot strike: {thing.key} is out of reach of your {weapon.name}."
         raise ValueError(msg)
 
     action, _created = upsert_round_action(

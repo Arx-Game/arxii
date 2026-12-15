@@ -16,12 +16,16 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from django.test import override_settings
+from evennia import create_object
 
 from integration_tests.harness import JourneyCase
-from world.areas.positioning.barrier_content import ensure_conjured_barrier_content
+from world.areas.positioning.barrier_content import (
+    BARRIER_DURABILITY_PROPERTY_NAME,
+    ensure_conjured_barrier_content,
+)
 from world.areas.positioning.factories import PositionFactory
-from world.areas.positioning.models import PositionEdge
-from world.areas.positioning.services import connect_positions
+from world.areas.positioning.models import Position, PositionEdge
+from world.areas.positioning.services import connect_positions, place_in_position
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import ParticipantStatus
@@ -33,8 +37,9 @@ from world.combat.factories import (
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
 from world.magic.services.effect_handlers import create_obstacle
-from world.mechanics.models import ObjectDamage
+from world.mechanics.models import ObjectDamage, ObjectProperty, Property
 from world.scenes.constants import RoundStatus
+from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
@@ -48,6 +53,7 @@ class BreakingABarrierInARound(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
         seed_damage_levels()
         ensure_conjured_barrier_content()
         strength = StatTraitFactory(name="strength")
@@ -129,3 +135,33 @@ class BreakingABarrierInARound(JourneyCase):
         told = self.telnet(self.hobb, "strike wall")
 
         self.assertNotIn("You ready a strike", told)
+
+    def test_a_thing_out_of_reach_is_refused_as_a_person_out_of_reach_is(self) -> None:
+        middle = Position.objects.get(room=self.yard, name="Middle")
+        west = Position.objects.get(room=self.yard, name="West")
+        east = PositionFactory(room=self.yard, name="East")
+        connect_positions(middle, east)
+        vase = create_object("typeclasses.objects.Object", key="stone vase", location=self.yard)
+        ObjectProperty.objects.create(
+            object=vase, property=Property.objects.get(name=BARRIER_DURABILITY_PROPERTY_NAME)
+        )
+        bandit = self.encounter.opponents.get(name="Bandit")
+        place_in_position(self.hobb, west)
+        place_in_position(vase, east)
+        place_in_position(bandit.objectdb, east)
+
+        thing = self.web(self.hobb, "combat_strike_thing", thing_id=vase.pk)
+        person = self.web(self.hobb, "combat_strike", opponent_id=bandit.pk)
+
+        self.assertFalse(thing.detail.success)
+        self.assertEqual(
+            thing.detail.message, "Cannot strike: stone vase is out of reach of your bare hands."
+        )
+        self.assertEqual(
+            person.detail.message, "Cannot strike: Bandit is out of reach of your bare hands."
+        )
+
+        place_in_position(vase, west)
+        near = self.web(self.hobb, "combat_strike_thing", thing_id=vase.pk)
+
+        self.assertTrue(near.detail.success, near.detail.message)
