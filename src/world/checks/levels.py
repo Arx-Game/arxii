@@ -5,17 +5,20 @@ between the three currencies:
 
 - ``points_to_level`` turns check points into a fractional level on the CHECK lane. The whole
   part is the highest level whose baseline is at or below the points, and the fraction is the
-  progress toward the next baseline.
+  progress toward the next baseline. Level 0 is 0 points, so below level 1 the level is
+  fractional too, and negative points are a negative level that mirrors the positive one.
 - ``level_share`` turns a sized modifier into a share of a level. A modifier's size is a
   fraction of one level's width at the modifier's own level, so a low-level modifier is worth
   less to a higher-level holder, whose level is wider.
-- ``levels_to_points`` is the inverse: a check reads a level term as points at the holder's
-  level width.
-- ``points_to_level_share`` is a flat number as a share of one level at the holder's width, so a
-  resistance or a soak is worth a share of a level of toughness.
+- ``levels_to_points`` is the inverse: a check reads a level term as the points between the
+  holder's level and the level the term reaches, walking the authored rows, so a term of two
+  levels is worth more at level 3 than at level 1 and a penalty walks down the table.
+- ``points_to_level_share`` is a flat number as a share of the levels it spans from the holder's
+  level, so a resistance or a soak is worth a share of a level of toughness.
 - ``value_at_level`` reads any lane's baseline at a fractional level, so a damage level of 3.5
-  reads halfway between the level 3 and level 4 rows. ``damage_range`` and ``healing_range``
-  read the minimum and maximum lanes at one level.
+  reads halfway between the level 3 and level 4 rows. Level 0 is 0, a level below 0 mirrors
+  its positive twin, and a level past the top authored row raises. ``damage_range`` and
+  ``healing_range`` read the minimum and maximum lanes at one level.
 
 The readers sit on ``modifier_values`` (``load_baselines`` and ``load_value_table``), so a
 table is loaded once and read again after a write to it.
@@ -29,7 +32,7 @@ import math
 
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
-from world.checks.modifier_values import load_baselines, load_value_table
+from world.checks.modifier_values import BaselineTable, load_baselines, load_value_table
 from world.checks.types import round_half_up
 
 
@@ -51,19 +54,25 @@ def points_to_level(points: int) -> Decimal:
     """The fractional level on the CHECK lane that ``points`` reaches.
 
     The whole part is the highest level whose baseline is at or below ``points``. The fraction
-    is the progress toward the next baseline, over that level's width. Points below level 1's
-    baseline give 0. Raises ``ModifierConfigError`` when the lane has no baseline rows.
+    is the progress toward the next baseline, over that level's width. Level 0 is 0 points, so
+    points below level 1's baseline are a fraction of the first step. Negative points give
+    ``-points_to_level(-points)``. Raises ``ModifierConfigError`` when the lane has no baseline
+    rows, or when ``points`` lie past the top authored baseline.
     """
     table = load_baselines(ModifierLane.CHECK)
     if not table.levels:
         msg = "The check lane has no level baseline rows to turn points into a level."
         raise ModifierConfigError(msg)
+    if points < 0:
+        return -points_to_level(-points)
     index = _highest_row_at_or_below(table.baselines, points)
     if index < 0:
-        return Decimal(0)
+        return Decimal(points) / Decimal(table.width(0))
     level = table.levels[index]
-    progress = Decimal(points - table.baselines[index])
-    return Decimal(level) + progress / Decimal(table.width(level))
+    progress = points - table.baselines[index]
+    if progress == 0:
+        return Decimal(level)
+    return Decimal(level) + Decimal(progress) / Decimal(table.width(level))
 
 
 def level_share(size: int, *, modifier_level: int, holder_level: int) -> Decimal:
@@ -84,49 +93,62 @@ def level_share(size: int, *, modifier_level: int, holder_level: int) -> Decimal
 
 
 def levels_to_points(levels: Decimal, *, holder_level: int) -> int:
-    """``levels`` read as check points at the holder's level width, rounded half up.
+    """``levels`` read as check points from the holder's level, rounded half up.
 
-    ``levels x width(holder_level)`` on the CHECK lane. A check uses it to add a level term to
-    a roll. Raises ``ModifierConfigError`` when the holder's level has no width.
+    ``value_at_level(holder_level + levels) - baseline(holder_level)`` on the CHECK lane: the
+    points between where the holder stands and where the term reaches, walking the authored
+    rows. A check uses it to add a level term to a roll. A negative term walks down and may
+    cross level 0 into the mirror. Raises ``ModifierConfigError`` when the walk needs a row the
+    lane does not have.
     """
-    width = load_baselines(ModifierLane.CHECK).width(holder_level)
-    return round_half_up(levels * Decimal(width))
+    table = load_baselines(ModifierLane.CHECK)
+    reached = baseline_at_level(table, Decimal(holder_level) + levels)
+    return round_half_up(reached - Decimal(table.baseline(holder_level)))
 
 
 def points_to_level_share(points: int, *, holder_level: int) -> Decimal:
-    """``points`` as a signed share of one level at the holder's level width, unrounded.
+    """``points`` as a signed share of the levels they span from the holder's level, unrounded.
 
-    ``points / width(holder_level)`` on the CHECK lane: the inverse of ``levels_to_points``
-    without its rounding. This is the one place a flat number (a resistance, a soak, a pull's
-    points, a burn's strain units) becomes a share of a level. A negative number is a negative
-    share. Raises ``ModifierConfigError`` when the holder's level has no width.
+    ``points_to_level(baseline(holder_level) + points) - holder_level`` on the CHECK lane: the
+    inverse of ``levels_to_points`` without its rounding. This is the one place a flat number (a
+    resistance, a soak, a pull's points, a burn's strain units) becomes a share of a level. A
+    negative number is a negative share. Raises ``ModifierConfigError`` when the walk needs a
+    row the lane does not have.
     """
-    width = load_baselines(ModifierLane.CHECK).width(holder_level)
-    return Decimal(points) / Decimal(width)
+    table = load_baselines(ModifierLane.CHECK)
+    return points_to_level(table.baseline(holder_level) + points) - Decimal(holder_level)
 
 
 def value_at_level(level: Decimal, lane: str) -> Decimal:
     """``lane``'s baseline at a fractional ``level``.
 
     The baseline at the whole part of ``level``, plus the fractional part times the step to
-    the next row. Below level 1 it reads level 1. Above the top row it extends by the top
-    row's width, so a lane keeps growing past its last authored level. At an integer level
-    that has a row, the result is that row's baseline. Raises ``ModifierConfigError`` when the
-    lane has no row at or below level 1.
+    the next row. Level 0 is 0, so level 0.5 reads half of level 1's baseline. A level below 0
+    is ``-value_at_level(-level, lane)``. At an integer level that has a row, the result is that
+    row's baseline. Raises ``ModifierConfigError`` when the lane has no rows, or when ``level``
+    is past the top authored row.
     """
-    table = load_baselines(lane)
+    return baseline_at_level(load_baselines(lane), level)
+
+
+def baseline_at_level(table: BaselineTable, level: Decimal) -> Decimal:
+    """``table``'s baseline at a fractional ``level``, walking its rows.
+
+    The one walk behind ``value_at_level`` and a penalty's size (``ValueTable.signed_value``).
+    Raises ``ModifierConfigError`` when ``table`` has no rows, or when ``level`` is past the top
+    authored row (the top row itself reads, a step above it does not).
+    """
     if not table.levels:
-        msg = f"The {lane} lane has no level baseline rows."
+        msg = f"The {table.lane} lane has no level baseline rows."
         raise ModifierConfigError(msg)
-    if level < 1:
-        return Decimal(table.baseline(1))
+    if level < 0:
+        return -baseline_at_level(table, -level)
     whole = math.floor(level)
     fraction = level - whole
-    top = table.levels[-1]
-    if whole >= top:
-        step = Decimal(table.width(top))
-        return Decimal(table.baseline(top)) + (Decimal(whole - top) + fraction) * step
-    return Decimal(table.baseline(whole)) + fraction * Decimal(table.width(whole))
+    baseline = Decimal(table.baseline(whole))
+    if fraction == 0:
+        return baseline
+    return baseline + fraction * Decimal(table.width(whole))
 
 
 def damage_range(level: Decimal) -> tuple[int, int]:

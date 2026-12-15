@@ -12,13 +12,25 @@ read differently.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from hypothesis import given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
-from world.checks.constants import ModifierLane
+from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.exceptions import ModifierConfigError
-from world.checks.modifier_values import BaselineTable, TierTable, load_baselines
+from world.checks.levels import (
+    levels_to_points,
+    points_to_level,
+    points_to_level_share,
+    value_at_level,
+)
+from world.checks.modifier_values import BaselineTable, TierTable, ValueTable, load_baselines
 from world.checks.test_helpers import DOUBLING_LADDER, seed_doubling_ladder
+from world.checks.types import round_half_up
+from world.traits.factories import ensure_level_ladder
+
+CHECK = ModifierLane.CHECK
 
 TOP_LEVEL = len(DOUBLING_LADDER)
 
@@ -89,3 +101,110 @@ class LevelTableProperties(HypothesisTestCase):
         tiers = TierTable(starts=(n,), totals=(total,))
         for level in range(-25, 26):
             self.assertEqual(tiers.bonus(-level), -tiers.bonus(level))
+
+
+class LevelFunctionProperties(HypothesisTestCase):
+    """The level functions walk the authored table instead of multiplying one width."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.table = load_baselines(CHECK)
+
+    def test_points_to_level_is_fractional_and_mirrored(self) -> None:
+        self.assertEqual(points_to_level(20), Decimal("1.5"))
+        self.assertEqual(points_to_level(5), Decimal("0.5"))
+        self.assertEqual(points_to_level(0), Decimal(0))
+        self.assertEqual(points_to_level(-20), Decimal("-1.5"))
+        self.assertEqual(points_to_level(10230), Decimal(10))
+
+    def test_value_at_level_interpolates_between_rows(self) -> None:
+        self.assertEqual(value_at_level(Decimal("2.5"), CHECK), Decimal(50))
+        self.assertEqual(value_at_level(Decimal("0.5"), CHECK), Decimal(5))
+        self.assertEqual(value_at_level(Decimal("-1.5"), CHECK), Decimal(-20))
+        self.assertEqual(value_at_level(Decimal(10), CHECK), Decimal(10230))
+
+    def test_value_at_level_past_the_top_row_raises(self) -> None:
+        with self.assertRaises(ModifierConfigError):
+            value_at_level(Decimal("10.5"), CHECK)
+        with self.assertRaises(ModifierConfigError):
+            value_at_level(Decimal(11), CHECK)
+
+    def test_levels_to_points_walks_up_and_down(self) -> None:
+        self.assertEqual(levels_to_points(Decimal(2), holder_level=1), 60)
+        self.assertEqual(levels_to_points(Decimal(-2), holder_level=1), -20)
+        self.assertEqual(levels_to_points(Decimal("0.5"), holder_level=2), 20)
+
+    def test_points_to_level_share_reads_the_walked_level(self) -> None:
+        self.assertEqual(points_to_level_share(60, holder_level=1), Decimal(2))
+
+    def test_a_penalty_walks_down_the_table_and_a_bonus_walks_up(self) -> None:
+        values = ValueTable(
+            fractions={
+                ModifierSize.LARGE: Decimal("0.5"),
+                ModifierSize.FULL: Decimal(1),
+                ModifierSize.MAJOR: Decimal("1.5"),
+            },
+            baselines=self.table,
+        )
+        # Level 3 sits at 70 with 40 below it and 80 above, so half a level is 20 down, 40 up.
+        self.assertEqual(values.signed_value(-1, 3, ModifierSize.LARGE), -20)
+        self.assertEqual(values.signed_value(1, 3, ModifierSize.LARGE), 40)
+        # One whole level down from level 1 is level 0, which is 0 points.
+        self.assertEqual(values.signed_value(-1, 1, ModifierSize.FULL), -10)
+        # One and a half levels down from level 1 crosses zero into the mirror.
+        self.assertEqual(values.signed_value(-1, 1, ModifierSize.MAJOR), -15)
+
+    @given(
+        level=st.integers(min_value=1, max_value=TOP_LEVEL - 1),
+        tenths=st.integers(min_value=1, max_value=10),
+    )
+    def test_a_penalty_never_exceeds_the_step_below(self, level: int, tenths: int) -> None:
+        fraction = Decimal(tenths) / 10
+        values = ValueTable(fractions={ModifierSize.LARGE: fraction}, baselines=self.table)
+        penalty = values.signed_value(-1, level, ModifierSize.LARGE)
+        bonus = values.signed_value(1, level, ModifierSize.LARGE)
+        self.assertLessEqual(penalty, -1)
+        self.assertLessEqual(-penalty, bonus)
+
+    @given(
+        holder_level=st.integers(min_value=0, max_value=TOP_LEVEL),
+        tenths=st.integers(min_value=-100, max_value=100),
+    )
+    def test_levels_and_points_round_trip(self, holder_level: int, tenths: int) -> None:
+        levels = Decimal(tenths) / 10
+        target = holder_level + levels
+        if not -TOP_LEVEL <= target <= TOP_LEVEL:
+            return
+        points = levels_to_points(levels, holder_level=holder_level)
+        share = points_to_level_share(points, holder_level=holder_level)
+        narrowest = Decimal(self.table.width(0))
+        self.assertLessEqual(abs(share - levels), Decimal(1) / narrowest)
+
+
+class EvenLadderProperties(HypothesisTestCase):
+    """On an evenly spaced table the walk and one width multiplied out agree."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        ensure_level_ladder()
+
+    @given(
+        holder_level=st.integers(min_value=1, max_value=29),
+        tenths=st.integers(min_value=-290, max_value=290),
+    )
+    def test_levels_to_points_is_levels_times_the_width(
+        self, holder_level: int, tenths: int
+    ) -> None:
+        levels = Decimal(tenths) / 10
+        # Level 0 to level 1 is 18 wide on this ladder, so stay on or above level 1.
+        if not 1 <= holder_level + levels <= 30:
+            return
+        width = load_baselines(CHECK).width(holder_level)
+        self.assertEqual(
+            levels_to_points(levels, holder_level=holder_level),
+            round_half_up(levels * Decimal(width)),
+        )

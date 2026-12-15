@@ -132,19 +132,33 @@ class ValueTable:
     def signed_value(self, authored_value: int, level: int | None, size: int | None) -> int | None:
         """The table's number for a sized modifier, signed like its authored row, or None.
 
-        The magnitude comes from ``value`` at ``level`` and ``size``; the authored value's
-        sign says bonus or penalty, so a debuff or a heavy-armour penalty stays a penalty,
-        and a small penalty never rounds to 0. None (keep the flat authored value) when
-        the source has no level or no size, its authored value is 0, or no override or
-        fraction covers the pair. Shared by every sized source on a lane: technique buffs
-        (#4594) and worn items (#4628).
+        A bonus is ``value`` at ``level`` and ``size``: the size's fraction times one level's
+        width above the level. A penalty walks the table down instead: the baseline at
+        ``level`` minus the baseline ``fraction`` of a level lower, which may cross level 0
+        into the mirror. An override row at the exact level and size gives either sign its
+        magnitude. A penalty never rounds to 0 while the fraction is nonzero. None (keep the
+        flat authored value) when the source has no level or no size, its authored value is 0,
+        or no override or fraction covers the pair. Shared by every sized source on a lane:
+        technique buffs (#4594) and worn items (#4628). Raises ``ModifierConfigError`` when the
+        walk needs a baseline row the lane does not have.
         """
         if level is None or size is None or authored_value == 0:
             return None
-        magnitude = self.value(level, size)
-        if magnitude is None:
+        if authored_value > 0 or (level, size) in self.overrides:
+            magnitude = self.value(level, size)
+            if magnitude is None:
+                return None
+            return magnitude if authored_value > 0 else -magnitude
+        fraction = self.fractions.get(size)
+        if fraction is None:
             return None
-        return magnitude if authored_value > 0 else -magnitude
+        from world.checks.levels import baseline_at_level  # noqa: PLC0415 - levels imports us
+
+        drop = Decimal(self.baselines.baseline(level)) - baseline_at_level(
+            self.baselines, Decimal(level) - fraction
+        )
+        magnitude = round_half_up(drop)
+        return -max(1, magnitude) if fraction > 0 else -magnitude
 
     def vow_step(self, authored_value: int, level: int, size: int, tenths: int) -> int:
         """A vow's size step on a ``size`` modifier at the vow thread's ``level`` (#4747).
