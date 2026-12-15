@@ -17,8 +17,9 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.definitions.blocking import MUTED
 from actions.definitions.selection_inputs import PendingOption, SelectionChoice
+from actions.definitions.tether_inputs import SinnerWaiting
 from actions.errors import InputRefused, RefusalReason
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from evennia_extensions.models import PlayerData
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatParticipantFactory, PendingSelectionFactory
@@ -150,3 +151,49 @@ class OwnFaceRowProperties(HypothesisTestCase):
         foreign = type(found)(self.strangers_row, self.strangers_face)
         self.assertFalse(MUTED.admits(self.actor(), foreign, {}))
         self.assertIsNone(MUTED.lookup_id(self.actor(), self.row.pk))
+
+
+class SinnerWaitingProperties(HypothesisTestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        room = RoomProfileFactory().objectdb
+        cls.actor_pk = CharacterSheetFactory(
+            character=CharacterFactory(db_key="Tamsin", location=room)
+        ).pk
+        cls.waiting = CharacterSheetFactory(character=CharacterFactory(db_key="Wyn", location=room))
+        CharacterSheetFactory(character=CharacterFactory(db_key="Bystander", location=room))
+
+    def shape(self, *, waiting: bool) -> SinnerWaiting:
+        sheets = [self.waiting] if waiting else []
+        return SinnerWaiting(lambda _actor: sheets, RefusalReason.NO_PENDING_OFFER)
+
+    @given(typed=st.sampled_from(["Wyn", "wyn", "WYN", "wy"]))
+    @settings(max_examples=8, deadline=None)
+    def test_the_waiting_sinner_is_found_by_the_name_she_is_seen_under(self, typed: str) -> None:
+        actor = ObjectDB.objects.get(pk=self.actor_pk)
+        found = self.shape(waiting=True).named(actor, typed, {})
+        self.assertEqual([sheet.pk for sheet in found], [self.waiting.pk])
+
+    @given(typed=EVERY_WORD)
+    @settings(max_examples=40, deadline=None)
+    def test_someone_with_nothing_waiting_is_never_found(self, typed: str) -> None:
+        actor = ObjectDB.objects.get(pk=self.actor_pk)
+        found = self.shape(waiting=True).named(actor, typed, {})
+        self.assertLessEqual({sheet.pk for sheet in found}, {self.waiting.pk})
+
+    @given(typed=EVERY_WORD)
+    @settings(max_examples=20, deadline=None)
+    def test_with_nothing_waiting_at_all_the_line_is_the_state_refusal(self, typed: str) -> None:
+        actor = ObjectDB.objects.get(pk=self.actor_pk)
+        with self.assertRaises(InputRefused) as caught:
+            self.shape(waiting=False).named(actor, typed, {})
+        self.assertEqual(caught.exception.reason, RefusalReason.NO_PENDING_OFFER)
+
+    def test_the_web_id_finds_only_a_waiting_sinner(self) -> None:
+        actor = ObjectDB.objects.get(pk=self.actor_pk)
+        shape = self.shape(waiting=True)
+        self.assertEqual(shape.lookup_id(actor, self.waiting.pk), self.waiting)
+        self.assertEqual(shape.lookup_id(actor, str(self.waiting.pk)), self.waiting)
+        self.assertIsNone(shape.lookup_id(actor, self.actor_pk))
+        self.assertIsNone(self.shape(waiting=False).lookup_id(actor, self.waiting.pk))

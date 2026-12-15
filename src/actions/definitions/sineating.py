@@ -11,9 +11,11 @@ the magic models pull in much of the world graph.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.soul_tether import PLEAING_SINNER
+from actions.inputs.kinds import InputKind, Record
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -23,7 +25,6 @@ if TYPE_CHECKING:
     from world.magic.types.soul_tether import PendingSineating
 
 _NO_SHEET = "You have no character sheet."
-_NO_PARTNER = "Name the character to ask."
 
 
 def _run_part(actor: ObjectDB, role: str, kwargs: dict[str, Any]) -> ActionResult:
@@ -115,8 +116,8 @@ class PerformSineatingAction(Action):
 class DeclineSineatingAction(Action):
     """The Sineater turns down a Sinner's waiting plea.
 
-    kwargs:
-        partner_sheet_id: the Sinner's character sheet id.
+    The Sinner is named among those with a plea waiting; the web sends the character sheet id
+    as ``partner_sheet_id``.
     """
 
     key: str = "decline_sineating"
@@ -125,22 +126,23 @@ class DeclineSineatingAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "sinner": Record(PLEAING_SINNER, kwarg_for_web="partner_sheet_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
         from world.magic.exceptions import SoulTetherError  # noqa: PLC0415
         from world.magic.services.sineating import decline_sineating  # noqa: PLC0415
 
         sheet = actor.character_sheet
         if sheet is None:
             return ActionResult(success=False, message=_NO_SHEET)
-        sinner = CharacterSheet.objects.filter(pk=kwargs.get("partner_sheet_id")).first()
-        if sinner is None:
-            return ActionResult(success=False, message=_NO_PARTNER)
+        sinner = kwargs["sinner"]
         try:
             decline_sineating(sinner, sheet)
         except SoulTetherError as exc:

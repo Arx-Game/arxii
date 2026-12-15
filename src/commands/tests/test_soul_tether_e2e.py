@@ -191,24 +191,10 @@ class SoulTetherJourneyTests(TestCase):
         emit_patcher.start()
         self.addCleanup(emit_patcher.stop)
 
-    def _run(self, cmd_cls: type, caller: object, args: str = "") -> object:
-        cmd = cmd_cls()
-        cmd.caller = caller
-        cmd.args = args
-        cmd.raw_string = f"{cmd_cls.key} {args}".strip()
+    def _run(self, cmd_cls: type, caller: object, args: str = "") -> None:
+        """Type the line as ``caller`` through the command handler."""
         caller.msg = MagicMock()
-
-        def _search(name: str, **_: object) -> list[object]:
-            # The quiet search `search_or_raise` makes returns a list of matches.
-            if name == self.sinner_char.db_key:
-                return [self.sinner_char]
-            if name == self.sineater_char.db_key:
-                return [self.sineater_char]
-            return []
-
-        caller.search = MagicMock(side_effect=_search)
-        cmd.func()
-        return cmd
+        caller.execute_cmd(f"{cmd_cls.key} {args}".strip())
 
     # ------------------------------------------------------------------
     # Happy-path lifecycle
