@@ -638,7 +638,7 @@ class KeepingAFunctionary(JourneyCase):
 
         self.assertIn("'Nobody' not found.", self.telnet(self.marrow, "functionary place Nobody"))
         self.assertIn(
-            "functionary place <role>[=<name>]", self.telnet(self.marrow, "functionary place")
+            "functionary place <role>= <name>", self.telnet(self.marrow, "functionary place")
         )
         self.assertIn(
             "Removed the Barkeep functionary here.",
