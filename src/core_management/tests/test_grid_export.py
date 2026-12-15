@@ -113,6 +113,8 @@ class GridExportTests(TestCase):
         self.assertEqual(north["destination"], "arx-city/market-square")
         self.assertEqual(north["exit_kind"], ExitKind.WINDOW)
         self.assertTrue(north["is_open"])
+        self.assertTrue(north["is_locked"])
+        self.assertEqual(north["lock_level"], 3)
 
         south = exits_by_key[("arx-city/market-square", "south")]
         self.assertEqual(south["aliases"], ["s"])
@@ -120,6 +122,8 @@ class GridExportTests(TestCase):
         # No ExitProfile row was created for this exit — defaults apply.
         self.assertEqual(south["exit_kind"], ExitKind.DOOR)
         self.assertFalse(south["is_open"])
+        self.assertFalse(south["is_locked"])
+        self.assertEqual(south["lock_level"], 1)
 
     def test_exit_to_unkeyed_destination_skipped_with_report(self) -> None:
         result = export_grid_bundles(self.root)

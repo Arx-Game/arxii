@@ -116,7 +116,13 @@ def build_sample_grid() -> SimpleNamespace:  # noqa: PLR0915
         aliases=["n"],
         nohome=True,
     )
-    ExitProfile.objects.create(objectdb=north_exit, exit_kind=ExitKind.WINDOW, is_open=True)
+    ExitProfile.objects.create(
+        objectdb=north_exit,
+        exit_kind=ExitKind.WINDOW,
+        is_open=True,
+        is_locked=True,
+        lock_level=3,
+    )
 
     south_exit = evennia_create.create_object(
         typeclass="typeclasses.exits.Exit",
