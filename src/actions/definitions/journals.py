@@ -8,13 +8,18 @@ functions, so both the web ViewSet and the telnet ``CmdJournal`` converge on
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import transaction
 
 from actions.base import Action
+from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Text
+from actions.inputs.shapes import FaceScope, KnownFace, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, PersonInput, TargetType
+from world.character_sheets.types import PosthumousJournalDisposition, RetortConsent
+from world.journals.constants import PosthumousOverride, ResponseType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -45,6 +50,9 @@ def _resolve_about(kwargs: dict[str, Any]) -> tuple[Any, str | None]:
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
+    person = kwargs.get("about")
+    if isinstance(person, PersonInput):
+        return person.persona, None
     persona_id = kwargs.get("about_persona_id")
     if persona_id is not None:
         face = known_persona(persona_id)
@@ -56,6 +64,113 @@ def _resolve_about(kwargs: dict[str, Any]) -> tuple[Any, str | None]:
         return CharacterSheet.objects.get(pk=int(about_id)).primary_persona, None
     except (CharacterSheet.DoesNotExist, TypeError, ValueError):
         return None, _MSG_ABOUT_NOT_FOUND
+
+
+def _sheet_of(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    return resolve_actor_sheet(actor)
+
+
+@dataclass(frozen=True)
+class JournalEntryByNumber(Shape):
+    """A journal entry by its number (``#12`` or ``12``): the one another character wrote, to
+    respond to. Whether the writer may see or answer it is the service's own check."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.journals.models import JournalEntry  # noqa: PLC0415
+
+        return isinstance(value, JournalEntry)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.journals.models import JournalEntry  # noqa: PLC0415
+
+        typed = text.strip().lstrip("#")
+        return list(JournalEntry.objects.filter(pk=int(typed))) if typed.isdigit() else []
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.journals.models import JournalEntry  # noqa: PLC0415
+
+        entry_id = id_kwarg(raw_id)
+        return None if entry_id is None else JournalEntry.objects.filter(pk=entry_id).first()
+
+
+@dataclass(frozen=True)
+class OwnJournalEntry(Shape):
+    """One of your own journal entries, by its number (``#12`` or ``12``) or its title."""
+
+    def _own(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> Any:
+        from world.journals.models import JournalEntry  # noqa: PLC0415
+
+        sheet = _sheet_of(actor)
+        return (
+            JournalEntry.objects.filter(author=sheet)
+            if sheet is not None
+            else JournalEntry.objects.none()
+        )
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.journals.models import JournalEntry  # noqa: PLC0415
+
+        sheet = _sheet_of(actor)
+        return isinstance(value, JournalEntry) and sheet is not None and value.author_id == sheet.pk
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip().lstrip("#")
+        if typed.isdigit():
+            return list(self._own(actor).filter(pk=int(typed)))
+        return best_named(typed, self._own(actor), lambda entry: [entry.title])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return list(self._own(actor).filter(parent__isnull=True).order_by("-created_at")[:20])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        entry_id = id_kwarg(raw_id)
+        return None if entry_id is None else self._own(actor).filter(pk=entry_id).first()
+
+
+@dataclass(frozen=True)
+class ReflectedOn(Shape):
+    """What an entry reflects on (#5124): a deed's number from the ``reflect`` list, the
+    resonance unsettling you by name, or ``mire:`` and a Sinner's name. The value is the
+    service's ``ReflectionTarget``."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.magic.types.reflection import ReflectionTarget  # noqa: PLC0415
+
+        return isinstance(value, ReflectionTarget)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.magic.exceptions import ReflectionError  # noqa: PLC0415
+        from world.magic.services.reflection import resolve_reflection_target  # noqa: PLC0415
+
+        sheet = _sheet_of(actor)
+        if sheet is None:
+            return []
+        try:
+            return [resolve_reflection_target(sheet, text)]
+        except ReflectionError:
+            return []
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return None
+
+
+def _reflection_kwargs(target: Any, choice_text: str) -> dict[str, Any]:
+    """The reflection a typed ``on`` and ``choice`` name, in the keys the web sends it under."""
+    from world.magic.services.reflection import parse_reflection_choice  # noqa: PLC0415
+
+    kwargs: dict[str, Any] = {"reflect_choice": parse_reflection_choice(choice_text, target)}
+    if target.grant is not None:
+        kwargs["reflect_grant_id"] = target.grant.pk
+    elif target.tether is not None:
+        kwargs["reflect_tether_id"] = target.tether.pk
+    else:
+        kwargs["reflect_resonance_id"] = target.resonance.pk
+    return kwargs
 
 
 @dataclass
@@ -108,6 +223,18 @@ class CreateJournalEntryAction(_BaseJournalAction):
     icon: str = "feather"
     category: str = "journals"
 
+    # A typed line names a reflection by ``on`` and ``choice``; the web sends it as
+    # ``reflect_choice`` and one target id, which the body reads as it always has.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "title": Text(),
+        "body": Text(),
+        "tags": Text(optional=True, many=True),
+        "about": Target(KnownFace(FaceScope.RECORD), optional=True),
+        "public": Flag(),
+        "on": Record(ReflectedOn(), optional=True),
+        "choice": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -139,6 +266,8 @@ class CreateJournalEntryAction(_BaseJournalAction):
         # A reflection (#5124) is checked before the entry is written, so a refused one costs
         # the writer nothing.
         try:
+            if kwargs.get("on") is not None:
+                kwargs = {**kwargs, **_reflection_kwargs(kwargs["on"], kwargs.get("choice", ""))}
             pending = pending_reflection_from(sheet, kwargs)
         except ReflectionError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -165,7 +294,7 @@ class CreateJournalEntryAction(_BaseJournalAction):
                     author=sheet,
                     title=kwargs.get("title", ""),
                     body=kwargs.get("body", ""),
-                    is_public=bool(kwargs.get("is_public", False)),
+                    is_public=bool(kwargs.get("public") or kwargs.get("is_public")),
                     tags=kwargs.get("tags"),
                     posthumous_override=posthumous_override,
                     about=about,
@@ -201,6 +330,13 @@ class RespondToJournalAction(_BaseJournalAction):
     icon: str = "message-circle"
     category: str = "journals"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "parent": Record(JournalEntryByNumber(), kwarg_for_web="parent_id"),
+        "type": Choice(ResponseType),
+        "title": Text(),
+        "body": Text(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -218,7 +354,7 @@ class RespondToJournalAction(_BaseJournalAction):
 
         parent = kwargs.get("parent")
         parent_id = kwargs.get("parent_id")
-        response_type = kwargs.get("response_type")
+        response_type = kwargs.get("type")
         if isinstance(parent, JournalEntry):
             pass
         elif parent_id is not None:
@@ -231,7 +367,7 @@ class RespondToJournalAction(_BaseJournalAction):
         if response_type not in ResponseType.values:
             return ActionResult(
                 success=False,
-                message="response_type must be praise, retort, or condemn.",
+                message="type must be praise, retort, or condemn.",
             )
 
         try:
@@ -260,6 +396,14 @@ class EditJournalEntryAction(_BaseJournalAction):
     name: str = "Edit Journal Entry"
     icon: str = "edit-3"
     category: str = "journals"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "entry": Record(OwnJournalEntry(), kwarg_for_web="entry_id"),
+        "title": Text(optional=True),
+        "body": Text(optional=True),
+        "about": Target(KnownFace(FaceScope.RECORD), optional=True),
+        "clear_about": Flag(),
+    }
 
     def execute(
         self,
@@ -325,6 +469,10 @@ class SetJournalDispositionAction(_BaseJournalAction):
     icon: str = "shield"
     category: str = "journals"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "disposition": Choice(PosthumousJournalDisposition),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -359,6 +507,10 @@ class SetRetortConsentAction(_BaseJournalAction):
     icon: str = "shield"
     category: str = "journals"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "consent": Choice(RetortConsent),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -381,3 +533,80 @@ class SetRetortConsentAction(_BaseJournalAction):
             message=f"Retorts and condemnation of your journals: {who}.",
             data={"consent": consent},
         )
+
+
+@dataclass
+class SetEntryDispositionAction(_BaseJournalAction):
+    """Pin what happens to one private entry after death: inherit the sheet default, reveal or
+    seal it (#3287). The same write ``edit_journal_entry`` makes for the web."""
+
+    key: str = "set_journal_entry_disposition"
+    name: str = "Set Entry Posthumous Disposition"
+    icon: str = "shield"
+    category: str = "journals"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "entry": Record(OwnJournalEntry(), kwarg_for_web="entry_id"),
+        "value": Choice(PosthumousOverride),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return EditJournalEntryAction().execute(
+            actor, context, entry=kwargs["entry"], posthumous_override=kwargs["value"]
+        )
+
+
+@dataclass
+class ListJournalEntriesAction(_BaseJournalAction):
+    """List your five most recent journal entries. A listing: it changes nothing."""
+
+    key: str = "list_journal_entries"
+    name: str = "Your Journal Entries"
+    icon: str = "feather"
+    category: str = "journals"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.journals.models import JournalEntry  # noqa: PLC0415
+
+        sheet = self._sheet(actor)
+        if sheet is None:
+            return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
+        entries = list(
+            JournalEntry.objects.filter(author=sheet, parent__isnull=True).order_by("-created_at")[
+                :5
+            ]
+        )
+        if not entries:
+            return ActionResult(success=True, message="You have written no journal entries.")
+        lines = ["|wYour recent journal entries:|n"]
+        lines.extend(f"  [#{e.pk}] {e.title}" for e in entries)
+        lines.append("Use 'journal edit <entry>' to revise one.")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ReflectInJournalAction(CreateJournalEntryAction):
+    """Write an entry that reflects on a deed, a resonance or a Mire (#5124): the entry action
+    with the target and the choice both required. The web sends them as ``reflect_*`` keys to
+    ``create_journal_entry``."""
+
+    key: str = "reflect_in_journal"
+    name: str = "Reflect in Journal"
+    icon: str = "feather"
+    category: str = "journals"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        **CreateJournalEntryAction.inputs,
+        "on": Record(ReflectedOn()),
+        "choice": Text(),
+    }

@@ -128,8 +128,8 @@ class KeepingAJournal(JourneyCase):
 
         told = self.telnet(
             self.ysmay,
-            "journal write title=A Courtly Observation "
-            "body=The Duke was severe today. public tags=court,rumor",
+            "journal/public write title=A Courtly Observation "
+            "body=The Duke was severe today. tags=court,rumor",
         )
         self.assertIn("You write a new journal entry: A Courtly Observation.", told)
         entry = JournalEntry.objects.get(author=self.ysmay.sheet_data)
@@ -143,7 +143,7 @@ class KeepingAJournal(JourneyCase):
 
         listed = strip_ansi(self.telnet(self.ysmay, "journal list"))
         self.assertIn(f"[#{entry.pk}] A Courtly Observation", listed)
-        self.assertIn("Use 'journal edit <id>' to revise one.", listed)
+        self.assertIn("Use 'journal edit <entry>' to revise one.", listed)
 
         self.assertIn(
             "You revise 'A Courtly Remark'.",
@@ -152,18 +152,14 @@ class KeepingAJournal(JourneyCase):
         entry.refresh_from_db()
         self.assertEqual(entry.title, "A Courtly Remark")
         self.assertIsNotNone(entry.edited_at)
-        self.assertIn(
-            "Provide at least one of title, body or about to edit.",
-            self.telnet(self.ysmay, f"journal edit {entry.pk}"),
-        )
-        self.assertIn("Usage: journal edit <id|#>", self.telnet(self.ysmay, "journal edit"))
+        self.assertIn("journal[/clear_about] edit <entry>", self.telnet(self.ysmay, "journal edit"))
 
         # Praise is open to anyone; a retort needs her leave or a rivalry.
         self.assertIn(
             "You respond to 'A Courtly Remark' with praise.",
             self.telnet(
                 self.hobb,
-                f"journal respond {entry.pk} type=praise title=Well Said body=I quite agree.",
+                f"journal respond {entry.pk}=praise title=Well Said body=I quite agree.",
             ),
         )
         praise = JournalEntry.objects.get(parent=entry, response_type="praise")
@@ -172,7 +168,7 @@ class KeepingAJournal(JourneyCase):
         self.assertIn(
             "This entry is not available to respond to right now.",
             self.telnet(
-                self.hobb, f"journal respond {entry.pk} type=retort title=Nonsense body=Not so."
+                self.hobb, f"journal respond {entry.pk}=retort title=Nonsense body=Not so."
             ),
         )
         self.assertIn(
@@ -184,7 +180,7 @@ class KeepingAJournal(JourneyCase):
         self.assertIn(
             "You respond to 'A Courtly Remark' with retort.",
             self.telnet(
-                self.hobb, f"journal respond {entry.pk} type=retort title=Nonsense body=Not so."
+                self.hobb, f"journal respond {entry.pk}=retort title=Nonsense body=Not so."
             ),
         )
         self.assertTrue(JournalEntry.objects.filter(parent=entry, response_type="retort").exists())
@@ -192,21 +188,27 @@ class KeepingAJournal(JourneyCase):
         self.assertIn(
             "Cannot respond to your own journal entry.",
             self.telnet(
-                self.ysmay, f"journal respond {entry.pk} type=praise title=Me body=I agree with me."
+                self.ysmay, f"journal respond {entry.pk}=praise title=Me body=I agree with me."
             ),
         )
         self.assertIn(
-            "That journal entry was not found.",
-            self.telnet(self.hobb, "journal respond 99999 type=praise title=x body=y"),
+            "'99999' not found.",
+            self.telnet(self.hobb, "journal respond 99999=praise title=x body=y"),
         )
         self.assertIn(
-            "Usage: journal respond <id|#> type=praise|retort|condemn title=<text> body=<text>",
+            "journal respond <parent>= <praise|retort|condemn>",
             self.telnet(self.hobb, "journal respond"),
         )
-        self.assertIn("body is required.", self.telnet(self.ysmay, "journal write title=Only"))
-        self.assertIn("Usage: journal [list|write", self.telnet(self.ysmay, "journal frobnicate"))
         self.assertIn(
-            "Usage: journal consent rivals|anyone", self.telnet(self.ysmay, "journal consent all")
+            "journal[/public] write title=<title> body=<body>",
+            self.telnet(self.ysmay, "journal write title=Only"),
+        )
+        self.assertIn(
+            "journal consent <rivals|anyone>", self.telnet(self.ysmay, "journal frobnicate")
+        )
+        self.assertIn(
+            "'consent' must be one of: rivals, anyone.",
+            self.telnet(self.ysmay, "journal consent all"),
         )
 
     def test_a_private_entry_stays_hers(self) -> None:
@@ -215,32 +217,29 @@ class KeepingAJournal(JourneyCase):
         self.assertFalse(entry.is_public)
         self.assertIn(
             "Cannot respond to a private journal entry.",
-            self.telnet(
-                self.hobb, f"journal respond {entry.pk} type=praise title=Seen body=I saw it."
-            ),
+            self.telnet(self.hobb, f"journal respond {entry.pk}=praise title=Seen body=I saw it."),
         )
         self.assertFalse(JournalEntry.objects.filter(parent=entry).exists())
 
         self.assertIn(
             "Your private journals will seal after death by default.",
-            self.telnet(self.ysmay, "journal disposition sheet=seal"),
+            self.telnet(self.ysmay, "journal disposition seal"),
         )
         self.ysmay.sheet_data.refresh_from_db()
         self.assertEqual(self.ysmay.sheet_data.posthumous_journal_disposition, "seal")
         self.assertIn(
             "You revise 'Secret Thoughts'.",
-            self.telnet(self.ysmay, f"journal disposition entry=#{entry.pk} value=reveal"),
+            self.telnet(self.ysmay, f"journal disposition #{entry.pk}=reveal"),
         )
         entry.refresh_from_db()
         self.assertEqual(entry.posthumous_override, "reveal")
+        self.assertIn("'x' not found.", self.telnet(self.ysmay, "journal disposition x=seal"))
         self.assertIn(
-            "Usage: journal disposition entry=<id> value=<inherit|reveal|seal>",
-            self.telnet(self.ysmay, "journal disposition entry=x value=seal"),
+            "journal disposition <reveal|seal>", self.telnet(self.ysmay, "journal disposition")
         )
-        self.assertIn("sheet is required.", self.telnet(self.ysmay, "journal disposition"))
         self.assertIn(
-            "disposition must be reveal or seal.",
-            self.telnet(self.ysmay, "journal disposition sheet=burn"),
+            "'disposition' must be one of: reveal, seal.",
+            self.telnet(self.ysmay, "journal disposition burn"),
         )
 
 

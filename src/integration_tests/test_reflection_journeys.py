@@ -237,7 +237,8 @@ class ReflectingInAJournalEntry(_Reflecting):
     def test_telnet_journal_reflect_writes_the_entry_and_records_the_reflection(self) -> None:
         told = self.telnet(
             self.mira,
-            "journal/reflect Domination=disown title=The collar body=I am putting it down.",
+            "journal/reflect on=Domination choice=disown "
+            "title=The collar body=I am putting it down.",
         )
 
         self.assertIn("You write a new journal entry: The collar.", told)

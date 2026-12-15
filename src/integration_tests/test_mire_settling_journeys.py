@@ -129,7 +129,9 @@ class AbsolvingByJournalEntry(MireJourneyCase):
         affection, _ = self.gauges(self.ysmay_side)
         tide = balance(self.corvin, self.primal)
 
-        told = self.telnet(self.corvin, f"journal/reflect mire:Ysmay=absolve {BURDEN_ENTRY}")
+        told = self.telnet(
+            self.corvin, f"journal/reflect on=mire:Ysmay choice=absolve {BURDEN_ENTRY}"
+        )
 
         self.assertIn(
             "Your reflection on the Mire you carry for Ysmay is recorded: you will absolve it.",
@@ -154,7 +156,7 @@ class AbsolvingByJournalEntry(MireJourneyCase):
 
         # The 27 left, settled the same way: floor(27 x 0.75) = 20 clears and the reward is
         # floor(20 x 50 / 100) = 10.
-        self.telnet(self.corvin, f"journal/reflect mire:Ysmay=absolve {BURDEN_ENTRY}")
+        self.telnet(self.corvin, f"journal/reflect on=mire:Ysmay choice=absolve {BURDEN_ENTRY}")
         self.offering(self.corvin, "Second Thread")
         told = self.settle(self.corvin, "Second Thread")
         self.assertIn("20 of it clears.", told)
@@ -241,7 +243,7 @@ class SuccumbingAndAtoningForIt(MireJourneyCase):
         # 0.75) = 56 Ruin turns toward his main affinity (Primal) at the Redemption rate for
         # Abyssal into Primal, 0.70, which is int(56 x 0.70) = 39 Tide.
         self.share("Success", "0.75")
-        self.telnet(self.corvin, f"journal/reflect {deed.pk}=disown {BURDEN_ENTRY}")
+        self.telnet(self.corvin, f"journal/reflect on={deed.pk} choice=disown {BURDEN_ENTRY}")
         self.offering(self.corvin, "Second Thread")
         tide = balance(self.corvin, self.primal)
         told = self.settle(self.corvin, "Second Thread")

@@ -89,7 +89,7 @@ class RespondToJournalActionTests(TestCase):
         result = RespondToJournalAction().execute(
             actor=self.responder,
             parent_id=self.entry.pk,
-            response_type="praise",
+            type="praise",
             title="Well said",
             body="I concur.",
         )
@@ -105,7 +105,7 @@ class RespondToJournalActionTests(TestCase):
         result = RespondToJournalAction().execute(
             actor=self.author,
             parent_id=self.entry.pk,
-            response_type="praise",
+            type="praise",
             title="x",
             body="y",
         )
@@ -120,7 +120,7 @@ class RespondToJournalActionTests(TestCase):
         result = RespondToJournalAction().execute(
             actor=self.responder,
             parent_id=99999,
-            response_type="praise",
+            type="praise",
             title="x",
             body="y",
         )
@@ -189,7 +189,7 @@ class JournalAboutAndConsentActionTests(TestCase):
         # praise or retort").
         parent = JournalEntryFactory(is_public=True)
         result = get_action("respond_to_journal").run(
-            actor=self.character, parent=parent, response_type="condemn", title="t", body="b"
+            actor=self.character, parent=parent, type="condemn", title="t", body="b"
         )
         self.assertFalse(result.success)
         self.assertEqual(result.message, JournalError.UNAVAILABLE)
