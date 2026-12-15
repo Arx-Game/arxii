@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from actions.errors import InputRefused
 from actions.inputs.binding import bind_inputs
 from actions.prerequisites import Prerequisite
-from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType
+from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType, character_of
 from world.scenes.reachability import UnreachableError
 from world.scenes.thread_services import InteractionThreadError
 
@@ -322,7 +322,7 @@ class Action:
         payload = ActionResultPayload(
             actor=actor,
             action_key=self.key,
-            target=context.kwargs.get("target"),
+            target=character_of(context.kwargs.get("target")),
             success=result.success,
             message=result.message or "",
         )
@@ -411,7 +411,8 @@ class Action:
         from flows.emit import emit_event  # noqa: PLC0415
         from flows.events.payloads import ActionIntentPayload  # noqa: PLC0415
 
-        original_target = context.kwargs.get("target")
+        # A person bound under ``target`` is read here as the character behind them.
+        original_target = character_of(context.kwargs.get("target"))
         intent = ActionIntentPayload(actor=actor, action_key=self.key, target=original_target)
         stack = emit_event(EventName.ACTION_INTENT, intent, location=actor.location)
         if stack.was_cancelled():
@@ -507,7 +508,7 @@ class Action:
         if actor is not None:
             availability = self.check_availability(
                 actor,
-                target=context.kwargs.get("target"),
+                target=character_of(context.kwargs.get("target")),
                 context={"kwargs": context.kwargs, "scene_data": sdm},
                 pending_inputs=frozenset(),
             )

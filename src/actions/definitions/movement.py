@@ -17,7 +17,6 @@ from actions.definitions.item_helpers import (
     resolve_item_instance,
     resolve_typed_item,
 )
-from actions.definitions.item_shapes import CarriedByWire
 from actions.definitions.room_target_helpers import (
     UNAVAILABLE,
     RoomTargetPrerequisite,
@@ -30,11 +29,11 @@ from actions.definitions.room_target_helpers import (
 from actions.errors import TARGET_MISSING_MESSAGE
 from actions.inputs.binding import offered_rows
 from actions.inputs.kinds import InputKind, Target
-from actions.inputs.shapes import PersonSeen
+from actions.inputs.shapes import Carried, PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, PersonInput, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from commands.exceptions import CommandError
 from evennia_extensions.models import room_is_publicly_listed
 from flows.events.payloads import ActionIntentPayload
@@ -287,9 +286,7 @@ def _give_item(actor: ObjectDB, kwargs: dict[str, Any]):
 
 
 def _give_recipient(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
-    bound = kwargs.get("recipient")
-    if isinstance(bound, PersonInput):
-        return bound.character
+    bound = character_of(kwargs.get("recipient"))
     if MENU_TARGET_KEY not in kwargs:
         return bound if isinstance(bound, ObjectDB) else None
     if _GIVE_LEGACY_RECIPIENTS.intersection(kwargs):
@@ -363,7 +360,7 @@ class GiveAction(Action):
     # The item is named on the web by the item menu's typed wire, the recipient by the face
     # the picker showed (``recipient_persona_id``).
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item": Target(CarriedByWire(), kwarg_for_web=MENU_TARGET_KEY),
+        "item": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY),
         "recipient": Target(PersonSeen(not_self=True)),
     }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_GIVE_RECIPIENT})

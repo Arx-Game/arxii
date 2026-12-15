@@ -20,7 +20,7 @@ from actions.definitions.item_helpers import resolve_item_instance
 from actions.inputs.kinds import InputKind, Number, Target
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import resolve_actor_sheet
-from actions.types import ActionContext, ActionResult, PersonInput, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from world.currency.constants import format_coppers, parse_coppers
@@ -168,8 +168,7 @@ class GiveCoinsAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        person = kwargs.get("recipient")
-        recipient = person.character if isinstance(person, PersonInput) else person
+        recipient = character_of(kwargs.get("recipient"))
         amount = _positive_amount(kwargs)
         if recipient is None or amount is None:
             return ActionResult(success=False, message="Give how much to whom?")

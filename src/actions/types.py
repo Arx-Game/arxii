@@ -41,6 +41,16 @@ class PersonInput:
     persona: Persona
 
 
+def character_of(value: Any) -> Any:
+    """The game object a bound input names: the character behind a ``PersonInput``, else
+    ``value`` as it is.
+
+    A person bound under the name ``target`` reaches the action lifecycle (the intent event,
+    the prerequisites, the result event), which reads ``target`` as a game object.
+    """
+    return value.character if isinstance(value, PersonInput) else value
+
+
 class TargetType(StrEnum):
     """What kind of target an action operates on."""
 

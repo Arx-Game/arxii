@@ -6,9 +6,12 @@ from the same rule, and None for a shape with no local list. ``lookup_id`` reads
 check that follows is always ``admits``, so an id for something the actor may not reach reads
 like an id nobody has. A fourth rule method is a warning sign.
 
-``bound`` holds the inputs already resolved, so ``WornBy("owner")`` can read the owner.
-The person shapes wrap the three person services of ADR-5403-C and never reimplement them:
-``PersonSeen`` wraps ``world.scenes.name_search``.
+``bound`` holds the inputs already resolved, so ``ItemSeen("owner")`` can read the owner; a
+shape lists what it reads in ``reads``. An input has one rule: when one typed slot must take
+things of more than one kind (``look <target>`` takes a person or a thing), the shape covers
+those kinds, and ``web_suffixes`` lists each id the web may send for them. The person shapes
+wrap the three person services of ADR-5403-C and never reimplement them: ``PersonSeen`` wraps
+``world.scenes.name_search``, and ``Present`` finds its people through the same helpers.
 """
 
 from __future__ import annotations
@@ -19,7 +22,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
-from actions.kwarg_parsing import id_kwarg
+from actions.kwarg_parsing import id_kwarg, wire_item_id
+from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.types import PersonInput
 from world.conditions.services import can_perceive
 from world.items.models import ItemInstance
@@ -89,8 +93,9 @@ def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[
 class Shape(ABC):
     """The rule for one kind of target or tool."""
 
-    # The suffix the web sends an id under: ``<input name>_<suffix>``.
-    web_suffix: ClassVar[str] = "id"
+    # The suffixes the web sends an id under: ``<input name>_<suffix>``. A shape that takes
+    # more than one kind of thing lists one per kind, and ``lookup_id`` is told which was sent.
+    web_suffixes: ClassVar[tuple[str, ...]] = ("id",)
     # Whether the shape reads the actor's room, so an actor in none is refused.
     needs_room: ClassVar[bool] = False
 
@@ -131,9 +136,10 @@ class Shape(ABC):
         self,
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
         raw_id: object,
+        suffix: str = "id",
     ) -> object | None:
-        """The row a web id names, or None for an id nobody has. Not yet checked by
-        ``admits``."""
+        """The row a web id sent under ``suffix`` names, or None for an id nobody has. Not yet
+        checked by ``admits``."""
 
 
 @dataclass(frozen=True)
@@ -156,8 +162,53 @@ class Here(Shape):
         room = actor.location
         return [] if room is None else [room]
 
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> object | None:
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         return _web_ref(actor, raw_id)
+
+
+# The suffix the web sends a persona id under, as against ``id`` for an object.
+PERSONA_ID_SUFFIX = "persona_id"
+_SELF_WORDS = ("me", "self")
+_HERE_WORD = "here"
+
+
+def _names_self(text: str) -> bool:
+    """Whether typed ``text`` is one of the words that name the actor: ``me`` and ``self``."""
+    return text.strip().lower() in _SELF_WORDS
+
+
+def _as_person(value: object) -> PersonInput | None:
+    """``value`` as a person: a ``PersonInput``, or a character wearing a face now."""
+    if isinstance(value, PersonInput):
+        return value
+    if isinstance(value, ObjectDB):
+        face = worn_persona(value)
+        return None if face is None else PersonInput(character=value, persona=face)
+    return None
+
+
+def _person_by_persona(raw_id: object) -> PersonInput | None:
+    """The person a persona id names, not yet checked by ``_person_admitted``."""
+    persona = known_persona(id_kwarg(raw_id))
+    if persona is None:
+        return None
+    return PersonInput(character=persona.character_sheet.character, persona=persona)
+
+
+def _person_admitted(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    person: PersonInput,
+) -> bool:
+    """Whether ``actor`` may name ``person``: here, perceived, and the face reaches them."""
+    character = person.character
+    if person.persona.character_sheet_id != character.pk:
+        return False
+    room = actor.location
+    if room is None or character.location != room:
+        return False
+    if character.pk != actor.pk and not perceives(actor, character):
+        return False
+    return face_reaches(actor, person.persona)
 
 
 def _characters_in_view(actor: ObjectDB) -> list[ObjectDB]:
@@ -187,42 +238,128 @@ def _called(actor: ObjectDB, typed: str, character: ObjectDB) -> bool:
     )
 
 
+def _persons(actor: ObjectDB, characters: list[ObjectDB], typed: str) -> list[PersonInput]:
+    """``characters`` as the people ``typed`` names, each by the face the actor typed."""
+    persons = [
+        PersonInput(character=each, persona=face_called(actor, each, typed)) for each in characters
+    ]
+    return [each for each in persons if _person_admitted(actor, each)]
+
+
+def _people_called(actor: ObjectDB, text: str) -> list[PersonInput]:
+    """The people in view whose name is ``text``, any case."""
+    people = _characters_in_view(actor)
+    return _persons(actor, [each for each in people if matches_typed_name(actor, each, text)], text)
+
+
+def _people_starting(actor: ObjectDB, text: str) -> list[PersonInput]:
+    """The people in view with a name ``text`` starts."""
+    people = _characters_in_view(actor)
+    return _persons(actor, [each for each in people if _called(actor, text, each)], text)
+
+
+def _self_person(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> PersonInput | None:
+    """The actor as the person ``me`` and ``self`` name."""
+    return _as_person(actor)
+
+
 @dataclass(frozen=True)
 class Present(Shape):
-    """Anything in the actor's room the actor perceives, themself included."""
+    """Anything in the actor's room the actor perceives, and the people there, themself included.
 
+    ``held`` also admits what the actor holds and perceives, and ``room`` the actor's room,
+    which ``here`` names. ``me`` and ``self`` name the actor. A person is a ``PersonInput``,
+    found as ``PersonSeen`` finds them; a thing is the object. The web sends a thing by
+    ``<name>_id`` and a person by ``<name>_persona_id``. A typed name finds an exact person,
+    then a thing, then the start of a person's name.
+    """
+
+    held: bool = False
+    room: bool = False
     needs_room: ClassVar[bool] = True
+    web_suffixes: ClassVar[tuple[str, ...]] = ("id", PERSONA_ID_SUFFIX)
+
+    def _thing_admitted(
+        self,
+        actor: ObjectDB,
+        value: ObjectDB,  # noqa: OBJECTDB_PARAM - a prop in the room or in the actor's hands
+    ) -> bool:
+        room = actor.location
+        if value.pk == room.pk:
+            return self.room
+        if value.location == room:
+            return perceives(actor, value)
+        return self.held and value.location == actor and perceives(actor, value)
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        room = actor.location
-        if room is None or not isinstance(value, ObjectDB) or value.pk == room.pk:
+        if actor.location is None:
             return False
-        return value.pk == actor.pk or (value.location == room and perceives(actor, value))
+        if isinstance(value, PersonInput):
+            return _person_admitted(actor, value)
+        if not isinstance(value, ObjectDB):
+            return False
+        if value.pk == actor.pk:
+            return True
+        person = _as_person(value) if value.character_sheet is not None else None
+        if person is not None:
+            return _person_admitted(actor, person)
+        return self._thing_admitted(actor, value)
 
-    def _in_view(self, actor: ObjectDB, bound: dict[str, Any]) -> list[ObjectDB]:
+    def _things(self, actor: ObjectDB, where: Iterable[ObjectDB]) -> list[ObjectDB]:
+        return [
+            each
+            for each in where
+            if each.character_sheet is None and self._thing_admitted(actor, each)
+        ]
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        room = actor.location
+        if not text.strip() or room is None:
+            return []
+        if _names_self(text):
+            return [_self_person(actor) or actor]
+        if self.room and text.strip().lower() == _HERE_WORD:
+            return [room]
+        exact = _people_called(actor, text)
+        if exact:
+            return exact
+
+        def names(each: ObjectDB) -> list[str]:
+            return [each.key, *each.aliases.all()]
+
+        found = best_named(text, self._things(actor, room.contents), names)
+        if not found and self.held:
+            found = best_named(text, self._things(actor, actor.contents), names)
+        return found or _people_starting(actor, text)
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         room = actor.location
         if room is None:
             return []
-        return [each for each in room.contents if self.admits(actor, each, bound)]
+        rows: list[Any] = []
+        for each in room.contents:
+            if each.pk == actor.pk:
+                continue
+            person = _as_person(each) if each.character_sheet is not None else None
+            if person is not None:
+                if _person_admitted(actor, person):
+                    rows.append(person)
+            elif each.character_sheet is None and self._thing_admitted(actor, each):
+                rows.append(each)
+        if self.held:
+            rows.extend(self._things(actor, actor.contents))
+        return rows
 
-    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        wanted = text.strip().lower()
-        if not wanted:
-            return []
-        rows = self._in_view(actor, bound)
-        people = [each for each in rows if each.character_sheet is not None]
-        things = [each for each in rows if each.character_sheet is None]
-        exact = [each for each in people if matches_typed_name(actor, each, text)]
-        if exact:
-            return exact
-        found_things = best_named(text, things, lambda each: [each.key, *each.aliases.all()])
-        return found_things or [each for each in people if _called(actor, text, each)]
-
-    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return [each for each in self._in_view(actor, bound) if each.pk != actor.pk]
-
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> object | None:
-        return _web_ref(actor, raw_id)
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        if suffix == PERSONA_ID_SUFFIX:
+            return _person_by_persona(raw_id)
+        found = _web_ref(actor, raw_id)
+        if found is None:
+            return None
+        person = _as_person(found) if found.character_sheet is not None else None
+        return person or found
 
 
 @dataclass(frozen=True)
@@ -232,68 +369,41 @@ class PersonSeen(Shape):
     Wraps ``world.scenes.name_search`` (ADR-5403-C). A typed name finds a character by the
     face worn now, and by the real name only where the actor may know it. A concealed
     character is not found and is not counted. ``not_self`` keeps the actor out of a picker's
-    list; a typed or sent self is found, and ``bind_inputs`` refuses it as not a valid target.
-    The value is a ``PersonInput``.
+    list; a typed or sent self is found (``me`` and ``self`` name them), and ``bind_inputs``
+    refuses it as not a valid target. The value is a ``PersonInput``.
     """
 
     not_self: bool = False
-    web_suffix: ClassVar[str] = "persona_id"
+    web_suffixes: ClassVar[tuple[str, ...]] = (PERSONA_ID_SUFFIX,)
     needs_room: ClassVar[bool] = True
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        person = self._person(value)
-        if person is None:
-            return False
-        character = person.character
-        if person.persona.character_sheet_id != character.pk:
-            return False
-        room = actor.location
-        if room is None or character.location != room:
-            return False
-        if character.pk != actor.pk and not perceives(actor, character):
-            return False
-        return face_reaches(actor, person.persona)
-
-    @staticmethod
-    def _person(value: object) -> PersonInput | None:
-        """``value`` as a person: a ``PersonInput``, or a character wearing a face now."""
-        if isinstance(value, PersonInput):
-            return value
-        if isinstance(value, ObjectDB):
-            face = worn_persona(value)
-            return None if face is None else PersonInput(character=value, persona=face)
-        return None
+        person = _as_person(value)
+        return person is not None and _person_admitted(actor, person)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        wanted = text.strip().lower()
-        if not wanted:
+        if not text.strip():
             return []
-        people = _characters_in_view(actor)
-        exact = [each for each in people if matches_typed_name(actor, each, text)]
-        found = exact or [each for each in people if _called(actor, text, each)]
-        persons = [
-            PersonInput(character=each, persona=face_called(actor, each, text)) for each in found
-        ]
-        return [each for each in persons if self.admits(actor, each, bound)]
+        if _names_self(text):
+            me = _self_person(actor)
+            return [me] if me is not None and self.admits(actor, me, bound) else []
+        return _people_called(actor, text) or _people_starting(actor, text)
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         persons = [
-            self._person(each)
+            _as_person(each)
             for each in _characters_in_view(actor)
             if not (self.not_self and each.pk == actor.pk)
         ]
         return [each for each in persons if each is not None and self.admits(actor, each, bound)]
 
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> object | None:
-        persona = known_persona(id_kwarg(raw_id))
-        if persona is None:
-            return None
-        return PersonInput(character=persona.character_sheet.character, persona=persona)
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return _person_by_persona(raw_id)
 
 
 @dataclass(frozen=True)
 class Carried(Shape):
-    """An item the actor carries."""
+    """An item the actor carries. The web names it by the typed menu's items wire."""
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return isinstance(value, ItemInstance) and actor.carried_items.get(value.pk) is not None
@@ -304,68 +414,197 @@ class Carried(Shape):
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         return actor.carried_items.all()
 
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> object | None:
-        item_id = id_kwarg(raw_id)
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        item_id = wire_item_id(raw_id)
         return None if item_id is None else actor.carried_items.get(item_id)
 
 
-@dataclass(frozen=True)
-class WornBy(Shape):
-    """An item the actor can see on the person already bound under ``owner_input``.
+def _item_of(
+    value: object,  # noqa: OBJECTDB_PARAM - an item's row, or the object a row is attached to
+) -> ItemInstance | None:
+    """The item a value is: the row itself, or the row the object is attached to."""
+    if isinstance(value, ItemInstance):
+        return value
+    if isinstance(value, ObjectDB):
+        try:
+            return value.item_instance
+        except ObjectDB.item_instance.RelatedObjectDoesNotExist:  # type: ignore[attr-defined]
+            return None
+    return None
 
-    The scope is ``resolve_worn_menu_items``, the one worn-equipment rule: the face worn now,
-    the wearer here and perceived, the item equipped, not concealed and not under a layer.
+
+def _items_near(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[ItemInstance]:
+    """The items the actor holds or sees in the room, outside any container, and perceives."""
+    room = actor.location
+    here: Iterable[ObjectDB] = [*actor.contents, *(room.contents if room is not None else [])]
+    rows = {
+        row.pk: row
+        for each in here
+        if (row := _item_of(each)) is not None
+        and row.contained_in_id is None
+        and perceives(actor, each)
+    }
+    for row in actor.carried_items.all():
+        rows.setdefault(row.pk, row)
+    return list(rows.values())
+
+
+@dataclass(frozen=True)
+class ItemSeen(Shape):
+    """An item the actor can see, where the line says it is.
+
+    One rule, ``actions.target_resolution.resolve_menu_target``, which the typed menu already
+    uses. With an owner bound under ``owner_input`` it is a worn piece of that person (the face
+    worn now, the wearer here and perceived, the item equipped, not concealed and not under a
+    layer). With a container bound under ``container_input`` it is inside that container, which
+    must be open. With neither it is an item the actor carries or one on the floor. A web client
+    sends the typed menu's items wire, or a bare id.
     """
 
-    owner_input: str
+    owner_input: str = "owner"
+    container_input: str | None = "container"
 
     @property
     def reads(self) -> tuple[str, ...]:
-        return (self.owner_input,)
+        return tuple(name for name in (self.owner_input, self.container_input) if name)
 
     def _owner(self, bound: dict[str, Any]) -> PersonInput | None:
-        owner = bound.get(self.owner_input)
-        if isinstance(owner, PersonInput):
-            return owner
-        if isinstance(owner, ObjectDB):
-            face = worn_persona(owner)
-            return None if face is None else PersonInput(character=owner, persona=face)
-        return None
+        return _as_person(bound.get(self.owner_input))
 
-    def _items(
-        self,
-        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
-        bound: dict[str, Any],
-        wanted: list[int] | None = None,
-    ) -> list[ItemInstance]:
-        """The items of the bound owner the actor reaches, among ``wanted`` or all worn."""
-        owner = self._owner(bound)
-        if owner is None:
-            return []
-        if wanted is None:
-            wanted = [
-                row.item_instance.pk
-                for row in visible_worn_items_for(owner.character, observer=actor)
-            ]
-        from actions.target_resolution import resolve_worn_menu_items  # noqa: PLC0415
+    def _container(self, bound: dict[str, Any]) -> ItemInstance | None:
+        if self.container_input is None:
+            return None
+        return _item_of(bound.get(self.container_input))
 
-        reached = resolve_worn_menu_items(actor, owner.persona.pk, wanted)
-        return [reached[pk] for pk in wanted if pk in reached]
+    def _context_given(self, bound: dict[str, Any]) -> bool:
+        """Whether the line gave an owner or a container, usable or not."""
+        names = [self.owner_input, self.container_input]
+        return any(bound.get(name) is not None for name in names if name)
+
+    def _request(self, item: ItemInstance, bound: dict[str, Any]) -> MenuTargetRequest | None:
+        owner, container = self._owner(bound), self._container(bound)
+        unusable = self._context_given(bound) and owner is None and container is None
+        if unusable:
+            return None
+        return MenuTargetRequest(
+            MenuTargetKind.ITEMS,
+            item.pk,
+            owner_persona_id=None if owner is None else owner.persona.pk,
+            container_item_id=None if container is None else container.pk,
+        )
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        return isinstance(value, ItemInstance) and bool(self._items(actor, bound, [value.pk]))
+        from actions.target_resolution import resolve_menu_target  # noqa: PLC0415
+
+        if not isinstance(value, ItemInstance):
+            return False
+        request = self._request(value, bound)
+        return request is not None and resolve_menu_target(actor, request) is not None
+
+    def _candidates(self, actor: ObjectDB, bound: dict[str, Any]) -> list[ItemInstance]:
+        container, owner = self._container(bound), self._owner(bound)
+        if container is not None:
+            return list(container.contents.all())
+        if owner is not None:
+            return [
+                row.item_instance for row in visible_worn_items_for(owner.character, observer=actor)
+            ]
+        return [] if self._context_given(bound) else _items_near(actor)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        return best_named(text, self._items(actor, bound), lambda each: [each.display_name])
+        rows = best_named(text, self._candidates(actor, bound), lambda each: [each.display_name])
+        return [each for each in rows if self.admits(actor, each, bound)]
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return self._items(actor, bound)
+        return [each for each in self._candidates(actor, bound) if self.admits(actor, each, bound)]
 
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> object | None:
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        item_id = wire_item_id(raw_id)
+        return (
+            None if item_id is None else ItemInstance.objects.in_play().filter(pk=item_id).first()
+        )
+
+
+@dataclass(frozen=True)
+class ContainerInReach(Shape):
+    """A container the actor holds or sees here: an item whose template holds other items.
+
+    The value is the container's ``ItemInstance``. The web names it by its item number under
+    ``<name>_item_id``, as the typed menu's ``container_item_id``.
+    """
+
+    web_suffixes: ClassVar[tuple[str, ...]] = ("item_id",)
+
+    @staticmethod
+    def _reachable(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[ItemInstance]:
+        return [row for row in _items_near(actor) if row.template.is_container]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        row = _item_of(value)
+        return row is not None and any(row.pk == each.pk for each in self._reachable(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._reachable(actor), lambda each: [each.display_name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._reachable(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         item_id = id_kwarg(raw_id)
-        if item_id is None:
-            return None
-        return ItemInstance.objects.in_play().filter(pk=item_id).first()
+        return (
+            None if item_id is None else ItemInstance.objects.in_play().filter(pk=item_id).first()
+        )
+
+
+@dataclass(frozen=True)
+class OpponentInFight(Shape):
+    """An opponent in the fight in the actor's room that the actor is a participant in.
+
+    Typed as the opponent's name (``study <opponent> for threat``), sent on the web as
+    ``<name>_id``. The value is the ``CombatOpponent`` row.
+    """
+
+    @staticmethod
+    def _fighting(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[Any]:
+        from world.combat.models import CombatEncounter, CombatOpponent  # noqa: PLC0415
+
+        room = actor.location
+        sheet = actor.character_sheet
+        if room is None or sheet is None:
+            return []
+        encounter = (
+            CombatEncounter.objects.filter(room=room, participants__character_sheet=sheet)
+            .exclude(status="completed")
+            .order_by("-created_at")
+            .first()
+        )
+        if encounter is None:
+            return []
+        return list(CombatOpponent.objects.filter(encounter=encounter))
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return any(row == value for row in self._fighting(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        wanted = text.strip().lower()
+        return [row for row in self._fighting(actor) if row.name.lower() == wanted]
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._fighting(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+        opponent_id = id_kwarg(raw_id)
+        return (
+            None if opponent_id is None else CombatOpponent.objects.filter(pk=opponent_id).first()
+        )
 
 
 @dataclass(frozen=True)
@@ -402,7 +641,7 @@ class KnownTechnique(Shape):
         rows = sorted(self._known(actor), key=lambda row: (row.display_name.lower(), row.pk))
         return [row.technique for row in rows]
 
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> Technique | None:
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> Technique | None:
         from world.magic.models import Technique  # noqa: PLC0415
 
         technique_id = id_kwarg(raw_id)

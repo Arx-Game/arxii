@@ -171,19 +171,19 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
     labels: Mapping[str, str],
 ) -> object:
     shape = kind.shape
-    web_key = kind.web_key(name)
     raw = kwargs.get(name)
-    raw_id = kwargs.get(web_key) if _blank(raw) else None
-    if _blank(raw) and _blank(raw_id):
+    sent = _sent_id(kind, name, kwargs) if _blank(raw) else None
+    raw_id = sent[1] if sent is not None else None
+    if _blank(raw) and sent is None:
         default = kind.default if isinstance(kind, Target) else None
         if kind.optional and default is None:
             return _ABSENT
         return _default_or_missing(actor, kind, default, bound)
     if shape.needs_room and actor.location is None:
         raise InputRefused(NOT_IN_ROOM_MESSAGE)
-    quoted = labels.get(web_key) or labels.get(name)
-    if not _blank(raw_id):
-        found = shape.lookup_id(actor, raw_id)
+    quoted = labels.get(sent[0] if sent is not None else "") or labels.get(name)
+    if sent is not None:
+        found = shape.lookup_id(actor, raw_id, sent[2])
         quoted = quoted or str(raw_id)
         if found is None:
             raise not_found(quoted)
@@ -199,6 +199,17 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
     for requirement in kind.needs:
         _require(action, actor, requirement, found)
     return found
+
+
+def _sent_id(
+    kind: ShapedInput, name: str, kwargs: dict[str, Any]
+) -> tuple[str, object, str] | None:
+    """The web id sent for ``name``: the key it came under, the id and the shape suffix of
+    that key; the first key the web sent, or None when it sent none."""
+    for key, suffix in kind.web_keys(name).items():
+        if not _blank(kwargs.get(key)):
+            return key, kwargs[key], suffix
+    return None
 
 
 def _narrowed(text: str) -> tuple[str, int] | None:

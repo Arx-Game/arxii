@@ -43,8 +43,22 @@ from actions.errors import (
 from actions.inputs.binding import bind_inputs, offered_rows
 from actions.inputs.kinds import Choice, InputKind, Number, ShapedInput, Target
 from actions.inputs.requirements import HasProperty, Requirement
-from actions.inputs.shapes import Carried, PersonSeen, Present, WornBy
-from actions.player_interface import _dispatch_scene_adaptive
+from actions.inputs.shapes import (
+    Carried,
+    ContainerInReach,
+    Here,
+    ItemSeen,
+    KnownTechnique,
+    OpponentInFight,
+    PersonSeen,
+    Present,
+)
+from actions.player_interface import (
+    _dispatch_scene_adaptive,
+    _web_dispatch_kwargs,
+    dispatch_player_action,
+)
+from actions.prerequisites import Prerequisite
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
@@ -55,7 +69,10 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.currency.constants import parse_coppers
-from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.constants import BodyRegion, EquipmentLayer
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
+from world.items.models import ItemInstance
+from world.items.services.equip import equip_item
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.roster.factories import grant_test_tenure
 
@@ -138,6 +155,45 @@ class InputShapeProperties(HypothesisTestCase):
             game_object=ObjectDBFactory(db_key="Velvet Cape", location=people["Ysmay"].character),
             holder_character_sheet=people["Ysmay"],
         )
+        for wearer, garment in (("Charlie", "Linen Shirt"), (CONCEALED, "Silk Cape")):
+            template = ItemTemplateFactory(name=garment)
+            TemplateSlotFactory(
+                template=template, body_region=BodyRegion.TORSO, equipment_layer=EquipmentLayer.BASE
+            )
+            template.__dict__.pop("cached_slots", None)
+            worn = ItemInstanceFactory(
+                template=template,
+                game_object=ObjectDBFactory(db_key=garment, location=people[wearer].character),
+                holder_character_sheet=people[wearer],
+            )
+            equip_item(
+                character_sheet=people[wearer],
+                item_instance=worn,
+                body_region=BodyRegion.TORSO,
+                equipment_layer=EquipmentLayer.BASE,
+            )
+        for bag_name, is_open, coin_name in (
+            ("Canvas Bag", True, "Brass Coin"),
+            ("Sealed Bag", False, "Tin Coin"),
+        ):
+            bag = ItemInstanceFactory(
+                template=ItemTemplateFactory(
+                    name=bag_name,
+                    is_container=True,
+                    supports_open_close=True,
+                    container_capacity=2,
+                    container_max_item_size=5,
+                ),
+                game_object=ObjectDBFactory(db_key=bag_name, location=people["Ysmay"].character),
+                holder_character_sheet=people["Ysmay"],
+                is_open=is_open,
+            )
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=coin_name),
+                game_object=ObjectDBFactory(db_key=coin_name, location=bag.game_object),
+                contained_in=bag,
+            )
+        ObjectDBFactory(db_key="Pebble", location=people["Ysmay"].character)
         ObjectDBFactory(db_key="Wall", location=room)
         crate = ObjectDBFactory(db_key="Crate", location=room)
         ObjectPropertyFactory(object=crate, property=PropertyFactory(name="movable"))
@@ -154,6 +210,14 @@ class InputShapeProperties(HypothesisTestCase):
 
     def persona_pk(self, name: str) -> int:
         return ObjectDB.objects.get(pk=self.person_pks[name]).character_sheet.primary_persona.pk
+
+    def person(self, name: str) -> PersonInput:
+        pk = self.bob_pks[0] if name == "Bob" else self.person_pks[name]
+        character = ObjectDB.objects.get(pk=pk)
+        return PersonInput(character=character, persona=character.character_sheet.primary_persona)
+
+    def item(self, name: str) -> ItemInstance:
+        return ItemInstance.objects.get(template__name=name)
 
     def thing(self, key: str) -> ObjectDB:
         return ObjectDB.objects.get(db_key=key, db_location_id=self.room_pk)
@@ -244,8 +308,9 @@ class InputShapeProperties(HypothesisTestCase):
         cape = Carried().named(actor, "velvet", {})
         self.assertEqual([each.display_name for each in cape], ["Velvet Cape"])
         self.assertTrue(Carried().admits(actor, cape[0], {}))
-        charlie = ObjectDB.objects.get(pk=self.person_pks["Charlie"])
-        self.assertFalse(WornBy("owner").admits(actor, cape[0], {"owner": charlie}))
+        self.assertFalse(
+            ItemSeen("owner", None).admits(actor, cape[0], {"owner": self.person("Charlie")})
+        )
 
     @given(length=st.integers(2, 3), shout=st.booleans())
     @settings(max_examples=20, deadline=None)
@@ -307,7 +372,233 @@ class InputShapeProperties(HypothesisTestCase):
         bound = bind_inputs(probe({"target": Target(PersonSeen())}), staff, {"target": "Charlotte"})
         self.assertEqual(bound["target"].character.pk, self.person_pks[CONCEALED])
         bound = bind_inputs(probe({"target": Target(Present())}), staff, {"target": "Charlotte"})
-        self.assertEqual(bound["target"].pk, self.person_pks[CONCEALED])
+        self.assertEqual(bound["target"].character.pk, self.person_pks[CONCEALED])
+
+    BOUND_CONTEXTS = (
+        "none",
+        "worn by Charlie",
+        "worn by Charlotte",
+        "in Canvas Bag",
+        "in Sealed Bag",
+    )
+
+    def bound_context(self, kind: str) -> dict[str, Any]:
+        return {
+            "none": {},
+            "worn by Charlie": {"owner": self.person("Charlie")},
+            "worn by Charlotte": {"owner": self.person(CONCEALED)},
+            "in Canvas Bag": {"container": self.item("Canvas Bag")},
+            "in Sealed Bag": {"container": self.item("Sealed Bag")},
+        }[kind]
+
+    @given(
+        typed=st.one_of(
+            st.sampled_from(
+                [
+                    *("Bob", "bo", "Cha", "char", "Velvet", "Linen", "Silk", "Canvas", "Brass"),
+                    *("Tin", "Pebble", "Wall", "Crate", "here", "me", "SELF", "Ysmay", "Sealed"),
+                    "2-bob",
+                ]
+            ),
+            st.text(max_size=8),
+        ),
+        context=st.sampled_from(BOUND_CONTEXTS),
+        staff=st.booleans(),
+    )
+    @settings(max_examples=120, deadline=None)
+    def test_named_and_offered_stay_inside_admits(
+        self, typed: str, context: str, staff: bool
+    ) -> None:
+        """The spec's central rule: ``named`` matches only among what ``admits`` passes, and the
+        picker's ``offered`` list is built from the same rule."""
+        actor = self.staff() if staff else self.actor()
+        bound = self.bound_context(context)
+        shapes = (
+            Here(),
+            Present(),
+            Present(held=True, room=True),
+            PersonSeen(),
+            Carried(),
+            ItemSeen("owner", "container"),
+            ItemSeen("owner", None),
+            ContainerInReach(),
+            OpponentInFight(),
+            KnownTechnique(),
+        )
+        for shape in shapes:
+            for value in [*shape.named(actor, typed, bound), *(shape.offered(actor, bound) or [])]:
+                self.assertTrue(shape.admits(actor, value, bound), (shape, typed, context, value))
+
+    @given(
+        word=st.sampled_from(["me", "self"]),
+        flips=st.lists(st.booleans(), min_size=4, max_size=4),
+        padding=st.sampled_from(["", " ", "  "]),
+    )
+    @settings(max_examples=30, deadline=None)
+    def test_me_and_self_name_the_actor(self, word: str, flips: list[bool], padding: str) -> None:
+        typed = (
+            padding
+            + "".join(
+                each.upper() if flip else each for each, flip in zip(word, flips, strict=False)
+            )
+            + word[len(flips) :]
+            + padding
+        )
+        actor = self.actor()
+        for shape in (Present(), PersonSeen()):
+            [found] = shape.named(actor, typed, {})
+            self.assertEqual(found.character.pk, actor.pk)
+            bound = bind_inputs(probe({"target": Target(shape)}), actor, {"target": typed})
+            self.assertEqual(bound["target"].character.pk, actor.pk)
+
+    def test_here_names_the_room_only_where_the_shape_admits_it(self) -> None:
+        actor = self.actor()
+        room = ObjectDB.objects.get(pk=self.room_pk)
+        self.assertEqual(Here().named(actor, "here", {}), [room])
+        self.assertEqual(Present(room=True).named(actor, "HERE", {}), [room])
+        self.assertEqual(Present().named(actor, "here", {}), [])
+        self.assertTrue(Present(room=True).admits(actor, room, {}))
+        self.assertFalse(Present().admits(actor, room, {}))
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(probe({"target": Target(Present())}), actor, {"target": "here"})
+        self.assertEqual(caught.exception.user_message, "'here' not found.")
+
+    @given(length=st.integers(2, 6))
+    @settings(max_examples=10, deadline=None)
+    def test_a_held_thing_is_found_only_with_held(self, length: int) -> None:
+        actor = self.actor()
+        pebble = ObjectDB.objects.get(db_key="Pebble")
+        typed = "Pebble"[:length]
+        self.assertEqual(Present().named(actor, typed, {}), [])
+        self.assertFalse(Present().admits(actor, pebble, {}))
+        self.assertEqual(Present(held=True).named(actor, typed, {}), [pebble])
+        self.assertTrue(Present(held=True).admits(actor, pebble, {}))
+
+    @given(label=st.text(min_size=1, max_size=20), nobody=st.integers(10**6, 10**9))
+    @settings(max_examples=30, deadline=None)
+    def test_every_web_id_of_a_hidden_person_reads_like_an_id_nobody_has(
+        self, label: str, nobody: int
+    ) -> None:
+        """A concealed character's persona id, the same character's object id and an id nobody
+        has are refused in the same line, whichever web key the id came under."""
+        action = probe({"target": Target(Present())})
+        hidden = ObjectDB.objects.get(pk=self.person_pks[CONCEALED])
+        sent = (
+            {"target_persona_id": self.persona_pk(CONCEALED)},
+            {"target_id": hidden.pk},
+            {"target_id": nobody},
+            {"target_persona_id": nobody},
+        )
+        lines = []
+        for ids in sent:
+            with self.assertRaises(InputRefused) as caught:
+                bind_inputs(action, self.actor(), ids, labels=dict.fromkeys(ids, label))
+            lines.append(caught.exception.user_message)
+        self.assertEqual(lines, [f"'{label}' not found."] * 4)
+        seen = bind_inputs(action, self.actor(), {"target_persona_id": self.persona_pk("Charlie")})
+        self.assertEqual(seen["target"].character.key, "Charlie")
+        seen = bind_inputs(action, self.actor(), {"target_id": self.thing("Wall").pk})
+        self.assertEqual(seen["target"].key, "Wall")
+
+    def test_an_item_is_seen_only_where_the_line_says_it_is(self) -> None:
+        actor = self.actor()
+        shape = ItemSeen("owner", "container")
+        shirt, silk = self.item("Linen Shirt"), self.item("Silk Cape")
+        coin, tin = self.item("Brass Coin"), self.item("Tin Coin")
+        cape = self.item("Velvet Cape")
+        bob = {"owner": self.person("Bob")}
+        charlie = self.bound_context("worn by Charlie")
+        cases = [
+            (shirt, charlie, True),
+            (shirt, bob, False),
+            (shirt, self.bound_context("in Canvas Bag"), False),
+            (shirt, {}, False),
+            (silk, self.bound_context("worn by Charlotte"), False),
+            (coin, self.bound_context("in Canvas Bag"), True),
+            (coin, charlie, False),
+            (coin, self.bound_context("in Sealed Bag"), False),
+            (coin, {}, False),
+            (tin, self.bound_context("in Sealed Bag"), False),
+            (cape, {}, True),
+            (cape, charlie, False),
+        ]
+        for item, bound, expected in cases:
+            self.assertIs(shape.admits(actor, item, bound), expected, (item, bound))
+        self.assertEqual(
+            [each.display_name for each in shape.named(actor, "linen", charlie)], ["Linen Shirt"]
+        )
+        self.assertEqual(shape.named(actor, "linen", bob), [])
+        self.assertEqual(shape.named(actor, "linen", {}), [])
+
+    @given(name=st.sampled_from(["Charlie", "Marshal", "me"]), extras=EXTRAS)
+    @settings(max_examples=15, deadline=None)
+    def test_a_person_bound_as_target_reaches_the_lifecycle_as_the_character(
+        self, name: str, extras: dict[str, str]
+    ) -> None:
+        """An action's ``target`` input may hold a person. The intent event, the prerequisites
+        and the result event read ``target`` as a game object, so they are handed the character
+        behind the person while ``execute`` still gets the person."""
+        met: list[Any] = []
+        events: list[Any] = []
+
+        @dataclass
+        class Recorder(Prerequisite):
+            def is_met(self, actor, target=None, context=None):  # noqa: ARG002 - the hook's shape
+                met.append(target)
+                return True, ""
+
+        action, seen = runnable_probe({"target": Target(PersonSeen())})
+        action.get_prerequisites = lambda: [Recorder()]  # type: ignore[method-assign]
+
+        def record(event: Any, payload: Any, **kwargs: Any) -> MagicMock:
+            del kwargs
+            events.append((event, payload))
+            return MagicMock(was_cancelled=MagicMock(return_value=False))
+
+        with patch("flows.emit.emit_event", side_effect=record):
+            done = action.run(self.actor(), target=name, **extras)
+        self.assertTrue(done.success, done.message)
+        [reached] = seen
+        self.assertIsInstance(reached["target"], PersonInput)
+        character = reached["target"].character
+        self.assertEqual(met, [character])
+        self.assertEqual([payload.target for _event, payload in events], [character, character])
+
+    @given(label=st.text(min_size=1, max_size=20), nobody=st.integers(10**6, 10**9))
+    @settings(max_examples=20, deadline=None)
+    def test_an_id_on_the_reference_is_checked_like_one_in_the_kwargs(
+        self, label: str, nobody: int
+    ) -> None:
+        """A client that puts the id on the action reference is answered as one that puts it in
+        the kwargs: a hidden person and a person nobody has read the same, and neither shows
+        the room."""
+        lines = []
+        for persona_id in (self.persona_pk(CONCEALED), nobody):
+            in_kwargs = dispatch_player_action(
+                self.actor(),
+                ActionRef(backend=ActionBackend.REGISTRY, registry_key="look"),
+                {"target_persona_id": persona_id, "labels": {"target_persona_id": label}},
+            ).detail
+            on_reference = dispatch_player_action(
+                self.actor(),
+                ActionRef(
+                    backend=ActionBackend.REGISTRY,
+                    registry_key="look",
+                    target_persona_id=persona_id,
+                ),
+                {"labels": {"target_persona_id": label}},
+            ).detail
+            self.assertEqual(on_reference.message, in_kwargs.message)
+            lines.append(on_reference.message)
+        self.assertEqual(lines, [f"'{label}' not found."] * 2)
+        ref = ActionRef(
+            backend=ActionBackend.REGISTRY,
+            registry_key="look",
+            target_persona_id=self.persona_pk("Charlie"),
+        )
+        _ref, kwargs, refusal = _web_dispatch_kwargs(self.actor(), ref, {})
+        self.assertIsNone(refusal)
+        self.assertEqual(kwargs["target_persona_id"], self.persona_pk("Charlie"))
 
     @given(amount=st.integers(1, 10**9))
     @settings(max_examples=40, deadline=None)
@@ -374,7 +665,7 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(seen, [])
         charlie = ObjectDB.objects.get(pk=self.person_pks["Charlie"])
         done = action.run(self.actor(), target=charlie, **extras)
-        self.assertTrue(done.success)
+        self.assertTrue(done.success, done.message)
         [reached] = seen
         self.assertEqual({key: reached[key] for key in extras}, extras)
         self.assertEqual(reached["target"].pk, charlie.pk)

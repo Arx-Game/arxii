@@ -11,7 +11,6 @@ from evennia.objects.models import ObjectDB
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.definitions.item_helpers import resolve_typed_item
-from actions.definitions.item_shapes import ContainerNear, LookedAt, LookedAtItem
 from actions.definitions.room_target_helpers import (
     MENU_TARGET_KEY,
     UNAVAILABLE,
@@ -22,14 +21,14 @@ from actions.definitions.room_target_helpers import (
 )
 from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Target
-from actions.inputs.shapes import PersonSeen
+from actions.inputs.shapes import ContainerInReach, ItemSeen, PersonSeen, Present
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import (
     persona_answers_for,
     resolve_persona_pk_to_character,
 )
-from actions.types import ActionContext, ActionResult, PersonInput, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.consts import GLANCE_MODE
 from flows.object_states.character_look import CharacterLookParts, format_character_look
 from flows.object_states.character_state import CharacterState
@@ -337,17 +336,12 @@ def _render_physical_look(
 
 
 def _looked_at(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
-    """What a bound look names: the thing, else the character under the face, else the room.
+    """What a bound look names: the thing or the character, else the room.
 
-    ``bind_inputs`` has checked each against what the actor perceives, so nothing is refused here.
+    ``bind_inputs`` has checked it against what the actor perceives, so nothing is refused here.
     """
-    target = kwargs.get("target")
-    if isinstance(target, ObjectDB):
-        return target
-    face = kwargs.get("face")
-    if isinstance(face, PersonInput):
-        return face.character
-    return actor.location
+    target = character_of(kwargs.get("target"))
+    return target if isinstance(target, ObjectDB) else actor.location
 
 
 @dataclass
@@ -365,11 +359,12 @@ class LookAction(Action):
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset(
         {MenuTargetKind.OBJECTS, MenuTargetKind.EXITS}
     )
-    # What a look names: a thing here, or on the web a face by its persona id. Neither given
-    # is the room itself. The typed menu's ``menu_target`` wire is read by ``room_target``.
+    # What a look names: a thing here or what she holds (``target_id`` on the web), a person
+    # (``target_persona_id``), or the room (``here``). None given is the room itself, which is
+    # why the input has no default: a bound ``target`` would shadow the typed menu's
+    # ``menu_target`` wire in ``room_request``. The wire is read by ``room_target``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(LookedAt(), optional=True, kwarg_for_web="target_id"),
-        "face": Target(PersonSeen(), optional=True, kwarg_for_web="target_persona_id"),
+        "target": Target(Present(held=True, room=True), optional=True),
     }
 
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
@@ -494,9 +489,10 @@ class LookAtItemAction(Action):
     Typed ``look bob's hat``, ``look hat on bob`` or ``look coin in pouch``, or sent by the web
     as the item menu's typed wire. One body renders it either way.
 
-    Visibility for worn items is enforced by ``LookedAtItem`` through
-    :func:`world.items.services.appearance.visible_worn_items_for`: concealed items are hidden
-    from non-self / non-staff observers. A closed container's contents are not named.
+    What the actor may name is ``ItemSeen``, the typed menu's own item rule: a worn item is
+    listed through :func:`world.items.services.appearance.visible_worn_items_for`, so concealed
+    items are hidden from non-self / non-staff observers, and a closed container's contents
+    are not named.
     """
 
     key: str = "look_at_item"
@@ -506,8 +502,8 @@ class LookAtItemAction(Action):
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
         "owner": Target(PersonSeen(), optional=True),
-        "container": Target(ContainerNear(), optional=True, kwarg_for_web="container_id"),
-        "item": Target(LookedAtItem("owner"), kwarg_for_web=_ITEM_LOOK_MENU_TARGET_KEY),
+        "container": Target(ContainerInReach(), optional=True),
+        "item": Target(ItemSeen("owner", "container"), kwarg_for_web=_ITEM_LOOK_MENU_TARGET_KEY),
     }
 
     def execute(

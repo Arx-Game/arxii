@@ -35,15 +35,14 @@ from actions.definitions.item_helpers import (
     resolve_item_instance,
     resolve_typed_item,
 )
-from actions.definitions.item_shapes import LookedAtItem
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.inputs.kinds import Flag, InputKind, Target, Text, Tool
-from actions.inputs.shapes import KnownTechnique, PersonSeen, Shape
+from actions.inputs.shapes import ItemSeen, KnownTechnique, OpponentInFight, PersonSeen
 from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.prerequisites import CANNOT_SEE_MESSAGE, Prerequisite, resolve_actor_sheet
 from actions.target_menu_types import MENU_TARGET_KEY
 from actions.target_resolution import persona_answers_for, resolve_persona_pk_to_character
-from actions.types import ActionResult, PersonInput, TargetFilters, TargetType
+from actions.types import ActionResult, PersonInput, TargetFilters, TargetType, character_of
 from world.forms.constants import StudyKind
 from world.forms.studies_after_cast import StudyAfterCast
 from world.items.models import ItemInstance
@@ -59,9 +58,7 @@ _BENIGN_PURPOSES = frozenset({"", StudyKind.MOOD, StudyKind.THREAT})
 def _study_target(kwargs: dict[str, Any]) -> ObjectDB | None:
     """The person studied: a resolved character (telnet), or a persona pk the web sends as
     ``target`` or ``target_persona_id``."""
-    target = kwargs.get("target")
-    if isinstance(target, PersonInput):
-        return target.character
+    target = character_of(kwargs.get("target"))
     if isinstance(target, ObjectDB):
         return target
     if target is not None:
@@ -86,52 +83,6 @@ def _unseen(actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]) -> bool:
         return True
     persona_id = kwargs.get("target_persona_id") or kwargs.get("target")
     return by_persona and not persona_answers_for(actor, persona_id)
-
-
-@dataclass(frozen=True)
-class FightOpponent(Shape):
-    """An opponent in the fight in the actor's room that the actor is a participant in.
-
-    Typed as the opponent's name (``study <opponent> for threat``), sent on the web as
-    ``opponent_id``. The value is the ``CombatOpponent`` row.
-    """
-
-    web_suffix: ClassVar[str] = "id"
-
-    def _fighting(self, actor: ObjectDB) -> list[Any]:
-        from world.combat.models import CombatEncounter, CombatOpponent  # noqa: PLC0415
-
-        room = actor.location
-        sheet = resolve_actor_sheet(actor)
-        if room is None or sheet is None:
-            return []
-        encounter = (
-            CombatEncounter.objects.filter(room=room, participants__character_sheet=sheet)
-            .exclude(status="completed")
-            .order_by("-created_at")
-            .first()
-        )
-        if encounter is None:
-            return []
-        return list(CombatOpponent.objects.filter(encounter=encounter))
-
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        return any(row == value for row in self._fighting(actor))
-
-    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        wanted = text.strip().lower()
-        return [row for row in self._fighting(actor) if row.name.lower() == wanted]
-
-    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return self._fighting(actor)
-
-    def lookup_id(self, actor: ObjectDB, raw_id: object) -> object | None:
-        from world.combat.models import CombatOpponent  # noqa: PLC0415
-
-        opponent_id = id_kwarg(raw_id)
-        return (
-            None if opponent_id is None else CombatOpponent.objects.filter(pk=opponent_id).first()
-        )
 
 
 @dataclass
@@ -276,7 +227,7 @@ class StudyAction(Action):
     # named question, or the number, handle or worn piece of a finding. A sight is cast first.
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(PersonSeen(), optional=True),
-        "opponent": Target(FightOpponent(), optional=True, kwarg_for_web="opponent_id"),
+        "opponent": Target(OpponentInFight(), optional=True),
         "sight": Tool(KnownTechnique(sight_only=True), optional=True, kwarg_for_web="technique_id"),
         "purpose": Text(optional=True),
         "discreet": Flag(),
@@ -407,7 +358,7 @@ class StudyItemAction(Action):
     # typed wire.
     inputs: ClassVar[dict[str, InputKind]] = {
         "owner": Target(PersonSeen(), optional=True),
-        "item": Target(LookedAtItem("owner", loose=True), kwarg_for_web=MENU_TARGET_KEY),
+        "item": Target(ItemSeen("owner", None), kwarg_for_web=MENU_TARGET_KEY),
         "purpose": Text(optional=True),
         "discreet": Flag(),
     }

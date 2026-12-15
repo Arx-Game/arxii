@@ -20,7 +20,8 @@ class InputKind:
     """What every input has: whether it may be left out, and the key the web sends it under.
 
     ``kwarg_for_web`` overrides the key; left None, a shaped input is sent as
-    ``<name>_<shape suffix>`` (``recipient_persona_id``) and an option as ``<name>``.
+    ``<name>_<shape suffix>`` (``recipient_persona_id``), once for each suffix its shape lists,
+    and an option as ``<name>``.
     """
 
     _: KW_ONLY
@@ -39,8 +40,15 @@ class ShapedInput(InputKind):
     _: KW_ONLY
     needs: tuple[Requirement, ...] = ()
 
-    def web_key(self, name: str) -> str:
-        return self.kwarg_for_web or f"{name}_{self.shape.web_suffix}"
+    def web_keys(self, name: str) -> dict[str, str]:
+        """Each key the web may send an id under, with the shape suffix it stands for."""
+        suffixes = self.shape.web_suffixes
+        if self.kwarg_for_web:
+            suffix = next(
+                (each for each in suffixes if f"{name}_{each}" == self.kwarg_for_web), suffixes[0]
+            )
+            return {self.kwarg_for_web: suffix}
+        return {f"{name}_{each}": each for each in suffixes}
 
 
 @dataclass(frozen=True)

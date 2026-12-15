@@ -82,8 +82,14 @@ from actions.constants import (
 )
 from actions.errors import ActionDispatchError, InputRefused
 from actions.inputs.binding import bind_inputs
+from actions.inputs.kinds import ShapedInput
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
+from actions.target_menu_types import (
+    INPUT_CONTAINER_ITEM,
+    INPUT_OWNER_PERSONA,
+    MENU_TARGET_KEY,
+)
 from actions.target_resolution import (
     LABELS_KWARG,
     character_in_front_of,
@@ -207,6 +213,7 @@ def dispatch_player_action(
         return _route_player_action(character, ref, kwargs, from_telnet=True, labels=labels)
     # A web client names characters by number; each one is checked before anything reads it.
     ref, checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
+    labels = _wire_labels(checked, labels)
     if refusal is not None:
         return DispatchResult(
             backend=ref.backend,
@@ -299,7 +306,7 @@ def _web_dispatch_kwargs(
     action_obj = get_action(ref.registry_key or "")
     declares = action_obj is not None and bool(action_obj.inputs)
     if declares:
-        pass
+        kwargs = _declared_ids(action_obj, ref, kwargs)
     elif ref.target_object_id is not None:
         if not web_object_ref_passes(character, ref.target_object_id):
             return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
@@ -319,6 +326,48 @@ def _web_dispatch_kwargs(
     if checked is None:
         return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
     return ref, checked, action_obj.web_refusal(character, checked)
+
+
+# The ids a typed menu's item wire carries inside it, each the key of an input of its own.
+_WIRE_CONTEXT_KEYS = (INPUT_OWNER_PERSONA, INPUT_CONTAINER_ITEM)
+
+
+def _declared_ids(action_obj: Action, ref: ActionRef, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with the ids a client put elsewhere than the kwargs, under the keys the
+    action's inputs read (#5350).
+
+    An id on the action reference (``target_persona_id``, ``target_object_id``) is read like
+    one in the kwargs, so a look at someone is checked as a look at someone and never shows the
+    room. The owner or the container an item wire names rides inside the wire and is read as
+    the ``owner`` or ``container`` input of its own. Nothing is added for a key no input reads,
+    and an id the client sent as a kwarg is kept.
+    """
+    read = {
+        key
+        for name, kind in action_obj.inputs.items()
+        if isinstance(kind, ShapedInput)
+        for key in kind.web_keys(name)
+    }
+    wanted = {"target_persona_id": ref.target_persona_id, "target_id": ref.target_object_id}
+    wire = kwargs.get(MENU_TARGET_KEY)
+    if isinstance(wire, dict):
+        wanted.update({key: wire.get(key) for key in _WIRE_CONTEXT_KEYS})
+    added = {
+        key: value
+        for key, value in wanted.items()
+        if key in read and value is not None and kwargs.get(key) is None
+    }
+    return {**kwargs, **added} if added else kwargs
+
+
+def _wire_labels(kwargs: dict[str, Any], labels: Mapping[str, str]) -> Mapping[str, str]:
+    """``labels`` with the item wire's label also on the ids lifted out of the wire, so a
+    refusal of the owner or container quotes what the client showed for the item."""
+    label = labels.get(MENU_TARGET_KEY)
+    if label is None:
+        return labels
+    lifted = {key: label for key in _WIRE_CONTEXT_KEYS if key in kwargs and key not in labels}
+    return {**labels, **lifted} if lifted else labels
 
 
 # The objects a fight declaration names by number, which may be a character (#5403). They are
