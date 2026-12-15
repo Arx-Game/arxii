@@ -619,6 +619,20 @@ different lens for check-roll contribution — see `docs/systems/checks.md`'s
 "Authoring guardrail" and "Weight calibration" sections for the deviation-from-
 baseline scoring (D3) and the weight-calibration rule (D4).
 
+### Lighting lowers a capability by degrees; a flight ward has a level (#5350) [BUILT & WIRED]
+
+`get_effective_capability_level` adds one more term to the innate level and the conditions:
+`world.locations.capability_effects.lighting_level_tenths(room, capability)`, the
+`LightingCapabilityEffect.level_tenths` (tenths of a level, unique per lighting and capability)
+for the room's felt lighting (`felt_exposure(room, stat_key=StatKey.LIGHTING)`, which already
+shelters lighting behind walls). Dim light can take half a level off sight and pitch dark the
+whole level because staff author those rows; a capability or a lighting with no row is not
+moved, and a level below 0 floors at 0. A flight ward is `PositionEdge.flight_ward_level`: the
+aerial mirror carries it to the air over the edge and `flight_passes(edge, flight_level)` lets a
+flier through only when `flight_level - ward > 0`. A character's flying level is the best
+effective level among the capabilities of her flying sources (`traversal.flight_level_of`); a
+creature or a character with no flying source of her own flies at `BASELINE_FLIGHT_LEVEL` (1).
+
 ### Capability magnitude curve — geometric scaling with contextual power (#2708, ADR-0169) [BUILT & WIRED]
 
 Two independent things changed on top of the ADR-0164 ladder above: (1) condition

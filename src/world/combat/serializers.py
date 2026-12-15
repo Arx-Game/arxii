@@ -2637,7 +2637,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """Return every edge (obstacle/gate visibility) for the encounter's room (#2006).
 
         Unlike ``position_adjacency`` (the reach graph — passable edges only,
-        gating ignored), carries is_passable/blocks_flight/gating_challenge_name
+        gating ignored), carries is_passable/flight_ward_level/gating_challenge_name
         for every edge. Empty list when the encounter has no room.
         """
         if obj.room_id is None:

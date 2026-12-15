@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 import heapq
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -24,6 +25,7 @@ from django.db.models import Q
 
 from world.areas.positioning.constants import (
     AERIAL_PROPERTY_NAME,
+    BASELINE_FLIGHT_LEVEL,
     EDGELESS_TRAVERSALS,
     CreatureTraversal,
     PositionKind,
@@ -112,7 +114,7 @@ def connect_positions(
     *,
     is_passable: bool = True,
     gating_challenge: ChallengeInstance | None = None,
-    blocks_flight: bool = False,
+    flight_ward_level: int = 0,
 ) -> PositionEdge:
     """Create a traversable edge between two positions, ordered canonically.
 
@@ -126,7 +128,7 @@ def connect_positions(
         position_b=b,
         is_passable=is_passable,
         gating_challenge=gating_challenge,
-        blocks_flight=blocks_flight,
+        flight_ward_level=flight_ward_level,
     )
     edge.full_clean()
     edge.save()
@@ -155,7 +157,7 @@ def create_conjured_obstacle(  # noqa: PLR0913
     source_rampart: Rampart | None = None,
     duration_rounds: int | None = None,
     gating_challenge: ChallengeInstance | None = None,
-    blocks_flight: bool = False,
+    flight_ward_level: int = 0,
 ) -> PositionEdge:
     """Seal the edge between two positions as a conjured obstacle.
 
@@ -199,7 +201,7 @@ def create_conjured_obstacle(  # noqa: PLR0913
             "duration_rounds": duration_rounds,
             "created_by_sheet": caster_sheet,
             "gating_challenge": gating_challenge,
-            "blocks_flight": blocks_flight,
+            "flight_ward_level": flight_ward_level,
             "integrity": wall_integrity,
             "max_integrity": wall_integrity,
             "source_rampart": source_rampart,
@@ -207,6 +209,7 @@ def create_conjured_obstacle(  # noqa: PLR0913
     )
     if displaced_gate is not None and displaced_gate != gating_challenge:
         _release_gate(displaced_gate)
+    _ward_aerial_twin_edge(edge)
     return edge
 
 
@@ -967,7 +970,7 @@ class PositionEdgeInfo:
     position_a_id: int
     position_b_id: int
     is_passable: bool
-    blocks_flight: bool
+    flight_ward_level: int
     gating_challenge_name: str | None
     integrity: int | None = None
     max_integrity: int | None = None
@@ -1029,7 +1032,7 @@ def _position_edge_info(edge: PositionEdge) -> PositionEdgeInfo:
         position_a_id=edge.position_a_id,
         position_b_id=edge.position_b_id,
         is_passable=not blocked,
-        blocks_flight=edge.blocks_flight,
+        flight_ward_level=edge.flight_ward_level,
         gating_challenge_name=gating_name,
         integrity=barrier[0] if barrier else None,
         max_integrity=barrier[1] if barrier else None,
@@ -1041,7 +1044,7 @@ def position_graph(room: ObjectDB) -> PositionGraph:
 
     Unlike ``room_position_adjacency`` (the ADJACENT-reach graph, which drops
     impassable edges and ignores gating), this returns every position and
-    every edge, with is_passable/blocks_flight/gating_challenge_name intact,
+    every edge, with is_passable/flight_ward_level/gating_challenge_name intact,
     for obstacle/gate visibility.
 
     ``room.positions_cached`` (with each position's full edge set on
@@ -1186,8 +1189,45 @@ GATED_CROSSING_HOPS = 2
 _CROSSERS_OF_GATES = (CreatureTraversal.CLIMBS, CreatureTraversal.LEAPS)
 
 
+def flight_passes(edge: PositionEdge, flight_level: Decimal) -> bool:
+    """Whether a flier of ``flight_level`` gets past ``edge``'s anti-air ward (#5350).
+
+    She must out-level it: a ward of level 2 stops fliers of level 1 and 2 and lets level 3
+    through. An edge with no ward (level 0) stops no flier above 0.
+    """
+    return flight_level - edge.flight_ward_level > 0
+
+
+def _ward_aerial_twin_edge(edge: PositionEdge) -> None:
+    """Carry a ground edge's flight ward to the aerial edge over it, when the room has one.
+
+    ``materialize_aerial_layer`` copies each ward as it draws the layer; a ward conjured
+    after that (a conjured wall over an edge already mirrored) must reach the mirror too.
+    """
+    twins = {
+        twin.elevation_anchor_id: twin
+        for twin in Position.objects.filter(
+            room_id=edge.position_a.room_id,
+            kind=PositionKind.AERIAL,
+            elevation_anchor_id__in=(edge.position_a_id, edge.position_b_id),
+        )
+    }
+    twin_a, twin_b = twins.get(edge.position_a_id), twins.get(edge.position_b_id)
+    if twin_a is None or twin_b is None:
+        return
+    mirror = edge_between(twin_a, twin_b)
+    if mirror is not None and mirror.flight_ward_level != edge.flight_ward_level:
+        mirror.flight_ward_level = edge.flight_ward_level
+        mirror.save(update_fields=["flight_ward_level"])
+
+
 def _crossing_cost(
-    edge: PositionEdge, *, touches_aerial: bool, roofed: bool, traversal: str
+    edge: PositionEdge,
+    *,
+    touches_aerial: bool,
+    roofed: bool,
+    traversal: str,
+    flight_level: Decimal = BASELINE_FLIGHT_LEVEL,
 ) -> int | None:
     """Hops to cross ``edge`` for ``traversal``; None means closed to that mover.
 
@@ -1200,8 +1240,10 @@ def _crossing_cost(
         return None
     blocked = edge_blocks_crossing(edge)
     if touches_aerial:
-        # Only a flier enters the aerial layer (vertical and aerial-horizontal edges).
-        return 1 if traversal == CreatureTraversal.FLIES and not blocked else None
+        # Only a flier enters the aerial layer (vertical and aerial-horizontal edges), and
+        # only one who out-levels the edge's flight ward.
+        flies = traversal == CreatureTraversal.FLIES
+        return 1 if flies and not blocked and flight_passes(edge, flight_level) else None
     if not blocked:
         return 1
     if traversal in _CROSSERS_OF_GATES and edge.gating_challenge_id is not None:
@@ -1242,7 +1284,9 @@ def _phases_through(edge: PositionEdge) -> bool:
     ).exists()
 
 
-def edge_crossing_cost(edge: PositionEdge, traversal: str) -> int | None:
+def edge_crossing_cost(
+    edge: PositionEdge, traversal: str, *, flight_level: Decimal = BASELINE_FLIGHT_LEVEL
+) -> int | None:
     """Hops a mover of ``traversal`` (a ``CreatureTraversal``) pays to cross ``edge``.
 
     None means the edge is closed to that mover. An edge touching an AERIAL position
@@ -1250,12 +1294,18 @@ def edge_crossing_cost(edge: PositionEdge, traversal: str) -> int | None:
     can cross costs 1 for everyone. A wall with an active gating challenge costs
     CLIMBS and LEAPS ``GATED_CROSSING_HOPS`` and is closed to WALKS and FLIES; a hard
     seal is closed to all. The vertical edge between a roofed position and the air
-    above it is closed to all (#4608).
+    above it is closed to all (#4608). A warded aerial edge (#5350) is closed to a flier
+    who does not out-level the ward; ``flight_level`` is hers (an NPC flier is the
+    baseline level, ``BASELINE_FLIGHT_LEVEL``).
     """
     a, b = edge.position_a, edge.position_b
     touches_aerial = PositionKind.AERIAL in (a.kind, b.kind)
     return _crossing_cost(
-        edge, touches_aerial=touches_aerial, roofed=roof_between(a, b), traversal=traversal
+        edge,
+        touches_aerial=touches_aerial,
+        roofed=roof_between(a, b),
+        traversal=traversal,
+        flight_level=flight_level,
     )
 
 
@@ -1267,12 +1317,21 @@ class _RoomGraph:
     edges: dict[tuple[int, int], PositionEdge]
     neighbours: dict[int, list[tuple[int, PositionEdge]]]
 
-    def cost(self, edge: PositionEdge, traversal: str) -> int | None:
+    def cost(
+        self,
+        edge: PositionEdge,
+        traversal: str,
+        flight_level: Decimal = BASELINE_FLIGHT_LEVEL,
+    ) -> int | None:
         a, b = self.nodes.get(edge.position_a_id), self.nodes.get(edge.position_b_id)
         touches_aerial = any(p is not None and p.kind == PositionKind.AERIAL for p in (a, b))
         roofed = a is not None and b is not None and roof_between(a, b)
         return _crossing_cost(
-            edge, touches_aerial=touches_aerial, roofed=roofed, traversal=traversal
+            edge,
+            touches_aerial=touches_aerial,
+            roofed=roofed,
+            traversal=traversal,
+            flight_level=flight_level,
         )
 
 
@@ -1672,7 +1731,7 @@ def take_position(
     """Voluntary entry onto the position graph for an UNPLACED actor (#2005).
 
     Restricted to ground entry-point kinds so voluntary entry can't bypass
-    gating challenges, blocks_flight, or chasm/fall semantics (spec Decision 1);
+    gating challenges, flight wards, or chasm/fall semantics (spec Decision 1);
     ELEVATED/AERIAL/etc. are reached through move_to_position / enter_aerial.
     place_in_position stays the unchecked staff/system primitive.
     """
@@ -1762,6 +1821,9 @@ def check_move_to_position(
     if target.kind == PositionKind.AERIAL and not is_aerial(objectdb):
         raise PositionTransitionError(_ERR_MOVE_CANNOT_FLY)
 
+    if edge.flight_ward_level and not _flier_passes_ward(objectdb, edge):
+        raise PositionTransitionError(_ERR_MOVE_BLOCKED)
+
     if roof_between(current, target):
         raise PositionTransitionError(_ERR_MOVE_ROOFED)
 
@@ -1830,6 +1892,16 @@ def blink_to_position(
     return _commit_position(objectdb, target, square=square)
 
 
+def _flier_passes_ward(objectdb: ObjectDB, edge: PositionEdge) -> bool:
+    """Whether ``objectdb`` out-levels the flight ward on ``edge`` (lazy: traversal imports
+    this module). A ward holds only the air: an edge with no AERIAL end is walked."""
+    from world.areas.positioning.traversal import flight_level_of
+
+    if PositionKind.AERIAL not in (edge.position_a.kind, edge.position_b.kind):
+        return True
+    return flight_passes(edge, flight_level_of(objectdb))
+
+
 def _traversals_cross(edge: PositionEdge, traversals: frozenset[str]) -> bool:
     """Whether any of ``traversals`` crosses ``edge`` (lazy: traversal imports this module)."""
     from world.areas.positioning.traversal import best_crossing_cost
@@ -1896,15 +1968,14 @@ def materialize_aerial_layer(room: ObjectDB) -> None:
         twin[g.pk] = above
         connect_positions(g, above)  # vertical
     # Horizontal: mirror every ground edge (ignore passability/gating).
-    # Edges with blocks_flight=True are NOT mirrored — no aerial passage exists.
+    # An edge's flight ward is carried to its aerial twin, where a flier must out-level it
+    # (``flight_passes``); the air over a warded edge is not shut, it has a level.
     for edge in PositionEdge.objects.filter(position_a__room=room).exclude(
         position_a__kind=PositionKind.AERIAL
     ):
-        if edge.blocks_flight:
-            continue
         a, b = twin.get(edge.position_a_id), twin.get(edge.position_b_id)
         if a is not None and b is not None:
-            connect_positions(a, b)
+            connect_positions(a, b, flight_ward_level=edge.flight_ward_level)
     # A page load may have prefetched the ground positions' edge lists; drop them all so
     # the tactical map and every later reader see the new vertical edges (#4607).
     invalidate_position_graph_caches(room)
@@ -1946,7 +2017,7 @@ def _aerial_twin(room: ObjectDB, ground: Position) -> Position:
     ``materialize_aerial_layer`` builds the whole layer once, so a ground position staged
     later has no twin until the layer is torn down. This adds that one twin the way the
     layer builder would: the vertical edge, and an aerial edge to each existing twin over
-    a ground neighbour whose edge does not block flight (#4663).
+    a ground neighbour, each carrying the ground edge's flight ward (#4663, #5350).
     """
     above = Position.objects.filter(
         room=room, kind=PositionKind.AERIAL, elevation_anchor=ground
@@ -1964,12 +2035,10 @@ def _aerial_twin(room: ObjectDB, ground: Position) -> Position:
         )
     }
     for edge in PositionEdge.objects.filter(Q(position_a=ground) | Q(position_b=ground)):
-        if edge.blocks_flight:
-            continue
         neighbour_id = edge.position_b_id if edge.position_a_id == ground.pk else edge.position_a_id
         neighbour_twin = twins.get(neighbour_id)
         if neighbour_twin is not None:
-            connect_positions(above, neighbour_twin)
+            connect_positions(above, neighbour_twin, flight_ward_level=edge.flight_ward_level)
     invalidate_position_graph_caches(room)
     return above
 

@@ -51361,7 +51361,7 @@ export interface components {
       readonly position_a_id: number;
       readonly position_b_id: number;
       readonly is_passable: boolean;
-      readonly blocks_flight: boolean;
+      readonly flight_ward_level: number;
       readonly gating_challenge_name: string | null;
       readonly integrity: number | null;
       readonly max_integrity: number | null;

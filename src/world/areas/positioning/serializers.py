@@ -86,7 +86,7 @@ class PositionEdgeSerializer(serializers.Serializer):
     position_a_id = serializers.IntegerField(read_only=True)
     position_b_id = serializers.IntegerField(read_only=True)
     is_passable = serializers.BooleanField(read_only=True)
-    blocks_flight = serializers.BooleanField(read_only=True)
+    flight_ward_level = serializers.IntegerField(read_only=True)
     gating_challenge_name = serializers.CharField(read_only=True, allow_null=True)
     integrity = serializers.IntegerField(read_only=True, allow_null=True)
     max_integrity = serializers.IntegerField(read_only=True, allow_null=True)

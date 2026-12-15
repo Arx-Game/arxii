@@ -106,7 +106,7 @@ export interface PositionEdgeInfo {
   position_a_id: number;
   position_b_id: number;
   is_passable: boolean;
-  blocks_flight: boolean;
+  flight_ward_level: number;
   gating_challenge_name: string | null;
   integrity: number | null;
   max_integrity: number | null;

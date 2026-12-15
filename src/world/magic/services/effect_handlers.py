@@ -70,7 +70,7 @@ def create_obstacle(*, payload: Any, power: int = 0) -> None:
     a = Position.objects.get(pk=payload.position_a_id)
     b = Position.objects.get(pk=payload.position_b_id)
     # Suppression justified: flow-payload optional param (fields vary per FlowDefinition).
-    blocks_flight = getattr(payload, "blocks_flight", False)  # noqa: GETATTR_LITERAL
+    flight_ward_level = getattr(payload, "flight_ward_level", 0)  # noqa: GETATTR_LITERAL
     # Suppression justified: flow-payload optional param (fields vary per FlowDefinition).
     caster_sheet = getattr(payload, "caster_sheet", None)  # noqa: GETATTR_LITERAL
     # Suppression justified: flow-payload optional param (fields vary per FlowDefinition).
@@ -89,7 +89,7 @@ def create_obstacle(*, payload: Any, power: int = 0) -> None:
         integrity=CONJURED_WALL_BASE_INTEGRITY + power,
         duration_rounds=duration_rounds,
         gating_challenge=gate,
-        blocks_flight=blocks_flight,
+        flight_ward_level=flight_ward_level,
     )
 
 

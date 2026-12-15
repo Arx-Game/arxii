@@ -3122,7 +3122,8 @@ def get_effective_capability_level(
     action_ctx: "PullActionContext | None" = None,  # noqa: ARG001 - see docstring
 ) -> Decimal:
     """Effective capability level = the innate level, plus every active condition effect's
-    ``level_tenths / 10``, plus the point sources read as a share of a level, floored at 0
+    ``level_tenths / 10``, plus the room's lighting row for it (``lighting_level_tenths``),
+    plus the point sources read as a share of a level, floored at 0
     (#5350).
 
     The point sources keep their own columns and are read as check points: a
@@ -3184,7 +3185,15 @@ def get_effective_capability_level(
 
     item_value = item_capability_values(character_sheet.character).get(capability.pk, 0)
     points = modifier_total + grant_floor + pull_value + item_value
-    level = Decimal(capability.innate_level_tenths + condition_tenths) / TENTHS_PER_LEVEL
+    # The room she stands in lights or darkens it (#5350): a lighting row moves the capability
+    # by tenths of a level, and the floor below keeps it from going under 0.
+    from world.locations.capability_effects import lighting_level_tenths  # noqa: PLC0415
+
+    lighting_tenths = lighting_level_tenths(character_sheet.character.location, capability)
+    level = (
+        Decimal(capability.innate_level_tenths + condition_tenths + lighting_tenths)
+        / TENTHS_PER_LEVEL
+    )
     if points:
         level += points_to_level(points)
     return max(Decimal(0), level)

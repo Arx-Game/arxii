@@ -75,7 +75,7 @@ class PathServiceHoldsItsContract(HypothesisTestCase):
         for a, b, state, blocks_flight in edges:
             here, there = positions[a], positions[b]
             if state == OPEN:
-                connect_positions(here, there, blocks_flight=blocks_flight)
+                connect_positions(here, there, flight_ward_level=int(blocks_flight))
                 continue
             gate = {HARD_SEAL: None, GATED: active, CLIMBED: spent}[state]
             create_conjured_obstacle(
@@ -84,7 +84,7 @@ class PathServiceHoldsItsContract(HypothesisTestCase):
                 caster_sheet=None,
                 integrity=5,
                 gating_challenge=gate,
-                blocks_flight=blocks_flight,
+                flight_ward_level=int(blocks_flight),
             )
         return positions
 

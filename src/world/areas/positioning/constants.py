@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import models
 
 
@@ -65,6 +67,12 @@ class ReactionReach(models.TextChoices):
 
 
 AERIAL_PROPERTY_NAME = "aerial"
+
+# The flying level of a flier whose power is not a capability read: an NPC's FLIES traversal
+# and a character who took flight by an effect with no flying source of her own. Level 1 is
+# the check curve's first step, the level of an unimpaired creature (#5350), so a ward of
+# level 1 stops her and a ward of level 0 never does.
+BASELINE_FLIGHT_LEVEL = Decimal(1)
 
 
 # Plummet content identity keys (#1228). The fall DamageType, the Falling

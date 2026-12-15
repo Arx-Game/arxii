@@ -120,7 +120,7 @@ describe('battle map features (#4675)', () => {
             position_a_id: 1,
             position_b_id: 3,
             is_passable: true,
-            blocks_flight: false,
+            flight_ward_level: 0,
             gating_challenge_name: null,
           },
         ]}

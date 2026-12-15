@@ -53,9 +53,9 @@ class _Yard(TestCase):
         disconnect_positions(self.a, self.d)
         disconnect_positions(self.d, self.c)
 
-    def hard_seal(self, *, blocks_flight: bool = False) -> None:
+    def hard_seal(self, *, flight_ward_level: int = 0) -> None:
         create_conjured_obstacle(
-            self.b, self.c, caster_sheet=None, integrity=10, blocks_flight=blocks_flight
+            self.b, self.c, caster_sheet=None, integrity=10, flight_ward_level=flight_ward_level
         )
 
     def gate(self) -> None:

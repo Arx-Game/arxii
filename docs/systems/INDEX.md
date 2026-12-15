@@ -2393,7 +2393,7 @@ consequence effects for graph mutation and flight), and Rampart living barriers
 - **Models:** `Position` (`PositionKind` discriminator; `elevation_anchor` self-FK —
   the ground node an AERIAL or CHASM node is anchored to; `layout_x`/`layout_y`
   nullable-small-integer cosmetic tactical-map coordinates, #2006), `PositionEdge` (optional
-  `gating_challenge` FK + `is_passable` + `blocks_flight`; a conjured wall's nullable
+  `gating_challenge` FK + `is_passable` + `flight_ward_level` (a level a flier must out-level, #5350); a conjured wall's nullable
   `integrity`/`max_integrity` and `source_rampart` FK, #4606), `ObjectPosition` (OneToOne
   occupancy); **abstract bases** `PositionNodeBase` (with the cover facts `is_roofed` /
   `screens_ranged`, #4608, ADR-4608-A: no strike between the air and a roofed position, a

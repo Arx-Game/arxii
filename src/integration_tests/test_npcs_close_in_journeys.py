@@ -771,8 +771,8 @@ class WallsOnTheCauseway(_TheCauseway):
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
         self.assertShownRow(self.hobb, MOVES_TO.format(name="Hawk", position="Above Gate"))
 
-    def test_a_wall_that_blocks_flight_stops_the_hawk(self) -> None:
-        self.edge_sealed_between_gate_and_yard(blocks_flight=True)
+    def test_a_wall_with_a_flight_ward_stops_the_hawk(self) -> None:
+        self.edge_sealed_between_gate_and_yard(flight_ward_level=1)
         hawk = self.creature("Hawk", at=self.yard, hops=2, traversal=CreatureTraversal.FLIES)
 
         self.resolve()

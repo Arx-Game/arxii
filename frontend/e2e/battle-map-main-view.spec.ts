@@ -69,7 +69,7 @@ const EDGES = LINKS.map(([a, b]) => ({
   position_a_id: a,
   position_b_id: b,
   is_passable: true,
-  blocks_flight: false,
+  flight_ward_level: 0,
   gating_challenge_name: null,
   integrity: null,
   max_integrity: null,
