@@ -50,7 +50,7 @@ from world.species.language_progression import get_language_training_config
 from world.species.models import LanguageTrainingConfig
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait, TraitCategory, TraitType
 
-NO_SUCH_MOOD = "There is no mood called '{}'."
+NO_SUCH_MOOD = "'{}' not found."
 UNKNOWN_TONGUE = "You don't know that tongue."
 
 
@@ -110,7 +110,7 @@ class FeelingAndSensing(JourneyCase):
         for mood_id in (retired.pk, 999999):
             refused = self.web(self.ysmay, "set_mood", mood_id=mood_id)
             self.assertFalse(refused.detail.success)
-            self.assertEqual(refused.detail.message, "There is no such mood.")
+            self.assertEqual(refused.detail.message, f"'{mood_id}' not found.")
         self.assertEqual(self.mood_of(self.ysmay), self.angry.pk)
 
         cleared = self.web(self.ysmay, "set_mood")
