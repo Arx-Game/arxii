@@ -371,6 +371,23 @@ def _render_speech_for_listener(  # noqa: PLR0913 - a listener's language and he
     )
 
 
+def _heard_by_ear(obj: ObjectDB, text: str) -> str:
+    """What ``obj`` follows of ``text`` said to her alone (a whisper, a mutter's full text, or
+    its fragment, #5350): her way of following speech grades it as it does a say, through
+    ``render_speech``. The speaker chose her as the audience, so the language never garbles
+    it: only how well she hears does."""
+    from world.species.language_services import speech_bands  # noqa: PLC0415
+
+    return _render_speech_for_listener(
+        obj,
+        text,
+        language=None,
+        speaker_band=Fluency.FLUENT,
+        listener_values={},
+        bands=speech_bands([obj.pk]),
+    )
+
+
 @dataclass(frozen=True)
 class _SayAudience:
     """Who a say reaches in the room, and how each follows it (#5350)."""
@@ -623,7 +640,11 @@ def _deliver_mutter(
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
-            render_line(actor.get_display_name(receiver), InteractionMode.MUTTER, text),
+            render_line(
+                actor.get_display_name(receiver),
+                InteractionMode.MUTTER,
+                _heard_by_ear(receiver, text),
+            ),
             echo_of=InteractionMode.MUTTER,
         )
     listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
@@ -643,7 +664,9 @@ def _deliver_mutter(
         bystander_state = sdm.initialize_state_for_object(obj)
         send_message(
             bystander_state,
-            render_line(actor.get_display_name(obj), InteractionMode.MUTTER, fragment),
+            render_line(
+                actor.get_display_name(obj), InteractionMode.MUTTER, _heard_by_ear(obj, fragment)
+            ),
             echo_of=InteractionMode.MUTTER,
         )
 
@@ -1429,7 +1452,7 @@ def _deliver_whisper(
         render_line(
             caller_state.get_display_name(looker=target_state),
             InteractionMode.WHISPER,
-            text,
+            _heard_by_ear(target_state.obj, text),
             language_name=language_name,
         ),
         echo_of=InteractionMode.WHISPER,

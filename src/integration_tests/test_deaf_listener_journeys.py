@@ -1,11 +1,13 @@
-"""A deaf listener hears a say with its words garbled away (#5350, Task 40).
+"""A deaf listener hears speech with its words garbled away (#5350, Task 40).
 
 Journey row: "A deaf listener gets a say with its words garbled away" in
 ``docs/testing/journeys.md``. Deafness has degrees: a listener with no hearing is told
 ``"..."``, one with partial hearing is told the words garbled at the band her hearing level
 maps to (``SpeechFollowingBand`` rows), and a way of following speech (lip reading, an
 ``Application`` marked ``follows_speech``) lets her follow the words, until a condition
-nullifies it and she drops back to her hearing alone. A pose reaches her whole.
+nullifies it and she drops back to her hearing alone. A pose reaches her whole. A whisper to her
+and a mutter that names her are speech too: the same hearing grades them, on telnet, in the
+live frame and in the stored read, and a mutter's fragment is graded for the bystanders.
 """
 
 from __future__ import annotations
@@ -198,3 +200,62 @@ class DeafListenerHearsNoWords(JourneyCase):
         self.assertNotShownRow(self.dorran, "vault")
         self.assertShownRow(self.dorran, "...")
         self.assertEqual(list(Interaction.objects.values_list("content", flat=True)), [])
+
+
+class DeafListenerIsWhisperedAndMuttered(DeafListenerHearsNoWords):
+    """Ysmay whispers and mutters to Hobb who hears, Dorran who is deaf and Wren half deaf."""
+
+    def rows_of(self, character: ObjectDB, mode: str) -> list[str]:
+        return [row["content"] for row in self.feed_of(character) if row["mode"] == mode]
+
+    def test_a_whisper_reaches_the_receiver_by_how_she_hears(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, f"whisper Hobb={TEXT}")
+        self.telnet(self.ysmay, f"whisper Dorran={TEXT}")
+        self.telnet(self.ysmay, f"whisper Wren={TEXT}")
+
+        self.assertIn(TEXT, self.said(self.hobb))
+        deaf = self.said(self.dorran)
+        self.assertIn("...", deaf)
+        self.assertNotIn("vault", deaf)
+        half = self.said(self.wren)
+        self.assertNotIn(TEXT, half)
+        self.assertIn("...", half)
+
+    def test_the_whispers_live_frame_and_stored_read_agree_with_the_telnet_line(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+        self.telnet(self.ysmay, f"whisper Hobb={TEXT}")
+        self.telnet(self.ysmay, f"whisper Dorran={TEXT}")
+
+        self.assertShownRow(self.hobb, TEXT)
+        self.assertNotShownRow(self.dorran, "vault")
+        self.assertShownRow(self.dorran, "...")
+        self.assertEqual(self.rows_of(self.hobb, "whisper"), [TEXT])
+        self.assertEqual(self.rows_of(self.dorran, "whisper"), ["..."])
+        # The writer reads what she wrote, and a pose still reaches the deaf receiver whole.
+        self.assertEqual(self.rows_of(self.ysmay, "whisper"), [TEXT, TEXT])
+
+    def test_a_mutter_reaches_each_receiver_by_how_she_hears_and_the_fragment_the_room(
+        self,
+    ) -> None:
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, f"mutter Hobb,Dorran={TEXT}")
+
+        self.assertIn(TEXT, self.said(self.hobb))
+        deaf = self.said(self.dorran)
+        self.assertIn("...", deaf)
+        self.assertNotIn("vault", deaf)
+        self.assertShownRow(self.hobb, TEXT)
+        self.assertNotShownRow(self.dorran, "vault")
+        self.assertNotIn(TEXT, " ".join(self.rows_of(self.dorran, "mutter")))
+        self.assertIn(TEXT, self.rows_of(self.hobb, "mutter"))
+
+    def test_a_mutters_fragment_is_graded_for_a_deaf_bystander(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, f"mutter Hobb={TEXT}")
+
+        self.assertNotIn("vault", self.said(self.dorran))
+        self.assertNotIn("vault", " ".join(self.rows_of(self.dorran, "mutter")))

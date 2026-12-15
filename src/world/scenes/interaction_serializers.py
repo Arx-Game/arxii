@@ -19,7 +19,12 @@ from world.magic.services.pose_marks import (
     pending_picks_payload,
 )
 from world.quirks.constants import EntryKind
-from world.scenes.constants import InteractionMode, PoseKind, ScenePrivacyMode
+from world.scenes.constants import (
+    FOLLOWED_BY_EAR_MODES,
+    InteractionMode,
+    PoseKind,
+    ScenePrivacyMode,
+)
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.line_rendering import render_line
 from world.scenes.models import (
@@ -592,7 +597,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
         language = obj.language if obj.language_id else None
         tagged = language is not None and not language.is_universal
         # What is said is followed by ear (#5350); a pose or an emit is read.
-        followed_by_ear = obj.mode == InteractionMode.SAY
+        followed_by_ear = obj.mode in FOLLOWED_BY_EAR_MODES
         if not tagged and not followed_by_ear:
             return obj.content
         if bool(self.context.get("is_staff", False)):
@@ -602,10 +607,21 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return obj.content
         viewer_persona_ids: set[int] = set(self.context.get("persona_ids", set()))
         receiver_persona_ids = {r.persona_id for r in obj.cached_receivers}
-        if viewer_persona_ids & receiver_persona_ids:
-            return obj.content
         from world.species.language_constants import Fluency, fluency_band  # noqa: PLC0415
         from world.species.language_services import render_speech  # noqa: PLC0415
+
+        if viewer_persona_ids & receiver_persona_ids:
+            # The speaker chose her, so the language never garbles it; her hearing still
+            # grades it (#5350).
+            if not followed_by_ear:
+                return obj.content
+            return render_speech(
+                obj.content,
+                language=None,
+                speaker_band=Fluency.FLUENT,
+                listener_value=0,
+                speech_band=self._speech_band_for_viewer(set()),
+            )
 
         if obj.scene_id is None:
             participant_sheet_ids: set[int] = set()

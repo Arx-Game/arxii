@@ -30,6 +30,13 @@ class InteractionMode(models.TextChoices):
     OUTCOME = "outcome", "Outcome"
 
 
+# What a listener follows by ear (#5350): her hearing grades these through ``render_speech``.
+# A pose or an emit is read, not heard.
+FOLLOWED_BY_EAR_MODES: frozenset[str] = frozenset(
+    {InteractionMode.SAY, InteractionMode.WHISPER, InteractionMode.MUTTER}
+)
+
+
 class InteractionVisibility(models.TextChoices):
     """Per-interaction privacy override. Can only escalate, never reduce.
 

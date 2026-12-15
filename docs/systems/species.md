@@ -107,8 +107,10 @@ instead of snapshotting per ADR-0170's pattern).
   `speech_band` joins the speaker's and the listener's language bands as the lowest of the three.
   A condition that nullifies the compensating capability leaves her on her hearing alone. Say is
   delivered per listener whenever anyone follows less than fully
-  (`actions/definitions/communication.py` `_deliver_say`); a whisper or mutter names its audience
-  and is not graded by hearing. `garble_text(seed_key=None)` (SystemRandom, non-reproducible) is
+  (`actions/definitions/communication.py` `_deliver_say`); a whisper, a mutter's full text to its receivers and a mutter's fragment to the room are
+  graded by the listener's hearing the same way (`_heard_by_ear`; the audience's language never
+  garbles them), on telnet, in the live push and in the stored read
+  (`FOLLOWED_BY_EAR_MODES`); a pose or an emit is read, not heard. `garble_text(seed_key=None)` (SystemRandom, non-reproducible) is
   `mutter_fragment`'s pre-existing behavior — mutter still garbles randomly per-read, not
   per-language.
 

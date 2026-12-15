@@ -16,6 +16,7 @@ from web.webclient.message_types import WebsocketMessageType
 from world.conditions.thumbnail_services import persona_face_url
 from world.scenes.block_services import social_control_excluded_target_ids
 from world.scenes.constants import (
+    FOLLOWED_BY_EAR_MODES,
     InteractionMode,
     InteractionVisibility,
     PoseKind,
@@ -1141,8 +1142,8 @@ def _speech_render_for(
     listener_pks = [obj.pk for obj in listeners if obj.pk != writer_char.pk]
     # How well each listener follows speech at all (hearing, or a way of following it, #5350):
     # one batched read for the whole audience, empty when nobody's hearing can be lowered.
-    # Only what is said is followed by ear: a pose or an emit is read, not heard.
-    bands = speech_bands(listener_pks) if mode == InteractionMode.SAY else {}
+    # Only what is said, whispered or muttered is followed by ear: a pose or an emit is read.
+    bands = speech_bands(listener_pks) if mode in FOLLOWED_BY_EAR_MODES else {}
     if not tagged and all(band == Fluency.FLUENT for band in bands.values()):
         return None
 
@@ -1411,7 +1412,18 @@ def push_interaction(
         # Receiver-scoped modes (whisper, place-scoped, escalated visibility) keep
         # full text to their explicit receivers — the speaker chose this audience,
         # so it never gets the language garble (#2993).
-        _send_to_objects(audience or [], payload)
+        # Their hearing still grades it (#5350): only the language never garbles it.
+        _send_to_objects(
+            audience or [],
+            payload,
+            render_for=_speech_render_for(
+                content=interaction.content,
+                mode=interaction.mode,
+                language=None,
+                persona=persona,
+                listeners=audience or [],
+            ),
+        )
     elif location is not None:
         _broadcast_to_location(
             location,
@@ -1567,7 +1579,17 @@ def push_ephemeral_interaction(  # noqa: PLR0913 - ephemeral payload mirrors per
     )
 
     if recipients is not None:
-        _send_to_objects(recipients, payload)
+        _send_to_objects(
+            recipients,
+            payload,
+            render_for=_speech_render_for(
+                content=content,
+                mode=mode,
+                language=None,
+                persona=persona,
+                listeners=recipients,
+            ),
+        )
     else:
         location = persona.character_sheet.character.location
         if location is None:
