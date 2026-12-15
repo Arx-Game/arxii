@@ -9,9 +9,11 @@ off a blow by the gap between its damage level and that toughness. The expected 
 worked by hand from the tables ``seed_modifier_value_tables`` writes:
 
 - A level 1 character (the factory's) has a level width of 26 - 18 = 8 check points and a
-  toughness of 0 of her own (half of level 1's baseline of 18 is 9 points, under level 1).
-- The smoke form's 10 Physical resistance a severity point at severity 6 is 60 points, and
-  60 / 8 = 7.5 levels of toughness.
+  toughness of 0.5 of her own (half of level 1's baseline of 18 is 9 points, which is half of
+  the first step up from level 0, whose baseline is 0).
+- The smoke form's 10 Physical resistance a severity point at severity 6 is 60 points, which
+  carry her from baseline 18 to 78 (level 8.5), so 8.5 - 1 = 7.5 levels of toughness, and her
+  Physical toughness is 0.5 + 7.5 = 8.
 - The damage ranges are 22 to 34 at level 3 (middle 28) and 34 to 51 at level 4 (middle 42.5),
   76 to 114 at level 6 (middle 95) and 114 to 171 at level 7 (middle 142.5).
 - Mitigation by gap: -2 or lower 80 percent, -1 60, 0 40, 1 25, 2 15, 3 5, 4 or more 0, in a
@@ -113,10 +115,12 @@ class UntypedDamageIsPhysicalTests(TestCase):
     def test_existing_physical_vulnerability_now_meets_untyped_weapon_hits(self):
         """A Flanked-style Physical -15 row lowers her toughness, so an untyped hit is cut less.
 
-        A flat 12 is below level 1's middle of 12.5, so it reads level 1. Her toughness is 0, so
-        the gap is 1 and mitigation takes 25 percent: 12 x 75 / 100 = 9. With the row her
-        toughness is -15 / 8 = -1.875, so the gap is 2.875, which is 15 - 10 x 0.875 = 6.25
-        percent: 12 x 93.75 / 100 = 11.25, which rounds to 11.
+        A flat 12 is below level 1's middle of 12.5, so it reads level 1. Her toughness is 0.5, so
+        the gap is 0.5 and mitigation takes 32.5 percent: 12 x 67.5 / 100 = 8.1, which rounds to
+        8. With the row her resistance is -15 points, from baseline 18 down to 3, which is level
+        3 / 18 = 0.1667, so it is 0.1667 - 1 = -0.8333 levels and her toughness is 0.5 - 0.8333 =
+        -0.3333. The gap is 1.3333, which is 25 - 10 x 0.3333 = 21.67 percent: 12 x 78.33 / 100 =
+        9.4, which rounds to 9.
         """
         physical = _designate_physical()
         flanked = ConditionTemplateFactory()
@@ -124,11 +128,11 @@ class UntypedDamageIsPhysicalTests(TestCase):
             condition=flanked, damage_type=physical, modifier_value=-15
         )
         participant = _pc()
-        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 9)
+        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 8)
 
         apply_condition(participant.character_sheet.character, flanked)
 
-        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 11)
+        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 9)
 
 
 class IncorporealResistanceTests(TestCase):
@@ -150,20 +154,20 @@ class IncorporealResistanceTests(TestCase):
         return apply_damage_to_participant(self.participant, amount, flat=True, **kwargs)
 
     def test_scenario_1_ordinary_untyped_hit_is_cut_to_a_fifth(self):
-        """A 40 reads level 3 + 12 / 14.5 = 3.83, a gap of 3.83 - 7.5 = -3.67 to her toughness:
+        """A 40 reads level 3 + 12 / 14.5 = 3.83, a gap of 3.83 - 8 = -4.17 to her toughness:
         past the last row, so 80 percent comes off and 40 x 20 / 100 = 8 lands."""
         self.assertEqual(self._blow(40).damage_dealt, 8)
 
     def test_scenario_2_overwhelming_hit_gets_through(self):
-        """A 100 reads level 6 + 5 / 47.5 = 6.105, a gap of -1.395: 80 - 20 x 0.605 = 67.9
-        percent comes off, so 100 x 32.1 / 100 = 32.1, which rounds to 32 lands."""
-        self.assertEqual(self._blow(100).damage_dealt, 32)
+        """A 100 reads level 6 + 5 / 47.5 = 6.105, a gap of -1.895: 80 - 20 x 0.105 = 77.9
+        percent comes off, so 100 x 22.1 / 100 = 22.1, which rounds to 22 lands."""
+        self.assertEqual(self._blow(100).damage_dealt, 22)
 
     def test_scenario_3_fire_is_untouched(self):
-        """Her toughness to fire is 0, so the gap is 3.83: 5 - 5 x 0.83 = 0.86 percent comes
-        off a 40, which is 39.66 and rounds to 40."""
+        """Her toughness to fire is her own 0.5, so the gap is 3.33: 5 - 5 x 0.33 = 3.36 percent
+        comes off a 40, which is 38.66 and rounds to 39."""
         fire = DamageTypeFactory(name="Fire")
-        self.assertEqual(self._blow(40, damage_type=fire).damage_dealt, 40)
+        self.assertEqual(self._blow(40, damage_type=fire).damage_dealt, 39)
 
 
 class KnockbackNeedsAHitThatLandsTests(TestCase):

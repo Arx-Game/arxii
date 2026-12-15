@@ -96,14 +96,17 @@ class ResolveNpcAttackTests(TestCase):
 
     # The seeded tables fix every number below. The opponent is level 1 and the entry has no
     # attack size, so the blow is damage level 1, whose range is 10 to 15 (the middle, 12.5,
-    # rounds half up to 13). The defender has no class, so her toughness is 0 and the gap is
-    # 1 - 0 = 1, where mitigation takes 25 percent: 13 x 0.75 = 9.75, which rounds to 10.
-    FULL_BLOW = 10
+    # rounds half up to 13). The defender has no class, so she stands at level 1 with her level
+    # term, half the 18-point baseline: 9 points, which is half of the first step up from level
+    # 0, so her toughness is 0.5. The gap is 1 - 0.5 = 0.5, halfway from 40 to 25 percent
+    # mitigation, 32.5 percent: 13 x 0.675 = 8.775, which rounds to 9.
+    FULL_BLOW = 9
     # A Success on the defense roll caps her toughness roll at Success, which takes 0.3 of a
-    # level (the seeded impact share) off the blow: level 0.7 still reads the level 1 range
-    # (13), and the gap 0.7 sits 70 percent of the way from 40 to 25 percent mitigation,
-    # 29.5 percent: 13 x 0.705 = 9.165, which rounds to 9.
-    CAPPED_AT_SUCCESS_BLOW = 9
+    # level (the seeded impact share) off the blow: level 0.7 reads 0.7 of the level 1 row
+    # (level 0 is 0), a range of 7 to 10.5 (11), whose middle is 9. The gap 0.7 - 0.5 = 0.2 sits
+    # 20 percent of the way from 40 to 25 percent mitigation, 37 percent: 9 x 0.63 = 5.67,
+    # which rounds to 6.
+    CAPPED_AT_SUCCESS_BLOW = 6
 
     def test_defense_success_or_better_avoids_the_hit(self) -> None:
         for level in (1, 2):
