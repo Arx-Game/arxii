@@ -110,6 +110,19 @@ class CmdDuelJourneyTests(TestCase):
         challenge.refresh_from_db()
         self.assertEqual(challenge.status, DuelChallengeStatus.PENDING)
 
+    def test_bare_duel_lists_what_is_pending_for_each_side(self) -> None:
+        """Bare ``duel`` reads the status listing: no challenge, then each side of one."""
+        told: list[str] = []
+        for who in (self.challenger, self.target):
+            who.msg = lambda *args, **kwargs: told.append(str(args[0]))  # noqa: ARG005
+        _run(self.challenger, "")
+        self.assertIn("You have no pending duel challenges.", told[-1])
+        challenge = self._challenge()
+        _run(self.target, "")
+        self.assertIn(f"Pending challenge from Challenger (#{challenge.pk})", told[-1])
+        _run(self.challenger, "")
+        self.assertIn(f"You have challenged Target (#{challenge.pk}) — duel withdraw.", told[-1])
+
     def test_decline_terminates_without_encounter(self) -> None:
         challenge = self._challenge()
 

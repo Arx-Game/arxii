@@ -506,6 +506,76 @@ def _active_duel_participant(actor: ObjectDB) -> object | None:
     )
 
 
+_STATUS_HEADER = (
+    "|wDuel actions|n: challenge <name>, accept [id], decline [id], withdraw [id], risk"
+)
+_NO_CHALLENGES = "You have no pending duel challenges."
+
+
+def _duellist_name(actor: ObjectDB, sheet: CharacterSheet, face: object | None) -> str:
+    """The face a challenge was made with, as the actor sees it (#5403).
+
+    A row with no stored face reads the face worn now.
+    """
+    if face is None:
+        return sheet.character.get_display_name(actor)
+    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
+
+    name, _ = resolve_display_for_viewer(face, viewer_sheet=actor.character_sheet)
+    return name
+
+
+def duel_status_lines(actor: ObjectDB) -> list[str]:
+    """The actor's pending challenges and current duel state, one line each."""
+    lines = [_STATUS_HEADER]
+    incoming = _pending_challenge_for_challenged(actor)
+    outgoing = _pending_challenge_for_challenger(actor)
+    participant = _active_duel_participant(actor)
+    if incoming is not None:
+        # A GM's lethal challenge has no PC challenger.
+        challenger = (
+            incoming.opponent_name
+            if incoming.challenger_sheet is None
+            else _duellist_name(actor, incoming.challenger_sheet, incoming.challenger_persona)
+        )
+        lines.append(
+            f"Pending challenge from {challenger} (#{incoming.pk}) — duel accept / duel decline."
+        )
+    if outgoing is not None:
+        challenged = _duellist_name(actor, outgoing.challenged_sheet, outgoing.challenged_persona)
+        lines.append(f"You have challenged {challenged} (#{outgoing.pk}) — duel withdraw.")
+    if participant is not None:
+        if participant.encounter.is_lethal:
+            lines.append(
+                "You are in a lethal duel; duel risk to acknowledge the risk, "
+                "combat yield to concede."
+            )
+        else:
+            lines.append("You are in a duel; combat yield to concede.")
+    if incoming is None and outgoing is None and participant is None:
+        lines.append(_NO_CHALLENGES)
+    return lines
+
+
+@dataclass
+class DuelStatusAction(Action):
+    """List the actor's pending duel challenges and current duel state."""
+
+    key: str = "duel_status"
+    name: str = "Duel status"
+    icon: str = "swords"
+    category: str = "combat"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return ActionResult(success=True, message="\n".join(duel_status_lines(actor)))
+
+
 @dataclass
 class YieldAction(Action):
     """Concede an active DUEL — the yielding PC loses immediately.
