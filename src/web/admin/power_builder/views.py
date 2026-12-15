@@ -46,6 +46,7 @@ from world.magic.models import Gift, PathGiftGrant, Technique, TechniqueCapabili
 from world.magic.services.technique_builder import create_technique
 from world.magic.services.technique_effects import invalidate_technique_payload_caches
 from world.mechanics.models import Application
+from world.mechanics.property_reader import forget_listed_properties
 
 #: What a technique added here starts with; "edit all" changes any of them.
 NEW_TECHNIQUE_LEVEL = 1
@@ -290,7 +291,11 @@ def _save_condition_properties(row: live.OtherRow, forms: _Forms, data: dict) ->
     current = row.template_property_ids
     candidate_ids = {pk for pk, _label in form.fields["properties"].choices}
     wanted = (current - candidate_ids) | set(data["properties"])
-    return _set_properties(row.template, current, wanted)
+    changed = _set_properties(row.template, current, wanted)
+    if changed:
+        # A many-to-many write calls no ``save()``: drop the reader's cached list (#5350).
+        forget_listed_properties(row.template)
+    return changed
 
 
 def _save_others(page: live.PowerPage, forms: _Forms) -> list[CreditedContent]:

@@ -57,6 +57,7 @@ from world.mechanics.derived_amount_models import DerivedAmountMixin
 
 if TYPE_CHECKING:
     from world.conditions.handlers import ConditionTemplateReactiveHandler
+    from world.mechanics.models import Property
     from world.scenes.models import Persona
 
 # FK string constants reused across many fields / NaturalKeyConfig dependency
@@ -852,6 +853,17 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         return cls.objects.get_by_natural_key(name)
 
     @PrunedCachedProperty
+    def cached_properties(self) -> list[Property]:
+        """The properties this condition lists, loaded once (#5350).
+
+        The one property reader asks it for every holder carrying the condition. Every writer
+        of ``properties`` drops it through ``forget_listed_properties``
+        (``world.mechanics.property_reader``): the admin's ``save_related`` and the staff
+        builders. A deleted property drops out on read.
+        """
+        return list(self.properties.all())
+
+    @PrunedCachedProperty
     def cached_stages(self) -> list[ConditionStage]:
         """This condition's stages (ADR-0298).
 
@@ -1086,6 +1098,17 @@ class ConditionStage(
 
     # Clears the condition's cached_stages on save and delete (ADR-0298).
     related_cache_fields: ClassVar[list[str]] = ["condition"]
+
+    @PrunedCachedProperty
+    def cached_properties(self) -> list[Property]:
+        """The properties this stage lists, loaded once (#5350).
+
+        The one property reader asks it for every holder carrying the stage as its current
+        one. Every writer of ``properties`` drops it through ``forget_listed_properties``
+        (``world.mechanics.property_reader``): the admin's ``save_related`` and the staff
+        builders. A deleted property drops out on read.
+        """
+        return list(self.properties.all())
 
     @PrunedCachedProperty
     def cached_check_modifiers(self) -> list[ConditionCheckModifier]:

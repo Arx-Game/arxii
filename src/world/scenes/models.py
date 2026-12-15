@@ -656,6 +656,17 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         return f"{self.name} ({self.get_persona_type_display()})"
 
     @PrunedCachedProperty
+    def cached_properties(self) -> list:
+        """The property tags on this face, loaded once (#5350).
+
+        The one property reader asks it for every holder presenting as this face. Every writer
+        of ``properties`` drops it through ``forget_listed_properties``
+        (``world.mechanics.property_reader``): the admin's ``save_related``. A deleted
+        property drops out on read.
+        """
+        return list(self.properties.all())
+
+    @PrunedCachedProperty
     def cached_trait_descriptors(self) -> list:
         """This face's words and values for appearance traits, with the trait and option
         joined in, loaded once (#5403). Cleared by any ``PersonaTraitDescriptor`` save or

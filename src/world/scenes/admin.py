@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from world.admin_utils import OneRowPerFormSet
+from world.mechanics.property_reader import forget_listed_properties
 from world.scenes.models import (
     BlockContactFlag,
     DistinctionPersonaGrant,
@@ -119,6 +120,11 @@ class PersonaAdmin(admin.ModelAdmin):
     list_filter = ["persona_type", "created_at"]
     search_fields = ["name", "character__db_key"]
     readonly_fields = ["created_at"]
+
+    def save_related(self, request: object, form: object, formsets: object, change: bool) -> None:
+        """Save the tags, then drop the face's cached list of them (#5350)."""
+        super().save_related(request, form, formsets, change)  # ty: ignore[invalid-argument-type]
+        forget_listed_properties(form.instance)  # ty: ignore[unresolved-attribute]
 
     def save_model(self, request: object, obj: Persona, form: object, change: bool) -> None:
         """A staff-set Thumbnail also sets the text copy poses read (#4889).

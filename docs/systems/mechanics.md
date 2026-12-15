@@ -643,11 +643,26 @@ condition severity and condition duration; the admin refuses any other kind.
 (`world/mechanics/effect_targets.py`) returns an `OpponentFacts` (`world/mechanics/types.py`):
 - A property is had when the target has a stored `ObjectProperty` row, when the template or the
   current stage of one of its active conditions grants it (the same route
-  `PropertyRequirement._granted_by_condition` reads), or, for a player character, when its primary
-  persona carries it as a tag (`CharacterSheet.has_property`).
+  `PropertyRequirement._granted_by_condition` reads), or, for a player character, when the persona
+  it presents as carries it as a tag (`CharacterSheet.has_property`).
 - A condition is had when the target holds an active instance of the template. Active is the
   conditions app's own meaning: not suppressed and not past an in-game expiry.
 - It is four bounded queries however many conditions the target holds, and nothing for no object.
+
+**The shared property reader and its caches (#5350).** `read_property(holder, prop)` and
+`read_properties(holders)` (`world/mechanics/property_reader.py`) answer "does this holder carry
+that property, at what value, and does it show" for a stored `ObjectProperty` row, a tag on the
+persona the holder presents as, and a property listed by the template or current stage of an
+active condition. `Character.has_property(name)` and `CharacterSheet.has_property(prop)` read
+through it. A repeat read costs no query: the lists are kept on the rows the identity map holds
+(`cached_object_properties` on the object, `cached_properties` on `Persona`, `ConditionTemplate`
+and `ConditionStage`), and a holder or template read cold is filled in one query for all the cold
+rows. `ObjectProperty` is a `PopsParentRowsMixin`, so every write to it drops the object's list.
+The three `properties` many-to-manys are plain auto-through tables with no `save()` on write, so
+each writer calls `forget_listed_properties(...)` after it writes: the admin `save_related` of
+`ConditionTemplateAdmin` (template and its stages), `ConditionStageAdmin` and `PersonaAdmin`, the
+power builder's condition property ticks and the Soulfray stage builder. A new writer of any of
+the three does the same; a bare `.add()` or `.set()` leaves a list already read stale.
 
 **When it reads.** The facts are read only when an opponent-scoped target exists
 (`opponent_targets_exist(targets)`); with none in the game no opponent is looked at.

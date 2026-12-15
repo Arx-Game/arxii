@@ -47,6 +47,7 @@ from world.conditions.models import (
     TreatmentTemplate,
 )
 from world.contributors.admin import CREDIT_FIELDSET
+from world.mechanics.property_reader import forget_listed_properties
 
 # =============================================================================
 # Lookup Table Admins
@@ -531,6 +532,18 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         per-instance to drop here.
         """
         super().save_related(request, form, formsets, change)
+        # The condition's own properties and each stage's: a many-to-many write calls no
+        # ``save()``, so the reader's cached lists are dropped here (#5350).
+        forget_listed_properties(
+            form.instance,
+            *(
+                stage_form.instance
+                for formset in formsets
+                if formset.model is ConditionStage
+                for stage_form in formset.forms
+                if stage_form.instance.pk
+            ),
+        )
         from world.magic.services.technique_effects import (  # noqa: PLC0415
             bump_technique_catalog_revision,
         )
@@ -553,6 +566,11 @@ class ConditionStageAdmin(admin.ModelAdmin):
     search_fields = ["name", "condition__name"]
     autocomplete_fields = ["condition", "resist_check_type", "properties"]
     inlines = [ConditionResonanceEffectInline]
+
+    def save_related(self, request, form, formsets, change):
+        """Save the stage's properties, then drop its cached list of them (#5350)."""
+        super().save_related(request, form, formsets, change)
+        forget_listed_properties(form.instance)
 
     @admin.display(boolean=True, description="Has Thumbnail")
     def has_thumbnail(self, obj):

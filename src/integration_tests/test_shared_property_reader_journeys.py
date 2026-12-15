@@ -17,13 +17,16 @@ The assertions live in ``_OnePropertyReaderScenes``. The fast tier runs them as
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.contrib import admin
+from django.forms import modelform_factory
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import SeededLevelLadderMixin
+from world.conditions.admin import ConditionStageAdmin, ConditionTemplateAdmin
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionCapabilityEffectFactory,
@@ -32,6 +35,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
     DamageTypeFactory,
 )
+from world.conditions.models import ConditionStage, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.mechanics.constants import PropertyHolder
 from world.mechanics.factories import (
@@ -52,8 +56,10 @@ from world.mechanics.property_reader import (
     read_property,
 )
 from world.mechanics.services import property_damage_bonus
+from world.scenes.admin import PersonaAdmin
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
+from world.scenes.models import Persona
 
 PRY = "Pry the gate"
 FIRE_BONUS = 10
@@ -98,6 +104,16 @@ class _OnePropertyReaderScenes:
         )
 
     # -- helpers --------------------------------------------------------------
+
+    @staticmethod
+    def save_through_admin(model_admin: admin.ModelAdmin, row, property_ids: list[int]) -> None:
+        """Set ``row``'s properties the way its admin page saves them."""
+        form_class = modelform_factory(type(row), fields=["properties"])
+        form = form_class({"properties": property_ids}, instance=row)
+        assert form.is_valid(), form.errors
+        form.save(commit=False)
+        request = RequestFactory().post("/")
+        model_admin.save_related(request, form, [], change=True)
 
     def a_gate(self, name: str = "Gate"):
         """A gate on the landing that Ysmay may try to pry."""
@@ -161,7 +177,7 @@ class _OnePropertyReaderScenes:
 
         self.assertEqual(read_property(target, self.noble), NO_PROPERTY)
 
-        mask.properties.add(self.noble)
+        self.save_through_admin(PersonaAdmin(Persona, admin.site), mask, [self.noble.pk])
 
         self.assertEqual(read_property(target, self.noble), PropertyReading(1, True))
 
@@ -249,10 +265,112 @@ class _OnePropertyReaderScenes:
 
         self.assertTrue(sheet.has_property(self.noble))
 
+    def test_a_characters_has_property_reads_by_name_through_the_reader(self) -> None:
+        target = JourneyCase.make_player("Lord Aldous", room=self.room)
+        self.assertFalse(target.has_property("noble"))
+
+        self.save_through_admin(
+            PersonaAdmin(Persona, admin.site), target.sheet_data.primary_persona, [self.noble.pk]
+        )
+
+        self.assertTrue(target.has_property("noble"))
+        self.assertFalse(target.has_property("no such property"))
+
 
 class OnePropertyReaderFast(_OnePropertyReaderScenes, SeededLevelLadderMixin, TestCase):
-    """The fast tier's run of the rules."""
+    """The fast tier's run of the rules, and what a repeat read costs."""
+
+    def a_lord(self, name: str = "Lord Aldous"):
+        """A character with a stored property, a persona tag and a hidden condition."""
+        lord = JourneyCase.make_player(name, room=self.room)
+        ObjectPropertyFactory(object=lord, property=self.stuck, value=2)
+        lord.sheet_data.primary_persona.properties.add(self.noble)
+        apply_condition(
+            lord, self.condition_granting(self.flammable, visible=False, name=f"Oiled {name}")
+        )
+        return lord
+
+    def test_a_repeat_read_of_one_holder_costs_no_query(self) -> None:
+        lord = self.a_lord()
+        first = read_property(lord, self.noble)
+
+        with self.assertNumQueries(0):
+            again = read_property(lord, self.noble)
+            stored = read_property(lord, self.stuck)
+            granted = read_property(lord, self.flammable)
+
+        self.assertEqual(again, first)
+        self.assertEqual(first, PropertyReading(1, True))
+        self.assertEqual(stored, PropertyReading(2, True))
+        self.assertEqual(granted, PropertyReading(1, False))
+
+    def test_a_repeat_read_of_many_holders_costs_no_query(self) -> None:
+        lord = self.a_lord()
+        gate = self.a_gate()
+        bare = ObjectDBFactory(db_key="Bare", location=self.room)
+        first = read_properties([lord, gate, bare])
+
+        with self.assertNumQueries(0):
+            again = read_properties([lord, gate, bare])
+
+        self.assertEqual(again, first)
+        self.assertEqual(again[lord.pk][self.noble.pk], PropertyReading(1, True))
+        self.assertEqual(again[bare.pk], {})
+
+    def test_a_stored_row_written_after_a_read_is_seen(self) -> None:
+        gate = self.a_gate()
+        self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
+
+        ObjectPropertyFactory(object=gate, property=self.noble, value=4)
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(4, True))
+
+        gate.object_properties.filter(property=self.noble).delete()
+        self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
+
+    def test_a_persona_tag_added_through_its_admin_is_seen_by_the_next_read(self) -> None:
+        target = JourneyCase.make_player("Lord Aldous", room=self.room)
+        persona = target.sheet_data.primary_persona
+        self.assertEqual(read_property(target, self.noble), NO_PROPERTY)
+
+        self.save_through_admin(PersonaAdmin(Persona, admin.site), persona, [self.noble.pk])
+
+        self.assertEqual(read_property(target, self.noble), PropertyReading(1, True))
+
+        self.save_through_admin(PersonaAdmin(Persona, admin.site), persona, [])
+
+        self.assertEqual(read_property(target, self.noble), NO_PROPERTY)
+
+    def test_a_property_added_to_a_condition_template_through_its_admin_is_seen(self) -> None:
+        gate = self.a_gate()
+        template = ConditionTemplateFactory(name="Bloodline", is_visible_to_others=False)
+        apply_condition(gate, template)
+        self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
+
+        self.save_through_admin(
+            ConditionTemplateAdmin(ConditionTemplate, admin.site), template, [self.noble.pk]
+        )
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(1, False))
+
+        self.save_through_admin(ConditionTemplateAdmin(ConditionTemplate, admin.site), template, [])
+
+        self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
 
 
 class OnePropertyReader(_OnePropertyReaderScenes, SeededLevelLadderMixin, JourneyCase):
     """The journey's run of the rules, on Postgres."""
+
+    def test_a_property_added_to_a_condition_stage_through_its_admin_is_seen(self) -> None:
+        gate = self.a_gate()
+        template = ConditionTemplateFactory(
+            name="Rising blood", has_progression=True, is_visible_to_others=False
+        )
+        stage = ConditionStageFactory(condition=template, stage_order=1)
+        ConditionInstanceFactory(target=gate, condition=template, current_stage=stage)
+        self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
+
+        self.save_through_admin(
+            ConditionStageAdmin(ConditionStage, admin.site), stage, [self.noble.pk]
+        )
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(1, False))

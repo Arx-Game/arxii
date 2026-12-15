@@ -17,17 +17,23 @@ grants it shows. A holder with no source reads ``PropertyReading(0, False)``.
 The reader leaves the aerial read alone (``world.areas.positioning.services``): a condition
 may grant ``aerial`` as a property without giving flight.
 
-Conditions come from the holder's own handler (``holder.conditions``), which keeps its rows
-after the first read. The reads that remain are the stored rows, the persona's tags, and the
-properties a template or stage lists.
+Every read comes from a list kept on a row the identity map holds, so a repeat read costs no
+query (#5350): the holder's stored rows (``cached_object_properties`` on the object), its
+active persona's tags (``Persona.cached_properties``), its conditions (its own handler's rows)
+and the properties each condition template and stage lists (``cached_properties`` on each). A
+holder or a template read cold has its list filled in one query for all the cold rows at once.
+
+Writers drop the lists. A stored row's own writers do it (``ObjectProperty`` is a
+``PopsParentRowsMixin``). A tag or a listed property is a plain many-to-many, so each writer
+of one calls ``forget_listed_properties`` after it writes: the admin pages' ``save_related``
+and the staff builders.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from django.db.models import F, Q
-
+from evennia_extensions.cached_property import pop_cached_rows
 from world.conditions.handlers import fill_condition_rows
 from world.mechanics.models import ObjectProperty
 
@@ -36,6 +42,11 @@ if TYPE_CHECKING:
 
     from world.conditions.models import ConditionInstance
     from world.mechanics.models import Property
+
+#: The cached list each owner keeps of the properties it lists (a template, a stage, a persona).
+LISTED = "cached_properties"
+#: The cached list of the stored rows an object holds.
+STORED = "cached_object_properties"
 
 
 @dataclass(frozen=True)
@@ -71,62 +82,115 @@ def read_properties(
     return _read(holders, only=None)
 
 
+def forget_listed_properties(*owners: Any) -> None:
+    """Drop the cached list of properties each owner lists, after a write to its ``properties``.
+
+    Every writer of a condition template's, a condition stage's or a persona's ``properties``
+    calls it with the rows it wrote, since a many-to-many write calls no ``save()`` of the
+    owner. A write inside a transaction drops the list again on commit.
+    """
+    for owner in owners:
+        pop_cached_rows(type(owner), owner.pk, LISTED)
+
+
 def _read(
     holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
     *,
     only: int | None,
 ) -> dict[int, dict[int, PropertyReading]]:
     readings: dict[int, dict[int, PropertyReading]] = {holder.pk: {} for holder in holders}
-    for holder_pk, property_pk, value, shows in (
-        *_stored(readings, only),
+    for holder_pk, property_id, value, shows in (
+        *_stored(holders, only),
         *_persona_tags(holders, only),
         *_condition_grants(holders, only),
     ):
         held = readings[holder_pk]
-        seen = held.get(property_pk, NO_PROPERTY)
-        held[property_pk] = PropertyReading(value=max(seen.value, value), shows=seen.shows or shows)
+        seen = held.get(property_id, NO_PROPERTY)
+        held[property_id] = PropertyReading(value=max(seen.value, value), shows=seen.shows or shows)
     return readings
 
 
+def _fill_cold(
+    owners: Iterable[Any], name: str, load: Callable[[list[int]], Iterable[tuple[int, Any]]]
+) -> None:
+    """Fill the cached list ``name`` of every owner that has none yet, in one query.
+
+    ``load`` takes the cold owners' pks and yields ``(owner pk, row)`` pairs. An owner with a
+    list keeps it; a list a write dropped is read again, alone, on its next use.
+    """
+    cold = {owner.pk: owner for owner in owners if name not in owner.__dict__}
+    if not cold:
+        return
+    found: dict[int, list[Any]] = {pk: [] for pk in cold}
+    for owner_pk, row in load(list(cold)):
+        found[owner_pk].append(row)
+    for pk, owner in cold.items():
+        setattr(owner, name, found[pk])
+
+
 def _stored(
-    readings: dict[int, dict[int, PropertyReading]], only: int | None
+    holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
+    only: int | None,
 ) -> list[tuple[int, int, int, bool]]:
-    rows = ObjectProperty.objects.filter(object_id__in=list(readings))
-    if only is not None:
-        rows = rows.filter(property_id=only)
+    _fill_cold(
+        holders,
+        STORED,
+        lambda ids: (
+            (row.object_id, row) for row in ObjectProperty.objects.filter(object_id__in=ids)
+        ),
+    )
     return [
-        (object_id, property_id, value, True)
-        for object_id, property_id, value in rows.values_list("object_id", "property_id", "value")
-        if value > 0
+        (holder.pk, row.property_id, row.value, True)
+        for holder in holders
+        for row in holder.cached_object_properties
+        if row.value > 0 and only in (None, row.property_id)
     ]
+
+
+def _active_personas(
+    holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
+) -> dict[int, Any]:
+    """The face each character holder presents as, by the holder's pk.
+
+    A holder with no sheet, or none with a primary persona, has no face.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    faces: dict[int, Any] = {}
+    for holder in holders:
+        sheet = holder.character_sheet
+        if sheet is None:
+            continue
+        try:
+            faces[holder.pk] = active_persona_for_sheet(sheet)
+        except Persona.DoesNotExist:
+            continue
+    return faces
 
 
 def _persona_tags(
     holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
     only: int | None,
 ) -> list[tuple[int, int, int, bool]]:
-    """Tags on each holder's active persona: the face it presents as, else its primary.
-
-    A character's sheet shares the object's pk, so one read reaches every holder's persona
-    without fetching its sheet.
-    """
-    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    """Tags on each holder's active persona: the face it presents as, else its primary."""
     from world.scenes.models import Persona  # noqa: PLC0415
 
-    holder_ids = [holder.pk for holder in holders]
-    tags = Persona.properties.through.objects.filter(
-        Q(persona__character_sheet__active_persona=F("persona"))
-        | Q(
-            persona__character_sheet__active_persona__isnull=True,
-            persona__persona_type=PersonaType.PRIMARY,
+    faces = _active_personas(holders)
+    through = Persona.properties.through
+    _fill_cold(
+        faces.values(),
+        LISTED,
+        lambda ids: (
+            (row.persona_id, row.property)
+            for row in through.objects.filter(persona_id__in=ids).select_related("property")
         ),
-        persona__character_sheet_id__in=holder_ids,
     )
-    if only is not None:
-        tags = tags.filter(property_id=only)
     return [
-        (sheet_id, property_id, GRANTED_VALUE, True)
-        for sheet_id, property_id in tags.values_list("persona__character_sheet_id", "property_id")
+        (holder_pk, prop.pk, GRANTED_VALUE, True)
+        for holder_pk, persona in faces.items()
+        for prop in persona.cached_properties
+        if only in (None, prop.pk)
     ]
 
 
@@ -142,28 +206,32 @@ def _condition_grants(
     instances: dict[int, list[ConditionInstance]] = {
         holder.pk: handler.current() for holder, handler in zip(holders, handlers, strict=True)
     }
-    templates = {i.condition_id for held in instances.values() for i in held}
-    stages = {i.current_stage_id for held in instances.values() for i in held if i.current_stage_id}
-    if not templates:
-        return []
-
-    def listed(model: type, key: str, ids: set[int]) -> dict[int, list[int]]:
-        rows = model.properties.through.objects.filter(**{f"{key}_id__in": list(ids)})
-        if only is not None:
-            rows = rows.filter(property_id=only)
-        found: dict[int, list[int]] = {}
-        for owner_id, property_id in rows.values_list(f"{key}_id", "property_id"):
-            found.setdefault(owner_id, []).append(property_id)
-        return found
-
-    by_template = listed(ConditionTemplate, "conditiontemplate", templates)
-    by_stage = listed(ConditionStage, "conditionstage", stages) if stages else {}
+    held = [i for found in instances.values() for i in found]
+    for model, key, owners in (
+        (ConditionTemplate, "conditiontemplate", {i.condition for i in held}),
+        (ConditionStage, "conditionstage", {i.current_stage for i in held if i.current_stage_id}),
+    ):
+        through = model.properties.through
+        _fill_cold(
+            owners,
+            LISTED,
+            lambda ids, through=through, key=key: (
+                (getattr(row, f"{key}_id"), row.property)
+                for row in through.objects.filter(**{f"{key}_id__in": ids}).select_related(
+                    "property"
+                )
+            ),
+        )
     grants: list[tuple[int, int, int, bool]] = []
-    for holder_pk, held in instances.items():
-        for instance in held:
+    for holder_pk, found in instances.items():
+        for instance in found:
             shows = instance.condition.is_visible_to_others
-            property_ids = by_template.get(instance.condition_id, [])
+            listed = list(instance.condition.cached_properties)
             if instance.current_stage_id:
-                property_ids = [*property_ids, *by_stage.get(instance.current_stage_id, [])]
-            grants.extend((holder_pk, pid, GRANTED_VALUE, shows) for pid in property_ids)
+                listed.extend(instance.current_stage.cached_properties)
+            grants.extend(
+                (holder_pk, prop.pk, GRANTED_VALUE, shows)
+                for prop in listed
+                if only in (None, prop.pk)
+            )
     return grants

@@ -520,8 +520,10 @@ class ListingQueryCountTests(TestCase):
     def test_a_match_only_listing_reads_nothing_for_cards(self) -> None:
         queries = self._queries(with_cards=False)
 
-        # At most the challenges, their properties, their approaches, the room's contents
-        # and the properties on them.
+        # At most the challenges, their properties, their approaches, the room's contents,
+        # and what the one property reader reads cold for the room: its stored rows, whether
+        # it has a sheet, and its condition rows. Each is read once for a holder the process
+        # has not met; a second listing reads none of them (#5350).
         assert len(queries) <= MATCH_ONLY_QUERIES, "\n".join(queries)
 
     def test_cards_read_each_consequence_table_once(self) -> None:
@@ -542,5 +544,5 @@ class ListingQueryCountTests(TestCase):
 
 # Ceilings measured on the SQLite tier for four approaches on one challenge. A change that
 # makes the listing read more fails here.
-MATCH_ONLY_QUERIES = 5
+MATCH_ONLY_QUERIES = 7
 CARD_QUERIES = 87

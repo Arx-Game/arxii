@@ -74,6 +74,17 @@ class ObjectParent:
         return list(BehaviorPackageInstance.objects.select_related("definition").filter(obj=self))
 
     @PrunedCachedProperty
+    def cached_object_properties(self: Union[Self, "DefaultObject"]) -> list:
+        """The ``ObjectProperty`` rows stored on this object, loaded once (#5350).
+
+        The one property reader asks it on every read of the object. ``ObjectProperty``
+        saves and deletes drop the list (``PopsParentRowsMixin``).
+        """
+        from world.mechanics.models import ObjectProperty
+
+        return list(ObjectProperty.objects.filter(object=self))
+
+    @PrunedCachedProperty
     def cached_mission_givers(self: Union[Self, "DefaultObject"]) -> list:
         """The mission givers bound to this object, loaded once (#5403).
 

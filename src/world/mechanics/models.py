@@ -19,6 +19,7 @@ from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.testing import register_test_cache_flusher
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
@@ -1443,8 +1444,14 @@ class ChallengeTemplateProperty(RelatedCacheClearingMixin, SharedMemoryModel):
         return f"{self.challenge_template.name}: {self.property.name} ({self.value})"
 
 
-class ObjectProperty(SharedMemoryModel):
+class ObjectProperty(PopsParentRowsMixin, SharedMemoryModel):
     """Runtime property attachment on any game object."""
+
+    # The object's ``cached_object_properties`` list (#5350): its save and delete, a queryset
+    # or cascade delete and a bulk write all drop it.
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("object", "cached_object_properties"),
+    ]
 
     # ObjectDB by design (#2608)  noqa: OBJECTDB_FIELD
     # Affordances (flammable, volatile, aerial) attach to any physical object —

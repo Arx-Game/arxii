@@ -379,25 +379,22 @@ class Character(ObjectParent, DefaultCharacter):
         return bool(mine & other.active_covenant_ids())
 
     def has_property(self, name: str) -> bool:
-        """True if this character currently carries the named Property tag.
+        """True if this character currently carries the named Property.
 
-        Checks both the primary persona's authored identity tags (e.g.
-        masked-identity) and this character's runtime ObjectProperty
-        attachments (e.g. aerial) — the same Property catalog, two
-        attachment surfaces. Used by the reactive-filter ``has_property`` op.
+        Reads through the one shared property reader
+        (``world.mechanics.property_reader``): a stored ``ObjectProperty``, a tag on the
+        persona this character presents as, or an active condition that grants it. A name
+        no Property row has is carried by nobody. Used by the reactive-filter
+        ``has_property`` op.
         """
-        from world.scenes.models import Persona
+        from world.mechanics.models import Property
+        from world.mechanics.property_reader import read_property
 
-        if self.object_properties.filter(property__name=name).exists():
-            return True
-        sheet = self.character_sheet
-        if sheet is None:
-            return False
         try:
-            persona = sheet.primary_persona
-        except Persona.DoesNotExist:
+            prop = Property.objects.get_by_natural_key(name)
+        except Property.DoesNotExist:
             return False
-        return persona.properties.filter(name=name).exists()
+        return read_property(self, prop).value > 0
 
     def has_capability(self, name: str) -> bool:
         """True if this character's effective value for the named Capability is > 0.
