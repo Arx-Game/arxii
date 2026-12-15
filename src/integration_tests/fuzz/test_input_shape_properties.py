@@ -1126,6 +1126,23 @@ class InputShapeProperties(HypothesisTestCase):
             caught.exception.user_message, "'stack' must be a whole number of 1 or more."
         )
 
+    @given(name=st.sampled_from(["Charlie", "Ysmay", "Marshal"]))
+    @settings(max_examples=10, deadline=None)
+    def test_a_character_passed_in_process_binds_as_the_person_a_persona_id_binds_as(
+        self, name: str
+    ) -> None:
+        """A person input is bound to a ``PersonInput`` however it was sent, so an action reads
+        ``.character`` without asking how: the character as an object, or its persona id."""
+        actor = self.actor()
+        character = ObjectDB.objects.get(pk=self.person_pks[name])
+        persona = self.persona_pk(name)
+        for shape, key in ((PersonSeen(), "target_persona_id"), (Present(), "target_persona_id")):
+            action = probe({"target": Target(shape)})
+            passed = bind_inputs(action, actor, {"target": character})["target"]
+            sent = bind_inputs(action, actor, {key: persona})["target"]
+            self.assertIsInstance(passed, PersonInput)
+            self.assertEqual(passed, sent)
+
     @given(
         count=st.integers(1, 9),
         before=st.sampled_from(["", " ", "  "]),

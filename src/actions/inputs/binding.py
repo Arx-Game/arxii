@@ -499,6 +499,9 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
         quoted = quoted or label_of(found)
     if not shape.admits(actor, found, bound):
         raise _unfound(actor, quoted, raw_id, found)
+    # An object a caller passed in process is bound as a typed name or an id would be; what a
+    # name or an id found is already that value.
+    found = shape.as_value(found)
     if isinstance(shape, PersonSeen) and shape.not_self and _is_actor(actor, found):
         raise InputRefused(TARGET_INVALID_MESSAGE)
     for requirement in kind.needs:

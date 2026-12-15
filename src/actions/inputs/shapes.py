@@ -150,6 +150,12 @@ class Shape(ABC):
         """The web picker's list, or None for a shape with no local list."""
         return None
 
+    def as_value(self, raw: object) -> Any:
+        """``raw``, an object a caller passed in process and ``admits`` has passed, as the
+        value this shape binds when the same thing is typed or sent by id. Identity unless the
+        shape's value is not the object itself (a person is a ``PersonInput``)."""
+        return raw
+
     def label(self, value: object) -> str:
         """The name a player types for ``value``: what the numbered list and the picker print.
 
@@ -338,6 +344,10 @@ class Present(Shape):
             return _person_admitted(actor, person)
         return self._thing_admitted(actor, value)
 
+    def as_value(self, raw: object) -> Any:
+        person = _as_person(raw) if isinstance(raw, ObjectDB) and raw.character_sheet else None
+        return person or raw
+
     def _things(self, actor: ObjectDB, where: Iterable[ObjectDB]) -> list[ObjectDB]:
         return [
             each
@@ -411,6 +421,9 @@ class PersonSeen(Shape):
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         person = _as_person(value)
         return person is not None and _person_admitted(actor, person)
+
+    def as_value(self, raw: object) -> Any:
+        return _as_person(raw) or raw
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         if not text.strip():
