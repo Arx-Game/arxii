@@ -25,11 +25,13 @@ if TYPE_CHECKING:
 def own_alternate_selves(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the acting character
 ) -> QuerySet[AlternateSelf]:
-    """The alternate selves the actor's sheet holds, and none for an object with no sheet."""
+    """The alternate selves the actor's sheet holds, oldest first, and none for an object with
+    no sheet. The order is fixed so the number in a "More than one match" list (``2-the beast``)
+    always names the same row."""
     sheet = actor.character_sheet
     if sheet is None:
         return AlternateSelf.objects.none()
-    return AlternateSelf.objects.filter(character_id=sheet.pk)
+    return AlternateSelf.objects.filter(character_id=sheet.pk).order_by("pk")
 
 
 ALTERNATE_SELF = NamedRow(AlternateSelf, own_alternate_selves, name_field="display_name")

@@ -568,8 +568,9 @@ class TakingAnotherShape(JourneyCase):
         AlternateSelfFactory(character=self.sheet, display_name="The Beast")
         told = self.telnet(self.ysmay, "form shift the beast")
         self.assertIn("More than one match for 'the beast' (please narrow target):", told)
-        self.assertIn("1-The Beast", told)
-        self.assertIn("2-the Beast", told)
+        # Numbered oldest first: the Beast she began with, then the one added here.
+        self.assertIn("1-the Beast", told)
+        self.assertIn("2-The Beast", told)
         self.assertIsNone(self._active())
 
     def test_shapes_that_are_not_hers_and_a_shift_while_not_in_control(self) -> None:
