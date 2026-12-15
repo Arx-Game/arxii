@@ -52,6 +52,19 @@ def _web_ref(actor: ObjectDB, raw_id: object) -> ObjectDB | None:
     return character_for_web_ref(actor, object_id=raw_id)
 
 
+def _game_object_item(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    raw_id: object,
+) -> object | None:
+    """What a game object number reaches: the item it is the body of, else the object itself.
+
+    A character the actor may not name by number is not reached (``character_for_web_ref``).
+    The shape's own ``admits`` then decides whether the actor may use what was found.
+    """
+    found = _web_ref(actor, raw_id)
+    return found if found is None else item_of(found) or found
+
+
 def perceives(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
     target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
@@ -169,6 +182,8 @@ class Here(Shape):
 
 # The suffix the web sends a persona id under, as against ``id`` for an object.
 PERSONA_ID_SUFFIX = "persona_id"
+# What an input's ``object_id_keys`` stand for: the number of a thing's game object.
+GAME_OBJECT_ID_SUFFIX = "game_object_id"
 _SELF_WORDS = ("me", "self")
 _HERE_WORD = "here"
 
@@ -400,6 +415,9 @@ class PersonSeen(Shape):
         return [each for each in persons if each is not None and self.admits(actor, each, bound)]
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        if suffix == GAME_OBJECT_ID_SUFFIX:
+            found = _web_ref(actor, raw_id)
+            return None if found is None else _as_person(found)
         return _person_by_persona(raw_id)
 
 
@@ -477,6 +495,8 @@ class Carried(Shape):
         return [each for each in actor.carried_items.all() if self.admits(actor, each, bound)]
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        if suffix == GAME_OBJECT_ID_SUFFIX:
+            return _game_object_item(actor, raw_id)
         item_id = wire_item_id(raw_id)
         if item_id is None:
             return None
@@ -603,6 +623,8 @@ class ItemSeen(Shape):
         return [each for each in self._candidates(actor, bound) if self.admits(actor, each, bound)]
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        if suffix == GAME_OBJECT_ID_SUFFIX:
+            return _game_object_item(actor, raw_id)
         item_id = wire_item_id(raw_id)
         return (
             None if item_id is None else ItemInstance.objects.in_play().filter(pk=item_id).first()
@@ -643,6 +665,8 @@ class ContainerInReach(Shape):
         return self._reachable(actor)
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        if suffix == GAME_OBJECT_ID_SUFFIX:
+            return _game_object_item(actor, raw_id)
         item_id = id_kwarg(raw_id)
         return (
             None if item_id is None else ItemInstance.objects.in_play().filter(pk=item_id).first()

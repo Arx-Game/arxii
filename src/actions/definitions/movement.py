@@ -224,7 +224,12 @@ class DropAction(_ItemMovementAction):
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
     }
     validate: ClassVar[Callable[[CharacterState, ItemState], VaultDetails | None]] = staticmethod(
         validate_drop
@@ -379,8 +384,13 @@ class GiveAction(Action):
     # The item is named on the web by the item menu's typed wire, the recipient by the face
     # the picker showed (``recipient_persona_id``).
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
-        "recipient": Target(PersonSeen(not_self=True)),
+        "item": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+        "recipient": Target(PersonSeen(not_self=True), object_id_keys=("recipient_id",)),
     }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_GIVE_RECIPIENT})
 

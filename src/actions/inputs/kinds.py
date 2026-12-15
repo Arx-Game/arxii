@@ -13,7 +13,7 @@ from enum import StrEnum
 from typing import Any
 
 from actions.inputs.requirements import Requirement
-from actions.inputs.shapes import Shape
+from actions.inputs.shapes import GAME_OBJECT_ID_SUFFIX, Shape
 
 
 @dataclass(frozen=True)
@@ -65,6 +65,10 @@ class ShapedInput(InputKind):
     shape: Shape
     _: KW_ONLY
     needs: tuple[Requirement, ...] = ()
+    # Keys under which a client sends the number of the thing's game object (an item's body in
+    # the world), as the wardrobe sends ``target_id``. Each is read as that object and found
+    # as the item or person it is; a key the shape already reads keeps its own meaning.
+    object_id_keys: tuple[str, ...] = ()
 
     def web_keys(self, name: str) -> dict[str, str]:
         """Each key the web may send an id under, with the shape suffix it stands for."""
@@ -73,8 +77,12 @@ class ShapedInput(InputKind):
             suffix = next(
                 (each for each in suffixes if f"{name}_{each}" == self.kwarg_for_web), suffixes[0]
             )
-            return {self.kwarg_for_web: suffix}
-        return {f"{name}_{each}": each for each in suffixes}
+            keys = {self.kwarg_for_web: suffix}
+        else:
+            keys = {f"{name}_{each}": each for each in suffixes}
+        for key in self.object_id_keys:
+            keys.setdefault(key, GAME_OBJECT_ID_SUFFIX)
+        return keys
 
 
 @dataclass(frozen=True)

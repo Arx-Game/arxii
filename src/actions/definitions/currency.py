@@ -112,7 +112,12 @@ class DepositCoinsAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
     }
 
     def execute(

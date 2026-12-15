@@ -1,0 +1,231 @@
+"""The web client's payloads still reach the actions that read them (#5350).
+
+Moving the commands onto the shared syntax renamed the keys some actions read. The web contract
+did not change: each test here sends exactly the keys a ``.tsx`` file sends, through the
+websocket's ``execute_action`` inputfunc (or the REST view the page calls), and asserts what the
+player is told and what the rows hold. The comment above each test names the sender.
+
+The tests live in one mixin so the same assertions run twice: once as journeys on PostgreSQL
+(``WebPayloadContractJourneys``) and once on the SQLite fast tier
+(``WebPayloadContractFastTests``), which the journey tier skips.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import MagicMock
+
+from django.test import TestCase
+from evennia.objects.models import ObjectDB
+
+from evennia_extensions.factories import ObjectDBFactory
+from integration_tests.harness import JourneyCase
+from server.conf.inputfuncs import execute_action
+from world.consent.constants import ConsentMode
+from world.consent.services import (
+    add_social_consent_whitelist,
+    set_social_consent_category_rule,
+    set_social_consent_preference,
+    theft_category,
+)
+from world.currency.services import get_or_create_purse, mint_loose_cache, transfer
+from world.items.constants import (
+    BodyRegion,
+    ContainerAccessPolicy,
+    EquipmentLayer,
+    OwnershipEventType,
+)
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
+from world.items.models import EquippedItem, ItemInstance, OwnershipEvent
+from world.items.services.equip import equip_item
+from world.roster.models import RosterTenure
+from world.scenes.name_search import worn_persona
+
+
+def socket_send(character: ObjectDB, action: str, **kwargs: Any) -> tuple[bool, str | None]:
+    """What the page's ``executeAction(character, action, kwargs)`` does: the websocket
+    ``execute_action`` inputfunc on the character's session. Returns the ``action_result``
+    frame's ``success`` and ``message``."""
+    session = MagicMock()
+    session.puppet = character
+    execute_action(session, action=action, kwargs=kwargs)
+    ((_name, (_args, payload)),) = session.msg.call_args.kwargs.items()
+    return payload["success"], payload["message"]
+
+
+def held_item(
+    character: ObjectDB,
+    name: str,
+    *,
+    container: bool = False,
+    slots: bool = False,
+) -> ItemInstance:
+    """An item in ``character``'s hands: an object in their inventory and a row they hold."""
+    template = ItemTemplateFactory(
+        name=name,
+        size=1,
+        is_container=container,
+        supports_open_close=container,
+        container_capacity=4 if container else 0,
+        container_max_item_size=5 if container else 0,
+    )
+    if slots:
+        for region in (BodyRegion.TORSO, BodyRegion.HEAD):
+            TemplateSlotFactory(
+                template=template, body_region=region, equipment_layer=EquipmentLayer.BASE
+            )
+    item = ItemInstanceFactory(
+        template=template,
+        game_object=ObjectDBFactory(
+            db_key=name, location=character, db_typeclass_path="typeclasses.objects.Object"
+        ),
+        holder_character_sheet=character.sheet_data,
+        is_open=True,
+    )
+    # A row made mid-test is read by the carried-items cache the shapes consult.
+    character.carried_items.invalidate()
+    return item
+
+
+class WebPayloadContract:
+    """Mixed into a ``JourneyCase`` and a plain ``TestCase``: one body, two tiers."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = JourneyCase.make_room("The Wardrobe Room")
+        self.ysmay = JourneyCase.make_player("Ysmay", room=self.room)
+        self.hobb = JourneyCase.make_player("Hobb", room=self.room)
+
+    def test_wear_sends_the_items_object_number_as_target_id(self) -> None:
+        """WardrobePage.tsx handleWear: ``equip`` with ``{target_id}``."""
+        coat = held_item(self.ysmay, "Exact coat", slots=True)
+        success, message = socket_send(self.ysmay, "equip", target_id=coat.game_object_id)
+        self.assertTrue(success, message)
+        self.assertTrue(EquippedItem.objects.filter(item_instance=coat).exists())
+
+    def test_remove_sends_target_id(self) -> None:
+        """WardrobePage.tsx handleRemove: ``unequip`` with ``{target_id}``."""
+        coat = held_item(self.ysmay, "Worn coat", slots=True)
+        equip_item(
+            character_sheet=self.ysmay.sheet_data,
+            item_instance=coat,
+            body_region=BodyRegion.TORSO,
+            equipment_layer=EquipmentLayer.BASE,
+        )
+        self.assertTrue(EquippedItem.objects.filter(item_instance=coat).exists())
+        success, message = socket_send(self.ysmay, "unequip", target_id=coat.game_object_id)
+        self.assertTrue(success, message)
+        self.assertFalse(EquippedItem.objects.filter(item_instance=coat).exists())
+
+    def test_drop_sends_target_id(self) -> None:
+        """WardrobePage.tsx handleDrop: ``drop`` with ``{target_id}``."""
+        lamp = held_item(self.ysmay, "Brass lamp")
+        success, message = socket_send(self.ysmay, "drop", target_id=lamp.game_object_id)
+        self.assertTrue(success, message)
+        lamp.game_object.refresh_from_db()
+        self.assertEqual(lamp.game_object.location, self.room)
+
+    def test_deposit_sends_target_id(self) -> None:
+        """WardrobePage.tsx handleDeposit: ``deposit_coins`` with ``{target_id}``."""
+        sheet = self.ysmay.sheet_data
+        transfer(amount=500, reason="journey seed", to_purse=get_or_create_purse(sheet))
+        cache = mint_loose_cache(
+            amount=300, holder_sheet=sheet, from_purse=get_or_create_purse(sheet)
+        )
+        self.ysmay.carried_items.invalidate()
+        success, message = socket_send(self.ysmay, "deposit_coins", target_id=cache.game_object_id)
+        self.assertTrue(success, message)
+        purse = get_or_create_purse(sheet)
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 500)
+
+    def test_put_in_sends_target_id_and_container_id(self) -> None:
+        """WardrobePage.tsx handlePutInConfirm: ``put_in`` with ``{target_id, container_id}``."""
+        pebble = held_item(self.ysmay, "Smooth pebble")
+        bag = held_item(self.ysmay, "Leather bag", container=True)
+        success, message = socket_send(
+            self.ysmay,
+            "put_in",
+            target_id=pebble.game_object_id,
+            container_id=bag.game_object_id,
+        )
+        self.assertTrue(success, message)
+        pebble.refresh_from_db()
+        self.assertEqual(pebble.contained_in_id, bag.pk)
+
+    def test_give_sends_target_id_and_the_recipients_face(self) -> None:
+        """WardrobePage.tsx handleGiveConfirm: ``give`` with the item's ``target_id`` and the
+        recipient's ``recipient_persona_id``."""
+        ring = held_item(self.ysmay, "Silver ring")
+        face = worn_persona(self.hobb)
+        success, message = socket_send(
+            self.ysmay,
+            "give",
+            target_id=ring.game_object_id,
+            recipient_persona_id=face.pk,
+        )
+        self.assertTrue(success, message)
+        ring.refresh_from_db()
+        self.assertEqual(ring.holder_character_sheet_id, self.hobb.sheet_data.pk)
+
+    def test_give_to_a_row_with_no_face_sends_recipient_id(self) -> None:
+        """CommandInput.tsx ``roomRowKwarg`` and WardrobePage.tsx: a recipient row with no
+        persona is sent as ``{recipient_id}``, beside ``target_id``."""
+        ring = held_item(self.ysmay, "Gold ring")
+        success, message = socket_send(
+            self.ysmay, "give", target_id=ring.game_object_id, recipient_id=self.hobb.pk
+        )
+        self.assertTrue(success, message)
+        ring.refresh_from_db()
+        self.assertEqual(ring.holder_character_sheet_id, self.hobb.sheet_data.pk)
+
+    def test_container_policy_sends_target_id_and_policy(self) -> None:
+        """WardrobePage.tsx handleSetContainerPolicy: ``{target_id, policy}``."""
+        bag = held_item(self.ysmay, "Policy bag", container=True)
+        success, message = socket_send(
+            self.ysmay,
+            "set_container_policy",
+            target_id=bag.game_object_id,
+            policy=ContainerAccessPolicy.OWNER_ONLY.value,
+        )
+        self.assertTrue(success, message)
+        bag.refresh_from_db()
+        self.assertEqual(bag.access_policy, ContainerAccessPolicy.OWNER_ONLY)
+
+    def test_steal_sends_target_id(self) -> None:
+        """ItemFocusView.tsx handleSteal: ``steal`` with ``{target_id: game_object_id}``."""
+
+        def tenure_of(character: ObjectDB) -> RosterTenure:
+            return RosterTenure.objects.get(
+                roster_entry__character_sheet=character.sheet_data, end_date__isnull=True
+            )
+
+        preference = set_social_consent_preference(tenure_of(self.hobb), allow_social_actions=True)
+        set_social_consent_category_rule(preference, theft_category(), ConsentMode.ALLOWLIST)
+        add_social_consent_whitelist(tenure_of(self.hobb), tenure_of(self.ysmay), theft_category())
+        candle = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Tallow candle"),
+            game_object=ObjectDBFactory(
+                db_key="Tallow candle",
+                location=self.room,
+                db_typeclass_path="typeclasses.objects.Object",
+            ),
+            holder_character_sheet=self.hobb.sheet_data,
+        )
+        success, message = socket_send(self.ysmay, "steal", target_id=candle.game_object_id)
+        self.assertTrue(success, message)
+        candle.refresh_from_db()
+        self.assertEqual(candle.holder_character_sheet_id, self.ysmay.sheet_data.pk)
+        self.assertTrue(
+            OwnershipEvent.objects.filter(
+                item_instance=candle, event_type=OwnershipEventType.STOLEN
+            ).exists()
+        )
+
+
+class WebPayloadContractJourneys(WebPayloadContract, JourneyCase):
+    """The web payloads on PostgreSQL, where the journeys run."""
+
+
+class WebPayloadContractFastTests(WebPayloadContract, TestCase):
+    """The same assertions on the SQLite fast tier."""

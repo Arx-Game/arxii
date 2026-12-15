@@ -178,7 +178,12 @@ class EquipAction(_EquipmentAction):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
     }
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -213,7 +218,12 @@ class UnequipAction(_EquipmentAction):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
     }
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -342,8 +352,13 @@ class PutInAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
-        "container": Target(ContainerInReach()),
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+        "container": Target(ContainerInReach(), object_id_keys=("container_id",)),
     }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_PUT_CONTAINER})
 
@@ -645,7 +660,9 @@ class StealAction(_TakingAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "owner": Target(PersonSeen(), optional=True),
         "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
-        "target": Target(ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY),
+        "target": Target(
+            ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, object_id_keys=("target_id",)
+        ),
     }
     allowed_target_kinds: ClassVar[frozenset[MenuTargetKind]] = _STEAL_TARGET_KINDS
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
@@ -700,7 +717,7 @@ class SetContainerPolicyAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(ContainerInReach()),
+        "target": Target(ContainerInReach(), object_id_keys=("target_id",)),
         "policy": Choice(ContainerAccessPolicy),
     }
 
