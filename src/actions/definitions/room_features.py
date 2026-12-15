@@ -72,6 +72,9 @@ _DEFENSE_KINDS = {
     DefenseWord.ALARM: DefenseKind.ROOM_ALARM,
 }
 
+#: What a client that sends the defense kind as the model's value (``EXIT_BARS``) names it by.
+DEFENSE_WORDS = {kind: word for word, kind in _DEFENSE_KINDS.items()}
+
 #: The room the actor stands in, which a station or a defense belongs to: left out, it is hers.
 _ROOM_INPUT: dict[str, InputKind] = {"room": Target(Here(), default=Here())}
 

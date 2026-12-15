@@ -22,6 +22,7 @@ from rest_framework.test import APIClient
 
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from integration_tests.test_conditions_journeys import ROLL_WELL, fresh_check_system, severity_of
 from server.conf.inputfuncs import execute_action
@@ -51,11 +52,17 @@ from world.items.constants import (
     EquipmentLayer,
     OwnershipEventType,
 )
+from world.items.crafting.models import LabStationDetails
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent
 from world.items.services.equip import equip_item
+from world.locations.factories import LocationOwnershipFactory
+from world.magic.factories import ResonanceFactory
 from world.mechanics.factories import ChallengeTemplateFactory, SituationTemplateFactory
 from world.mechanics.models import ChallengeInstance, SituationInstance
+from world.projects.models import Project
+from world.room_features.constants import DefenseKind, RoomFeatureServiceStrategy
+from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.roster.models import RosterTenure
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
@@ -428,6 +435,91 @@ class WebPayloadContract:
         self.assertEqual(response.status_code, 201, response.data)
         story = LegendDeedStory.objects.get(deed=deed)
         self.assertEqual((story.author_id, story.text), (face.pk, "I sang of it."))
+
+    # -- REST views that call an action for the page ---------------------------------------
+
+    def _owner_of_the_room(self) -> RoomProfile:
+        """Ysmay holds standing over the room she stands in."""
+        profile, _ = RoomProfile.objects.get_or_create(objectdb=self.room)
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=profile,
+            holder_persona=self.ysmay.sheet_data.primary_persona,
+        )
+        return profile
+
+    def _rest_post(self, character: ObjectDB, path: str, payload: dict[str, Any]) -> Any:
+        client = APIClient()
+        client.force_authenticate(user=character.db_account)
+        return client.post(path, payload, format="json")
+
+    def test_lab_repair_sends_restore_points(self) -> None:
+        """inventory/api.ts repairLabStation: POST ``/api/items/lab-stations/<id>/repair/``
+        with ``{restore_points}``."""
+        profile = self._owner_of_the_room()
+        kind = RoomFeatureKindFactory(service_strategy=RoomFeatureServiceStrategy.LAB)
+        instance = RoomFeatureInstanceFactory(room_profile=profile, feature_kind=kind, level=2)
+        station = LabStationDetails.objects.create(
+            feature_instance=instance, durability=10, max_durability=40
+        )
+        transfer(
+            amount=10_000,
+            reason="journey seed",
+            to_purse=get_or_create_purse(self.ysmay.sheet_data),
+        )
+        response = self._rest_post(
+            self.ysmay,
+            f"/api/items/lab-stations/{instance.pk}/repair/",
+            {"restore_points": 5},
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["durability"], 15)
+        self.assertEqual(LabStationDetails.objects.get(pk=station.pk).durability, 15)
+
+    def test_defense_install_sends_the_kind_level_and_ward_reaction(self) -> None:
+        """``POST /api/room-features/defenses/install/`` with ``{defense_kind, target_level,
+        resonance_id, reaction_condition_id, reaction_damage_amount}``."""
+        self._owner_of_the_room()
+        resonance = ResonanceFactory()
+        burn = ConditionTemplateFactory(category=ConditionCategoryFactory(is_negative=True))
+        response = self._rest_post(
+            self.ysmay,
+            "/api/room-features/defenses/install/",
+            {
+                "defense_kind": "ROOM_WARD",
+                "target_level": 2,
+                "resonance_id": resonance.pk,
+                "reaction_condition_id": burn.pk,
+                "reaction_damage_amount": 3,
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        details = Project.objects.get(pk=response.data["project_id"]).defense_progression_details
+        self.assertEqual(details.defense_kind, DefenseKind.ROOM_WARD)
+        self.assertEqual(details.target_level, 2)
+        self.assertEqual(details.resonance_id, resonance.pk)
+        self.assertEqual(details.reaction_condition_id, burn.pk)
+        self.assertEqual(details.reaction_damage_amount, 3)
+
+    def test_defense_upgrade_sends_the_exit_bars_and_their_exit(self) -> None:
+        """``POST /api/room-features/defenses/upgrade/`` with
+        ``{defense_kind: EXIT_BARS, target_level, exit_id}``."""
+        self._owner_of_the_room()
+        exit_obj = ObjectDBFactory(
+            db_key="north",
+            db_typeclass_path="typeclasses.exits.Exit",
+            location=self.room,
+            destination=JourneyCase.make_room("The Far Room"),
+        )
+        response = self._rest_post(
+            self.ysmay,
+            "/api/room-features/defenses/upgrade/",
+            {"defense_kind": "EXIT_BARS", "target_level": 1, "exit_id": exit_obj.pk},
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        details = Project.objects.get(pk=response.data["project_id"]).defense_progression_details
+        self.assertEqual(details.defense_kind, DefenseKind.EXIT_BARS)
+        self.assertEqual(details.target_exit_profile.objectdb_id, exit_obj.pk)
 
 
 class WebPayloadContractJourneys(WebPayloadContract, JourneyCase):

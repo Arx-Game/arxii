@@ -121,11 +121,11 @@ class LabStationViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = LabStationRepairSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         actor = self._resolve_actor(request)
-        room_profile = station.feature_instance.room_profile
+        # The action takes the station's room as ``room`` and the amount as ``points``.
         result = RepairLabStationAction().run(
             actor=actor,
-            room_profile=room_profile,
-            restore_points=serializer.validated_data["restore_points"],
+            room=station.feature_instance.room_profile.objectdb,
+            points=serializer.validated_data["restore_points"],
         )
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)

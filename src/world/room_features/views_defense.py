@@ -15,7 +15,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from actions.definitions.room_features import FundRoomWardAction, StartDefenseInstallationAction
+from actions.definitions.room_features import (
+    DEFENSE_WORDS,
+    FundRoomWardAction,
+    StartDefenseInstallationAction,
+)
 from world.items.views import ItemTemplatePagination
 from world.magic.services.auth import _resolve_actor_sheet
 from world.room_features.filters import ExitBarsFilter, RoomAlarmFilter, RoomWardFilter
@@ -90,22 +94,21 @@ class DefenseInstallViewSet(viewsets.ViewSet):
         serializer = DefenseInstallSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         actor = self._resolve_actor(request)
+        # The action reads the defense as ``kind`` (bars, ward or alarm), the level as ``level``,
+        # the reaction condition as ``condition`` and its damage as ``damage``.
         kwargs = {
-            "defense_kind": serializer.validated_data["defense_kind"],
-            "target_level": serializer.validated_data["target_level"],
+            "kind": DEFENSE_WORDS[serializer.validated_data["defense_kind"]],
+            "level": serializer.validated_data["target_level"],
         }
         if "exit_id" in serializer.validated_data:  # noqa: STRING_LITERAL
             kwargs["exit_id"] = serializer.validated_data["exit_id"]
         if "resonance_id" in serializer.validated_data:  # noqa: STRING_LITERAL
-            from world.magic.models.affinity import Resonance  # noqa: PLC0415
-
-            kwargs["resonance"] = Resonance.objects.filter(
-                pk=serializer.validated_data["resonance_id"]
-            ).first()
+            kwargs["resonance_id"] = serializer.validated_data["resonance_id"]
         if "reaction_condition_id" in serializer.validated_data:  # noqa: STRING_LITERAL
-            kwargs["reaction_condition_id"] = serializer.validated_data["reaction_condition_id"]
-        if "reaction_damage_amount" in serializer.validated_data:  # noqa: STRING_LITERAL
-            kwargs["reaction_damage_amount"] = serializer.validated_data["reaction_damage_amount"]
+            kwargs["condition_id"] = serializer.validated_data["reaction_condition_id"]
+        # A damage of 0 is no damage, which is what the action reads when ``damage`` is left out.
+        if serializer.validated_data.get("reaction_damage_amount"):  # noqa: STRING_LITERAL
+            kwargs["damage"] = serializer.validated_data["reaction_damage_amount"]
         result = StartDefenseInstallationAction().run(actor=actor, **kwargs)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
