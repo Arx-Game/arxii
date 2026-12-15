@@ -146,7 +146,7 @@ class Called(Shape):
 class OwnedItem(Shape):
     """An item named through the owner already bound: admits only a (owner, item) pair it holds.
 
-    It reads ``owner``, as ``ItemSeen`` and ``WornBy`` do, so it can only be found once the
+    It reads ``owner``, as ``ItemSeen`` does, so it can only be found once the
     owner has been resolved.
     """
 

@@ -319,7 +319,7 @@ def offered_rows(
     Every entry the input's shape admits is listed. One that fails a requirement is listed
     with ``available=False`` and the reason, never left out. An input whose shape has no local
     list gives an empty list. ``bound`` holds the inputs already chosen, for a shape such as
-    ``WornBy`` that reads one.
+    ``ItemSeen`` that reads one.
     """
     kind = action.inputs.get(input_name)
     if not isinstance(kind, ShapedInput):
