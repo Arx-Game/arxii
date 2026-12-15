@@ -889,6 +889,21 @@ class ExitProfile(SharedMemoryModel):
         default=False,
         help_text="For WINDOW kinds: whether the window is open.",
     )
+    # A database default as well as a Python one: the release running while the migration
+    # lands makes profiles that do not know these columns.
+    is_locked = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Whether the exit is locked: only the room's owner and tenants pass.",
+    )
+    lock_level = models.PositiveSmallIntegerField(
+        default=1,
+        db_default=1,
+        help_text=(
+            "The level of the exit's lock; picking it is a check at that level's difficulty. "
+            "Unlocking leaves it as it was."
+        ),
+    )
 
     class Meta:
         app_label = "arxii"
