@@ -17,7 +17,7 @@ Tiering:
 from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import seed_doubling_ladder
+from world.checks.test_helpers import SeededLevelLadderMixin, seed_doubling_ladder
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -162,7 +162,7 @@ class DeclareActionCapabilityGatingTests(TestCase):
 
 
 @tag("postgres")
-class DeclareActionDyingTests(TestCase):
+class DeclareActionDyingTests(SeededLevelLadderMixin, TestCase):
     """A dying-but-conscious character (Bleeding-Out, awareness intact) can still declare.
 
     Bleeding-Out is progressive → apply_condition uses PG DISTINCT ON → @tag('postgres').
@@ -170,6 +170,7 @@ class DeclareActionDyingTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.effect_type_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 

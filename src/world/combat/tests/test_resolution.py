@@ -2,6 +2,7 @@
 
 from django.test import TestCase, tag
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import (
     ENTITY_TYPE_NPC,
     ENTITY_TYPE_PC,
@@ -27,7 +28,7 @@ from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 
 
-class GetResolutionOrderTest(TestCase):
+class GetResolutionOrderTest(SeededLevelLadderMixin, TestCase):
     """Tests for get_resolution_order."""
 
     def setUp(self) -> None:
