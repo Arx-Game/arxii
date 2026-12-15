@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from world.checks.display import describe_check, difficulty_word
+from world.checks.exceptions import ModifierConfigError
 from world.checks.services import (
     DifficultyTables,
-    difficulty_points,
     difficulty_step_points,
     level_strength,
     load_difficulty_tables,
@@ -74,22 +74,27 @@ def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = 
     the level before it. The difficulty is where the rank ``GM_WORD_RANK_GAPS[word]`` below
     the rank of ``level``'s own strength starts, so a roller as strong as ``level`` reads the
     word that was picked at every level. The points are negative for an easy word at a low
-    level. A level below 1 reads as 1. A ladder with no rung at the wanted rank (too few
-    baseline rows to extend it) gives the nearest rung below, else its lowest. With no ranks
-    authored the gap is counted in levels.
+    level. A level below 1 reads as 1. The ladder is exactly the authored levels and their
+    mirror (``load_ranks``), so a word whose rank has no step raises ``ModifierConfigError``
+    (#5350): nothing reads the nearest rung in its place. A database with no ranks or baseline
+    rows has nothing to scale against and reads 0.
     """
     tables = load_difficulty_tables() if tables is None else tables
     level = max(level, 1)
-    gap = GM_WORD_RANK_GAPS[word]
     ranks = load_ranks(tables.baselines, tables.tiers)
     if not ranks:
-        top = max(tables.baselines.levels, default=0)
-        return difficulty_points(min(max(level - gap, 0), top), tables)
+        return 0
     strength = level_strength(level, tables)
-    reached = [step.rank for step in ranks if step.min_points <= strength]
-    measured_rank = reached[-1] if reached else ranks[0].rank
-    at_or_below = [step for step in ranks if step.rank <= measured_rank - gap]
-    return (at_or_below[-1] if at_or_below else ranks[0]).min_points
+    measured_rank = max(step.rank for step in ranks if step.min_points <= strength)
+    wanted = measured_rank - GM_WORD_RANK_GAPS[word]
+    step = next((step for step in ranks if step.rank == wanted), None)
+    if step is None:
+        msg = (
+            f"The {word} word at level {level} needs rank {wanted}, and the CHECK lane's "
+            f"level baseline rows give the ladder no step there."
+        )
+        raise ModifierConfigError(msg)
+    return step.min_points
 
 
 def normal_plus_tenths(tenths: int, level: int, tables: DifficultyTables | None = None) -> int:

@@ -21,10 +21,10 @@ above the highest authored chart uses that chart as it is. Nothing here is a tun
 number: every value comes from the ``CheckRank`` names, the CHECK lane's level baselines
 (rank N starts at ``baseline(N)``, #5093) and the ``ResultChart`` rows.
 
-The ladder reaches past the levels at both ends (#5405), so that a GM's difficulty word
-(``GM_WORD_RANK_GAPS``) has a rank to name at every level. Below rank 0 it has steps with
-negative thresholds, each as wide as the first level. Above the top level it runs far
-enough for the hardest word.
+The ladder is exactly the authored levels (#5350): one step per CHECK baseline level, its
+mirror below rank 0 (rank ``-n`` starts at ``-baseline(n)``), and rank 0 between them. Nothing
+is spaced past either end, so a GM's difficulty word (``GM_WORD_RANK_GAPS``) whose rank has no
+step is an error that the tuning dashboard shows staff before a roll reaches it.
 
 The roll itself is one d100 plus a fraction inside the face (``CheckRoll``), so the
 continuous chance of each outcome equals exactly its share of the slid chart, and the
@@ -42,9 +42,7 @@ from world.checks.modifier_values import (
     BaselineTable,
     TierTable,
     load_baselines,
-    load_tier_table,
 )
-from world.scenes.action_constants import GM_WORD_RANK_GAPS
 from world.traits.models import CheckRank, ResultChart, ResultChartOutcome
 
 if TYPE_CHECKING:
@@ -55,20 +53,14 @@ if TYPE_CHECKING:
 ROLL_FACES = 100
 _PERCENT = 100
 
-#: The lowest rank below zero: the easiest GM word at level 1 needs this rank (#5405).
-LOWEST_RANK = 1 - max(GM_WORD_RANK_GAPS.values())
-#: Ranks kept above the top level's strength: the hardest GM word needs them (#5405).
-HEADROOM_RANKS = -min(GM_WORD_RANK_GAPS.values())
-
 
 @dataclass(frozen=True)
 class RankStep:
     """One rung of the ladder: a ``CheckRank``'s name at its baseline threshold (#5093).
 
     ``min_points`` is derived, not stored: rank N starts at the CHECK lane's level-N
-    baseline, and rank 0 starts at 0. Above the top baseline level the ladder keeps going,
-    one level's width a rank, and a rank below 0 starts one first-level width further down
-    for each step (see ``load_ranks``).
+    baseline, rank 0 starts at 0, and rank -N starts at the negative of level N's baseline
+    (see ``load_ranks``).
     """
 
     rank: int
@@ -126,100 +118,39 @@ def rank_label(step: RankStep) -> str:
     return f"{step.name} (rank {step.rank})"
 
 
-# A level's width is the step between two baseline rows, so extending the ladder needs two.
-_MIN_ROWS_FOR_WIDTH = 2
-
-
-def _rank_threshold(baselines: BaselineTable, rank: int) -> int:
-    """Where ``rank`` starts: its level baseline, then evenly spaced past both ends.
-
-    Rank 0 starts at 0. A rank below 0 starts one first-level width further down for each
-    step below 0 (#5405). A rank up to the top baseline level starts at that level's
-    baseline. A higher rank starts one level's width (the top level's) further on for each
-    rank above the top level, so the ladder stays evenly spaced all the way up (#5093).
-    """
-    if rank == 0:
-        return 0
-    if rank < 0:
-        if len(baselines.levels) < _MIN_ROWS_FOR_WIDTH:
-            return 0
-        return rank * baselines.width(baselines.levels[0])
-    top_level = baselines.levels[-1] if baselines.levels else 0
-    if rank <= top_level or len(baselines.levels) < _MIN_ROWS_FOR_WIDTH:
-        return baselines.baseline(rank)
-    return baselines.baseline(top_level) + (rank - top_level) * baselines.width(top_level)
-
-
-def _ranks_below_zero(baselines: BaselineTable, lowest_authored: int) -> range:
-    """The ranks below 0 to add under an authored ladder that starts at rank 0 (#5405).
-
-    Empty when the baselines give the first level no width, and when the authored rows do
-    not start at rank 0, since there is then no rank 0 to step down from.
-    """
-    if lowest_authored != 0 or len(baselines.levels) < _MIN_ROWS_FOR_WIDTH:
-        return range(0)
-    if baselines.width(baselines.levels[0]) <= 0:
-        return range(0)
-    return range(LOWEST_RANK, 0)
-
-
-def _ladder_top_rank(baselines: BaselineTable, tiers: TierTable | None, authored_top: int) -> int:
-    """The highest rank the ladder must reach: past the top level's strength, with headroom.
-
-    The top level's strength is its baseline plus its tier bonus (``LevelTier``), which sits
-    ``ceil(bonus / width)`` ranks above the top level's own rank. ``HEADROOM_RANKS`` more sit
-    above that, so the hardest GM word has a rank at the top level (#5405). The ladder ends
-    at its highest authored rank when there is no width to measure in, or when no baseline
-    row covers the next rank above it.
-    """
-    if len(baselines.levels) < _MIN_ROWS_FOR_WIDTH or authored_top + 1 < baselines.levels[0]:
-        return authored_top
-    top_level = baselines.levels[-1]
-    width = baselines.width(top_level)
-    if width <= 0:
-        return authored_top
-    bonus = max((load_tier_table() if tiers is None else tiers).bonus(top_level), 0)
-    return max(authored_top, top_level + -(-bonus // width) + HEADROOM_RANKS)
-
-
 def load_ranks(
-    baselines: BaselineTable | None = None, tiers: TierTable | None = None
+    baselines: BaselineTable | None = None,
+    tiers: TierTable | None = None,  # noqa: ARG001 - callers pass both tables; tiers add no rank
 ) -> list[RankStep]:
-    """The ladder, lowest first, shared by both sides of a check.
+    """The ladder, lowest first, shared by both sides of a check (#5350).
 
-    Each ``CheckRank`` row joined to the CHECK lane's baselines: rank N's threshold is
-    ``baseline(N)``, and rank 0's is 0. Under rank 0 sit the ranks down to ``LOWEST_RANK``,
-    with negative thresholds (#5405). Tier jumps (``LevelTier``) put a character several
-    ranks above where her level alone would, so the ladder runs past the top baseline level,
-    evenly spaced at that level's width, until it holds the top level's baseline plus its tier
-    bonus (#5093) and ``HEADROOM_RANKS`` more. A rank with no ``CheckRank`` row has no
-    authored name and reads "Rank N". The rank, baseline and tier rows are cached until
-    written (``core.table_cache``). A caller that already loaded the baseline and tier rows
-    (the tuning dashboard's Scaling settings panel) passes them. Raises
-    ``ModifierConfigError`` when ranks exist but no baseline row sits at or below one.
+    One step per authored CHECK baseline level N, starting at ``baseline(N)``; its mirror,
+    rank ``-N``, starting at ``-baseline(N)``; and rank 0, starting at 0. Nothing is spaced
+    past the top level or below its mirror: a level the rows do not carry has no rank. A
+    ``CheckRank`` row only names a rank (an unnamed one reads "Rank N", a mirror too). Tier
+    jumps (``LevelTier``) lift a level's strength above its own rank's threshold, and the top
+    rank has no next rank. The result is empty when no ``CheckRank`` row exists or the CHECK
+    lane has no baseline row, since nothing is authored to scale against. The rank and
+    baseline rows are cached until written (``core.table_cache``). A caller that already
+    loaded the baseline rows (the tuning dashboard's Scaling settings panel) passes them;
+    ``tiers`` is accepted for the same callers and does not change the ladder.
     """
     rows = cached_table_rows(
         CheckRank,
         "ordered-ranks",
         lambda: CheckRank.objects.order_by("rank").values_list("rank", "name"),
     )
-    if not rows:
-        return []
     baselines = load_baselines() if baselines is None else baselines
-    steps = [
-        RankStep(rank=rank, name=f"Rank {rank}", min_points=_rank_threshold(baselines, rank))
-        for rank in _ranks_below_zero(baselines, rows[0][0])
+    if not rows or not baselines.levels:
+        return []
+    names = dict(rows)
+    ranks = sorted({0, *baselines.levels, *(-level for level in baselines.levels)})
+    return [
+        RankStep(
+            rank=rank, name=names.get(rank, f"Rank {rank}"), min_points=baselines.baseline(rank)
+        )
+        for rank in ranks
     ]
-    steps.extend(
-        RankStep(rank=rank, name=name, min_points=_rank_threshold(baselines, rank))
-        for rank, name in rows
-    )
-    authored_top = rows[-1][0]
-    steps.extend(
-        RankStep(rank=rank, name=f"Rank {rank}", min_points=_rank_threshold(baselines, rank))
-        for rank in range(authored_top + 1, _ladder_top_rank(baselines, tiers, authored_top) + 1)
-    )
-    return steps
 
 
 def band_position(points: int, ranks: Sequence[RankStep] | None = None) -> BandPosition:
