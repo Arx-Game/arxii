@@ -103,6 +103,23 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild")
         self.assertIn("org favor <target> in <organization>=<citation>", told)
 
+    def test_a_bare_org_reads_the_usage_of_every_verb(self) -> None:
+        told = self.telnet(self.hobb, "org")
+        for line in (
+            "org invite <target> in <organization>",
+            "org apply <organization>",
+            "org join <organization>",
+            "org leave <organization>",
+            "org promote <target> in <organization>",
+            "org demote <target> in <organization>",
+            "org expel <target> in <organization>",
+            "org favor <target> in <organization>=<citation>",
+            "org disfavor <target> in <organization>=<citation>",
+        ):
+            with self.subTest(line=line):
+                self.assertIn(line, told)
+        self.assertNotIn("Org actions", told)
+
     def test_a_rank_and_file_member_cannot_promote_the_leader(self) -> None:
         OrganizationMembershipFactory(organization=self.guild, persona=persona_of(self.hobb))
         told = self.telnet(self.hobb, "org promote Ysmay in The Lantern Guild")
@@ -413,6 +430,36 @@ class AppealingToAnOrganization(JourneyCase):
 
         told = self.telnet(self.hobb, f"appeal withdraw {appeal.pk}")
         self.assertIn("You withdraw your appeal 'Aid needed'.", told)
+
+    def test_a_bare_appeal_reads_the_usage_of_every_verb(self) -> None:
+        told = self.telnet(self.hobb, "appeal")
+        for line in (
+            "appeal <organization> title=<title> body=<body>",
+            "appeal list <organization>",
+            "appeal signon <appeal>",
+            "appeal resolve <appeal>",
+            "appeal withdraw <appeal>",
+        ):
+            with self.subTest(line=line):
+                self.assertIn(line, told)
+        self.assertNotIn("Appeal actions", told)
+
+    def test_a_member_signs_onto_an_appeal_with_no_note(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+
+        told = self.telnet(self.ysmay, f"appeal signon {appeal.pk}")
+
+        self.assertIn("You sign onto the appeal 'Aid needed'.", told)
+        self.assertEqual(appeal.signons.get().note, "")
+
+    def test_an_appeal_that_is_no_number_or_title_is_not_found(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+
+        told = self.telnet(self.hobb, "appeal withdraw not-a-number")
+
+        self.assertIn("'not-a-number' not found.", told)
+        self.assertEqual(OrgAppeal.objects.get(organization=self.guild).state, "open")
 
     def test_an_unknown_organization_and_a_missing_body_are_refused(self) -> None:
         told = self.telnet(self.hobb, "appeal The Moth Club title=Aid body=Help.")

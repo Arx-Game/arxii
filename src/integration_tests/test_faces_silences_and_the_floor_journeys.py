@@ -552,6 +552,9 @@ class PressingSomeoneInAScene(JourneyCase):
     def test_a_threat_waits_on_its_target(self) -> None:
         self.assertIn("intimidate <target> [aim=<aim>]", self.telnet(self.ysmay, "intimidate"))
         self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "intimidate Nobody"))
+        # A word that only ends in "aim" is no aim clause, so the whole word is looked for.
+        self.assertIn("'Claim=x' not found.", self.telnet(self.ysmay, "intimidate Claim=x"))
+        self.assertEqual(self.pending_for(self.hobb), [])
         self.assertIn("You have no pending action to respond to.", self.telnet(self.hobb, "deny"))
 
         told = self.telnet(self.ysmay, "intimidate Hobb")

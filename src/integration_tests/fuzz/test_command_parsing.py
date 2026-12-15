@@ -425,6 +425,45 @@ class ClausesComeInAnyOrder(unittest.TestCase):
         self.assertEqual(parse(command, line).kwargs, expected)
 
 
+class APossessiveNeedsAnOwnerAnItemAndASpace(unittest.TestCase):
+    """Spec (the forms module): a word written against the input before it, as the ``'s`` of
+    ``<owner>'s <item>``, "ends that input's text, with no space before it", in any case. It is
+    a possessive only with an owner before it and an item after it, a space between. Anything
+    else is no possessive, and a line no form reads is answered with the command's usage."""
+
+    @staticmethod
+    def command() -> type[ArxCommand]:
+        action = fake_action(
+            "look_at", {"owner": Target(called("alice")), "item": Target(called("sword"))}
+        )
+        return fake_command(Form("<owner>'s <item>", action), key="look")
+
+    def usage(self) -> str:
+        return "\n".join(usage_lines(self.command()))
+
+    @given(s=st.sampled_from(["s", "S"]), shout=st.booleans())
+    def test_the_s_and_the_names_are_read_in_any_case(self, s: str, shout: bool) -> None:
+        line = f"alice'{s} sword"
+        parsed = parse(self.command(), line.upper() if shout else line)
+        self.assertEqual(parsed.kwargs, {"owner": "alice", "item": "sword"})
+
+    @given(item=NAMES)
+    def test_an_s_with_a_letter_straight_after_it_is_a_contraction_not_a_possessive(
+        self, item: str
+    ) -> None:
+        self.assertEqual(refusal_of(self.command(), f"alice's{item}"), self.usage())
+
+    @given(item=NAMES, gap=st.sampled_from(["", " ", "  "]))
+    def test_an_apostrophe_s_with_no_owner_before_it_is_no_possessive(
+        self, item: str, gap: str
+    ) -> None:
+        self.assertEqual(refusal_of(self.command(), f"{gap}'s {item}"), self.usage())
+
+    @given(gap=st.sampled_from(["", " ", "   "]))
+    def test_a_possessive_with_no_item_after_it_is_no_possessive(self, gap: str) -> None:
+        self.assertEqual(refusal_of(self.command(), f"alice's{gap}"), self.usage())
+
+
 class APossessiveIsSplitFromTheLeft(unittest.TestCase):
     @given(words=st.lists(NAMES, min_size=2, max_size=4))
     def test_when_several_splits_resolve_the_leftmost_is_kept(self, words: list[str]) -> None:
