@@ -75,7 +75,7 @@ class AssignServantDoormanActionTests(TestCase):
         self.assertTrue(assignment.is_active)
 
     def test_assign_doorman_creates_active_assignment(self):
-        result = self._run("assign_doorman", source_type="functionary", npc_id=self.func.pk)
+        result = self._run("assign_doorman", npc_functionary_id=self.func.pk)
         self.assertTrue(result.success)
         assignment = NPCAssignment.objects.get(
             room=self.room_profile, assignment_role=AssignmentRole.DOORMAN
@@ -84,7 +84,7 @@ class AssignServantDoormanActionTests(TestCase):
 
     def test_servant_and_doorman_coexist(self):
         """Assigning SERVANT doesn't retire an active DOORMAN in the same room."""
-        self._run("assign_doorman", source_type="functionary", npc_id=self.func.pk)
+        self._run("assign_doorman", npc_functionary_id=self.func.pk)
         other_func = FunctionaryFactory(room=self.room_profile)
         self._run("assign_servant", source_type="functionary", npc_id=other_func.pk)
 
