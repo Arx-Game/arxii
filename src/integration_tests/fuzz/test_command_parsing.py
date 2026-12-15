@@ -14,12 +14,13 @@ import re
 from types import SimpleNamespace
 from typing import Any, ClassVar
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.test import tag
 from evennia import CmdSet
+from evennia.utils.ansi import strip_ansi
 from hypothesis import assume, example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -1495,3 +1496,34 @@ class EveryBareCommandAnswersWithItsUsageOrAStateRefusal(JourneyCase):
             if any(line in told for line in self.NAMES_NOBODY):
                 offenders.append(f"{command.key}: {told!r}")
         self.assertEqual(offenders, [])
+
+
+@tag("regression")
+class AUsageLineKeepsItsBarsOnTheScreen(JourneyCase):
+    """Regression for #5350. Evennia reads ``|m`` and ``|h`` in what a player is sent as colour
+    codes, so the usage line of ``cast`` reached telnet as ``[effort=<very_low|lowediumigh|
+    extreme>]``: the bar and the letter after it were eaten. The generated usage, in help and in
+    a refusal, is sent with each ``|`` doubled, which Evennia prints as one."""
+
+    CHOICES = "very_low|low|medium|high|extreme"
+
+    def setUp(self) -> None:
+        super().setUp()
+        room = self.make_room()
+        self.ysmay = self.make_player("Ysmay", room=room)
+        # Evennia's ``help`` pages its text to a session, and a journey character has none.
+        session = MagicMock(protocol_key="telnet")
+        session.protocol_flags = {"SCREENWIDTH": {0: 78}, "SCREENHEIGHT": {0: 100}}
+        screen = patch.object(self.ysmay.sessions, "get", return_value=[session])
+        screen.start()
+        self.addCleanup(screen.stop)
+
+    def test_help_prints_the_choices_with_their_bars(self) -> None:
+        told = strip_ansi(self.telnet(self.ysmay, "help cast"))
+
+        self.assertIn(f"[effort=<{self.CHOICES}>]", told)
+
+    def test_a_usage_refusal_prints_the_choices_with_their_bars(self) -> None:
+        told = strip_ansi(self.telnet(self.ysmay, "cast/nonsense x"))
+
+        self.assertIn(f"[effort=<{self.CHOICES}>]", told)

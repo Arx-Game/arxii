@@ -18,6 +18,15 @@ if TYPE_CHECKING:
     from commands.command import ArxCommand
 
 
+def on_screen(text: str) -> str:
+    """``text`` as Evennia sends it to a player: each ``|`` doubled.
+
+    Evennia reads ``|m`` and ``|h`` as colour codes in what it sends, so a choice list
+    (``<very_low|low|medium|high>``) lost its bar and the letter after it. ``||`` prints as one.
+    """
+    return text.replace("|", "||")
+
+
 def _placeholder(form: Form, name: str) -> str:
     """``<name>``, or ``<a|b|c>`` for a choice, which lists what it accepts."""
     kind: InputKind = form.action.inputs[name]

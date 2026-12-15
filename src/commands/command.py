@@ -19,7 +19,7 @@ from commands.descriptors import CommandDescriptor
 from commands.exceptions import CommandError
 from commands.frontend_types import FrontendDescriptor
 from commands.syntax.forms import Form, parse_line
-from commands.syntax.usage import description_without_usage, usage_lines
+from commands.syntax.usage import description_without_usage, on_screen, usage_lines
 from world.mechanics.types import ChallengeResolutionResult
 
 if TYPE_CHECKING:
@@ -223,8 +223,14 @@ class ArxCommand(Command):
             # Typed ``error`` (#3856) so the web client renders it as a red note
             # in the column instead of an untyped line it cannot place; the
             # structured ``command_error`` frame stays for the toast path.
-            self.msg((str(err), {"type": "error"}))
+            self.msg((self._shown(err), {"type": "error"}))
             self.msg(command_error={"error": str(err), "command": self.raw_string or ""})
+
+    @staticmethod
+    def _shown(err: CommandError) -> str:
+        """The refusal as the telnet and web text lines carry it: a plain line has its ``|``
+        doubled so Evennia prints it as typed."""
+        return on_screen(str(err)) if err.plain else str(err)
 
     def _execute(self) -> None:
         """Run the command.
@@ -253,7 +259,7 @@ class ArxCommand(Command):
         try:
             parsed = parse_line(self.caller, self, self.args or "", self.switches)
         except InputRefused as refused:
-            raise CommandError(refused.user_message) from refused
+            raise CommandError(refused.user_message, plain=True) from refused
         return action_ref(parsed.action), parsed.kwargs
 
     def _run_forms(self) -> None:
@@ -262,7 +268,7 @@ class ArxCommand(Command):
         try:
             result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True)
         except ActionDispatchError as err:
-            raise CommandError(err.user_message) from err
+            raise CommandError(err.user_message, plain=True) from err
         self._report_form_result(result)
 
     def _report_form_result(self, result: DispatchResult) -> None:
@@ -315,7 +321,7 @@ class ArxCommand(Command):
             # docstring is left out; the rest of the description is kept as written.
             return self.base_ascii_template.format(
                 title=title,
-                syntax="\n".join(usage_lines(type(self))),
+                syntax=on_screen("\n".join(usage_lines(type(self)))),
                 description=description_without_usage(self.description or self.__doc__),
             )
         description = self.description or (self.__doc__ or "").strip()
@@ -380,7 +386,7 @@ class DispatchCommand(ArxCommand):
             self.msg(err.user_message)
             return
         except CommandError as err:
-            self.msg(str(err))
+            self.msg(self._shown(err))
             self.msg(
                 command_error={"error": str(err), "command": self.raw_string or ""},
             )

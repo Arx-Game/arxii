@@ -168,7 +168,10 @@ and the Sineater's `SinnerWaiting` say so in their own `label`.
 
 **Usage lines** are generated: the key with its flags as switches, the sub-verb, the head, the
 clauses, then the options. An input the line must give is not in brackets. A command's help text
-is its docstring word for word with its `Usage:` block removed.
+is its docstring word for word with its `Usage:` block removed. Evennia reads `|m` and `|h` in any
+text it sends as colour codes, so a usage line (`<very_low|low|medium>`) and a refusal the parser
+raises go to the player with each `|` doubled (`on_screen`, `CommandError(plain=True)`); the
+structured `command_error` frame and the web help page keep the line as written.
 
 ## Refusals
 
