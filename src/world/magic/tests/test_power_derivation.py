@@ -1302,11 +1302,20 @@ class VowThreadHelperTests(TestCase):
         self.assertEqual(vow_thread_level(self.sheet, CovenantRoleFactory()), 0)
 
     def test_width_is_one_level_at_the_threads_rung(self):
+        from world.checks.constants import ModifierLane
+        from world.checks.modifier_models import ModifierLevelBaseline
         from world.magic.services.threads import vow_thread_width
 
+        # A level's width is the next row's baseline less its own, and nothing fills in a row
+        # past the ladder's thirty, so the rows rungs 30 and 40 read are seeded here, on the
+        # ladder's own 8-point step.
+        for level in range(31, 42):
+            ModifierLevelBaseline.objects.get_or_create(
+                lane=ModifierLane.CHECK, level=level, defaults={"baseline": 18 + 8 * (level - 1)}
+            )
         self.assertEqual(vow_thread_width(110), 8)  # rung 11
-        self.assertEqual(vow_thread_width(300), 8)  # rung 30, the top authored level
-        self.assertEqual(vow_thread_width(400), 8)  # above the ladder reuses the top width
+        self.assertEqual(vow_thread_width(300), 8)  # rung 30, whose width reads the row at 31
+        self.assertEqual(vow_thread_width(400), 8)  # rung 40, whose width reads the row at 41
 
     def test_width_is_zero_below_rung_one(self):
         from world.magic.services.threads import vow_thread_width
