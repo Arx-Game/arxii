@@ -445,11 +445,14 @@ read it when working on a specific command. The traps that apply to every comman
   narrative beat, and the options it offered are thread perks. `threads perks <thread>` prints
   the thread's perk screen (the counters line "N perk points earned · N perk points spent · N
   perk points free", then Owned and Available, each perk with its `[number N]`) from
-  `thread_perk_listing`, the same read the web panel uses. `threads perk buy <thread> = <perk>[/<name>]`,
-  `threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>/<name>` run
-  `BuyThreadPerkAction`, `RefundThreadPerkAction` and `RenameThreadPerkAction`
-  (`actions/definitions/thread_perks.py`); a perk is named by its name or its number, and a name
-  that fits two perks is refused with each number. A rename keeps the description already written.
+  `thread_perk_listing`, the same read the web panel uses. `threads perk buy <thread> = <perk> [name=<words>]`,
+  `threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>
+  [name=<words>]` run `BuyThreadPerkAction`, `RefundThreadPerkAction` and
+  `RenameThreadPerkAction` (`actions/definitions/thread_perks.py`), read through forms;
+  `threads` and `threads perks <thread>` are the thin `ListThreadsAction` and
+  `ThreadPerkListingAction`. A perk is named by its name or its number, and a name
+  that fits two perks is refused with each number; one the thread is not offered is `'<x>' not
+  found.`. A rename keeps the description already written.
   The command moved from `func` to `_execute` so a `CommandError` prints as a red note. No business
   logic in the command.
 - **`resonance.py`**: `CmdResonance` (`resonance`, #2032) — read-only spendable-resonance
@@ -739,7 +742,15 @@ read it when working on a specific command. The traps that apply to every comman
   `AnswerBeingPromptAction` (`gm_being_answer`) sends it. `gm prompt dismiss <id>` draws an
   authored answer. Bare
   `standoff` outside the encounter shows a scene GM the GM view and anyone else the public
-  summary.
+  summary. `CmdStandoff` reads its lines through forms (#5350): `standoff read <group> [about
+  <focus>]`, `press <approach> on <group>`, `display <technique> on <group>` (`/soulfray` accepts
+  the Soulfray risk), `terms <terms> to <group>`, `share <angle> about <group>`, `fight`, and
+  `profile`, `profile optin|optout`, `profile cause <cause>`, `profile drive <drive>
+  [strength=minor|major|defining]` and `profile drop <drive>`. Each profile change is its own
+  thin action over `StandoffProfileAction` (`standoff_opt_in`, `standoff_opt_out`,
+  `standoff_cause`, `standoff_drive`, `standoff_drop_drive`); the summary and profile listings
+  are `StandoffSummaryAction` and `StandoffProfileShowAction`. A group is found by its name, the
+  start or a word of it, or its number; outside a standoff a typed group is `'<x>' not found.`.
   `gm suggest <kind>=<text>` (#2127 — `kind` one of
   `new_situation`/`check_fit`/`difficulty_guide`/`pool_guide`/`other`) dispatches
   `SubmitCatalogSuggestionAction` (`actions/definitions/gm_catalog.py`), gated
@@ -1320,15 +1331,17 @@ read it when working on a specific command. The traps that apply to every comman
 - **`story_rooms.py`**: telnet play verbs for GM story areas / temp scene rooms (#2450, epic
   #2436 slice 3) — canvas authoring (create/dig/link/place/remove a story area's rooms) stays
   web-only (epic Decision 2); only the play-time verbs get a telnet face, mirroring the "no
-  telnet for staff authoring tools" split. `CmdSceneRoom` (`storyroom open`, alias `storyroom close`) — GM lifecycle for
-  disposable temp scene rooms: `storyroom open <name> = <description>` spins one up
-  (`SpinUpSceneRoomAction`), `storyroom close <#room-id>` closes one (`CloseSceneRoomAction`,
+  telnet for staff authoring tools" split. `CmdSceneRoom` (`storyroom open`) — GM lifecycle for
+  disposable temp scene rooms: `storyroom open <name> [description=<words>]` spins one up
+  (`SpinUpSceneRoomAction`), and `CmdCloseSceneRoom` (`storyroom close <room>`, a room of her own
+  by name or number) closes one (`CloseSceneRoomAction`,
   returning any joined characters). `CmdJoinRoom` (`storyroom join`) — bare `storyroom join` lists the
-  caller's own `StoryRoomGrant` rows; `storyroom join <#id|name>` dispatches `JoinStoryRoomAction`
-  (name matches only among the caller's own grants; ties resolve to the lowest room id).
+  caller's own `StoryRoomGrant` rows (`ListStoryRoomGrantsAction`); `storyroom join <room>` dispatches
+  `JoinStoryRoomAction` (a room is found by name or number only among the caller's own grants; two
+  rooms with one name give the numbered list).
   `CmdLeaveRoom` (`storyroom leave`) — dispatches `LeaveStoryRoomAction`, returning the caller to the
   `return_location` their grant captured at join (fallback: `home`); typed anywhere the caller
-  holds no grant it answers "You're not in a story room." (#3657: every room has a profile, so
+  holds no grant it answers "That cannot be done now. You are not in a story room." (#3657: every room has a profile, so
   the service's "no invitation" line had leaked through for an ordinary room). All three are thin
   `ArxCommand`s over the four REGISTRY actions in `actions/definitions/story_builder.py`; locks
   are `cmd:all()` throughout — real authorization lives in the actions/services (the grant
