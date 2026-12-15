@@ -927,6 +927,13 @@ class InputShapeProperties(HypothesisTestCase):
                 for read in kind.shape.reads if isinstance(kind, ShapedInput) else ():
                     self.assertIn(read, names[:position], f"{key}: {name} reads {read}")
 
+    def test_no_action_binds_its_inputs_a_second_way(self) -> None:
+        """One binding path: an action reads its inputs through ``bind_inputs`` alone. What a
+        body reads under other keys is an input's ``wire``, never an override of
+        ``Action._bind_inputs``."""
+        for key, action in ACTIONS_BY_KEY.items():
+            self.assertIs(type(action)._bind_inputs, Action._bind_inputs, key)
+
     @given(extras=EXTRAS)
     @settings(max_examples=25, deadline=None)
     def test_an_action_without_inputs_is_untouched(self, extras: dict[str, str]) -> None:

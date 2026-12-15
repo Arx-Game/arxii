@@ -86,44 +86,6 @@ def autopull_wire(tier: object) -> dict[str, Any]:
     return {"auto_pull": tier > 0, **({"pull_tier": tier} if tier > 0 else {})}
 
 
-# What a body that has not declared its wires reads, by the bound input's name (the wires every
-# maneuver input carries). Removed with ``LegacyIdInputs``.
-_LEGACY_WIRES: dict[str, Any] = {
-    "ally": IdUnder("ally_participant_id"),
-    "opponent": IdUnder("opponent_id"),
-    "technique": dodge_technique_wire,
-    "resonance": IdUnder("resonance_id"),
-    "combo": IdUnder("combo_id"),
-    "default_technique": default_technique_wire,
-    "autopull": autopull_wire,
-    "destination": destination_wire,
-    "soulfray": soulfray_wire,
-    "who": fighter_wire,
-    "weapon": weapon_wire,
-    "item": item_wire,
-}
-
-
-def _read_bound(kwargs: dict[str, Any]) -> None:
-    """Write what the bound inputs mean under the keys the maneuver bodies read."""
-    for name, wire in _LEGACY_WIRES.items():
-        if name in kwargs and kwargs[name] is not None:
-            kwargs.update(wire(kwargs[name]))
-
-
-class LegacyIdInputs:
-    """Mixin for an action whose inputs are read by a body that takes ids, until its inputs
-    declare their ``wire``. After the inputs are bound, writes each bound row's number under the
-    id key the body (and the web) read, before the intent event and the prerequisites run.
-    """
-
-    def _bind_inputs(self, context: Any, actor: ObjectDB | None) -> Any:
-        refusal = super()._bind_inputs(context, actor)  # ty: ignore[unresolved-attribute]
-        if refusal is None:
-            _read_bound(context.kwargs)
-        return refusal
-
-
 @dataclass(frozen=True)
 class AnyFighter(Shape):
     """An active ally or an active opponent of the actor's fight, by name.

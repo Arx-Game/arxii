@@ -1,7 +1,7 @@
 """Tests for the ``combat <subverb>`` command and its listings (#1453, #1452, #5350).
 
 The command reads its line through its forms, so what is tested here is the table (each
-subverb reaches its action), what the bound inputs mean to a maneuver body (``_read_bound``),
+subverb reaches its action), what the bound inputs mean to a maneuver body (their wires),
 and the status and combo listings, which are actions.
 """
 
@@ -13,7 +13,18 @@ from django.test import TestCase
 
 from actions.definitions import combat_status
 from actions.definitions.combat_status import combo_lines
-from actions.definitions.maneuver_inputs import AWAY, BARE, _read_bound
+from actions.definitions.maneuver_inputs import (
+    AWAY,
+    BARE,
+    autopull_wire,
+    default_technique_wire,
+    destination_wire,
+    dodge_technique_wire,
+    fighter_wire,
+    soulfray_wire,
+    weapon_wire,
+)
+from actions.inputs.kinds import IdUnder
 from commands.combat_maneuvers import CmdCombat, CmdStrike
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -73,64 +84,47 @@ class CmdCombatFormsTests(TestCase):
         self.assertEqual([form.action.key for form in CmdStrike.forms], ["combat_strike"])
 
 
-class ReadBoundTests(TestCase):
-    """What a bound input means to a maneuver body: the id key it reads."""
+class WireTests(TestCase):
+    """What a bound input means to a maneuver body: the keys its ``wire`` writes."""
 
     def test_a_bound_row_is_written_under_its_id_key(self) -> None:
-        kwargs = {
-            "ally": MagicMock(pk=3),
-            "opponent": MagicMock(pk=4),
-            "technique": MagicMock(pk=5),
-        }
-        _read_bound(kwargs)
-        self.assertEqual(kwargs["ally_participant_id"], 3)
-        self.assertEqual(kwargs["opponent_id"], 4)
-        self.assertEqual(kwargs["technique_id"], 5)
+        self.assertEqual(
+            IdUnder("ally_participant_id")(MagicMock(pk=3)), {"ally_participant_id": 3}
+        )
+        self.assertEqual(IdUnder("opponent_id")(MagicMock(pk=4)), {"opponent_id": 4})
+        self.assertEqual(IdUnder("technique_id")(MagicMock(pk=5)), {"technique_id": 5})
 
-    def test_nothing_bound_writes_nothing(self) -> None:
-        kwargs: dict = {}
-        _read_bound(kwargs)
-        self.assertEqual(kwargs, {})
+    def test_a_value_that_is_no_row_writes_nothing(self) -> None:
+        self.assertEqual(IdUnder("technique_id")("default"), {})
+        self.assertEqual(IdUnder("technique_id")(None), {})
 
     def test_soulfray_switch_is_the_soulfray_consent(self) -> None:
-        kwargs = {"soulfray": True}
-        _read_bound(kwargs)
-        self.assertTrue(kwargs["confirm_soulfray_risk"])
+        self.assertEqual(soulfray_wire(True), {"confirm_soulfray_risk": True})
+        self.assertEqual(soulfray_wire(False), {})
 
     def test_a_fighter_is_an_ally_or_an_opponent_by_its_kind(self) -> None:
         from world.combat.models import CombatOpponent
 
-        ally = {"who": MagicMock(pk=8)}
-        _read_bound(ally)
-        self.assertEqual(ally["ally_participant_id"], 8)
-        foe = {"who": MagicMock(spec=CombatOpponent, pk=9)}
-        _read_bound(foe)
-        self.assertEqual(foe["opponent_id"], 9)
+        self.assertEqual(fighter_wire(MagicMock(pk=8)), {"ally_participant_id": 8})
+        self.assertEqual(fighter_wire(MagicMock(spec=CombatOpponent, pk=9)), {"opponent_id": 9})
 
     def test_away_is_no_destination_and_bare_hands_no_weapon(self) -> None:
-        kwargs = {"destination": AWAY, "weapon": BARE}
-        _read_bound(kwargs)
-        self.assertNotIn("redirect_opponent_target_id", kwargs)
-        self.assertNotIn("redirect_object_target_id", kwargs)
-        self.assertNotIn("weapon_id", kwargs)
+        self.assertEqual(destination_wire(AWAY), {})
+        self.assertEqual(weapon_wire(BARE), {})
+        self.assertEqual(weapon_wire(MagicMock(pk=2)), {"weapon_id": 2})
 
     def test_dodgewith_default_clears_the_technique(self) -> None:
-        kwargs = {"technique": "default"}
-        _read_bound(kwargs)
-        self.assertEqual(kwargs["technique_id"], "")
+        self.assertEqual(dodge_technique_wire("default"), {"technique_id": ""})
+        self.assertEqual(dodge_technique_wire(MagicMock(pk=6)), {"technique_id": 6})
 
     def test_dodgedefault_saves_the_technique(self) -> None:
-        kwargs = {"default_technique": MagicMock(pk=6)}
-        _read_bound(kwargs)
-        self.assertEqual((kwargs["technique_id"], kwargs["save_default"]), (6, True))
+        self.assertEqual(
+            default_technique_wire(MagicMock(pk=6)), {"technique_id": 6, "save_default": True}
+        )
 
     def test_autopull_off_and_a_tier(self) -> None:
-        off = {"autopull": 0}
-        _read_bound(off)
-        self.assertEqual(off["auto_pull"], False)
-        tier = {"autopull": 2}
-        _read_bound(tier)
-        self.assertEqual((tier["auto_pull"], tier["pull_tier"]), (True, 2))
+        self.assertEqual(autopull_wire(0), {"auto_pull": False})
+        self.assertEqual(autopull_wire(2), {"auto_pull": True, "pull_tier": 2})
 
 
 class CmdCombatPendingWindupsQueryTests(TestCase):
