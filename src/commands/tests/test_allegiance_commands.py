@@ -1,6 +1,6 @@
 """Tests for the telnet ``sway settle``/``sway dismiss``/``sway retain`` commands (#4091).
 
-``CmdSettle`` is a bare ``ConsentRequestCommand`` shell (no pose text, R7) —
+``CmdSettle`` opens a consent request through ``SettleRequestAction`` (no pose text, R7) —
 it opens the SAME ``create_action_request`` the web consent flow uses. These
 tests mirror ``CmdIntimidateTests`` (``test_consent_commands.py``): a scene
 with both characters in one room, then assert the dispatched command removes

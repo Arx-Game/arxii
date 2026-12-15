@@ -4,21 +4,20 @@ from __future__ import annotations
 
 from actions.definitions.allegiance import SendAwayAction
 from actions.definitions.charm_asset import CharmAssetAction
+from actions.definitions.social_requests import SettleRequestAction
 from commands.command import ArxCommand
-from commands.consent import ConsentRequestCommand
+from commands.consent import REQUEST_LINE
 from commands.syntax.forms import Form
 
 
-class CmdSettle(ConsentRequestCommand):
-    """Settle a charm, turn or calm on an NPC. Anyone in the scene may try.
-
-    Usage:
-        sway settle <character>
-    """
+class CmdSettle(ArxCommand):
+    """Settle a charm, turn or calm on an NPC. Anyone in the scene may try."""
 
     key = "sway settle"
-    action_key = "settle"
+    locks = "cmd:all()"
     help_category = "Social"
+    action = SettleRequestAction()
+    forms = (Form(REQUEST_LINE, SettleRequestAction),)
 
 
 class CmdSendAway(ArxCommand):

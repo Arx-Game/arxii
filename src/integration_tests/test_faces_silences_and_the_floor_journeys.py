@@ -551,8 +551,8 @@ class PressingSomeoneInAScene(JourneyCase):
         )
 
     def test_a_threat_waits_on_its_target(self) -> None:
-        self.assertIn("Whom do you want to intimidate?", self.telnet(self.ysmay, "intimidate"))
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "intimidate Nobody"))
+        self.assertIn("intimidate <target> [aim=<aim>]", self.telnet(self.ysmay, "intimidate"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "intimidate Nobody"))
         self.assertIn("You have no pending action to respond to.", self.telnet(self.hobb, "deny"))
 
         told = self.telnet(self.ysmay, "intimidate Hobb")
