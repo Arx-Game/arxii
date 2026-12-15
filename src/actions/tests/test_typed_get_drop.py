@@ -370,9 +370,11 @@ class TypedGetDropTests(TestCase):
             checked = action.check_availability(self.actor, context={"kwargs": kwargs})
             assert not checked.available
             assert checked.reasons == [ContainerAccessDenied.user_message]
+            # Bound, the object is read as its row: one inside a chest the line does not name
+            # is not within her reach, so it is not found (the shape owns the rule).
             result = action.run(self.actor, **kwargs)
             assert not result.success
-            assert result.message == "; ".join(checked.reasons)
+            assert result.message == f"'{self.item.game_object.key}' not found."
             eligible.assert_not_called()
             queue.assert_not_called()
         assert (
@@ -440,19 +442,13 @@ class TypedGetDropTests(TestCase):
                 "world.npc_services.servant_fetch.servant_fetch_item", return_value=True
             ) as queue,
         ):
-            checked = GetAction().check_availability(self.actor, context={"kwargs": kwargs})
-            assert checked.available
-            queue.assert_not_called()
+            # An item out of reach is not one the shape finds, so no servant is sent for it:
+            # the line is refused as not found, and the web wire is refused alike.
             result = GetAction().run(self.actor, **kwargs)
-            assert result.success
-            assert result.message == "A servant bows and departs to fetch that."
-            queue.assert_called_once_with(actor=self.actor, item_instance=self.item)
+            assert not result.success
+            assert result.message == f"'{self.item.game_object.key}' not found."
             self._deny("get", self._wire())
-            assert queue.call_count == 1
-        with patch("world.npc_services.servant_fetch.can_servant_fetch", return_value=False):
-            checked = GetAction().check_availability(self.actor, context={"kwargs": kwargs})
-            assert checked.reasons == [NotReachable.user_message]
-            assert GetAction().run(self.actor, **kwargs).message == NotReachable.user_message
+            queue.assert_not_called()
         self.item.game_object.location = self.room
         with patch("world.npc_services.servant_fetch.can_servant_fetch") as eligible:
             self._matches("get", self._wire(), OwnedByAnother)

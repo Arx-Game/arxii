@@ -444,9 +444,25 @@ class Carried(Shape):
             if value in self._bare_held(actor):
                 return True
             # An item's game object, as a caller that holds the object and not the row sends it:
-            # the act answers for whether it is held, in its own lines.
-            return _item_of(value) is not None
-        return isinstance(value, ItemInstance) and self._carried(actor, value)
+            # the same rule reads the row it belongs to.
+            value = _item_of(value)
+        return (
+            isinstance(value, ItemInstance)
+            and self._carried(actor, value)
+            and self._not_hidden(actor, value)
+        )
+
+    @staticmethod
+    def _not_hidden(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        item: ItemInstance,
+    ) -> bool:
+        """A piece in her hands or at her feet that a condition hides from her is not there;
+        inside a carried container it is read through the container."""
+        game_object = item.game_object
+        if game_object is None or game_object.location not in (actor, actor.location):
+            return True
+        return perceives(actor, game_object)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         def names(each: ItemInstance | ObjectDB) -> list[str]:
@@ -455,10 +471,10 @@ class Carried(Shape):
             return [each.key, *each.aliases.all()]
 
         held: list[ItemInstance | ObjectDB] = [*actor.carried_items.all(), *self._bare_held(actor)]
-        return best_named(text, held, names)
+        return [each for each in best_named(text, held, names) if self.admits(actor, each, bound)]
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return actor.carried_items.all()
+        return [each for each in actor.carried_items.all() if self.admits(actor, each, bound)]
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         item_id = wire_item_id(raw_id)
@@ -558,6 +574,9 @@ class ItemSeen(Shape):
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         from actions.target_resolution import resolve_menu_target  # noqa: PLC0415
 
+        if isinstance(value, ObjectDB):
+            # An item's game object, as a caller that holds the object and not the row sends it.
+            value = _item_of(value)
         if not isinstance(value, ItemInstance):
             return False
         if finds_by_real_name(actor) and self._inside(value, bound):
@@ -862,12 +881,8 @@ class ItemOrRoomObject(ItemSeen):
         ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        if isinstance(value, ObjectDB):
-            if value in self._bare(actor):
-                return True
-            # An item's game object, as a caller that holds the object and not the row sends it:
-            # the act answers for whether it is within reach, in its own lines.
-            return _item_of(value) is not None
+        if isinstance(value, ObjectDB) and value in self._bare(actor):
+            return True
         return super().admits(actor, value, bound)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:

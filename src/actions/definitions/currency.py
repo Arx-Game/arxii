@@ -18,13 +18,12 @@ from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.item_helpers import (
     MENU_TARGET_KEY,
-    CarriedAndSeen,
     IsItemObject,
     resolve_item_instance,
 )
 from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Target
-from actions.inputs.shapes import PersonSeen
+from actions.inputs.shapes import Carried, PersonSeen
 from actions.prerequisites import resolve_actor_sheet
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
@@ -113,7 +112,7 @@ class DepositCoinsAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(CarriedAndSeen(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
     }
 
     def execute(

@@ -7,14 +7,13 @@ item used by inventory services. Resolution does not grant permission to act.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 from evennia.objects.models import ObjectDB
 
 from actions.errors import TARGET_INVALID_MESSAGE
 from actions.inputs.requirements import Miss, Requirement
-from actions.inputs.shapes import Carried, ItemSeen, NamedRow, perceives
+from actions.inputs.shapes import NamedRow
 from actions.target_menu_types import (
     MENU_TARGET_KEY,
     MenuTargetKind,
@@ -229,41 +228,3 @@ class IsItemObject(Requirement):
         value: object,
     ) -> Miss | None:
         return None if resolve_item_instance(value) is not None else (None, {})
-
-
-@dataclass(frozen=True)
-class CarriedAndSeen(Carried):
-    """``Carried`` for the acts on an item she holds: a thing hidden from her (a condition that
-    conceals it from perception) is neither named nor admitted, as the item menu never lists
-    one."""
-
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        if not super().admits(actor, value, bound):
-            return False
-        row = resolve_item_instance(value)
-        game_object = row.game_object if row is not None else None
-        if game_object is None or game_object.location not in (actor, actor.location):
-            # Inside a carried container, what is held is read through the container.
-            return True
-        return perceives(actor, game_object)
-
-    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        return [
-            each for each in super().named(actor, text, bound) if self.admits(actor, each, bound)
-        ]
-
-    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        listed = super().offered(actor, bound)
-        return (
-            None if listed is None else [each for each in listed if self.admits(actor, each, bound)]
-        )
-
-
-@dataclass(frozen=True)
-class ItemSeenOrObject(ItemSeen):
-    """``ItemSeen`` that also takes an item's game object, as the callers that hold the object
-    (a combat round using an item) pass it; the same rule then reads the row it belongs to."""
-
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        row = resolve_item_instance(value) if isinstance(value, ObjectDB) else value
-        return row is not None and super().admits(actor, row, bound)

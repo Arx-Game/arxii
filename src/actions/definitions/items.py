@@ -14,9 +14,7 @@ from actions.constants import ActionCategory, TargetKind
 from actions.definitions.item_helpers import (
     ANY_TEMPLATE,
     MENU_TARGET_KEY,
-    CarriedAndSeen,
     IsItemObject,
-    ItemSeenOrObject,
     emit_typed_item_intent,
     resolve_item_instance,
     resolve_typed_item,
@@ -48,6 +46,7 @@ from actions.errors import (
 from actions.inputs.kinds import Choice, InputKind, Record, Target
 from actions.inputs.requirements import Open
 from actions.inputs.shapes import (
+    Carried,
     ContainerInReach,
     ItemOrRoomObject,
     ItemSeen,
@@ -180,7 +179,7 @@ class EquipAction(_EquipmentAction):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(CarriedAndSeen(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
     }
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -215,7 +214,7 @@ class UnequipAction(_EquipmentAction):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(CarriedAndSeen(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
     }
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -344,7 +343,7 @@ class PutInAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(CarriedAndSeen(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
         "container": Target(ContainerInReach()),
     }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_PUT_CONTAINER})
@@ -895,7 +894,7 @@ class UseItemAction(Action):
     # The item is named on the web by the item menu's typed wire; the effect target by the
     # ``use_target`` wire the menu builds, so ``target`` is bound for a typed line only.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item": Target(ItemSeenOrObject(), kwarg_for_web=MENU_TARGET_KEY),
+        "item": Target(ItemSeen(), kwarg_for_web=MENU_TARGET_KEY),
         "target": Target(Present(held=True, room=True), optional=True),
     }
 
