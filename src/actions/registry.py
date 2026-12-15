@@ -7,6 +7,9 @@ from typing import TYPE_CHECKING
 from actions.base import Action
 from actions.definitions.accusations import (
     DenounceFramerAction,
+    FileCriminalAccusationAction,
+    ListDenounceableFramesAction,
+    ListRefutableAccusationsAction,
     RefuteAccusationAction,
     SmearAction,
     mint_accusation,
@@ -264,6 +267,7 @@ from actions.definitions.evidence import (
     DisposeEvidenceAction,
     ExamineEvidenceAction,
     GatherEvidenceAction,
+    ListFrameEvidenceAction,
     ProduceCaseEvidenceAction,
     StartFrameJobAction,
 )
@@ -342,6 +346,12 @@ from actions.definitions.goals import (
     CompleteGoalAction,
     LogGoalProgressAction,
     SetCharacterGoalsAction,
+)
+from actions.definitions.gossip import (
+    ListGossipAction,
+    PlantGossipAction,
+    SeekGossipAction,
+    SuppressGossipAction,
 )
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
 from actions.definitions.imbue import ImbueAction
@@ -1164,6 +1174,14 @@ _ALL_ACTIONS: list[Action] = [
     SmearAction(),
     RefuteAccusationAction(),
     DenounceFramerAction(),
+    FileCriminalAccusationAction(),
+    ListRefutableAccusationsAction(),
+    ListDenounceableFramesAction(),
+    ListFrameEvidenceAction(),
+    ListGossipAction(),
+    SeekGossipAction(),
+    PlantGossipAction(),
+    SuppressGossipAction(),
     perform,
     entrance,
     restore_sense,

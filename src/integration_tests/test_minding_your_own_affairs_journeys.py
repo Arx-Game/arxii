@@ -85,12 +85,12 @@ class ManufacturingAScandal(JourneyCase):
         CrimeKindFactory(slug="theft", name="Theft")
 
     def test_a_scandal_and_then_a_crime(self) -> None:
-        usage = "Usage: accuse <character> = <the claim>"
+        usage = "accuse <target>= <content>"
         self.assertIn(usage, self.telnet(self.ysmay, "accuse"))
         self.assertIn(usage, self.telnet(self.ysmay, "accuse Hobb ="))
         self.assertIn(usage, self.telnet(self.ysmay, "accuse = he waters the wine"))
         self.assertIn(
-            "Could not find 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "accuse Nobody = he waters the wine"),
         )
 
@@ -112,12 +112,17 @@ class ManufacturingAScandal(JourneyCase):
         self.assertEqual(scandal.provenance, SecretProvenance.ACCUSATION)
         self.assertEqual(scandal.content, "he waters the wine")
 
-        crime_usage = "Usage: accuse/crime <character> = <crime-kind> : <the claim>"
-        self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime Hobb = he stole it"))
-        self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime Hobb = theft :"))
+        crime_usage = "accuse crime <target>= <crime>"
+        self.assertIn(
+            "'he stole it' not found.", self.telnet(self.ysmay, "accuse/crime Hobb = he stole it")
+        )
+        self.assertIn(
+            "Accuse them of what? (say the claim)",
+            self.telnet(self.ysmay, "accuse/crime Hobb = theft :"),
+        )
         self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime = theft : he stole it"))
         self.assertIn(
-            "There's no such crime to accuse them of: 'arson'.",
+            "'arson' not found.",
             self.telnet(self.ysmay, "accuse/crime Hobb = arson : he burned the mill"),
         )
         told = self.telnet(self.ysmay, "accuse/crime Hobb = theft : he stole the chalice")
@@ -135,14 +140,14 @@ class ManufacturingAScandal(JourneyCase):
             "You hold no manufactured scandals worth disputing.",
             self.telnet(self.hobb, "accuse/refute"),
         )
-        self.assertIn("Usage: accuse/refute [<#>]", self.telnet(self.hobb, "accuse/refute first"))
-        self.assertIn("No scandal #3.", self.telnet(self.hobb, "accuse/refute 3"))
+        self.assertIn("'first' not found.", self.telnet(self.hobb, "accuse/refute first"))
+        self.assertIn("'3' not found.", self.telnet(self.hobb, "accuse/refute 3"))
         self.assertIn(
             "You hold no proven fabrications to lay at anyone's feet.",
             self.telnet(self.hobb, "accuse/denounce"),
         )
-        self.assertIn("Usage: accuse/denounce [<#>]", self.telnet(self.hobb, "accuse/denounce x"))
-        self.assertIn("No fabrication #2.", self.telnet(self.hobb, "accuse/denounce 2"))
+        self.assertIn("'x' not found.", self.telnet(self.hobb, "accuse/denounce x"))
+        self.assertIn("'2' not found.", self.telnet(self.hobb, "accuse/denounce 2"))
 
         self.telnet(self.hobb, "consent category antagonism=everyone")
         self.telnet(self.ysmay, "accuse Hobb = he waters the wine")

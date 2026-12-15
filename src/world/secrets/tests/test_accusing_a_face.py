@@ -38,7 +38,13 @@ from world.societies.factories import LegendEntryFactory, SocietyFactory
 from world.tidings.services import public_feed_for_societies
 
 KNOWN_URL = "/api/secrets/known/"
-FOUR_ACTIONS = ("mint_accusation", "smear_accusation", "start_frame_job", "coerce")
+FOUR_ACTIONS = (
+    "mint_accusation",
+    "accuse_of_crime",
+    "smear_accusation",
+    "start_frame_job",
+    "coerce",
+)
 
 
 @tag("regression")
@@ -95,11 +101,13 @@ class AccusingTheGreyFoxTests(APITestCase):
         return self.client.get(KNOWN_URL, params).data["results"]
 
     def _accuse(self, persona):
-        return get_action("mint_accusation").run(
+        return get_action("accuse_of_crime").run(
             self.bob,
             target_persona_id=persona.pk,
-            content="The Grey Fox lifted the duke's seal.",
-            crime_kind_slug="theft",
+            crime={
+                "crime_kind_id": self.theft.pk,
+                "content": "The Grey Fox lifted the duke's seal.",
+            },
         )
 
     def _assert_about_the_fox(self, result) -> None:
@@ -166,8 +174,7 @@ class AccusingTheGreyFoxTests(APITestCase):
             self.bob,
             target_persona_id=persona.pk,
             evidence_id=self.evidence.pk,
-            crime_kind_slug="theft",
-            content="Alice lifted the duke's seal.",
+            crime={"crime_kind_id": self.theft.pk, "content": "Alice lifted the duke's seal."},
         )
 
     def test_a_frame_compares_faces_not_characters(self) -> None:

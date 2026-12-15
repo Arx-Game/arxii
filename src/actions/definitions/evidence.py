@@ -17,7 +17,11 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.types import ActionResult, TargetType
+from actions.definitions.accusations import crime_kinds
+from actions.errors import TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Pair, PairValue, Record, Target, Text
+from actions.inputs.shapes import FaceScope, KnownFace, NamedRow
+from actions.types import ActionResult, PersonInput, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -31,6 +35,37 @@ _EVIDENCE_FATIGUE_COST = 1
 
 # Extracted to satisfy S1192.
 _NO_EVIDENCE_MSG = "There's no such evidence."
+NO_HELD_EVIDENCE_MSG = "You hold no gathered evidence to doctor."
+
+
+def _held_evidence_rows_of(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The gathered crime evidence the actor holds, as a queryset."""
+    from world.justice.constants import EvidenceState  # noqa: PLC0415
+    from world.justice.models import CrimeEvidence  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    if sheet is None:
+        return CrimeEvidence.objects.none()
+    return CrimeEvidence.objects.filter(
+        state=EvidenceState.GATHERED,
+        item_instance__holder_character_sheet=sheet,
+        item_instance__destroyed_at__isnull=True,
+    ).select_related("deed")
+
+
+def held_evidence(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[CrimeEvidence]:
+    """The gathered crime evidence the actor holds, in the order ``frame`` lists it."""
+    return list(_held_evidence_rows_of(actor))
+
+
+def _held_evidence_rows() -> NamedRow:
+    from world.justice.models import CrimeEvidence  # noqa: PLC0415
+
+    return NamedRow(CrimeEvidence, _held_evidence_rows_of, name_field="deed.title")
 
 
 def _resolve_evidence(evidence_id: Any) -> CrimeEvidence | None:
@@ -150,6 +185,20 @@ class StartFrameJobAction(Action):
     fatigue_cost: int = 1
     fatigue_category: str = ActionCategory.MENTAL
 
+    # The patsy is the face named, worn now or not (a record about a person); the crime kind
+    # and the claim are one input, ``<crime-kind> : <the claim>``. Left out, the evidence is
+    # the most recent the actor gathered. The web sends ``evidence_id`` and
+    # ``{"crime_kind_id": ..., "content": ...}``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(KnownFace(FaceScope.RECORD)),
+        "crime": Pair(
+            Record(crime_kinds(), kwarg_for_web="crime_kind_id"),
+            Text(kwarg_for_web="content"),
+            optional_second=True,
+        ),
+        "evidence": Record(_held_evidence_rows(), optional=True, kwarg_for_web="evidence_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -158,29 +207,28 @@ class StartFrameJobAction(Action):
     ) -> ActionResult:
         from world.justice.evidence import EvidenceError  # noqa: PLC0415
         from world.justice.frame_jobs import start_frame_job  # noqa: PLC0415
-        from world.justice.models import CrimeKind  # noqa: PLC0415
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
-        content = (kwargs.get("content") or "").strip()
+        person = kwargs.get("target")
+        crime = kwargs.get("crime")
+        if not isinstance(person, PersonInput) or not isinstance(crime, PairValue):
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        content = (crime.second or "").strip()
         if not content:
             return ActionResult(success=False, message="Frame them for what? (say the claim)")
-        evidence = _resolve_evidence(kwargs.get("evidence_id"))
+        # One held evidence = the obvious pick; several = the most recent gather.
+        evidence = kwargs.get("evidence")
         if evidence is None:
-            return ActionResult(success=False, message=_NO_EVIDENCE_MSG)
-        target_persona = known_persona(kwargs.get("target_persona_id"))
-        if target_persona is None:
-            return ActionResult(success=False, message="No such target.")
-        crime_kind = CrimeKind.objects.filter(
-            slug=(kwargs.get("crime_kind_slug") or "").strip()
-        ).first()
-        if crime_kind is None:
-            return ActionResult(success=False, message="There's no such crime to pin on them.")
+            held = held_evidence(actor)
+            if not held:
+                return ActionResult(success=False, message=NO_HELD_EVIDENCE_MSG)
+            evidence = held[0]
+        target_persona = person.persona
         try:
             project = start_frame_job(
                 actor,
                 evidence=evidence,
                 subject_persona=target_persona,
-                crime_kind=crime_kind,
+                crime_kind=crime.first,
                 content=content,
             )
         except EvidenceError as exc:
@@ -193,6 +241,31 @@ class StartFrameJobAction(Action):
             ),
             data={"project_id": project.pk},
         )
+
+
+@dataclass
+class ListFrameEvidenceAction(Action):
+    """List the gathered evidence the actor holds that a frame job could doctor (#1825)."""
+
+    key: str = "list_frame_evidence"
+    name: str = "Evidence to doctor"
+    icon: str = "list"
+    category: str = "social"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        held = held_evidence(actor)
+        if not held:
+            return ActionResult(success=True, message=NO_HELD_EVIDENCE_MSG)
+        lines = ["|wEvidence you could pervert:|n"]
+        lines += [f"  {evidence.pk}. {evidence.deed.title}" for evidence in held]
+        lines.append("Use |wframe <character> = <crime-kind> : <the claim>|n at a workshop.")
+        return ActionResult(success=True, message="\n".join(lines))
 
 
 @dataclass

@@ -138,7 +138,7 @@ class GossipTelnetE2EJourneyTest(TestCase):
         self.assertIn("heat", msg.lower())
 
     def test_plant_without_skill_is_rejected(self) -> None:
-        """gossip plant by a character without Gossip skill → skill-gate message."""
+        """A character without the Gossip skill is told so, and has no secrets to number."""
         from world.character_sheets.factories import CharacterSheetFactory
 
         bare_sheet = CharacterSheetFactory()
@@ -147,8 +147,10 @@ class GossipTelnetE2EJourneyTest(TestCase):
         _run(bare_char, "plant 1")
 
         bare_char.msg.assert_called()
+        self.assertEqual(bare_char.msg.call_args[0][0][0], "'1' not found.")
+        _run(bare_char, "seek")
         msg = bare_char.msg.call_args[0][0]
-        self.assertIn("ear for it", msg.lower())
+        self.assertIn("ear for it", msg[0].lower())
 
     # ------------------------------------------------------------------
     # suppress
