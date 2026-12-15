@@ -84,12 +84,25 @@ def _this_weeks_random_scene_targets(
     return RandomSceneTarget.objects.filter(account=account, game_week=get_current_game_week())
 
 
-# The claim categories that are open, the paths a declared intent may name, and the starting
-# paths: each is a row any character may name, so none reads the actor.
+# The claim categories that are open and the starting paths: each is a row any character may
+# name, so neither reads the actor. The paths a declared intent may name are the actor's own
+# next-stage options, so that scope reads the actor.
 _OPEN_CLAIM_CATEGORIES = NamedRow(
     KudosClaimCategory, lambda _: KudosClaimCategory.objects.filter(is_active=True)
 )
-_ACTIVE_PATH = NamedRow(Path, lambda _: Path.objects.filter(is_active=True))
+
+
+def _next_paths(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM
+    """The paths this character may declare as her next: ``next_path_options``, as a queryset.
+
+    ``actor`` is the acting character, as ``Action.run`` takes it.
+    """
+    from world.progression.selectors import next_path_options  # noqa: PLC0415
+
+    return Path.objects.filter(pk__in=[path.pk for path in next_path_options(actor)])
+
+
+_NEXT_PATH = NamedRow(Path, _next_paths)
 _STARTING_PATH = NamedRow(
     Path, lambda _: Path.objects.filter(stage=PathStage.PROSPECT, is_active=True)
 )
@@ -395,8 +408,8 @@ class RerollRandomSceneAction(Action):
 class SetPathIntentAction(Action):
     """Declare the character's intended next path. Wraps ``set_path_intent``."""
 
-    # An active path, by its name or number (``path_id`` on the web).
-    inputs: ClassVar[dict[str, InputKind]] = {"path": Record(_ACTIVE_PATH)}
+    # One of the character's next-stage paths, by its name or number (``path_id`` on the web).
+    inputs: ClassVar[dict[str, InputKind]] = {"path": Record(_NEXT_PATH)}
 
     key: str = "set_path_intent"
     name: str = "Declare Path Intent"

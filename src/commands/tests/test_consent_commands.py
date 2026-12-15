@@ -14,6 +14,7 @@ from __future__ import annotations
 from django.test import TestCase
 
 from commands.consent import CmdIntimidate, CmdSeduce, CmdTaunt
+from commands.exceptions import CommandError
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 
@@ -112,3 +113,8 @@ class AimParsingOnConsentCommandsTests(TestCase):
         kwargs = self._read("Aldric aim=to open the gate tier=2")
         self.assertEqual(kwargs["aim"], "to open the gate")
         self.assertEqual(kwargs["tier"], 2)
+
+    def test_beseech_is_not_a_social_option(self) -> None:
+        """``beseech=`` is a combat draw. A social verb never read it, so it is refused now."""
+        with self.assertRaises(CommandError):
+            self._read("Aldric pull=1 beseech=3")

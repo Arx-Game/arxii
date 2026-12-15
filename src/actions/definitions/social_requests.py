@@ -5,7 +5,8 @@
 ``create_action_request`` service the scene's request endpoint calls. Each verb is a thin
 action over ``_SocialRequestAction``, which declares the inputs they share: the target, what
 the act is for (``aim=``), a call on a being's favor (``invoke=``, ``line=``) and a thread pull
-(``pull=``, ``burn=``, ``tier=``). ``beseech=`` is read and dropped: it is a combat-only draw.
+(``pull=``, ``burn=``, ``tier=``). ``beseech=`` is not an input here: it is a combat-only draw,
+and on main a social verb read it and threw it away, so a typed one now gets the usage lines.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ class FeedAmount(StrEnum):
 
 
 _DEFAULT_AMOUNT = FeedAmount.DRINK
+# The one pull input a social verb never takes: the emergency draw is a combat mechanic.
+_COMBAT_ONLY_PULL_INPUT = "beseech"
 _NOT_IN_A_SCENE = "You are not in an active scene."
 _NO_IDENTITY = "You have no character identity."
 
@@ -62,7 +65,7 @@ class _SocialRequestAction(Action):
         "target": Target(PersonSeen()),
         "aim": Text(optional=True),
         **invoke_inputs(),
-        **pull_inputs(),
+        **{name: kind for name, kind in pull_inputs().items() if name != _COMBAT_ONLY_PULL_INPUT},
     }
 
     def execute(
@@ -81,8 +84,7 @@ class _SocialRequestAction(Action):
         if not isinstance(target, PersonInput):
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         try:
-            # beseech is a covenant combat draw: a social action never takes it.
-            pull = pull_declaration({**kwargs, "beseech": None})
+            pull = pull_declaration(kwargs)
             request = create_action_request(
                 scene=scene,
                 initiator_persona=initiator,
