@@ -80,7 +80,7 @@ class FallAndCorruptionOnAFreshlySeededDatabase(TestCase):
     def test_casting_abyssal_resonance_accrues_corruption(self) -> None:
         resonance = ResonanceFactory(name="Hollow", affinity=self.abyssal)
         template = ConditionTemplateFactory(
-            name="Corruption (Hollow)", has_progression=True, corruption_resonance=resonance
+            name="Corruption (Hollow)", corruption_resonance=resonance
         )
         for order, threshold in enumerate([50, 200, 500, 1000, 1500], start=1):
             ConditionStageFactory(

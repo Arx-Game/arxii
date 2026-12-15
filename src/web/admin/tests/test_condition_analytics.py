@@ -29,9 +29,7 @@ class ComputeConditionDangerTests(TestCase):
     def setUpTestData(cls) -> None:
         # Staged template: stage 1 (x1.0), stage 2 (x2.0, worst), with a
         # scaling DoT (base 3) attached to stage 2.
-        cls.staged = ConditionTemplateFactory(
-            name="Venomous Bite", has_progression=True, passive_decay_per_day=0
-        )
+        cls.staged = ConditionTemplateFactory(name="Venomous Bite", passive_decay_per_day=0)
         cls.stage1 = ConditionStageFactory(
             condition=cls.staged, stage_order=1, severity_multiplier=Decimal("1.00")
         )
@@ -46,9 +44,7 @@ class ComputeConditionDangerTests(TestCase):
         )
 
         # Unstaged template with nonzero decay, no DoT.
-        cls.decaying = ConditionTemplateFactory(
-            name="Fading Bruise", has_progression=False, passive_decay_per_day=2
-        )
+        cls.decaying = ConditionTemplateFactory(name="Fading Bruise", passive_decay_per_day=2)
 
     def test_effective_severity_uses_worst_stage_multiplier(self) -> None:
         rows = compute_condition_danger(at_severity=4)
@@ -116,9 +112,7 @@ class TuningConditionsFragmentViewTests(TestCase):
         cls.staff.is_staff = True
         cls.staff.save()
 
-        cls.no_decay = ConditionTemplateFactory(
-            name="Cursed Silence", passive_decay_per_day=0, has_progression=False
-        )
+        cls.no_decay = ConditionTemplateFactory(name="Cursed Silence", passive_decay_per_day=0)
 
     def setUp(self) -> None:
         # The view now also builds a cached DE panel (#3390) keyed only on params, not
@@ -163,9 +157,7 @@ class ConditionsDePanelTests(TestCase):
         cls.super = AccountDB.objects.create_superuser(
             "rootadmin5", "root5@example.com", "pw-123456"
         )
-        cls.condition = ConditionTemplateFactory(
-            name="Withering Curse", passive_decay_per_day=0, has_progression=False
-        )
+        cls.condition = ConditionTemplateFactory(name="Withering Curse", passive_decay_per_day=0)
         cls.dot = ConditionDamageOverTimeFactory(
             condition=cls.condition, stage=None, base_damage=4, scales_with_severity=True
         )

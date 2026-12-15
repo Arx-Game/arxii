@@ -400,7 +400,6 @@ class ProvisionSpeciesGiftsDrawbackTest(TestCase):
 
         stackable_drawback = ConditionTemplateFactory(
             name="Test Stackable Species Drawback",
-            is_stackable=True,
             max_stacks=5,
         )
         resonance = ResonanceFactory()
@@ -469,7 +468,6 @@ class ProvisionSpeciesGiftsBenefitTest(TestCase):
 
         stackable_benefit = ConditionTemplateFactory(
             name="Test Stackable Species Benefit",
-            is_stackable=True,
             max_stacks=5,
         )
         resonance = ResonanceFactory()

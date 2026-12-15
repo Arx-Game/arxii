@@ -97,7 +97,7 @@ def build_majora_world(  # noqa: PLR0913 — fixture knobs are keyword-only by d
 
     # Soulfray condition template + stages
     if soulfray_template is None:
-        soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
     if soulfray_stage is None:
         ConditionStageFactory(
@@ -160,9 +160,7 @@ def build_majora_world(  # noqa: PLR0913 — fixture knobs are keyword-only by d
         current_stage=soulfray_stage,
     )
 
-    audere_template = ConditionTemplateFactory(
-        name=AUDERE_SEED_TEMPLATE_NAME, has_progression=False
-    )
+    audere_template = ConditionTemplateFactory(name=AUDERE_SEED_TEMPLATE_NAME)
     ConditionInstanceFactory(target=character, condition=audere_template, current_stage=None)
     # Audere and Audere Majora are found through the AudereThreshold's designations
     # (#4739): make the threshold if no test has, and point it at the templates.

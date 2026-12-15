@@ -667,7 +667,7 @@ class StageTriggers(_ControlLossCase):
     def test_stage_trigger_fires_on_entering_its_stage(self) -> None:
         room = self.make_room("The Chapel")
         maren = self.make_player("Maren", room=room)
-        curse = ConditionTemplateFactory(name="Hollow curse", has_progression=True)
+        curse = ConditionTemplateFactory(name="Hollow curse")
         ConditionStageFactory(condition=curse, stage_order=1, severity_threshold=1)
         ConditionStageFactory(condition=curse, stage_order=2, severity_threshold=5)
         third = ConditionStageFactory(
@@ -704,7 +704,7 @@ class StageTriggers(_ControlLossCase):
 
     def _timed_curse(self):
         """A curse that moves from stage 1 to stage 2 after one round; stage 2 triggers."""
-        curse = ConditionTemplateFactory(name="Creeping curse", has_progression=True)
+        curse = ConditionTemplateFactory(name="Creeping curse")
         ConditionStageFactory(condition=curse, stage_order=1, rounds_to_next=1)
         second = ConditionStageFactory(condition=curse, stage_order=2, rounds_to_next=None)
         trigger = ControlLossTriggerFactory(
@@ -794,7 +794,7 @@ class StageTriggers(_ControlLossCase):
         self.watch(witness)
         ghoul = CharacterFactory(db_key="Ghoul", location=room)
         CharacterSheetFactory(character=ghoul)
-        curse = ConditionTemplateFactory(name="Crypt curse", has_progression=True)
+        curse = ConditionTemplateFactory(name="Crypt curse")
         ConditionStageFactory(condition=curse, stage_order=1, severity_threshold=1)
         second = ConditionStageFactory(condition=curse, stage_order=2, severity_threshold=5)
         trigger = ControlLossTriggerFactory(

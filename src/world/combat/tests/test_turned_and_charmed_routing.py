@@ -139,10 +139,8 @@ class RoutingTests(TestCase):
 class ConditionsAppliedOnOpponentTargetTests(TestCase):
     """A charmed NPC's damaging hit applies the threat entry's conditions (#4091).
 
-    Runs on SQLite: bulk_apply_conditions' DISTINCT ON read
-    (``world/conditions/services.py``'s ``_build_bulk_context``) only fires for
-    templates with ``has_progression=True``; both templates here use the factory
-    default (``False``), so that PG-only path never runs.
+    Runs on SQLite: ``bulk_apply_conditions`` reads a condition's first stage from the
+    template's cached stage list, with no Postgres-only query.
     """
 
     @classmethod

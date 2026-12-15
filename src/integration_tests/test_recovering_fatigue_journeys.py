@@ -105,7 +105,7 @@ class _YsmayAtHome(JourneyCase):
 
     def dismay_at(self, level_name: str, points: int) -> None:
         """Ysmay holds Dismay at one of its three levels, as staff author them."""
-        dismay = ConditionTemplateFactory(name="Dismay", has_progression=True)
+        dismay = ConditionTemplateFactory(name="Dismay")
         mental_regain = lever_target(FATIGUE_REGAIN_CATEGORY_NAME, ActionCategory.MENTAL)
         levels = {}
         for order, (name, threshold, cut) in enumerate(

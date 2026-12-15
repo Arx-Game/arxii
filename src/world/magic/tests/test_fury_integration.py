@@ -407,9 +407,8 @@ class BerserkDecayTests(TestCase):
     Drives process_round_end in a loop and asserts the condition is gone once
     rounds_remaining reaches 0.
 
-    PG-only: Berserk has has_progression=True; apply_condition calls
-    _build_bulk_context which runs DISTINCT ON (Postgres-only) for progressive
-    conditions.
+    Tagged postgres from when apply_condition read a staged condition's first stage
+    with DISTINCT ON; #5559 removed that query.
     """
 
     @classmethod

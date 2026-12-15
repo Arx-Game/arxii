@@ -290,7 +290,7 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
                 trait=StatTraitFactory(name=stat, category=stat_category),
                 defaults={"value": 2000},
             )
-        self.dismay = ConditionTemplateFactory(name="Dismay", has_progression=True)
+        self.dismay = ConditionTemplateFactory(name="Dismay")
         self.alas, _alack, _woe = (
             ConditionStageFactory(
                 condition=self.dismay,

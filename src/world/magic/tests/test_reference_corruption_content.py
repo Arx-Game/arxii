@@ -108,13 +108,6 @@ class TestCorruptionConditionTemplateFactory(TestCase):
         # Spec B §11: Primal corruption fully auto-clears — max_severity=None.
         self.assertIsNone(template.passive_decay_max_severity)
 
-    def test_has_progression_flag_set(self) -> None:
-        affinity = AffinityFactory(name="Primal")
-        resonance = ResonanceFactory(affinity=affinity)
-        template = CorruptionConditionTemplateFactory(corruption_resonance=resonance)
-
-        self.assertTrue(template.has_progression)
-
     def test_idempotent_via_get_or_create(self) -> None:
         from world.conditions.models import ConditionTemplate
 

@@ -113,7 +113,7 @@ PRAEDARI_COLOR = "#7A1F5C"
 def _corruption_condition(resonance) -> None:
     """The condition a resonance's corruption lives in, as the accrual service finds it."""
     template = ConditionTemplateFactory(
-        name=f"Corruption ({resonance.name})", has_progression=True, corruption_resonance=resonance
+        name=f"Corruption ({resonance.name})", corruption_resonance=resonance
     )
     for order, threshold in enumerate([50, 200, 500, 1000, 1500], start=1):
         ConditionStageFactory(condition=template, stage_order=order, severity_threshold=threshold)

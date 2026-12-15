@@ -129,7 +129,7 @@ class ACastShortOfAnimaThatTreats(_AldoHealsIlseByCasting):
     def setUp(self) -> None:
         super().setUp()
         success = CheckOutcome.objects.get(name="Success")
-        template = SoulfrayTemplateFactory(has_progression=True)
+        template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         pool = ConsequencePoolFactory()
         ConsequencePoolEntryFactory(

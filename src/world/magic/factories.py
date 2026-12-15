@@ -2420,7 +2420,6 @@ class _SoulfrayContentFactory:
             ConditionTemplate,
             {
                 "category": category,
-                "has_progression": True,
                 "passive_decay_per_day": 1,
                 "passive_decay_blocked_in_engagement": True,
             },
@@ -2627,7 +2626,6 @@ def ensure_thread_surge_content() -> object:
             "category": category,
             "default_duration_type": DurationType.SCENE,
             "default_duration_value": 0,
-            "is_stackable": False,
             "can_be_dispelled": True,
             "observer_description": "",
         },
@@ -2699,7 +2697,6 @@ def with_corruption_at_stage(sheet: Any, resonance: Any, stage: int):
 
     template = ConditionTemplateFactory(
         name=f"Corrupted by {resonance.name}",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     thresholds = [50, 200, 500, 1000, 1500]
@@ -2853,7 +2850,6 @@ class CorruptionConditionTemplateFactory(factory.django.DjangoModelFactory):
     description = factory.LazyAttribute(
         lambda o: f"Corruption from the {o.corruption_resonance.name} resonance."
     )
-    has_progression = True
     # passive_decay_per_day and passive_decay_blocked_in_engagement are set in
     # post_generation once we know whether the resonance is Primal or Abyssal.
     passive_decay_per_day = 0  # overwritten in post_generation
@@ -3060,7 +3056,6 @@ class TetherStrainTemplateFactory(factory.django.DjangoModelFactory):
     name = "Tether Strain"
     category = factory.SubFactory(_CONDITION_CATEGORY_FACTORY)
     description = "The wear of carrying another soul's sins. Decays with rest."
-    has_progression = True
     passive_decay_per_day = 1
     passive_decay_max_severity = None  # decays all the way to zero
     passive_decay_blocked_in_engagement = False
@@ -3122,7 +3117,6 @@ class SoulTetherActiveTemplateFactory(factory.django.DjangoModelFactory):
         "Marker condition installed on Sinners with an active Soul Tether. "
         "Carries the reactive subscriber triggers."
     )
-    has_progression = False
     passive_decay_per_day = 0
     passive_decay_blocked_in_engagement = False
 
@@ -3526,7 +3520,6 @@ def wire_soul_tether_content() -> object:
         {
             "category": soul_tether_category,
             "description": "The wear of carrying another soul's sins. Decays with rest.",
-            "has_progression": True,
             "passive_decay_per_day": 1,
             "passive_decay_max_severity": None,
             "passive_decay_blocked_in_engagement": False,
@@ -3550,7 +3543,6 @@ def wire_soul_tether_content() -> object:
                 "Marker condition installed on Sinners with an active Soul Tether. "
                 "Carries the reactive subscriber triggers."
             ),
-            "has_progression": False,
             "passive_decay_per_day": 0,
             "passive_decay_blocked_in_engagement": False,
         },
@@ -4126,9 +4118,7 @@ def _seed_corruption_twists_for_resonance(resonance: Any, twist_category: Any) -
                     "description": "Test condition",
                     "default_duration_type": DurationType.ROUNDS,
                     "default_duration_value": 3,
-                    "is_stackable": False,
                     "max_stacks": 1,
-                    "has_progression": False,
                     "can_be_dispelled": True,
                 },
                 name=f"{resonance.name} Corruption Twist S{stage}-{i}",
@@ -4957,9 +4947,9 @@ class _BerserkConditionTemplateFactory:
     The template:
       - name="Berserk", DurationType.ROUNDS, default_duration_value=3
         (mirrors FuryConfig.default_berserk_duration_rounds)
-      - has_progression=True with one ConditionStage (Uncontrolled Rage,
+      - one ConditionStage (Uncontrolled Rage,
         stage_order=1, rounds_to_next=None → final/only stage)
-      - is_stackable=False, can_be_dispelled=False (a condition the caster
+      - can_be_dispelled=False (a condition the caster
         cannot readily shake; must ride out the fury)
 
     Idempotent: uses django_get_or_create on name + get_or_create on the stage.
@@ -4997,8 +4987,6 @@ class _BerserkConditionTemplateFactory:
             ),
             default_duration_type=DurationType.ROUNDS,
             default_duration_value=3,
-            has_progression=True,
-            is_stackable=False,
             can_be_dispelled=False,
         )
 

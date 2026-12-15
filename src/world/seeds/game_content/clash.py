@@ -176,9 +176,7 @@ class ClashContent:
                 "default_duration_type": DurationType.ROUNDS,
                 # The application round plus three rolls from midpoint to ten.
                 "default_duration_value": 4,
-                "is_stackable": False,
                 "max_stacks": 1,
-                "has_progression": False,
                 "can_be_dispelled": True,
                 "is_clash_lock": True,
                 "clash_lock_strength": 10,
@@ -195,9 +193,7 @@ class ClashContent:
                 ),
                 "default_duration_type": DurationType.ROUNDS,
                 "default_duration_value": 2,
-                "is_stackable": False,
                 "max_stacks": 1,
-                "has_progression": False,
                 "can_be_dispelled": False,
             },
         )

@@ -119,8 +119,6 @@ def ensure_fall_content() -> None:
             # end_plummet remove it. PERMANENT leaves rounds_remaining=None so the
             # end-of-round duration countdown never expires it before the descent
             # loop reaches the floor.
-            "has_progression": False,
-            "is_stackable": False,
             "default_duration_type": DurationType.PERMANENT,
         },
         name=PLUMMETING_SEED_TEMPLATE_NAME,

@@ -887,7 +887,7 @@ class AudereDuringClashTests(TestCase):
 
         # --- Alteration content: Soulfray template + MAGICAL_SCARS consequence pool ---
         # create_alteration_content() seeds:
-        #   - ConditionTemplate named "Soulfray" with has_progression=True
+        #   - ConditionTemplate named "Soulfray"
         #   - A ConditionStage at stage_order=1, severity_threshold=1
         #   - A ConsequencePool with a MAGICAL_SCARS ConsequenceEffect (condition_severity=2)
         #   - Three library MagicalAlterationTemplate entries (tiers 1–3)

@@ -457,8 +457,6 @@ def _place_condition_faults(template: ConditionTemplate) -> list[str]:
         faults.append("it rolls break free on every tick")
     if template.passive_decay_per_day:
         faults.append("it decays each day")
-    if not template.has_progression:
-        faults.append("it does not have Has progression ticked")
     stages = list(
         ConditionStage.objects.filter(condition_id=template.pk).values_list(
             "severity_threshold", "rounds_to_next"

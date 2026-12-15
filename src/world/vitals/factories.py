@@ -428,7 +428,6 @@ def ensure_surrounded_content() -> dict[str, object]:
         ConditionTemplate,
         {
             "category": category,
-            "has_progression": True,
             "description": "Cut off from allies, facing mounting attack pressure.",
         },
         name=SURROUNDED_SEED_TEMPLATE_NAME,

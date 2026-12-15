@@ -200,7 +200,6 @@ def _make_corruption_condition_with_resist(resonance: object) -> tuple:
     check_type = CheckTypeFactory()
     category = ConditionCategoryFactory()
     template = ConditionTemplateFactory(
-        has_progression=True,
         category=category,
         corruption_resonance=resonance,
     )

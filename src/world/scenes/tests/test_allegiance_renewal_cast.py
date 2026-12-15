@@ -6,8 +6,7 @@ through the plain immediate-cast path instead of ``is_technique_hostile``'s comb
 seed. The unit tests below exercise the predicate directly (fast tier, no cast);
 the integration tests exercise the full ``request_technique_cast`` pipeline, which
 goes through ``bulk_apply_conditions`` — tagged ``postgres`` only if the fast tier
-actually raises ``NotSupportedError`` on it (it doesn't: ``has_progression=False``
-by factory default skips the DISTINCT ON path).
+actually raises ``NotSupportedError`` on it (it doesn't).
 """
 
 from __future__ import annotations

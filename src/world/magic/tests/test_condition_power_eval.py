@@ -244,7 +244,7 @@ class LanguageEffectExclusionTests(ConditionPowerEvalTestCase):
             category=ModifierCategoryFactory(name="language"),
             target_trait=trait,
         )
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage_one = ConditionStageFactory(condition=template, stage_order=1)
         ConditionModifierEffectFactory(
             condition=None,

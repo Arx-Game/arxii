@@ -726,7 +726,7 @@ class BridgeEvacuationAcceptanceTests(TestCase):
     @tag("postgres")  # Soulfray's progressive condition path uses DISTINCT ON.
     def test_real_anima_and_soulfray_trajectory(self) -> None:
         """Live casts record declining anima, and Soulfray starts once a cast goes below zero."""
-        soulfray = SoulfrayTemplateFactory(has_progression=True)
+        soulfray = SoulfrayTemplateFactory()
         ConditionStageFactory(condition=soulfray, stage_order=1, severity_threshold=1)
         SoulfrayConfigFactory(
             deficit_scale=5,

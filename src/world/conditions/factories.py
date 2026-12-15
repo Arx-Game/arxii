@@ -143,9 +143,7 @@ class ConditionTemplateFactory(DjangoModelFactory):
     description = "Test condition"
     default_duration_type = DurationType.ROUNDS
     default_duration_value = 3
-    is_stackable = False
     max_stacks = 1
-    has_progression = False
     can_be_dispelled = True
 
     class Params:
@@ -229,13 +227,11 @@ def _designate_bleeding_out(obj, create, _extracted, **_kwargs):
 class BleedingOutConditionFactory(ConditionTemplateFactory):
     """Seed factory for the 'Bleeding Out' condition mechanism (Task 5 / #595).
 
-    Sets only the name constant and marks the template as progressive so
-    ``apply_condition`` correctly initialises ``current_stage``.
-    Tests build the concrete stages via ``ConditionStageFactory``.
+    Sets only the name constant. Tests build the concrete stages via
+    ``ConditionStageFactory``, and ``apply_condition`` starts an instance at the first.
     """
 
     name = BLEED_OUT_SEED_TEMPLATE_NAME
-    has_progression = True
 
     designate = factory.PostGeneration(_designate_bleeding_out)
 
@@ -243,15 +239,12 @@ class BleedingOutConditionFactory(ConditionTemplateFactory):
 class PoisonedConditionFactory(ConditionTemplateFactory):
     """Seed factory for the staged acute 'Poisoned' condition (#1050).
 
-    Sets the name constant and marks the template progressive + stackable so
-    ``apply_condition`` initialises ``current_stage`` and stacks correctly.
+    Sets the name constant and five stacks, so ``apply_condition`` stacks it.
     Tests build the concrete stages via ``ConditionStageFactory`` (or call
     ``ensure_poison_content`` for the fully seeded content).
     """
 
     name = POISONED_CONDITION_NAME
-    has_progression = True
-    is_stackable = True
     max_stacks = 5
 
 
@@ -261,7 +254,7 @@ class ConditionStageFactory(DjangoModelFactory):
     class Meta:
         model = ConditionStage
 
-    condition = factory.SubFactory(ConditionTemplateFactory, has_progression=True)
+    condition = factory.SubFactory(ConditionTemplateFactory)
     stage_order = factory.Sequence(lambda n: (n % 5) + 1)  # cycle 1..5 to prevent overflow
     name = factory.Sequence(lambda n: f"Stage {n + 1}")
     description = "Test stage"
@@ -544,7 +537,6 @@ class SoulfrayTemplateFactory(ConditionTemplateFactory):
     """
 
     name = factory.LazyFunction(lambda: _soulfray_seed_name())
-    has_progression = True
     passive_decay_per_day = 1
     passive_decay_blocked_in_engagement = True
 
@@ -687,7 +679,6 @@ class OathboundResolveConditionFactory(ConditionTemplateFactory):
     default_duration_type = DurationType.UNTIL_END_OF_COMBAT
     # default_duration_value is unused for UNTIL_END_OF_COMBAT but the column is
     # NOT NULL; keep the parent's default of 3 (irrelevant at runtime).
-    is_stackable = False
     can_be_dispelled = False
 
 
@@ -708,7 +699,6 @@ class OathboundFuryIConditionFactory(ConditionTemplateFactory):
         "and commands the field with renewed purpose."
     )
     default_duration_type = DurationType.UNTIL_END_OF_COMBAT
-    is_stackable = False
     can_be_dispelled = False
 
 
@@ -724,7 +714,6 @@ class OathboundFuryIIConditionFactory(ConditionTemplateFactory):
         "and razor-sharp instincts combine into a formidable battlefield force."
     )
     default_duration_type = DurationType.UNTIL_END_OF_COMBAT
-    is_stackable = False
     can_be_dispelled = False
 
 
@@ -740,7 +729,6 @@ class OathboundBulwarkConditionFactory(ConditionTemplateFactory):
         "holds the line longer, and resists punishment that would fell lesser warriors."
     )
     default_duration_type = DurationType.UNTIL_END_OF_COMBAT
-    is_stackable = False
     can_be_dispelled = False
 
 
@@ -756,7 +744,6 @@ class OathboundGraceConditionFactory(ConditionTemplateFactory):
         "allies with poise and draws their trust in the heat of battle."
     )
     default_duration_type = DurationType.UNTIL_END_OF_COMBAT
-    is_stackable = False
     can_be_dispelled = False
 
 
@@ -827,7 +814,7 @@ class ControlLossTriggerFactory(DjangoModelFactory):
         wound = factory.Trait(fires_on=ControlLossFiresOn.WOUND_THRESHOLD, health_below_percent=50)
         staged = factory.Trait(
             fires_on=ControlLossFiresOn.CONDITION_STAGE,
-            vulnerability=factory.SubFactory(ConditionTemplateFactory, has_progression=True),
+            vulnerability=factory.SubFactory(ConditionTemplateFactory),
             stage=factory.SubFactory(
                 ConditionStageFactory, condition=factory.SelfAttribute("..vulnerability")
             ),

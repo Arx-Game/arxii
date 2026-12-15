@@ -406,7 +406,7 @@ class TestSoulfrayStagePoolProbe(TestCase):
     def setUpTestData(cls) -> None:
         from world.conditions.factories import ConditionStageFactory
 
-        cls.template = SoulfrayTemplateFactory(has_progression=True)
+        cls.template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         cls.stage = ConditionStageFactory(
             condition=cls.template, stage_order=1, name="Fraying", severity_threshold=1
@@ -460,7 +460,7 @@ class TestSoulfrayDeathRiskProbe(TestCase):
         from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
         from world.conditions.factories import ConditionStageFactory
 
-        template = SoulfrayTemplateFactory(has_progression=True)
+        template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         cls.parent = ConsequencePoolFactory(name="Soulfray - common")
         cls.pool = ConsequencePoolFactory(name="Soulfray - Unravelling", parent=cls.parent)

@@ -333,7 +333,7 @@ class ConditionStageChangedEmissionTest(TestCase):
 
     def _make_instance_with_stage(self, threshold: int = 10):
         """Create a ConditionInstance with a severity-threshold stage."""
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage = ConditionStageFactory(
             condition=template,
             stage_order=1,

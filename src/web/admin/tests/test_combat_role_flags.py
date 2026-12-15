@@ -115,7 +115,7 @@ class CombatRoleFlagsCase(TestCase):
 
     @classmethod
     def _staged(cls, name: str, prop, *, setters: int):
-        template = ConditionTemplateFactory(name=name, has_progression=True)
+        template = ConditionTemplateFactory(name=name)
         ConditionStageFactory(condition=template, stage_order=1, name=f"{name} one")
         ConditionStageFactory(condition=template, stage_order=2, name=f"{name} two").properties.add(
             prop

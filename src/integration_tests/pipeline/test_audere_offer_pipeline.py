@@ -97,7 +97,6 @@ class TestAudereOfferPipeline(APITestCase):
         resonance = ResonanceFactory(name="Pipeline Doom")
         template = ConditionTemplateFactory(
             name=f"Corruption ({resonance.name})",
-            has_progression=True,
             corruption_resonance=resonance,
         )
         stages = [

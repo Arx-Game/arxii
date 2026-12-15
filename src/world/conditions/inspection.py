@@ -82,7 +82,6 @@ _CHANNEL_LABELS = {
     "category.alters_behavior": "category alters behavior",
     "category.grants_intangibility": "category grants intangibility",
     "category.conceals_from_perception": "category conceals from perception",
-    "combat.affects_turn_order": "turn order",
     "combat.turn_order_modifier": "turn order",
     "combat.draws_aggro": "aggro",
     "combat.aggro_priority": "aggro",
@@ -221,7 +220,6 @@ def inspect_condition_template(template: ConditionTemplate) -> ConditionMechanic
             channels.append(channel)
 
     combat_flags = (
-        (template.affects_turn_order, "combat.affects_turn_order"),
         (template.turn_order_modifier != 0, "combat.turn_order_modifier"),
         (template.draws_aggro, "combat.draws_aggro"),
         (template.aggro_priority != 0, "combat.aggro_priority"),

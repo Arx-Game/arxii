@@ -142,7 +142,6 @@ class ResolveVitalsConsequenceTests(SeededLevelLadderMixin, TestCase):
         # Build a non-progressive ConditionTemplate (SQLite-safe; no stages).
         condition_template = ConditionTemplateFactory(
             name="VitalsTestCondition",
-            has_progression=False,
         )
 
         # Build a Consequence in the FAILURE tier with an APPLY_CONDITION effect.
@@ -303,7 +302,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         )
 
         # Milder non-loss tier outcome.
-        survival_template = ConditionTemplateFactory(name="Survival", has_progression=False)
+        survival_template = ConditionTemplateFactory(name="Survival")
         survival_consequence = ConsequenceFactory(
             outcome_tier=failure_outcome, character_loss=False, weight=1, label="Survived"
         )
@@ -392,7 +391,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         endurance_check_type = _ensure_endurance_check_type()
 
         # Active condition with a large positive modifier (+20) on the Endurance check.
-        buff_template = ConditionTemplateFactory(name="KO-ModTest-Buff", has_progression=False)
+        buff_template = ConditionTemplateFactory(name="KO-ModTest-Buff")
         ConditionCheckModifierFactory(
             condition=buff_template,
             check_type=endurance_check_type,
@@ -496,7 +495,7 @@ class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
         endurance_check_type = _ensure_endurance_check_type()
 
         # An active condition with a +5 Endurance modifier so the breakdown has a row.
-        buff_template = ConditionTemplateFactory(name="KO-Rec-Buff", has_progression=False)
+        buff_template = ConditionTemplateFactory(name="KO-Rec-Buff")
         ConditionCheckModifierFactory(
             condition=buff_template,
             check_type=endurance_check_type,

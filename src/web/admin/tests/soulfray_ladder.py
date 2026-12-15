@@ -56,7 +56,7 @@ class Ladder:
 
 
 def build_ladder() -> Ladder:
-    template = SoulfrayTemplateFactory(has_progression=True)
+    template = SoulfrayTemplateFactory()
     ensure_soulfray_config()
     stages = [
         ConditionStageFactory(

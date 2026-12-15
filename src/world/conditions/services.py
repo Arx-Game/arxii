@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 import logging
 import math
+from operator import attrgetter
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -718,8 +719,6 @@ class _BulkConditionContext:
     prevention_interactions: list[ConditionConditionInteraction] = field(default_factory=list)
     # All application interactions for the template set
     application_interactions: list[ConditionConditionInteraction] = field(default_factory=list)
-    # condition_id -> first ConditionStage (for progressive templates)
-    first_stages: dict[int, ConditionStage] = field(default_factory=dict)
 
     def get_existing_instance(
         self,
@@ -829,23 +828,11 @@ def _build_bulk_context(
         .order_by("-priority")
     )
 
-    # 5. First stages for progressive templates (1 query, PG DISTINCT ON)
-    progressive_ids = [t.pk for t in templates if t.has_progression]
-    first_stages: dict[int, ConditionStage] = {}
-    if progressive_ids:
-        for stage in (
-            ConditionStage.objects.filter(condition_id__in=progressive_ids)
-            .order_by("condition_id", "stage_order")
-            .distinct("condition_id")
-        ):
-            first_stages[stage.condition_id] = stage
-
     return _BulkConditionContext(
         active_instances_by_target=active_by_target,
         existing_pairs=existing_pairs,
         prevention_interactions=prevention_interactions,
         application_interactions=application_interactions,
-        first_stages=first_stages,
     )
 
 
@@ -1058,13 +1045,12 @@ def _compute_ingame_time_expires(template: ConditionTemplate) -> datetime | None
     return timezone.now() + timedelta(seconds=real_seconds)
 
 
-def _create_instance_from_context(
+def _create_instance(
     template: ConditionTemplate,
     params: _ApplyConditionParams,
     interaction_results: InteractionResult,
-    ctx: _BulkConditionContext,
 ) -> ApplyConditionResult:
-    """Create a new condition instance using pre-fetched stage data."""
+    """Create a new condition instance, at the template's first stage when it has stages."""
     rounds = _rounds_for_application(template, params)
     rounds_remaining = rounds if template.default_duration_type == DurationType.ROUNDS else None
 
@@ -1074,7 +1060,9 @@ def _create_instance_from_context(
         else None
     )
 
-    first_stage = ctx.first_stages.get(template.pk) if template.has_progression else None
+    # A condition with stage rows starts at its first one; the template's cached stage list
+    # (ADR-0298) is read, so a condition with no stages costs no query after the first.
+    first_stage = min(template.cached_stages, key=attrgetter("stage_order"), default=None)
     stage_rounds = (
         first_stage.rounds_to_next
         if first_stage and first_stage.rounds_to_next is not None
@@ -1151,20 +1139,11 @@ def _apply_single(
             params = replace(params, severity=existing.severity)
 
     if existing:
-        if (
-            template.is_stackable
-            and existing.stacks < template.max_stacks
-            and not _is_sight_recast(template, params)
-        ):
+        if existing.stacks < template.max_stacks and not _is_sight_recast(template, params):
             return _handle_stacking(existing, template, params, interaction_results)
         return _handle_refresh(existing, template, params, interaction_results)
 
-    apply_result = _create_instance_from_context(
-        template,
-        params,
-        interaction_results,
-        ctx,
-    )
+    apply_result = _create_instance(template, params, interaction_results)
 
     # Update context so subsequent bulk iterations see this new instance
     if apply_result.instance:
@@ -4279,19 +4258,21 @@ def knockout_preventing_instance(
 def _active_template_sum_by_target(
     targets: Iterable["ObjectDB"],  # noqa: OBJECTDB_PARAM - mirrors get_active_conditions
     *,
-    flag_field: str,
     value_field: str,
+    flag_field: str = "",
 ) -> dict[int, int]:
-    """Sum a flagged ConditionTemplate field over each target's active conditions, in one query.
+    """Sum a ConditionTemplate field over each target's active conditions, in one query.
 
-    Keyed by ObjectDB pk; targets whose total is zero (no flagged condition, or a
-    flagged one whose value is zero) are absent.
+    With ``flag_field``, only conditions whose template has that flag set are summed;
+    without one, every active condition that holds a value. Keyed by ObjectDB pk; targets
+    whose total is zero are absent.
     """
-    rows = (
+    instances = (
         _active_flagged_instances(targets, flag_field=flag_field)
-        .values("target_id")
-        .annotate(total=Sum(f"condition__{value_field}"))
+        if flag_field
+        else _active_matching_instances(targets, ~Q(**{f"condition__{value_field}": 0}))
     )
+    rows = instances.values("target_id").annotate(total=Sum(f"condition__{value_field}"))
     return {row["target_id"]: row["total"] for row in rows if row["total"]}
 
 
@@ -4303,9 +4284,7 @@ def turn_order_modifier_by_target(
     Batched form of ``get_turn_order_modifier``: one query for all ``targets``, keyed by
     ObjectDB pk, only targets with a non-zero total appear.
     """
-    return _active_template_sum_by_target(
-        targets, flag_field="affects_turn_order", value_field="turn_order_modifier"
-    )
+    return _active_template_sum_by_target(targets, value_field="turn_order_modifier")
 
 
 def aggro_priority_by_target(
@@ -6991,8 +6970,6 @@ def ensure_poison_content() -> None:
             "description": (
                 "A virulent toxin courses through the body, worsening with each round."
             ),
-            "has_progression": True,
-            "is_stackable": True,
             "max_stacks": 5,
             "stack_behavior": StackBehavior.INTENSITY,
             "default_duration_type": DurationType.ROUNDS,
@@ -7036,7 +7013,6 @@ def ensure_poison_content() -> None:
         defaults={
             "category": category,
             "description": ("A slow-acting toxin that gnaws at the body over days until cured."),
-            "has_progression": False,
             "default_duration_type": DurationType.UNTIL_CURED,
         },
     )

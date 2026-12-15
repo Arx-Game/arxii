@@ -296,7 +296,7 @@ class ACryForTheBleeding(_TheYard):
 
         open_wound = ConditionTemplateFactory(name="Open Wound")
         open_wound.properties.add(bleeding)
-        torn_artery = ConditionTemplateFactory(name="Torn Artery", has_progression=True)
+        torn_artery = ConditionTemplateFactory(name="Torn Artery")
         spurting = ConditionStageFactory(condition=torn_artery, stage_order=1, name="Spurting")
         spurting.properties.add(bleeding)
         bruised = ConditionTemplateFactory(name="Bruised")

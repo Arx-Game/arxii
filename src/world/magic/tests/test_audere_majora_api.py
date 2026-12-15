@@ -95,7 +95,7 @@ class PendingAudereMajoraOfferListTests(APITestCase):
         self.my_account = self.my_tenure.player_data.account
 
         # Shared authored rows to avoid UNIQUE constraint collision
-        soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         ConditionStageFactory(condition=soulfray_template, stage_order=1, name="Fraying_list")
         ConditionStageFactory(condition=soulfray_template, stage_order=2, name="Tearing_list")

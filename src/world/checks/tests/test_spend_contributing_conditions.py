@@ -245,7 +245,6 @@ class BatchForgetsAMarkerItsFlowSpentTests(TestCase):
         self.marker = ConditionTemplateFactory(
             name="Lingering Spark 4584",
             default_duration_type=DurationType.UNTIL_USED,
-            is_stackable=True,
             max_stacks=3,
         )
 

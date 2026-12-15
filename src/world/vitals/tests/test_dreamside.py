@@ -102,7 +102,7 @@ class SleeperNeedsAnOpeningTests(TestCase):
         self.assertFalse(perceives_dreamside(self.sheet))
 
     def test_a_mark_on_the_stage_the_condition_is_at_opens_it(self) -> None:
-        staged = ConditionTemplateFactory(name="Dreamside Test Staged", has_progression=True)
+        staged = ConditionTemplateFactory(name="Dreamside Test Staged")
         shallow = ConditionStageFactory(condition=staged, stage_order=1)
         deep = ConditionStageFactory(condition=staged, stage_order=2)
         deep.properties.add(self.opens)

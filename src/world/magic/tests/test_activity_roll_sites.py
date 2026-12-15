@@ -431,7 +431,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
     def test_stage_advance_resist_marked(self) -> None:
         from world.conditions.services import _perform_advancement_resist_check
 
-        template = self.template(marked=True, has_progression=True)
+        template = self.template(marked=True)
         stage = ConditionStageFactory(condition=template, resist_check_type=CheckTypeFactory())
         instance = ConditionInstanceFactory(
             condition=template, target=CharacterSheetFactory().character
@@ -509,7 +509,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
 
     def peril(self, *, marked: bool):
         """A peril instance on a stage that rolls a resist check, with a one-row pool."""
-        template = self.template(marked=marked, has_progression=True)
+        template = self.template(marked=marked)
         stage = ConditionStageFactory(
             condition=template, resist_check_type=CheckTypeFactory(), resist_difficulty_level=0
         )
@@ -549,7 +549,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         The per-round advance rolls the first stage's resist; the second stage keeps it
         non-terminal, so the terminal pool roll is not reached.
         """
-        template = self.template(marked=marked, name=name, has_progression=True)
+        template = self.template(marked=marked, name=name)
         first = ConditionStageFactory(
             condition=template,
             stage_order=1,
