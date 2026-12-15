@@ -74,9 +74,13 @@ class ThreadPerkJourneyCase(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        for level, baseline in ((10, 6), (20, 12)):
+        # One row per thread level, as the lane is authored: nothing fills in a level between
+        # two rows. 6 points from level 10 and 12 from level 20.
+        for level in range(31):
             ModifierLevelBaseline.objects.update_or_create(
-                lane=ModifierLane.THREAD_PERK_POINTS, level=level, defaults={"baseline": baseline}
+                lane=ModifierLane.THREAD_PERK_POINTS,
+                level=level,
+                defaults={"baseline": 12 if level >= 20 else 6 if level >= 10 else 0},
             )
         ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 1})
         self.room = self.make_room("The Lantern")
