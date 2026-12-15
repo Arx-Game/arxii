@@ -385,95 +385,36 @@ class CmdPose(_ScenePrefixed):
     Traditional MUSH convention: ``emote`` is an alias for pose (name-prefixed).
     Use ``emit`` for raw text with no automatic name prefix.
 
-    ``pose/reflect`` poses ``<text>`` and records that it reflects on a deed (the number
-    ``reflect`` lists), on the resonance unsettling you (its name), embracing or disowning
-    it, or on the Mire you carry for a Sinner (``mire:`` and their name), absolving,
-    condemning or succumbing to it. The room sees only the pose.
+    ``pose/reflect <deed or resonance>:<choice>=<text>`` poses ``<text>`` and records that it
+    reflects on a deed (the number ``reflect`` lists), on the resonance unsettling you (its
+    name), embracing or disowning it, or on the Mire you carry for a Sinner (``mire:`` and their
+    name), absolving, condemning or succumbing to it. The room sees only the pose.
 
-    ``pose/entreat`` poses ``<text>`` and asks your Sineater to take on that many units of
-    your sins. ``pose/sineat`` poses ``<text>`` and performs Sineating for the Sinner whose
-    plea waits (``sineater pleas``), taking on that many of the units offered, and rolls for
-    it. A pose carries one of these, and the room sees only the pose.
+    ``pose/entreat <sineater>:<units>=<text>`` poses ``<text>`` and asks your Sineater to take
+    on that many units of your sins. ``pose/sineat <sinner>:<units>=<text>`` poses ``<text>``
+    and performs Sineating for the Sinner whose plea waits (``sineater pleas``), taking on that
+    many of the units offered, and rolls for it. A pose carries one of these, and the room sees
+    only the pose.
 
-    ``pose/reach`` poses ``<text>`` and names the resonance the pose reaches for, one you hold
-    or not. When someone endorses the pose, that is the resonance they confirm. With
-    ``:<act number>`` it marks that act from your ``acts`` list instead: the resonance grows at
-    once. It stands alone: it combines with no other switch.
+    ``pose/reach <resonance>=<text>`` poses ``<text>`` and names the resonance the pose reaches
+    for, one you hold or not. When someone endorses the pose, that is the resonance they
+    confirm. With ``:<act number>`` it marks that act from your ``acts`` list instead: the
+    resonance grows at once. It stands alone: it combines with no other switch.
     """
 
     key = "pose"
     aliases: ClassVar[list[str]] = ["emote"]
     locks = _CMD_ALL_LOCK
     action = PoseAction()
-    forms = (Form("<text>", PoseAction),)
-
-    def _execute(self) -> None:
-        # The attachments are a small language of their own, ``<deed>=<choice> <text>``, that
-        # the four-part line has no place for; they keep their own reading (see the report on
-        # #5350). A plain pose reads through its form.
-        if not self.switches:
-            super()._execute()
-            return
-        reflection, args = self._attachment_and_rest(self.args or "")
-        text = args.strip()
-        if not text:
-            msg = "Pose what?"
-            raise CommandError(msg)
-        remaining, targets = parse_targets_from_text(text, self.caller.location, viewer=self.caller)
-        kwargs: dict[str, Any] = {"text": remaining or text, **reflection}
-        if targets:
-            kwargs["targets"] = targets
-        result = self.action.run(actor=self.caller, **kwargs)
-        if result.message:
-            self.send_result(result.message, failed=not result.success)
-
-    def _attachment_and_rest(self, args: str) -> tuple[dict[str, Any], str]:
-        """What the switches attach (a reach, a reflection or Sineating), and the rest of the
-        line."""
-        from commands.reach import SWITCH_REACH, reach_kwargs_and_rest  # noqa: PLC0415
-
-        switches = list(self.switches)
-        if SWITCH_REACH in switches:
-            # ``=`` belongs to the resonance the pose reaches for, so nothing rides with it.
-            if switches != [SWITCH_REACH]:
-                msg = "pose/reach combines with no other switch."
-                raise CommandError(msg)
-            return reach_kwargs_and_rest(args, self.caller.character_sheet)
-        return self._reflection_or_sineating_and_rest(switches, args)
-
-    def _reflection_or_sineating_and_rest(
-        self, switches: list[str], args: str
-    ) -> tuple[dict[str, Any], str]:
-        """The reflection or Sineating the one switch names, and the rest of the line."""
-        from commands.sineating import (  # noqa: PLC0415
-            SINEATING_SWITCHES,
-            sineating_kwargs_and_rest,
-        )
-
-        if switches == [_SWITCH_REFLECT]:
-            from commands.reflection import reflection_kwargs_and_rest  # noqa: PLC0415
-
-            return reflection_kwargs_and_rest(
-                self.caller.character_sheet,
-                args,
-                usage=(
-                    "Usage: pose/reflect <deed or resonance>=<embrace|disown> <text> | "
-                    "pose/reflect mire:<Sinner>=<absolve|condemn|succumb> <text>"
-                ),
-            )
-        if len(switches) == 1 and switches[0] in SINEATING_SWITCHES:
-            return sineating_kwargs_and_rest(
-                self,
-                SINEATING_SWITCHES[switches[0]],
-                args,
-                usage=f"Usage: pose/{switches[0]} <name>=<units> <text>",
-            )
-        msg = (
-            "Usage: pose <text> | pose/reflect <deed, resonance or mire:Sinner>=<choice> <text> | "
-            "pose/entreat <sineater>=<units> <text> | pose/sineat <sinner>=<units> <text> | "
-            "pose/reach <resonance>[:<act number>]=<text>"
-        )
-        raise CommandError(msg)
+    # An attachment is a switch and a pair: the thing and its second half joined by a colon, so
+    # ``pose/reflect 3:embrace=<text>`` and ``pose/entreat Bob:2=<text>``.
+    forms = (
+        Form("<reach>=<text>", PoseAction, sub_verb="reach"),
+        Form("<reflection>=<text>", PoseAction, sub_verb="reflect"),
+        Form("<entreat>=<text>", PoseAction, sub_verb="entreat"),
+        Form("<sineat>=<text>", PoseAction, sub_verb="sineat"),
+        Form("<text>", PoseAction),
+    )
 
 
 class CmdMutter(ArxCommand):

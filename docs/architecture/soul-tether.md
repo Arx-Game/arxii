@@ -347,7 +347,7 @@ Sineating is a ritual with a roll, framed by poses in a shared scene (#5177). Te
 
 The pose carries the act the way it carries a reflection (#5124). The pose action and the pose endpoint read `sineating_role` (`entreat` or `perform`), `sineating_partner_id` (the other character's sheet id) and `sineating_units`. `pending_sineating_from` checks every refusal before the pose is posted, and `record_pending_sineating` carries the act out after it is posted. A pose carries a reflection or a Sineating, not both. If the act is refused after the pose posted (a race), the pose stands and the writer is told why nothing happened.
 
-Telnet: `pose/entreat <sineater>=<units> <text>` and `pose/sineat <sinner>=<units> <text>`; `sineater decline <sinner>`; `sineater pleas` lists the pleas waiting and what the Sineater carries per Sinner. Web: a Sineating row in the pose composer, built like `ReflectingOnRow`, listing the options from `GET /api/magic/sineating-options/`.
+Telnet: `pose/entreat <sineater>:<units>=<text>` and `pose/sineat <sinner>:<units>=<text>`; `sineater decline <sinner>`; `sineater pleas` lists the pleas waiting and what the Sineater carries per Sinner. Web: a Sineating row in the pose composer, built like `ReflectingOnRow`, listing the options from `GET /api/magic/sineating-options/`.
 
 ### 7.2 Service flow
 

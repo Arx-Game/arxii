@@ -33,9 +33,9 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.constants import ActionCategory
 from actions.definitions.acts import act_lines
+from actions.definitions.communication import PoseAction
 from actions.definitions.journals import CreateJournalEntryAction
-from commands.exceptions import CommandError
-from commands.reach import reach_kwargs_and_rest
+from actions.inputs.binding import bind_inputs
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
@@ -812,14 +812,15 @@ class ActNumbersNeverShift(_World, HypothesisTestCase):
         chosen = listed[pick % len(listed)]
         for _ in range(newer):
             self.act(sheet, "Success")
-        kwargs, rest = reach_kwargs_and_rest(
-            f"{self.resonances[key].name}:{chosen.pk}=waves", sheet
-        )
+        poser = sheet.character
+        typed = f"{self.resonances[key].name}:{chosen.pk}"
+        kwargs = bind_inputs(PoseAction(), poser, {"reach": typed, "text": "waves"})
         self.assertEqual(kwargs["reach_act_id"], chosen.pk)
-        self.assertEqual(rest, "waves")
         stranger = self.act(self.character(), "Success")
-        with self.assertRaises(CommandError):
-            reach_kwargs_and_rest(f"{self.resonances[key].name}:{stranger.pk}=waves", sheet)
+        refused = PoseAction().run(
+            poser, text="waves", reach=f"{self.resonances[key].name}:{stranger.pk}"
+        )
+        self.assertFalse(refused.success)
 
 
 class ACardAddsResonanceForATaggedRoll(_World, HypothesisTestCase):

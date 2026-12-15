@@ -229,7 +229,7 @@ class DriftJourneyCase(JourneyCase):
 
     def reflect(self, character, target: str, choice: str) -> str:
         """Write a pose that reflects on ``target`` (a deed's number or a resonance's name)."""
-        return self.telnet(character, f"pose/reflect {target}={choice} {POSE}")
+        return self.telnet(character, f"pose/reflect {target}:{choice}={POSE}")
 
     def kindled_deed(self, character, resonance: Resonance, amount: int) -> ResonanceGrant:
         """Grant ``character`` a kindled deed of ``amount`` of ``resonance``."""

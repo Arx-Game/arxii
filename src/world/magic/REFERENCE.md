@@ -1445,7 +1445,7 @@ with a roll that moves it onto the Sineater, who carries it as **the Mire** and 
   `pending_sineating_from` checks before the pose posts, `record_pending_sineating` acts after it; a pose
   carries a reflection or a Sineating, not both. Actions (`actions/definitions/sineating.py`):
   `entreat_sineating`, `perform_sineating`, `decline_sineating`; `run_pose_sineating` is what the pose
-  action calls. Telnet: `pose/entreat <sineater>=<units> <text>`, `pose/sineat <sinner>=<units> <text>`,
+  action calls. Telnet: `pose/entreat <sineater>:<units>=<text>`, `pose/sineat <sinner>:<units>=<text>`,
   `sineater decline <sinner>`, `sineater pleas` (the pleas waiting and what the Sineater carries),
   `sineater brace <sinner> [sins=<n>]` (renamed from `sineater mire`; the stage-advance pledge),
   `sineater rescue`. Web: a Sineating row in the pose composer.

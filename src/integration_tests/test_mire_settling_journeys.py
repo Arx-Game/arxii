@@ -169,7 +169,7 @@ class CondemningByPose(MireJourneyCase):
     def test_condemning_raises_conflict_and_the_others_present_read_only_the_pose(self) -> None:
         affection, conflict = self.gauges(self.ysmay_side)
 
-        told = self.telnet(self.corvin, f"pose/reflect mire:ysmay=condemn {BURDEN_POSE}")
+        told = self.telnet(self.corvin, f"pose/reflect mire:ysmay:condemn={BURDEN_POSE}")
 
         self.assertIn("you will condemn it", told)
         self.assertTold(self.hobb, BURDEN_POSE)
@@ -186,7 +186,7 @@ class CondemningByPose(MireJourneyCase):
         self.assertEqual((after[0] - affection, after[1] - conflict), (0, 4))
 
     def test_a_choice_that_does_not_fit_a_burden_is_refused_before_the_pose_posts(self) -> None:
-        told = self.telnet(self.corvin, f"pose/reflect mire:Ysmay=embrace {BURDEN_POSE}")
+        told = self.telnet(self.corvin, f"pose/reflect mire:Ysmay:embrace={BURDEN_POSE}")
 
         self.assertIn("Say whether you absolve, condemn or succumb to it.", told)
         self.assertNotTold(self.hobb, BURDEN_POSE)
@@ -209,7 +209,7 @@ class SuccumbingAndAtoningForIt(MireJourneyCase):
         affection, conflict = self.gauges(self.ysmay_side)
         ysmay_ruin = balance(self.ysmay, self.ruin)
         self.offering(self.corvin, "Tide Thread")
-        self.telnet(self.corvin, f"pose/reflect mire:Ysmay=succumb {BURDEN_POSE}")
+        self.telnet(self.corvin, f"pose/reflect mire:Ysmay:succumb={BURDEN_POSE}")
 
         told = self.settle(self.corvin, "Tide Thread")
 
@@ -288,7 +288,7 @@ class TheFall(MireJourneyCase):
         ysmay_ruin = balance(self.ysmay, self.ruin)
         brindle_ruin = balance(brindle, self.ruin)
         self.offering(self.corvin, "Tide Thread")
-        self.telnet(self.corvin, f"pose/reflect mire:Brindle=succumb {BURDEN_POSE}")
+        self.telnet(self.corvin, f"pose/reflect mire:Brindle:succumb={BURDEN_POSE}")
 
         told = self.settle(self.corvin, "Tide Thread")
 
@@ -325,7 +325,7 @@ class AnNpcSineaterSettlesTheMire(MireJourneyCase):
         self.offering(marrow, "Tide Thread")
         tide = balance(marrow, self.primal)
 
-        told = self.telnet(marrow, f"pose/reflect mire:Ysmay=absolve {BURDEN_POSE}")
+        told = self.telnet(marrow, f"pose/reflect mire:Ysmay:absolve={BURDEN_POSE}")
         self.assertIn("you will absolve it", told)
         told = self.settle(marrow, "Tide Thread")
 

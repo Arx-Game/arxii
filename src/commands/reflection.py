@@ -1,8 +1,8 @@
 """Telnet reflections (#5124): ``reflect`` lists what you can reflect on, and the pose and
 journal commands take the reflection with their text.
 
-    pose/reflect <deed, resonance or mire:Sinner>=<choice> <text>
-    journal/reflect <deed, resonance or mire:Sinner>=<choice> title=<text> body=<text> ...
+    pose/reflect <deed, resonance or mire:Sinner>:<choice>=<text>
+    journal/reflect on=<deed, resonance or mire:Sinner> choice=<choice> title=<text> body=<text> ...
 
 A deed is named by the number ``reflect`` shows beside it; the resonance that is unsettling
 you is named by its name; the Mire you carry for a Sinner is named ``mire:`` and the Sinner's
@@ -13,47 +13,15 @@ name and the action records the reflection.
 
 from __future__ import annotations
 
-from typing import Any
-
 from commands.command import ArxCommand
-from commands.exceptions import CommandError
 from world.magic.constants import BURDEN_REFLECTION_CHOICES, DEED_REFLECTION_CHOICES
-from world.magic.exceptions import ReflectionError
 from world.magic.services.reflection import (
     BURDEN_PREFIX,
-    parse_reflection_choice,
     reflectable_for,
-    resolve_reflection_target,
 )
 
 NO_SHEET = "You have no character sheet."
 NOTHING_TO_REFLECT_ON = "You have nothing to reflect on."
-REFLECT_USAGE = "<deed number, resonance or mire:Sinner>=<choice>"
-
-
-def reflection_kwargs_and_rest(sheet: Any, args: str, *, usage: str) -> tuple[dict[str, Any], str]:
-    """Split ``<target>=<choice> <rest>`` into the action's reflection kwargs and rest.
-
-    ``usage`` is the whole command's usage line, shown when the shape is wrong. A target the
-    player cannot reflect on is the service's own refusal, passed on as the command's error.
-    """
-    target_text, equals, after = args.strip().partition("=")
-    choice_text, _, rest = after.strip().partition(" ")
-    if not equals or not target_text.strip() or not choice_text:
-        raise CommandError(usage)
-    try:
-        target = resolve_reflection_target(sheet, target_text)
-        choice = parse_reflection_choice(choice_text, target)
-    except ReflectionError as exc:
-        raise CommandError(exc.user_message) from exc
-    kwargs: dict[str, Any] = {"reflect_choice": choice}
-    if target.grant is not None:
-        kwargs["reflect_grant_id"] = target.grant.pk
-    elif target.tether is not None:
-        kwargs["reflect_tether_id"] = target.tether.pk
-    else:
-        kwargs["reflect_resonance_id"] = target.resonance.pk
-    return kwargs, rest.strip()
 
 
 def _warning(has_waiting: bool) -> str:
@@ -74,10 +42,11 @@ class CmdReflect(ArxCommand):
     reflected on yet (named by its number), and the Mire you carry for each Sinner (named
     ``mire:`` and the Sinner's name). Write the reflection with a pose or a journal entry:
 
-        pose/reflect <deed number or resonance>=<embrace|disown> <text>
-        pose/reflect mire:<Sinner>=<absolve|condemn|succumb> <text>
-        journal/reflect <deed number or resonance>=<embrace|disown> title=<text> body=<text>
-        journal/reflect mire:<Sinner>=<absolve|condemn|succumb> title=<text> body=<text>
+        pose/reflect <deed number or resonance>:<embrace|disown>=<text>
+        pose/reflect mire:<Sinner>:<absolve|condemn|succumb>=<text>
+        journal/reflect on=<deed number or resonance> choice=<embrace|disown> title=<text>
+            body=<text>
+        journal/reflect on=mire:<Sinner> choice=<absolve|condemn|succumb> title=<text> body=<text>
 
     Posting records the reflection and changes nothing yet. The room sees only the pose.
     """
@@ -108,6 +77,6 @@ class CmdReflect(ArxCommand):
         if reflectable.burdens:
             lines.append(f"The Mire takes {_words(BURDEN_REFLECTION_CHOICES)}.")
         lines.append(
-            f"Reflect with pose/reflect <name or #>=<{_words(DEED_REFLECTION_CHOICES)}> <text>."
+            f"Reflect with pose/reflect <name or #>:<{_words(DEED_REFLECTION_CHOICES)}>=<text>."
         )
         self.msg("\n".join(lines))

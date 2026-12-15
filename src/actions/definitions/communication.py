@@ -11,8 +11,16 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.definitions.pose_inputs import (
+    REACH_RESONANCE,
+    ReflectionSubject,
+    entreat_wire,
+    reach_wire,
+    reflection_wire,
+    sineat_wire,
+)
 from actions.definitions.sineating import run_pose_sineating
-from actions.inputs.kinds import InputKind, Number, Target, Text
+from actions.inputs.kinds import Choice, InputKind, Number, Pair, Record, Target, Text
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import (
     GhostWindowPrerequisite,
@@ -23,6 +31,7 @@ from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
 from world.gm.constants import GMLevel
+from world.magic.constants import ReflectionChoice
 from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import record_interaction, record_whisper_interaction
 from world.scenes.line_rendering import render_line
@@ -764,7 +773,24 @@ class PoseAction(Action):
     """
 
     # Never gated: a dead poser reaches the ghost window, so no input here needs a living actor.
-    inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "text": Text(optional=True),
+        "reach": Pair(
+            Record(REACH_RESONANCE),
+            Number(minimum=1),
+            optional_second=True,
+            optional=True,
+            wire=reach_wire,
+        ),
+        "reflection": Pair(
+            Record(ReflectionSubject()),
+            Choice(ReflectionChoice),
+            optional=True,
+            wire=reflection_wire,
+        ),
+        "entreat": Pair(Target(PersonSeen()), Number(minimum=1), optional=True, wire=entreat_wire),
+        "sineat": Pair(Target(PersonSeen()), Number(minimum=1), optional=True, wire=sineat_wire),
+    }
 
     key: str = "pose"
     name: str = "Pose"

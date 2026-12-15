@@ -203,11 +203,11 @@ class SineatingJourneyCase(JourneyCase):
         ).hollow_current
 
     def entreat(self, sineater_name: str = "Corvin", units: int = 2) -> str:
-        return self.telnet(self.ysmay, f"pose/entreat {sineater_name}={units} {ENTREAT}")
+        return self.telnet(self.ysmay, f"pose/entreat {sineater_name}:{units}={ENTREAT}")
 
     def perform(self, character, sinner_name: str = "Ysmay", units: int = 2, tier="Success"):
         with force_check_outcome(self.outcomes[tier]):
-            return self.telnet(character, f"pose/sineat {sinner_name}={units} {PERFORM}")
+            return self.telnet(character, f"pose/sineat {sinner_name}:{units}={PERFORM}")
 
     def telnet(self, character, line: str) -> str:
         """A typed line, with the after-commit sends it causes run: a Sinner's notices are

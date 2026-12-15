@@ -102,7 +102,7 @@ class WhatMiraCanReflectOn(_Reflecting):
 
 class ReflectingInAPose(_Reflecting):
     def test_the_room_sees_only_the_pose_and_mira_is_told_it_is_recorded(self) -> None:
-        told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}=embrace {POSE}")
+        told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}:embrace={POSE}")
 
         self.assertIn("Your reflection on Barred the overseers' door is recorded", told)
         self.assertTold(self.tomas, POSE)
@@ -116,18 +116,18 @@ class ReflectingInAPose(_Reflecting):
         self.assertEqual(reflection.interaction.content, POSE)
 
     def test_a_deed_can_be_reflected_on_only_once_and_the_second_pose_is_not_posted(self) -> None:
-        self.telnet(self.mira, f"pose/reflect {self.deed.pk}=embrace {POSE}")
+        self.telnet(self.mira, f"pose/reflect {self.deed.pk}:embrace={POSE}")
 
-        told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}=disown a second pose")
+        told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}:disown=a second pose")
 
         self.assertIn("already reflected on that deed", told)
         self.assertNotTold(self.tomas, "a second pose")
         self.assertEqual(Reflection.objects.count(), 1)
 
     def test_a_newer_reflection_on_her_domination_replaces_the_one_still_waiting(self) -> None:
-        self.telnet(self.mira, "pose/reflect Domination=embrace I give in.")
+        self.telnet(self.mira, "pose/reflect Domination:embrace=I give in.")
 
-        self.telnet(self.mira, "pose/reflect domination=disown I take it back.")
+        self.telnet(self.mira, "pose/reflect domination:disown=I take it back.")
 
         reflection = Reflection.objects.get()
         self.assertEqual(
@@ -136,14 +136,14 @@ class ReflectingInAPose(_Reflecting):
         )
 
     def test_a_resonance_that_is_not_unsettling_her_is_refused_before_the_pose_posts(self) -> None:
-        told = self.telnet(self.mira, "pose/reflect Wonder=embrace Wonder fills me.")
+        told = self.telnet(self.mira, "pose/reflect Wonder:embrace=Wonder fills me.")
 
-        self.assertIn("not a deed or what is unsettling you", told)
+        self.assertIn("That resonance is not what is unsettling you.", told)
         self.assertNotTold(self.tomas, "Wonder fills me")
         self.assertFalse(Reflection.objects.exists())
 
     def test_a_settled_character_cannot_reflect_on_a_resonance_at_all(self) -> None:
-        told = self.telnet(self.tomas, "pose/reflect Domination=embrace Hm.")
+        told = self.telnet(self.tomas, "pose/reflect Domination:embrace=Hm.")
 
         self.assertIn("not what is unsettling you", told)
         self.assertNotTold(self.mira, "Hm.")
@@ -154,7 +154,24 @@ class ReflectingInAPose(_Reflecting):
         self.assertFalse(Reflection.objects.exists())
 
         told = self.telnet(self.mira, "pose/nonsense hello")
-        self.assertIn("Usage: pose", told)
+        self.assertIn("pose <text>", told)
+
+    def test_a_pose_that_opens_on_the_word_reach_or_reflect_is_still_a_pose(self) -> None:
+        self.telnet(self.mira, "pose reaches for the lantern.")
+        self.assertTold(self.tomas, "reaches for the lantern.")
+        self.telnet(self.mira, "pose reach out a hand.")
+        self.assertTold(self.tomas, "reach out a hand.")
+        self.telnet(self.mira, "pose reflect on the water.")
+        self.assertTold(self.tomas, "reflect on the water.")
+        self.assertFalse(Reflection.objects.exists())
+
+    def test_a_line_in_the_old_spelling_is_refused_and_nothing_is_posted(self) -> None:
+        told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}=embrace {POSE}")
+        self.assertEqual(
+            told, "'reflection' must be one of: EMBRACE, DISOWN, ABSOLVE, CONDEMN, SUCCUMB."
+        )
+        self.assertNotTold(self.tomas, POSE)
+        self.assertFalse(Reflection.objects.exists())
 
     def test_the_web_scene_pose_records_it_and_a_retry_does_not_record_it_twice(self) -> None:
         body = {
@@ -179,7 +196,7 @@ class ReflectingInAPose(_Reflecting):
         self.assertEqual(Reflection.objects.count(), 1)
 
     def test_the_web_pose_refuses_a_deed_already_reflected_on_and_posts_nothing(self) -> None:
-        self.telnet(self.mira, f"pose/reflect {self.deed.pk}=embrace {POSE}")
+        self.telnet(self.mira, f"pose/reflect {self.deed.pk}:embrace={POSE}")
 
         refused = self.mira_web.post(
             SUBMIT_POSE,
@@ -356,7 +373,7 @@ class AReflectionThatFailsAfterThePoseIsDown(_Reflecting):
 
     def test_the_pose_action_stands_and_tells_the_poser_why(self) -> None:
         with patch("world.magic.services.reflection.record_pending_reflection", side_effect=LATE):
-            told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}=embrace {POSE}")
+            told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}:embrace={POSE}")
 
         self.assertIn("posted, but your reflection was not recorded", told)
         self.assertIn("That deed was taken a moment ago.", told)
@@ -424,7 +441,7 @@ class AMarkedDeed(_Reflecting):
         listed = self.telnet(self.mira, "reflect")
         self.assertNotIn("Intimidated Hale", listed)
         self.assertIn(f"#{self.deed.pk}", listed)
-        refused = self.telnet(self.mira, f"pose/reflect {self.marked.pk}=embrace Too late.")
+        refused = self.telnet(self.mira, f"pose/reflect {self.marked.pk}:embrace=Too late.")
         self.assertIn("not a deed you can reflect on", refused)
         self.assertNotTold(self.tomas, "Too late.")
         self.assertFalse(Reflection.objects.exists())
@@ -432,9 +449,9 @@ class AMarkedDeed(_Reflecting):
 
 class AnotherCharactersDeed(_Reflecting):
     def test_telnet_refuses_it_and_posts_nothing(self) -> None:
-        told = self.telnet(self.tomas, f"pose/reflect {self.deed.pk}=embrace Mine now.")
+        told = self.telnet(self.tomas, f"pose/reflect {self.deed.pk}:embrace=Mine now.")
 
-        self.assertIn("not a deed you can reflect on", told)
+        self.assertIn(f"'{self.deed.pk}' not found.", told)
         self.assertNotTold(self.mira, "Mine now.")
         self.assertFalse(Reflection.objects.exists())
 

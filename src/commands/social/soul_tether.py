@@ -131,8 +131,7 @@ class CmdTether(ArxCommand):
 
     ``dissolve``- sever the bond (specify partner if you have more than one).
 
-    To ask your Sineater to take on your sins, pose it: ``pose/entreat <sineater>=<units>
-    <text>``.
+    To ask your Sineater to take on your sins, pose it: ``pose/entreat <sineater>:<units>=<text>``.
     """
 
     key = "tether"
@@ -272,7 +271,7 @@ class CmdSineater(ArxCommand):
     ``brace``   - pledge against a Sinner's stage-advance darkening (sins=0 to decline).
     ``rescue``  - perform the stage-3+ corruption rescue ritual.
 
-    To answer a plea, pose it: ``pose/sineat <sinner>=<units> <text>``.
+    To answer a plea, pose it: ``pose/sineat <sinner>:<units>=<text>``.
     """
 
     key = "sineater"
@@ -417,7 +416,7 @@ class CmdSineater(ArxCommand):
 
         lines = []
         if offers:
-            lines.append("Pending pleas (answer with pose/sineat <name>=<units> <text>):")
+            lines.append("Pending pleas (answer with pose/sineat <name>:<units>=<text>):")
             lines.extend(
                 f"  {offer.sinner_sheet.character.key} - {offer.units_offered} sins in "
                 f"{offer.resonance.name}."
