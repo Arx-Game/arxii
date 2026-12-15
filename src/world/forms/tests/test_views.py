@@ -12,6 +12,7 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.capability_content import AT_WILL_SHIFTING
 from world.conditions.factories import CapabilityTypeFactory
 from world.forms.factories import (
@@ -126,6 +127,7 @@ class AlternateSelfListEndpointTests(TestCase):
 class ShiftFormEndpointTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        seed_doubling_ladder()
         cls.character, cls.sheet = _sheet()
         cls.account, cls.tenure = _selected_account(cls.sheet)
         cls.true_form = CharacterFormFactory(
@@ -179,6 +181,7 @@ class ShiftFormEndpointTests(TestCase):
 class RevertFormEndpointTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        seed_doubling_ladder()
         cls.character, cls.sheet = _sheet()
         cls.account, cls.tenure = _selected_account(cls.sheet)
         cls.true_form = CharacterFormFactory(

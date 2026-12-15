@@ -4,6 +4,7 @@ from django.test import TestCase
 
 from actions.definitions.forms import ShiftFormAction
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.forms.factories import (
     AlternateSelfFactory,
@@ -20,6 +21,7 @@ AT_WILL_SHIFTING = "at_will_shifting"
 class ShiftFormCapabilityGateTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        seed_doubling_ladder()
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
         true_form = CharacterFormFactory(character=cls.sheet, form_type=FormType.TRUE)

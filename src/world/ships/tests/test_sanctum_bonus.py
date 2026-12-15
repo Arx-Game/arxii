@@ -14,6 +14,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from evennia_extensions.factories import RoomProfileFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.magic.constants import SanctumSlotKind, VitalBonusTarget
 from world.magic.factories import ResonanceFactory
@@ -144,6 +145,11 @@ class ShipSanctumStatBonusTests(TestCase):
 
 class ShipSanctumCapabilityGrantTests(TestCase):
     """The capability half: authored rows only, curved — never a minted name at a flat 1."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_doubling_ladder()
 
     def test_authored_row_grants_that_capability(self) -> None:
         ship = ShipDetailsFactory()
