@@ -185,62 +185,41 @@ class SpreadingATale(JourneyCase):
         self.watch(self.hobb)
 
     def test_a_tale_told_and_written_down(self) -> None:  # noqa: PLR0915 - one tale, read top to bottom
-        usage = "Usage: deed spread <deed> [...] | deed story <deed>=<text>"
-        self.assertIn(usage, self.telnet(self.ysmay, "deed"))
-        self.assertIn(usage, self.telnet(self.ysmay, "deed dance"))
+        for line in ("deed spread <deed>", "deed story <deed>= <text>"):
+            self.assertIn(line, self.telnet(self.ysmay, "deed"))
+            self.assertIn(line, self.telnet(self.ysmay, "deed dance"))
+        self.assertIn("deed spread <deed>", self.telnet(self.ysmay, "deed spread"))
         self.assertIn(
-            "Spread what deed? (deed spread <deed name or id>)",
-            self.telnet(self.ysmay, "deed spread"),
-        )
-        self.assertIn(
-            "You don't know a deed matching 'The Fall of Nowhere'.",
+            "'The Fall of Nowhere' not found.",
             self.telnet(self.ysmay, "deed spread The Fall of Nowhere"),
         )
         self.assertIn(
-            "Effort must be low, medium, or high.",
+            "'effort' must be one of: very_low, low, medium, high, extreme.",
             self.telnet(self.ysmay, "deed spread The Sinking of the Argent effort=heroic"),
         )
         self.assertIn(
-            "No usable specialization matching 'Juggling'.",
-            self.telnet(self.ysmay, "deed spread The Sinking of the Argent spec=Juggling"),
+            "'Juggling' not found.",
+            self.telnet(
+                self.ysmay, "deed spread The Sinking of the Argent specialization=Juggling"
+            ),
         )
         self.assertIn(
-            "You don't know a deed matching 'The Sinking of the Argent'.",
+            "'The Sinking of the Argent' not found.",
             self.telnet(self.hobb, "deed story The Sinking of the Argent=I heard it sung."),
         )
 
-        # The web's spread names the persona, the scene and the deed by id, and the action
-        # answers each thing that is not hers to tell.
+        # The web's spread names the deed and the form by id; the face and the scene are the
+        # ones she wears and stands in, and the action answers each thing not hers to tell.
         spread = ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="spread_tale")
-        mine = persona_of(self.ysmay).pk
 
         def sent(**kwargs):
             return dispatch_player_action(self.ysmay, spread, kwargs).detail.message
 
-        self.assertEqual(
-            sent(scene_id=self.scene.pk, deed_id=self.deed.pk), "You must choose a persona."
-        )
-        self.assertEqual(
-            sent(persona_id=persona_of(self.hobb).pk, scene_id=self.scene.pk, deed_id=self.deed.pk),
-            "You do not control that persona.",
-        )
-        self.assertEqual(sent(persona_id=mine, deed_id=self.deed.pk), "You must be in a scene.")
-        self.assertEqual(
-            sent(persona_id=mine, scene_id=self.scene.pk), "You must choose a deed to spread."
-        )
+        self.assertEqual(sent(), "Choose a target first.")
         his = LegendEntryFactory(persona=persona_of(self.hobb), title="The Sack of Hob's Mill")
+        self.assertEqual(sent(deed_id=his.pk), f"'{his.pk}' not found.")
         self.assertEqual(
-            sent(persona_id=mine, scene_id=self.scene.pk, deed_id=his.pk),
-            "This persona is not aware of that deed.",
-        )
-        self.assertEqual(
-            sent(
-                persona_id=mine,
-                scene_id=self.scene.pk,
-                deed_id=self.deed.pk,
-                specialization_id=999999,
-            ),
-            "That form cannot be used to spread a tale.",
+            sent(deed_id=self.deed.pk, specialization_id=999999), "'999999' not found."
         )
         self.assertFalse(LegendSpread.objects.exists())
 
@@ -278,16 +257,16 @@ class SpreadingATale(JourneyCase):
         self.assertIn("You spread the tale of The Sinking of the Argent.", told)
         self.assertEqual(LegendSpread.objects.filter(legend_entry=self.deed).count(), 2)
 
+        self.assertIn("deed story <deed>= <text>", self.telnet(self.hobb, "deed story"))
         self.assertIn(
-            "Record a story how? (deed story <deed name or id>=<written account>)",
+            "deed story <deed>= <text>",
             self.telnet(self.hobb, "deed story The Sinking of the Argent"),
         )
         self.assertIn(
-            "Record a story about which deed?",
-            self.telnet(self.hobb, "deed story =I heard it sung."),
+            "deed story <deed>= <text>", self.telnet(self.hobb, "deed story =I heard it sung.")
         )
         self.assertIn(
-            "You must write something.",
+            "deed story <deed>= <text>",
             self.telnet(self.hobb, "deed story The Sinking of the Argent="),
         )
         told = self.telnet(
@@ -302,7 +281,7 @@ class SpreadingATale(JourneyCase):
         result = dispatch_player_action(
             self.hobb,
             ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="save_deed_story"),
-            {"persona_id": persona_of(self.hobb).pk, "deed_id": self.deed.pk, "text": "Rewritten."},
+            {"deed_id": self.deed.pk, "text": "Rewritten."},
         )
         self.assertTrue(result.detail.success, result.detail.message)
         story.refresh_from_db()
@@ -314,28 +293,17 @@ class SpreadingATale(JourneyCase):
             pending_actions._LAST_ACTED.pop(self.hobb.sheet_data.pk, None)
             return dispatch_player_action(self.hobb, save, kwargs).detail.message
 
-        hobbs = persona_of(self.hobb).pk
-        self.assertEqual(saved(deed_id=self.deed.pk, text="Mine."), "You must choose a persona.")
-        self.assertEqual(
-            saved(persona_id=persona_of(self.ysmay).pk, deed_id=self.deed.pk, text="Mine."),
-            "You do not control that persona.",
-        )
-        self.assertEqual(saved(persona_id=hobbs, text="Mine."), "You must choose a deed.")
+        self.assertEqual(saved(text="Mine."), "Choose a target first.")
         untold = LegendEntryFactory(persona=persona_of(self.ysmay), title="The Fall of Nowhere")
-        self.assertEqual(
-            saved(persona_id=hobbs, deed_id=untold.pk, text="Mine."),
-            "This persona is not aware of that deed.",
-        )
-        self.assertEqual(
-            saved(persona_id=hobbs, deed_id=self.deed.pk, text="   "), "You must write something."
-        )
+        self.assertEqual(saved(deed_id=untold.pk, text="Mine."), f"'{untold.pk}' not found.")
+        self.assertEqual(saved(deed_id=self.deed.pk, text="   "), "Choose a target first.")
         self.assertEqual(LegendDeedStory.objects.get(pk=story.pk).text, "Rewritten.")
         self.assertEqual(LegendDeedStory.objects.count(), 1)
 
     def test_a_tale_needs_a_scene_she_is_part_of(self) -> None:
         yard = self.make_room("The Yard")
         orla = self.make_player("Orla", room=yard)
-        theirs = SceneFactory(room=yard, participants=[self.account_of(orla)])
+        SceneFactory(room=yard, participants=[self.account_of(orla)])
         quiet = self.make_room("The Back Stair")
         self.ysmay.move_to(quiet, quiet=True)
         self.assertIn(
@@ -347,17 +315,13 @@ class SpreadingATale(JourneyCase):
             "You are not a participant in this scene.",
             self.telnet(self.ysmay, "deed spread The Sinking of the Argent"),
         )
-        # The web names the scene by id, and the action refuses one she is no part of.
+        # The web names the deed; the scene is the one her room holds, so it refuses the same.
         result = dispatch_player_action(
             self.ysmay,
             ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="spread_tale"),
-            {
-                "persona_id": persona_of(self.ysmay).pk,
-                "scene_id": theirs.pk,
-                "deed_id": self.deed.pk,
-            },
+            {"deed_id": self.deed.pk},
         )
-        self.assertEqual(result.detail.message, "You are not a participant in that scene.")
+        self.assertEqual(result.detail.message, "You are not a participant in this scene.")
         self.assertFalse(LegendSpread.objects.exists())
 
 
