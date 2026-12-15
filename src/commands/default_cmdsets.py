@@ -197,7 +197,7 @@ from commands.speaker_queue import CmdLine  # #2356
 from commands.species_gm import CmdMakeShade  # #2862 gap close
 from commands.sphinx import CmdSphinx  # #2640
 from commands.standoff import CmdStandoff
-from commands.stealth import CmdSneak
+from commands.stealth import CmdSneak, CmdUnsneak
 from commands.story import CmdStory
 from commands.story_rooms import CmdJoinRoom, CmdLeaveRoom, CmdSceneRoom  # #2450
 from commands.study import CmdStudy  # #5423
@@ -423,6 +423,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdUnhide,
             # #3288 — mundane stealth stance: IC concealment, OOC presence disclosed.
             CmdSneak,
+            CmdUnsneak,
             # #1491 — telnet face of RestAction; spend AP to become Well-Rested.
             CmdRest,
             CmdSelect,
