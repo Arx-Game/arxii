@@ -540,7 +540,7 @@ test('Stage tab in Kindle mode lists their resonances and dispatches stage_kindl
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'stage_kindle' },
-      kwargs: { target_id: 55, resonance: '9', strength: '2' },
+      kwargs: { target_id: 55, kindle: { resonance_id: 9, strength_id: 2 } },
     })
   );
 });

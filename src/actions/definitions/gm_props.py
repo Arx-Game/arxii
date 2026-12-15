@@ -21,22 +21,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.db.models import QuerySet
+
 from actions.base import Action
-from actions.types import ActionResult, TargetType
-from commands.exceptions import CommandError
-from commands.utils.gm_resolution import resolve_account_or_none, resolve_model_by_pk_or_name
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    NOT_IN_ROOM_MESSAGE,
+    TARGET_INVALID_MESSAGE,
+    InputRefused,
+    RefusalReason,
+)
+from actions.inputs.kinds import InputKind, Pair, PairValue, Record, Target
+from actions.inputs.shapes import NamedRow, Present, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
+from actions.prerequisites import Prerequisite
+from actions.types import ActionResult, PersonInput, TargetType
+from commands.utils.gm_resolution import resolve_account_or_none
+from world.items.models import ItemTemplate
+from world.magic.models import Resonance, Substance
 from world.magic.types.substance import MarkOutcome
+from world.mechanics.models import Property
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
-
-    from world.magic.models import KindledStrengthTier
-
-_MSG_GM_ONLY = "Only the scene's GM, owner, or staff may stage a prop."
-_MSG_NO_TEMPLATE = "Which item template? Provide its name."
-_MSG_NO_PROPERTY = "Which property? Provide its name."
-_MSG_NO_ROOM = "You have no location to stage a prop in."
 
 
 def _account_can_gm_room(actor: ObjectDB, account: AccountDB | None) -> bool:
@@ -53,16 +61,51 @@ def _account_can_gm_room(actor: ObjectDB, account: AccountDB | None) -> bool:
     return bool(scene.is_gm(account) or scene.is_owner(account))
 
 
+@dataclass
+class RoomGMPrerequisite(Prerequisite):
+    """The actor is staff, or the GM or owner of the active scene in their room (#2503).
+
+    The refusal is the shared "You are not able to do that.".
+    """
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        if _account_can_gm_room(actor, resolve_account_or_none(actor)):
+            return True, ""
+        return False, NOT_ABLE_MESSAGE
+
+
+def _every_row_of(model: type[Any]) -> Any:
+    def scope(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+        return model.objects.all()
+
+    return scope
+
+
+_ITEM_TEMPLATE = NamedRow(ItemTemplate, _every_row_of(ItemTemplate))
+_PROPERTY = NamedRow(Property, _every_row_of(Property))
+_SUBSTANCE = NamedRow(Substance, _every_row_of(Substance))
+
+
+def _object_of(value: object) -> ObjectDB | None:
+    """The object a ``Present`` value stands for: the character behind a person, else the thing."""
+    return value.character if isinstance(value, PersonInput) else value
+
+
 def _resolve_target_obj(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
-    """Resolve the ``target`` kwarg -- ObjectDB (telnet) or ``target_id`` int (web).
+    """Resolve the ``target`` kwarg -- a bound ``Present`` value, or ``target_id`` (web list).
 
     Falls back to the actor's own room (staging a property on the room itself —
     "this room is dark") when neither is supplied. Scoped to the actor's current
     location for the ``target_id`` case so a GM can't tag an object elsewhere.
     """
     target = kwargs.get("target")
-    if target is not None and hasattr(target, "pk"):
-        return target
+    if target is not None:
+        return _object_of(target)
     target_id = kwargs.get("target_id")
     if target_id is not None:
         from evennia.objects.models import ObjectDB as _ObjectDB  # noqa: PLC0415
@@ -85,31 +128,20 @@ class StagePropAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item_template": Record(_ITEM_TEMPLATE),
+    }
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [RoomGMPrerequisite()]
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.items.models import ItemTemplate  # noqa: PLC0415
         from world.items.services.staging import stage_prop  # noqa: PLC0415
-
-        account = resolve_account_or_none(actor)
-        if not _account_can_gm_room(actor, account):
-            return ActionResult(success=False, message=_MSG_GM_ONLY)
-
-        template_name = kwargs.get("item_template")
-        if not template_name:
-            return ActionResult(success=False, message=_MSG_NO_TEMPLATE)
-        try:
-            template = resolve_model_by_pk_or_name(
-                ItemTemplate,
-                str(template_name),
-                not_found_msg=f"No item template named {template_name!r}.",
-            )
-        except CommandError as exc:
-            return ActionResult(success=False, message=str(exc))
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=_MSG_NO_ROOM)
-
-        game_object = stage_prop(template, room)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        game_object = stage_prop(kwargs["item_template"], room)
         return ActionResult(
             success=True,
             message=f"Created {game_object.db_key} in this room.",
@@ -119,7 +151,10 @@ class StagePropAction(Action):
 
 @dataclass
 class StagePropertyAction(Action):
-    """GM improv: attach/refresh a curated ``Property`` on an object in the room."""
+    """GM improv: attach/refresh a curated ``Property`` on an object in the room.
+
+    The target is anything in the room, or the room itself when none is named.
+    """
 
     key: str = "stage_property"
     name: str = "Stage Property"
@@ -129,30 +164,21 @@ class StagePropertyAction(Action):
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "property": Record(_PROPERTY),
+        "target": Target(Present(room=True), optional=True),
+    }
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [RoomGMPrerequisite()]
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.mechanics.models import Property  # noqa: PLC0415
         from world.mechanics.services import stage_property  # noqa: PLC0415
 
-        account = resolve_account_or_none(actor)
-        if not _account_can_gm_room(actor, account):
-            return ActionResult(success=False, message=_MSG_GM_ONLY)
-
-        property_name = kwargs.get("property")
-        if not property_name:
-            return ActionResult(success=False, message=_MSG_NO_PROPERTY)
-        try:
-            property_obj = resolve_model_by_pk_or_name(
-                Property,
-                str(property_name),
-                not_found_msg=f"No property named {property_name!r}.",
-            )
-        except CommandError as exc:
-            return ActionResult(success=False, message=str(exc))
-
+        property_obj = kwargs["property"]
         target = _resolve_target_obj(actor, kwargs)
         if target is None:
-            return ActionResult(success=False, message=_MSG_NO_ROOM)
-
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         value = kwargs.get("value") or 1
         stage_property(target, property_obj, int(value))
         return ActionResult(
@@ -162,10 +188,6 @@ class StagePropertyAction(Action):
         )
 
 
-_MSG_GM_ONLY_SUBSTANCE = "Only the scene's GM, owner, or staff may mark what is present here."
-_MSG_NO_SCENE = "No scene is running here."
-_MSG_NO_SUBSTANCE = "Which substance? Name one staff authored (for example: fire)."
-
 _MARK_REPLIES = {
     MarkOutcome.MARKED: "{Label} is now present here for this scene.",
     MarkOutcome.ALREADY: "{Label} is already present here.",
@@ -174,16 +196,13 @@ _MARK_REPLIES = {
 }
 
 
-def _resolve_substance(value: object):
-    """A ``Substance`` by its pk or by its name (case-insensitive), or None."""
-    from world.magic.models import Substance  # noqa: PLC0415
+def _cannot_now(reason: RefusalReason) -> ActionResult:
+    """The shared "That cannot be done now." with the reason the GM's scene lacks."""
+    from actions.errors import TARGET_UNAVAILABLE_MESSAGE  # noqa: PLC0415
 
-    if value in (None, ""):
-        return None
-    text = str(value).strip()
-    if text.isdigit():
-        return Substance.objects.filter(pk=int(text)).first()
-    return Substance.objects.filter(name__iexact=text).first()
+    return ActionResult(
+        success=False, message=InputRefused(TARGET_UNAVAILABLE_MESSAGE, reason).user_message
+    )
 
 
 @dataclass
@@ -192,7 +211,7 @@ class MarkSubstancePresentAction(Action):
 
     The mark is a scene ``PrimumConjuring`` raising the place to the first step (Trace), and it
     clears when the scene ends, however it ends. No room line: the GM's own words are the
-    answer.
+    answer. ``present`` (web) False takes the mark away, as ``stage absent`` does.
     """
 
     key: str = "stage_substance"
@@ -201,22 +220,27 @@ class MarkSubstancePresentAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "substance": Record(_SUBSTANCE),
+    }
+
+    #: What ``present`` is when the caller sends none; ``stage absent`` is the one other value.
+    present_by_default: ClassVar[bool] = True
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [RoomGMPrerequisite()]
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from actions.kwarg_parsing import truthy_kwarg  # noqa: PLC0415
         from world.magic.services.substance import mark_substance_present  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        account = resolve_account_or_none(actor)
-        if not _account_can_gm_room(actor, account):
-            return ActionResult(success=False, message=_MSG_GM_ONLY_SUBSTANCE)
         room = actor.location
         scene = get_active_scene(room) if room is not None else None
         if scene is None:
-            return ActionResult(success=False, message=_MSG_NO_SCENE)
-        substance = _resolve_substance(kwargs.get("substance"))
-        if substance is None:
-            return ActionResult(success=False, message=_MSG_NO_SUBSTANCE)
-        present = truthy_kwarg(kwargs.get("present", True))
+            return _cannot_now(RefusalReason.NO_SCENE)
+        substance = kwargs["substance"]
+        present = truthy_kwarg(kwargs.get("present", self.present_by_default))
         outcome = mark_substance_present(
             scene=scene, substance=substance, room=room, present=present
         )
@@ -230,6 +254,15 @@ class MarkSubstancePresentAction(Action):
 
 
 @dataclass
+class MarkSubstanceAbsentAction(MarkSubstancePresentAction):
+    """GM improv (#5018): "the fire is gone." Takes the scene's mark on a substance away."""
+
+    key: str = "stage_substance_absent"
+    name: str = "Remove Mark"
+    present_by_default: ClassVar[bool] = False
+
+
+@dataclass
 class GMListSubstancesAction(Action):
     """The GM Stage tab's list (#5018, #5125): every substance staff authored, and what this
     scene has marked present here."""
@@ -240,14 +273,14 @@ class GMListSubstancesAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [RoomGMPrerequisite()]
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.models import Substance  # noqa: PLC0415
         from world.magic.services.substance import scene_substance_marks  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        account = resolve_account_or_none(actor)
-        if not _account_can_gm_room(actor, account):
-            return ActionResult(success=False, message=_MSG_GM_ONLY_SUBSTANCE)
         scene = get_active_scene(actor.location) if actor.location is not None else None
         substances = [
             {"substance_id": row.pk, "label": row.name}
@@ -266,26 +299,70 @@ class GMListSubstancesAction(Action):
         )
 
 
-_MSG_GM_ONLY_KINDLE = "Only the scene's GM, owner, or staff may kindle a resonance."
-_MSG_NO_KINDLE_TARGET = "Whose resonance? Name a character here."
-_MSG_NO_RESONANCE = "Which resonance? Name one they hold."
-_MSG_NOT_HELD = "They do not hold that resonance."
+@dataclass(frozen=True)
+class KindledStrength(Shape):
+    """A strength staff named for a kindling, by its rank or its name (any case)."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.magic.models import KindledStrengthTier  # noqa: PLC0415
+
+        return (
+            isinstance(value, KindledStrengthTier)
+            and KindledStrengthTier.objects.filter(pk=value.pk).exists()
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.magic.models import KindledStrengthTier  # noqa: PLC0415
+
+        typed = text.strip()
+        tiers = list(KindledStrengthTier.objects.order_by("rank"))
+        if typed.isascii() and typed.isdigit():
+            return [each for each in tiers if each.rank == int(typed)]
+        return best_named(typed, tiers, lambda each: [each.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        from world.magic.models import KindledStrengthTier  # noqa: PLC0415
+
+        return list(KindledStrengthTier.objects.order_by("rank"))
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.magic.models import KindledStrengthTier  # noqa: PLC0415
+
+        rank = id_kwarg(raw_id)
+        return None if rank is None else KindledStrengthTier.objects.filter(rank=rank).first()
 
 
-def _resolve_kindle_tier(value: object) -> KindledStrengthTier | None:
-    """A ``KindledStrengthTier`` by rank or by name (case-insensitive); the weakest when blank.
+def _held_by(target: object) -> QuerySet[Resonance]:
+    """The resonances the character a ``Present`` value stands for holds."""
+    return Resonance.objects.filter(character_resonances__character_sheet_id=_object_of(target).pk)
 
-    Returns None when a value is given and no strength matches.
-    """
-    from world.magic.models import KindledStrengthTier  # noqa: PLC0415
 
-    tiers = KindledStrengthTier.objects.order_by("rank")
-    text = str(value).strip() if value not in (None, "") else ""
-    if not text:
-        return tiers.first()
-    if text.isdigit():
-        return tiers.filter(rank=int(text)).first()
-    return tiers.filter(name__iexact=text).first()
+@dataclass(frozen=True)
+class ResonanceHeldByTarget(Shape):
+    """A resonance the character named before it in the line holds, by name or number."""
+
+    def _rows(self, bound: dict[str, Any]) -> list[Resonance]:
+        target = bound.get("target")
+        return [] if target is None else list(_held_by(target).distinct())
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, Resonance) and any(row.pk == value.pk for row in self._rows(bound))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip().lstrip("#")
+        rows = self._rows(bound)
+        if typed.isascii() and typed.isdigit():
+            by_number = [row for row in rows if row.pk == int(typed)]
+            if by_number:
+                return by_number
+        return best_named(text, rows, lambda each: [each.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._rows(bound)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        pk = id_kwarg(raw_id)
+        return None if pk is None else Resonance.objects.filter(pk=pk).first()
 
 
 @dataclass
@@ -294,7 +371,8 @@ class KindleResonanceAction(Action):
 
     Writes a GM ``Kindling`` for the character, resonance and the room's active scene at a
     strength the GM picks (a strength's name or its rank; the weakest when none is named).
-    Kindling it again sets the new strength. It ends with the scene.
+    Kindling it again sets the new strength. It ends with the scene. The web sends
+    ``kindle={"resonance_id": 4, "strength_id": 2}`` beside ``target_id``.
     """
 
     key: str = "stage_kindle"
@@ -305,40 +383,36 @@ class KindleResonanceAction(Action):
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(Present()),
+        "kindle": Pair(
+            Record(ResonanceHeldByTarget(), kwarg_for_web="resonance_id"),
+            Record(KindledStrength(), kwarg_for_web="strength_id"),
+            optional_second=True,
+        ),
+    }
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [RoomGMPrerequisite()]
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-        from world.magic.models import Resonance  # noqa: PLC0415
-        from world.magic.services.kindling import (  # noqa: PLC0415
-            holds_resonance,
-            kindle_by_gm,
-            shown_names,
-        )
+        from world.magic.models import KindledStrengthTier  # noqa: PLC0415
+        from world.magic.services.kindling import kindle_by_gm, shown_names  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        account = resolve_account_or_none(actor)
-        if not _account_can_gm_room(actor, account):
-            return ActionResult(success=False, message=_MSG_GM_ONLY_KINDLE)
         scene = get_active_scene(actor.location) if actor.location is not None else None
         if scene is None:
-            return ActionResult(success=False, message=_MSG_NO_SCENE)
-        target = _resolve_target_obj(actor, kwargs)
-        sheet = CharacterSheet.objects.filter(pk=target.pk).first() if target else None
+            return _cannot_now(RefusalReason.NO_SCENE)
+        target = _object_of(kwargs["target"])
+        sheet = CharacterSheet.objects.filter(pk=target.pk).first()
         if sheet is None or target is actor.location:
-            return ActionResult(success=False, message=_MSG_NO_KINDLE_TARGET)
-        name = kwargs.get("resonance")
-        if not name:
-            return ActionResult(success=False, message=_MSG_NO_RESONANCE)
-        try:
-            resonance = resolve_model_by_pk_or_name(
-                Resonance, str(name), not_found_msg=f"No resonance named {name!r}."
-            )
-        except CommandError as exc:
-            return ActionResult(success=False, message=str(exc))
-        if not holds_resonance(sheet, resonance):
-            return ActionResult(success=False, message=_MSG_NOT_HELD)
-        tier = _resolve_kindle_tier(kwargs.get("strength"))
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
+        picked: PairValue = kwargs["kindle"]
+        resonance = picked.first
+        tier = picked.second or KindledStrengthTier.objects.order_by("rank").first()
         if tier is None:
-            return ActionResult(success=False, message="No such strength.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         gm_sheet = CharacterSheet.objects.filter(pk=actor.pk).first()
         kindle_by_gm(sheet=sheet, resonance=resonance, tier=tier, scene=scene, gm=gm_sheet)
         shown = (
@@ -364,19 +438,19 @@ class GMListKindlingAction(Action):
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [RoomGMPrerequisite()]
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.constants import KindlingSource  # noqa: PLC0415
         from world.magic.models import KindledStrengthTier, Kindling  # noqa: PLC0415
         from world.magic.services.kindling import held_resonance_names  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        account = resolve_account_or_none(actor)
-        if not _account_can_gm_room(actor, account):
-            return ActionResult(success=False, message=_MSG_GM_ONLY_KINDLE)
         scene = get_active_scene(actor.location) if actor.location is not None else None
         target = _resolve_target_obj(actor, kwargs)
         if target is None or target is actor.location:
-            return ActionResult(success=False, message=_MSG_NO_KINDLE_TARGET)
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         sheet_id = target.pk
         strengths = [
             {"rank": tier.rank, "name": tier.name}

@@ -492,7 +492,7 @@ class TheGMMarksItPresent(_FireField):
 
         refused = self.web(self.tomas, "stage_substance", substance="fire")
 
-        self.assertIn("Only the scene's GM, owner, or staff may", refused.detail.message)
+        self.assertIn("You are not able to do that.", refused.detail.message)
         self.assertEqual(self.scene_marks(), [])
 
     def test_completing_the_event_clears_the_mark(self) -> None:

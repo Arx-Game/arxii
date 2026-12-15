@@ -134,23 +134,15 @@ class StagingAProp(JourneyCase):
         return ItemInstance.objects.get(template=self.torch).game_object
 
     def test_the_gm_conjures_a_torch_and_tags_the_room(self) -> None:
-        self.assertIn("Usage: stage prop", self.telnet(self.ysmay, "stage"))
+        self.assertIn("stage prop <item_template>", self.telnet(self.ysmay, "stage"))
+        self.assertIn("stage prop <item_template>", self.telnet(self.ysmay, "stage frobnicate"))
         self.assertIn(
-            "Unknown stage action 'frobnicate'. Try: absent, kindle, present, prop, property.",
-            self.telnet(self.ysmay, "stage frobnicate"),
-        )
-        self.assertIn(
-            "Only the scene's GM, owner, or staff may stage a prop.",
-            self.telnet(self.hobb, "stage prop Improv Torch"),
+            "You are not able to do that.", self.telnet(self.hobb, "stage prop Improv Torch")
         )
         self.assertFalse(ItemInstance.objects.filter(template=self.torch).exists())
 
-        self.assertIn(
-            "Usage: stage prop <item template name>.", self.telnet(self.ysmay, "stage prop")
-        )
-        self.assertIn(
-            "No item template named 'Nothing'.", self.telnet(self.ysmay, "stage prop Nothing")
-        )
+        self.assertIn("stage prop <item_template>", self.telnet(self.ysmay, "stage prop"))
+        self.assertIn("'Nothing' not found.", self.telnet(self.ysmay, "stage prop Nothing"))
         self.assertIn(
             "Created Improv Torch in this room.",
             self.telnet(self.ysmay, "stage prop Improv Torch"),
@@ -163,12 +155,9 @@ class StagingAProp(JourneyCase):
         )
 
         self.assertIn(
-            "Usage: stage property <property name> [=<target>].",
-            self.telnet(self.ysmay, "stage property"),
+            "stage property <property> [=<target>]", self.telnet(self.ysmay, "stage property")
         )
-        self.assertIn(
-            "No property named 'glowing'.", self.telnet(self.ysmay, "stage property glowing")
-        )
+        self.assertIn("'glowing' not found.", self.telnet(self.ysmay, "stage property glowing"))
         self.assertIn("The Long Hall is now dark.", self.telnet(self.ysmay, "stage property dark"))
         self.assertTrue(
             ObjectProperty.objects.filter(object=self.hall, property=self.dark).exists()
@@ -179,12 +168,9 @@ class StagingAProp(JourneyCase):
         )
         self.assertTrue(ObjectProperty.objects.filter(object=torch, property=self.sturdy).exists())
         self.assertIn(
-            "Could not find 'Nothing'.", self.telnet(self.ysmay, "stage property sturdy = Nothing")
+            "'Nothing' not found.", self.telnet(self.ysmay, "stage property sturdy = Nothing")
         )
-        self.assertIn(
-            "Only the scene's GM, owner, or staff may stage a prop.",
-            self.telnet(self.hobb, "stage property dark"),
-        )
+        self.assertIn("You are not able to do that.", self.telnet(self.hobb, "stage property dark"))
 
         # The web sends the same two actions with ids.
         result = self.web(self.ysmay, "stage_property", property="dark", target_id=torch.pk)
@@ -194,9 +180,9 @@ class StagingAProp(JourneyCase):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(ItemInstance.objects.filter(template=self.torch).count(), 2)
         result = self.web(self.ysmay, "stage_prop")
-        self.assertEqual(result.detail.message, "Which item template? Provide its name.")
+        self.assertEqual(result.detail.message, "Choose a target first.")
         result = self.web(self.ysmay, "stage_property")
-        self.assertEqual(result.detail.message, "Which property? Provide its name.")
+        self.assertEqual(result.detail.message, "Choose a target first.")
 
         # Staff stage anywhere, with no scene to run (tranche 20).
         marrow = self.make_player("Marrow", room=self.make_room("The Back Stair"))
