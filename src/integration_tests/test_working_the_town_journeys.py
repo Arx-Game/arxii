@@ -298,8 +298,8 @@ class PlayingAtTheTable(JourneyCase):
         for line, reply in (
             ("wager open Not A Real Game=10", "'Not A Real Game' not found."),
             (f"wager open {DICE_GAME_NAME}=ten", "'ante' must be a whole number of 1 or more."),
-            (f"wager open {DICE_GAME_NAME}", "wager open <game>=<ante>"),
-            ("wager frob", "wager open <game>=<ante>"),
+            (f"wager open {DICE_GAME_NAME}", "wager open <game>= <ante>"),
+            ("wager frob", "wager open <game>= <ante>"),
             (f"wager open {DICE_GAME_NAME}=900", "That ante is outside the game's allowed range."),
             ("wager join", "That cannot be done now. No game is open here."),
         ):
