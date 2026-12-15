@@ -122,3 +122,16 @@ def test_a_clause_hung_on_a_comma_by_a_participle_is_pointed_out(installed):
     assert advise(installed, f'gh issue comment 4458 --body "{series}"') == ""
     address = "Every thread earns three points and they are yours to spend."
     assert "'yours to spend'" in advise(installed, f'gh issue comment 4458 --body "{address}"')
+
+
+def test_a_short_sentence_that_ends_on_a_bare_verb_is_pointed_out(installed):
+    """The owner called verb-final slogans the most distinctive tell of Claude's writing.
+
+    Their examples (2026-12-15) were "Yours to hold.", "Yours to write." and
+    "Mistakes cost.".
+    """
+    for slogan in ("Ours to write.", "Mistakes cost.", "**Order matters.**"):
+        body = f"The scene ends. {slogan} That is the point."
+        assert "ends on a bare verb" in advise(installed, f'gh issue comment 1 --body "{body}"')
+    plain = "It works. The build failed. Nobody noticed. The docs are up to date."
+    assert advise(installed, f'gh issue comment 1 --body "{plain}"') == ""

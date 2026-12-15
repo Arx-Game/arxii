@@ -3,7 +3,7 @@
 This is a pointer, not a gate. It counts the structures that make a sentence
 expensive (clauses joined by commas, a trailing ", which" clause, a clause hung
 on a comma by a participle, a "both" or "either" pointing back at the clause
-before, a long list run together) and
+before, a long list run together, a short slogan that ends on a bare verb) and
 prints the sentences over budget, with the reasons. The writer or the
 plain-prose reviewer then decides whether a plainer version exists. A low score
 is not a goal: clipped fragments are just as hard to read.
@@ -71,11 +71,75 @@ COMMA_ING = re.compile(
 # "three points, yours to spend": an agent addressing a user where nobody else is in
 # the picture. The owner called the "yours to <verb>" address glaring (2026-12-02).
 YOURS_TO = re.compile(r"\byours\s+to\s+\w+", re.IGNORECASE)
+# "Yours to hold." "Mistakes cost." "Order matters.": a slogan of a few words that ends
+# on a bare verb, with nothing for the verb to act on. The owner called it the most
+# distinctive tell of Claude's writing and said no human writes that way (2026-12-15).
+# A pattern cannot tell a verb from a noun, so it looks for the two shapes that
+# carry the habit: a short sentence ending "to <verb>", and a two-word sentence of a
+# bare noun and a verb. A pronoun subject ("It works.") is ordinary speech and passes.
+SHORT_TO_VERB = re.compile(r"^(?:\w+\s+){0,2}to\s+(?!date\b|scale\b)[a-z]+[.!]$")
+BARE_SLOGAN = re.compile(r"^([A-Z][a-z]+)\s+([a-z]+)[.!]$")
+PRONOUN_SUBJECTS = frozenset(
+    [
+        "it",
+        "this",
+        "that",
+        "these",
+        "those",
+        "he",
+        "she",
+        "they",
+        "we",
+        "i",
+        "you",
+        "nobody",
+        "everybody",
+        "somebody",
+        "everyone",
+        "someone",
+        "nothing",
+        "everything",
+        "something",
+        "none",
+        "all",
+        "both",
+        "each",
+    ]
+)
+NOT_VERB_ENDINGS = frozenset(
+    [
+        "here",
+        "there",
+        "now",
+        "too",
+        "again",
+        "yet",
+        "later",
+        "first",
+        "last",
+        "fine",
+        "enough",
+        "ready",
+        "done",
+        "open",
+        "closed",
+        "true",
+        "false",
+        "wrong",
+        "right",
+        "so",
+        "well",
+        "also",
+        "instead",
+        "alone",
+    ]
+)
 CLAUSE_JOIN = re.compile(r",\s+(and|but|so|while|though|although|because)\b", re.IGNORECASE)
 CODE_SPAN = re.compile(r"`[^`]*`")
 QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”")
 LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"“(*])")
+# A sentence may end inside bold or italics ("**Mistakes cost.** That is ...").
+SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?]\*)|(?<=[.!?]\*\*))\s+(?=[A-Z\"“(*])")
 
 
 @dataclass
@@ -116,6 +180,27 @@ def _hung_clauses(unquoted: str, finding: Finding, over_budget: int) -> None:
         finding.reasons.append(
             f"', {hanging.group(1).lower()} ...' hangs a clause on the comma: "
             "can it be a sentence of its own"
+        )
+
+
+def _verb_final_slogan(unquoted: str, finding: Finding, over_budget: int) -> None:
+    """Score a short sentence that ends on a bare verb ("Mistakes cost.")."""
+    sentence = unquoted.strip().strip("*_").strip()
+    slogan = SHORT_TO_VERB.match(sentence)
+    if not slogan:
+        bare = BARE_SLOGAN.match(sentence)
+        if (
+            bare
+            and bare.group(1).lower() not in PRONOUN_SUBJECTS
+            and bare.group(2) not in NOT_VERB_ENDINGS
+            and not bare.group(2).endswith(("ed", "ly"))
+        ):
+            slogan = bare
+    if slogan:
+        finding.score += over_budget
+        finding.reasons.append(
+            "a short sentence that ends on a bare verb reads as a slogan no person would "
+            "write: say what the verb acts on, or fold it into the sentence before"
         )
 
 
@@ -199,6 +284,7 @@ def score_sentence(sentence: str) -> Finding:
         finding.score += 1
         finding.reasons.append(f"'{back[0].lower()}' points back instead of naming its things")
     _hung_clauses(unquoted, finding, SENTENCE_BUDGET + 1)
+    _verb_final_slogan(unquoted, finding, SENTENCE_BUDGET + 1)
     joins = CLAUSE_JOIN.findall(unquoted)
     if joins:
         finding.score += len(joins)
