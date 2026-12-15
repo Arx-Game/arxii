@@ -5,6 +5,8 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
+from actions.errors import NOT_ABLE_MESSAGE
+from actions.types import PersonInput
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.vitals.constants import CharacterLifeState
@@ -116,8 +118,8 @@ class RetireActionTests(TestCase):
         from actions.definitions.vitals import RetireCharacterAction
 
         vitals = CharacterVitalsFactory(life_state=CharacterLifeState.DEAD, died_at=timezone.now())
-        result = RetireCharacterAction().run(
-            actor=vitals.character_sheet.character, target_name="Somebody"
-        )
+        other = CharacterSheetFactory()
+        person = PersonInput(character=other.character, persona=other.primary_persona)
+        result = RetireCharacterAction().run(actor=vitals.character_sheet.character, target=person)
         self.assertFalse(result.success)
-        self.assertIn("Only staff", result.message)
+        self.assertEqual(result.message, NOT_ABLE_MESSAGE)
