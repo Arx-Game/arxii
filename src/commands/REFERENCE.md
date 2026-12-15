@@ -819,21 +819,23 @@ read it when working on a specific command. The traps that apply to every comman
 - **`reflection.py`** (#5124, #5177): `CmdReflect` (`reflect`) lists what a character can reflect on, the
   unsettling resonance by name, each unreflected deed by the number shown (a kindled deed or a
   succumbing), and the Mire they carry for each Sinner (`mire:<Sinner>`, with what it takes); `pose/reflect
-  <deed number, resonance or mire:Sinner>=<choice> <text>` and `journal/reflect on=<target>
+  <deed number, resonance or mire:Sinner>:<choice>=<text>` and `journal/reflect on=<target>
   choice=<choice> title=<text> body=<text> [tags=] [about=]` (`/public` publishes) take the reflection with the writing, where the
   choice is `embrace` or `disown` for a deed or a resonance and `absolve`, `condemn` or `succumb` for a
   burden (the other kind's choice is refused before the pose posts)
-  (`CmdPose` and `CmdJournal` are `takes_switches`; an unknown switch prints usage).
-  `reflection_kwargs_and_rest` turns the target and choice into the action's `reflect_*` kwargs;
-  the service resolves the name and refuses. Thin. Typed in
+  (`CmdPose` reads the line through forms, an unknown switch prints its usage lines). The pose's
+  `reflection` input is a pair, `<target>:<choice>`, found by `ReflectionSubject`
+  (`actions/definitions/pose_inputs.py`: the poser's deed by number, a resonance by name, or
+  `mire:<Sinner>`) and written under the action's `reflect_*` kwargs by `reflection_wire`; the service
+  refuses a target that cannot be reflected on. A line in the old spelling (`pose/reflect 3=embrace ...`) is
+  refused for the missing choice and nothing posts. Thin. Typed in
   `integration_tests/test_reflection_journeys.py` and, for burdens,
   `integration_tests/test_mire_settling_journeys.py`.
 - **Sineating** (#5177; `sineating.py`, `social/soul_tether.py`, `evennia_overrides/communication.py`).
-  Sineating is a pose: `pose/entreat <sineater>=<units> <text>` is the Sinner's plea and `pose/sineat
-  <sinner>=<units> <text>` is the Sineater's ritual. `CmdPose` is `takes_switches`; `_attachment_and_rest`
-  sends `entreat` and `sineat` to `sineating_kwargs_and_rest` (`commands/sineating.py`, which names the
-  partner by search, requires a sheet and a positive number of units, and returns the pose action's
-  `sineating_role`, `sineating_partner_id` and `sineating_units` kwargs). A pose carries one reflection
+  Sineating is a pose: `pose/entreat <sineater>:<units>=<text>` is the Sinner's plea and `pose/sineat
+  <sinner>:<units>=<text>` is the Sineater's ritual. The pose's `entreat` and `sineat` inputs are pairs of a
+  person here and a whole number, and `entreat_wire` and `sineat_wire` (`actions/definitions/pose_inputs.py`)
+  write them as the pose action's `sineating_role`, `sineating_partner_id` and `sineating_units` kwargs. A pose carries one reflection
   or one Sineating, not both. No game logic lives in the command: `PoseAction` checks the plea or the
   ritual before the pose posts (`pending_sineating_from`) and carries it out after
   (`run_pose_sineating`, which runs `EntreatSineatingAction` or `PerformSineatingAction`), so a refusal
@@ -849,17 +851,18 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_sineating_journeys.py` and, for forming,
   `integration_tests/test_soul_tether_consent_journeys.py`; brace, rescue and dissolve by hand in
   `commands/tests/test_soul_tether_e2e.py`.
-- **Reaching** (#5308; `reach.py`, `evennia_overrides/communication.py`). `pose/reach <resonance>=<text>` poses and
-  names the resonance the pose reaches for, in her aura or not (matched without regard to case by
-  `resolve_reach_name`; a name that matches none is the command's own error and nothing posts). It stands
-  alone: `CmdPose._attachment_and_rest` refuses it with any other switch, because `=` belongs to the resonance.
-  `reach_kwargs_and_rest` builds the pose action's `reach_resonance_id` kwarg; `PoseAction` checks it before
+- **Reaching** (#5308; `evennia_overrides/communication.py`). `pose/reach <resonance>=<text>` poses and
+  names the resonance the pose reaches for, in her aura or not (a resonance found by name or the start of
+  one; a name that matches none is `'<typed>' not found.` and nothing posts). It stands alone: a form takes
+  one switch, so another beside it matches no form and prints the usage lines. The pose's `reach` input is
+  a pair, `<resonance>[:<act number>]`, and `reach_wire` (`actions/definitions/pose_inputs.py`) writes the
+  pose action's `reach_resonance_id` kwarg (and `reach_act_id`); `PoseAction` checks it before
   the pose posts (`pending_reach_from`) and writes it after (`record_pending_reach`), and an endorsement of the
   pose pays that resonance. Claiming (`pose/claim`, #5181) is gone: a gain from an act is a mark (#5327), which
   the telnet face names an act for. `acts` (`acts.py`, `CmdActs`) prints the character's pointable acts from
   `marking.pointable_acts` (newest first, at most 20 with a line for the rest), each as `<act id>. <label> (<age>)`
-  with its suggestions or "No resonance suggested.". `pose/reach <resonance>:<act id>=<text>` (`reach_kwargs_and_rest`
-  resolves the id to the character's own act, so another character's act or a stale id is the command's own error)
+  with its suggestions or "No resonance suggested.". `pose/reach <resonance>:<act id>=<text>` (`PoseAction` checks the id
+  against the character's own acts before the pose posts, so another character's act or a stale id refuses it)
   marks that act through the pose action; with no `:<id>` it is the bare reach. `endorse` answers a pick in
   `endorse.py`: `endorse pose <char> pose=N resonance=<name>` commits a pick that waits for the poser (typed again it
   changes the pick, and it has no preview on a pose that named no resonance), `endorse accept|decline <char> pose=N` is
@@ -985,7 +988,7 @@ read it when working on a specific command. The traps that apply to every comman
   and dispatches `SetActivePersonaAction` (key `"set_active_persona"`, REGISTRY backend) through
   `dispatch_player_action` — the same seam the web `PersonaViewSet.set_active` uses. `persona create
   <name>` (durable ESTABLISHED) and `persona mask <name>` (TEMPORARY anonymous mask, worn on
-  creation) call the validated `scenes.services.create_persona`/`create_mask` directly (#1127) — the
+  creation) run the thin `create_persona`/`create_mask` actions over the validated `scenes.services.create_persona`/`create_mask` (#1127, #5350) — the
   same services the web `create-established`/`create-mask` actions use; staff bypass the
   ESTABLISHED cap. `persona profile <name> [concept=… quote=… background=…]` (#1270)
   views or authors a non-primary persona's **Guise Sheet** (its own fabricated bio) via
@@ -1049,7 +1052,8 @@ read it when working on a specific command. The traps that apply to every comman
   (the same data the periodic WEATHER-category echo pushes and the React widget renders).
   `weather squelch` / `weather unsquelch` toggle the player's `narrative.UserCategoryMute` on the
   WEATHER category (silences the live echo, still readable in its tab). No action.
-- **`presence.py`**: `CmdAfk` (`afk`) + `CmdHide` (`offline`/`online`, #1463) — self-presence
+- **`presence.py`**: `CmdAfk` (`afk`) + `CmdHide` (`offline`) + `CmdUnhide` (`online`, #1463; each a form over a thin
+  action in `actions/definitions/presence.py`, #5350) — self-presence
   privacy toggles. `afk` is a transient away marker (puppet ndb → `who` shows `away`); `offline`
   toggles persistent quiet mode (`TenureDisplaySettings.appear_offline` via
   `world.roster.services.display.set_appear_offline`): off where/who + unpageable except the
@@ -1171,7 +1175,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`pacts.py`**: `CmdPact` (`pact`, #2999) — the org-diplomacy + betrothal namespace.
   One `ArxCommand` routes a leading subverb (`list` / `propose <my-org> to <their-org>
   kind=<pact kind>` / `ratify <id>` / `dissolve <id>` / `betroth a=<kin> b=<kin>
-  senior=<org> junior=<org>` / `breakvow <id> house=<org>`) as thin calls into
+  senior=<org> junior=<org>` / `breakvow <id> house=<org>` / `renounce <being>` / `divorce <union>`)
+  as forms over one thin action each (#5350), reaching
   `world.societies.houses.pact_services` (leadership authorization re-checked there).
   The WEDDING ceremony (`ceremony` command, WEDDING type) solemnizes an active
   betrothal — no separate wedding verb. No business logic in the command.
@@ -1217,9 +1222,10 @@ read it when working on a specific command. The traps that apply to every comman
   <agent>` (`post_listener`), `collect` (`collect_harvest`, in person), `sweep`
   (`detect_listeners`, consentless), `clear` (`clear_room_listeners`, room authority),
   `suppress`/`flip` (`suppress_listener`/`flip_listener`, consent-gated by the owner's
-  `espionage` category, closed by default) and `plant <post> <character> = <lie>`
-  (`plant_red_herring`, the flip controller's). Name-to-pk resolution is the only work
-  here. Every subverb, as the leader, an outsider and the room's owner, with the gate
+  `espionage` category, closed by default) and `plant <post> about <character>= <lie>`
+  (`plant_red_herring`, the flip controller's). Each line is a form (#5350): a template,
+  organization, task, agent and post are found by name or number, an unknown one is the shared
+  `'<typed>' not found.` line. Every subverb, as the leader, an outsider and the room's owner, with the gate
   opened by `consent category espionage=everyone`, is typed in
   `integration_tests/test_working_the_town_journeys.py` (`RunningASpyNetwork`, #3657
   tranche 14; the hand-built `tests/test_network_command.py`, whose caller was a
@@ -1413,8 +1419,10 @@ read it when working on a specific command. The traps that apply to every comman
 - **`missives.py`**: `CmdMissive` (`missive`, #3289): IC letters between personas. Bare
   `missive` or `missive/list` lists visible missives newest first (`* #12 From Ada - ...`, `*`
   for unread received); `missive/read|accept|refuse <id>`, `missive/send
-  <name>[+coin <n>][+item <item>]...=<message>` and `missive/reply <id>[+coin..][+item..]=<message>`
-  dispatch the five actions in `actions/definitions/missives.py`. Parsing only.
+  <name> [coin=<n>] [item=<a>, <b>] [body=<words>]` and `missive/reply <id> [coin=..] [item=..]
+  [body=..]` are forms over the actions in `actions/definitions/missives.py` (#5350). The
+  recipient is a listed face, never a temporary mask; a missive is found by its number among
+  those the character may see.
 - **`goals.py`**: `CmdGoal` (`goal`, #1350, reworked by #5381: goals have no domain and no
   weekly limit). One `ArxCommand` routes a leading subverb (`goal add title=<text> points=<n>
   [description=<text>]` / `set <goal> [title=] [points=]
