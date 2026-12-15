@@ -68,7 +68,7 @@ def sheet_help() -> str:
     """
 
 
-class CmdSheet(Command):  # ty: ignore[invalid-base]
+class CmdSheet(Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command: it shows an account its own characters, so there is no acting character
     # The help a player reads; ``sheet_help`` writes it.
     __doc__ = sheet_help()
 

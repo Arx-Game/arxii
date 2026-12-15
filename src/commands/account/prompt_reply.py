@@ -9,7 +9,7 @@ from evennia import Command
 from flows.execution.prompts import resolve_pending_prompt
 
 
-class CmdPromptReply(Command):  # ty: ignore[invalid-base]
+class CmdPromptReply(Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command: it answers a flow prompt for the account, so there is no acting character
     """
     Reply to a pending flow prompt.
 

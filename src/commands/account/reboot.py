@@ -6,7 +6,7 @@ from commands.command import Command
 from evennia_extensions.reboot import request_reboot
 
 
-class CmdReboot(Command):
+class CmdReboot(Command):  # noqa: COMMAND_FORMS - an account command: a staffer restarts the game before any character acts, so there is no actor
     """
     Restart the whole game: both the Server and the Portal.
 

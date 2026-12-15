@@ -7,7 +7,7 @@ from commands.command import Command
 _SUBVERB_STATUS = "status"
 
 
-class CmdPetition(Command):
+class CmdPetition(Command):  # noqa: COMMAND_FORMS - an account command: a petition belongs to the account, so there is no acting character
     """
     Reach staff about an emergency, or check your petition's status.
 
