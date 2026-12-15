@@ -25,8 +25,9 @@ from actions.types import PersonInput
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-# A miss: the reason, and the values that fill its template.
-Miss = tuple[RefusalReason, dict[str, str]]
+# A miss: the reason, and the values that fill its template. A requirement whose line says it
+# all (a thing that is no item) misses with no reason.
+Miss = tuple[RefusalReason | None, dict[str, str]]
 
 
 def read_property(obj: ObjectDB, name: str) -> int:  # noqa: OBJECTDB_PARAM - any prop or person
@@ -142,6 +143,26 @@ class Open(Requirement):
         if not value.template.supports_open_close or value.is_open:
             return None
         return RefusalReason.CLOSED, {"target": label_of(value)}
+
+
+@dataclass(frozen=True)
+class IsItem(Requirement):
+    """The input is an item, not an object with no item behind it: the act works on items.
+
+    A thing the actor holds is found whatever it is, so this is what refuses a pebble to a
+    ``give`` in the shared line for a found target that cannot be used.
+    """
+
+    line: ClassVar[str] = TARGET_INVALID_MESSAGE
+
+    def check(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
+        value: object,
+    ) -> Miss | None:
+        from world.items.models import ItemInstance  # noqa: PLC0415
+
+        return None if isinstance(value, ItemInstance) else (None, {})
 
 
 def _holder_of(value: object) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - a prop or a person

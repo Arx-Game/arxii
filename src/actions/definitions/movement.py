@@ -29,6 +29,7 @@ from actions.definitions.room_target_helpers import (
 from actions.errors import TARGET_MISSING_MESSAGE
 from actions.inputs.binding import offered_rows
 from actions.inputs.kinds import InputKind, Target
+from actions.inputs.requirements import IsItem
 from actions.inputs.shapes import Carried, PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
@@ -360,7 +361,7 @@ class GiveAction(Action):
     # The item is named on the web by the item menu's typed wire, the recipient by the face
     # the picker showed (``recipient_persona_id``).
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY),
+        "item": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
         "recipient": Target(PersonSeen(not_self=True)),
     }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_GIVE_RECIPIENT})

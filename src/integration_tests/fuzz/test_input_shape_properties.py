@@ -1090,3 +1090,35 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(shut.message, "That cannot be done now. Locked Chest is closed.")
         self.assertTrue(ContainerInReach().admits(self.staff(), chest, {}))
         self.assertFalse(ContainerInReach().admits(self.actor(), chest, {}))
+
+    @tag("regression")
+    @given(
+        flips=st.lists(st.booleans(), min_size=1, max_size=6), missing=st.text("xyz", min_size=1)
+    )
+    @settings(max_examples=15, deadline=None)
+    def test_a_found_thing_that_cannot_be_given_is_not_a_valid_target(
+        self, flips: list[bool], missing: str
+    ) -> None:
+        """Regression for #5350. A bare object in the giver's hands (no item behind it) is
+        found by its name, so the refusal is "That is not a valid target.", never "'<name>'
+        not found.", which only finding may say. Typed or handed over as the object."""
+        actor = self.actor()
+        charlie = self.person("Charlie")
+        pebble = self._flip("pebble", flips)
+        for line in (f"{pebble} to Charlie", "pebble to Charlie"):
+            with self.assertRaises(InputRefused) as caught:
+                parse_line(actor, CmdGive(), line, [])
+            self.assertEqual(caught.exception.user_message, TARGET_INVALID_MESSAGE)
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(
+                GiveAction(), actor, {"item": self.thing_held("Pebble"), "recipient": charlie}
+            )
+        self.assertEqual(caught.exception.user_message, TARGET_INVALID_MESSAGE)
+        with self.assertRaises(InputRefused) as caught:
+            parse_line(actor, CmdGive(), f"{missing}zz to Charlie", [])
+        self.assertEqual(caught.exception.user_message, f"'{missing}zz' not found.")
+        given_ = parse_line(actor, CmdGive(), "velvet cape to Charlie", [])
+        self.assertEqual(given_.kwargs["item"].display_name, "Velvet Cape")
+
+    def thing_held(self, key: str) -> ObjectDB:
+        return ObjectDB.objects.get(db_key=key, db_location_id=self.person_pks["Ysmay"])

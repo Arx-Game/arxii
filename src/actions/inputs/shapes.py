@@ -404,10 +404,13 @@ class PersonSeen(Shape):
 
 @dataclass(frozen=True)
 class Carried(Shape):
-    """An item the actor carries, or one inside an open container she carries.
+    """A thing the actor holds: an item she carries, one inside an open container she carries,
+    or any other object in her hands.
 
-    Typed, it is named among what she holds. The web names it by the typed menu's items wire,
-    which may name a thing in a carried container.
+    Typed, it is named among what she holds. A held object with no item behind it (a pebble)
+    is found like the rest, so an act that needs an item says that is not a valid target, and
+    never that the thing is not there (``IsItem``). The web names an item by the typed menu's
+    items wire, which may name a thing in a carried container.
     """
 
     @staticmethod
@@ -424,11 +427,30 @@ class Carried(Shape):
             and (not container.template.supports_open_close or container.is_open)
         )
 
+    @staticmethod
+    def _bare_held(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[ObjectDB]:
+        """The objects in the actor's hands that are no item and no person."""
+        return [
+            each
+            for each in actor.contents
+            if each.character_sheet is None and _item_of(each) is None
+        ]
+
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if isinstance(value, ObjectDB):
+            return value in self._bare_held(actor)
         return isinstance(value, ItemInstance) and self._carried(actor, value)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        return best_named(text, actor.carried_items.all(), lambda each: [each.display_name])
+        def names(each: ItemInstance | ObjectDB) -> list[str]:
+            if isinstance(each, ItemInstance):
+                return [each.display_name]
+            return [each.key, *each.aliases.all()]
+
+        held: list[ItemInstance | ObjectDB] = [*actor.carried_items.all(), *self._bare_held(actor)]
+        return best_named(text, held, names)
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         return actor.carried_items.all()

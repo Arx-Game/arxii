@@ -597,11 +597,14 @@ def offered_rows(
     rows: list[OfferedRow] = []
     for entry in entries:
         reasons: list[str] = []
+        available = True
         for requirement in kind.needs:
             miss = requirement.check(actor, entry)
             if miss is not None:
+                available = False
                 reason, values = miss
                 values.setdefault("act", action.name)
-                reasons.append(REASON_TEMPLATES[reason].format(**values))
-        rows.append(OfferedRow(entry, label_of(entry), available=not reasons, reasons=reasons))
+                if reason is not None:
+                    reasons.append(REASON_TEMPLATES[reason].format(**values))
+        rows.append(OfferedRow(entry, label_of(entry), available=available, reasons=reasons))
     return rows

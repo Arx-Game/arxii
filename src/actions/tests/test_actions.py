@@ -18,6 +18,7 @@ from actions.definitions.perception import (
     InventoryAction,
     LookAction,
 )
+from actions.errors import TARGET_INVALID_MESSAGE
 from evennia_extensions.factories import (
     AccountFactory,
     CharacterFactory,
@@ -1106,7 +1107,7 @@ class GiveActionTests(TestCase):
         action = GiveAction()
         result = action.run(giver, item=bare_object.key, recipient=recipient)
         assert result.success is False
-        assert result.message == "'GiveBareObject' not found."
+        assert result.message == TARGET_INVALID_MESSAGE
 
 
 class TraverseExitActionTests(TestCase):
