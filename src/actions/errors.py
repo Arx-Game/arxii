@@ -60,6 +60,7 @@ class RefusalReason(StrEnum):
     NO_AREA = "no_area"
     NO_STANDOFF = "no_standoff"
     NO_STORY_ROOM = "no_story_room"
+    NO_SANCTUM = "no_sanctum"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -89,6 +90,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_AREA: "This ground belongs to no neighborhood.",
     RefusalReason.NO_STANDOFF: "You are not in a standoff.",
     RefusalReason.NO_STORY_ROOM: "You are not in a story room.",
+    RefusalReason.NO_SANCTUM: "There is no Sanctum in this room.",
 }
 
 

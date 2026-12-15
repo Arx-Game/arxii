@@ -210,7 +210,7 @@ class SanctumInstallTelnetComponentsE2ETests(TestCase):
         cmd = _build_cmd(
             CmdSanctum,
             self.character,
-            f"install resonance={self.praedari.name} owner=personal",
+            f"install {self.praedari.name} owner=personal",
         )
         cmd.func()
 
@@ -233,7 +233,7 @@ class SanctumInstallTelnetComponentsE2ETests(TestCase):
         cmd = _build_cmd(
             CmdSanctum,
             self.character,
-            f"install resonance={self.praedari.name} owner=personal",
+            f"install {self.praedari.name} owner=personal",
         )
         cmd.func()
 
