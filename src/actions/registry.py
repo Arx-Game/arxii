@@ -693,6 +693,7 @@ from actions.definitions.presence import (
     ToggleAfkAction,
     ToggleAppearOfflineAction,
 )
+from actions.definitions.presence_listings import WhereAction, WhoAction
 from actions.definitions.primum import HarvestPrimumAction, ListPrimumOffersAction
 from actions.definitions.progression import (
     AcceptMentoringAction,
@@ -1023,6 +1024,7 @@ from actions.definitions.vault import (
     VaultAccessAddAction,
     VaultAccessListAction,
     VaultAccessRemoveAction,
+    VaultStatusAction,
 )
 from actions.definitions.vitals import (
     CarryBodyAction,
@@ -1033,13 +1035,18 @@ from actions.definitions.vitals import (
 )
 from actions.definitions.voyages import (
     AbandonVoyageAction,
+    AcceptVoyageInviteAction,
     AdvanceLegAction,
     CompleteVoyageAction,
+    DeclineVoyageInviteAction,
     DepartVoyageAction,
     InviteToVoyageAction,
     RespondVoyageInviteAction,
+    SetVoyageMethodAction,
     StartVoyageAction,
+    VoyageStatusAction,
 )
+from actions.definitions.weather import SquelchWeatherAction, TimeAction, UnsquelchWeatherAction
 from actions.definitions.windows import CloseWindowAction, OpenWindowAction
 from actions.definitions.world_builder import (
     AuthorClueAction,
@@ -2144,6 +2151,18 @@ _ALL_ACTIONS: list[Action] = [
     StandoffCauseAction(),
     StandoffDriveAction(),
     StandoffDropDriveAction(),
+    # batch 14 - who, where, time and the weather echo
+    WhoAction(),
+    WhereAction(),
+    TimeAction(),
+    SquelchWeatherAction(),
+    UnsquelchWeatherAction(),
+    # batch 14 - vault status, the voyage words and listing
+    VaultStatusAction(),
+    AcceptVoyageInviteAction(),
+    DeclineVoyageInviteAction(),
+    SetVoyageMethodAction(),
+    VoyageStatusAction(),
 ]
 
 # Lookup by key

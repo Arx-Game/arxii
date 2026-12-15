@@ -1193,6 +1193,18 @@ class ActionRegistryTests(TestCase):
             "standoff_cause",
             "standoff_drive",
             "standoff_drop_drive",
+            # batch 14 - who, where, time and the weather echo
+            "who",
+            "where",
+            "time",
+            "squelch_weather",
+            "unsquelch_weather",
+            # batch 14 - vault status, the voyage words and listing
+            "vault_status",
+            "accept_voyage_invite",
+            "decline_voyage_invite",
+            "set_voyage_method",
+            "voyage_status",
         }
         assert set(ACTIONS_BY_KEY.keys()) == expected_keys
 
