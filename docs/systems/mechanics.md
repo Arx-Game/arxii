@@ -831,7 +831,9 @@ Where it is used:
 
 `repair <thing>` (`StartStructureRepairAction`, key `start_structure_repair`, web `thing_id`)
 opens a `STRUCTURE_REPAIR` project (`world.room_features.services.start_structure_repair`) for a
-thing in the room that holds a durability property and has taken damage. The owner or a tenant
+thing in the room that has taken damage. Any thing the actor sees is found (`ThingInRoom`; a
+person is not a thing); one that has taken none is refused with "That is not a valid target. The
+gate is not damaged.", and the web picker lists it greyed. The owner or a tenant
 of the room opens it; anyone else is refused with "You are not able to do that.". What the
 project is funded to and how long it has are columns on the thing's `PropertyDurability` row,
 `repair_threshold` and `repair_days`, so staff author them with the toughness. `StructureRepairDetails`

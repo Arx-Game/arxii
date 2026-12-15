@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.test import tag
 from django.utils import timezone
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -165,6 +166,20 @@ class RepairingADoor(JourneyCase):
             "That is not a valid target. The gate is not damaged.",
             self.telnet(self.hobb, "repair gate"),
         )
+        self.assertFalse(Project.objects.filter(kind=ProjectKind.STRUCTURE_REPAIR).exists())
+
+    @tag("regression")
+    def test_a_door_that_was_never_struck_is_found_and_refused_as_not_damaged(self) -> None:
+        """Regression for #5350. ``repair wicket`` read ``'wicket' not found.`` for a visible
+        door with no damage row: the shape offered only damaged things, so the refusal named
+        no reason. A person is no thing: a character is not found by her name."""
+        exit_between("wicket", self.lantern, self.yard)
+
+        self.assertIn(
+            "That is not a valid target. The wicket is not damaged.",
+            self.telnet(self.hobb, "repair wicket"),
+        )
+        self.assertIn("'Ysmay' not found.", self.telnet(self.hobb, "repair Ysmay"))
         self.assertFalse(Project.objects.filter(kind=ProjectKind.STRUCTURE_REPAIR).exists())
 
     def test_the_web_opens_the_same_project(self) -> None:

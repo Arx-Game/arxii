@@ -34,6 +34,7 @@ from world.conditions.models import ConditionTemplate
 from world.magic.models.affinity import Resonance
 from world.room_features.constants import DefenseKind, RoomFeatureInstallMechanism
 from world.room_features.exceptions import RoomAlreadyHasFeatureError
+from world.scenes.name_search import worn_persona
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -739,8 +740,13 @@ class ShowDefensesAction(Action):
 
 @dataclass(frozen=True)
 class ThingInRoom(Shape):
-    """A thing in the actor's room that she perceives and that has taken damage, named by its
-    name or an alias: a door, a wall, a vase.
+    """A thing in the actor's room that she perceives, named by its name or an alias: a door,
+    a wall, a vase.
+
+    Damaged or not: a door she sees is found, and the action refuses one that has taken no
+    damage ("That is not a valid target. The gate is not damaged."), the way every shape finds
+    what has the name and leaves the property to the action's requirement. A person is no
+    thing here: a character is found by the face worn, never by the key a mask hides.
 
     The value is the object. The web sends its number under ``thing_id``.
     """
@@ -751,23 +757,13 @@ class ThingInRoom(Shape):
     def _things(
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
     ) -> list[ObjectDB]:
-        from django.db.models import Q  # noqa: PLC0415
-
-        from world.mechanics.models import ObjectDamage  # noqa: PLC0415
-
         room = actor.location
         if room is None:
             return []
-        damaged = set(
-            ObjectDamage.objects.filter(
-                Q(damage_taken__gt=0) | Q(broken_at__isnull=False),
-                objectdb_id__in=[each.pk for each in room.contents],
-            ).values_list("objectdb_id", flat=True)
-        )
         return [
             each
             for each in room.contents
-            if each.pk != actor.pk and each.pk in damaged and perceives(actor, each)
+            if each.pk != actor.pk and worn_persona(each) is None and perceives(actor, each)
         ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
