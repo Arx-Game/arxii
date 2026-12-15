@@ -120,14 +120,14 @@ class RunningAStory(_StoryTable):
         self.assertIn("Usage: story beats <episode-id>.", self.telnet(self.ysmay, "story beats"))
 
         self.assertIn(
-            "A beat must be specified by its numeric ID.",
-            self.telnet(self.ravenna, "story mark abc success"),
+            "'beat_id' must be a whole number of 1 or more.",
+            self.telnet(self.ravenna, "story mark abc=success"),
         )
-        told = self.telnet(self.hobb, f"story mark {self.beat.pk} success")
+        told = self.telnet(self.hobb, f"story mark {self.beat.pk}=success")
         self.assertIn(
             "Only the story's Lead GM, staff, or an approved Assistant GM may mark a beat.", told
         )
-        told = self.telnet(self.ravenna, f"story mark {self.beat.pk} success The collector.")
+        told = self.telnet(self.ravenna, f"story mark {self.beat.pk}=success notes=The collector.")
         self.assertIn("Beat marked Success.", told)
         self.beat.refresh_from_db()
         self.assertEqual(self.beat.outcome, BeatOutcome.SUCCESS)
@@ -148,14 +148,20 @@ class RunningAStory(_StoryTable):
             self.telnet(self.ysmay, f"story beats {self.first.pk}"),
         )
         self.assertIn(
-            "Invalid beat outcome.", self.telnet(self.ravenna, f"story mark {self.beat.pk} maybe")
+            "'outcome' must be one of:",
+            self.telnet(self.ravenna, f"story mark {self.beat.pk}=maybe"),
         )
-        self.assertIn("Usage: story mark", self.telnet(self.ravenna, "story mark"))
+        self.assertIn(
+            "story mark <beat_id>= <unsatisfied|success|failure|expired>",
+            self.telnet(self.ravenna, "story mark"),
+        )
 
         self.assertIn(
-            "Usage: story resolve <episode-id> [notes]", self.telnet(self.ravenna, "story resolve")
+            "story resolve <episode> [notes=<notes>]", self.telnet(self.ravenna, "story resolve")
         )
-        told = self.telnet(self.ravenna, f"story resolve {self.first.pk} The door swings open.")
+        told = self.telnet(
+            self.ravenna, f"story resolve {self.first.pk} notes=The door swings open."
+        )
         self.assertIn("Episode 'The First Knock' resolved.", told)
         self.progress.refresh_from_db()
         self.assertEqual(self.progress.current_episode_id, self.second.pk)
@@ -165,9 +171,8 @@ class RunningAStory(_StoryTable):
             self.telnet(self.hobb, f"story resolve {self.second.pk}"),
         )
 
-        self.assertIn(
-            "Usage: story complete <story-id>", self.telnet(self.ravenna, "story complete")
-        )
+        self.assertIn("story complete <story>", self.telnet(self.ravenna, "story complete"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ravenna, "story complete Nobody"))
         # A story may be named by its title, any case, in place of its id.
         told = self.telnet(self.ravenna, "story complete the lantern debt")
         self.assertIn("Story 'The Lantern Debt' completed.", told)
@@ -187,20 +192,23 @@ class RunningAStory(_StoryTable):
             resting_conclusion="The debt is paid in full, one way or another.",
             is_ending=True,
         )
-        told = self.telnet(self.ravenna, f"story promote {draft.pk} plot")
+        told = self.telnet(self.ravenna, f"story promote {draft.pk}=plot")
         self.assertIn("Episode 'The Reckoning' promoted to Plot.", told)
         draft.refresh_from_db()
         self.assertEqual(draft.maturity, StoryMaturity.PLOT)
-        self.assertIn(
-            "Invalid target maturity.",
-            self.telnet(self.ravenna, f"story promote {draft.pk} sideways"),
+        (
+            self.assertIn(
+                "'target' must be one of: pitch, outline, plot.",
+                self.telnet(self.ravenna, f"story promote {draft.pk}=sideways"),
+            ),
         )
         self.assertIn(
-            "Usage: story promote", self.telnet(self.ravenna, f"story promote {draft.pk}")
+            "story promote <episode>= <pitch|outline|plot>",
+            self.telnet(self.ravenna, f"story promote {draft.pk}"),
         )
         self.assertIn(
             "Only the story's Lead GM or staff may do that.",
-            self.telnet(self.hobb, f"story promote {draft.pk} plot"),
+            self.telnet(self.hobb, f"story promote {draft.pk}=plot"),
         )
 
     def test_the_web_marks_the_same_beat(self) -> None:
@@ -238,13 +246,13 @@ class RunningAStory(_StoryTable):
         )
         self.assertIn(
             "Only the story's Lead GM, staff, or an approved Assistant GM may mark a beat.",
-            self.telnet(self.hobb, f"story mark {second_beat.pk} success"),
+            self.telnet(self.hobb, f"story mark {second_beat.pk}=success"),
         )
         claim.status = AssistantClaimStatus.APPROVED
         claim.approved_by = self.gm_profile
         claim.save(update_fields=["status", "approved_by"])
         self.assertIn(
-            "Beat marked Success.", self.telnet(self.hobb, f"story mark {second_beat.pk} success")
+            "Beat marked Success.", self.telnet(self.hobb, f"story mark {second_beat.pk}=success")
         )
         second_beat.refresh_from_db()
         self.assertEqual(second_beat.outcome, BeatOutcome.SUCCESS)
@@ -263,10 +271,10 @@ class RunningAStory(_StoryTable):
         )
         self.assertIn(
             "Episode 'The Reckoning' promoted to Plot.",
-            self.telnet(marrow, f"story promote {draft.pk} plot"),
+            self.telnet(marrow, f"story promote {draft.pk}=plot"),
         )
         self.assertIn(
-            "Beat marked Failure.", self.telnet(marrow, f"story mark {self.beat.pk} failure")
+            "Beat marked Failure.", self.telnet(marrow, f"story mark {self.beat.pk}=failure")
         )
         self.assertIn(
             "Episode 'The First Knock' resolved.",
@@ -286,7 +294,7 @@ class RunningAStory(_StoryTable):
         self.assertIn(
             "This episode is not ready to be promoted to Plot. It needs a resting conclusion "
             "and either an outbound transition or an explicit ending.",
-            self.telnet(self.ravenna, f"story promote {pitch.pk} plot"),
+            self.telnet(self.ravenna, f"story promote {pitch.pk}=plot"),
         )
         pitch.refresh_from_db()
         self.assertEqual(pitch.maturity, StoryMaturity.PITCH)
@@ -324,7 +332,7 @@ class RunningAStory(_StoryTable):
             story=own, character_sheet=self.ravenna.sheet_data, current_episode=episode
         )
         self.assertIn(
-            "Beat marked Success.", self.telnet(self.ravenna, f"story mark {beat.pk} success")
+            "Beat marked Success.", self.telnet(self.ravenna, f"story mark {beat.pk}=success")
         )
         self.assertFalse(self.rewarded(self.ravenna))
 

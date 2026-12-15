@@ -17,10 +17,12 @@ from django.db.models import Model
 
 from actions.base import Action
 from actions.definitions.covenant_inputs import OwnCovenant, acting_membership
-from actions.inputs.kinds import InputKind, Number, Record, Text
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Text
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
 from world.gm.models import GMProfile
+from world.societies.constants import RenownRisk
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatOutcome,
@@ -208,6 +210,27 @@ def _beat_outcome_or_error(outcome: Any) -> tuple[BeatOutcome | None, ActionResu
     )
 
 
+def _all_stories(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """Every story; the Lead GM gate runs inside each action."""
+    return Story.objects.all()
+
+
+def _all_episodes(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """Every episode; the Lead GM gate runs inside each action."""
+    return Episode.objects.all()
+
+
+# A story or an episode is typed by its number or its title. The web sends the number under
+# ``story_id`` and ``episode_id``, which are the keys the bodies read.
+_STORY = Record(NamedRow(Story, _all_stories, name_field="title"), wire=IdUnder("story_id"))
+_EPISODE = Record(NamedRow(Episode, _all_episodes, name_field="title"), wire=IdUnder("episode_id"))
+
+
+def _notes(kwargs: dict[str, Any]) -> str:
+    """The GM's notes: typed ``notes=``, or ``gm_notes`` from the web."""
+    return str(kwargs.get("gm_notes") or kwargs.get("notes") or "")
+
+
 @dataclass
 class CompleteStoryAction(Action):
     """Explicitly conclude a story."""
@@ -218,6 +241,7 @@ class CompleteStoryAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {"story": _STORY}
 
     def execute(
         self,
@@ -256,6 +280,10 @@ class ResolveEpisodeAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "episode": _EPISODE,
+        "notes": Text(optional=True),
+    }
 
     def execute(
         self,
@@ -285,7 +313,7 @@ class ResolveEpisodeAction(Action):
         try:
             resolve_episode(
                 progress=progress,
-                gm_notes=kwargs.get("gm_notes", ""),
+                gm_notes=_notes(kwargs),
                 resolved_by=gm_profile,
             )
         except StoryError as exc:
@@ -304,6 +332,10 @@ class PromoteEpisodeAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "episode": _EPISODE,
+        "target": Choice(StoryMaturity),
+    }
 
     def execute(
         self,
@@ -346,7 +378,6 @@ def _declared_danger_or_error(
     GM's own cap is refused.
     """
     from world.gm.services import danger_problem  # noqa: PLC0415
-    from world.societies.constants import RenownRisk  # noqa: PLC0415
 
     if raw is None or raw == "":
         return RenownRisk.NONE, None
@@ -369,6 +400,13 @@ class MarkBeatAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    # A beat has no title, so it is typed by its number alone.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "beat_id": Number(minimum=1),
+        "outcome": Choice(BeatOutcome),
+        "danger": Choice(RenownRisk, optional=True),
+        "notes": Text(optional=True),
+    }
 
     def execute(
         self,
@@ -388,7 +426,9 @@ class MarkBeatAction(Action):
         if error:
             return error
 
-        danger, error = _declared_danger_or_error(account, kwargs.get("danger_declared_after"))
+        danger, error = _declared_danger_or_error(
+            account, kwargs.get("danger_declared_after") or kwargs.get("danger")
+        )
         if error:
             return error
 
@@ -410,7 +450,7 @@ class MarkBeatAction(Action):
                 progress=progress,
                 beat=beat,
                 outcome=outcome,
-                gm_notes=kwargs.get("gm_notes", ""),
+                gm_notes=_notes(kwargs),
                 resolved_by=gm_profile,
                 danger_declared_after=danger,
             )
@@ -426,8 +466,6 @@ def _stakes_declaration_text(beat: Beat, activation: StakeContractActivation) ->
     Lists each stake's severity label + player_summary and the effective
     risk the activation locked in. Branch contents are never included.
     """
-    from world.societies.constants import RenownRisk  # noqa: PLC0415
-
     effective_label = RenownRisk(activation.effective_risk).label
     lines = [f"|wStakes are declared|n (effective risk: {effective_label}):"]
     lines.extend(

@@ -22,11 +22,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from actions.definitions.gm_stories import (
+    CompleteStoryAction,
+    MarkBeatAction,
+    PromoteEpisodeAction,
+    ResolveEpisodeAction,
+)
+from actions.definitions.gm_story import AdvanceClockAction
+from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.namespace import ArxNamespaceCommand
 from commands.parsing import parse_choice, parse_kv_and_flags
+from commands.syntax.forms import Form
 from commands.utils.gm_resolution import (
-    resolve_episode_or_error,
     resolve_numeric_beat_id_or_error,
     resolve_story_or_error,
 )
@@ -54,10 +62,10 @@ _USAGE = (
     "  story beats <episode-id>           - beats in one of your active episodes\n"
     "  story signoff <beat-id> <subject> [withdraw]\n"
     "                                     - grant/withdraw a treasured sign-off\n"
-    "  story complete <story-id>\n"
-    "  story resolve <episode-id> [transition-id] [notes]\n"
-    "  story promote <episode-id> <pitch|outline|plot>\n"
-    "  story mark <beat-id> <success|failure> [danger=<level>] [notes]\n"
+    "  story complete <story>\n"
+    "  story resolve <episode> [notes=<notes>]\n"
+    "  story promote <episode>=<pitch|outline|plot>\n"
+    "  story mark <beat_id>=<outcome> [danger=<level>] [notes=<notes>]\n"
     "  story protect <story-id> add|remove|list ...  - custody protection (#2001)\n"
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
@@ -65,24 +73,17 @@ _USAGE = (
     "                                     - set scope (Lead GM; #2003)\n"
     "  story review-status <story-id>     - tier + review state (#2003)\n"
     "  story surrender <story-id>          - GM surrenders oversight (#2004)\n"
-    "  story clock [n]                     - advance the running beat's scene\n"
-    "                                     clock by n ticks (default 1; #3567)"
+    "  story clock [<by>]                  - advance the running beat's scene\n"
+    "                                     clock by that many ticks (default 1; #3567)"
 )
 
 _SCOPE_USAGE = "Usage: story scope <story-id>=<personal|local|city|regional|nation|world>"
 _REVIEW_STATUS_USAGE = "Usage: story review-status <story-id>"
 _SURRENDER_USAGE = "Usage: story surrender <story-id>"
 
-_COMPLETE_USAGE = "Usage: story complete <story-id>"
 _HIDDEN_BEAT_TITLE = "(Hidden Beat)"
 _DEFAULT_BEAT_TITLE = "Beat"
-_RESOLVE_USAGE = "Usage: story resolve <episode-id> [notes]"
-_PROMOTE_USAGE = "Usage: story promote <episode-id> <pitch|outline|plot>"
-_MARK_USAGE = "Usage: story mark <beat-id> <success|failure> [danger=<level>] [notes]"
-_DANGER_PREFIX = "danger="
 
-_MIN_PROMOTE_TOKENS = 2
-_MIN_MARK_TOKENS = 2
 _MIN_SIGNOFF_TOKENS = 2  # beat-id + at least one subject token
 _WITHDRAW_KEYWORD = "withdraw"
 
@@ -175,10 +176,6 @@ _CLEARANCE_REQUEST_MULTIWORD_KEYS = frozenset(
 )
 
 _SUBVERB_HANDLERS: dict[str, str] = {
-    "complete": "_handle_complete",
-    "resolve": "_handle_resolve",
-    "promote": "_handle_promote",
-    "mark": "_handle_mark",
     "list": "_handle_list",
     "beats": "_handle_beats",
     "signoff": "_handle_signoff",
@@ -188,11 +185,13 @@ _SUBVERB_HANDLERS: dict[str, str] = {
     "scope": "_handle_scope",
     "review-status": "_handle_review_status",
     "surrender": "_handle_surrender",
-    "clock": "_handle_clock",
 }
 
 
-class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - adjacent positional inputs
+# The five sub-verbs that already call an action read their lines through forms. The other
+# 21 call story services and authorize in the command, so they stay on their handlers until
+# each has an action and the matching REST viewset points at it.
+class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 sub-verbs call story services, authorized in the command
     """Manage story episodes and beats.
 
     All subcommands are gated by the story's Lead GM or staff status in the
@@ -204,12 +203,23 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - adjacent positiona
     locks = "cmd:all()"
     _USAGE = _USAGE
     _SUBVERB_HANDLERS = _SUBVERB_HANDLERS
+    forms = (
+        Form("<story>", CompleteStoryAction, sub_verb="complete"),
+        Form("<episode> [notes=<notes>]", ResolveEpisodeAction, sub_verb="resolve"),
+        Form("<episode>=<target>", PromoteEpisodeAction, sub_verb="promote"),
+        Form("<beat_id>=<outcome> [notes=<notes>]", MarkBeatAction, sub_verb="mark"),
+        Form("<by>", AdvanceClockAction, sub_verb="clock"),
+    )
 
     def func(self) -> None:
-        """Bare `story` is the player's active-stories listing; else route by subverb."""
+        """Bare `story` is the player's active-stories listing; a form's sub-verb is read by
+        its form; any other sub-verb is routed to its handler."""
         raw = (self.args or "").strip()
         if not raw:
             self._handle_list("")
+            return
+        if raw.split(maxsplit=1)[0].lower() in {form.sub_verb for form in self.forms}:
+            ArxCommand.func(self)
             return
         super().func()
 
@@ -320,90 +330,6 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - adjacent positiona
         if beat.visibility == BeatVisibility.SECRET:
             return _HIDDEN_BEAT_TITLE
         return _DEFAULT_BEAT_TITLE
-
-    def _handle_complete(self, rest: str) -> None:
-        """Parse ``complete <story-id>`` and dispatch CompleteStoryAction."""
-        from actions.definitions.gm_stories import CompleteStoryAction  # noqa: PLC0415
-
-        story_id = self._require_arg(rest, _COMPLETE_USAGE)
-        story = resolve_story_or_error(story_id)
-        self._run_action(CompleteStoryAction, story_id=str(story.pk))
-
-    def _handle_resolve(self, rest: str) -> None:
-        """Parse ``resolve <episode-id> [notes]`` and dispatch ResolveEpisodeAction.
-
-        Routing is automatic (#3565): the transition fires by authored
-        order, so every remaining token is GM notes.
-        """
-        from actions.definitions.gm_stories import ResolveEpisodeAction  # noqa: PLC0415
-
-        tokens = rest.split()
-        if not tokens:
-            msg = _RESOLVE_USAGE
-            raise CommandError(msg)
-
-        episode = resolve_episode_or_error(tokens[0])
-        kwargs: dict[str, object] = {"episode_id": str(episode.pk)}
-
-        gm_notes = " ".join(tokens[1:]).strip()
-        if gm_notes:
-            kwargs["gm_notes"] = gm_notes
-
-        self._run_action(ResolveEpisodeAction, **kwargs)
-
-    def _handle_promote(self, rest: str) -> None:
-        """Parse ``promote <episode-id> <target>`` and dispatch PromoteEpisodeAction."""
-        from actions.definitions.gm_stories import PromoteEpisodeAction  # noqa: PLC0415
-
-        tokens = rest.split()
-        if len(tokens) < _MIN_PROMOTE_TOKENS:
-            msg = _PROMOTE_USAGE
-            raise CommandError(msg)
-
-        episode = resolve_episode_or_error(tokens[0])
-        self._run_action(
-            PromoteEpisodeAction,
-            episode_id=str(episode.pk),
-            target=tokens[1].lower(),
-        )
-
-    def _handle_mark(self, rest: str) -> None:
-        """Parse ``mark <beat-id> <outcome> [notes]`` and dispatch MarkBeatAction."""
-        from actions.definitions.gm_stories import MarkBeatAction  # noqa: PLC0415
-
-        tokens = rest.split()
-        if len(tokens) < _MIN_MARK_TOKENS:
-            msg = _MARK_USAGE
-            raise CommandError(msg)
-
-        beat_id = resolve_numeric_beat_id_or_error(tokens[0])
-        outcome = tokens[1].lower()
-        notes_tokens = tokens[_MIN_MARK_TOKENS:]
-        danger = ""
-        if notes_tokens and notes_tokens[0].lower().startswith(_DANGER_PREFIX):
-            danger = notes_tokens.pop(0)[len(_DANGER_PREFIX) :].lower()
-        gm_notes = " ".join(notes_tokens).strip()
-
-        kwargs: dict[str, object] = {"beat_id": beat_id, "outcome": outcome}
-        if gm_notes:
-            kwargs["gm_notes"] = gm_notes
-        if danger:
-            kwargs["danger_declared_after"] = danger
-
-        self._run_action(MarkBeatAction, **kwargs)
-
-    def _handle_clock(self, rest: str) -> None:
-        """Parse ``clock [n]`` and dispatch AdvanceClockAction (#3567)."""
-        from actions.definitions.gm_story import AdvanceClockAction  # noqa: PLC0415
-
-        token = rest.strip()
-        by = 1
-        if token:
-            if not token.isdigit() or int(token) < 1:
-                msg = "Usage: story clock [n], n a whole number of at least 1."
-                raise CommandError(msg)
-            by = int(token)
-        self._run_action(AdvanceClockAction, by=by)
 
     def _handle_signoff(self, rest: str) -> None:
         """Grant or withdraw a treasured sign-off for a beat (#1853)."""

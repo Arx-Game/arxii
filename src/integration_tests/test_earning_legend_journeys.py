@@ -326,18 +326,20 @@ class DeclaringDangerAfterwards(_Village):
         )
 
         # A danger above her level is refused with the levels she may use, and nothing is marked.
-        told = self.telnet(gm, f"story mark {tense.pk} success danger=extreme The bridge gives way")
+        told = self.telnet(
+            gm, f"story mark {tense.pk}=success danger=extreme notes=The bridge gives way"
+        )
         self.assertIn("A GM's level does not permit danger above high", told)
         self.assertIn("Danger up to high is allowed.", told)
         tense.refresh_from_db()
         self.assertEqual(tense.outcome, BeatOutcome.UNSATISFIED)
 
         # A level the game does not know is named back with the ones it does.
-        told = self.telnet(gm, f"story mark {tense.pk} success danger=dire")
-        self.assertIn("Danger is one of: none, low, moderate, high, extreme.", told)
+        told = self.telnet(gm, f"story mark {tense.pk}=success danger=dire")
+        self.assertIn("'danger' must be one of: none, low, moderate, high, extreme.", told)
 
         # Declared at High it pays what the web pays: 250 x 12% (Personal) x 10% (beat share).
-        self.telnet(gm, f"story mark {tense.pk} success danger=high The bridge gives way")
+        self.telnet(gm, f"story mark {tense.pk}=success danger=high notes=The bridge gives way")
         tense.refresh_from_db()
         self.assertEqual(tense.outcome, BeatOutcome.SUCCESS)
         (deed,) = self._deeds_of(ysmay, ysmay)

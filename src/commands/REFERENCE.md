@@ -1284,11 +1284,14 @@ read it when working on a specific command. The traps that apply to every comman
   story's Lead GM), `withdraw <invite-id>` (inviter), `list [pending]` (#2002) — thin over
   `world.stories.services.crossover` (the same service the web `CrossoverInviteViewSet` calls);
   authorization replicated inline (sender-only withdraw, recipient-only accept/decline) so telnet
-  cannot escalate. `story clock [n]` (#3567) dispatches `AdvanceClockAction` (key `advance_clock`,
+  cannot escalate. `story clock [<by>]` (#3567) dispatches `AdvanceClockAction` (key `advance_clock`,
   `actions/definitions/gm_story.py`) - spends `n` ticks (default 1) on the acting GM's current
   scene's running beat's open `SceneClock`; gated by scene-GM standing
   (`IsSceneGMPrerequisite`), not story Lead-GM standing like the subverbs above, since it paces
-  the scene, not the story. The subverbs are covered by the journeys in
+  the scene, not the story. `story complete|resolve|promote|mark|clock` read their lines through
+  forms (#5350): `story complete <story>`, `story resolve <episode> [notes=<notes>]`,
+  `story promote <episode>=<target>`, `story mark <beat_id>=<outcome> [danger=<level>]
+  [notes=<notes>]`; the other sub-verbs stay on their handlers until each has an action. The subverbs are covered by the journeys in
   `integration_tests/test_running_a_story_journeys.py` (list, beats, mark, resolve, promote,
   complete, scope, review-status, surrender) and
   `integration_tests/test_sharing_a_story_journeys.py` (protect, clearance, crossover, clock,

@@ -591,7 +591,7 @@ class PacingABeatByItsClock(_TwoTables):
             "Only the scene's GM or staff can do that.", self.telnet(self.hobb, "story clock")
         )
         self.assertIn(
-            "Usage: story clock [n], n a whole number of at least 1.",
+            "'by' must be a whole number of 1 or more.",
             self.telnet(self.ravenna, "story clock x"),
         )
         self.assertIn("The clock advances: 1/2.", self.telnet(self.ravenna, "story clock"))
@@ -707,7 +707,7 @@ class DeclaringTheStakes(_TwoTables):
         self.assertEqual(
             result.message, "That beat has no stakes to declare (risk NONE or no stakes authored)."
         )
-        self.telnet(self.ravenna, f"story mark {self.beat.pk} success")
+        self.telnet(self.ravenna, f"story mark {self.beat.pk}=success")
         result = self.declare(self.ravenna, self.beat)
         self.assertFalse(result.success)
         self.assertEqual(
