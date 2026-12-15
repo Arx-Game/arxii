@@ -479,11 +479,11 @@ export function declareKeepsake(
 ): Promise<DispatchResult> {
   return dispatchCanvasAction(characterId, 'keepsake_declare', {
     item_id: payload.itemId,
-    subject_kind: payload.subjectKind,
+    kind: payload.subjectKind,
     ...(payload.subjectId != null ? { subject_id: payload.subjectId } : {}),
     ...(payload.subjectLabel ? { subject_label: payload.subjectLabel } : {}),
     text: payload.text,
-    shown_on_examine: payload.shownOnExamine,
+    show: payload.shownOnExamine,
     treasured: payload.treasured,
   });
 }
