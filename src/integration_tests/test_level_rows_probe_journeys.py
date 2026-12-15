@@ -3,8 +3,9 @@
 A level with no row is an error, so the dashboard's required-content panel is where staff
 find the gap. Its check level dependency lists each level the lane lacks a row for, up to the
 highest level a capability can be lifted to (a capability's innate level plus the largest
-effect a condition gives it), and each GM difficulty word that has no rank at the highest
-authored level. Staff author rows past the
+effect a condition gives it), each GM difficulty word that has no rank at the highest
+authored level, and the largest damage resistance a condition authors when a level 1 holder's
+ladder ends before it. Staff author rows past the
 highest reachable level, and there is no setting that names that level, so the panel reads the
 authored rows alone.
 
@@ -26,7 +27,11 @@ from integration_tests.harness import JourneyCase
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.checks.test_helpers import seed_doubling_ladder
-from world.conditions.factories import CapabilityTypeFactory, ConditionCapabilityEffectFactory
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
+    ConditionResistanceModifierFactory,
+)
 
 _DEPENDENCY = "Modifier level baselines (check lane)"
 
@@ -96,6 +101,25 @@ class _ProbeAssertions:
 
         assert "level 11" not in row, row
 
+    def case_a_resistance_past_the_ladders_top_is_listed(self) -> None:
+        seed_doubling_ladder()
+        # A level 1 holder stands on 10 points and the ladder ends at 10230, so it places
+        # up to 10220 points of resistance: one more reaches past the top.
+        ConditionResistanceModifierFactory(modifier_value=10221)
+
+        row = self._check_level_row()
+
+        assert "10221 points" in row, row
+
+    def case_a_resistance_the_ladder_places_lists_nothing(self) -> None:
+        seed_doubling_ladder()
+        ConditionResistanceModifierFactory(modifier_value=10220)
+        ConditionResistanceModifierFactory(modifier_value=-10220)
+
+        row = self._check_level_row()
+
+        assert "points" not in row, row
+
 
 class StaffSeeMissingLevelRows(_ProbeAssertions, JourneyCase):
     """On the tuning dashboard, as a superuser."""
@@ -118,6 +142,12 @@ class StaffSeeMissingLevelRows(_ProbeAssertions, JourneyCase):
 
     def test_a_capability_the_ladder_covers_lists_no_level(self) -> None:
         self.case_a_capability_the_ladder_covers_lists_no_level()
+
+    def test_a_resistance_past_the_ladders_top_is_listed(self) -> None:
+        self.case_a_resistance_past_the_ladders_top_is_listed()
+
+    def test_a_resistance_the_ladder_places_lists_nothing(self) -> None:
+        self.case_a_resistance_the_ladder_places_lists_nothing()
 
 
 class TheProbeOnTheFastTier(_ProbeAssertions, TestCase):
@@ -149,3 +179,9 @@ class TheProbeOnTheFastTier(_ProbeAssertions, TestCase):
 
     def test_a_capability_the_ladder_covers_lists_no_level(self) -> None:
         self.case_a_capability_the_ladder_covers_lists_no_level()
+
+    def test_a_resistance_past_the_ladders_top_is_listed(self) -> None:
+        self.case_a_resistance_past_the_ladders_top_is_listed()
+
+    def test_a_resistance_the_ladder_places_lists_nothing(self) -> None:
+        self.case_a_resistance_the_ladder_places_lists_nothing()
