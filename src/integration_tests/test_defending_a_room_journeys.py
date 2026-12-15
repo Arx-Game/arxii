@@ -153,6 +153,18 @@ class DefendingARoom(WatchhouseCase):
             self.telnet(self.ysmay, "defense install ward resonance=Wrath damage=abc"),
         )
 
+    def test_a_ward_may_hold_a_damage_amount_with_no_condition(self) -> None:
+        resonance = ResonanceFactory(name="Wrath")
+        self.assertIn(
+            "A project to raise this defense to level 1 begins.",
+            self.telnet(self.ysmay, "defense install ward resonance=Wrath damage=10"),
+        )
+        details = DefenseProgressionDetails.objects.get()
+        self.assertEqual(
+            (details.resonance, details.reaction_condition, details.reaction_damage_amount),
+            (resonance, None, 10),
+        )
+
     def test_funding_a_ward_spends_resonance_into_its_reserve(self) -> None:
         self.assertIn(
             "'amount' must be a whole number of 1 or more.",

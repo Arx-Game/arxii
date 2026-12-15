@@ -376,6 +376,42 @@ class ScarTelnetJourneys(ScarEntryLineScenario):
             self.telnet(self.rook, f"scar resolve {self.pending_pk} template={library.pk}"),
         )
 
+    def test_a_scratch_scar_takes_its_weakness_by_number_and_a_parent_by_number(self) -> None:
+        fire = DamageTypeFactory(name="fire")
+        parent = MagicalAlterationTemplateFactory()
+        words = (
+            f"scar resolve {self.pending_pk} name=Candle Ward "
+            f"player={'warm wax ' * 6}observer={'guttering flame ' * 4}"
+        )
+        self.assertIn("'void' not found.", self.telnet(self.rook, f"{words}weakness=void"))
+        self.assertIn("'99999' not found.", self.telnet(self.rook, f"{words}parent=99999"))
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, PendingAlterationStatus.OPEN)
+
+        told = self.telnet(
+            self.rook,
+            f"{words}weakness={fire.pk} weaksize=1 bonus=1 reactivity=0 parent={parent.pk}",
+        )
+
+        self.assertIn("You resolve the Mage Scar 'Candle Ward'.", told)
+        scar = MagicalAlterationTemplate.objects.get(condition_template__name="Candle Ward")
+        self.assertEqual(scar.weakness_damage_type, fire)
+        self.assertEqual(scar.parent_template, parent)
+
+    def test_the_list_holds_only_the_callers_open_scars(self) -> None:
+        PendingAlterationFactory(
+            character=self.wren.sheet_data,
+            tier=AlterationTier.MARKED,
+            origin_affinity=self.pending.origin_affinity,
+            origin_resonance=ResonanceFactory(name="Dread", affinity=self.pending.origin_affinity),
+        )
+        told = self.telnet(self.rook, "scar")
+        self.assertIn("Primal/Wrath", told)
+        self.assertNotIn("Dread", told)
+        self.pending.status = PendingAlterationStatus.RESOLVED
+        self.pending.save(update_fields=["status"])
+        self.assertIn("You have no pending Mage Scars.", self.telnet(self.rook, "scar"))
+
     def test_a_pending_scar_not_hers_and_missing_fields_are_refused(self) -> None:
         self.assertIn("'999999' not found.", self.telnet(self.rook, "scar resolve 999999 name=X"))
         self.assertIn(
