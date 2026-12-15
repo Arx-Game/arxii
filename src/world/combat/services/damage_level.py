@@ -679,17 +679,10 @@ def _thing_toughness(
     damage_type: DamageType | None,
     is_area: bool,
 ) -> Decimal:
-    """The toughness level of a struck thing (``thing_toughness_level``). A thing with no
-    durability has no toughness to read, which is an error."""
-    from world.combat.services.thing_damage import (  # noqa: PLC0415
-        ThingNotTough,
-        thing_toughness_level,
-    )
+    """The toughness level of a struck thing (``thing_toughness_level``)."""
+    from world.combat.services.thing_damage import thing_toughness_level  # noqa: PLC0415
 
-    level = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
-    if level is None:
-        raise ThingNotTough
-    return level
+    return thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
 
 
 def hit_toughness(

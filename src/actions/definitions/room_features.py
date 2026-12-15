@@ -245,7 +245,11 @@ class StartRoomFeatureProjectAction(Action):
         return RoomAlreadyHasFeatureError.user_message
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+        from world.projects.constants import (  # noqa: PLC0415
+            CompletionMode,
+            ProjectKind,
+            ProjectStatus,
+        )
         from world.projects.models import Project  # noqa: PLC0415
         from world.room_features.models import (  # noqa: PLC0415
             RoomFeatureInstance,
@@ -273,6 +277,7 @@ class StartRoomFeatureProjectAction(Action):
         project = Project.objects.create(
             kind=ProjectKind.ROOM_FEATURE_PROGRESSION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=_TIME_LIMIT_DAYS),
@@ -518,7 +523,11 @@ class StartDefenseInstallationAction(Action):
         return condition, None
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+        from world.projects.constants import (  # noqa: PLC0415
+            CompletionMode,
+            ProjectKind,
+            ProjectStatus,
+        )
         from world.projects.models import Project  # noqa: PLC0415
         from world.room_features.models import DefenseProgressionDetails  # noqa: PLC0415
 
@@ -560,6 +569,7 @@ class StartDefenseInstallationAction(Action):
         project = Project.objects.create(
             kind=ProjectKind.ROOM_DEFENSE_INSTALLATION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=_TIME_LIMIT_DAYS),
@@ -729,8 +739,8 @@ class ShowDefensesAction(Action):
 
 @dataclass(frozen=True)
 class ThingInRoom(Shape):
-    """A thing in the actor's room that she perceives and that can take damage (it holds a
-    durability property), named by its name or an alias: a door, a wall, a vase.
+    """A thing in the actor's room that she perceives and that has taken damage, named by its
+    name or an alias: a door, a wall, a vase.
 
     The value is the object. The web sends its number under ``thing_id``.
     """
@@ -741,15 +751,23 @@ class ThingInRoom(Shape):
     def _things(
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
     ) -> list[ObjectDB]:
-        from world.combat.services.thing_damage import thing_durability  # noqa: PLC0415
+        from django.db.models import Q  # noqa: PLC0415
+
+        from world.mechanics.models import ObjectDamage  # noqa: PLC0415
 
         room = actor.location
         if room is None:
             return []
+        damaged = set(
+            ObjectDamage.objects.filter(
+                Q(damage_taken__gt=0) | Q(broken_at__isnull=False),
+                objectdb_id__in=[each.pk for each in room.contents],
+            ).values_list("objectdb_id", flat=True)
+        )
         return [
             each
             for each in room.contents
-            if each.pk != actor.pk and perceives(actor, each) and thing_durability(each)
+            if each.pk != actor.pk and each.pk in damaged and perceives(actor, each)
         ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
@@ -787,7 +805,6 @@ class StartStructureRepairAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {"thing": Target(ThingInRoom())}
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.combat.services.thing_damage import ThingNotTough  # noqa: PLC0415
         from world.room_features.exceptions import (  # noqa: PLC0415
             NothingToRepair,
             RepairUnderWay,
@@ -807,7 +824,7 @@ class StartStructureRepairAction(Action):
         name = f"The {thing.get_display_name(actor)}"
         try:
             project = start_structure_repair(persona=persona, thing=thing)
-        except (ThingNotTough, NothingToRepair):
+        except NothingToRepair:
             refused = InputRefused(
                 TARGET_INVALID_MESSAGE,
                 RefusalReason.LACKS_PROPERTY,

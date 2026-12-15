@@ -28,7 +28,11 @@ call repeatedly.
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
 from world.checks.models import CheckCategory, CheckType, Consequence
 from world.conditions.models import CapabilityType
-from world.mechanics.constants import ChallengeType, ResolutionType
+from world.mechanics.constants import (
+    DEFAULT_DURABILITY_PROPERTY_NAME,
+    ChallengeType,
+    ResolutionType,
+)
 from world.mechanics.models import (
     Application,
     ChallengeApproach,
@@ -85,8 +89,32 @@ def _ensure_destroy_on_success(template: ChallengeTemplate) -> None:
     )
 
 
+#: The toughness level a sample "Unreinforced Thing" gets (a placeholder; staff set the real one).
+_DEFAULT_DURABILITY_SAMPLE_LEVEL: int = 1
+
+
+def ensure_default_durability_content() -> None:
+    """Idempotently seed the default durability (#5350): the property whose durability row is
+    how tough a thing with none of its own is, so nothing is unbreakable. The level is a
+    placeholder that staff set; an authored row is left as it is."""
+    physical = authored_or_sample(PropertyCategory, {}, name="Physical")
+    if physical is None:
+        return
+    prop = authored_or_sample(
+        Property, {"category": physical}, name=DEFAULT_DURABILITY_PROPERTY_NAME
+    )
+    if prop is None:
+        return
+    authored_or_sample(
+        PropertyDurability,
+        {"default_level": _DEFAULT_DURABILITY_SAMPLE_LEVEL},
+        property=prop,
+    )
+
+
 def ensure_conjured_barrier_content() -> None:
     """Idempotently seed the "Conjured Barrier" challenge, its approach and its durability."""
+    ensure_default_durability_content()
     category = authored_or_sample(
         ChallengeCategory,
         {"description": "Physical obstacles and structures."},

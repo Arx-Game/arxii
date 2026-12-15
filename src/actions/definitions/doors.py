@@ -288,11 +288,11 @@ class BreakExitAction(Action):
     A strike is a blow to the exit's pool (``strike_thing``). While bars stand their level is
     the exit's toughness; when the blows empty the pool the bars dissolve and the pool starts
     over, so the next strike works on the door behind. With no bars the door's durability
-    property is its toughness, and an emptied pool breaks the lock (``is_locked`` cleared). An
-    exit that holds neither bars nor a durability property cannot be broken down. Every strike
-    echoes loud through the room. When one breaks something (the bars or the lock) it also
-    damages the building's condition tier by 1 (floored at DECAYED) and creates a
-    non-concealed Legend deed tagged with ``burglary``.
+    property is its toughness (the default durability row when it holds none), and an emptied
+    pool breaks the lock (``is_locked`` cleared). Every strike echoes loud through the room.
+    When one breaks something (the bars or the lock) it also damages the building's condition
+    tier by 1 (floored at DECAYED) and creates a non-concealed Legend deed tagged with
+    ``burglary``.
     """
 
     key: str = "break_exit"
@@ -318,7 +318,6 @@ class BreakExitAction(Action):
             strike_weapon_options,
         )
         from world.combat.services.thing_damage import (  # noqa: PLC0415
-            ThingNotTough,
             reset_thing_damage,
             strike_thing,
         )
@@ -335,20 +334,14 @@ class BreakExitAction(Action):
         if not was_locked and bars is None:
             return _not_locked(actor, exit_obj)
 
-        try:
-            struck = strike_thing(
-                actor.sheet_data,
-                exit_obj,
-                weapon=strike_weapon_options(actor)[0].item_instance,
-                technique=None,
-                scene=get_active_scene(actor.location),
-                standing_level=None if bars is None else bars.level,
-            )
-        except ThingNotTough:
-            return ActionResult(
-                success=False,
-                message=f"{exit_obj.get_display_name(actor)} cannot be broken down.",
-            )
+        struck = strike_thing(
+            actor.sheet_data,
+            exit_obj,
+            weapon=strike_weapon_options(actor)[0].item_instance,
+            technique=None,
+            scene=get_active_scene(actor.location),
+            standing_level=None if bars is None else bars.level,
+        )
 
         if struck.broken:
             reset_thing_damage(exit_obj)

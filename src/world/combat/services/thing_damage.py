@@ -1,10 +1,12 @@
 """Things take damage into a pool (#5350, step 12).
 
 A thing is tough when it holds a property that has a ``PropertyDurability`` row; the property's
-value is its toughness level. Its pool is that level's value on the HEALTH lane, and every blow
-adds to ``ObjectDamage.damage_taken`` until the pool is spent and the thing breaks. A strike at
-a thing makes no attack roll: a thing cannot defend itself, so the blow lands as a critical hit
-(``landed_as_critical``) and only the impact roll is made, against the thing's toughness.
+value is its toughness level. Nothing is unbreakable: a thing that holds none is tough by the
+default durability row (``default_durability``), at that row's ``default_level``. Its pool is
+that level's value on the HEALTH lane, and every blow adds to ``ObjectDamage.damage_taken``
+until the pool is spent and the thing breaks. A strike at a thing makes no attack roll: a thing
+cannot defend itself, so the blow lands as a critical hit (``landed_as_critical``) and only the
+impact roll is made, against the thing's toughness.
 
 Striking something harder than the striker costs the striker. A bare hand strikes with the
 striker's own toughness and takes the recoil as damage to its health; a weapon strikes with its
@@ -34,6 +36,7 @@ from world.combat.services.damage_level import (
     toughness_level,
 )
 from world.combat.services.defenselessness import landed_as_critical
+from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.level_terms import LevelTermContext
 from world.mechanics.models import ObjectDamage, PropertyDurability
 from world.mechanics.property_reader import read_properties
@@ -46,10 +49,6 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import Technique
     from world.scenes.models import Scene
-
-
-class ThingNotTough(Exception):
-    """The thing holds no property with a durability row, so a blow does nothing to it."""
 
 
 class StrikeNotSetUp(Exception):
@@ -71,28 +70,51 @@ class ThingStrike:
     weapon_wear: int
 
 
-def _durable_property(thing: ObjectDB) -> tuple[PropertyDurability, int] | None:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
-    """The durability row ``thing`` holds at its highest value, with that value, or None."""
+def default_durability() -> tuple[PropertyDurability, int]:
+    """The durability row a thing with no durable property of its own is tough by, with the
+    level it has.
+
+    It is the ``PropertyDurability`` of the property named ``DEFAULT_DURABILITY_PROPERTY_NAME``,
+    at its ``default_level``. Staff author it, the Required content page lists it, and a
+    missing row, or one with no level, is a fatal configuration error (an undefined level is an
+    error), as a missing movement capability row is for ``baseline_flight_level``.
+    """
+    row = (
+        PropertyDurability.objects.filter(property__name=DEFAULT_DURABILITY_PROPERTY_NAME)
+        .select_related("resistance_profile")
+        .first()
+    )
+    if row is None or row.default_level is None:
+        msg = (
+            f"No {DEFAULT_DURABILITY_PROPERTY_NAME} property with a durability row and a "
+            "default level to say how tough a thing with no durability of its own is."
+        )
+        raise PropertyDurability.DoesNotExist(msg)
+    return row, row.default_level
+
+
+def _durable_property(thing: ObjectDB) -> tuple[PropertyDurability, int]:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    """The durability row ``thing`` is tough by, with its value: the one it holds at its highest
+    value, else the default row at its default level."""
     readings = read_properties([thing])[thing.pk]
-    if not readings:
-        return None
     best: tuple[PropertyDurability, int] | None = None
-    for row in PropertyDurability.objects.filter(property_id__in=list(readings)).select_related(
-        "resistance_profile"
-    ):
-        value = readings[row.property_id].value
-        if best is None or value > best[1]:
-            best = (row, value)
-    return best
+    if readings:
+        for row in PropertyDurability.objects.filter(property_id__in=list(readings)).select_related(
+            "resistance_profile"
+        ):
+            value = readings[row.property_id].value
+            if best is None or value > best[1]:
+                best = (row, value)
+    return best if best is not None else default_durability()
 
 
-def thing_durability(thing: ObjectDB) -> PropertyDurability | None:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
-    """The durability row ``thing`` is tough by (the one at its highest value), or None.
+def thing_durability(thing: ObjectDB) -> PropertyDurability:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    """The durability row ``thing`` is tough by (the one at its highest value, else the
+    default row).
 
     Its repair terms (what a repair project is funded to, and for how long) are on the row.
     """
-    found = _durable_property(thing)
-    return None if found is None else found[0]
+    return _durable_property(thing)[0]
 
 
 def thing_toughness_level(
@@ -100,20 +122,17 @@ def thing_toughness_level(
     *,
     damage_type: DamageType | None,
     is_area: bool = False,
-) -> Decimal | None:
-    """``thing``'s toughness against a blow of ``damage_type``, as a level, or None.
+) -> Decimal:
+    """``thing``'s toughness against a blow of ``damage_type``, as a level.
 
-    None when the thing holds no property with a durability row: it cannot be damaged this way.
-    Otherwise the property's value, plus the profile's extra levels for the damage type (a
-    negative value is a weakness) and its ``area_extra_levels`` when the blow is an area strike.
+    The property's value (a thing with none takes the default row's level), plus the profile's
+    extra levels for the damage type (a negative value is a weakness) and its
+    ``area_extra_levels`` when the blow is an area strike.
     """
     from world.combat.models import ResistanceProfileEntry  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
 
-    found = _durable_property(thing)
-    if found is None:
-        return None
-    row, value = found
+    row, value = _durable_property(thing)
     total = Decimal(value)
     profile = row.resistance_profile
     if profile is not None:
@@ -137,15 +156,11 @@ def thing_pool(
     """The damage ``thing`` can take before it breaks: its level's value on the HEALTH lane.
 
     ``level`` stands in for the durability property's value while something else sets the
-    thing's toughness (bars on an exit, whose level is theirs). Raises ``ThingNotTough`` for a
-    thing with no durability and no ``level``, and ``ModifierConfigError`` when the HEALTH lane
-    has no row for its level (an undefined level is an error).
+    thing's toughness (bars on an exit, whose level is theirs). Raises ``ModifierConfigError``
+    when the HEALTH lane has no row for its level (an undefined level is an error).
     """
     if level is None:
-        found = _durable_property(thing)
-        if found is None:
-            raise ThingNotTough
-        level = Decimal(found[1])
+        level = Decimal(_durable_property(thing)[1])
     return round_half_up(value_at_level(level, ModifierLane.HEALTH))
 
 
@@ -189,9 +204,12 @@ def _resolve_challenges_on(thing: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - a
 
 
 def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM - the room
-    """What a fighter in ``room`` can strike: each thing there that holds a durability property
-    and has not broken, and each prop a live challenge here is embodied by (a conjured wall's
-    prop has no place of its own, so the challenge placed in the room is how it is found)."""
+    """What a fighter in ``room`` can strike: each thing there that has not broken, and each prop
+    a live challenge here is embodied by (a conjured wall's prop has no place of its own, so the
+    challenge placed in the room is how it is found). Nothing is unbreakable, so this is every
+    object but a person: a character, or an opponent's game object."""
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.mechanics.models import ChallengeInstance  # noqa: PLC0415
 
     found: dict[int, ObjectDB] = {each.pk: each for each in room.contents}
@@ -199,16 +217,15 @@ def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM 
         "target_object"
     ):
         found[challenge.target_object_id] = challenge.target_object
+    people = set(CharacterSheet.objects.filter(pk__in=found).values_list("pk", flat=True)) | set(
+        CombatOpponent.objects.filter(objectdb_id__in=found).values_list("objectdb_id", flat=True)
+    )
     broken = set(
         ObjectDamage.objects.filter(objectdb_id__in=found, broken_at__isnull=False).values_list(
             "objectdb_id", flat=True
         )
     )
-    return [
-        each
-        for pk, each in found.items()
-        if pk not in broken and thing_toughness_level(each, damage_type=None) is not None
-    ]
+    return [each for pk, each in found.items() if pk not in broken and pk not in people]
 
 
 def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
@@ -249,11 +266,9 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
 
     if standing_level is not None:
-        toughness: Decimal | None = Decimal(standing_level)
+        toughness = Decimal(standing_level)
     else:
         toughness = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
-    if toughness is None:
-        raise ThingNotTough
     strike_weapon = (strike_weapon_for_item(weapon) if weapon is not None else None) or bare_hands()
     check_type = strike_check_type(strike_weapon)
     if check_type is None:

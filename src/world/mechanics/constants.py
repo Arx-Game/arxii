@@ -10,6 +10,11 @@ from world.checks.constants import (  # noqa: F401
     ModifierSize,
 )
 
+# The property whose ``PropertyDurability`` row says how tough a thing with no durable property
+# of its own is (``default_level``, #5350): nothing is unbreakable. It is authored content,
+# read by name (``default_durability``), and listed on the Required content dashboard.
+DEFAULT_DURABILITY_PROPERTY_NAME: str = "Unreinforced Thing"
+
 # ModifierCategory name constants (must match fixture data)
 STAT_CATEGORY_NAME = "stat"
 #: One target per ``Aspect`` row (#4827): a distinction's +N on an Aspect is a modifier on

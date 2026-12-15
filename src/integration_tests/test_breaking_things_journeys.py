@@ -46,6 +46,7 @@ from world.conditions.factories import (
 )
 from world.conditions.services import apply_condition
 from world.items.constants import GearArchetype
+from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.mechanics.models import ObjectDamage, PropertyDurability
 from world.seeds.checks import seed_check_resolution_tables
@@ -79,6 +80,10 @@ class BreakingAThing(JourneyCase):
         cls.door_pk = ObjectDBFactory(db_key="a door").pk
         ObjectPropertyFactory(object_id=cls.door_pk, property=cls.durable, value=2)
         cls.plain_pk = ObjectDBFactory(db_key="a puddle").pk
+        cls.default_property_pk = PropertyFactory(name=DEFAULT_DURABILITY_PROPERTY_NAME).pk
+        cls.default_row_pk = PropertyDurability.objects.create(
+            property_id=cls.default_property_pk, default_level=1
+        ).pk
         flush_cache()
 
     def door(self) -> ObjectDB:
@@ -95,11 +100,31 @@ class BreakingAThing(JourneyCase):
 
         self.assertEqual(taken, [(15, False), (30, False), (45, True)])
 
-    def test_a_thing_with_no_durability_cannot_be_damaged(self) -> None:
+    def test_a_thing_with_no_durability_is_tough_by_the_default_row_and_breaks(self) -> None:
         plain = ObjectDB.objects.get(pk=self.plain_pk)
 
-        self.assertIsNone(thing_toughness_level(plain, damage_type=None))
-        self.assertFalse(ObjectDamage.objects.filter(objectdb=plain).exists())
+        self.assertEqual(thing_toughness_level(plain, damage_type=None), Decimal(1))
+        self.assertEqual(thing_pool(plain), 20)
+        taken = []
+        for _blow in range(2):
+            row = damage_thing(plain, 10)
+            taken.append((row.damage_taken, row.broken_at is not None))
+
+        self.assertEqual(taken, [(10, False), (20, True)])
+
+    def test_no_default_row_or_no_level_on_it_is_an_error(self) -> None:
+        plain = ObjectDB.objects.get(pk=self.plain_pk)
+        row = PropertyDurability.objects.get(pk=self.default_row_pk)
+        row.default_level = None
+        row.save()
+
+        with self.assertRaises(PropertyDurability.DoesNotExist):
+            thing_toughness_level(plain, damage_type=None)
+
+        row.delete()
+
+        with self.assertRaises(PropertyDurability.DoesNotExist):
+            thing_toughness_level(plain, damage_type=None)
 
     def test_a_level_with_no_row_is_an_error(self) -> None:
         ObjectPropertyFactory(object_id=self.plain_pk, property=self.durable, value=9)

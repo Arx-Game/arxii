@@ -661,19 +661,15 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
 
     What the project is funded to, and the days it has, are the thing's durability row's
     ``repair_threshold`` and ``repair_days``: staff author them with the rest of how tough
-    that kind of thing is. Raises ``ThingNotTough`` for a thing nothing can damage,
-    ``NothingToRepair`` for one with no damage, and ``RepairUnderWay`` when a repair of it is
-    already open.
+    that kind of thing is. Raises ``NothingToRepair`` for a thing with no damage and
+    ``RepairUnderWay`` when a repair of it is already open.
     """
     from datetime import timedelta  # noqa: PLC0415
 
     from django.db import transaction  # noqa: PLC0415
     from django.utils import timezone as _tz  # noqa: PLC0415
 
-    from world.combat.services.thing_damage import (  # noqa: PLC0415
-        ThingNotTough,
-        thing_durability,
-    )
+    from world.combat.services.thing_damage import thing_durability  # noqa: PLC0415
     from world.mechanics.models import ObjectDamage  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
         CompletionMode,
@@ -684,9 +680,6 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
     from world.room_features.exceptions import NothingToRepair, RepairUnderWay  # noqa: PLC0415
     from world.room_features.models import StructureRepairDetails  # noqa: PLC0415
 
-    durability = thing_durability(thing)
-    if durability is None:
-        raise ThingNotTough
     damage = ObjectDamage.objects.filter(objectdb=thing).first()
     if damage is None or (damage.damage_taken == 0 and damage.broken_at is None):
         raise NothingToRepair
@@ -697,6 +690,7 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
     ).exists():
         raise RepairUnderWay
 
+    durability = thing_durability(thing)
     now = _tz.now()
     with transaction.atomic():
         project = Project.objects.create(

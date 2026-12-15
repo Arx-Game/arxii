@@ -37,6 +37,7 @@ from world.locations.factories import LocationOwnershipFactory, LocationTenancyF
 from world.locations.models import LocationTenancy
 from world.magic.factories import PortalAnchorKindFactory
 from world.magic.models import PortalAnchor
+from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.mechanics.models import ObjectDamage, PropertyDurability
 from world.npc_services.factories import NPCRoleFactory
@@ -113,15 +114,21 @@ class LockingTheDoor(JourneyCase):
         durable = PropertyFactory(name="Oak")
         PropertyDurability.objects.create(property=durable)
         ObjectPropertyFactory(object=self.gate, property=durable, value=1)
+        # Nothing is unbreakable: a thing with no durable property is tough by this row.
+        PropertyDurability.objects.create(
+            property=PropertyFactory(name=DEFAULT_DURABILITY_PROPERTY_NAME), default_level=1
+        )
 
-    def break_through(self, line: str = "door break gate", limit: int = 80) -> int:
+    def break_through(
+        self, line: str = "door break gate", limit: int = 80, name: str = "gate"
+    ) -> int:
         """Ysmay strikes until something gives; how many strikes it took. Each blow before
         the last is told she battered the gate and it held."""
         for strike in range(1, limit + 1):
             told = self.telnet(self.ysmay, line)
-            if "You break through gate!" in told:
+            if f"You break through {name}!" in told:
                 return strike
-            self.assertIn("You batter gate and it holds.", told)
+            self.assertIn(f"You batter {name} and it holds.", told)
         self.fail(f"nothing gave in {limit} strikes")
         return limit
 
@@ -303,14 +310,13 @@ class LockingTheDoor(JourneyCase):
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.DECAYED)
 
-    def test_a_gate_with_nothing_durable_about_it_cannot_be_broken_down(self) -> None:
+    def test_a_gate_with_nothing_durable_about_it_breaks_by_the_default_toughness(self) -> None:
         plain = exit_between("postern", self.lantern, self.yard)
         self.telnet(self.hobb, "lock postern")
 
-        self.assertIn(
-            "postern cannot be broken down.", self.telnet(self.ysmay, "door break postern")
-        )
-        self.assertTrue(is_locked(plain))
+        self.break_through("door break postern", name="postern")
+
+        self.assertFalse(is_locked(plain))
 
 
 class DescribingTheHouse(JourneyCase):

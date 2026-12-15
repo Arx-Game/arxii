@@ -320,7 +320,7 @@ def declare_strike_thing(
 
     A thing makes no defense roll, so the round makes the impact roll alone against its
     toughness (``strike_thing``). The thing must be one the room offers to strike
-    (``things_to_strike``): it holds a durability property and has not broken.
+    (``things_to_strike``): any object but a person that has not broken.
 
     Raises ValueError with a plain message for each refusal.
     """
@@ -1045,8 +1045,8 @@ def _resolve_strike(participant: CombatParticipant, action: CombatRoundAction) -
 
 def _resolve_strike_thing(participant: CombatParticipant, action: CombatRoundAction) -> None:
     """Resolve a Strike declared at a thing: its damage into the thing's pool, the recoil to
-    the striker, and the narration (#5350). A thing that broke in the meantime, or one that
-    can no longer be struck, is skipped."""
+    the striker, and the narration (#5350). A thing that broke in the meantime, or a strike
+    that is not set up, is skipped."""
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         create_action_interaction,
@@ -1055,7 +1055,6 @@ def _resolve_strike_thing(participant: CombatParticipant, action: CombatRoundAct
     )
     from world.combat.services.thing_damage import (  # noqa: PLC0415
         StrikeNotSetUp,
-        ThingNotTough,
         strike_thing,
     )
     from world.fatigue.services import apply_fatigue  # noqa: PLC0415
@@ -1077,7 +1076,7 @@ def _resolve_strike_thing(participant: CombatParticipant, action: CombatRoundAct
         return
     try:
         struck = strike_thing(sheet, thing, weapon=weapon.item_instance, technique=None, scene=None)
-    except (ThingNotTough, StrikeNotSetUp):
+    except StrikeNotSetUp:
         return
     apply_fatigue(sheet, ActionCategory.PHYSICAL, 0, action.effort_level)
 

@@ -3852,6 +3852,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
     from world.magic.services.technique_training import (  # noqa: PLC0415
         TECHNIQUE_TRAINING_CHECK_TYPE_NAME,
     )
+    from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME  # noqa: PLC0415
     from world.mechanics.succor_shared import SUCCOR_CHALLENGE_NAME  # noqa: PLC0415
     from world.room_features.seeds import SANCTUM_KIND_NAME  # noqa: PLC0415
     from world.secrets.constants import (  # noqa: PLC0415
@@ -4551,6 +4552,28 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 filters=(("property__name", BARRIER_DURABILITY_PROPERTY_NAME),),
                 absent_detail=(
                     f"No durability row for the {BARRIER_DURABILITY_PROPERTY_NAME} property."
+                ),
+            ),
+        ),
+        ContentDependency(
+            key="default-durability",
+            label="Default durability for a thing with none of its own",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/thing_damage.py default_durability()",
+            consequence=(
+                "A strike at a door, a vase or any other thing that holds no durable property "
+                "raises a configuration error, because nothing says how tough it is: nothing "
+                "is unbreakable, so the thing takes the default row's level."
+            ),
+            probe=FilteredRowProbe(
+                label="PropertyDurability",
+                filters=(
+                    ("property__name", DEFAULT_DURABILITY_PROPERTY_NAME),
+                    ("default_level__isnull", False),
+                ),
+                absent_detail=(
+                    f"No {DEFAULT_DURABILITY_PROPERTY_NAME} property with a durability row "
+                    "and a default level."
                 ),
             ),
         ),
