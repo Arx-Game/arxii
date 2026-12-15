@@ -217,12 +217,22 @@ def _following_capabilities() -> list[CapabilityType]:
     from world.mechanics.constants import WayOfPerceiving  # noqa: PLC0415
     from world.mechanics.models import Application  # noqa: PLC0415
 
-    hearing = CapabilityType.objects.filter(name=FoundationalCapability.HEARING).first()
+    # Both catalogs are kept whole in memory, so a repeat say costs no query here.
+    hearing = next(
+        (
+            row
+            for row in CapabilityType.objects.cached_all()
+            if row.name == FoundationalCapability.HEARING
+        ),
+        None,
+    )
     if hearing is None:
         return []
-    followers = Application.objects.filter(
-        way_of_perceiving=WayOfPerceiving.FOLLOWS_SPEECH
-    ).select_related("capability")
+    followers = [
+        row
+        for row in Application.objects.cached_all()
+        if row.way_of_perceiving == WayOfPerceiving.FOLLOWS_SPEECH
+    ]
     return [hearing, *(row.capability for row in followers)]
 
 

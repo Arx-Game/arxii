@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, cast
 
 from evennia_extensions.constants import ExitKind
 from evennia_extensions.models import ExitProfile
+from evennia_extensions.services.exits import profile_of
 from flows.object_states.base_state import BaseState
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ def _actor_lacks_room_standing(actor_obj: "ObjectDB", room: "ObjectDB") -> bool:
 
 def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None" = None) -> bool:
     """Check the existing window, lock, bars and publication gates in order."""
-    profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
+    profile = profile_of(exit_obj)
     if profile and profile.exit_kind == ExitKind.WINDOW and not profile.is_open:
         return False
     if actor_obj is None:

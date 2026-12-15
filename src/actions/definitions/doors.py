@@ -30,7 +30,7 @@ from actions.prerequisites import (
 )
 from actions.types import ActionContext, ActionResult, TargetType
 from evennia_extensions.models import ExitProfile
-from evennia_extensions.services.exits import is_locked, set_locked
+from evennia_extensions.services.exits import is_locked, profile_of, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 
@@ -324,7 +324,7 @@ class BreakExitAction(Action):
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        exit_profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
+        exit_profile = profile_of(exit_obj)
         bars = (
             ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().first()
             if exit_profile is not None

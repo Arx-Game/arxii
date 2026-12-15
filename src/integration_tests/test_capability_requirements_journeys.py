@@ -9,13 +9,16 @@ and so does everything a dead character may do in the ghost window.
 
 from __future__ import annotations
 
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
 
 from actions.errors import NOT_ABLE_MESSAGE
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from evennia_extensions.models import ExitProfile
 from integration_tests.harness import JourneyCase
 from world.checks.constants import ModifierLane
 from world.checks.models import ModifierLevelBaseline
@@ -168,6 +171,29 @@ class RequirementsRefuseTheAct(JourneyCase):
         self.assertEqual(len(logged.records), 2)
         self.assertIn("speech", logged.output[0])
         self.assertNotIn("hello", self.said(self.hobb))
+
+    def test_a_repeat_say_look_get_and_walk_read_no_capability_or_lock_row(self) -> None:
+        """What the requirements and the gates read is kept in memory: the capability catalog
+        (the rows ``say`` follows hearing through included) and an exit's profile. The second
+        time a line is typed, no query touches those tables."""
+        north = ObjectDB.objects.get(db_key="north", db_location=self.hall)
+        ExitProfile.get_or_create_for_exit(north)
+        lines = ("say hello", "look", "get Brass Lantern", "drop Brass Lantern", "north", "south")
+        for line in lines:
+            self.telnet(self.ysmay, line)
+
+        for line in lines:
+            with CaptureQueriesContext(connection) as queries:
+                self.telnet(self.ysmay, line)
+            read = [
+                query["sql"]
+                for query in queries.captured_queries
+                if any(
+                    f'FROM "{table}"' in query["sql"]
+                    for table in ("arxii_capabilitytype", "arxii_application", "arxii_exitprofile")
+                )
+            ]
+            self.assertEqual(read, [], line)
 
     def test_a_staff_avatar_with_no_sheet_holds_every_capability_at_its_innate_level(self) -> None:
         """Nothing can lower the capabilities of a character with no sheet, so the rows that

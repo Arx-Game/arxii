@@ -36,9 +36,21 @@ def set_window_open(exit_obj: ObjectDB, is_open: bool) -> None:
     profile.save(update_fields=["is_open"])
 
 
+def profile_of(exit_obj: ObjectDB) -> ExitProfile | None:
+    """The exit's profile, or None for an exit with none.
+
+    Read through the reverse accessor, which the shared exit object keeps (a missing row too),
+    so a repeat read costs no query.
+    """
+    try:
+        return exit_obj.exit_profile
+    except ExitProfile.DoesNotExist:
+        return None
+
+
 def is_locked(exit_obj: ObjectDB) -> bool:
     """Whether the exit is locked (#5350): the lock is a column on its profile."""
-    profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
+    profile = profile_of(exit_obj)
     return profile is not None and profile.is_locked
 
 
@@ -72,7 +84,7 @@ def effective_enclosure_for_room(room_obj: ObjectDB) -> RoomEnclosure:
     except AttributeError:
         exits = []
     for exit_obj in exits:
-        profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
+        profile = profile_of(exit_obj)
         if profile and profile.exit_kind == ExitKind.WINDOW and profile.is_open:
             return _ENCLOSURE_DOWNGRADE[base]
     return base
