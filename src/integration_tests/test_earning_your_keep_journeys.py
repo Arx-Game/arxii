@@ -463,7 +463,8 @@ class ClaimingRewards(JourneyCase):
         self.assertIn("10 kudos", told)
 
         self.assertIn(
-            "Claimed 50 kudos for 5 XP.", self.telnet(self.ysmay, f"kudos claim {category.pk} 50")
+            "Claimed 50 kudos for 5 XP.",
+            self.telnet(self.ysmay, f"kudos claim {category.pk} amount=50"),
         )
         self.assertEqual(
             KudosPointsData.objects.get(account=self.account_of(self.ysmay)).total_claimed, 50
@@ -473,7 +474,7 @@ class ClaimingRewards(JourneyCase):
         # balance she is shown next.
         self.assertIn(
             "Invalid amount for this conversion rate.",
-            self.telnet(self.ysmay, f"kudos claim {category.pk} 5"),
+            self.telnet(self.ysmay, f"kudos claim {category.pk} amount=5"),
         )
         self.assertIn("Kudos available: 50", self.telnet(self.ysmay, "kudos"))
         self.assertEqual(
@@ -481,17 +482,15 @@ class ClaimingRewards(JourneyCase):
         )
         self.assertIn(
             "Insufficient kudos for this conversion.",
-            self.telnet(self.ysmay, f"kudos claim {category.pk} 500"),
+            self.telnet(self.ysmay, f"kudos claim {category.pk} amount=500"),
+        )
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "kudos claim 99999 amount=10"))
+        self.assertIn(
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, f"kudos claim {category.pk} amount=ten"),
         )
         self.assertIn(
-            "Invalid or inactive claim category.", self.telnet(self.ysmay, "kudos claim 99999 10")
-        )
-        self.assertIn(
-            "Category id and amount must be numbers.",
-            self.telnet(self.ysmay, f"kudos claim {category.pk} ten"),
-        )
-        self.assertIn(
-            "Usage: kudos claim <category_id> <amount>", self.telnet(self.ysmay, "kudos claim")
+            "kudos claim <claim_category> amount=<number>", self.telnet(self.ysmay, "kudos claim")
         )
         self.assertIn("Kudos available: 50", self.telnet(self.ysmay, "kudos balance"))
 
@@ -506,7 +505,7 @@ class ClaimingRewards(JourneyCase):
         self.assertIn("(none)", told)
         self.assertIn(
             "Nominated. They will not know who; it settles at week's end.",
-            self.telnet(self.ysmay, f"nominate pose {pose.pk}"),
+            self.telnet(self.ysmay, f"nominate pose={pose.pk}"),
         )
         row = Nomination.objects.get(nominator=self.account_of(self.ysmay))
         self.assertEqual((row.nominee_id, row.target_id), (self.hobb.sheet_data.pk, pose.pk))
@@ -516,11 +515,11 @@ class ClaimingRewards(JourneyCase):
         self.assertIn(f"#{pose.pk}", told)
         self.assertIn(
             "You already nominated this piece this week.",
-            self.telnet(self.ysmay, f"nominate pose {pose.pk}"),
+            self.telnet(self.ysmay, f"nominate pose={pose.pk}"),
         )
         self.assertIn(
             "You cannot nominate your own characters.",
-            self.telnet(self.hobb, f"nominate pose {pose.pk}"),
+            self.telnet(self.hobb, f"nominate pose={pose.pk}"),
         )
 
         # A journal entry counts only when it is public.
@@ -528,28 +527,32 @@ class ClaimingRewards(JourneyCase):
         private = JournalEntry.objects.get(author=self.ysmay.sheet_data)
         self.assertIn(
             "You can only nominate what you have seen.",
-            self.telnet(self.hobb, f"nominate journal {private.pk}"),
+            self.telnet(self.hobb, f"nominate journal={private.pk}"),
         )
         self.assertIn(
             "Could not determine the author of this content.",
-            self.telnet(self.hobb, "nominate journal 99999"),
+            self.telnet(self.hobb, "nominate journal=99999"),
         )
 
         self.assertIn(
-            "Nomination withdrawn.", self.telnet(self.ysmay, f"nominate remove pose {pose.pk}")
+            "Nomination withdrawn.", self.telnet(self.ysmay, f"nominate remove pose={pose.pk}")
         )
         self.assertFalse(Nomination.objects.exists())
         self.assertIn(
             "No nomination of yours on this piece this week.",
-            self.telnet(self.ysmay, f"nominate remove pose {pose.pk}"),
+            self.telnet(self.ysmay, f"nominate remove pose={pose.pk}"),
         )
         self.assertIn(
-            "'target type' must be one of: pose, journal, interaction.",
-            self.telnet(self.ysmay, "nominate banana 5"),
+            "'target_type' must be one of: pose, journal, interaction.",
+            self.telnet(self.ysmay, "nominate banana=5"),
         )
-        self.assertIn("Target id must be a number.", self.telnet(self.ysmay, "nominate pose x"))
         self.assertIn(
-            "Usage: nominate [remove] <pose|journal> <id>", self.telnet(self.ysmay, "nominate pose")
+            "'target_id' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "nominate pose=x"),
+        )
+        self.assertIn(
+            "nominate <pose|journal|interaction>= <target_id>",
+            self.telnet(self.ysmay, "nominate pose"),
         )
 
     def test_a_random_scene_is_claimed_and_another_rerolled(self) -> None:
@@ -605,11 +608,11 @@ class ClaimingRewards(JourneyCase):
             self.telnet(self.ysmay, f"rscene reroll {second.pk}"),
         )
         self.assertIn(
-            "Random scene target not found for this slot.",
+            "'99999' not found.",
             self.telnet(self.ysmay, "rscene claim 99999"),
         )
-        self.assertIn("Target id must be a number.", self.telnet(self.ysmay, "rscene claim x"))
-        self.assertIn("Usage: rscene [claim|reroll] <id>", self.telnet(self.ysmay, "rscene frob 1"))
+        self.assertIn("'x' not found.", self.telnet(self.ysmay, "rscene claim x"))
+        self.assertIn("rscene claim <target>", self.telnet(self.ysmay, "rscene frob 1"))
 
     def test_a_path_is_declared_and_she_rests(self) -> None:
         squire = PathFactory(name="Squire")
@@ -624,9 +627,9 @@ class ClaimingRewards(JourneyCase):
             PathIntent.objects.get(character_sheet=self.ysmay.sheet_data).intended_path_id,
             champion.pk,
         )
-        self.assertIn("That is not a valid path.", self.telnet(self.ysmay, "durance intent 99999"))
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "durance intent 99999"))
         self.assertIn(
-            "Usage: durance intent <path name or id> | clear.",
+            "durance intent <path>",
             self.telnet(self.ysmay, "durance intent"),
         )
         self.assertIn("Path intent cleared.", self.telnet(self.ysmay, "durance intent clear"))

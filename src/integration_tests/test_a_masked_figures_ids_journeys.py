@@ -791,7 +791,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         driver.telnet(bob, "consent blacklist add Owl Mask to hostile")
         cls._posts(bob, "/api/mutes/", {"muted_persona": mask.pk, "mute_ic": False})
         pose = Interaction.objects.filter(persona=mask).order_by("pk").first()
-        driver.telnet(bob, f"nominate pose {pose.pk}")
+        driver.telnet(bob, f"nominate pose={pose.pk}")
 
     @classmethod
     def _deal(cls, driver: JourneyCase, bob: ObjectDB, her: ObjectDB, mask: Persona) -> None:

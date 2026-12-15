@@ -149,12 +149,12 @@ class DuranceSelectPathCommandTests(TestCase):
 
     def test_selectpath_unknown_name_errors(self) -> None:
         msgs = _run(CmdDurance, self.char, "selectpath Nonexistent Path")
-        self.assertTrue(any("No starting path named" in m for m in msgs))
+        self.assertTrue(any("'Nonexistent Path' not found." in m for m in msgs))
         self.assertIsNone(current_path_for_character(self.char))
 
     def test_selectpath_bare_errors(self) -> None:
         msgs = _run(CmdDurance, self.char, "selectpath")
-        self.assertTrue(any("Usage: durance selectpath" in m for m in msgs))
+        self.assertTrue(any("durance selectpath <path>" in m for m in msgs))
 
 
 # ---------------------------------------------------------------------------
