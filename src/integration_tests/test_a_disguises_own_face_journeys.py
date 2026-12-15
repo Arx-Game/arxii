@@ -30,6 +30,7 @@ from evennia_extensions.models import Media
 from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -104,7 +105,7 @@ class CloudinaryDouble:
         return {"result": "ok"}
 
 
-class DisguiseFaceCase(JourneyCase):
+class DisguiseFaceCase(SeededLevelLadderMixin, JourneyCase):
     """Ysmay's owl mask, Hobb who looks at her, and a doubled Cloudinary."""
 
     def setUp(self) -> None:

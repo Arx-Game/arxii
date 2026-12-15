@@ -50,7 +50,7 @@ from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     CombatAllegiance,
@@ -157,7 +157,7 @@ def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
     return make_check_result(2)
 
 
-class _TheCauseway(JourneyCase):
+class _TheCauseway(SeededLevelLadderMixin, JourneyCase):
     """Lane - Gate - Yard - Hall - Tower, open edges, and a fight in DECLARING round 1."""
 
     def setUp(self) -> None:
@@ -735,7 +735,8 @@ class AnAcrobatGetsPast(_TheCauseway):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(result.detail.message, GOT_PAST.format(name="Bandit"))
         self.assertEqual(position_of(kit), self.yard)
-        self.assertEqual(forced.call_args.kwargs["extra_modifiers"], CAPABILITY_RAISE)
+        # The capability is what lets her attempt the pass; it adds nothing to the roll itself.
+        self.assertEqual(forced.call_args.kwargs["extra_modifiers"], 0)
 
     def test_an_expired_acrobatics_modifier_counts_nowhere(self) -> None:
         """A lapsed modifier offers no pass and leaves her effective acrobatics at zero."""
