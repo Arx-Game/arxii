@@ -1899,9 +1899,15 @@ def unconscious_instance(character_sheet: CharacterSheet | None) -> ConditionIns
         template = ConditionTemplate.get_by_name(UNCONSCIOUS_CONDITION_NAME)
     except ConditionTemplate.DoesNotExist:
         return None
-    # The character's condition handler holds the rows, so a repeat read costs no query (#5350).
+    # The character's condition handler holds the rows, so a repeat read costs no query
+    # (#5350). ``current()`` leaves out a lapsed in-game-time row, as the capability read does.
     return next(
-        iter(character_sheet.character.conditions.instances_for_templates([template])), None
+        (
+            row
+            for row in character_sheet.character.conditions.current()
+            if row.condition_id == template.pk
+        ),
+        None,
     )
 
 
@@ -1951,7 +1957,10 @@ def perceives_dreamside(character_sheet: CharacterSheet | None) -> bool:
         return False
     # The template comes from the catalog kept in memory and the sleeper's rows from her
     # condition handler, so a character who is awake costs no query (#5350).
-    if not character_sheet.character.conditions.has_template(sleeping_template):
+    if not any(
+        row.condition_id == sleeping_template.pk
+        for row in character_sheet.character.conditions.current()
+    ):
         return False
     return has_condition_property(character_sheet.character, OPENS_DREAMSIDE_PROPERTY_NAME)
 
