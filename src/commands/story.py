@@ -192,7 +192,7 @@ _SUBVERB_HANDLERS: dict[str, str] = {
 }
 
 
-class CmdStory(ArxNamespaceCommand):
+class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - adjacent positional inputs
     """Manage story episodes and beats.
 
     All subcommands are gated by the story's Lead GM or staff status in the

@@ -7,6 +7,7 @@ A thin command face for the encounter actions in
 
 from __future__ import annotations
 
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from commands.exceptions import CommandError
 from commands.namespace import ArxNamespaceCommand
 from commands.utils.gm_resolution import resolve_position_by_name
@@ -86,7 +87,7 @@ _SUBVERB_HANDLERS: dict[str, str] = {
 }
 
 
-class CmdEncounter(ArxNamespaceCommand):
+class CmdEncounter(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - adjacent positional inputs
     """Manage an active combat encounter in your current room.
 
     All subcommands are gated by the encounter's scene GM or staff status in the
@@ -158,8 +159,7 @@ class CmdEncounter(ArxNamespaceCommand):
         if len(tokens) > _ADD_POSITION_INDEX:
             room = self.caller.location
             if room is None:
-                msg = "You aren't anywhere."
-                raise CommandError(msg)
+                raise CommandError(NOT_IN_ROOM_MESSAGE)
             position = resolve_position_by_name(room, tokens[_ADD_POSITION_INDEX])
             kwargs["position_id"] = position.pk
 
@@ -220,8 +220,7 @@ class CmdEncounter(ArxNamespaceCommand):
         if position_name:
             room = self.caller.location
             if room is None:
-                msg = "You aren't anywhere."
-                raise CommandError(msg)
+                raise CommandError(NOT_IN_ROOM_MESSAGE)
             position = resolve_position_by_name(room, position_name)
             kwargs["position_id"] = position.pk
 

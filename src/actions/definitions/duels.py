@@ -19,6 +19,7 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Target
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
@@ -674,7 +675,7 @@ class ProposeLethalDuelAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message="You have no location.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = ensure_scene_for_location(room)
         if not _actor_may_gm_scene(actor, scene):

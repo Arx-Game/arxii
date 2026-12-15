@@ -53,6 +53,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
@@ -140,7 +141,7 @@ def _prompt_subject(prompt: Any, names: dict[int, str]) -> str:
     return ""
 
 
-class CmdGMDashboard(ArxCommand):
+class CmdGMDashboard(ArxCommand):  # noqa: COMMAND_FORMS - name=value text options, many sub-verbs
     """Show the GM dashboard: tables, sessions, stories needing attention (#2004).
 
     Usage:
@@ -261,8 +262,7 @@ class CmdGMDashboard(ArxCommand):
 
         room = self.caller.location
         if room is None:
-            msg = "You are not in a room."
-            raise CommandError(msg)
+            raise CommandError(NOT_IN_ROOM_MESSAGE)
         sheet = sheet_in_room_for_gm_tool(
             self.caller,
             name,
@@ -944,7 +944,7 @@ class CmdGMDashboard(ArxCommand):
         self.msg("\n".join(lines))
 
 
-class CmdGMIdle(ArxCommand):
+class CmdGMIdle(ArxCommand):  # noqa: COMMAND_FORMS - a staff listing with no action
     """List idle GM tables (staff-only, #2004).
 
     Usage:

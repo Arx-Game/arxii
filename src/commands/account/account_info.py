@@ -16,7 +16,7 @@ _SUBVERB_STATUS = "status"
 _SUBVERB_EMAIL = "email"
 
 
-class CmdAccount(Command):  # ty: ignore[invalid-base]
+class CmdAccount(Command):  # ty: ignore[invalid-base]  # noqa: COMMAND_FORMS - no action to run
     """
     Show account information, or set/update your account email.
 
@@ -153,7 +153,7 @@ class CmdAccount(Command):  # ty: ignore[invalid-base]
         )
 
 
-class CmdRoster(Command):  # ty: ignore[invalid-base]
+class CmdRoster(Command):  # ty: ignore[invalid-base]  # noqa: COMMAND_FORMS - no action to run
     """
     Check your own pending roster application(s).
 

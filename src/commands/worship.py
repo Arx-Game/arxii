@@ -25,7 +25,7 @@ _SWITCH_AP = "ap"
 _SWITCH_FOR = "for"
 
 
-class CmdPray(ArxCommand):
+class CmdPray(ArxCommand):  # noqa: COMMAND_FORMS - value-carrying switches /ap and /for
     """Pray to a being in your own words.
 
     Usage:
@@ -90,7 +90,7 @@ def _split_prayed_for(head: str) -> tuple[str, str]:
     return (words[0], " ".join(words[1:])) if words else ("", "")
 
 
-class CmdVision(ArxCommand):
+class CmdVision(ArxCommand):  # noqa: COMMAND_FORMS - value-carrying switch and a / pair
     """Send a character a vision from a being (staff).
 
     Usage:
@@ -140,7 +140,7 @@ class CmdVision(ArxCommand):
             self.msg(result.message)
 
 
-class CmdInvoke(ArxCommand):
+class CmdInvoke(ArxCommand):  # noqa: COMMAND_FORMS - a bare listing, no action
     """See which beings you can call on for a check, and how hard it is.
 
     Usage:
@@ -277,7 +277,7 @@ _SWITCH_CLOSE = "close"
 _SWITCH_ACCEPT = "accept"
 
 
-class CmdPledge(ArxCommand):
+class CmdPledge(ArxCommand):  # noqa: COMMAND_FORMS - text and offer sub-verbs
     """Pledge yourself to a being, follow your pledge, and close it.
 
     Usage:
@@ -451,7 +451,7 @@ def _render_offered(sheet: CharacterSheet, being_name: str) -> str:
     return "\n".join(lines)
 
 
-class CmdSacrifice(ArxCommand):
+class CmdSacrifice(ArxCommand):  # noqa: COMMAND_FORMS - text and offer sub-verbs
     """Sacrifice items you carry at a being's shrine or temple.
 
     Usage:

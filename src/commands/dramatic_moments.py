@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from actions.errors import not_found
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
@@ -44,7 +45,7 @@ _TAG_LIST_ARG = "list"
 _USAGE = "Usage: moment suggestions|confirm <id>|dismiss <id>|tag <character>=<type>|tag list"
 
 
-class CmdMoment(ArxCommand):
+class CmdMoment(ArxCommand):  # noqa: COMMAND_FORMS - account-authorized actions; tag has no action
     """List and resolve dramatic-moment suggestions; tag dramatic moments.
 
     Usage:
@@ -257,8 +258,7 @@ class CmdMoment(ArxCommand):
             quiet=True,
         )
         if not matches:
-            msg = f"Could not find '{name}'."
-            raise CommandError(msg)
+            raise CommandError(not_found(name).user_message)
         if len(matches) > 1:
             msg = f"More than one match for '{name}' (please narrow target)."
             raise CommandError(msg)

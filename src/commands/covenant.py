@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from actions.errors import not_found
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 _MIN_RANK_ARGS = 2  # covenant rank <char> <rank> requires at least two tokens
 
 
-class CmdCovenant(ArxCommand):
+class CmdCovenant(ArxCommand):  # noqa: COMMAND_FORMS - needs membership shapes
     """Manage your covenant membership.
 
     Syntax:
@@ -136,8 +137,7 @@ class CmdCovenant(ArxCommand):
 
         target = self.caller.search(char_name)
         if not target:
-            msg = f"Could not find '{char_name}'."
-            raise CommandError(msg)
+            raise CommandError(not_found(char_name).user_message)
         target_sheet = target.character_sheet
         if target_sheet is None:
             msg = f"'{char_name}' has no character sheet."

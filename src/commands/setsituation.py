@@ -32,7 +32,7 @@ _EDGE_TOKEN = "edge="  # noqa: S105 -- grammar token, not a secret
 _SETBACK_TOKEN = "setback="  # noqa: S105 -- grammar token, not a secret
 
 
-class CmdSetSituation(ArxCommand):
+class CmdSetSituation(ArxCommand):  # noqa: COMMAND_FORMS - edge= and setback= take free text
     """Instantiate authored scenario content in your current room, or browse the catalog.
 
     Requires JUNIOR-tier GM trust or higher (or staff) to place anything. You must

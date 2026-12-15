@@ -22,6 +22,7 @@ from django.db import transaction
 
 from actions.base import Action
 from actions.definitions.gm_shift import resolve_band_shift
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.prerequisites import IsSceneGMPrerequisite, MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
@@ -1009,7 +1010,7 @@ class SummonPlayerAction(Action):
             return ActionResult(success=False, message="You cannot summon yourself.")
 
         if actor.location is None:
-            return ActionResult(success=False, message="You are not in a room.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         gm_profile = _resolve_gm_profile(actor)
         room = get_room_profile(actor.location)

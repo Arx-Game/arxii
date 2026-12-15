@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.db.models import Q
 
 from actions.base import Action
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Record
 from actions.inputs.shapes import NamedRow
 from actions.prerequisites import (
@@ -107,7 +108,7 @@ class DisarmTrapAction(Action):
         )
 
 
-_MSG_NO_ROOM = "You have no location."
+_MSG_NO_ROOM = NOT_IN_ROOM_MESSAGE
 _MSG_WHICH_TRAP = "Which trap? (try `gm trap list`)"
 _MSG_NO_SUCH_TRAP = "There is no such trap here."
 
