@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
 from actions.errors import (
@@ -79,19 +80,31 @@ class HasCapability(Requirement):
     ) -> Miss | None:
         from world.conditions.constants import (  # noqa: PLC0415
             FOUNDATIONAL_CAPABILITY_NAMES,
+            TENTHS_PER_LEVEL,
         )
         from world.conditions.models import CapabilityType  # noqa: PLC0415
-        from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+        from world.conditions.services import (  # noqa: PLC0415
+            capability_value_at_level,
+            get_effective_capability_value,
+        )
 
         sheet = actor.character_sheet
-        capability = CapabilityType.objects.filter(name=self.name).first()
+        # The catalog is kept whole in memory, so a repeat check costs no query.
+        capability = next(
+            (row for row in CapabilityType.objects.cached_all() if row.name == self.name), None
+        )
         if capability is None and self.name in FOUNDATIONAL_CAPABILITY_NAMES:
             return None
-        held = (
-            0
-            if sheet is None or capability is None
-            else get_effective_capability_value(sheet, capability)
-        )
+        if capability is None:
+            held = 0
+        elif sheet is None:
+            # Nothing can lower a character with no sheet (a staff avatar), so it holds the
+            # capability at its innate level, as a character nothing impairs does.
+            held = capability_value_at_level(
+                Decimal(capability.innate_level_tenths) / TENTHS_PER_LEVEL
+            )
+        else:
+            held = get_effective_capability_value(sheet, capability)
         if held >= self.minimum:
             return None
         return _lack_of(self.name)

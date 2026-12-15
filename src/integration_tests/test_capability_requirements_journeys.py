@@ -15,7 +15,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
 
 from actions.errors import NOT_ABLE_MESSAGE
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.conditions.constants import DurationType, FoundationalCapability
 from world.conditions.factories import (
@@ -147,6 +147,23 @@ class RequirementsRefuseTheAct(JourneyCase):
 
         self.assertRefused(self.telnet(self.ysmay, "look"), SIGHT)
         self.assertRefusedOnWeb(self.web(self.ysmay, "look"), SIGHT)
+
+    def test_a_staff_avatar_with_no_sheet_holds_every_capability_at_its_innate_level(self) -> None:
+        """Nothing can lower the capabilities of a character with no sheet, so the rows that
+        every character holds at level 1 never refuse it: it walks, gets, gives, speaks and
+        looks as it did before the rows existed."""
+        avatar = CharacterFactory(db_key="Warden", location=self.hall)
+        self.assertIsNone(avatar.character_sheet)
+        north = ObjectDB.objects.get(db_key="north", db_location=self.hall)
+
+        self.assertNotIn(NOT_ABLE_MESSAGE, self.telnet(avatar, "get Brass Lantern"))
+        self.assertEqual(self.lantern.location, avatar)
+        self.assertNotIn(NOT_ABLE_MESSAGE, self.telnet(avatar, "give Brass Lantern to Hobb"))
+        self.assertEqual(self.lantern.location, self.hobb)
+        self.assertNotIn(NOT_ABLE_MESSAGE, self.telnet(avatar, "say hello"))
+        self.assertNotIn(NOT_ABLE_MESSAGE, self.telnet(avatar, "look"))
+        self.assertTrue(self.web(avatar, "traverse_exit", target=north).detail.success)
+        self.assertEqual(avatar.location, self.yard)
 
     def test_the_dead_in_the_ghost_window_still_look_and_pose(self) -> None:
         CharacterVitalsFactory(
