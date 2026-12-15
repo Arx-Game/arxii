@@ -55,6 +55,10 @@ class RefusalReason(StrEnum):
     NO_SOUL_TETHER = "no_soul_tether"
     NO_PENDING_OFFER = "no_pending_offer"
     NO_PENDING_SELECTION = "no_pending_selection"
+    NO_PLACE = "no_place"
+    NO_OPEN_GAME = "no_open_game"
+    NO_AREA = "no_area"
+    NO_STANDOFF = "no_standoff"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -79,6 +83,10 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_SOUL_TETHER: "No Soul Tether binds you.",
     RefusalReason.NO_PENDING_OFFER: "Nothing is waiting for your answer.",
     RefusalReason.NO_PENDING_SELECTION: "You have no pending selection.",
+    RefusalReason.NO_PLACE: "You are not at a place.",
+    RefusalReason.NO_OPEN_GAME: "No game is open here.",
+    RefusalReason.NO_AREA: "This ground belongs to no neighborhood.",
+    RefusalReason.NO_STANDOFF: "You are not in a standoff.",
 }
 
 
