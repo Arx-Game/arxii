@@ -28,6 +28,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
+from evennia.objects.models import ObjectDB
 
 from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
@@ -44,9 +45,11 @@ from world.areas.positioning.models import PositionEdge, Rampart
 from world.areas.positioning.services import (
     connect_positions,
     create_conjured_obstacle,
+    damage_barrier,
     place_in_position,
     position_of,
     raise_rampart,
+    teardown_conjured_obstacles,
 )
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
@@ -311,6 +314,31 @@ class ClimbingABarricade(_TheYard):
         told = self.telnet(self.hobb, "position Middle")
         self.assertNotIn(GATED, told)
         self.assertEqual(position_of(self.hobb), self.middle)
+
+    def test_a_wall_worn_down_to_nothing_takes_its_prop_with_it(self) -> None:
+        self.raise_the_barricade()
+        edge = self.edge(self.west, self.middle)
+        prop_id = edge.gating_challenge.target_object_id
+        gate_id = edge.gating_challenge_id
+
+        fell = damage_barrier(edge, edge.integrity)
+
+        self.assertTrue(fell)
+        self.assertTrue(self.edge(self.west, self.middle).is_passable)
+        self.assertFalse(ObjectDB.objects.filter(pk=prop_id).exists())
+        self.assertFalse(ChallengeInstance.objects.filter(pk=gate_id).exists())
+
+    def test_a_wall_the_scene_ends_takes_its_prop_with_it_and_so_does_a_broken_one(self) -> None:
+        self.raise_the_barricade()
+        self.get_ready_to_strike()
+        prop = self.edge(self.west, self.middle).gating_challenge.target_object
+        self.strike_until_it_breaks(prop)
+        self.assertTrue(ObjectDB.objects.filter(pk=prop.pk).exists())
+
+        teardown_conjured_obstacles(self.yard)
+
+        self.assertFalse(ObjectDB.objects.filter(pk=prop.pk).exists())
+        self.assertTrue(self.edge(self.west, self.middle).is_passable)
 
     def test_a_wall_weak_to_one_kind_of_blow_breaks_in_fewer_strikes_of_that_kind(self) -> None:
         self.raise_the_barricade()

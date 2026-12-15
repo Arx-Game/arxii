@@ -25,6 +25,7 @@ from django.db.models import Q
 
 from world.areas.positioning.constants import (
     AERIAL_PROPERTY_NAME,
+    CONJURED_BARRIER_CHALLENGE_NAME,
     EDGELESS_TRAVERSALS,
     CreatureTraversal,
     PositionKind,
@@ -239,27 +240,47 @@ def edge_blocks_crossing(edge: PositionEdge) -> bool:
 
 
 def _release_gate(challenge: ChallengeInstance) -> None:
-    """Deactivate a wall's gating challenge once no edge gates on it any more.
+    """End a wall's gating challenge once no edge gates on it any more.
 
     One Rampart's sealed edges share a single challenge, so it stays live while any
-    of them still points at it. Never a delete: a deleted challenge would turn the
-    edges still pointing at it into hard seals. Saved through the instance so the
-    identity-mapped row sees the change.
+    of them still points at it. The challenge is deactivated, never deleted on its own: a
+    deleted challenge would turn the edges still pointing at it into hard seals. Saved
+    through the instance so the identity-mapped row sees the change. A conjured wall's own
+    prop goes with it (``_destroy_wall_prop``), whether the wall was broken or ended any other
+    way.
     """
-    if not challenge.is_active:
-        return
     if PositionEdge.objects.filter(gating_challenge=challenge).exists():
         return
-    challenge.is_active = False
-    challenge.save(update_fields=["is_active"])
+    if challenge.is_active:
+        challenge.is_active = False
+        challenge.save(update_fields=["is_active"])
+    _destroy_wall_prop(challenge)
+
+
+def _destroy_wall_prop(challenge: ChallengeInstance) -> None:
+    """Remove the prop a conjured wall's challenge was embodied by (the spell mints one each).
+
+    The prop is a bare game object, never an item, so Evennia's own delete is the destroy
+    path; its challenge instance, its damage row and its property rows go with it. Only the
+    Conjured Barrier's challenge has a prop of its own: a blueprint edge's challenge is
+    embodied by the room, and a staff-placed gate by whatever staff chose, and neither is
+    ever deleted here.
+    """
+    if challenge.template.name != CONJURED_BARRIER_CHALLENGE_NAME:
+        return
+    prop = challenge.target_object
+    if prop.pk == challenge.location_id:
+        return
+    prop.delete()
 
 
 def restore_edge(edge: PositionEdge) -> None:
     """Open a conjured wall again: the one restore for every way a wall ends (#4606).
 
     Sets the edge passable and clears its duration, caster, integrity, Rampart link
-    and gating challenge. The challenge is deactivated (never deleted) once no other
-    edge still gates on it, so a climb no longer shows for a wall that is gone.
+    and gating challenge. The challenge is deactivated once no other edge still gates on it,
+    so a climb no longer shows for a wall that is gone, and a conjured wall's prop is
+    destroyed with it.
     """
     gate = edge.gating_challenge
     edge.is_passable = True
