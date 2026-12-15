@@ -137,8 +137,9 @@ class PlayerCharacterAsObstacleTests(TestCase):
         self.assertEqual(compute_obstacle_rating(self.character, self.check_type), 49 + 6)
 
     def test_a_capability_deviation_counts_once(self) -> None:
-        # Baseline 5, effective 10 after her +5 modifier, weight 2.0: +10, counted by the
-        # rating and left out of the gathered modifiers, so 49 + 10 and not 49 + 20.
+        # Her +5 points are 5/18 of a level above the innate one: the walk from level 1 (18)
+        # reaches 18 + 5/18 * 8 = 20.22, so 2 points; weight 2.0: +4, counted by the rating
+        # and left out of the gathered modifiers, so 49 + 4 and not 49 + 8.
         capability = CapabilityTypeFactory(name="ObstacleFireControl", innate_level_tenths=10)
         target = ModifierTargetFactory(target_capability=capability)
         CharacterModifierFactory(character=self.sheet, target=target, value=5)
@@ -146,7 +147,7 @@ class PlayerCharacterAsObstacleTests(TestCase):
             check_type=self.check_type, capability=capability, weight=Decimal("2.0")
         )
 
-        self.assertEqual(compute_obstacle_rating(self.character, self.check_type), 49 + 10)
+        self.assertEqual(compute_obstacle_rating(self.character, self.check_type), 49 + 4)
 
     def test_a_named_npc_with_a_sheet_counts_as_its_levels_baseline(self) -> None:
         # Level 11 with a sheet but no tenure: 98, the whole baseline, never her 49.
