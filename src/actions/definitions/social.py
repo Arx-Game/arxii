@@ -21,10 +21,13 @@ from django.db import transaction
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
+from actions.definitions.magic_shapes import ScenePersona
 from actions.definitions.maneuver_inputs import AnyFighter, LegacyIdInputs
-from actions.inputs.kinds import InputKind, Target
+from actions.inputs.kinds import InputKind, Record, Target, Tool
+from actions.inputs.shapes import KnownTechnique, NamedRow
 from actions.target_resolution import character_in_front_of
 from actions.types import ActionResult, TargetFilters, TargetType
+from world.magic.models import Resonance
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -38,6 +41,13 @@ if TYPE_CHECKING:
     from world.magic.types import SoulfrayWarning
     from world.scenes.models import Interaction, Persona, Scene
     from world.scenes.types import CastResult
+
+
+def _claimed_resonances(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as a shape's scope takes it
+) -> Any:
+    """The resonances the actor has claimed: what an entry flourish may declare."""
+    return Resonance.objects.filter(character_resonances__character_sheet=actor.character_sheet)
 
 
 def _maybe_fire_decisive_for_direct_action(
@@ -763,12 +773,27 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
 
 
 @dataclass
-class EntranceAction(_SocialTemplateAction):
+class EntranceAction(LegacyIdInputs, _SocialTemplateAction):
+    # What ``entry <technique>=<aim>`` types: a technique she knows, and a face that took part in
+    # the scene. Both are optional: a plain entrance is a social check with no technique.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "technique": Tool(KnownTechnique(), optional=True, kwarg_for_web="technique_id"),
+        "aim": Target(ScenePersona(), optional=True, kwarg_for_web="target_persona_id"),
+    }
+
     key: str = "entrance"
     name: str = "Entrance"
     icon: str = "sparkles"
     template_name: str = "Entrance"
     description: str = "Command attention through sheer force of personality on entering."
+
+    def _bind_inputs(self, context: ActionContext, actor: ObjectDB | None) -> ActionResult | None:
+        """Write the aimed-at face's number where the consent check and the cast read it."""
+        refusal = super()._bind_inputs(context, actor)
+        aim = context.kwargs.pop("aim", None)
+        if refusal is None and aim is not None:
+            context.kwargs["target_persona_id"] = aim.pk
+        return refusal
 
     def execute(
         self,
@@ -776,6 +801,7 @@ class EntranceAction(_SocialTemplateAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        kwargs.pop("technique", None)
         technique_id = kwargs.pop("technique_id", None)
         if technique_id is not None:
             return self._execute_technique_entrance(
@@ -1259,19 +1285,36 @@ class ResolveFlourishOfferAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    # What ``entry flourish <resonance>`` types: a resonance she has claimed, by name or number.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "resonance": Record(
+            NamedRow(Resonance, _claimed_resonances),
+            kwarg_for_web="resonance_id",
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
-        offer: object,
         resonance: object,
+        offer: object | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
-        from world.magic.entry_flourish import resolve_entry_flourish_offer  # noqa: PLC0415
+        from world.magic.entry_flourish import (  # noqa: PLC0415
+            PendingEntryFlourishOffer,
+            resolve_entry_flourish_offer,
+        )
         from world.magic.exceptions import EntryFlourishOfferNotFoundError  # noqa: PLC0415
 
+        if offer is None:
+            offer = PendingEntryFlourishOffer.objects.filter(
+                character_sheet=actor.character_sheet
+            ).first()
+        if offer is None:
+            return _ActionResult(success=False, message="You have no pending flourish offer.")
         try:
             entry_result = resolve_entry_flourish_offer(offer, resonance=resonance)
         except EntryFlourishOfferNotFoundError:

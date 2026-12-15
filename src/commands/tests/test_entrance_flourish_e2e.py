@@ -137,10 +137,10 @@ class EntranceFlourishJourneyTest(TestCase):
 
 
 class CmdEnterTechniqueGrammarTests(TestCase):
-    """``enter [<technique>[=<target>]]`` argument parsing (#2183 Task 4).
+    """``entry [<technique>[=<aim>]]`` forms (#2183 Task 4).
 
-    Not tagged ``postgres`` — this only exercises ``resolve_action_args()``'s
-    parsing, never the technique-cast/resonance-grant write paths above.
+    Not tagged ``postgres`` — this only exercises the forms' parsing, never the
+    technique-cast/resonance-grant write paths above.
     """
 
     def setUp(self) -> None:
@@ -197,26 +197,25 @@ class CmdEnterTechniqueGrammarTests(TestCase):
         cmd.raw_string = f"entry {args}".strip()
         return cmd
 
-    def test_bare_enter_returns_empty_kwargs(self) -> None:
-        cmd = self._make_cmd("")
-        self.assertEqual(cmd.resolve_action_args(), {})
+    def test_bare_enter_reads_no_inputs(self) -> None:
+        _ref, kwargs = self._make_cmd("").parse_forms()
+        self.assertEqual(kwargs, {})
 
-    def test_enter_known_technique_resolves_id(self) -> None:
-        cmd = self._make_cmd(self.technique.name)
-        self.assertEqual(cmd.resolve_action_args(), {"technique_id": self.technique.pk})
+    def test_enter_known_technique_reads_the_technique(self) -> None:
+        _ref, kwargs = self._make_cmd(self.technique.name).parse_forms()
+        self.assertEqual(kwargs, {"technique": self.technique})
 
-    def test_enter_unknown_technique_raises(self) -> None:
-        cmd = self._make_cmd("NotATechnique")
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
+    def test_enter_unknown_technique_is_refused(self) -> None:
+        with self.assertRaises(CommandError) as raised:
+            self._make_cmd("NotATechnique").parse_forms()
+        self.assertEqual(str(raised.exception), "'NotATechnique' not found.")
 
-    def test_enter_technique_with_target_resolves_both(self) -> None:
-        cmd = self._make_cmd(f"{self.technique.name}=Fighter")
-        kwargs = cmd.resolve_action_args()
-        self.assertEqual(kwargs["technique_id"], self.technique.pk)
-        self.assertEqual(kwargs["target_persona_id"], self.target_persona.pk)
+    def test_enter_technique_with_target_reads_both(self) -> None:
+        _ref, kwargs = self._make_cmd(f"{self.technique.name}=Fighter").parse_forms()
+        self.assertEqual(kwargs["technique"], self.technique)
+        self.assertEqual(kwargs["aim"].pk, self.target_persona.pk)
 
-    def test_enter_technique_with_unknown_target_raises(self) -> None:
-        cmd = self._make_cmd(f"{self.technique.name}=Nobody")
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
+    def test_enter_technique_with_unknown_target_is_refused(self) -> None:
+        with self.assertRaises(CommandError) as raised:
+            self._make_cmd(f"{self.technique.name}=Nobody").parse_forms()
+        self.assertEqual(str(raised.exception), "'Nobody' not found.")
