@@ -9,13 +9,33 @@ encounter and calls the ``world.standoffs.services.verbs`` service. No game logi
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.combat_maneuvers import _sheet
+from actions.definitions.maneuver_inputs import soulfray_wire
+from actions.definitions.standoff_inputs import (
+    ANGLE_OF_GROUP,
+    APPROACH,
+    CASTABLE_TECHNIQUE,
+    DRIVE,
+    FOCUS_OF_GROUP,
+    GROUP_HERE,
+    TERMS,
+    focus_wire,
+)
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
+from actions.inputs.kinds import Choice, Flag, IdUnder, InputKind, Number, Record, Tool
 from actions.types import ActionContext, ActionResult, TargetType
-from world.standoffs.constants import FIGHT_BEGINS_MESSAGE, SUCCESS_LEVEL_WORDS
+from world.combat.constants import CauseKind
+from world.standoffs.constants import (
+    FIGHT_BEGINS_MESSAGE,
+    SUCCESS_LEVEL_WORDS,
+    DriveStrength,
+    ProfileChange,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -29,7 +49,7 @@ if TYPE_CHECKING:
     )
     from world.standoffs.types import StandoffActionResult
 
-NOT_IN_STANDOFF_MESSAGE = "You are not in a standoff."
+NO_DISPLAY_MESSAGE = "There is no display of power available here."
 NO_PROFILE_MESSAGE = "Only a character has a standoff profile."
 _NO_SUCH_GROUP_MSG = "No such group in this standoff."
 
@@ -186,6 +206,11 @@ class StandoffReadAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "group": Record(GROUP_HERE, kwarg_for_web="group_id", wire=IdUnder("group_id")),
+        "focus": Record(FOCUS_OF_GROUP, optional=True, wire=focus_wire),
+    }
+
     def execute(  # noqa: PLR0913 - the focus kwargs are the read verb's whole payload
         self,
         actor: ObjectDB,
@@ -200,7 +225,7 @@ class StandoffReadAction(Action):
 
         participant = _standoff_participant(actor)
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_STANDOFF_MESSAGE)
+            return cannot_now(RefusalReason.NO_STANDOFF)
         group = _resolve_group(participant, group_id)
         if group is None:
             return ActionResult(success=False, message=_NO_SUCH_GROUP_MSG)
@@ -230,6 +255,20 @@ class StandoffPressAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "group": Record(GROUP_HERE, kwarg_for_web="group_id", wire=IdUnder("group_id")),
+        "approach": Record(
+            APPROACH, optional=True, kwarg_for_web="approach_id", wire=IdUnder("approach_id")
+        ),
+        "technique": Tool(
+            CASTABLE_TECHNIQUE,
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
+        "soulfray": Flag(wire=soulfray_wire),
+    }
+
     def execute(  # noqa: PLR0913 - the press kwargs are the verb's whole payload
         self,
         actor: ObjectDB,
@@ -247,11 +286,17 @@ class StandoffPressAction(Action):
 
         participant = _standoff_participant(actor)
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_STANDOFF_MESSAGE)
+            return cannot_now(RefusalReason.NO_STANDOFF)
         group = _resolve_group(participant, group_id)
         if group is None:
             return ActionResult(success=False, message=_NO_SUCH_GROUP_MSG)
-        approach = StandoffApproach.objects.filter(pk=approach_id).first()
+        if approach_id is None and technique_id is not None:
+            # A display of power: the approach that casts a technique.
+            approach = StandoffApproach.objects.filter(casts_technique=True).order_by("pk").first()
+            if approach is None:
+                return ActionResult(success=False, message=NO_DISPLAY_MESSAGE)
+        else:
+            approach = StandoffApproach.objects.filter(pk=approach_id).first()
         if approach is None:
             return ActionResult(success=False, message="No such approach.")
         technique = (
@@ -285,6 +330,11 @@ class StandoffTermsAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "group": Record(GROUP_HERE, kwarg_for_web="group_id", wire=IdUnder("group_id")),
+        "terms": Record(TERMS, kwarg_for_web="terms_id", wire=IdUnder("terms_id")),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -298,7 +348,7 @@ class StandoffTermsAction(Action):
 
         participant = _standoff_participant(actor)
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_STANDOFF_MESSAGE)
+            return cannot_now(RefusalReason.NO_STANDOFF)
         group = _resolve_group(participant, group_id)
         if group is None:
             return ActionResult(success=False, message=_NO_SUCH_GROUP_MSG)
@@ -348,7 +398,7 @@ class StandoffFightAction(Action):
 
         participant = _standoff_participant(actor)
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_STANDOFF_MESSAGE)
+            return cannot_now(RefusalReason.NO_STANDOFF)
         outcome = standoff_fight(participant, participant.encounter)
         _announce(participant, f"{_actor_label(participant)} breaks the standoff.", outcome)
         return _to_result(outcome)
@@ -365,6 +415,13 @@ class StandoffShareAngleAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "group": Record(GROUP_HERE, kwarg_for_web="group_id", wire=IdUnder("group_id")),
+        "angle": Record(
+            ANGLE_OF_GROUP, kwarg_for_web="faction_rule_id", wire=IdUnder("faction_rule_id")
+        ),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -378,7 +435,7 @@ class StandoffShareAngleAction(Action):
 
         participant = _standoff_participant(actor)
         if participant is None:
-            return ActionResult(success=False, message=NOT_IN_STANDOFF_MESSAGE)
+            return cannot_now(RefusalReason.NO_STANDOFF)
         group = _resolve_group(participant, group_id)
         if group is None:
             return ActionResult(success=False, message=_NO_SUCH_GROUP_MSG)
@@ -450,3 +507,151 @@ def _profile_message(change: str, profile: CharacterStandoffProfile) -> str:
     if change == ProfileChange.CAUSE:
         return f"Your cause is now {profile.get_cause_display()}."
     return "Your drives are updated."
+
+
+def _read_strength(text: str) -> int | None:
+    """A drive's strength as typed: its word (minor, major, defining) or its number."""
+    wanted = text.strip().lower()
+    for level in DriveStrength:
+        if wanted in {level.label.lower(), str(level.value)}:
+            return int(level.value)
+    return None
+
+
+@dataclass
+class _ProfileVerb(StandoffProfileAction):
+    """One kind of profile change as its own verb: ``change`` is fixed, the rest is typed."""
+
+    change: ClassVar[str]
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        kwargs.pop("change", None)
+        return super().execute(actor, context, change=self.change, **kwargs)
+
+
+@dataclass
+class StandoffOptInAction(_ProfileVerb):
+    """Let other player characters read and press you in a standoff."""
+
+    key: str = "standoff_opt_in"
+    name: str = "Standoff opt in"
+    change: ClassVar[str] = ProfileChange.OPT_IN
+
+
+@dataclass
+class StandoffOptOutAction(_ProfileVerb):
+    """Stop other player characters from reading and pressing you in a standoff."""
+
+    key: str = "standoff_opt_out"
+    name: str = "Standoff opt out"
+    change: ClassVar[str] = ProfileChange.OPT_OUT
+
+
+@dataclass
+class StandoffCauseAction(_ProfileVerb):
+    """Set the reason you would start a fight."""
+
+    key: str = "standoff_cause"
+    name: str = "Standoff cause"
+    change: ClassVar[str] = ProfileChange.CAUSE
+    inputs: ClassVar[dict[str, InputKind]] = {"cause": Choice(CauseKind)}
+
+
+@dataclass
+class StandoffDriveAction(_ProfileVerb):
+    """Set something you want, and how hard it pulls (minor, major or defining)."""
+
+    key: str = "standoff_drive"
+    name: str = "Standoff drive"
+    change: ClassVar[str] = ProfileChange.DRIVE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "drive": Record(DRIVE, kwarg_for_web="property_id", wire=IdUnder("property_id")),
+        "strength": Number(minimum=1, maximum=3, optional=True, reader=_read_strength),
+    }
+
+
+@dataclass
+class StandoffDropDriveAction(_ProfileVerb):
+    """Drop one of your drives."""
+
+    key: str = "standoff_drop_drive"
+    name: str = "Standoff drop drive"
+    change: ClassVar[str] = ProfileChange.DROP_DRIVE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "drive": Record(DRIVE, kwarg_for_web="property_id", wire=IdUnder("property_id")),
+    }
+
+
+@dataclass
+class StandoffProfileShowAction(Action):
+    """Show your own standoff profile: your consent, cause and drives (#4441). A listing."""
+
+    key: str = "standoff_profile_show"
+    name: str = "Standoff profile"
+    icon: str = "user-check"
+    category: str = "combat"
+    action_category: ActionCategory = ActionCategory.SOCIAL
+    target_type: TargetType = TargetType.SELF
+    costs_turn: bool = False
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.standoffs.services.character_profile import build_profile_view  # noqa: PLC0415
+
+        sheet = _sheet(actor)
+        if sheet is None:
+            return ActionResult(success=False, message=NO_PROFILE_MESSAGE)
+        view = build_profile_view(sheet)
+        consent = "can" if view.opted_in else "cannot"
+        lines = [
+            f"Other player characters {consent} read and press you in a standoff.",
+            f"Cause: {view.cause_label}.",
+        ]
+        if view.drives:
+            lines.append("Drives:")
+            lines.extend(f"  {d.name} ({d.strength_label})" for d in view.drives)
+        else:
+            lines.append("You have no drives.")
+        if view.locked:
+            lines.append(view.locked_reason)
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class StandoffSummaryAction(Action):
+    """Show the standoff as the actor may see it: as a participant, a GM or an onlooker.
+
+    A listing. A participant gets their own view; anyone else in a room whose encounter is in
+    its standoff gets the GM view when they GM that scene (or are staff), else the public
+    summary (#4354).
+    """
+
+    key: str = "standoff_summary"
+    name: str = "Standoff"
+    icon: str = "eye"
+    category: str = "combat"
+    action_category: ActionCategory = ActionCategory.SOCIAL
+    target_type: TargetType = TargetType.SELF
+    costs_turn: bool = False
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from actions.definitions.standoff_views import render_summary  # noqa: PLC0415
+
+        text = render_summary(actor)
+        if text is None:
+            return cannot_now(RefusalReason.NO_STANDOFF)
+        return ActionResult(success=True, message=text)

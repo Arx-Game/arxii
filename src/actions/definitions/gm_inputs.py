@@ -26,10 +26,10 @@ def as_target(value: Any) -> dict[str, Any]:
 
 def _groups_run_by(actor: ObjectDB) -> list[StandoffGroup]:  # noqa: OBJECTDB_PARAM - the actor
     """The groups of the standoff in the actor's room, when the actor may rule on it."""
-    from commands.standoff import _room_standoff_encounter  # noqa: PLC0415
+    from actions.definitions.standoff_views import room_standoff_encounter  # noqa: PLC0415
     from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
 
-    encounter = _room_standoff_encounter(actor)
+    encounter = room_standoff_encounter(actor)
     account = acting_account(actor, {}) or resolve_account_or_none(actor)
     if encounter is None or account is None:
         return []

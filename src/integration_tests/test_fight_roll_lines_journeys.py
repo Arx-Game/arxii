@@ -397,7 +397,7 @@ class APressInAStandoff(JourneyCase):
         """Regression for #5373. A press wrote a room row and stored no roll."""
         success = ensure_canonical_check_outcome("Success")
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(success):
-            told = self.telnet(self.ysmay, "standoff press Bribe (journey) Maud")
+            told = self.telnet(self.ysmay, "standoff press Bribe (journey) on Maud")
 
         self.assertIn("Success", told)
         lines = [

@@ -115,7 +115,7 @@ class HungerTests(CauseBase):
         self.assertEqual(clock, "Hunger margin 30%, widening 10 each action nobody feeds them.")
 
     def test_the_gm_force_line_reads_the_widened_margin(self) -> None:
-        from commands.standoff import _render_gm_view
+        from actions.definitions.standoff_views import render_gm_view
 
         with patch(LEVEL, return_value=STRONG):
             open_standoff(self.encounter)
@@ -124,7 +124,7 @@ class HungerTests(CauseBase):
             view = build_gm_standoff_view(self.encounter)
         (group,) = view.groups
         self.assertEqual((group.cause_margin_percent, group.effective_margin_percent), (0, 30))
-        self.assertIn("(margin 30%)", "\n".join(_render_gm_view(view)))
+        self.assertIn("(margin 30%)", "\n".join(render_gm_view(view)))
 
     def test_each_party_action_moves_the_clock_and_arrival_does_not(self) -> None:
         with patch(LEVEL, return_value=PARTY):
@@ -241,7 +241,7 @@ class TerritoryTests(CauseBase):
         )
 
     def test_the_gm_view_and_its_telnet_text_carry_the_clock_and_the_rule_effect(self) -> None:
-        from commands.standoff import _render_gm_view
+        from actions.definitions.standoff_views import render_gm_view
 
         FactionRuleFactory(creature_template=self.template, rule={}, cause_effect="provoke")
         for mook in self.mooks:
@@ -254,7 +254,7 @@ class TerritoryTests(CauseBase):
         (group,) = view.groups
         self.assertEqual(group.cause_clock, "Patience: 1 of 3 actions.")
         self.assertEqual(group.faction_rules[0].cause_effect, CauseEffect.PROVOKE)
-        text = "\n".join(_render_gm_view(view))
+        text = "\n".join(render_gm_view(view))
         self.assertIn("    Patience: 1 of 3 actions.", text)
         self.assertIn(" - provokes them - matches", text)
 

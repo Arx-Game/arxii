@@ -343,5 +343,5 @@ class DisplayActionDispatchTests(DisplayPressBase):
     def test_an_unknown_technique_id_is_refused(self) -> None:
         detail = self._press(technique_id=999999)
         self.assertFalse(detail.success)
-        self.assertEqual(detail.message, "No such technique.")
+        self.assertEqual(detail.message, "'999999' not found.")
         self.assertEqual(self._spent(), 0)

@@ -82,7 +82,9 @@ class StandoffJourneyBase(JourneyCase):
 
     def press(self, outcome) -> str:
         with force_check_outcome(outcome):
-            return self.telnet(self.ysmay, "standoff press Bored Menace (journey) Roadside Toughs")
+            return self.telnet(
+                self.ysmay, "standoff press Bored Menace (journey) on Roadside Toughs"
+            )
 
 
 class PressCarriesIntoTheAmbush(StandoffJourneyBase):
