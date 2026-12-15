@@ -13,7 +13,7 @@ from actions.factories import ActionTemplateFactory
 from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase
 from world.societies.factories import OrganizationFactory
 
-# challenge, rally and send_away have their own line for somebody elsewhere, and read as
+# challenge and rally have their own line for somebody elsewhere, and read as
 # that (``OldFaceReadsAsElsewhereJourneyTests``). Study answers with the look's line.
 FOX_ACTIONS = ("persuade", "study")
 

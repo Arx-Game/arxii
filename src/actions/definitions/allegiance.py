@@ -15,12 +15,15 @@ success that didn't happen.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.constants import ActionCategory
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory
+from actions.errors import TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.shapes import NamedRow, PersonSeen
 from actions.prerequisites import Prerequisite
-from actions.types import TargetType
+from actions.types import PersonInput, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -30,12 +33,36 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionTemplate
 
 
+def _won_over_here(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The won-over opponents standing in the actor's room: the nameless NPCs a fight left."""
+    from world.combat.constants import OpponentStatus  # noqa: PLC0415
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+    return CombatOpponent.objects.filter(
+        status=OpponentStatus.WON_OVER, objectdb__db_location=actor.location
+    ).select_related("objectdb")
+
+
+def _won_over_opponents() -> NamedRow:
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+    return NamedRow(CombatOpponent, _won_over_here)
+
+
 def _resolve_send_away_target(kwargs: dict) -> tuple[ObjectDB | None, CombatOpponent | None]:
-    """(NPC body, CombatOpponent or None) from ``combat_opponent_id`` or
-    ``target_persona_id``."""
+    """(NPC body, CombatOpponent or None) from the bound ``opponent`` or ``target``, else from
+    the ids a persona menu or the web sent (``combat_opponent_id``, ``target_persona_id``)."""
     from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
+    bound_opponent = kwargs.get("opponent")
+    if isinstance(bound_opponent, CombatOpponent):
+        return bound_opponent.objectdb, bound_opponent
+    bound_person = kwargs.get("target")
+    if isinstance(bound_person, PersonInput):
+        return bound_person.character, None
     opponent_id = kwargs.get("combat_opponent_id")
     if opponent_id:
         opponent = CombatOpponent.objects.filter(pk=opponent_id).select_related("objectdb").first()
@@ -77,7 +104,6 @@ def _drop_named_npc(body: ObjectDB, condition: ConditionTemplate | None) -> None
 #: (#4091 task 12, #5439). The test is ``answers_for_itself``
 #: (``world/roster/services/activity.py``): a player character, or a story NPC a staff
 #: account plays. Never matched on a name.
-_NOT_HERE_MESSAGE = "They are not here."
 _NOT_AN_NPC_SEND_AWAY_MESSAGE = "They have a will of their own; you cannot send them away."
 
 
@@ -97,13 +123,17 @@ class HoldsAllegianceOverTargetPrerequisite(Prerequisite):
         )
         from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
-        body, _opponent = _resolve_send_away_target((context or {}).get("kwargs", {}))
+        kwargs = (context or {}).get("kwargs", {})
+        body, _opponent = _resolve_send_away_target(kwargs)
+        if body is None and not kwargs.get("target_persona_id"):
+            return False, TARGET_MISSING_MESSAGE
+        # A target who is not here is answered as one the actor cannot see.
         if (
             body is None
             or body.db_location_id is None
             or body.db_location_id != actor.db_location_id
         ):
-            return False, _NOT_HERE_MESSAGE
+            return False, CANNOT_SEE_THEM_MESSAGE
         sheet = body.character_sheet
         if sheet is not None and answers_for_itself(sheet):
             return False, _NOT_AN_NPC_SEND_AWAY_MESSAGE
@@ -123,11 +153,14 @@ class SendAwayAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
-    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
-        if super().persona_not_worn_refusal(actor, kwargs) is None:
-            return None
-        return _NOT_HERE_MESSAGE
+    # A person, or a nameless NPC a fight won over. The web sends a face as
+    # ``target_persona_id`` and a won-over opponent as ``combat_opponent_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(PersonSeen(), optional=True),
+        "opponent": Record(
+            _won_over_opponents(), optional=True, kwarg_for_web="combat_opponent_id"
+        ),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HoldsAllegianceOverTargetPrerequisite()]
@@ -144,6 +177,8 @@ class SendAwayAction(Action):
         from world.scenes.narrator import narrate_room_outcome  # noqa: PLC0415
 
         body, opponent = _resolve_send_away_target(kwargs)
+        if body is None:
+            return _ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         room = body.location
         name = _display_name(body)
         actor_name = _display_name(actor)

@@ -36,14 +36,14 @@ BY_TARGET_PERSONA_ID = (
     "intimidate",
     "scene_succor",
     "scene_interpose",
+    "send_away",
+    "charm_asset",
 )
 
 # These answer such a face with what they say of anybody who is not there, so that the reply
 # never says the person is in front of the asker under another face.
 ANSWERED_AS_ELSEWHERE = {
-    "charm_asset": "They are not here.",
     "rally": "They are not here.",
-    "send_away": "They are not here.",
     "invite_to_voyage": "You aren't on a voyage.",
     "org_invite": "You must be in the same room to invite someone.",
 }

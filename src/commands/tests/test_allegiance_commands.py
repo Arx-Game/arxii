@@ -262,8 +262,8 @@ class CmdRetainTests(TestCase):
         texts = _msg_texts(cmd.caller.msg)
         self.assertTrue(any("charmed" in text.lower() for text in texts))
 
-    def test_retain_accepts_hyphenated_personal_favor(self) -> None:
-        cmd = self._run(self.initiator_char, f"{self.target_char.key}=personal-favor")
+    def test_retain_accepts_personal_favor(self) -> None:
+        cmd = self._run(self.initiator_char, f"{self.target_char.key}=personal_favor")
 
         texts = _msg_texts(cmd.caller.msg)
         self.assertTrue(any("charmed" in text.lower() for text in texts))

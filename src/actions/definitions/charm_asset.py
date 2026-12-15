@@ -10,20 +10,30 @@ leverage gate, and the asset persists beyond the condition's duration.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.constants import ActionCategory
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory
+from actions.errors import TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import Choice, InputKind, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
-from actions.types import TargetType
+from actions.types import PersonInput, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext, ActionResult
 
-# Same role contexts as coercion — charm-acquired assets serve the same roles.
-_CHARMABLE_ROLE_CONTEXTS = frozenset({"informant", "contact", "personal_favor"})
+
+class CharmRole(StrEnum):
+    """The roles a charmed NPC may serve: the same role contexts as coercion."""
+
+    INFORMANT = "informant"
+    CONTACT = "contact"
+    PERSONAL_FAVOR = "personal_favor"
+
 
 #: A character that answers for itself can't be "taken into service" like an NPC
 #: (#4091 task 12, #5439). The test is ``answers_for_itself``
@@ -57,7 +67,13 @@ class CharmedByActorPrerequisite(Prerequisite):
         from world.scenes.name_search import face_reaches  # noqa: PLC0415
 
         kwargs = (context or {}).get("kwargs", {})
-        persona = known_persona(kwargs.get("target_persona_id"))
+        person = kwargs.get("target")
+        if isinstance(person, PersonInput):
+            persona = person.persona
+        elif kwargs.get("target_persona_id") is None:
+            return False, TARGET_MISSING_MESSAGE
+        else:
+            persona = known_persona(kwargs.get("target_persona_id"))
         body = persona.character_sheet.character if persona else None
         # A face not worn now is as far off as anybody in another room (#5403).
         if (
@@ -66,7 +82,7 @@ class CharmedByActorPrerequisite(Prerequisite):
             or body.db_location_id != actor.db_location_id
             or not face_reaches(actor, persona)
         ):
-            return False, "They are not here."
+            return False, CANNOT_SEE_THEM_MESSAGE
         if answers_for_itself(persona.character_sheet):
             return False, _NOT_AN_NPC_RETAIN_MESSAGE
         kinds = frozenset({Allegiance.ALLY_OF_CASTER})
@@ -79,14 +95,19 @@ class CharmedByActorPrerequisite(Prerequisite):
 class CharmAssetAction(Action):
     """Extract a charmed NPC as a charm-acquired asset (#2502)."""
 
-    # The prerequisite answers a face not worn now in the words of its own refusal.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "charm_asset"
     name: str = "Charm into Asset"
     icon: str = "heart"
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+
+    # The charmed person, and the role they are taken into service as: the web sends them as
+    # ``target_persona_id`` and ``role_context``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(PersonSeen()),
+        "role_context": Choice(CharmRole),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [CharmedByActorPrerequisite()]
@@ -99,18 +120,13 @@ class CharmAssetAction(Action):
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
         from world.assets.services import CharmError, charm_into_asset  # noqa: PLC0415
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         role_context = kwargs.get("role_context")
-        if role_context not in _CHARMABLE_ROLE_CONTEXTS:
-            return _ActionResult(
-                success=False,
-                message="Acquire them as what? (informant / contact / personal-favor)",
-            )
-        target_persona = known_persona(kwargs.get("target_persona_id"))
-        if target_persona is None:
-            return _ActionResult(success=False, message="No such target.")
+        person = kwargs.get("target")
+        if not isinstance(person, PersonInput) or role_context is None:
+            return _ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        target_persona = person.persona
 
         target_character = target_persona.character_sheet.character
         if target_character is None:
@@ -133,7 +149,7 @@ class CharmAssetAction(Action):
             asset = charm_into_asset(
                 charmer_persona=persona_for_character(actor),
                 target_persona=target_persona,
-                role_context=role_context,
+                role_context=str(role_context),
             )
         except CharmError as exc:
             return _ActionResult(success=False, message=exc.user_message)
