@@ -41,6 +41,7 @@ from world.fatigue.services import effort_check_modifier
 from world.locations.constants import LocationParentType, StatKey
 from world.locations.models import LocationStatBound, LocationValueOverride
 from world.locations.services import effective_value, stat_bounds
+from world.seeds.modifier_values import seed_value_rows
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -50,38 +51,9 @@ from world.traits.models import (
     TraitType,
 )
 
-#: A boss tier's offset under the rows the old constants held, used as the starting row.
+#: The seeded rows' values (``world.seeds.modifier_values.seed_value_rows``) these tests start from.
 OLD_BOSS_OFFSET = Decimal(2)
 OLD_EXTREME_EFFORT = 4
-OLD_LIGHTING_BOUNDS = (-2, 2)
-
-
-def seed_value_rows() -> None:
-    """The three row sets as the old constants held them, so a test varies one of them."""
-    for tier, offset in (
-        (OpponentTier.MOOK, 0),
-        (OpponentTier.ELITE, 1),
-        (OpponentTier.BOSS, 2),
-        (OpponentTier.HERO_KILLER, 3),
-    ):
-        OpponentTierTemplate.objects.update_or_create(
-            tier=tier, defaults={"base_health": 30, "toughness_levels": Decimal(offset)}
-        )
-    for effort_level, value in (
-        (EffortLevel.VERY_LOW, -3),
-        (EffortLevel.LOW, -1),
-        (EffortLevel.MEDIUM, 0),
-        (EffortLevel.HIGH, 2),
-        (EffortLevel.EXTREME, OLD_EXTREME_EFFORT),
-    ):
-        EffortCheckModifier.objects.update_or_create(
-            effort_level=effort_level, defaults={"modifier_value": value}
-        )
-    for stat_key in StatKey:
-        low, high = OLD_LIGHTING_BOUNDS if stat_key == StatKey.LIGHTING else (0, 100)
-        LocationStatBound.objects.update_or_create(
-            stat_key=stat_key, defaults={"minimum": low, "maximum": high}
-        )
 
 
 def set_boss_offset(levels: Decimal) -> None:

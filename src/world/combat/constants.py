@@ -6,6 +6,7 @@ import issues when serializers need to reference them.
 """
 
 from datetime import timedelta
+from decimal import Decimal
 from typing import Final
 
 from django.db import models
@@ -764,7 +765,8 @@ class ClashResolution(models.TextChoices):
 # starting points.
 # ---------------------------------------------------------------------------
 
-# Per-tier stat defaults.  SWARM uses count/body mechanics; base_health is 0
+# Per-tier stat defaults.  ``toughness_levels`` is the levels a tier adds to an opponent's
+# toughness (a placeholder staff tune).  SWARM uses count/body mechanics; base_health is 0
 # because individual bodies have toughness, not a single HP pool.
 DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
     OpponentTier.SWARM: {
@@ -776,6 +778,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": 4,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(0),
     },
     OpponentTier.MOOK: {
         "base_health": 30,
@@ -786,6 +789,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(0),
     },
     OpponentTier.ELITE: {
         "base_health": 80,
@@ -796,6 +800,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(1),
     },
     OpponentTier.BOSS: {
         "base_health": 300,
@@ -806,6 +811,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,  # authored per-fight
         "boss_phase_count": 3,
+        "toughness_levels": Decimal(2),
     },
     OpponentTier.HERO_KILLER: {
         "base_health": 9999,
@@ -816,6 +822,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(3),
     },
 }
 

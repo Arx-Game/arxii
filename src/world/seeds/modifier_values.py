@@ -43,8 +43,16 @@ from world.checks.modifier_models import (
 )
 from world.checks.scale_config import SINGLETON_PK, CheckScaleConfig
 from world.checks.types import round_half_up
-from world.combat.models import ImpactGradeShare, MitigationByGap
-from world.fatigue.models import SINGLETON_PK as FATIGUE_SINGLETON_PK, FatigueConfig
+from world.combat.constants import DEFAULT_TIER_TEMPLATES
+from world.combat.models import ImpactGradeShare, MitigationByGap, OpponentTierTemplate
+from world.fatigue.constants import EffortLevel
+from world.fatigue.models import (
+    SINGLETON_PK as FATIGUE_SINGLETON_PK,
+    EffortCheckModifier,
+    FatigueConfig,
+)
+from world.locations.constants import StatKey
+from world.locations.models import LocationStatBound
 from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 
@@ -451,10 +459,61 @@ def seed_pool_and_cap_lanes() -> None:
     )
 
 
+# The flat number a check at each effort level adds to its roll (#5350). Placeholders for staff.
+_EFFORT_CHECK_MODIFIERS: tuple[tuple[str, int], ...] = (
+    (EffortLevel.VERY_LOW, -3),
+    (EffortLevel.LOW, -1),
+    (EffortLevel.MEDIUM, 0),
+    (EffortLevel.HIGH, 2),
+    (EffortLevel.EXTREME, 4),
+)
+
+# The inclusive (minimum, maximum) each location stat's final value is held to (#5350).
+# Lighting is signed (-2 pitch dark to +2 blinding); every other stat is non-negative, and its
+# floor of 0 is the "counters never harm" guarantee (#1514). The weather and comfort axes run
+# to tens of thousands because weather, wounds and magic all pour into one pool. Placeholders.
+_STAT_BOUNDS: tuple[tuple[str, int, int], ...] = (
+    (StatKey.CRIME, 0, 100),
+    (StatKey.ORDER, 0, 100),
+    (StatKey.CLEANLINESS, 0, 100),
+    (StatKey.LIGHTING, -2, 2),
+    (StatKey.NOISE, 0, 100),
+    (StatKey.TRAFFIC, 0, 100),
+    (StatKey.COLD, 0, 100_000),
+    (StatKey.HEAT, 0, 100_000),
+    (StatKey.WET, 0, 100_000),
+    (StatKey.WIND, 0, 100_000),
+    (StatKey.DRY, 0, 100_000),
+    (StatKey.AMENITY, 0, 1_000_000),
+    (StatKey.SUN, 0, 100_000),
+)
+
+
+def seed_value_rows() -> None:
+    """Create the rows that hold tuning numbers the code used to hardcode (#5350).
+
+    One ``OpponentTierTemplate`` per opponent tier (its toughness offset is the point; the rest
+    are the authored scaling defaults), one ``EffortCheckModifier`` per effort level and one
+    ``LocationStatBound`` per location stat. A missing row raises where it is read, so a
+    bootstrap or E2E database, which runs no migrations, needs them seeded. Written from
+    explicit values, never a factory, and create-if-missing so a staff retune survives.
+    """
+    for tier, stats in DEFAULT_TIER_TEMPLATES.items():
+        OpponentTierTemplate.objects.get_or_create(tier=tier, defaults=stats)
+    for effort_level, modifier_value in _EFFORT_CHECK_MODIFIERS:
+        EffortCheckModifier.objects.get_or_create(
+            effort_level=effort_level, defaults={"modifier_value": modifier_value}
+        )
+    for stat_key, minimum, maximum in _STAT_BOUNDS:
+        LocationStatBound.objects.get_or_create(
+            stat_key=stat_key, defaults={"minimum": minimum, "maximum": maximum}
+        )
+
+
 def seed_modifier_value_tables() -> None:
     """Create the example baseline, size fraction and taper rows for the check, stat and
-    maneuver effect lanes, the pool and cap lanes' baselines, and the cast-level rows, if
-    missing.
+    maneuver effect lanes, the pool and cap lanes' baselines, the cast-level rows and the
+    tier toughness, effort and stat bound rows, if missing.
 
     No ``ModifierValue`` row is seeded: values are derived from the fractions and the
     baselines, and an override row is staff's to add.
@@ -462,6 +521,7 @@ def seed_modifier_value_tables() -> None:
     seed_check_level_baselines()
     seed_pool_and_cap_lanes()
     seed_level_seam_tables()
+    seed_value_rows()
     _seed_fractions(ModifierLane.CHECK)
     _seed_taper(ModifierLane.CHECK, _TAPERED_KINDS)
     for lane, start, large_values in _LANE_SCALES:
