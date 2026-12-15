@@ -114,9 +114,12 @@ class HiringAnNPC(JourneyCase):
         self.assertIn("No interaction in progress. Use 'hire <name>' to start one.", told)
         self.assertIn("Here: Old Marta", strip_ansi(told))
         for line, reply in (
-            ("hire end", "No interaction is in progress."),
-            ("hire offer 1", "No interaction is in progress."),
-            ("hire Nobody", "No one like that is here, and no NPC role by that name or id."),
+            ("hire end", "That cannot be done now. You are not speaking with anyone."),
+            (
+                f"hire offer {self.letter.pk}",
+                "That cannot be done now. You are not speaking with anyone.",
+            ),
+            ("hire Nobody", "'Nobody' not found."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
 
@@ -124,18 +127,15 @@ class HiringAnNPC(JourneyCase):
         self.assertIn("You begin speaking with Old Marta.", told)
         self.assertIn(f"[#{self.letter.pk}] Carry a letter (final) [mission]", told)
         self.assertIn(
-            "You already have an interaction in progress. Use 'hire end' first.",
+            "That cannot be done now. You are already speaking with someone; end that first.",
             self.telnet(self.ysmay, "hire Old Marta"),
         )
         told = strip_ansi(self.telnet(self.ysmay, "hire"))
         self.assertIn("Speaking with Barkeep", told)
         self.assertIn("rapport 0", told)
         self.assertIn("Carry a letter", told)
-        self.assertIn(
-            "Usage: hire offer <offer id> [acknowledge_risk=yes]",
-            self.telnet(self.ysmay, "hire offer soon"),
-        )
-        self.assertIn("That offer was not found.", self.telnet(self.ysmay, "hire offer 99999"))
+        self.assertIn("'soon' not found.", self.telnet(self.ysmay, "hire offer soon"))
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "hire offer 99999"))
         # An offer of another role is not this barkeep's to give.
         elsewhere = mission_offer(NPCRoleFactory(name="Smith"), label="Shoe a horse")
         self.assertIn(
@@ -167,19 +167,19 @@ class HiringAnNPC(JourneyCase):
         self.telnet(self.ysmay, "hire Old Marta")
         told = self.telnet(self.ysmay, f"hire offer {marsh.pk}")
         self.assertIn("This job is dangerous (risk tier 3). At stake:", told)
-        self.assertIn("Accept again with acknowledge_risk=yes to take the job anyway.", told)
+        self.assertIn(
+            "Accept again with the /acknowledge_risk switch to take the job anyway.", told
+        )
         self.assertFalse(MissionInstance.objects.filter(source_offer=marsh).exists())
         self.assertIn(
             "Mission 'Cross the marsh' accepted.",
-            self.telnet(self.ysmay, f"hire offer {marsh.pk} acknowledge_risk=yes"),
+            self.telnet(self.ysmay, f"hire/acknowledge_risk offer {marsh.pk}"),
         )
         self.assertTrue(MissionInstance.objects.filter(source_offer=marsh).exists())
 
     def test_a_named_npc_remembers_her(self) -> None:
         gerald = PersonaFactory(name="Gerald")
-        self.assertIn(
-            "Could not find persona 'Nobody'.", self.telnet(self.ysmay, "hire Barkeep as Nobody")
-        )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "hire Barkeep as Nobody"))
         self.assertIn(
             "You begin speaking with Gerald.", self.telnet(self.ysmay, "hire Barkeep as Gerald")
         )
@@ -195,17 +195,14 @@ class HiringAnNPC(JourneyCase):
             self.letter, self.ysmay.sheet_data.primary_persona, message="Come at once."
         )
         for line, reply in (
-            ("hire accept", "Usage: hire accept <summons-id> [confirm]"),
-            ("hire decline", "Usage: hire decline <summons-id>"),
-            (
-                "hire accept soon",
-                "Usage: hire accept <summons-id> [confirm] / hire decline <summons-id>",
-            ),
-            ("hire accept 99999", "No summons #99999 found."),
+            ("hire accept", "hire[/confirm] accept <summons>"),
+            ("hire decline", "hire decline <summons>"),
+            ("hire accept soon", "'soon' not found."),
+            ("hire accept 99999", "'99999' not found."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertIn(
-            f"Summons #{summons.pk} is not directed at you.",
+            f"'{summons.pk}' not found.",
             self.telnet(hobb, f"hire accept {summons.pk}"),
         )
         told = self.telnet(self.ysmay, f"hire accept {summons.pk}")
@@ -214,7 +211,7 @@ class HiringAnNPC(JourneyCase):
         self.assertEqual(run.accepted_as_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(OfferSummons.objects.get(pk=summons.pk).status, SummonsStatus.ACCEPTED)
         self.assertIn(
-            f"Summons #{summons.pk} is already accepted.",
+            "This summons is already accepted.",
             self.telnet(self.ysmay, f"hire decline {summons.pk}"),
         )
 

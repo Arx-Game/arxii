@@ -354,7 +354,7 @@ class TypedRealNameJourneyTests(_StagCase):
         own = self.rook_sheet.primary_persona
         for item, name, face in (("Locket", "Rook", own), ("Ribbon", "Stag", self.stag)):
             _give(self.wren, item)
-            self.told(f"keepsake {item} = person {name} ; words")
+            self.told(f"keepsake {item} kind=person subject={name} text=words")
             self.assertEqual(Keepsake.objects.latest("pk").subject_persona, face, name)
 
     def test_no_list_or_letter_shows_the_mask_while_it_is_worn(self) -> None:
@@ -406,7 +406,7 @@ class TypedRealNameJourneyTests(_StagCase):
         SceneParticipationFactory(scene=self.scene, account=self.wren.db_account, is_owner=True)
         for line in (
             "scene gm {}",
-            "gm check {} Perception=normal",
+            "gm check {} for Perception=normal",
             "gm award {} xp=1",
             "gm condition {} condition=tester",
             "gm dramatic {} reason=tester",
@@ -438,11 +438,11 @@ class OldMaskNameJourneyTests(_StagCase):
 
     def test_no_contact_reaches_it_and_a_record_still_names_it(self) -> None:
         NPCRoleFactory(name="Broker")
-        self.assertEqual(self.told("hire Broker as Stag"), "Could not find persona 'Stag'.")
+        self.assertEqual(self.told("hire Broker as Stag"), "'Stag' not found.")
         TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
         self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
         _give(self.wren, "Locket")
-        self.told("keepsake Locket = person Stag ; words")
+        self.told("keepsake Locket kind=person subject=Stag text=words")
         self.assertEqual(Keepsake.objects.latest("pk").subject_persona, self.stag)
 
     def test_vault_access_and_an_event_invitation_do_not_find_it(self) -> None:
@@ -753,6 +753,7 @@ def _give(holder, name: str) -> None:
         game_object=obj,
         holder_character_sheet=holder.sheet_data,
     )
+    holder.carried_items.invalidate()
 
 
 @tag("regression")
@@ -868,17 +869,17 @@ class CovenantByAFaceJourneyTests(_StagCase):
 
     def test_the_mask_is_not_a_member_for_rank_kick_or_transfer(self) -> None:
         for line in (
-            "covenant rank Stag Veteran",
+            "covenant rank Stag=Veteran",
             "covenant kick Stag",
             "covenant transfer Stag",
         ):
-            self.assertEqual(self.told(line), "'Stag' is not a member of that covenant.", line)
+            self.assertEqual(self.told(line), "'Stag' not found.", line)
         self.assertEqual(self.vow_row(), (self.soldier.pk, True))
         self.assertNotIn("Rook", strip_ansi(self.said(self.wren) + self.said(self.ash)))
 
     def test_the_face_that_swore_is_ranked_by_its_name(self) -> None:
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
-        self.assertEqual(self.told("covenant rank Rook Veteran"), "Rank assigned.")
+        self.assertEqual(self.told("covenant rank Rook=Veteran"), "Rank assigned.")
         self.assertEqual(self.vow_row(), (self.veteran.pk, True))
 
 
