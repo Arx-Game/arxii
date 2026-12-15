@@ -111,8 +111,11 @@ from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
-RAMPART_INTEGRITY = 10
-BRUTE_SWING = 12
+# The brute's swing at a level-1 character: the middle of the seeded damage range at the gap to her
+# toughness, less her mitigation, worked out as 9 in the npcs-close-in journeys. A rampart one point
+# short of it falls to that one swing.
+BRUTE_SWING = 9
+RAMPART_INTEGRITY = BRUTE_SWING - 1
 # A botch rebounds the technique's committed power as lost ground: round(power x 0.5 x 0.5)
 # on the default clash config. The technique below (intensity 5) commits a power of a few
 # points, which rebounds as 1, so one point of integrity is what a single botch is sure to drain.
@@ -366,8 +369,12 @@ class ADistinctionClimbsTheBarricade(ClimbingABarricade):
         self.assertEqual(len(offered), 1, [a.display_name for a in offered])
         self.assertEqual(offered[0].ref.challenge_instance_id, gate.pk)
 
-    def test_two_ways_to_climb_offer_one_climb_rolled_with_the_stronger(self) -> None:
-        """Sure Grip (2 points of traversal) beside Wall-Runner (+4): one entry, rolls 4."""
+    def test_two_ways_to_climb_offer_one_climb_and_neither_adds_to_the_roll(self) -> None:
+        """Sure Grip beside Wall-Runner: one entry, and the roll adds neither.
+
+        A capability decides whether the approach can be tried and adds nothing to the roll;
+        only an authored check link would (ADR-0145, amended in #5350).
+        """
         sure_grip = ConditionTemplateFactory(name="Sure Grip")
         ConditionCapabilityEffectFactory(
             condition=sure_grip,
@@ -397,7 +404,7 @@ class ADistinctionClimbsTheBarricade(ClimbingABarricade):
             )
 
         self.assertEqual(names.count("Climb Over"), 1, names)
-        self.assertEqual(rolled.call_args.kwargs["extra_modifiers"], WALL_RUNNER)
+        self.assertEqual(rolled.call_args.kwargs["extra_modifiers"], 0)
         self.assertFalse(ChallengeInstance.objects.get(pk=gate.pk).is_active)
 
 
