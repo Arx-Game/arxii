@@ -1,8 +1,8 @@
-"""Shared pull-keyword parsing mixin for telnet commands (#1919).
+"""Shared pull-keyword parsing mixin for the consent commands (#1919).
 
-Extracted from ``_CombatCommandMixin`` so that both combat commands
-(``cast``/``clash``) and consent commands (``persuade``/``intimidate``/…)
-can reuse the same pull-parser without duplicating logic.
+The combat commands (``cast``/``clash``/``combat pull``) read ``pull=`` through the shared
+form parser and the pull inputs (``actions.definitions.pull_inputs``, #5350). The consent
+commands (``persuade``/``intimidate``/...) still parse their own line and use this mixin.
 
 The ``beseech=`` token is a COVENANT_ROLE combat mechanic (#1718) and is
 meaningless for social actions. It stays in ``_PULL_KWARG_KEYS`` so
@@ -21,7 +21,6 @@ from commands.exceptions import CommandError
 from commands.parsing import parse_whole_number
 from commands.utils.held_resonance import held_resonance
 from commands.utils.thread_lookup import find_thread
-from world.magic.constants import MAX_RESONANCE_BURN
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -180,51 +179,6 @@ class PullParsingMixin:
         beseech_bonus = cls._validate_pull_beseech(beseech_val)
         return remainder, pull_val, pull_tier, beseech_bonus
 
-    @staticmethod
-    def _extract_burn_keyword(
-        raw: str, *, has_pull: bool
-    ) -> tuple[str, tuple[tuple[str, int], ...]]:
-        """Strip ``burn=<resonance>:<points>[,<resonance>:<points>]`` from *raw* (#5347).
-
-        Order-independent, single token, like ``givein=``. Each part names one resonance
-        she holds and how many points of it to burn.
-
-        Returns ``(remainder, parts)``; ``parts`` is ``(resonance name, points)`` pairs in
-        the order typed, empty when the keyword is absent. The names are resolved by
-        ``_resolve_cast_pull``.
-
-        Raises:
-            CommandError: If a part is not ``<resonance>:<points>`` with whole points, a
-                resonance is named twice, the points add up to more than the most a burn
-                may ask, or a burn is asked for without ``pull=`` (no pull, no burn).
-        """
-        parts: list[tuple[str, int]] = []
-        kept: list[str] = []
-        for token in raw.split():
-            if not token.lower().startswith(_BURN_PREFIX):
-                kept.append(token)
-                continue
-            for entry in token[len(_BURN_PREFIX) :].split(","):
-                name, separator, points_str = entry.rpartition(":")
-                name = name.strip()
-                # isdecimal, not isdigit: "²" is a digit that int() refuses.
-                if not separator or not name or not points_str.isdecimal():
-                    msg = f"Invalid burn '{entry}'. {_BURN_USAGE}"
-                    raise CommandError(msg)
-                parts.append((name, int(points_str)))
-        names = [name.lower() for name, _points in parts]
-        if len(set(names)) != len(names):
-            msg = "Name each resonance you burn once: burn=<resonance>:<points>."
-            raise CommandError(msg)
-        if sum(points for _name, points in parts) > MAX_RESONANCE_BURN:
-            msg = f"That is too much to burn. {_BURN_USAGE}"
-            raise CommandError(msg)
-        if any(points > 0 for _name, points in parts) and not has_pull:
-            from world.magic.exceptions import ResonanceBurnNeedsPull  # noqa: PLC0415
-
-            raise CommandError(ResonanceBurnNeedsPull.user_message)
-        return " ".join(kept), tuple(parts)
-
     def _thread_and_payer(self, sheet: CharacterSheet, val: str) -> tuple[Thread, Resonance | None]:
         """Resolve one ``pull=`` entry, ``<thread>`` or ``<thread>:<resonance>`` (#5123).
 
@@ -264,30 +218,25 @@ class PullParsingMixin:
         pull_thread_str: str | None,
         pull_tier: int,
         beseech_bonus: int = 0,
-        burn: tuple[tuple[str, int], ...] = (),
     ) -> CastPullDeclaration | None:
         """Return a ``CastPullDeclaration`` if *pull_thread_str* is set, else ``None``.
 
         Resolves threads by name/id owned by the caller's character sheet (active only).
         The threads may be of different resonances; each is paid from its own (#5066,
-        maintainer ruling 2026-11-11). A burn names its own resonances, any she holds (#5347).
+        maintainer ruling 2026-11-11).
 
         Args:
             pull_thread_str: Comma-separated thread names/ids, or ``None``.
             pull_tier: Integer tier (1–3).
             beseech_bonus: Emergency thread-bond draw bonus (#1718); 0 means
                 no emergency draw was invoked. Social commands always pass 0.
-            burn: ``(resonance name, points)`` pairs to burn with the pull for strain
-                (#4736, #5347), from ``_extract_burn_keyword``; empty for none.
 
         Raises:
-            CommandError: If any thread is not found or is retired, or a burn names a
-                resonance she does not hold.
+            CommandError: If any thread is not found or is retired.
         """
         if pull_thread_str is None:
             return None
 
-        from world.magic.types.burn import BurnPartRequest  # noqa: PLC0415
         from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
 
         sheet = self.caller.sheet_data
@@ -308,9 +257,5 @@ class PullParsingMixin:
             tier=pull_tier,
             threads=tuple(threads),
             beseech_bonus=beseech_bonus,
-            burn_parts=tuple(
-                BurnPartRequest(resonance=held_resonance(sheet, name), points=points)
-                for name, points in burn
-            ),
             payers=payers,
         )
