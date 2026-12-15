@@ -213,8 +213,8 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertTold(self.hobb, 'Ysmay whispers, "Meet me by the well."')
         self.assertNotTold(self.bram, "Meet me by the well.")
 
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "whisper Nobody=hello"))
-        self.assertIn("Usage: whisper <target>=<text>", self.telnet(self.ysmay, "whisper Hobb"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "whisper Nobody=hello"))
+        self.assertIn("whisper <target>=<text>", self.telnet(self.ysmay, "whisper Hobb"))
         self.assertEqual(feed_of(self.scene), [(InteractionMode.WHISPER, "Meet me by the well.")])
 
     def test_a_mutter_gives_the_room_only_a_fragment(self) -> None:
@@ -224,9 +224,7 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertTold(self.hobb, f'Ysmay mutters, "{muttered}"')
         self.assertTold(self.bram, "Ysmay mutters,")
         self.assertNotTold(self.bram, muttered)
-        self.assertIn(
-            "Usage: mutter <name>[,<name>...]=<text>", self.telnet(self.ysmay, "mutter Hobb")
-        )
+        self.assertIn("mutter <receivers>=<text>", self.telnet(self.ysmay, "mutter Hobb"))
 
     def test_tabletalk_speaks_at_a_place(self) -> None:
         PlaceFactory(name="The Hearth", room=self.lantern.room_profile)

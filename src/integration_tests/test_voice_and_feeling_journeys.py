@@ -340,7 +340,7 @@ class SpeakingATongue(JourneyCase):
 
     def test_a_tongue_the_speaker_lacks_or_that_is_not_one_is_refused(self) -> None:
         self.assertIn(
-            NO_SUCH_TONGUE.format("Nonexistentia"),
+            "'Nonexistentia' not found.",
             self.telnet(self.ysmay, "say (Nonexistentia) hello there"),
         )
         told = self.telnet(self.bram, f"say (Khatic) {self.TEXT}")

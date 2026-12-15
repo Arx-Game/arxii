@@ -413,13 +413,14 @@ class WhisperActionTests(TestCase):
             db_typeclass_path="typeclasses.characters.Character",
             location=room,
         )
+        CharacterSheetFactory(character=actor)
+        CharacterSheetFactory(character=target)
         action = WhisperAction()
         with patch.object(target, "msg") as mock_msg:
             result = action.run(actor, target=target, text="secret")
         assert result.success is True
-        mock_msg.assert_called_once()
-        # The whisper reads as a sentence on telnet too (#3858).
-        assert 'Alice whispers, "secret"' in str(mock_msg.call_args)
+        # The whisper reads as a sentence on telnet too (#3858), beside the web's payload.
+        assert 'Alice whispers, "secret"' in str(mock_msg.call_args_list[0])
 
     def test_whisper_without_text_fails(self):
         action = WhisperAction()
@@ -443,6 +444,8 @@ class WhisperActionTests(TestCase):
             db_typeclass_path="typeclasses.characters.Character",
             location=room,
         )
+        CharacterSheetFactory(character=actor)
+        CharacterSheetFactory(character=target)
         with patch("actions.definitions.communication.send_message") as mock_send:
             result = WhisperAction().run(actor, target=target, text="secret")
         assert result.success is True
@@ -909,6 +912,8 @@ class PemitActionTests(TestCase):
             db_typeclass_path="typeclasses.characters.Character",
             location=room,
         )
+        CharacterSheetFactory(character=actor)
+        CharacterSheetFactory(character=receiver)
         action = PemitAction()
         result = action.run(actor, receivers=[receiver], text="sneaky")
         assert result.success is False

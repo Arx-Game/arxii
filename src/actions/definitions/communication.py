@@ -7,22 +7,26 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.definitions.sineating import run_pose_sineating
+from actions.inputs.kinds import InputKind, Number, Target, Text
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import (
     GhostWindowPrerequisite,
     MinimumGMLevelPrerequisite,
     Prerequisite,
 )
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.types import ActionContext, ActionResult, TargetFilters, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
 from world.gm.constants import GMLevel
 from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import record_interaction, record_whisper_interaction
 from world.scenes.line_rendering import render_line
+from world.scenes.name_search import finds_by_real_name, worn_persona
 from world.scenes.thread_services import (
     InteractionThreadError,
     ReplyTarget,
@@ -42,8 +46,6 @@ def _parse_reply_target(kwargs: dict[str, Any]) -> tuple[ReplyTarget | None, Act
 
 
 if TYPE_CHECKING:
-    from evennia.objects.models import ObjectDB
-
     from flows.object_states.base_state import BaseState
     from world.gm.models import GMPrompt
     from world.magic.types.kindling import PendingReach
@@ -149,6 +151,27 @@ class NarratesOwnPromptPrerequisite(Prerequisite):
 # Module-level filter constants used as dataclass defaults (RUF009: no calls in defaults).
 # TargetFilters is frozen, so sharing a single instance is safe.
 _WHISPER_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
+
+
+class _Narrated(PersonSeen):
+    """A receiver of a GM's private narration: a person the GM sees here, or, for an actor
+    with GM standing, a character a prompt's scene put the narration with.
+
+    ``gm prompt send`` narrates to the prompt's subject in the prompt's scene room, which need
+    not be the room the GM stands in, so a character passed in as an object is admitted for
+    staff and a GM acting as one wherever they are. A typed name is still found only among the
+    people the actor sees here.
+    """
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if super().admits(actor, value, bound):
+            return True
+        character = character_of(value)
+        return (
+            finds_by_real_name(actor)
+            and isinstance(character, ObjectDB)
+            and worn_persona(character) is not None
+        )
 
 
 def _characters_to_active_personas(characters: list[ObjectDB]) -> list[Persona] | None:
@@ -562,6 +585,9 @@ def _deliver_mutter(
 class SayAction(Action):
     """Say something to the room."""
 
+    # The words are the rest of the line as typed. Left out, the action asks "Say what?".
+    inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
+
     key: str = "say"
     name: str = "Say"
     icon: str = "chat"
@@ -667,6 +693,8 @@ class OOCSayAction(Action):
     feed and is not written to the scene log.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
+
     key: str = "ooc"
     name: str = "OOC"
     icon: str = "chat"
@@ -734,6 +762,9 @@ class PoseAction(Action):
     for one Sinner, #5177). It is checked before anything is posted, recorded once the pose
     is, and never reaches the room: only the pose text is broadcast.
     """
+
+    # Never gated: a dead poser reaches the ghost window, so no input here needs a living actor.
+    inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
 
     key: str = "pose"
     name: str = "Pose"
@@ -1092,6 +1123,12 @@ class EmitAction(Action):
     narrates.
     """
 
+    # Never gated, like ``pose``. ``gm_prompt_id`` links the line to the GM prompt it narrates.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "gm_prompt_id": Number(minimum=1, optional=True),
+        "text": Text(optional=True),
+    }
+
     key: str = "emit"
     name: str = "Emit"
     icon: str = "scroll"
@@ -1157,6 +1194,11 @@ class MutterAction(Action):
     invariant. Risky by design: the wrong word can leak.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "receivers": Target(PersonSeen(), many=True),
+        "text": Text(optional=True),
+    }
+
     key: str = "mutter"
     name: str = "Mutter"
     icon: str = "whisper"
@@ -1179,7 +1221,7 @@ class MutterAction(Action):
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:
             return reply_error
-        receivers: list[ObjectDB] = kwargs.get("receivers", [])
+        receivers = [character_of(each) for each in kwargs.get("receivers", [])]
         if not text:
             return ActionResult(success=False, message="Mutter what?")
         if not receivers:
@@ -1222,6 +1264,12 @@ class PemitAction(Action):
     (#4101) links the row to the GM prompt it narrates.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "gm_prompt_id": Number(minimum=1, optional=True),
+        "receivers": Target(_Narrated(), many=True),
+        "text": Text(optional=True),
+    }
+
     key: str = "pemit"
     name: str = "Private Emit"
     icon: str = "scroll"
@@ -1245,7 +1293,7 @@ class PemitAction(Action):
         prompt, prompt_error = _narration_prompt(actor, kwargs)
         if prompt_error is not None:
             return prompt_error
-        receivers: list[ObjectDB] = kwargs.get("receivers", [])
+        receivers = [character_of(each) for each in kwargs.get("receivers", [])]
         if not text:
             return ActionResult(success=False, message="Pemit what?")
         if not receivers:
@@ -1329,6 +1377,10 @@ class WhisperAction(Action):
     target_filters: TargetFilters | None = _WHISPER_TARGET_FILTERS
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(PersonSeen()),
+        "text": Text(optional=True),
+    }
 
     def execute(
         self,
@@ -1336,7 +1388,7 @@ class WhisperAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        target = kwargs.get("target")
+        target = character_of(kwargs.get("target"))
         text = kwargs.get("text", "")
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:

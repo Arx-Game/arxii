@@ -445,10 +445,8 @@ class NarratingInPrivate(JourneyCase):
         )
         GMProfileFactory(account=self.ravenna.db_account)
 
-        self.assertIn(
-            "Usage: pemit <name>[,<name>...]=<text>", self.telnet(self.ravenna, "pemit Hobb")
-        )
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ravenna, "pemit Nobody=Boo."))
+        self.assertIn("pemit <receivers>=<text>", self.telnet(self.ravenna, "pemit Hobb"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ravenna, "pemit Nobody=Boo."))
 
         told = self.telnet(
             self.ravenna, "pemit Ysmay,Hobb=A cold draft finds the back of your neck."
