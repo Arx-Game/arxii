@@ -104,14 +104,14 @@ class RunningAScene(JourneyCase):
 
     def test_nothing_to_finish_and_an_unknown_subcommand_show_the_way(self) -> None:
         self.assertIn("There is no active scene here.", self.telnet(self.ysmay, "scene finish"))
-        self.assertIn("Usage: scene <subcommand>", self.telnet(self.ysmay, "scene dance"))
+        self.assertIn("scene finish", self.telnet(self.ysmay, "scene dance"))
 
     def test_the_owner_names_a_present_approved_gm(self) -> None:
         self.telnet(self.ysmay, "scene start")
         scene = active_scene(self.lantern)
         GMProfileFactory(account=self.hobb.db_account)
 
-        self.assertIn("Usage: scene gm <name>.", self.telnet(self.ysmay, "scene gm"))
+        self.assertIn("scene gm <person>", self.telnet(self.ysmay, "scene gm"))
         self.assertIn("No character named 'Bram' here.", self.telnet(self.ysmay, "scene gm Bram"))
 
         told = self.telnet(self.ysmay, "scene gm Hobb")
@@ -640,11 +640,12 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.hobb, "join_round").detail.message, "You join the round.")
 
         self.assertIn(
-            "Quorum and cap must be numbers.",
+            "'quorum' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "scene round strict quorum=abc"),
         )
         self.assertIn(
-            "Quorum and cap must be numbers.", self.telnet(self.ysmay, "scene round strict cap=xyz")
+            "'cap' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "scene round strict cap=xyz"),
         )
         self.assertIn(
             "Round mode set to strict.",
@@ -668,10 +669,11 @@ class PacingTheRoom(JourneyCase):
         )
 
         # Guarding and sheltering an ally are declarations into the strict round.
-        self.assertIn("Usage: scene interpose <ally>.", self.telnet(self.ysmay, "scene interpose"))
-        self.assertIn("Usage: scene succor <ally>.", self.telnet(self.ysmay, "scene succor"))
+        self.assertIn("scene interpose <ally>", self.telnet(self.ysmay, "scene interpose"))
+        self.assertIn("scene succor <ally>", self.telnet(self.ysmay, "scene succor"))
         self.assertIn(
-            "No active ally named 'Bram' here.", self.telnet(self.ysmay, "scene interpose Bram")
+            "They aren't an active participant here.",
+            self.telnet(self.ysmay, "scene interpose Bram"),
         )
         self.assertIn(
             "You ready yourself to guard your ally.",
