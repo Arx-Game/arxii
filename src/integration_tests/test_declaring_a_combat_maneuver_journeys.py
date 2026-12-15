@@ -87,7 +87,7 @@ class DeclaringACombatManeuver(JourneyCase):
         self.assertIn("'Elixir' not found.", self.telnet(self.mira, "combat use Elixir"))
         self.assertIn("'Nobody' not found.", self.telnet(self.mira, "combat use Tonic on Nobody"))
         self.assertIsNone(self.declared())
-        self.assertIn("Use what?", self.telnet(self.mira, "combat use"))
+        self.assertIn("combat use <item> [on <who>]", self.telnet(self.mira, "combat use"))
 
     def test_a_joust_reads_with_or_without_the_word_with_and_waits_on_a_duel(self) -> None:
         for line in ("combat joust with Lance Strike", "combat joust Lance Strike"):

@@ -114,7 +114,8 @@ class DefendingARoom(WatchhouseCase):
         )
         self.assertFalse(Project.objects.exists())
         usage = self.telnet(self.ysmay, "defense frobnicate")
-        self.assertIn("defense install <bars|ward|alarm>", usage)
+        # On the wire each bar is doubled, so Evennia prints it as one (``on_screen``).
+        self.assertIn("defense install <bars||ward||alarm>", usage)
         self.assertIn("defense fund amount=<number>", usage)
         self.assertIn(
             "'level' must be a whole number of 1 or more.",
