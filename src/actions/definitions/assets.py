@@ -3,15 +3,40 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.types import ActionResult, TargetType
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.shapes import NamedRow, PersonSeen
+from actions.types import ActionResult, PersonInput, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+
+
+def _assets_of(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The assets the actor's own persona promotes, with the person each one is."""
+    from world.assets.models import NPCAsset  # noqa: PLC0415
+    from world.scenes.services import (  # noqa: PLC0415
+        MissingPrimaryPersonaError,
+        persona_for_character,
+    )
+
+    try:
+        persona = persona_for_character(actor)
+    except (AttributeError, MissingPrimaryPersonaError):
+        return NPCAsset.objects.none()
+    return NPCAsset.objects.filter(promoter_persona=persona).select_related("asset_persona")
+
+
+def _own_assets() -> NamedRow:
+    from world.assets.models import NPCAsset  # noqa: PLC0415
+
+    return NamedRow(NPCAsset, _assets_of, name_field="asset_persona.name")
 
 
 @dataclass
@@ -29,36 +54,34 @@ class IntroduceAssetAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
 
+    # An asset of the actor's, by the name of the person it is; the ally, as any person is.
+    # The web sends the asset's number as ``asset_id`` and the ally's face as
+    # ``ally_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "asset": Record(_own_assets(), kwarg_for_web="asset_id"),
+        "ally": Target(PersonSeen(), kwarg_for_web="ally_persona_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.assets.models import NPCAsset  # noqa: PLC0415
         from world.assets.services import IntroductionError, introduce_asset  # noqa: PLC0415
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import (  # noqa: PLC0415
             MissingPrimaryPersonaError,
             persona_for_character,
         )
 
-        asset_id = kwargs.get("asset_id")
-        ally_persona_id = kwargs.get("ally_persona_id")
-
-        if asset_id is None or ally_persona_id is None:
+        asset = kwargs.get("asset")
+        ally = kwargs.get("ally")
+        if asset is None or not isinstance(ally, PersonInput):
             return ActionResult(
                 success=False,
                 message="You must specify both an asset and an ally.",
             )
-
-        asset = NPCAsset.objects.filter(pk=asset_id).first()
-        if asset is None:
-            return ActionResult(success=False, message="That asset was not found.")
-
-        ally_persona = known_persona(ally_persona_id)
-        if ally_persona is None:
-            return ActionResult(success=False, message="That person was not found.")
+        ally_persona = ally.persona
 
         try:
             introducer_persona = persona_for_character(actor)

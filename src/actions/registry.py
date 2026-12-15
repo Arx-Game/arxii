@@ -89,6 +89,7 @@ from actions.definitions.boards import (
     PostToBoardAction,
     RemoveBoardPostAction,
 )
+from actions.definitions.captivity import DemandRansomAction
 from actions.definitions.cast import CastTechniqueAction, ListCastableAction
 from actions.definitions.ceremonies import (
     AbandonCeremonyAction,
@@ -136,6 +137,7 @@ from actions.definitions.combat_maneuvers import (
     UseItemManeuverAction,
 )
 from actions.definitions.combat_status import CombatCombosAction, CombatStatusAction
+from actions.definitions.comfort import ComfortAction
 from actions.definitions.communication import (
     EmitAction,
     MutterAction,
@@ -1010,6 +1012,8 @@ _ALL_ACTIONS: list[Action] = [
     ListCastableAction(),
     CombatStatusAction(),
     CombatCombosAction(),
+    DemandRansomAction(),
+    ComfortAction(),
     StartSceneAction(),
     FinishSceneAction(),
     GrantSceneGMAction(),

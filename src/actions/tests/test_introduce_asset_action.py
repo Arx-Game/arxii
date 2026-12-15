@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.test import TestCase
 
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.registry import get_action
 from evennia_extensions.factories import ObjectDBFactory
 from world.assets.constants import AssetAcquisitionSource, AssetRoleContext
@@ -93,7 +94,7 @@ class IntroduceAssetActionTests(TestCase):
         self.assertFalse(result.success)
 
     def test_missing_asset_id_returns_failure(self) -> None:
-        """Missing asset_id kwarg returns a clear failure."""
+        """A missing asset is the shared missing-input refusal."""
         introducer_persona = PersonaFactory()
         introducer_char = introducer_persona.character_sheet.character
 
@@ -101,4 +102,4 @@ class IntroduceAssetActionTests(TestCase):
         result = action.run(actor=introducer_char, ally_persona_id=1)
 
         self.assertFalse(result.success)
-        self.assertIn("asset", result.message.lower())
+        self.assertEqual(result.message, TARGET_MISSING_MESSAGE)
