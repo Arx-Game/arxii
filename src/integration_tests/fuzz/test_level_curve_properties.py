@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from hypothesis import given, strategies as st
+from hypothesis import example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
+from web.admin.tuning.required_content import _probe_check_level_baselines
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.exceptions import ModifierConfigError
 from world.checks.levels import (
@@ -27,7 +28,7 @@ from world.checks.levels import (
     points_to_level_share,
     value_at_level,
 )
-from world.checks.modifier_models import ModifierSizeFraction
+from world.checks.modifier_models import ModifierLevelBaseline, ModifierSizeFraction
 from world.checks.modifier_values import (
     BaselineTable,
     TierTable,
@@ -36,6 +37,8 @@ from world.checks.modifier_values import (
 )
 from world.checks.test_helpers import DOUBLING_LADDER, seed_doubling_ladder
 from world.checks.types import round_half_up
+from world.magic.models import CapabilityPowerConfig
+from world.magic.services.capability_curve import grant_points_from_power
 from world.traits.factories import ensure_level_ladder
 
 CHECK = ModifierLane.CHECK
@@ -265,3 +268,54 @@ class EvenLadderProperties(HypothesisTestCase):
             levels_to_points(levels, holder_level=holder_level),
             round_half_up(levels * Decimal(width)),
         )
+
+
+class EveryLevelACapabilityCanReachHasARow(HypothesisTestCase):
+    """Levels come from authored rows, so a roll can read only a level that has one.
+
+    Spec (``world/magic/services/capability_curve.py``): "power adds levels... as many steps up
+    the authored CHECK rows", and a walk that needs a row the CHECK lane lacks raises
+    ``ModifierConfigError``. With 10 power per level and a sensitivity of 1, ``10 * m`` power adds
+    ``m`` levels, so a grant of level ``k``'s points lands on level ``k + m``'s points. The top of
+    the ladder is reachable, and one step past it is an error, never an invented row. The Required
+    content probe names a level with no row (#5093, #5350), so staff see the hole before a roll
+    reads it.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
+
+    @given(
+        start=st.integers(min_value=1, max_value=TOP_LEVEL),
+        added=st.integers(min_value=0, max_value=TOP_LEVEL + 2),
+    )
+    @example(start=1, added=TOP_LEVEL - 1)
+    @example(start=1, added=TOP_LEVEL)
+    def test_power_walks_whole_levels_up_the_rows_and_stops_at_the_top(
+        self, start: int, added: int
+    ) -> None:
+        base = DOUBLING_LADDER[start - 1]
+
+        def raised() -> int:
+            return grant_points_from_power(base, power=10 * added, sensitivity=Decimal(1))
+
+        if start + added <= TOP_LEVEL:
+            self.assertEqual(raised(), DOUBLING_LADDER[start + added - 1])
+        else:
+            with self.assertRaises(ModifierConfigError):
+                raised()
+
+    def test_the_probe_finds_no_gap_in_a_complete_ladder(self) -> None:
+        result = _probe_check_level_baselines()
+        self.assertFalse([each for each in result.missing if each.startswith("level ")])
+
+    @given(hole=st.integers(min_value=1, max_value=TOP_LEVEL - 1))
+    def test_the_probe_names_a_level_with_no_row(self, hole: int) -> None:
+        ModifierLevelBaseline.objects.get(lane=CHECK, level=hole).delete()
+        result = _probe_check_level_baselines()
+        self.assertFalse(result.present)
+        self.assertIn(f"level {hole}", result.missing)
+        with self.assertRaises(ModifierConfigError):
+            load_baselines(CHECK).baseline(hole)
