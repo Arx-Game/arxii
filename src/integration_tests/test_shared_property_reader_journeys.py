@@ -1,0 +1,240 @@
+"""Journeys for the one shared property reader (#5350).
+
+Ysmay stands in a room with a gate that wants to be pried and she is mighty enough to try.
+Prying needs the target to be ``noble`` (the capability's prerequisite, an invented rule for
+the test). Whether a target is ``noble`` is one question with one answer, however it came to
+be: a stored property row, a tag on the persona it presents as, or a condition that grants it.
+
+Expected values are written from the spec (#5350, "Properties"), never read back from the
+code: a property from a persona tag counts, and so does one from a hidden condition; it shows
+unless every condition that grants it is hidden (``is_visible_to_others`` False); a stored row
+carries its own value; a granted property is worth 1; a target with none reads 0 and does not
+show; and a condition-granted ``flammable`` takes fire damage like a stored one.
+
+The assertions live in ``_OnePropertyReaderScenes``. The fast tier runs them as
+``OnePropertyReaderFast``; the journey, ``OnePropertyReader``, runs the same ones on Postgres.
+"""
+
+from __future__ import annotations
+
+from django.test import TestCase
+from django.urls import reverse
+
+from evennia_extensions.factories import ObjectDBFactory
+from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import SeededLevelLadderMixin
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
+    ConditionInstanceFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
+from world.conditions.services import apply_condition
+from world.mechanics.constants import PropertyHolder
+from world.mechanics.factories import (
+    ApplicationFactory,
+    ChallengeApproachFactory,
+    ChallengeInstanceFactory,
+    ChallengeTemplateFactory,
+    ChallengeTemplatePropertyFactory,
+    ObjectPropertyFactory,
+    PrerequisiteFactory,
+    PropertyDamageModifierFactory,
+    PropertyFactory,
+)
+from world.mechanics.property_reader import (
+    NO_PROPERTY,
+    PropertyReading,
+    read_properties,
+    read_property,
+)
+from world.mechanics.services import property_damage_bonus
+
+PRY = "Pry the gate"
+FIRE_BONUS = 10
+
+
+class _OnePropertyReaderScenes:
+    """The scene and the rules; mixed into a ``TestCase`` and a ``JourneyCase``."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()  # ty: ignore[unresolved-attribute] - mixed in ahead of a TestCase
+        cls.room = JourneyCase.make_room()
+        cls.ysmay = JourneyCase.make_player("Ysmay", room=cls.room)
+        cls.noble = PropertyFactory(name="noble")
+        cls.stuck = PropertyFactory(name="Stuck shut")
+        cls.flammable = PropertyFactory(name="flammable")
+
+        hauling = CapabilityTypeFactory(name="Hauling", innate_baseline=0)
+        hauling.prerequisite = PrerequisiteFactory(
+            name="Only the noble",
+            property=cls.noble,
+            property_holder=PropertyHolder.TARGET,
+            minimum_value=1,
+        )
+        hauling.save()
+        mighty = ConditionTemplateFactory(name="Mighty")
+        ConditionCapabilityEffectFactory(condition=mighty, capability=hauling, value=5)
+        apply_condition(cls.ysmay, mighty)
+
+        cls.gate_template = ChallengeTemplateFactory(name="Stuck gate", severity_level=0)
+        ChallengeTemplatePropertyFactory(challenge_template=cls.gate_template, property=cls.stuck)
+        pry = ApplicationFactory(name="Pry gate", capability=hauling, target_property=cls.stuck)
+        ChallengeApproachFactory(
+            challenge_template=cls.gate_template,
+            application=pry,
+            check_type=CheckTypeFactory(),
+            display_name=PRY,
+        )
+        cls.fire = DamageTypeFactory(name="Fire")
+        PropertyDamageModifierFactory(
+            property=cls.flammable, damage_type=cls.fire, modifier_value=FIRE_BONUS
+        )
+
+    # -- helpers --------------------------------------------------------------
+
+    def a_gate(self, name: str = "Gate"):
+        """A gate on the landing that Ysmay may try to pry."""
+        gate = ObjectDBFactory(db_key=name, location=self.room)
+        ObjectPropertyFactory(object=gate, property=self.stuck)
+        ChallengeInstanceFactory(
+            template=self.gate_template, location=self.room, target_object=gate
+        )
+        return gate
+
+    def condition_granting(self, prop, *, visible: bool, name: str):
+        template = ConditionTemplateFactory(name=name, is_visible_to_others=visible)
+        template.properties.add(prop)
+        return template
+
+    def offered(self, gate) -> bool:
+        """Whether the web list offers Ysmay the pry on ``gate`` as something she can do now."""
+        url = reverse("actions:available-actions", args=[self.ysmay.pk])
+        response = JourneyCase.api(JourneyCase.account_of(self.ysmay)).get(url)
+        self.assertEqual(response.status_code, 200, response.content[:500])  # ty: ignore[unresolved-attribute]
+        entries = [
+            entry
+            for entry in response.data["results"]
+            if entry["display_name"] == PRY
+            and entry["ref"]["challenge_instance_id"] is not None
+            and gate.pk == self._instance_target(entry["ref"]["challenge_instance_id"])
+        ]
+        return any(entry["prerequisite_met"] for entry in entries)
+
+    @staticmethod
+    def _instance_target(instance_id: int) -> int:
+        from world.mechanics.models import ChallengeInstance
+
+        return ChallengeInstance.objects.get(pk=instance_id).target_object_id
+
+    # -- the rules ------------------------------------------------------------
+
+    def test_a_persona_tag_on_the_target_counts(self) -> None:
+        target = JourneyCase.make_player("Lord Aldous", room=self.room)
+        target.sheet_data.primary_persona.properties.add(self.noble)
+        gate = self.a_gate()
+        self.assertFalse(self.offered(gate))  # the gate is not noble
+
+        ChallengeInstanceFactory(
+            template=self.gate_template, location=self.room, target_object=target
+        )
+        ObjectPropertyFactory(object=target, property=self.stuck)
+
+        self.assertEqual(read_property(target, self.noble), PropertyReading(value=1, shows=True))
+        self.assertTrue(self.offered(target))
+
+    def test_a_hidden_condition_counts_but_does_not_show(self) -> None:
+        gate = self.a_gate()
+        apply_condition(
+            gate, self.condition_granting(self.noble, visible=False, name="Hidden bloodline")
+        )
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(value=1, shows=False))
+        self.assertTrue(self.offered(gate))
+
+    def test_a_visible_condition_shows(self) -> None:
+        gate = self.a_gate()
+        apply_condition(gate, self.condition_granting(self.noble, visible=True, name="Gills"))
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(value=1, shows=True))
+
+    def test_a_condition_stage_grants_through_its_template_visibility(self) -> None:
+        gate = self.a_gate()
+        template = ConditionTemplateFactory(
+            name="Rising blood", has_progression=True, is_visible_to_others=False
+        )
+        stage = ConditionStageFactory(condition=template, stage_order=1)
+        stage.properties.add(self.noble)
+        ConditionInstanceFactory(target=gate, condition=template, current_stage=stage)
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(value=1, shows=False))
+
+    def test_a_stored_value_is_its_own_and_shows(self) -> None:
+        gate = self.a_gate()
+        ObjectPropertyFactory(object=gate, property=self.noble, value=3)
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(value=3, shows=True))
+
+    def test_the_highest_source_wins_and_any_showing_source_shows(self) -> None:
+        gate = self.a_gate()
+        ObjectPropertyFactory(object=gate, property=self.noble, value=3)
+        apply_condition(
+            gate, self.condition_granting(self.noble, visible=False, name="Hidden bloodline")
+        )
+
+        self.assertEqual(read_property(gate, self.noble), PropertyReading(value=3, shows=True))
+
+    def test_a_target_with_none_reads_nothing_and_is_not_offered(self) -> None:
+        gate = self.a_gate()
+
+        self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
+        self.assertFalse(self.offered(gate))
+
+    def test_reading_many_holders_at_once_agrees_with_reading_each(self) -> None:
+        stored = self.a_gate("Stored")
+        ObjectPropertyFactory(object=stored, property=self.noble, value=2)
+        granted = self.a_gate("Granted")
+        apply_condition(
+            granted, self.condition_granting(self.noble, visible=False, name="Hidden bloodline")
+        )
+        bare = self.a_gate("Bare")
+
+        everything = read_properties([stored, granted, bare])
+
+        self.assertEqual(everything[stored.pk][self.noble.pk], PropertyReading(2, True))
+        self.assertEqual(everything[granted.pk][self.noble.pk], PropertyReading(1, False))
+        self.assertNotIn(self.noble.pk, everything[bare.pk])
+        self.assertEqual(everything[bare.pk], {self.stuck.pk: PropertyReading(1, True)})
+
+    def test_a_condition_granted_flammable_takes_fire_damage(self) -> None:
+        torch = ObjectDBFactory(db_key="Torch", location=self.room)
+        apply_condition(
+            torch, self.condition_granting(self.flammable, visible=False, name="Soaked in oil")
+        )
+        dry = ObjectDBFactory(db_key="Stone", location=self.room)
+
+        self.assertEqual(property_damage_bonus(torch, self.fire), FIRE_BONUS)
+        self.assertEqual(property_damage_bonus(dry, self.fire), 0)
+
+    def test_a_sheets_has_property_reads_persona_tags_and_conditions(self) -> None:
+        target = JourneyCase.make_player("Lord Aldous", room=self.room)
+        sheet = target.sheet_data
+        self.assertFalse(sheet.has_property(self.noble))
+
+        apply_condition(
+            target, self.condition_granting(self.noble, visible=False, name="Hidden bloodline")
+        )
+
+        self.assertTrue(sheet.has_property(self.noble))
+
+
+class OnePropertyReaderFast(_OnePropertyReaderScenes, SeededLevelLadderMixin, TestCase):
+    """The fast tier's run of the rules."""
+
+
+class OnePropertyReader(_OnePropertyReaderScenes, SeededLevelLadderMixin, JourneyCase):
+    """The journey's run of the rules, on Postgres."""

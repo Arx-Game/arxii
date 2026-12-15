@@ -17,7 +17,6 @@ from world.checks.modifier_values import load_taper_rules
 from world.checks.services import modifier_target_contributions
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.conditions.services import (
-    _active_matching_instances,
     condition_target_contributions,
     get_condition_modifier_total,
 )
@@ -25,7 +24,8 @@ from world.magic.services.technique_functions import functions_of
 from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, EffectKind
 from world.mechanics.level_terms import holder_level_of, try_level_share
 from world.mechanics.maneuver_effects import get_maneuver_effect
-from world.mechanics.models import ManeuverEffect, ModifierTarget, ObjectProperty, Property
+from world.mechanics.models import ManeuverEffect, ModifierTarget
+from world.mechanics.property_reader import read_properties
 from world.mechanics.services import get_modifier_total
 from world.mechanics.types import OpponentFacts, TechniqueEffectContext
 
@@ -207,43 +207,16 @@ def opponent_facts(
 ) -> OpponentFacts:
     """The properties and conditions ``target`` carries, for an opponent-scoped modifier.
 
-    Property ids are the union of the three surfaces the game's "has property" reads: the
-    target's stored ``ObjectProperty`` rows, the ``properties`` of the template and current
-    stage of each of its active conditions (``PropertyRequirement._granted_by_condition``),
-    and, when it has a character sheet, the primary persona's authored tags
-    (``CharacterSheet.has_property``). Condition ids are the templates of those active
-    conditions. "Active" is the conditions app's own: not suppressed, not past an in-game
-    expiry. A fixed handful of queries however many conditions it holds; with no object,
-    nothing.
+    Property ids are every property the one shared reader finds on the target
+    (``world.mechanics.property_reader``): a stored ``ObjectProperty``, a tag on its active
+    persona, or the ``properties`` of the template and current stage of an active condition.
+    Condition ids are the templates of those active conditions. "Active" is the conditions
+    app's own: not suppressed, not past an in-game expiry. With no object, nothing.
     """
     if target is None:
         return OpponentFacts()
-    from world.scenes.constants import PersonaType  # noqa: PLC0415
-
-    instances = list(
-        _active_matching_instances([target], Q()).values_list("condition_id", "current_stage_id")
-    )
-    condition_ids = {condition_id for condition_id, _ in instances}
-    stage_ids = {stage_id for _, stage_id in instances if stage_id is not None}
-    property_ids = set(
-        ObjectProperty.objects.filter(object_id=target.pk).values_list("property_id", flat=True)
-    )
-    if condition_ids:
-        property_ids.update(
-            Property.objects.filter(
-                Q(condition_templates__in=condition_ids)
-                | Q(condition_stages_carrying__in=stage_ids)
-            ).values_list("pk", flat=True)
-        )
-    # A character's sheet shares the object's pk, so the persona is reached without
-    # fetching the sheet.
-    property_ids.update(
-        Property.objects.filter(
-            personas__character_sheet_id=target.pk,
-            personas__persona_type=PersonaType.PRIMARY,
-        ).values_list("pk", flat=True)
-    )
-    return OpponentFacts(frozenset(property_ids), frozenset(condition_ids))
+    condition_ids = {instance.condition_id for instance in target.conditions.current()}
+    return OpponentFacts(frozenset(read_properties([target])[target.pk]), frozenset(condition_ids))
 
 
 @dataclass(frozen=True)

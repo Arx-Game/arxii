@@ -1325,11 +1325,13 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     ) -> "PrerequisiteEvaluation":
         """Evaluate this prerequisite against the current game state.
 
-        The holder's value is its stored ``ObjectProperty`` value, or 1 when an active
-        condition on it grants the property (its template's or its current stage's
-        ``properties``, #4811), whichever is higher. A granted property carries no
-        magnitude, so it meets a presence check (minimum 1) and nothing above it.
+        The holder's value is what the one property reader reports
+        (``world.mechanics.property_reader``): its stored ``ObjectProperty`` value, a tag on
+        its active persona, or an active condition that grants the property (#4811), whichever
+        is highest. A granted property carries no magnitude, so it meets a presence check
+        (minimum 1) and nothing above it.
         """
+        from world.mechanics.property_reader import read_property  # noqa: PLC0415
         from world.mechanics.types import PrerequisiteEvaluation  # noqa: PLC0415
 
         entity_map = {
@@ -1339,15 +1341,9 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         }
         entity = entity_map[self.property_holder]
 
-        obj_prop = ObjectProperty.objects.filter(
-            object=entity,
-            property=self.property,
-        ).first()
-        value = obj_prop.value if obj_prop is not None else None
-        if (value is None or value < self.minimum_value) and self._granted_by_condition(entity):
-            value = max(value or 0, 1)
+        value = read_property(entity, self.property).value if entity is not None else 0
 
-        if value is None:
+        if value == 0:
             return PrerequisiteEvaluation(
                 met=False,
                 reason=(f"Requires {self.property.name} on {self.get_property_holder_display()}"),
@@ -1365,25 +1361,6 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             )
 
         return PrerequisiteEvaluation(met=True)
-
-    def _granted_by_condition(
-        self,
-        entity: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - the holder evaluate() resolved
-    ) -> bool:
-        """True when an active condition on ``entity`` grants this property, in one query.
-
-        Reads the template's and the current stage's ``properties`` together, with the
-        conditions app's notion of active (unsuppressed, not past an in-game expiry).
-        """
-        if entity is None:
-            return False
-        from world.conditions.services import _active_matching_instances  # noqa: PLC0415
-
-        return _active_matching_instances(
-            [entity],
-            models.Q(condition__properties=self.property)
-            | models.Q(current_stage__properties=self.property),
-        ).exists()
 
 
 class PropertyCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):

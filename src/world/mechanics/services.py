@@ -83,6 +83,7 @@ from world.mechanics.models import (
     PropertyDamageModifier,
     TraitCapabilityDerivation,
 )
+from world.mechanics.property_reader import read_properties
 from world.mechanics.types import (
     AvailableAction,
     CapabilitySource,
@@ -2284,7 +2285,10 @@ def _bare_object_actions(
     location: ObjectDB,
     cap_id_to_sources: dict[int, list[CapabilitySource]],
 ) -> list[AvailableAction]:
-    """Synthesize AvailableActions from ObjectProperty tags on objects at *location*.
+    """Synthesize AvailableActions from the properties of objects at *location*.
+
+    A property counts however an object has it (``world.mechanics.property_reader``): a
+    stored ``ObjectProperty``, a persona tag, or a condition that grants it.
 
     The second availability source (#2503): a flammable torch with no authored
     ChallengeInstance still presents "Ignite" to a character with a generation
@@ -2294,14 +2298,18 @@ def _bare_object_actions(
     ``location.contents`` plus the location itself (a room can carry its own
     properties, e.g. "dark").
 
-    Query discipline: one ObjectProperty fetch, one Application fetch (with the
+    Query discipline: one property read (the shared reader), one Application fetch (with the
     default_template's approaches prefetched), one ChallengeInstance fetch for
     dedup — none of them inside a loop over objects/applications.
     """
     candidate_objs = [*location.contents, location]
     objects_by_id = {obj.id: obj for obj in candidate_objs}
 
-    property_ids_by_object = _object_property_ids(candidate_objs)
+    property_ids_by_object = {
+        obj_id: set(readings)
+        for obj_id, readings in read_properties(candidate_objs).items()
+        if readings
+    }
     if not property_ids_by_object:
         return []
 
@@ -2333,20 +2341,6 @@ def _bare_object_actions(
         )
 
     return actions
-
-
-def _object_property_ids(candidate_objs: list[ObjectDB]) -> dict[int, set[int]]:
-    """Batch-fetch ObjectProperty rows for *candidate_objs* in one query.
-
-    Returns a mapping of object pk -> set of property pks carried by that object.
-    """
-    object_properties = ObjectProperty.objects.filter(object__in=candidate_objs).select_related(
-        "property", "object"
-    )
-    property_ids_by_object: dict[int, set[int]] = {}
-    for op in object_properties:
-        property_ids_by_object.setdefault(op.object_id, set()).add(op.property_id)
-    return property_ids_by_object
 
 
 def _bare_object_candidate_applications(
@@ -2865,13 +2859,14 @@ def end_engagement(
 def property_damage_bonus(target: ObjectDB, damage_type: DamageType | None) -> int:
     """Sum PropertyDamageModifier.modifier_value for target's active Properties.
 
+    A property counts however the target has it: stored, tagged on its persona or granted by
+    an active condition (``world.mechanics.property_reader``).
+
     Matches rows keyed on the specific damage_type plus rows with a null
     damage_type (applies to all types). Returns 0 when target carries no
     matching Property (may be negative when a modifier reduces damage).
     """
-    property_ids = list(
-        ObjectProperty.objects.filter(object=target).values_list("property_id", flat=True)
-    )
+    property_ids = list(read_properties([target])[target.pk])
     if not property_ids:
         return 0
     modifiers = PropertyDamageModifier.objects.filter(property_id__in=property_ids).filter(

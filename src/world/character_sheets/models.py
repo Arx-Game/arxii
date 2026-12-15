@@ -1611,24 +1611,15 @@ class CharacterSheet(SharedMemoryModel):
         return get_effective_capability_value(self, capability)
 
     def has_property(self, prop: Property) -> bool:
-        """True if this character carries ``prop`` via runtime attachment or
-        persona-authored identity tags.
+        """True if this character carries ``prop`` by any route the shared reader counts.
 
-        Instance-keyed sibling of Character.has_property (name-keyed,
-        typeclasses/characters.py:234-253) — same two attachment surfaces, no
-        redundant name lookup since the caller already has the Property
-        instance. Exists so CharacterSheet conforms to
-        world.mechanics.types.HasProperties alongside BattleUnit.
+        A stored ``ObjectProperty``, a tag on the persona it presents as, or an active
+        condition that grants it (``world.mechanics.property_reader``). Exists so
+        CharacterSheet conforms to world.mechanics.types.HasProperties alongside BattleUnit.
         """
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.mechanics.property_reader import read_property  # noqa: PLC0415
 
-        if self.character.object_properties.filter(property=prop).exists():
-            return True
-        try:
-            persona = self.primary_persona
-        except Persona.DoesNotExist:
-            return False
-        return persona.properties.filter(pk=prop.pk).exists()
+        return read_property(self.character, prop).value > 0
 
     # Durance intake arc (#2479)
     durance_entered_at = models.DateTimeField(
