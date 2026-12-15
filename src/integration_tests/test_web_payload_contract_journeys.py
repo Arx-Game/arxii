@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import MagicMock
+import uuid
 
 from django.test import TestCase
 from django.urls import reverse
@@ -520,6 +521,24 @@ class WebPayloadContract:
         details = Project.objects.get(pk=response.data["project_id"]).defense_progression_details
         self.assertEqual(details.defense_kind, DefenseKind.EXIT_BARS)
         self.assertEqual(details.target_exit_profile.objectdb_id, exit_obj.pk)
+
+    def test_whisper_to_a_row_with_no_persona_sends_target_id(self) -> None:
+        """CommandInput.tsx whisper: ``roomRowKwarg(row, 'target')`` is ``{target_id}`` for a
+        room row that carries no ``persona_id``, beside ``{text, client_request_id}``."""
+        success, message = socket_send(
+            self.ysmay,
+            "whisper",
+            text="Meet me at the gate.",
+            target_id=self.hobb.pk,
+            client_request_id=str(uuid.uuid4()),
+        )
+        self.assertTrue(success, message)
+        self.assertTrue(
+            Interaction.objects.filter(
+                content__icontains="Meet me at the gate.",
+                target_personas=worn_persona(self.hobb),
+            ).exists()
+        )
 
 
 class WebPayloadContractJourneys(WebPayloadContract, JourneyCase):
