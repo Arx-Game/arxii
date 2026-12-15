@@ -11,9 +11,17 @@ from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
-from actions.errors import ActionDispatchError
-from actions.inputs.kinds import IdUnder, InputKind, Record, Target
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.errors import TARGET_NOT_HERE_MESSAGE, ActionDispatchError
+from actions.inputs.kinds import Flag, IdUnder, InputKind, Number, Record, Target, Text
+from actions.inputs.shapes import PersonSeen, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
+from actions.types import (
+    ActionContext,
+    ActionResult,
+    PersonInput,
+    TargetFilters,
+    TargetType,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -25,6 +33,232 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
 
 _RALLY_SPENT_MESSAGE = ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message
+
+
+_NO_SCENE_MSG = "You are not in an active scene."
+_NO_IDENTITY_MSG = "You have no character identity."
+_TARGET_NO_IDENTITY_MSG = "{} has no character identity."
+_INVALID_CANDIDATE_MSG = "Invalid candidate number."
+_NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
+_NO_NUDGE_MSG = "No nudge is waiting for your answer."
+_NO_WOUNDS_MSG = "None."
+
+
+def _candidate_subject(candidate: dict[str, Any]) -> str:
+    """What a treatment offer is aimed at, in words: the wound it mends, else the effect."""
+    from world.vitals.wounds import wound_summary  # noqa: PLC0415
+
+    wound = candidate["wound"]
+    return wound_summary(wound) if wound is not None else str(candidate["target_effect"])
+
+
+@dataclass
+class OfferTreatmentAction(Action):
+    """List what can be treated on another character, or offer a numbered treatment.
+
+    ``treat <character>`` lists the candidates; ``treat <character>=<number>`` offers the
+    numbered one as a scene request the target answers. The web files the same request through
+    the scene action-request endpoint, so it never reaches this action.
+    """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(PersonSeen(not_self=True)),
+        "candidate": Number(minimum=1, optional=True),
+    }
+
+    key: str = "offer_treatment"
+    name: str = "Offer Treatment"
+    icon: str = "heart-pulse"
+    category: str = "condition"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.conditions.constants import (  # noqa: PLC0415
+            TARGET_EFFECT_CONDITION,
+            TARGET_EFFECT_WOUND,
+        )
+        from world.conditions.services import get_treatment_candidates  # noqa: PLC0415
+        from world.scenes.action_services import create_action_request  # noqa: PLC0415
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        scene = get_active_scene(actor.location)
+        if scene is None:
+            return ActionResult(success=False, message=_NO_SCENE_MSG)
+        helper_sheet = actor.sheet_data
+        if helper_sheet is None:
+            return ActionResult(success=False, message=_NO_IDENTITY_MSG)
+
+        person: PersonInput = kwargs["target"]
+        target_persona = person.persona
+        target_sheet = person.character.sheet_data
+        if target_sheet is None:
+            return ActionResult(
+                success=False, message=_TARGET_NO_IDENTITY_MSG.format(target_persona.name)
+            )
+
+        candidates = get_treatment_candidates(helper_sheet, target_sheet, scene)
+        if not candidates:
+            return ActionResult(success=False, message=_NO_CANDIDATES_MSG)
+        number = kwargs.get("candidate")
+        if number is None:
+            lines = [f"Treatable conditions on {target_persona.name}:"]
+            for i, candidate in enumerate(candidates, start=1):
+                treatment = candidate["treatment"]
+                bond_note = " (requires bond thread)" if treatment.requires_bond else ""
+                lines.append(f"{i}. {treatment.name} on {_candidate_subject(candidate)}{bond_note}")
+            return ActionResult(success=True, message="\n".join(lines))
+        if number > len(candidates):
+            return ActionResult(success=False, message=_INVALID_CANDIDATE_MSG)
+
+        candidate = candidates[int(number) - 1]
+        treatment = candidate["treatment"]
+        target_effect = candidate["target_effect"]
+        is_condition_target = candidate["target_effect_type"] in (
+            TARGET_EFFECT_CONDITION,
+            TARGET_EFFECT_WOUND,
+        )
+        request = create_action_request(
+            scene=scene,
+            initiator_persona=active_persona_for_sheet(helper_sheet),
+            target_persona=target_persona,
+            action_key=TreatConditionAction.key,
+            treatment=treatment,
+            target_condition_instance=(target_effect if is_condition_target else None),
+            target_pending_alteration=(target_effect if not is_condition_target else None),
+            target_wound=candidate["wound"],
+            thread_used=candidate.get("bond_thread"),
+        )
+        return ActionResult(
+            success=True,
+            message=(
+                f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
+                f"with {treatment.name}. "
+                f"Awaiting their response (request #{request.pk})."
+            ),
+            data={"request_id": request.pk},
+        )
+
+
+@dataclass
+class ShowWoundsAction(Action):
+    """List the wounds a heal can mend on a character (#5436).
+
+    Each line is numbered, with the wound's round, its size and how much of it a heal can
+    still mend. A number is what ``cast <technique> at <name> wound=<n>`` takes to mend that
+    wound. Open to the person herself, to anyone in the same fight, and to anyone in the same
+    scene.
+    """
+
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen())}
+
+    key: str = "show_wounds"
+    name: str = "Wounds"
+    icon: str = "list"
+    category: str = "condition"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.vitals.wounds import (  # noqa: PLC0415
+            listed_wounds_of,
+            shares_scene_or_fight,
+            wound_summary,
+        )
+
+        target = kwargs["target"].character
+        sheet = target.sheet_data
+        if sheet is None:
+            return ActionResult(success=False, message=_TARGET_NO_IDENTITY_MSG.format(target))
+        if not shares_scene_or_fight(actor, sheet.pk):
+            return ActionResult(success=False, message=TARGET_NOT_HERE_MESSAGE)
+        wounds = listed_wounds_of(sheet)
+        lines = [f"Wounds on {target.get_display_name(actor)}:"]
+        if not wounds:
+            lines.append(_NO_WOUNDS_MSG)
+        for number, wound in enumerate(wounds, start=1):
+            lines.append(f"{number}. {wound_summary(wound)}")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass(frozen=True)
+class HeldNudge(Shape):
+    """A nudge held for the actor's answer, by the condition's name.
+
+    The value is the ``ConditionInstance``. The web sends its number under ``<name>_id``.
+    """
+
+    @staticmethod
+    def _held(actor: ObjectDB) -> list[ConditionInstance]:
+        from world.conditions.consent import held_nudges  # noqa: PLC0415
+
+        return held_nudges(actor)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.conditions.models import ConditionInstance  # noqa: PLC0415
+
+        return isinstance(value, ConditionInstance) and any(
+            each.pk == value.pk for each in self._held(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+
+        return best_named(text, self._held(actor), lambda each: [condition_display_name(each)])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._held(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        held_id = id_kwarg(raw_id)
+        return next((each for each in self._held(actor) if each.pk == held_id), None)
+
+
+@dataclass(frozen=True)
+class OnlyNudge(HeldNudge):
+    """The one nudge held: left out of the line, an answer is read from this, and with none or
+    several held nothing is offered."""
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        held = self._held(actor)
+        return held if len(held) == 1 else []
+
+
+@dataclass
+class ListNudgesAction(Action):
+    """The nudges waiting for the actor's answer."""
+
+    key: str = "list_nudges"
+    name: str = "Nudges"
+    icon: str = "list"
+    category: str = "condition"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.conditions.consent import held_nudges  # noqa: PLC0415
+        from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+
+        held = held_nudges(actor)
+        if not held:
+            return ActionResult(success=True, message=_NO_NUDGE_MSG)
+        lines = [f"- {condition_display_name(instance)}" for instance in held]
+        return ActionResult(
+            success=True, message="\n".join(["Nudges waiting for your answer:", *lines])
+        )
 
 
 @dataclass
@@ -67,6 +301,9 @@ treat_condition = TreatConditionAction()
 @dataclass
 class BreakFreeAction(Action):
     """Attempt to break free from a behavior-altering condition (#2706)."""
+
+    # The condition to fight, by name; left out, the most severe one on her.
+    inputs: ClassVar[dict[str, InputKind]] = {"condition_name": Text(optional=True)}
 
     key: str = "break_free"
     name: str = "Break Free"
@@ -176,6 +413,13 @@ class AnswerConditionConsentAction(Action):
     Only the bearer answers: an instance on anyone else's character is refused.
     """
 
+    # The nudge by its condition's name, or the one held; the web sends its number as
+    # ``condition_instance_id`` and the answer as ``accept``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "condition_instance": Target(HeldNudge(), default=OnlyNudge()),
+        "accept": Flag(),
+    }
+
     key: str = "answer_condition_consent"
     name: str = "Answer a Nudge"
     icon: str = "hand-heart"
@@ -196,7 +440,7 @@ class AnswerConditionConsentAction(Action):
 
         instance = (
             ConditionInstance.objects.select_related("condition", "condition__category")
-            .filter(pk=kwargs.get("condition_instance_id"), target=actor, awaiting_consent=True)
+            .filter(pk=kwargs["condition_instance"].pk, target=actor, awaiting_consent=True)
             .first()
         )
         if instance is None:
@@ -206,6 +450,46 @@ class AnswerConditionConsentAction(Action):
 
 
 answer_condition_consent = AnswerConditionConsentAction()
+
+
+@dataclass
+class AcceptNudgeAction(AnswerConditionConsentAction):
+    """Accept a nudge: ``nudge accept``."""
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "condition_instance": Target(HeldNudge(), default=OnlyNudge())
+    }
+
+    key: str = "accept_nudge"
+    name: str = "Accept a Nudge"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(actor, context, **{**kwargs, "accept": True})
+
+
+@dataclass
+class DeclineNudgeAction(AnswerConditionConsentAction):
+    """Decline a nudge: ``nudge decline``."""
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "condition_instance": Target(HeldNudge(), default=OnlyNudge())
+    }
+
+    key: str = "decline_nudge"
+    name: str = "Decline a Nudge"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(actor, context, **{**kwargs, "accept": False})
 
 
 _RALLY_NOT_HERE = "They are not here."
@@ -222,6 +506,10 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
     from world.conditions.services import can_perceive  # noqa: PLC0415
     from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
+    person = kwargs.get("person")
+    if isinstance(person, PersonInput):
+        # Typed by name: called what she sees them called, as a search had.
+        return person.character, person.character.get_display_name(actor)
     target = kwargs.get("target")
     persona_id = kwargs.get("target_persona_id")
     if isinstance(target, int):
@@ -386,6 +674,7 @@ class RallyAction(Action):
     # ``ally_participant_id`` and ``resonance_id``. Both are optional: a rally out of a fight
     # names its target as ``target``.
     inputs: ClassVar[dict[str, InputKind]] = {
+        "person": Target(PersonSeen(not_self=True), optional=True),
         "ally": Target(
             ActiveAlly(),
             optional=True,

@@ -496,7 +496,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         number = next(
             line.split(".")[0] for line in listed.splitlines() if "Field Dressing on" in line
         )
-        offered = self.telnet(brin, f"treat Garrick {number}")
+        offered = self.telnet(brin, f"treat Garrick={number}")
         self.assertIn("You offer to treat Garrick for Round 1 injuries", offered)
         self.assertEqual(SceneActionRequest.objects.get().target_wound, self.minor_wound())
 
@@ -726,7 +726,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(self.telnet(brin, "wounds Garrick"), "They aren't here.")
         self.assertIn("Major wound", self.telnet(self.healer(self.cade_pk), "wounds Garrick"))
         # Mallory stands in another room, so she cannot even find Garrick to look at.
-        self.assertIn("Could not find 'Garrick'", self.telnet(mallory, "wounds Garrick"))
+        self.assertIn("'Garrick' not found.", self.telnet(mallory, "wounds Garrick"))
         self.assertIn("Usage: wounds <name>", self.telnet(self.healer(self.cade_pk), "wounds"))
         # The ogre is in the room but is not a character, so it has no wounds to list.
         self.assertEqual(

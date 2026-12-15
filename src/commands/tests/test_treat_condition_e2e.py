@@ -130,7 +130,7 @@ class TreatConditionConsentE2ETests(TestCase):
         self._run(
             CmdTreatCondition,
             self.helper_char,
-            f"{self.target_char.db_key} 1",
+            f"{self.target_char.db_key}=1",
         )
         request = SceneActionRequest.objects.get(
             initiator_persona=self.helper_sheet.primary_persona,

@@ -275,7 +275,7 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         self.assertIn("1. Willow Poultice on", listing)
         self.assertIn("Marsh Fever", listing)
 
-        offer = self.telnet(self.hobb, "treat Ysmay 1")
+        offer = self.telnet(self.hobb, "treat Ysmay=1")
         self.assertIn("You offer to treat Ysmay for", offer)
         self.assertIn("with Willow Poultice. Awaiting their response", offer)
 
@@ -288,7 +288,7 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         self.assertEqual(severity_of(self.fever), 2)
 
     def test_a_number_that_is_not_on_the_list_is_refused(self) -> None:
-        self.assertIn("Invalid candidate number.", self.telnet(self.hobb, "treat Ysmay 4"))
+        self.assertIn("Invalid candidate number.", self.telnet(self.hobb, "treat Ysmay=4"))
         self.assertEqual(severity_of(self.fever), 5)
 
     def test_nothing_to_treat_says_so(self) -> None:
@@ -366,7 +366,7 @@ class FirstAidOnAWound(JourneyCase):
         )
 
     def offer_and_accept(self, name: str) -> None:
-        self.assertIn("You offer to treat Ysmay for", self.telnet(self.hobb, "treat Ysmay 1"))
+        self.assertIn("You offer to treat Ysmay for", self.telnet(self.hobb, "treat Ysmay=1"))
         with ROLL_WELL:
             self.telnet(self.ysmay, "accept")
         self.assertIn(
@@ -615,7 +615,7 @@ class WakingFromASleepSomeoneOfferedToTreat(JourneyCase):
         self.watch(self.ysmay)
 
     def _offer(self) -> SceneActionRequest:
-        self.telnet(self.hobb, "treat Ysmay 1")
+        self.telnet(self.hobb, "treat Ysmay=1")
         return SceneActionRequest.objects.get(
             initiator_persona__character_sheet=self.hobb.sheet_data
         )

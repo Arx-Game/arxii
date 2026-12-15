@@ -2242,7 +2242,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.conflicted_at_the_second_stage(sefa)
         self.join_the_scene(sefa, self.healer)
-        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa 1"))
+        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa=1"))
         self.force(self.healer, "Success")
         healer_since, patient_since = self.listen(self.healer), self.listen(sefa)
 
@@ -2270,7 +2270,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.enter(sefa)
         self.join_the_scene(sefa, self.healer)
-        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa 1"))
+        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa=1"))
         offer = SceneActionRequest.objects.get(
             initiator_persona__character_sheet=self.healer.sheet_data
         )
@@ -2299,7 +2299,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.conflicted_at_the_second_stage(sefa)
         self.join_the_scene(sefa, self.healer)
-        self.telnet(self.healer, "treat Sefa 1")
+        self.telnet(self.healer, "treat Sefa=1")
         self.force(self.healer, "Failure")
         healer_since, patient_since = self.listen(self.healer), self.listen(sefa)
 

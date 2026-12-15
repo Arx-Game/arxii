@@ -400,7 +400,7 @@ class TheBondHelpsATreatment(JourneyCase):
         side.save()
 
     def test_his_bond_adds_two_per_point_of_depth(self) -> None:
-        self.telnet(self.hobb, "treat Ysmay 1")
+        self.telnet(self.hobb, "treat Ysmay=1")
         with force_check_outcome(outcome("Success")) as capture:
             self.telnet(self.ysmay, "accept")
 

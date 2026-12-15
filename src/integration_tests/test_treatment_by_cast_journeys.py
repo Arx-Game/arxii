@@ -224,7 +224,7 @@ class TwoHealersOfferToTreatOneWound(JourneyCase):
         self.watch(self.hollis, self.orrin, self.sefa)
 
     def offer(self, healer) -> int:
-        self.telnet(healer, "treat Sefa 1")
+        self.telnet(healer, "treat Sefa=1")
         request = SceneActionRequest.objects.get(
             initiator_persona__character_sheet=healer.sheet_data
         )
@@ -276,7 +276,7 @@ class OfferingToTreatACharacterWithATwoWordName(JourneyCase):
         listed = self.telnet(self.hollis, "treat Sefa Marrow")
         self.assertIn("Treatable conditions on Sefa Marrow:", listed)
 
-        offered = self.telnet(self.hollis, "treat Sefa Marrow 1")
+        offered = self.telnet(self.hollis, "treat Sefa Marrow=1")
 
         self.assertIn("You offer to treat Sefa Marrow for Torn Shoulder", offered)
         self.assertEqual(SceneActionRequest.objects.count(), 1)
@@ -317,9 +317,9 @@ class AnAcceptedOfferTheTreatmentRefuses(JourneyCase):
     def test_the_refusal_reaches_her_and_the_offer_stays_open(self) -> None:
         """Regression for #5363. The refused acceptance answered 500, and the offer was left
         marked accepted in memory, so a retry did nothing."""
-        self.telnet(self.hollis, "treat Sefa 1")
+        self.telnet(self.hollis, "treat Sefa=1")
         first = SceneActionRequest.objects.get()
-        self.telnet(self.hollis, "treat Sefa 1")
+        self.telnet(self.hollis, "treat Sefa=1")
         second = SceneActionRequest.objects.exclude(pk=first.pk).get()
         with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")):
             self.assertEqual(self.accept(first).status_code, 200)
