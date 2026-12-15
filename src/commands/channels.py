@@ -36,7 +36,7 @@ _SUBVERB_UNMUTE = "unmute"
 _NAME_SUBVERBS = frozenset({_SUBVERB_JOIN, _SUBVERB_LEAVE, _SUBVERB_MUTE, _SUBVERB_UNMUTE})
 
 
-class CmdChannel(ArxCommand):
+class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its actions run with no actor, so there is nobody to find a channel for
     """Talk on out-of-character channels.
 
     Syntax:

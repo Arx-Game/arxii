@@ -24,7 +24,7 @@ _KEYS = (
 _NEXT_KEY = re.compile(rf"\s+(?=(?:{_KEYS})=)", re.IGNORECASE)
 
 
-class CmdMageScar(ArxCommand):
+class CmdMageScar(ArxCommand):  # noqa: COMMAND_FORMS - a dozen name=value options that take free text
     """List and resolve pending Mage Scars.
 
     Usage:

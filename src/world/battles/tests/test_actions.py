@@ -401,7 +401,7 @@ class DeclareBattleActionActionTests(BattleActionTestBase):
             target_unit=self.unit,
         )
         self.assertFalse(result.success)
-        self.assertIn("technique", result.message.lower())
+        self.assertEqual(result.message, "'999999' not found.")
 
     def test_declare_battle_action_passes_through_side_scope(self) -> None:
         covenant = CovenantFactory(covenant_type=CovenantType.BATTLE)

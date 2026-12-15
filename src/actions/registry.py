@@ -71,6 +71,7 @@ from actions.definitions.atlas_map import (
     AtlasRestoreFootprintAction,
 )
 from actions.definitions.battles import (
+    BattleStatusAction,
     BeginBattleRoundAction,
     BrowseBattleCatalogAction,
     ChallengeChampionDuelAction,
@@ -79,6 +80,7 @@ from actions.definitions.battles import (
     DeclareBattleActionAction,
     EnlistBattleParticipantAction,
     JoinPlaceEncounterAction,
+    ListPlaceEncountersAction,
     OpenPlaceEncounterAction,
     ResolveBattleRoundAction,
     SpawnBattleUnitsAction,
@@ -1175,6 +1177,8 @@ _ALL_ACTIONS: list[Action] = [
     ChallengeChampionDuelAction(),
     OpenPlaceEncounterAction(),
     JoinPlaceEncounterAction(),
+    BattleStatusAction(),
+    ListPlaceEncountersAction(),
     BindMotifStyleAction(),
     UnbindMotifStyleAction(),
     ListMotifStylesAction(),

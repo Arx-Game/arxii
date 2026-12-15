@@ -27,7 +27,7 @@ from commands.agriculture import CmdHarvest
 from commands.allegiance import CmdRetain, CmdSendAway, CmdSettle
 from commands.alterations import CmdMageScar
 from commands.assets import CmdIntroduce
-from commands.battle import CmdBattle
+from commands.battle import CmdBattle, CmdBattleCreate
 from commands.boards import CmdBoard, CmdBoardPost
 from commands.canon_review import CmdCanonReview
 from commands.captivity import CmdDemandRansom
@@ -581,6 +581,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdPact,
             # #1592 — battle system: GM lifecycle + player declare namespace.
             CmdBattle,
+            CmdBattleCreate,
             # #1866 — facet/style attach/detach telnet namespace.
             CmdCraft,
             # #1866 — outfit CRUD + wear/undress/present telnet namespace.

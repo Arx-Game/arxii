@@ -46,6 +46,13 @@ def _make_room(label: str = "CmdBattleRoom") -> object:
     )
 
 
+def _said(character: object) -> str:
+    """The last line sent to ``character``. A refusal goes out as the line, then a structured
+    ``command_error`` frame; a failed result goes out typed, as ``(text, options)``."""
+    sent = [call.args[0] for call in character.msg.call_args_list if call.args][-1]
+    return sent[0] if isinstance(sent, tuple) else sent
+
+
 def _run(cmd: CmdBattle, caller: object, args: str) -> None:
     """Drive ``cmd.func()`` with the given *caller* and *args*."""
     cmd.caller = caller
@@ -117,7 +124,7 @@ class CmdBattleDeclareTests(TestCase):
         )
 
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("declare", feedback.lower())
 
     def test_declare_support_creates_declaration(self) -> None:
@@ -146,7 +153,7 @@ class CmdBattleDeclareTests(TestCase):
         cmd = CmdBattle()
         _run(cmd, self.player_char, "declare strike Iron Guard")
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("with", feedback.lower())
 
     def test_declare_unknown_technique_sends_error(self) -> None:
@@ -156,7 +163,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("technique", feedback.lower())
 
     def test_declare_unknown_unit_sends_error(self) -> None:
@@ -168,7 +175,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         # Should contain an error mentioning the missing unit.
         self.assertIn("NonexistentUnit", feedback)
 
@@ -198,22 +205,22 @@ class CmdBattleDeclareTests(TestCase):
         cmd = CmdBattle()
         _run(cmd, self.player_char, "")
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("Cmd Test Battle", feedback)
 
     def test_declare_without_kind_sends_usage(self) -> None:
         cmd = CmdBattle()
         _run(cmd, self.player_char, "declare")
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
-        self.assertIn("Usage", feedback)
+        feedback = _said(self.player_char)
+        self.assertIn("battle declare <aim> with <technique>", feedback)
 
     def test_unknown_subverb_sends_error(self) -> None:
         cmd = CmdBattle()
         _run(cmd, self.player_char, "flurgle")
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
-        self.assertIn("Usage", feedback)
+        feedback = _said(self.player_char)
+        self.assertIn("battle declare <aim> with <technique>", feedback)
 
     def test_declare_strike_side_scope_dispatches_side_target(self) -> None:
         covenant = CovenantFactory(covenant_type=CovenantType.BATTLE)
@@ -318,7 +325,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("Iron Guard", feedback)
 
     def test_declare_repel_place_creates_declaration(self) -> None:
@@ -359,8 +366,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
-        self.assertIn("Usage", feedback)
+        self.assertEqual(_said(self.player_char), "'hold Iron Guard' not found.")
 
     def test_declare_fortify_creates_declaration(self) -> None:
         from world.battles.factories import FortificationFactory
@@ -410,8 +416,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
-        self.assertIn("Usage", feedback)
+        self.assertEqual(_said(self.player_char), "'breach place East Wall' not found.")
 
     def test_declare_breach_unknown_fortification_sends_error(self) -> None:
         BattlePlaceFactory(battle=self.battle, name="Empty Yard")
@@ -427,7 +432,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("wall", feedback.lower())
 
     def test_declare_move_self_creates_declaration(self) -> None:
@@ -521,7 +526,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        feedback = self.player_char.msg.call_args[0][0]
+        feedback = _said(self.player_char)
         self.assertIn("Nowhere", feedback)
 
 
@@ -619,8 +624,8 @@ class CmdBattleEncounterTests(TestCase):
         _run(cmd, self.char1, f"encounter {self.place.name}")
 
         self.char1.msg.assert_called()
-        feedback = self.char1.msg.call_args[0][0]
-        self.assertEqual(feedback, "Usage: battle encounter open <front>")
+        feedback = _said(self.char1)
+        self.assertIn("battle encounter open <place>", feedback)
 
     def test_join_subverb_joins_open_encounter(self) -> None:
         from world.battles.services import open_place_encounter
@@ -650,5 +655,5 @@ class CmdBattleEncounterTests(TestCase):
         _run(cmd, self.char1, "encounters")
 
         self.char1.msg.assert_called()
-        feedback = self.char1.msg.call_args[0][0]
+        feedback = _said(self.char1)
         self.assertIn(self.place.name, feedback)

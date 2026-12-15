@@ -32,7 +32,7 @@ _CHANGES_USAGE = "Usage: canon changes <id> notes=<text>"
 _MULTIWORD_KEYS = frozenset({"notes"})
 
 
-class CmdCanonReview(ArxCommand):
+class CmdCanonReview(ArxCommand):  # noqa: COMMAND_FORMS - notes= takes free text, and a text may not be an option
     """Staff canon-review queue (#2003).
 
     Usage:

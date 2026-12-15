@@ -7,10 +7,10 @@ and must find no one by his real name, so nobody can work through the roster to 
 
 from django.test import TestCase, tag
 
+from actions.definitions.battle_shapes import ally_named
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.maneuver_inputs import AnyFighter
 from actions.definitions.rounds import _resolve_guard_and_ally
-from commands.battle import CmdBattle
 from commands.companion import CmdCompanion
 from commands.exceptions import CommandError
 from evennia_extensions.factories import RoomProfileFactory
@@ -64,14 +64,14 @@ class CombatAllyNameTests(_MaskedAllyCase):
             encounter=cls.encounter, character_sheet=cls.rook.sheet_data
         )
 
-    def _ally(self, typed: str) -> list:
+    def ally_named(self, typed: str) -> list:
         return ActiveAlly().named(self.wren, typed, {})
 
     @tag("regression")
     def test_a_real_name_finds_no_ally_to_target(self) -> None:
         """Regression for #5403. Every fight command that names an ally reads this shape."""
-        self.assertEqual(self._ally("Rook"), [])
-        self.assertEqual(self._ally("Stag Mask"), [self.rook_in_fight])
+        self.assertEqual(self.ally_named("Rook"), [])
+        self.assertEqual(self.ally_named("Stag Mask"), [self.rook_in_fight])
 
     @tag("regression")
     def test_a_real_name_finds_neither_ally_nor_opponent_for_an_item(self) -> None:
@@ -93,8 +93,8 @@ class CombatAllyNameTests(_MaskedAllyCase):
         record_persona_discovery(
             self.mask, self.rook.sheet_data.primary_persona, self.wren.sheet_data
         )
-        self.assertEqual(self._ally("Rook"), [self.rook_in_fight])
-        self.assertEqual(self._ally("Stag Mask"), [self.rook_in_fight])
+        self.assertEqual(self.ally_named("Rook"), [self.rook_in_fight])
+        self.assertEqual(self.ally_named("Stag Mask"), [self.rook_in_fight])
 
 
 class BattleAllyNameTests(_MaskedAllyCase):
@@ -106,9 +106,8 @@ class BattleAllyNameTests(_MaskedAllyCase):
         rook_in = BattleParticipantFactory(
             battle=battle, side=wren_in.side, character_sheet=self.rook.sheet_data
         )
-        command = self._command(CmdBattle)
-        self.assertIsNone(self._takes(lambda n: command._resolve_ally(wren_in, n), "Rook"))
-        self.assertEqual(command._resolve_ally(wren_in, "Stag Mask"), rook_in)
+        self.assertIsNone(ally_named(self.wren, wren_in, "Rook"))
+        self.assertEqual(ally_named(self.wren, wren_in, "Stag Mask"), rook_in)
 
 
 class SceneRoundAllyNameTests(_MaskedAllyCase):
