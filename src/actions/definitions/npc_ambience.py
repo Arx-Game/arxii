@@ -17,6 +17,8 @@ from evennia.objects.models import ObjectDB
 from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.expulsion_inputs import BarHere
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Record, Target
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import IsRoomOwnerPrerequisite, Prerequisite
@@ -66,7 +68,7 @@ class ServantPrepareMealAction(Action):
         )
 
         if not can_servant_pamper(actor=actor):
-            return ActionResult(success=False, message="There's no servant here to ask.")
+            return cannot_now(RefusalReason.NO_SERVANT)
 
         prepare_meal(actor)
         return ActionResult(success=True, message="A servant bows and departs to prepare a meal.")
@@ -99,7 +101,7 @@ class ServantPrepareBathAction(Action):
         )
 
         if not can_servant_pamper(actor=actor):
-            return ActionResult(success=False, message="There's no servant here to ask.")
+            return cannot_now(RefusalReason.NO_SERVANT)
 
         prepare_bath(actor)
         return ActionResult(success=True, message="A servant bows and departs to draw a bath.")

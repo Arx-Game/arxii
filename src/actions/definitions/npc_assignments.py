@@ -116,14 +116,7 @@ class AssignGuardAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.npc_services.models import Functionary, NPCSourceType  # noqa: PLC0415
-
-        npc = kwargs["npc"]
-        source = (
-            NPCSourceType.FUNCTIONARY if isinstance(npc, Functionary) else NPCSourceType.NPC_ASSET
-        )
-        posted = {**kwargs, "source_type": source.value, "npc_id": npc.pk}
-        return _assign_npc_role(actor, posted, role="guard", on_duty_label="on guard duty")
+        return _post_npc(actor, kwargs, role="guard", on_duty_label="on guard duty")
 
 
 @dataclass
@@ -189,8 +182,8 @@ class AssignServantAction(Action):
     and the pampering ambience (meal/bath prep, ``servant_ambience.py``).
 
     Kwargs:
-        source_type: ``"functionary"`` or ``"npc_asset"``.
-        npc_id: The pk of the Functionary or NPCAsset.
+        npc: The Functionary placed here or the NPCAsset the actor promotes (the web sends
+            ``npc_functionary_id`` or ``npc_asset_id``).
         room_id: Optional web canvas anchor (defaults to actor.location).
     """
 
@@ -201,6 +194,8 @@ class AssignServantAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"npc": Record(AssignableNpc())}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
 
@@ -210,7 +205,7 @@ class AssignServantAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        return _assign_npc_role(actor, kwargs, role="servant", on_duty_label="on household duty")
+        return _post_npc(actor, kwargs, role="servant", on_duty_label="on household duty")
 
 
 @dataclass
@@ -291,14 +286,7 @@ class AssignDoormanAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.npc_services.models import Functionary, NPCSourceType  # noqa: PLC0415
-
-        npc = kwargs["npc"]
-        source = (
-            NPCSourceType.FUNCTIONARY if isinstance(npc, Functionary) else NPCSourceType.NPC_ASSET
-        )
-        posted = {**kwargs, "source_type": source.value, "npc_id": npc.pk}
-        return _assign_npc_role(actor, posted, role="doorman", on_duty_label="posted at the door")
+        return _post_npc(actor, kwargs, role="doorman", on_duty_label="posted at the door")
 
 
 @dataclass
@@ -345,6 +333,22 @@ class ListDoormanAssignmentsAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         return _list_npc_role(actor, kwargs, role="doorman", noun="doorman")
+
+
+def _post_npc(
+    actor: ObjectDB,
+    kwargs: dict[str, Any],
+    *,
+    role: str,
+    on_duty_label: str,
+) -> ActionResult:
+    """Post the bound ``npc`` (a functionary or an NPC asset) to ``role`` in the actor's room."""
+    from world.npc_services.models import Functionary, NPCSourceType  # noqa: PLC0415
+
+    npc = kwargs["npc"]
+    source = NPCSourceType.FUNCTIONARY if isinstance(npc, Functionary) else NPCSourceType.NPC_ASSET
+    posted = {**kwargs, "source_type": source.value, "npc_id": npc.pk}
+    return _assign_npc_role(actor, posted, role=role, on_duty_label=on_duty_label)
 
 
 def _assign_npc_role(

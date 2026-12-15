@@ -67,7 +67,7 @@ class AssignServantDoormanActionTests(TestCase):
             return get_action(key).run(self.actor, **kwargs)
 
     def test_assign_servant_creates_active_assignment(self):
-        result = self._run("assign_servant", source_type="functionary", npc_id=self.func.pk)
+        result = self._run("assign_servant", npc_functionary_id=self.func.pk)
         self.assertTrue(result.success)
         assignment = NPCAssignment.objects.get(
             room=self.room_profile, assignment_role=AssignmentRole.SERVANT
@@ -86,7 +86,7 @@ class AssignServantDoormanActionTests(TestCase):
         """Assigning SERVANT doesn't retire an active DOORMAN in the same room."""
         self._run("assign_doorman", npc_functionary_id=self.func.pk)
         other_func = FunctionaryFactory(room=self.room_profile)
-        self._run("assign_servant", source_type="functionary", npc_id=other_func.pk)
+        self._run("assign_servant", npc_functionary_id=other_func.pk)
 
         self.assertTrue(
             NPCAssignment.objects.filter(
@@ -100,7 +100,7 @@ class AssignServantDoormanActionTests(TestCase):
         )
 
     def test_unassign_servant_retires_assignment(self):
-        self._run("assign_servant", source_type="functionary", npc_id=self.func.pk)
+        self._run("assign_servant", npc_functionary_id=self.func.pk)
         result = self._run("unassign_servant")
         self.assertTrue(result.success)
         self.assertFalse(
@@ -114,7 +114,7 @@ class AssignServantDoormanActionTests(TestCase):
         self.assertFalse(result.success)
 
     def test_list_servant_assignments_reports_active(self):
-        self._run("assign_servant", source_type="functionary", npc_id=self.func.pk)
+        self._run("assign_servant", npc_functionary_id=self.func.pk)
         result = self._run("list_servant_assignments")
         self.assertTrue(result.success)
         self.assertEqual(len(result.data["assignments"]), 1)
@@ -127,9 +127,7 @@ class AssignServantDoormanActionTests(TestCase):
                 return_value=self.persona,
             ),
         ):
-            result = get_action("assign_servant").run(
-                self.actor, source_type="functionary", npc_id=self.func.pk
-            )
+            result = get_action("assign_servant").run(self.actor, npc_functionary_id=self.func.pk)
         self.assertFalse(result.success)
         self.assertFalse(
             NPCAssignment.objects.filter(
