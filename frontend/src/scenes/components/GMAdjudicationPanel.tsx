@@ -1084,7 +1084,7 @@ function StagePresentHere({ characterId }: { characterId: number }) {
     dispatch
       .mutateAsync({
         ref: { backend: 'registry', registry_key: 'stage_substance' },
-        kwargs: { substance_id: substanceId, present },
+        kwargs: { substance: substanceId, present },
       })
       .then((result) => {
         reportResult(result, present ? 'Marked present.' : 'Mark removed.');
@@ -1203,10 +1203,8 @@ function StageKindle({
         ref: { backend: 'registry', registry_key: 'stage_kindle' },
         kwargs: {
           target_id: targetCharacterId,
-          kindle: {
-            resonance_id: Number(resonanceId),
-            ...(strength !== '' ? { strength_id: Number(strength) } : {}),
-          },
+          resonance: resonanceId,
+          ...(strength !== '' ? { strength } : {}),
         },
       })
       .then((result) => {

@@ -495,6 +495,13 @@ class TheGMMarksItPresent(_FireField):
         self.assertIn("You are not able to do that.", refused.detail.message)
         self.assertEqual(self.scene_marks(), [])
 
+    def test_the_stage_tab_marks_a_substance_by_its_number(self) -> None:
+        """The Stage tab sends the substance's number as ``substance``."""
+        marked = self.web(self.gm, "stage_substance", substance=self.substance.pk, present=True)
+
+        self.assertTrue(marked.detail.success, marked.detail.message)
+        self.assertEqual(len(self.scene_marks()), 1)
+
     def test_completing_the_event_clears_the_mark(self) -> None:
         event = EventFactory(location=self.profile, status=EventStatus.ACTIVE)
         self.scene.event = event

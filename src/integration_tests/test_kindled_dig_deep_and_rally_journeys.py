@@ -359,6 +359,27 @@ class AGmKindlingByHand(_KindledField):
             [{"resonance_id": self.mercy.pk, "strength": 2, "by_viewer": True}],
         )
 
+    def test_the_stage_tab_sends_the_resonance_and_the_strength_as_two_keys(self) -> None:
+        """The Stage tab's payload is ``resonance`` and ``strength`` (as text) beside the target;
+        each binds as the pair's half it is, and a strength left out is the weakest."""
+        done = self.web(
+            self.gm,
+            "stage_kindle",
+            target_id=self.mira.pk,
+            resonance=str(self.mercy.pk),
+            strength="2",
+        )
+
+        self.assertTrue(done.detail.success, done.detail.message)
+        self.assertEqual(self.mira_strength(self.mercy), 2)
+
+        bare = self.web(
+            self.gm, "stage_kindle", target_id=self.mira.pk, resonance=str(self.fury.pk)
+        )
+
+        self.assertTrue(bare.detail.success, bare.detail.message)
+        self.assertEqual(self.mira_strength(self.fury), 1)
+
     def test_the_stage_list_reads_only_characters_in_the_gms_room(self) -> None:
         elsewhere = self.make_player("Wren", room=self.make_room("The Ford"))
         CharacterResonanceFactory(character_sheet=elsewhere.sheet_data, resonance=self.fury)

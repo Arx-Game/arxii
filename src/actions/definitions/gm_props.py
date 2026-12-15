@@ -372,7 +372,8 @@ class KindleResonanceAction(Action):
     Writes a GM ``Kindling`` for the character, resonance and the room's active scene at a
     strength the GM picks (a strength's name or its rank; the weakest when none is named).
     Kindling it again sets the new strength. It ends with the scene. The web sends
-    ``kindle={"resonance_id": 4, "strength_id": 2}`` beside ``target_id``.
+    ``resonance`` and ``strength`` (a rank) beside ``target_id``, or ``kindle={"resonance_id": 4,
+    "strength_id": 2}``.
     """
 
     key: str = "stage_kindle"
@@ -385,9 +386,10 @@ class KindleResonanceAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(Present()),
+        # The Stage tab sends the two as ``resonance`` and ``strength`` beside ``target_id``.
         "kindle": Pair(
-            Record(ResonanceHeldByTarget(), kwarg_for_web="resonance_id"),
-            Record(KindledStrength(), kwarg_for_web="strength_id"),
+            Record(ResonanceHeldByTarget(), kwarg_for_web="resonance_id", text_keys=("resonance",)),
+            Record(KindledStrength(), kwarg_for_web="strength_id", text_keys=("strength",)),
             optional_second=True,
         ),
     }

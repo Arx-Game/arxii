@@ -118,14 +118,52 @@ def bind_inputs(
 
 def _with_text_keys(action: Action, kwargs: dict[str, Any]) -> dict[str, Any]:
     """``kwargs`` with each input's value read from the first of its ``text_keys`` the client
-    sent, when the key the input is typed under holds nothing. The client's own key stays."""
+    sent, when the key the input is typed under holds nothing. The client's own key stays.
+
+    A pair whose halves name text keys is read from them too (``resonance`` and ``strength``
+    for ``kindle``), as the dict the pair is sent as. A number sent under a shaped input's own
+    name is the row's number, as it would be typed (``substance: 5``)."""
     read = {
         name: next((kwargs[key] for key in kind.text_keys if not _blank(kwargs.get(key))), None)
         for name, kind in action.inputs.items()
         if kind.text_keys and _blank(kwargs.get(name))
     }
     found = {name: value for name, value in read.items() if value is not None}
+    found.update(_pairs_from_text_keys(action, {**kwargs, **found}))
+    found.update(_numbers_as_typed(action, {**kwargs, **found}))
     return {**kwargs, **found} if found else kwargs
+
+
+def _pairs_from_text_keys(action: Action, kwargs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each pair the client sent as its halves' own text keys, as the dict it is bound from."""
+    found: dict[str, dict[str, Any]] = {}
+    for name, kind in action.inputs.items():
+        if not isinstance(kind, Pair) or not _blank(kwargs.get(name)):
+            continue
+        sent = {
+            half.kwarg_for_web or place: value
+            for place, half in (("first", kind.first), ("second", kind.second))
+            if (
+                value := next(
+                    (kwargs[k] for k in half.text_keys if not _blank(kwargs.get(k))), None
+                )
+            )
+            is not None
+        }
+        if sent:
+            found[name] = sent
+    return found
+
+
+def _numbers_as_typed(action: Action, kwargs: dict[str, Any]) -> dict[str, str]:
+    """A whole number sent under a shaped input's name, as the digits a player would type."""
+    return {
+        name: str(kwargs[name])
+        for name, kind in action.inputs.items()
+        if isinstance(kind, ShapedInput)
+        and isinstance(kwargs.get(name), int)
+        and not isinstance(kwargs[name], bool)
+    }
 
 
 def _with_wire_context(
@@ -578,17 +616,14 @@ def _narrowed(text: str) -> tuple[str, int] | None:
 
 
 def _numbered_list(shape: Shape, typed: str, matches: list[Any]) -> str:
-    """The lines Evennia's search words for several matches, numbered within each name.
+    """The lines Evennia's search words for several matches, numbered across all of them.
 
-    The number is the one ``2-lantern`` narrows by: it counts matches the shape labels the
-    same, and the label is the name a player types.
+    The number is the one ``2-lantern`` narrows by: the place of the row among everything the
+    typed name finds, so the numbers read 1 to N whatever the rows are called. Each row prints
+    its own label, the name a player types for it.
     """
     lines = [f"More than one match for '{typed}' (please narrow target):"]
-    seen: dict[str, int] = {}
-    for match in matches:
-        label = shape.label(match)
-        seen[label] = seen.get(label, 0) + 1
-        lines.append(f" {seen[label]}-{label}")
+    lines.extend(f" {number}-{shape.label(match)}" for number, match in enumerate(matches, 1))
     return "\n".join(lines)
 
 
@@ -609,11 +644,9 @@ def _pick(
         narrowed = _narrowed(typed)
         if narrowed is not None:
             name, number = narrowed
+            # The list numbers every row the typed name finds, so ``2-name`` is the second
+            # row ``name`` finds, whatever the rows are labelled.
             listed = shape.named(actor, name, bound)
-            # The list numbers rows within one label, so ``2-name`` counts the rows called
-            # exactly that; with none, it counts everything the name finds.
-            called = [each for each in listed if shape.label(each).lower() == name.lower()]
-            listed = called or listed
             if 1 <= number <= len(listed):
                 return listed[number - 1]
         raise not_found(quoted)
