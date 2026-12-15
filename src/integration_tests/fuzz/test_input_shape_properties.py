@@ -24,7 +24,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import ClassVar
+from typing import Any, ClassVar
+from unittest.mock import MagicMock, patch
 
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -32,6 +33,7 @@ from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.base import Action
+from actions.constants import ActionBackend
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     InputRefused,
@@ -41,7 +43,8 @@ from actions.inputs.binding import bind_inputs, offered_rows
 from actions.inputs.kinds import Choice, InputKind, Number, Target
 from actions.inputs.requirements import HasProperty, Requirement
 from actions.inputs.shapes import Carried, PersonSeen, Present, WornBy
-from actions.types import PersonInput, TargetType
+from actions.player_interface import _dispatch_scene_adaptive
+from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import (
@@ -71,6 +74,35 @@ def probe(inputs: dict[str, InputKind]) -> Action:
 
     Probe.inputs = inputs
     return Probe()
+
+
+def runnable_probe(inputs: dict[str, InputKind]) -> tuple[Action, list[dict[str, Any]]]:
+    """A probe that executes, and the kwargs each ``execute`` saw."""
+    seen: list[dict[str, Any]] = []
+
+    @dataclass
+    class Runnable(Action):
+        key: str = "probe_run"
+        name: str = "Lift"
+        icon: str = "hand"
+        category: str = "test"
+        target_type: TargetType = TargetType.SINGLE
+
+        def execute(
+            self,
+            actor: ObjectDB,
+            context: ActionContext | None = None,
+            **kwargs: Any,
+        ) -> ActionResult:
+            del actor, context
+            seen.append(kwargs)
+            return ActionResult(success=True, message="done")
+
+    Runnable.inputs = inputs
+    return Runnable(), seen
+
+
+EXTRAS = st.dictionaries(st.sampled_from(["text", "note"]), st.text(max_size=12), max_size=2)
 
 
 class Effort(StrEnum):
@@ -273,3 +305,49 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(bound["target"].character.pk, self.person_pks[CONCEALED])
         bound = bind_inputs(probe({"target": Target(Present())}), staff, {"target": "Charlotte"})
         self.assertEqual(bound["target"].pk, self.person_pks[CONCEALED])
+
+    @given(extras=EXTRAS)
+    @settings(max_examples=25, deadline=None)
+    def test_an_action_without_inputs_is_untouched(self, extras: dict[str, str]) -> None:
+        action, seen = runnable_probe({})
+        with patch("actions.base.bind_inputs") as check:
+            result = action.run(self.actor(), **extras)
+        check.assert_not_called()
+        self.assertTrue(result.success)
+        self.assertEqual(seen, [extras])
+
+    @given(extras=EXTRAS)
+    @settings(max_examples=25, deadline=None)
+    def test_a_flow_passing_a_concealed_object_is_refused(self, extras: dict[str, str]) -> None:
+        """``run()`` checks an object as it checks a name, whoever resolved it."""
+        action, seen = runnable_probe({"target": Target(PersonSeen())})
+        hidden = ObjectDB.objects.get(pk=self.person_pks[CONCEALED])
+        refused = action.run(self.actor(), target=hidden, **extras)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, f"'{CONCEALED}' not found.")
+        self.assertEqual(seen, [])
+        charlie = ObjectDB.objects.get(pk=self.person_pks["Charlie"])
+        done = action.run(self.actor(), target=charlie, **extras)
+        self.assertTrue(done.success)
+        [reached] = seen
+        self.assertEqual({key: reached[key] for key in extras}, extras)
+        self.assertEqual(reached["target"].pk, charlie.pk)
+
+    @given(extras=EXTRAS)
+    @settings(max_examples=15, deadline=None)
+    def test_a_round_declaration_checks_inputs_and_records_nothing(
+        self, extras: dict[str, str]
+    ) -> None:
+        action, seen = runnable_probe({"target": Target(PersonSeen())})
+        ref = ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="probe_run")
+        hidden = ObjectDB.objects.get(pk=self.person_pks[CONCEALED])
+        ctx = MagicMock()
+        with patch("actions.player_interface.get_action", return_value=action):
+            result = _dispatch_scene_adaptive(
+                self.actor(), ref, {"target": hidden, **extras}, ctx=ctx
+            )
+        self.assertFalse(result.deferred)
+        self.assertFalse(result.detail.success)
+        self.assertEqual(result.detail.message, f"'{CONCEALED}' not found.")
+        ctx.record_declaration.assert_not_called()
+        self.assertEqual(seen, [])

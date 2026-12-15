@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from actions.errors import InputRefused
+from actions.inputs.binding import bind_inputs
 from actions.prerequisites import Prerequisite
 from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType
 from world.scenes.reachability import UnreachableError
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.constants import ActionCategory, TargetKind
+    from actions.inputs.kinds import InputKind
+    from actions.inputs.requirements import Requirement
     from actions.models import ActionEnhancement, ActionTemplate
     from actions.types import TargetFilters
     from flows.scene_data_manager import SceneDataManager
@@ -82,6 +86,13 @@ class Action:
     # column, which holds this action's ``key`` (#5381), and by this name only for a
     # row that holds no key. Empty for actions that are not ActionTemplate-backed.
     template_name: str = ""
+
+    # What the action takes, by kwarg name (#5350). ``bind_inputs`` finds each one, checks it
+    # against its shape and refuses with a shared line, inside ``run()`` and on the round
+    # declaration path. Empty means the action reads its kwargs as it always has.
+    inputs: ClassVar[dict[str, InputKind]] = {}
+    # What the actor must have for the act at all (a capability), checked beside the inputs.
+    needs: ClassVar[tuple[Requirement, ...]] = ()
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     # Kwargs that carry a persona id aimed at a character. ``check_availability`` refuses any
@@ -412,6 +423,25 @@ class Action:
             context.kwargs["target"] = intent.target
         return None
 
+    def _bind_inputs(self, context: ActionContext, actor: ObjectDB | None) -> ActionResult | None:
+        """The one check of what the action was given, before the intent event (#5350).
+
+        Returns the failed result carrying the shared refusal line, or None once each declared
+        input is found and checked and ``context.kwargs`` holds the bound values. An action that
+        declares nothing, and an account-authorized call with no actor, skip it. A flow that
+        swaps the target during the intent event is not the actor's choice and is not refused.
+        """
+        if actor is None or not (self.inputs or self.needs):
+            return None
+        try:
+            bound = bind_inputs(self, actor, context.kwargs)
+        except InputRefused as refusal:
+            return self._emit_result(
+                actor, context, ActionResult(success=False, message=refusal.user_message)
+            )
+        context.kwargs.update(bound)
+        return None
+
     def run(
         self,
         actor: ObjectDB | None,
@@ -464,9 +494,10 @@ class Action:
 
         self._apply_enhancements(context, actor, enhancements)
 
-        cancelled = self._emit_intent(context, actor)
-        if cancelled is not None:
-            return cancelled
+        # The inputs are checked first, then the intent event fires (#5350).
+        early_refusal = self._bind_inputs(context, actor) or self._emit_intent(context, actor)
+        if early_refusal is not None:
+            return early_refusal
 
         # Enforce prerequisites against the final (post-enhancement) kwargs.
         # run() is the single telnet+web chokepoint; prerequisites read kwargs

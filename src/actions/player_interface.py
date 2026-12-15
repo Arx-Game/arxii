@@ -80,7 +80,8 @@ from actions.constants import (
     ActionCategory,
     TargetKind,
 )
-from actions.errors import ActionDispatchError
+from actions.errors import ActionDispatchError, InputRefused
+from actions.inputs.binding import bind_inputs
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
 from actions.target_resolution import (
@@ -457,6 +458,15 @@ def _dispatch_scene_adaptive(
         run_kwargs.setdefault("technique_id", ref.technique_id)
 
     if ctx is not None:
+        # A round declaration skips ``run()``, so the inputs are checked here too (#5350). Telnet
+        # and the web arrive here the same way, so neither skips the check.
+        try:
+            run_kwargs = bind_inputs(action_obj, character, run_kwargs)
+        except InputRefused as refused:
+            refusal = ActionResult(success=False, message=refused.user_message)
+            return DispatchResult(
+                backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal
+            )
         decl = action_obj.round_declaration(ctx, **run_kwargs)
         if isinstance(decl, ActionResult):
             # Soulfray gate (or similar short-circuit): the action registered a pending
