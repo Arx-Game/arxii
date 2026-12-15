@@ -216,6 +216,30 @@ def _prepare_defense_dodge(
     return dodge, modifier
 
 
+def resolve_flat_npc_attack(
+    opponent_action: CombatOpponentAction,
+    participant: CombatParticipant,
+) -> ParticipantDamageResult:
+    """One NPC attack at one PC for an entry with no defense check authored (#5350).
+
+    She has nothing to roll against it, so the blow lands as a critical hit, the same one a
+    blow that skips her defense roll is (``UNDEFENDED_LEVEL``), and it goes through
+    ``land_npc_blow`` as every other blow does: a barrier defender's pool soaks it, her forms
+    soften it, and the toughness roll's cap is the grade's own ceiling.
+    """
+    character = participant.character_sheet.character
+    landed = land_npc_blow(
+        opponent_action,
+        participant,
+        None,
+        defense_success_level=UNDEFENDED_LEVEL,
+        npc_grade=CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+        barrier=barrier_pool_for(character),
+        is_area=opponent_action.threat_entry.targeting_mode != TargetingMode.SINGLE,
+    )
+    return landed.damage_result
+
+
 def resolve_npc_attack(
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,

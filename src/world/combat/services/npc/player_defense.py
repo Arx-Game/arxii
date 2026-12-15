@@ -172,21 +172,26 @@ def no_landed_blow(participant: CombatParticipant, *, deflected: bool = False) -
 def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,
-    check_type: CheckType,
+    check_type: CheckType | None,
     *,
     defense_success_level: int,
     npc_grade: int | None,
     barrier: ConditionInstance | None,
-    toughness_modifiers: int,
-    style_traits: tuple[ExtraTraitTerm, ...],
-    perform_check_fn: Callable[..., CheckResult],
     is_area: bool,
+    toughness_modifiers: int = 0,
+    style_traits: tuple[ExtraTraitTerm, ...] = (),
+    perform_check_fn: Callable[..., CheckResult] | None = None,
 ) -> LandedBlow:
     """A blow that was not avoided: the defender's toughness roll, her barrier, and the damage.
 
     ``npc_grade`` is what the miss margin made the NPC's attack (None for a barrier defender
     whose Success or better did not avoid it), and caps her toughness roll. ``is_area`` says
     the blow reaches a place or several targets, which cover and interception read.
+
+    ``check_type`` None is a flat blow, an entry with no defense check authored: nothing is
+    rolled for her toughness either, and she is held to the best its grade lets her roll (the
+    ceiling), so a flat blow lands exactly as the same blow does against a defender whose roll
+    came out at that ceiling, whatever share staff author for it.
     """
     from world.checks.services import cap_check_outcome  # noqa: PLC0415
     from world.combat.services.damage.form_resistance import blow_form_shift  # noqa: PLC0415
@@ -208,18 +213,21 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     if barrier is not None and defense_success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
         return no_landed_blow(participant, deflected=True)  # free: no damage, no anima
 
-    toughness_roll = perform_check_fn(
-        character,
-        check_type,
-        target_difficulty=toughness_difficulty_points(npc_damage_level(opponent, entry).total),
-        extra_modifiers=toughness_modifiers,
-        stat_override=DEFENSE_STAT,
-        extra_traits=style_traits,
-    )
     ceiling = toughness_ceiling(npc_grade or 0)
-    if ceiling is not None:
-        toughness_roll = cap_check_outcome(toughness_roll, ceiling)
-    defended_levels = impact_share(toughness_roll.success_level or 0)
+    if check_type is None or perform_check_fn is None:
+        defended_levels = impact_share(ceiling or 0)
+    else:
+        toughness_roll = perform_check_fn(
+            character,
+            check_type,
+            target_difficulty=toughness_difficulty_points(npc_damage_level(opponent, entry).total),
+            extra_modifiers=toughness_modifiers,
+            stat_override=DEFENSE_STAT,
+            extra_traits=style_traits,
+        )
+        if ceiling is not None:
+            toughness_roll = cap_check_outcome(toughness_roll, ceiling)
+        defended_levels = impact_share(toughness_roll.success_level or 0)
     blow = npc_blow(
         opponent,
         entry,

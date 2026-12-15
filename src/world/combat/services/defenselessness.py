@@ -98,8 +98,11 @@ def landed_as_critical(check_type: CheckType) -> CheckResult:
 
     The synthetic result of a blow that skipped its attack roll: every reader of the outcome
     (the impact roll's floor, the damage multiplier) sees a critical hit, and nothing is
-    recorded as rolled.
+    recorded as rolled. With no outcome tier at the critical level there is nothing to land
+    it as, which is a configuration error, never a blow that quietly lands as something less
+    (the Required content page lists the tier).
     """
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
     from world.traits.models import CheckOutcome  # noqa: PLC0415
 
     outcome = (
@@ -107,6 +110,12 @@ def landed_as_critical(check_type: CheckType) -> CheckResult:
         .order_by("success_level")
         .first()
     )
+    if outcome is None:
+        msg = (
+            "No check outcome at the critical success level "
+            f"({CRITICAL_SUCCESS_TIER_MIN_LEVEL}) to land a blow that needs no roll as."
+        )
+        raise ModifierConfigError(msg)
     return CheckResult(  # noqa: OWNED_OUTPUT a blow that skips its roll has no roll to own
         check_type=check_type,
         outcome=outcome,

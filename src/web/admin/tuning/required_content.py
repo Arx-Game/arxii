@@ -3808,11 +3808,15 @@ def _declarations() -> tuple[ContentDependency, ...]:
     """
     from evennia_extensions.seeds import DEFAULT_ROOM_SIZE_NAME  # noqa: PLC0415
     from web.admin.tuning.combat_role_flags import combat_role_declarations  # noqa: PLC0415
+    from world.areas.positioning.barrier_content import (  # noqa: PLC0415
+        BARRIER_DURABILITY_PROPERTY_NAME,
+    )
     from world.areas.positioning.constants import (  # noqa: PLC0415
         AERIAL_PROPERTY_NAME,
         CATCH_THE_FALLER_NAME,
         CONJURED_BARRIER_CHALLENGE_NAME,
     )
+    from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL  # noqa: PLC0415
     from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.clues.constants import SEARCH_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.combat.constants import (  # noqa: PLC0415
@@ -4531,6 +4535,40 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=NamedRowsProbe(
                 label="ChallengeTemplate", names=(CONJURED_BARRIER_CHALLENGE_NAME,)
+            ),
+        ),
+        ContentDependency(
+            key="conjured-barrier-durability",
+            label="Conjured Barrier durability property",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/magic/services/effect_handlers.py _barrier_prop()",
+            consequence=(
+                "A conjured wall's prop holds no durability property, so no strike can wear "
+                "it down: the wall can be climbed but never broken."
+            ),
+            probe=FilteredRowProbe(
+                label="PropertyDurability",
+                filters=(("property__name", BARRIER_DURABILITY_PROPERTY_NAME),),
+                absent_detail=(
+                    f"No durability row for the {BARRIER_DURABILITY_PROPERTY_NAME} property."
+                ),
+            ),
+        ),
+        ContentDependency(
+            key="critical-outcome-tier",
+            label="A Critical Success outcome tier",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/defenselessness.py landed_as_critical()",
+            consequence=(
+                "A blow that needs no attack roll (a target who cannot defend herself, a "
+                "missile at point blank, an NPC's blow with no defense check) raises a "
+                "configuration error, because no outcome tier at the critical level exists "
+                "to land it as."
+            ),
+            probe=FilteredRowProbe(
+                label="CheckOutcome",
+                filters=(("success_level__gte", CRITICAL_SUCCESS_TIER_MIN_LEVEL),),
+                absent_detail="No check outcome at the critical success level or above.",
             ),
         ),
         # --- RoomFeatureKind, Property, KudosSourceCategory, Ritual ---------------------

@@ -18,9 +18,12 @@ boss's toughness, read from the same tables the damage journeys read.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.constants import ActionTargetType
 from integration_tests.test_boss_fight_damage_journeys import (
     ATTACK_LEVEL,
     BOSS_TOUGHNESS,
@@ -32,21 +35,39 @@ from integration_tests.test_boss_fight_damage_journeys import (
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.models import ObjectPosition
+from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.classes.factories import CharacterClassLevelFactory
-from world.combat.models import CombatOpponent, CombatOpponentAction, CombatParticipant
-from world.combat.services import _resolve_npc_action, resolve_round
+from world.combat.constants import DEFENSE_AVOIDS_HIT_LEVEL, StrikeDelivery
+from world.combat.factories import (
+    CombatOpponentFactory,
+    ThreatPoolEntryFactory,
+    ThreatPoolFactory,
+)
+from world.combat.models import (
+    CombatOpponent,
+    CombatOpponentAction,
+    CombatParticipant,
+    ImpactGradeShare,
+)
+from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionCapabilityEffectFactory,
+    ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition
+from world.fatigue.constants import EffortLevel
+from world.fatigue.models import FatiguePool
 from world.items.constants import GearArchetype
+from world.magic.constants import TechniqueReach
+from world.magic.models import CharacterAnima, CharacterTechnique, Technique
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -54,6 +75,8 @@ from world.vitals.models import CharacterVitals
 
 #: Tenths of a level far enough below an unimpaired mortal's innate level to reach 0.
 ZEROED = -200
+#: A defense roll that misses by two steps: the lowest level the NPC's attack counts as a crit.
+MISSED_BY_TWO = DEFENSE_AVOIDS_HIT_LEVEL - 2
 #: Health the defender starts a blow with, so a blow that lands reads as a drop.
 DEFENDER_HEALTH = 500
 
@@ -69,11 +92,18 @@ class NoAttackRollAgainstTheDefenseless(BossFightScenarioCase):
             CheckTypeTraitFactory(
                 check_type=CheckTypeFactory(name=attack), trait=strength, weight=1
             )
-        for pk in (cls.unthreaded_pk, *cls.tank_pks.values()):
+        for pk in (cls.caster_pk, cls.unthreaded_pk, *cls.tank_pks.values()):
             sheet = ObjectDB.objects.get(pk=pk).sheet_data
             CharacterClassLevelFactory(character=sheet, level=CHARACTER_LEVEL)
             sheet.invalidate_class_level_cache()
             CharacterTraitValueFactory(character=sheet, trait=strength, value=STRENGTH)
+        for technique in Technique.objects.filter(action_template__isnull=False):
+            technique.intensity = 20
+            technique.control = 5
+            technique.save()
+            CheckTypeTraitFactory(
+                check_type=technique.action_template.check_type, trait=strength, weight=1
+            )
         for name in (
             FoundationalCapability.AWARENESS,
             FoundationalCapability.MOVEMENT,
@@ -233,3 +263,222 @@ class NoAttackRollAgainstTheDefenseless(BossFightScenarioCase):
         self.assertEqual(without_a_roll, by_roll)
         self.assertEqual(rolls_asked, rolls_now + 1)
         self.assertGreater(by_roll, 0)
+
+    # -- a blow that is never rolled at a defender: the same critical every way it comes ----------
+
+    def npc_blow_on(self, defender: ObjectDB, entry, *, toughness: int = -2) -> tuple[int, int]:
+        """The boss's blow of ``entry`` at ``defender``, her defense roll a miss by two steps and
+        her toughness roll at success level ``toughness``. Returns (health she lost, how many
+        defense rolls she was asked for)."""
+        sheet = defender.sheet_data
+        vitals = CharacterVitals.objects.get(character_sheet=sheet)
+        vitals.health = vitals.max_health = vitals.base_max_health = DEFENDER_HEALTH
+        vitals.save()
+        encounter = self.encounter()
+        participant = CombatParticipant.objects.get(character_sheet=sheet, encounter=encounter)
+        action = CombatOpponentAction.objects.create(
+            opponent=self.boss(), round_number=encounter.round_number, threat_entry=entry
+        )
+        action.targets.add(participant)
+        defense_rolls: list[int] = []
+
+        def roll(*_args, **kwargs):
+            if "situation_ctx" in kwargs:  # only the defense roll carries the situation
+                defense_rolls.append(1)
+                return make_check_result(MISSED_BY_TWO)
+            return make_check_result(toughness)
+
+        _resolve_npc_action(self.boss(), action, None, roll)
+        lost = DEFENDER_HEALTH - CharacterVitals.objects.get(character_sheet=sheet).health
+        return lost, len(defense_rolls)
+
+    def entry(self, name: str, *, flat: bool = False, **fields):
+        """A threat entry in a pool of its own, with the boss's blow's defense check unless
+        ``flat``, which authors none."""
+        defense = None if flat else self.threat("blow").defense_check_type
+        return ThreatPoolEntryFactory(
+            pool=ThreatPoolFactory(), name=name, defense_check_type=defense, **fields
+        )
+
+    def test_a_flat_blow_lands_as_the_critical_blow_does(self) -> None:
+        """An entry with no defense check authored lands as a critical hit: the defender's
+        toughness is held to the ceiling a critical gives it, which is the same blow whatever
+        share staff author for Partial Success (the share is raised here so the two would part
+        if the flat blow did not take the critical's ceiling)."""
+        self.open_fight()
+        share = ImpactGradeShare.objects.get(success_level=0)
+        share.share = Decimal("0.5")
+        share.save()
+        defender = self.unthreaded()
+
+        critical, asked = self.npc_blow_on(defender, self.threat("blow"), toughness=0)
+        flat, flat_asked = self.npc_blow_on(defender, self.entry("Flat blow", flat=True))
+        unshielded, _ = self.npc_blow_on(defender, self.threat("blow"), toughness=-2)
+
+        self.assertEqual(flat, critical)
+        self.assertEqual((asked, flat_asked), (1, 0))
+        self.assertLess(critical, unshielded, "the share raised for Partial Success took effect")
+
+    def fill_anima(self, character: ObjectDB) -> None:
+        anima = CharacterAnima.objects.get(character=character.sheet_data)
+        anima.current = anima.maximum = 200
+        anima.save()
+
+    def give_barrier(self, character: ObjectDB, pool: int) -> ConditionInstance:
+        template = ConditionTemplateFactory(
+            name=f"<placeholder> Barrier {character.pk}", reactive_anima_cost=2
+        )
+        return ConditionInstanceFactory(condition=template, target=character, absorb_remaining=pool)
+
+    def test_a_barrier_defender_soaks_a_flat_blow_as_she_does_any_blow(self) -> None:
+        self.open_fight()
+        tank = self.tank("barrier")
+        self.fill_anima(tank)
+        flat = self.entry("Flat blow", flat=True)
+        bare, _ = self.npc_blow_on(tank, flat)
+        start = 10_000
+        pool = self.give_barrier(tank, start)
+
+        lost_flat, _ = self.npc_blow_on(tank, flat)
+        soaked_flat = start - ConditionInstance.objects.get(pk=pool.pk).absorb_remaining
+        pool.absorb_remaining = start
+        pool.save()
+        lost_critical, _ = self.npc_blow_on(tank, self.threat("blow"), toughness=0)
+        soaked_critical = start - ConditionInstance.objects.get(pk=pool.pk).absorb_remaining
+
+        self.assertGreater(bare, 0)
+        self.assertLess(lost_flat, bare, "the pool takes most of the blow")
+        self.assertGreater(soaked_flat, 0)
+        self.assertEqual((lost_flat, soaked_flat), (lost_critical, soaked_critical))
+
+    def test_a_missile_at_the_defenders_own_position_asks_her_for_no_defense_roll(self) -> None:
+        self.open_fight()
+        defender = self.unthreaded()
+        spear = self.entry("Hurled spear", delivery=StrikeDelivery.MISSILE)
+        room = defender.location
+        here = PositionFactory(room=room, name="Scenario Spear Here")
+        there = PositionFactory(room=room, name="Scenario Spear There")
+        self.place(self.boss().objectdb, here)
+
+        self.place(defender, there)
+        apart_lost, apart_asked = self.npc_blow_on(defender, spear)
+        self.place(defender, here)
+        near_lost, near_asked = self.npc_blow_on(defender, spear)
+
+        self.assertEqual((apart_asked, near_asked), (1, 0))
+        self.assertEqual(near_lost, apart_lost, "a miss by two steps is the critical it lands as")
+
+    def test_a_defender_with_no_awareness_is_asked_for_no_defense_roll(self) -> None:
+        self.open_fight()
+        defender = self.unthreaded()
+        _, asked = self.npc_blow_on(defender, self.threat("blow"))
+        blind = self.condition_zeroing("Senseless", FoundationalCapability.AWARENESS)
+        apply_condition(defender, blind)
+
+        _, asked_senseless = self.npc_blow_on(defender, self.threat("blow"))
+
+        self.assertEqual((asked, asked_senseless), (1, 0))
+
+    def test_with_no_critical_outcome_tier_a_blow_that_needs_no_roll_is_an_error(self) -> None:
+        template = self.condition_zeroing(
+            "Bound hand and foot", FoundationalCapability.MOVEMENT, FoundationalCapability.LIMB_USE
+        )
+        apply_condition(self.boss().objectdb, template)
+        CheckOutcome.objects.filter(success_level__gte=2).delete()
+
+        with self.assertRaises(ModifierConfigError):
+            self.strike_the_boss()
+
+    # -- an opponent with no game object ------------------------------------------------------
+
+    def test_an_opponent_with_no_game_object_is_rolled_against_and_never_defenseless(self) -> None:
+        boss = self.boss()
+        boss.objectdb = None
+        boss.save()
+
+        self.assertEqual(self.strike_the_boss(), 0, "a roll was made, and it missed")
+
+    # -- a technique that reaches any position, and one that reaches the whole field ----------
+
+    def declare_cast(self, opponent: CombatOpponent, **kwargs) -> None:
+        """The caster declares her technique at ``opponent`` the way the web client does."""
+        caster = self.caster()
+        technique = CharacterTechnique.objects.filter(character=caster.sheet_data).first()
+        response = self.api(self.account_of(caster)).post(
+            f"/api/actions/characters/{caster.pk}/dispatch/",
+            {
+                "ref": {
+                    "backend": "combat",
+                    "technique_id": technique.technique_id,
+                    "action_slot": "focused",
+                },
+                "kwargs": {
+                    "effort_level": EffortLevel.MEDIUM,
+                    "focused_opponent_target_id": opponent.pk,
+                }
+                | kwargs,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def cast_round(self, *, reach: str = TechniqueReach.ADJACENT, area: bool = False) -> None:
+        """A round of the caster's cast at the boss, every roll at the lowest outcome, so a
+        roll that was made would miss."""
+        technique = CharacterTechnique.objects.get(character=self.caster().sheet_data).technique
+        technique.reach = reach
+        technique.target_type = ActionTargetType.AREA if area else ActionTargetType.SINGLE
+        technique.save()
+        encounter = self.encounter()
+        if encounter.round_number == 0:
+            self.open_fight()
+        else:
+            begin_declaration_phase(encounter)
+        sheet = self.caster().sheet_data
+        pool = FatiguePool.objects.get(character_sheet=sheet)
+        pool.physical_current = pool.mental_current = 0
+        pool.save()
+        self.fill_anima(self.caster())
+        for opponent in CombatOpponent.objects.filter(encounter=encounter):
+            opponent.health = opponent.max_health = HEALTH
+            opponent.save()
+        self.declare_cast(self.boss())
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Critical Failure")):
+            resolve_round(self.encounter())
+
+    def lost(self, opponent: CombatOpponent) -> int:
+        return HEALTH - CombatOpponent.objects.get(pk=opponent.pk).health
+
+    def test_a_technique_that_reaches_any_position_is_ranged_at_point_blank(self) -> None:
+        caster = self.caster()
+        room = caster.location
+        here = PositionFactory(room=room, name="Scenario Cast Here")
+        there = PositionFactory(room=room, name="Scenario Cast There")
+        self.place(self.boss().objectdb, here)
+
+        self.place(caster, here)
+        self.cast_round(reach=TechniqueReach.ANY)
+        point_blank = self.lost(self.boss())
+        self.place(caster, there)
+        self.cast_round(reach=TechniqueReach.ANY)
+        from_afar = self.lost(self.boss())
+        self.place(caster, here)
+        self.cast_round(reach=TechniqueReach.ADJACENT)
+        adjacent = self.lost(self.boss())
+
+        self.assertGreater(point_blank, 0, "no roll was made, and the blow landed")
+        self.assertEqual((from_afar, adjacent), (0, 0), "a roll was made, and it missed")
+
+    def test_an_area_cast_rolls_for_each_target_that_can_defend_and_skips_the_one_that_cannot(
+        self,
+    ) -> None:
+        template = self.condition_zeroing(
+            "Bound hand and foot", FoundationalCapability.MOVEMENT, FoundationalCapability.LIMB_USE
+        )
+        apply_condition(self.boss().objectdb, template)
+        guard = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Guard")
+
+        self.cast_round(area=True)
+
+        self.assertGreater(self.lost(self.boss()), 0, "the bound boss was struck with no roll")
+        self.assertEqual(self.lost(guard), 0, "the guard's roll was made, and it missed")
