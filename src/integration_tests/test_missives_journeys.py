@@ -140,7 +140,7 @@ class SendingAndAccepting(MissiveJourneyCase):
 
         # Coin is typed as give takes it: 5s is fifty coppers.
         told = self.telnet(
-            self.ysmay, "missive/send Hobb+coin 5s+item Moth Brooch=Wear it to the masque."
+            self.ysmay, "missive/send Hobb coin=5s item=Moth Brooch body=Wear it to the masque."
         )
         self.assertIn("Your missive to Hobb is on its way.", told)
         self.assertEqual(purse_balance(self.ysmay), 50)
@@ -241,7 +241,7 @@ class WritingToAMask(MissiveJourneyCase):
             persona_type=PersonaType.ESTABLISHED,
             is_fake_name=False,
         )
-        told = self.telnet(self.hobb, "missive/send the Gray Fox=Who are you?")
+        told = self.telnet(self.hobb, "missive/send the Gray Fox body=Who are you?")
         self.assertIn("Your missive to the Gray Fox is on its way.", told)
         question = self.only_missive()
         self.sweep()
@@ -256,7 +256,7 @@ class WritingToAMask(MissiveJourneyCase):
             ],
         )
 
-        told = self.telnet(self.ysmay, f"missive/reply {question.pk}=A friend of the docks.")
+        told = self.telnet(self.ysmay, f"missive/reply {question.pk} body=A friend of the docks.")
         self.assertIn("Your missive to Hobb is on its way.", told)
         answer = Missive.objects.exclude(pk=question.pk).get()
         self.assertEqual(answer.sender_persona, fox)
@@ -298,7 +298,7 @@ class ABlockedLetter(MissiveJourneyCase):
     """Hobb's player has blocked Ysmay's; her letter goes out like any other and never lands."""
 
     def test_the_sender_sees_a_normal_send_and_the_recipient_sees_nothing(self) -> None:
-        told = self.telnet(self.ysmay, "missive/send Hobb=Before the quarrel.")
+        told = self.telnet(self.ysmay, "missive/send Hobb body=Before the quarrel.")
         self.assertIn("Your missive to Hobb is on its way.", told)
         before = self.only_missive()
         self.sweep()
@@ -311,7 +311,7 @@ class ABlockedLetter(MissiveJourneyCase):
             reason="Too many letters.",
             account_level=True,
         )
-        told = self.telnet(self.ysmay, "missive/send Hobb=Please, one more word.")
+        told = self.telnet(self.ysmay, "missive/send Hobb body=Please, one more word.")
         self.assertIn("Your missive to Hobb is on its way.", told)
         after = Missive.objects.exclude(pk=before.pk).get()
         self.sweep()
@@ -353,10 +353,36 @@ class WhoCanSeeALetter(MissiveJourneyCase):
         self.assertEqual(arrival_frames(self.mailbox(self.hobb)), [])
         result = self.web(self.hobb, "read_missive", missive_id=letter_id)
         self.assertFalse(result.detail.success)
-        self.assertIn("You have no such missive.", result.detail.message)
+        self.assertIn(f"'{letter_id}' not found.", result.detail.message)
 
         self.assertEqual(self.rows(tam), [])
         self.assertEqual(self.unread(tam), 0)
         result = self.web(tam, "read_missive", missive_id=letter_id)
         self.assertFalse(result.detail.success)
-        self.assertIn("You have no such missive.", result.detail.message)
+        self.assertIn(f"'{letter_id}' not found.", result.detail.message)
+
+
+class TypingAMissive(MissiveJourneyCase):
+    """What a typed line says when a name, a number or an item is not there."""
+
+    def test_an_unknown_recipient_missive_item_or_coin_is_refused_in_the_shared_lines(self) -> None:
+        for line, reply in (
+            ("missive/send Nobody body=Hello.", "'Nobody' not found."),
+            ("missive/send Hobb item=Moth Brooch body=Hello.", "'Moth Brooch' not found."),
+            ("missive/send Hobb coin=lots body=Hello.", "'coin_amount' must be a whole number"),
+            ("missive/send", "missive send <recipient>"),
+            ("missive/read 99999", "'99999' not found."),
+            ("missive/reply 99999 body=Hello.", "'99999' not found."),
+            ("missive/accept soon", "'soon' not found."),
+            ("missive/refuse", "missive refuse <missive>"),
+            ("missive/send Hobb", "Write something first."),
+        ):
+            self.assertIn(reply, self.telnet(self.ysmay, line), line)
+        self.assertFalse(Missive.objects.exists())
+        self.assertIn("You have no missives.", self.telnet(self.ysmay, "missive"))
+
+    def test_the_listing_marks_what_is_unread(self) -> None:
+        self.telnet(self.ysmay, "missive/send Hobb body=Come at once, the tide is turning.")
+        self.sweep()
+        self.assertIn("To Hobb - Come at once", self.telnet(self.ysmay, "missive/list"))
+        self.assertIn("* #", self.telnet(self.hobb, "missive"))

@@ -75,7 +75,6 @@ from world.magic.services.kindling import award_scene_act
 from world.magic.tests.test_style_presentation import _make_worn_style_setup
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.models import Missive
-from world.messengers.services import NO_SUCH_PERSONA
 from world.npc_services.factories import NPCRoleFactory
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
@@ -359,10 +358,10 @@ class TypedRealNameJourneyTests(_StagCase):
 
     def test_no_list_or_letter_shows_the_mask_while_it_is_worn(self) -> None:
         TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
-        self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
+        self.assertEqual(self.told("missive/send Stag body=Who are you?"), "'Stag' not found.")
         self.web(self.wren, "send_missive", recipient_persona_id=self.stag.pk, body="Who?")
         self.assertFalse(Missive.objects.exists())
-        self.assertIn("is on its way.", self.told("missive/send Rook=Who are you?"))
+        self.assertIn("is on its way.", self.told("missive/send Rook body=Who are you?"))
 
         def listed(character: ObjectDB, url: str) -> set[str]:
             data = self.api(character.db_account).get(url).json()
@@ -440,7 +439,7 @@ class OldMaskNameJourneyTests(_StagCase):
         NPCRoleFactory(name="Broker")
         self.assertEqual(self.told("hire Broker as Stag"), "'Stag' not found.")
         TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
-        self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
+        self.assertEqual(self.told("missive/send Stag body=Who are you?"), "'Stag' not found.")
         _give(self.wren, "Locket")
         self.told("keepsake Locket kind=person subject=Stag text=words")
         self.assertEqual(Keepsake.objects.latest("pk").subject_persona, self.stag)

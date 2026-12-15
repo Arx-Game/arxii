@@ -777,7 +777,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             {"title": "<about them>", "body": "Seen.", "is_public": True, "about_persona": mask.pk},
         )
         TransmissionMethodFactory(is_universal=True)
-        driver.telnet(her, "missive/send Bob=<masked pose> a letter.")
+        driver.telnet(her, "missive/send Bob body=<masked pose> a letter.")
         for letter in Missive.objects.all():  # the messenger has arrived
             letter.available_at = timezone.now() - timedelta(days=1)
             letter.save(update_fields=["available_at"])
