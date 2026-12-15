@@ -154,7 +154,7 @@ from commands.persona import CmdPersona
 from commands.places import CmdPlaces  # #1866
 from commands.portals import CmdPortalAnchor  # #2222
 from commands.positions import CmdPosition  # #2005
-from commands.presence import CmdAfk, CmdHide
+from commands.presence import CmdAfk, CmdHide, CmdUnhide
 from commands.primum import CmdExtract
 from commands.progression import CmdProgressionUnlock, CmdTraining
 from commands.progression_rewards import CmdKudos, CmdNominate, CmdRandomScene
@@ -420,6 +420,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #1463 — self-presence toggles: transient away + persistent quiet/hidden mode.
             CmdAfk,
             CmdHide,
+            CmdUnhide,
             # #3288 — mundane stealth stance: IC concealment, OOC presence disclosed.
             CmdSneak,
             # #1491 — telnet face of RestAction; spend AP to become Well-Rested.

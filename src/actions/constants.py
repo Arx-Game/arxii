@@ -30,6 +30,11 @@ DEAD_ALLOWED_ACTION_KEYS: frozenset[str] = frozenset(
         "death_kudos",
         # #4337: OOC speech is the player talking, never the character.
         "ooc",
+        # #1463: a player's own presence settings (away, appearing offline), never the
+        # character's.
+        "toggle_afk",
+        "toggle_appear_offline",
+        "appear_online",
     }
 )
 
