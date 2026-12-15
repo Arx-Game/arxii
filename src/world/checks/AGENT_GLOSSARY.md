@@ -303,3 +303,11 @@ The named sizes a modifier can have, each a percent of one level: Trace 1, Tiny 
 
 **Level term** (#5424):
 One part of a level total, with a label, a signed number of levels and the kind of source it came from (`LevelTerm`, gathered by `collect_level_terms`). A breakdown lists the terms, and the levels add. _Avoid_: bonus line, modifier line (a modifier is the source, a term is what it adds to a level total)
+
+**defenseless** (#5350, ADR-5350-D):
+A target that cannot defend itself: awareness is level 0, or movement and limb use are both level 0 (`cannot_defend`, `world.combat.services.defenselessness`). A blow at it makes no attack roll and lands as a critical hit. A ranged attack at a target on the shooter's own position lands the same way. Read from capabilities alone, never from a name or a flag.
+_Avoid_: helpless, immobilized (a condition that may or may not carry the capability rows)
+
+**level table** (#5350, ADR-5350-C):
+The authored rows of one lane (CHECK, HEALTH, damage) read by level. Every level the table is asked for must have a row (a missing one raises `ModifierConfigError`), and a level below 0 reads as the level of the same size above 0.
+_Avoid_: ladder (the retired capability ladder), curve (the shape those rows draw, not the rows)

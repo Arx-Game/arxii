@@ -1962,7 +1962,9 @@ ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
   lists a technique source at ambient power so an action can be offered and ranked.
 - A challenge approach, a mission option and a support move a grant opens now cast the
   technique: `world.mechanics.technique_casts.cast_for_roll` pays anima through `use_technique`
-  and rolls with the grant's value at the cast's power. Movement and dodges already did (#5066).
+  and rolls with the grant's value at the cast's power, weighed through the check's authored
+  capability links (`cast_link_points`, #5350) [BUILT & WIRED]. Movement and dodges already did
+  (#5066).
 - The action list names the cast's anima cost when it is above 0 ("Climb the face (2 anima)");
   lack of anima never hides or greys out the action.
 - A lasting power is a cast's applied condition; a species-wide one is the species grant's

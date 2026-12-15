@@ -3286,6 +3286,7 @@
 **Pointed to by:**
   - check_type_modifiers <- checks.CheckTypeCapabilityModifier
   - revealed_categories <- conditions.ConditionCategory
+  - breathable_conditions <- conditions.ConditionTemplate
   - conditioncapabilityeffect_set <- conditions.ConditionCapabilityEffect
   - modifier_target <- mechanics.ModifierTarget
   - applications <- mechanics.Application
@@ -3470,6 +3471,7 @@
   - cure_check_type -> checks.CheckType [FK] (nullable)
   - resist_check_type -> checks.CheckType [FK] (nullable)
   - breath_runs_out_condition -> conditions.ConditionTemplate [FK] (nullable)
+  - breathed_with -> conditions.CapabilityType [FK] (nullable)
   - break_free_check_type -> checks.CheckType [FK] (nullable)
   - thumbnail -> evennia_extensions.Media [FK] (nullable)
   - parent_condition -> conditions.ConditionTemplate [FK] (nullable)
@@ -3647,6 +3649,7 @@
 - `break_free_effect(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> tuple[str, int] - What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.`
 - `breakable_condition_filter() -> django.db.models.query_utils.Q - Filter for condition instances a character may fight off or be rallied against.`
 - `breath_hold_rounds(target: 'ObjectDB') -> int | None - Roll *target*'s breath check and return how many rounds she can hold it (#4741).`
+- `breathes_it(target: 'ObjectDB', template: world.conditions.models.ConditionTemplate) -> bool - Whether *target* breathes what a held-breath condition holds out (#5350).`
 - `bulk_apply_conditions(applications: list[world.conditions.types.BulkConditionApplication], *, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', soulfray_consented: bool = False, cast_applied: set[tuple[int, int]] | None = None) -> list[world.conditions.types.ApplyConditionResult] - Apply multiple conditions in a single transaction with batched queries.`
 - `can_break_free(instance: world.conditions.models.ConditionInstance) -> bool - Whether its bearer's Break Free would roll against ``instance`` (#3771).`
 - `can_perceive(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Whether *actor* can perceive *target*.`

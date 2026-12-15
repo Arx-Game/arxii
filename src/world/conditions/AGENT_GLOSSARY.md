@@ -71,7 +71,9 @@ A condition that lasts only while its bearer holds her breath (`ConditionTemplat
 a smoke form, being underwater. Its rounds come from her breath check's outcome
 (`BreathHoldConfig`, `BreathHoldDurationAward`); it ends when she takes a breath (`take_breath`,
 telnet `breathe`) or a `breaks_held_breath` condition lands (a coughing fit); if it runs out on
-its own, `breath_runs_out_condition` lands (Drowning) (#4741).
+its own, `breath_runs_out_condition` lands (Drowning) (#4741). A bearer whose level in the condition's
+`breathed_with` capability (water breathing for being underwater) is above 0 rolls no breath check and
+never has the runs-out condition laid (`breathes_it`, #5350, ADR-5350-B).
 _Avoid_: breath meter, air supply (there is no separate pool; the rounds are the hold)
 
 **conceals_from_perception**:
@@ -83,13 +85,13 @@ Periodic damage dealt by a condition (`ConditionDamageOverTime`: damage type, ba
 _Avoid_: damage tick, bleed, poison (for the general mechanism)
 
 **Capability effect channel**:
-The condition effect that adds to or subtracts from a target's capability value (`ConditionCapabilityEffect`: additive integer, floored at zero, plus `scales_with_severity` — honoured by all three value-aggregating readers as of #2708, ADR-0169). It governs what a character CAN do — movement, flight, casting — distinct from check or resistance modifiers.
+The condition effect that adds to or subtracts from a target's capability level (`ConditionCapabilityEffect.level_tenths`: signed tenths of a level, the level floored at zero, plus `scales_with_severity` — honoured by all three value-aggregating readers as of #2708, ADR-0169). It governs what a character CAN do — movement, flight, casting — distinct from check or resistance modifiers.
 _Avoid_: ability modifier, stat effect
 
 **Agency oracle** (`get_effective_capability_value`; note `get_all_capability_values` is NOT part of it —
 that bulk dict feeds the availability oracle's condition-source enumeration and deliberately excludes
 technique grants):
-The "can this character do X right now" answer — innate baseline + `CharacterModifier` contributions
+The "can this character do X right now" answer — innate level + `CharacterModifier` contributions
 (distinctions/species/equipment) + condition contributions + pull grants, floored at zero. It adds nothing
 for a known technique (#5503, ADR-5503): a technique gives a capability only by being cast, through an
 action the availability oracle offers or a cast's applied condition. Consumed by requirement/gate checks (`technique_performable`, mission `challenge_options_for_character`,
@@ -134,16 +136,20 @@ _Avoid_: cure template, heal type
 An authored `ConditionDamageInteraction` row that fires when a conditioned target takes a specific damage type — amplifying (`damage_modifier_percent` > 0), dampening (< 0), consuming (`removes_condition=True`), or transforming (`applies_condition` set) the condition. Wired into the combat damage path after all soak/resistance/armor (#2018). Narration fires only on transitions (removal/transform), not on every-hit modifiers — a pure damage modifier is silent math.
 _Avoid_: elemental reaction, status effect combo (for the damage-axis interaction)
 
-**capability ladder**:
-The shared 0-to-open-ended scale every `CapabilityType.innate_baseline` and `ConditionCapabilityEffect.value` is authored on (ADR-0164): 0 blocked, 1-3 impaired, 5 unimpaired mortal, 8-12 gifted, 25+ greater supernatural, 100+ mythic — deliberately uncapped above, so a high enough value lets a being do what is impossible for a mortal. Blocking is emergent from magnitude, never a flag: a mundane block (-20) stops mortal and gifted but lets a greater supernatural through, a potent block (-100) beats everything below mythic, and an absolute block (-1000) is reserved for mythic-defeating effects. The **agency oracle** and the check-roll capability contribution (`_capability_point_allocation`, `world.checks.services`) both read values on this one ladder.
-_Avoid_: capability percentage, capability boolean (there is no percentage scale and no blocks flag — magnitude on the ladder is the only mechanism)
+**capability level** (#5350, ADR-5350-B):
+A capability is a level on the one check curve, counted in tenths of a level: `CapabilityType.innate_level_tenths` (10 is level 1, the unimpaired mortal), `ConditionCapabilityEffect.level_tenths` (-10 is one level down) and `LightingCapabilityEffect.level_tenths`. `get_effective_capability_level` adds them, plus the point sources (`CharacterModifier`, thread grants, a pull, the best carried item) read as a level, and floors at 0; `get_effective_capability_value` reads that level back as check points. Level 0 cannot be attempted and a level above 0 can; the check sets how hard it is. Blocking is emergent from magnitude, never a flag (ADR-0164 D2): an effect negative enough takes the level to 0. A level the CHECK rows do not reach is an error, and a level below 0 mirrors the one above 0 (ADR-5350-C). Replaces the **capability ladder** of ADR-0164 (0 blocked, 5 unimpaired mortal, uncapped above); the old `innate_baseline`, `ConditionCapabilityEffect.value` and `power_per_doubling` columns are unread and wait for their drop (ADR-5350-H).
+_Avoid_: capability ladder (the retired scale), capability percentage, capability boolean (magnitude on the curve is the only mechanism)
+
+**way of perceiving** (#5350):
+A capability an `Application` marks `way_of_perceiving`: any source of it above level 0, after the room's lighting, satisfies `look` and shows the ordinary view, as sight does (`HasWayOfPerceiving`, `mechanics.services.perceiving_applications`). Distinct from the **perception** capability below.
+_Avoid_: sense (as a code term), third eye
 
 **awareness** (CapabilityType):
-The foundational passive sense-gate every character has (`FoundationalCapability.AWARENESS`, `world/conditions/constants.py`) — required by ~all techniques, zeroed by Unconscious via a potent-block `ConditionCapabilityEffect`. Its `innate_baseline` is authored content, not a code constant: ADR-0164 intends 5 (the capability ladder's unimpaired-mortal anchor) once the content row is rescaled, but most environments still carry the pre-rescale `innate_baseline=1` — see `docs/systems/conditions.md`'s "Capability value ladder" section. Distinct from **perception** (below): awareness is "can you sense anything at all," not "how well." See ADR-0143 for the canonical capability vocabulary this belongs to.
-_Avoid_: using "awareness" and "perception" interchangeably — they are separate `CapabilityType` rows with different baselines and different roles.
+The foundational passive sense-gate every character has (`FoundationalCapability.AWARENESS`, `world/conditions/constants.py`) — required by ~all techniques, zeroed by Unconscious via a potent-block `ConditionCapabilityEffect`. Its `innate_level_tenths` is authored content, not a code constant: 10 (level 1, the unimpaired mortal) is the intended value, and a foundational capability with no row reads as that level — see `docs/systems/conditions.md`'s "Capability levels on the check curve" section. Distinct from **perception** (below): awareness is "can you sense anything at all," not "how well." See ADR-0143 for the canonical capability vocabulary this belongs to.
+_Avoid_: using "awareness" and "perception" interchangeably — they are separate `CapabilityType` rows with different innate levels and different roles.
 
 **perception** (CapabilityType):
-The active, supernormal-sensing capability from the affordance matrix (`docs/architecture/capability-challenge-content.md`) — `innate_baseline=0` (granted by techniques/gifts, not innate), used for Application eligibility (e.g. Scout, Detect, Analyze, Spot) rather than as a baseline sense-gate. A character can have full `awareness` (conscious, sensing normally) with zero `perception` (no supernormal detection). See ADR-0143.
+The active, supernormal-sensing capability from the affordance matrix (`docs/architecture/capability-challenge-content.md`) — `innate_level_tenths=0` (granted by techniques/gifts, not innate), used for Application eligibility (e.g. Scout, Detect, Analyze, Spot) rather than as a baseline sense-gate. A character can have full `awareness` (conscious, sensing normally) with zero `perception` (no supernormal detection). See ADR-0143.
 _Avoid_: awareness, sense, detection (as a synonym for the granted capability specifically)
 
 **hazard prompt / hazard response** (#2846, ADR-0179):

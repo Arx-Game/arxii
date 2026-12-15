@@ -1570,8 +1570,8 @@ Check resolution engine — converts trait values to ranks and rolls against res
 - **Niche botch immunity (#4386, ADR-4386, amends ADR-0152):** a `botch_immunity` `ModifierCategory` (`world.mechanics.constants.BOTCH_IMMUNITY_CATEGORY_NAME`) whose targets name one `CheckCategory` (`target_check_category`) or one `CheckType` (`target_scope_check_type`); any modifier source can grant it. `world/checks/services.py`: `is_botch_immune(sheet, check_type)` (positive `get_modifier_total` + `get_condition_modifier_total`), `botch_immunity_sources` (the named sources), `botch_floor_level(levels)` (the level a botch rises to, for the odds previews). `_apply_outcome_guarantees(..., check_type)` floors a raw botch at Failure on every rolled check, no situation context needed, unannounced; `collect_check_modifiers` adds a value-0 `ModifierSourceKind.BOTCH_IMMUNITY` "Cannot botch: <source>" line shown to the roller and staff only. `compute_matchup(botch_immune=)` and `EvalContext.botch_immune` price it in the tuning previews. See `docs/systems/checks.md`, "Niche botch immunity".
 - **The slide (#4601, slice (b) of #4551, ADR-4601-A; pin removed by #4723, ADR-4723-A):** `world/checks/slide.py` (`band_position`, `slide_chart`, `resolve_standing` -> `CheckStanding`, `CheckRoll`). Each total has a band position; the fractional difference picks chart `lo` and slides it toward `lo + 1` over its own outcomes only; one d100 face plus a fraction. Both totals count every point, modifiers included, so enough buffs lift a check off an impossible chart (#4723). Guarantees capped at the chart's best outcome. `CheckResult.standing` / `rank_text` / `standing_text`; tuning dashboard `compute_slide_table`. See `docs/systems/checks.md`, "The slide".
 - **Key Types:** `CheckResult` (outcome, chart, roller_rank, target_rank, rank_difference, trait_points, aspect_bonus, level_points, specialization_points, capability_points, standing)
-- **Pipeline:** trait points (weighted via CheckTypeTrait) + aspect bonus (path level) + level points (`level_points(class level)` = `CheckScaleConfig.level_share` x the CHECK baseline at the level, guaranteed on EVERY check — #2707, ADR-0166, #5093) + capability points (weighted via authored `CheckTypeCapabilityModifier` as `weight x (effective value − innate_baseline)`, curated gate — #2505, deviation-scored per #2704/ADR-0164) + modifiers → CheckRank + band position (both sides) → the slid ResultChart (#4601) → roll+rollmod plus a fraction inside the face → outcome
-- **Integrates with:** traits (lookup tables), skills (check bonuses), progression (`get_character_path_level` — sole source of a character's class level, #2707), conditions (check modifiers + `get_effective_capability_value` agency oracle for authored capability points), goals (bonuses), scenes (active resistance via `compute_resist_increment`), combat (opposed difficulty on offense/penetration/NPC-attack defense, and `CombatOpponent.level` fed into the resist path for social verbs), mechanics (`resolve_challenge()` gathers `collect_check_modifiers` once before the roll, adds `capability_source.value` and the gathered `extra_modifiers_total` to `extra_modifiers`, and stores that same breakdown on the `ConsequenceOutcome`, #4629)
+- **Pipeline:** trait points (weighted via CheckTypeTrait) + aspect bonus (path level) + level points (`level_points(class level)` = `CheckScaleConfig.level_share` x the CHECK baseline at the level, guaranteed on EVERY check — #2707, ADR-0166, #5093) + capability points (weighted via authored `CheckTypeCapabilityModifier` as `weight x capability_points_from_innate`, the levels above or below the innate level as points, curated gate — #2505, #5350, ADR-5350-B) + modifiers → CheckRank + band position (both sides) → the slid ResultChart (#4601) → roll+rollmod plus a fraction inside the face → outcome
+- **Integrates with:** traits (lookup tables), skills (check bonuses), progression (`get_character_path_level` — sole source of a character's class level, #2707), conditions (check modifiers + `get_effective_capability_value` agency oracle for authored capability points), goals (bonuses), scenes (active resistance via `compute_resist_increment`), combat (opposed difficulty on offense/penetration/NPC-attack defense, and `CombatOpponent.level` fed into the resist path for social verbs), mechanics (`resolve_challenge()` gathers `collect_check_modifiers` once before the roll, adds the gathered `extra_modifiers_total` to `extra_modifiers` (no capability value of its own since #5350: a technique cast's value is weighed through the check's links, `cast_link_points`), and stores that same breakdown on the `ConsequenceOutcome`, #4629)
 - **One check display (#5373, ADR-5373-A):** `world/checks/display.py` `describe_check(character,
   check_type, target_difficulty, consequences=(), *, ...) -> CheckCard` (check name, `difficulty_word`,
   `rank_gap`, `can_kill`, one `CardResult` per success level with its `chance_percent` and `CardOutcome`
@@ -1717,8 +1717,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   / `break_free_severity` / `forced_burn_percent`, #5347), `struggle_situation`,
   `break_free_effect`; the one Rally in `conditions/rally.py`, ADR-5347-D),
   `BreathHoldConfig` + `BreathHoldDurationAward` (held-breath rounds per outcome, #4741;
-  `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath`,
-  services `take_breath`, `breath_hold_rounds`, action `take_breath`, telnet `breathe`),
+  `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath` /
+  `breathed_with` (the capability that breathes it; a bearer with it above 0 gets no breath roll
+  and no runs-out condition, #5350), services `take_breath`, `breath_hold_rounds`, `breathes_it`, action `take_breath`, telnet `breathe`),
   `ConditionCheckModifier`, `ConditionResistanceModifier`, `ConditionDamageDealtModifier`
   (the bearer's outgoing damage of one type, as a percent, #4742), `ConditionDamageOverTime`,
   `ConditionDamageInteraction`, `ConditionConditionInteraction`, `TreatmentTemplate`
@@ -1760,12 +1761,19 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `condition_target_contributions(sheet, modifier_target, *, lane)` (#4726: one CONDITION
   contribution per matching `ConditionModifierEffect`, a sized instance valued from the lane's
   table; the stat read's condition source)
+- **Capabilities are levels in tenths (#5350, ADR-5350-B):** `CapabilityType.innate_level_tenths`,
+  `ConditionCapabilityEffect.level_tenths` and `LightingCapabilityEffect.level_tenths` count tenths of a level on the
+  check curve (10 is level 1); `get_effective_capability_level` is the sum and
+  `get_effective_capability_value` reads it back as points (`capability_value_at_level`). The
+  old `innate_baseline`, `ConditionCapabilityEffect.value` and `power_per_doubling` stay one
+  release and nothing reads them (ADR-5350-H).
 - **Capability magnitude curve (#2708 — `magic.CapabilityPowerConfig`):** staff-tunable
-  singleton (`power_per_doubling`, default 10) driving
-  `world.magic.services.capability_curve.apply_capability_curve` /
-  `get_capability_power_config()` — `value = round(base * 2 ** (sensitivity * power /
-  power_per_doubling))`, replacing the old linear `base + intensity_multiplier * power`
-  shape on `TechniqueCapabilityGrant.calculate_value()`. **No config row = every
+  singleton (`power_per_level`, since #5350; the old `power_per_doubling` is unread) driving
+  `world.magic.services.capability_curve.grant_points_from_power` /
+  `capability_levels_from_power` / `get_capability_power_config()` — power adds
+  `sensitivity * power / power_per_level` levels to a grant read as a level, replacing the
+  doubling `base * 2 ** (sensitivity * power / power_per_doubling)` and the older linear
+  `base + intensity_multiplier * power` shape on `TechniqueCapabilityGrant.calculate_value()`. **No config row = every
   consumer's pre-#2708 number, bit-for-bit** — both oracles check for the row FIRST and,
   when absent, skip power derivation entirely and call `calculate_value()` bare rather
   than deriving a real power figure and feeding it to the retired formula (a regression
@@ -6826,6 +6834,10 @@ captivity's RANSOM ownership).
 - **Constants:** `ProjectKind`, `ProjectStatus`, `CompletionMode`, `ContributionKind`
   (AP/MONEY/ITEM/CHECK/**MISSION** — #2045 adds MISSION for mission→project payouts),
   `ContributionPrivacy`
+- **A project is created ACTIVE (#5350):** `Project.status` defaults to PLANNING, and
+  `add_contribution` and `scan_active_projects` handle ACTIVE only, so every creator passes
+  `status=ProjectStatus.ACTIVE` (building, ship, defense install, room feature, gang turf and
+  structure repair projects). A PLANNING project can be neither funded nor finished.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on
   success), `set_contribution_story`. Telnet `CmdProject` (`+project`, `project/donate`,
@@ -7919,6 +7931,14 @@ Field+Granary/crop) are split to `needs-design` follow-up issues.
 
 ### Mechanics
 Unified modifier system — categories, types, sources, and per-character modifier values.
+
+- **Challenge retries (#5350):** `ChallengeTemplate.once_per_scene` and `once_ever` (both off by
+  default; per character), checked in `challenge_resolution._validate`; the per-scene wait is
+  scene memory (`LineCooldowns`, `CHALLENGE_ATTEMPT`, forgotten by `Scene._forget_scene_memory`),
+  never a table; `CharacterChallengeRecord` has no unique constraint. `EffectType.WEAR_ITEM`
+  (`_wear_item` in `effect_handlers.py`) wears the tool used, through
+  `ResolutionContext.used_item`; a tool worn to 0 grants nothing (`_item_source`). See
+  `mechanics.md` "Retrying a challenge".
 
 - **Casting a capability (#5503, ADR-5503):** a technique's capability counts only when cast. `world.mechanics.technique_casts.cast_for_roll(character, technique_id, capability_id, roll)` (pays anima through `use_technique`, rolls with the grant's value at the cast's power); `resolve_challenge` casts for a TECHNIQUE source; `castable_technique_sources` (`services.py`); missions' `technique_to_cast` (`world.missions.services.challenge_options`); `CAST_ENTRY_PAID` names the cost on the action list (`actions.player_interface._name_cast_costs`). See `mechanics.md` "Casting a capability".
 - **Condition percent targets (#5381):** the `condition_intensity_percent` (build rate), `condition_penalty_percent` and `condition_control_percent` categories (`CONDITION_PERCENT_CATEGORY_NAMES`); `ModifierTarget.target_condition` (FK `ConditionTemplate`, SET_NULL) names the condition, required in those categories and refused elsewhere (`clean()`, one target per category and condition); `ModifierTarget.get_for_condition(category_name, condition_id)` (cached). Readers in `world.conditions.services`: `get_condition_build_rate_percent_modifier`, `get_condition_penalty_percent_modifier`, `get_condition_control_percent_modifier` (each `(character_sheet, condition)`), applied by `_built_severity` in `apply_condition`, `bulk_apply_conditions` and `advance_condition_severity` (opt out with `apply_build_rate=False`) and by `_check_modifier_for_target`. Required content row `condition-percent-targets-linked`. See `conditions.md` "A card's percent on a condition".

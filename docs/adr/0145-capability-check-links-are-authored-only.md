@@ -20,5 +20,7 @@ the authorial signal of which checks a given capability is meant to matter to, a
 double-counting a single condition's effect when it also reaches the same check via a direct
 `ConditionCheckModifier` (see `docs/systems/checks.md`'s authoring guardrail).
 
+*Amended by ADR-5350-B (2026-12-15):* `resolve_challenge()` no longer folds the acting source's own `.value` into `extra_modifiers`. The source that opens a challenge approach only gates it. A capability counts on the roll only through an authored `CheckTypeCapabilityModifier` row, and a technique's cast value, which is not a standing value, is weighted through the check's links (`cast_link_points`, `world/mechanics/technique_casts.py`) the way a mission option's roll is. The row's contribution is `weight * capability_points_from_innate` (the levels above or below the innate level, as points), not `weight * effective_capability_value`.
+
 > Status: accepted · Source: issue #2505 · Related: ADR-0019 (unified resolution pipeline this
 > extends), ADR-0110 (curated-never-invented precedent for GM-invoked checks)

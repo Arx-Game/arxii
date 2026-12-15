@@ -912,7 +912,7 @@ target's own position (`needs_no_attack_roll`, `world.combat.services.defenseles
 
 ---
 
-## Power Builder (#5066 item 8)
+## Power Builder (#5066 item 8) [BUILT & WIRED]
 
 A superuser admin page for "I want people to be able to do X": one page per `Application`.
 `web/admin/power_builder/` (`views.py`: `power_builder`, `power_builder_pick`,
@@ -929,8 +929,9 @@ A superuser admin page for "I want people to be able to do X": one page per `App
   never stored. Strength at reference: a technique is
   `TechniqueCapabilityGrant.calculate_value(effective_power=power)` and one level better
   `scaled_strength(value, 2)`; trained ability `TraitCapabilityDerivation.calculate_value(trait)`;
-  a condition its value times severity when it scales with severity, else its value; a
-  distinction `DistinctionEffect.get_value_at_rank(rank)`.
+  a condition its `level_tenths` times severity when it scales with severity, else its
+  `level_tenths`, read as check points through `capability_points_for_tenths` (#5350) so every
+  row compares in one unit; a distinction `DistinctionEffect.get_value_at_rank(rank)`.
 - **Techniques that do it** - every technique granting the capability and carrying the needed
   property: gift and path (the paths whose `PathGiftGrant.starter_techniques` list it, else "no
   path"; a minor gift is labelled), its properties as ticks, the grant's base and per power,
@@ -938,7 +939,7 @@ A superuser admin page for "I want people to be able to do X": one page per `App
   and a "remove grant" tick (also on the near misses that grant it) that deletes the
   `TechniqueCapabilityGrant` on save.
 - **Other ways to do it** - every `TraitCapabilityDerivation`, every `ConditionCapabilityEffect`
-  with a positive value (its condition template's properties as ticks, once per condition) and
+  with a `level_tenths` above 0 (its condition template's properties as ticks, once per condition) and
   every `DistinctionEffect` whose target's `target_capability` is the capability, with
   strength, "N physical fatigue" (`MovementConfig.dodge_fatigue_cost`, field default without a
   row), and whether it does the application ("no property", or no strength at this reference).
@@ -1011,3 +1012,30 @@ All models registered with search, filters, and `list_select_related` for perfor
 - `ModifierTargetAdmin` - Filterable by category and active status, editable `display_order` and `is_active`
 - `ModifierSourceAdmin` - Shows source type and display, `raw_id_fields` for FKs
 - `CharacterModifierAdmin` - Custom display methods for character name and modifier target (since `modifier_target` is a derived property), `list_select_related` through full source chain
+
+## Retrying a challenge (#5350, ADR-5350) [BUILT & WIRED]
+
+Every `ChallengeTemplate` carries two flags, both off by default (owner ruling 2026-12-15): a
+failed attempt can be tried again, and the limit is per character.
+
+- **`once_per_scene`** - a character may attempt the challenge instance once per scene. The wait
+  is scene memory, never a table: `challenge_resolution._note_attempt` starts a keyed wait in the
+  room's `line_cooldowns` (`world.narrative.line_cooldowns`, key `challenge_attempt_key`, kind
+  `CHALLENGE_ATTEMPT`, sized by `CHALLENGE_ATTEMPT_MINUTES`), `_attempt_waiting` reads it, and
+  `Scene.finish_scene` forgets it (`_forget_scene_memory`), so the next scene allows one. An
+  instance with no location, or a room with no `line_cooldowns`, is not limited.
+- **`once_ever`** - a `CharacterChallengeRecord` row for the character and instance ends it for
+  good. The old unique constraint on the record is gone (migration `0207_challenge_retry_limits`),
+  so a character may hold several records of one instance when neither flag is set.
+- Both refuse with the one line "Character has already resolved this challenge." The flags key on
+  the instance, so a reaction, stunt or held-ground pass that mints a fresh instance each time is
+  not limited. No authored template sets either flag yet (`[ABSENT]`: staff set `once_ever` where
+  a challenge should end after one try).
+- **A failure can wear the tool.** `EffectType.WEAR_ITEM` ("Wear the item used") takes the
+  consequence effect's `damage_amount` as the wear, and `_wear_item` calls
+  `decrement_item_durability` on the `ResolutionContext.used_item` (the ITEM source's
+  `ItemInstance`). No item, no durability tracking or an amount of 0 applies nothing. A tool at 0
+  durability is kept in hand and grants nothing: `mechanics.services._item_source` skips a broken
+  item, so it opens no approach.
+
+Journey: `src/integration_tests/test_challenge_retries_journeys.py`.
