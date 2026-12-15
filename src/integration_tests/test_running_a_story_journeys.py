@@ -354,6 +354,14 @@ class RunningAStory(_StoryTable):
 
 
 class CallingTheCanon(_StoryTable):
+    def make_staff_player(self, name: str):
+        """A player whose account holds the Admin permission and is staff."""
+        player = self.make_player(name, room=self.lantern)
+        player.db_account.permissions.add("Admin")
+        player.db_account.is_staff = True
+        player.db_account.save(update_fields=["is_staff"])
+        return player
+
     def test_the_gm_raises_the_stakes_and_then_steps_away(self) -> None:
         # A GM may tell a story as far as a region; a wider one waits for a higher level.
         seed_default_gm_level_caps()
@@ -379,8 +387,7 @@ class CallingTheCanon(_StoryTable):
         self.assertIn("Canon review: Pending", told)
 
         # Staff work the queue. Marrow sends it back once, then clears the raised tier.
-        marrow = self.make_player("Marrow", room=self.lantern)
-        marrow.db_account.permissions.add("Admin")
+        marrow = self.make_staff_player("Marrow")
         review = CanonReview.objects.get(story=self.story)
         self.assertIn(
             f"Pending canon reviews:\n  [{review.pk}] The Lantern Debt — tier regional "
@@ -388,10 +395,10 @@ class CallingTheCanon(_StoryTable):
             self.telnet(marrow, "canon list"),
         )
         self.assertIn(
-            "Usage: canon changes <id> notes=<text>",
+            "canon changes <review> notes=<notes>",
             self.telnet(marrow, f"canon changes {review.pk}"),
         )
-        self.assertIn("No canon review #999999.", self.telnet(marrow, "canon clear 999999"))
+        self.assertIn("'999999' not found.", self.telnet(marrow, "canon clear 999999"))
         self.assertIn(
             f"Canon review #{review.pk} returned with changes for The Lantern Debt.",
             self.telnet(marrow, f"canon changes {review.pk} notes=Narrow the scope"),

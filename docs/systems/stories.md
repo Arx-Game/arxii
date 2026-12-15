@@ -1423,8 +1423,10 @@ cap row refuses); staff bypass unconditionally.
 - **Web verbs**: `CanonReviewViewSet` (`/api/canon-reviews/`) — staff-only
   `list`/`retrieve` + `clear` (approve) and `changes` (request changes) detail
   actions.
-- **Telnet**: `canon list|clear <id> [notes=...]|changes <id> notes=...`
-  (staff, `perm(Admin)`), and `story scope <story-id>=<tier>` /
+- **Telnet**: `canon list|clear <review> [notes=<notes>]|changes <review> notes=<notes>`
+  (staff, `perm(Admin)`; a review is named by its number or its story's title; three actions in
+  `actions/definitions/canon_review.py`, staff only, `list_canon_reviews`, `clear_canon_review`,
+  `request_canon_changes`; a review not pending is refused "That canon review is not pending."), and `story scope <story-id>=<tier>` /
   `story review-status <story-id>` (Lead GM).
 - **Notifications**: `clear_canon_review` / `request_changes` fan out a SYSTEM
   `NarrativeMessage` to the story's owning GMs.
