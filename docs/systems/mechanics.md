@@ -815,7 +815,8 @@ Where it is used:
 
 - `BreakExitAction` (`door break <exit>`): standing bars take the blows first and dissolve when
   the pool empties (the pool starts over); with no bars the door's durability property is the
-  toughness and an emptied pool clears the lock. An exit with neither cannot be broken down.
+  toughness and an emptied pool clears the lock. Nothing is unbreakable: an exit with neither is tough by the default durability row
+  (below).
   The tier wear and the break-in deed happen on the strike that breaks something.
 - The conjured barrier (`create_obstacle`): its prop holds the "Conjured Barrier" property at the
   template's severity level, so attacks break it. The authored "Smash Through" approach is gone
@@ -839,7 +840,7 @@ project is funded to and how long it has are columns on the thing's `PropertyDur
 `damage_taken` and `broken_at` exactly once, so a repair that lapses unfunded changes nothing.
 Funding is the ordinary `project/donate`. Destroyed bars are rebuilt through the defense
 installation project, never this kind. `PropertyDurability.default_level` is the toughness of a
-thing that holds no durable property of its own (set on the one default property).
+thing that holds no durable property of its own (set on the one default property, "Unreinforced Thing", `DEFAULT_DURABILITY_PROPERTY_NAME`). `default_durability()` in `thing_damage.py` reads it and raises when the row or its level is missing, and the Required content page lists it. `thing_durability`, `_durable_property` and `thing_toughness_level` fall back to it, so `things_to_strike` offers every object that is not a person and has not broken.
 
 ### Locks carry a level (#5350, step 14)
 
