@@ -537,7 +537,8 @@ class ConsequenceEffect(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         null=True, blank=True, help_text="INTOXICATE: severity added per use."
     )
 
-    # Damage effects (stubbed — needs HP/combat system)
+    # Damage effects (stubbed — needs HP/combat system). A WEAR_ITEM effect reads it as the
+    # durability the item used loses.
     damage_amount = models.PositiveIntegerField(null=True, blank=True)
     damage_type = models.ForeignKey(
         "arxii.DamageType",
@@ -828,6 +829,7 @@ class ConsequenceEffect(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         EffectType.INTOXICATE: [("intoxication_potency", "intoxication_potency")],
         EffectType.TECHNIQUE_TRAINING: [("technique", "technique_id")],
         EffectType.REVEAL_PRIMUM: [("primum_reveal", "primum_reveal")],
+        EffectType.WEAR_ITEM: [("damage_amount", "damage_amount")],
         EffectType.INFECT_FROM_SURPLUS: [
             ("infection_target", "infection_target"),
             ("surplus_percent", "surplus_percent"),

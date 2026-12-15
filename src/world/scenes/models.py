@@ -377,17 +377,22 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
 
             end_scene_place_stages(self)
 
-            # #5423: the findings studied here this scene are forgotten (kept in memory).
-            self._forget_studied_findings()
+            # #5423: the findings studied here this scene, and the challenges attempted once a
+            # scene, are forgotten (kept in memory).
+            self._forget_scene_memory()
 
-    def _forget_studied_findings(self) -> None:
+    def _forget_scene_memory(self) -> None:
         from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
-        from world.narrative.line_cooldowns import STUDIED_FINDING  # noqa: PLC0415
+        from world.narrative.line_cooldowns import (  # noqa: PLC0415
+            CHALLENGE_ATTEMPT,
+            STUDIED_FINDING,
+        )
 
         room = ObjectDB.get_cached_instance(self.location_id) if self.location_id else None
         if room is not None and hasattr(room, "line_cooldowns"):
             room.line_cooldowns.forget_kind(STUDIED_FINDING)
+            room.line_cooldowns.forget_kind(CHALLENGE_ATTEMPT)
 
 
 class SceneClock(SharedMemoryModel):

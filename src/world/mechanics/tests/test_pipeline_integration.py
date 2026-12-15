@@ -562,7 +562,10 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
         self,
         mock_check: object,
     ) -> None:
-        """Cannot resolve the same challenge twice with the same character."""
+        """A challenge flagged once ever cannot be resolved twice by the same character."""
+        template = self.challenge.template
+        template.once_ever = True
+        template.save(update_fields=["once_ever"])
         mock_check.return_value = self._make_check_result(
             self.failure_outcome,
         )

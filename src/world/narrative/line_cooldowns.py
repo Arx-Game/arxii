@@ -22,6 +22,10 @@ A study (#5423) records a finding already studied on one stored look roll under
 studied" state is kept like these cooldowns, not in a table). A finished scene forgets them
 (:meth:`LineCooldowns.forget_kind`). A restart forgets them too, so a repeat study may give
 the target another notice roll.
+
+A character's attempt at a challenge flagged "once per scene" is recorded the same way under
+:func:`challenge_attempt_key`, in the room the challenge stands in, and forgotten when the scene
+finishes. The limit is each character's own; the room's record never names a second character.
 """
 
 from __future__ import annotations
@@ -50,6 +54,17 @@ STUDIED_FINDING_MINUTES = 24 * 60
 def studied_finding_key(look_result_pk: int, finding_key: str) -> tuple[str, int, str]:
     """The key a finding already studied on one stored look roll waits under in a room."""
     return (STUDIED_FINDING, look_result_pk, finding_key)
+
+
+#: The kind of key a challenge attempt waits under, for a template flagged once a scene.
+CHALLENGE_ATTEMPT = "challenge_attempt"
+#: How long an attempt stays remembered in a room when no scene ends it first.
+CHALLENGE_ATTEMPT_MINUTES = STUDIED_FINDING_MINUTES
+
+
+def challenge_attempt_key(character_pk: int, instance_pk: int) -> tuple[str, int, int]:
+    """The key one character's attempt at one challenge instance waits under in a room."""
+    return (CHALLENGE_ATTEMPT, character_pk, instance_pk)
 
 
 def scar_bearer_key(character_pk: int) -> tuple[str, int]:

@@ -398,10 +398,10 @@ def _fresh_reaction_instance(
 ) -> ChallengeInstance:
     """The instance to resolve this reaction against: a new one if she already answered it.
 
-    A reaction has no per-round cap (#4676), but a character resolves a challenge
-    instance once (``character_challenge_record_unique``). When she already has a
-    record on this round's bound instance, it is retired and a replacement bound to
-    the same target is minted, so her next reaction is a fresh roll.
+    A reaction has no per-round cap (#4676), and each round's reaction is its own fresh roll.
+    When she already has a record on this round's bound instance, it is retired and a
+    replacement bound to the same target is minted, so the record of each reaction sits on
+    its own instance.
     """
     from world.mechanics.models import (  # noqa: PLC0415
         ChallengeInstance as Instance,

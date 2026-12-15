@@ -138,8 +138,11 @@ class ResolveValidationTests(TestCase):
             self.challenge.save()
 
     def test_already_resolved_raises(self) -> None:
-        """Cannot resolve a challenge twice."""
+        """A challenge flagged once ever cannot be resolved twice."""
         from world.mechanics.challenge_resolution import resolve_challenge
+
+        self.template.once_ever = True
+        self.template.save(update_fields=["once_ever"])
 
         CharacterChallengeRecord.objects.create(
             character=self.character.sheet_data,
@@ -154,6 +157,8 @@ class ResolveValidationTests(TestCase):
                 character=self.character.sheet_data,
                 challenge_instance=self.challenge,
             ).delete()
+            self.template.once_ever = False
+            self.template.save(update_fields=["once_ever"])
 
     def test_wrong_approach_raises(self) -> None:
         """Cannot use an approach from a different template."""

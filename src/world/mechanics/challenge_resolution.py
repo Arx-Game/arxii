@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from django.utils import timezone
 
 from world.checks.consequence_resolution import (
     apply_resolution,
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, ExtraTraitTerm, PendingResolution
     from world.covenants.style_fit import StyleFit
+    from world.items.models import ItemInstance
     from world.mechanics.models import (
         ChallengeApproach,
         ChallengeTemplate,
@@ -214,6 +216,7 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
             extra_traits=extra_traits,
             outcome_text=outcome_text,
             target_difficulty=difficulty,
+            used_item=_used_item(capability_source),
         )
 
     template = challenge_instance.template
@@ -256,6 +259,7 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
         character=character,
         challenge_instance=challenge_instance,
         target=challenge_instance.target_object,
+        used_item=_used_item(capability_source),
     )
     applied_effects = apply_resolution(pending, context)
 
@@ -283,6 +287,7 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
         outcome=check_result.outcome,
         consequence=consequence if consequence.pk else None,
     )
+    _note_attempt(character, challenge_instance)
 
     roll_line = _announce_roll(
         character=character,
@@ -642,13 +647,69 @@ def _validate(
         raise ChallengeResolutionError(_ERR_NOT_ACTIVE)
     if not challenge_instance.is_revealed:
         raise ChallengeResolutionError(_ERR_NOT_REVEALED)
-    if CharacterChallengeRecord.objects.filter(
-        character_id=character.pk,
-        challenge_instance=challenge_instance,
-    ).exists():
+    template = challenge_instance.template
+    if (
+        template.once_ever
+        and CharacterChallengeRecord.objects.filter(
+            character_id=character.pk,
+            challenge_instance=challenge_instance,
+        ).exists()
+    ):
+        raise ChallengeResolutionError(_ERR_ALREADY_RESOLVED)
+    if template.once_per_scene and _attempt_waiting(character, challenge_instance):
         raise ChallengeResolutionError(_ERR_ALREADY_RESOLVED)
     if approach.challenge_template_id != challenge_instance.template_id:
         raise ChallengeResolutionError(_ERR_WRONG_APPROACH)
+
+
+def _used_item(capability_source: CapabilitySource) -> ItemInstance | None:
+    """The carried item an ITEM source names, or None for any other source."""
+    from world.items.models import ItemInstance  # noqa: PLC0415
+
+    if capability_source.source_type != CapabilitySourceType.ITEM:
+        return None
+    return ItemInstance.objects.filter(pk=capability_source.source_id).first()
+
+
+def _scene_memory(challenge_instance: ChallengeInstance):
+    """The room's in-memory record the once-a-scene attempts are kept in, or None."""
+    room = challenge_instance.location
+    if room is None or not hasattr(room, "line_cooldowns"):
+        return None
+    return room.line_cooldowns
+
+
+def _attempt_waiting(character: ObjectDB, challenge_instance: ChallengeInstance) -> bool:
+    """Whether this character has already attempted this challenge in the room's scene.
+
+    The limit is each character's own: the key names the character, so one character's attempt
+    never refuses another's. It is kept in memory like a cooldown (owner ruling, #5350), so a
+    restart or the scene finishing starts it over.
+    """
+    from world.narrative.line_cooldowns import challenge_attempt_key  # noqa: PLC0415
+
+    memory = _scene_memory(challenge_instance)
+    if memory is None:
+        return False
+    return memory.is_waiting(
+        challenge_attempt_key(character.pk, challenge_instance.pk), timezone.now()
+    )
+
+
+def _note_attempt(character: ObjectDB, challenge_instance: ChallengeInstance) -> None:
+    """Remember a character's attempt at a challenge flagged once a scene."""
+    from world.narrative.line_cooldowns import (  # noqa: PLC0415
+        CHALLENGE_ATTEMPT_MINUTES,
+        challenge_attempt_key,
+    )
+
+    memory = _scene_memory(challenge_instance)
+    if memory is not None and challenge_instance.template.once_per_scene:
+        memory.start(
+            challenge_attempt_key(character.pk, challenge_instance.pk),
+            timezone.now(),
+            CHALLENGE_ATTEMPT_MINUTES,
+        )
 
 
 def challenge_rows(
@@ -796,6 +857,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
     outcome_text: Callable[[CheckResult], str] | None = None,
     target_difficulty: int,
+    used_item: ItemInstance | None = None,
 ) -> ChallengeResolutionResult:
     """Resolve challenge using the approach's ActionTemplate pipeline.
 
@@ -814,6 +876,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         character=character,
         challenge_instance=challenge_instance,
         target=challenge_instance.target_object,
+        used_item=used_item,
     )
 
     breakdown = _gather_challenge_modifiers(
@@ -853,6 +916,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         outcome=check_result.outcome if check_result else None,
         consequence=consequence if consequence.pk else None,
     )
+    _note_attempt(character, challenge_instance)
 
     # Persist the unified ConsequenceOutcome (#850). The action-template path
     # records with its own ConsequencePool; the standard path records with
