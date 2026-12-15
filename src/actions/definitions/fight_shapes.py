@@ -179,6 +179,48 @@ class VolatileObject(Shape):
         return Present().lookup_id(actor, raw_id, suffix)
 
 
+_ARTICLES = frozenset({"a", "an", "the"})
+
+
+def _names_of_thing(thing: ObjectDB) -> list[str]:  # noqa: OBJECTDB_PARAM - any object
+    """What a thing answers to: its key, the key without a leading article ("conjured wall"
+    for "a conjured wall"), and each word of it, so ``wall`` finds it."""
+    words = thing.key.split()
+    bare = [word for word in words if word.lower() not in _ARTICLES]
+    return [thing.key, " ".join(bare), *bare]
+
+
+@dataclass(frozen=True)
+class StrikeableThing(Shape):
+    """A thing a fighter can strike in her room, by name: one that holds a durability property
+    and has not broken (``things_to_strike``), such as a conjured wall.
+
+    The value is the object. A thing with no durability is never offered, so a strike names
+    only what can take damage.
+    """
+
+    needs_room = True
+
+    def _things(self, actor: ObjectDB) -> list[ObjectDB]:
+        from world.combat.services.thing_damage import things_to_strike  # noqa: PLC0415
+
+        room = actor.location
+        return [] if room is None else things_to_strike(room)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return any(each.pk == pk_of(value) for each in self._things(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._things(actor), _names_of_thing)
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._things(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        thing_id = id_kwarg(raw_id)
+        return next((each for each in self._things(actor) if each.pk == thing_id), None)
+
+
 @dataclass(frozen=True)
 class ActiveClash(Shape):
     """A clash of the actor's DECLARING fight that is still going, named by the opponent in it.

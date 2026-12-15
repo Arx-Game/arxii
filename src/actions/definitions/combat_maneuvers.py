@@ -23,7 +23,7 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.definitions.fight_shapes import ActiveAlly, ActiveOpponent
+from actions.definitions.fight_shapes import ActiveAlly, ActiveOpponent, StrikeableThing
 from actions.definitions.magic_shapes import AnyResonance
 from actions.definitions.maneuver_inputs import (
     AnyFighter,
@@ -491,6 +491,59 @@ class StrikeAction(Action):
             return ActionResult(success=False, message=str(err))
         return ActionResult(
             success=True, message=_strike_ready_line(actor, opponent.name, item, throw, technique)
+        )
+
+
+@dataclass
+class StrikeThingAction(Action):
+    """Declare a Strike at a thing that can take damage (#5350): a conjured wall, a door.
+
+    ``thing_id`` names it; ``weapon_id`` (web) or ``weapon_name`` (telnet) names one of the
+    actor's equipped weapons, and neither means bare hands. A thing makes no defense roll, so
+    the round resolves the blow's damage into the thing's pool; the strike that empties it
+    breaks it. Wraps ``declare_strike_thing``; the Strike is the round's one action.
+    """
+
+    key: str = "combat_strike_thing"
+    name: str = "Strike a thing"
+    icon: str = "hammer"
+    category: str = "combat"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "thing": Target(StrikeableThing(), kwarg_for_web="thing_id", wire=IdUnder("thing_id")),
+        "weapon": Tool(StrikeWeapon(), optional=True, kwarg_for_web="weapon_id", wire=weapon_wire),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        thing_id: int | None = None,
+        weapon_id: int | None = None,
+        weapon_name: str | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.combat.services import declare_strike_thing  # noqa: PLC0415
+        from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+        participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
+        if participant is None:
+            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+        thing = _resolve_object(id_kwarg(thing_id))
+        if thing is None:
+            return ActionResult(success=False, message="There is nothing like that to strike.")
+        item = _resolve_strike_item(actor, weapon_id, weapon_name)
+        if item is False:
+            return ActionResult(success=False, message="You have no such weapon equipped.")
+        try:
+            declare_strike_thing(participant, thing, item)
+        except ValueError as err:
+            return ActionResult(success=False, message=str(err))
+        weapon = item.display_name if item is not None else "bare hands"
+        return ActionResult(
+            success=True, message=f"You ready a strike at {thing.key} with your {weapon}."
         )
 
 

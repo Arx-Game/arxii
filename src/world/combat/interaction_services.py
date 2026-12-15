@@ -242,6 +242,8 @@ def render_action_declaration_label(
     from world.combat.constants import CombatManeuver  # noqa: PLC0415
 
     technique = action.focused_action
+    if action.maneuver == CombatManeuver.STRIKE and action.volatile_object_target_id:
+        return f"Strike at {action.volatile_object_target.key}"
     if action.maneuver == CombatManeuver.STRIKE and action.focused_opponent_target_id:
         # A basic Strike (#4858); a technique cast into it is its enchantment (#5026).
         return f"Strike at {action.focused_opponent_target.name}"

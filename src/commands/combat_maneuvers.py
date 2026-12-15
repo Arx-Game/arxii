@@ -30,6 +30,7 @@ from actions.definitions.combat_maneuvers import (
     ReadyAction,
     RevertComboAction,
     StrikeAction,
+    StrikeThingAction,
     SuccorAction,
     UpgradeComboAction,
     UseItemManeuverAction,
@@ -64,6 +65,7 @@ _DECLARING_SUBVERBS = frozenset(
 _STRIKE_SUBVERB = "strike"
 
 _STRIKE_PATTERN = "<opponent> [with <weapon>] [using <technique>]"
+_STRIKE_THING_PATTERN = "<thing> [with <weapon>]"
 
 
 class CmdCombat(_CombatCommandMixin, DispatchCommand):
@@ -134,6 +136,7 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
         Form("<tier>=<pull>", PullForTheRoundAction, sub_verb="pull"),
         Form("<opponent> with <technique>", ChargeAction, sub_verb="charge"),
         Form(_STRIKE_PATTERN, StrikeAction, sub_verb=_STRIKE_SUBVERB),
+        Form(_STRIKE_THING_PATTERN, StrikeThingAction, sub_verb=_STRIKE_SUBVERB),
         Form("with <technique>", JoustAction, sub_verb="joust"),
         Form("<technique>", JoustAction, sub_verb="joust"),
         Form("<technique>", AwaitOpeningAction, sub_verb="await"),
@@ -165,7 +168,10 @@ class CmdStrike(CmdCombat):
 
     key = "strike"
     locks = "cmd:all()"
-    forms = (Form(_STRIKE_PATTERN, StrikeAction),)
+    forms = (
+        Form(_STRIKE_PATTERN, StrikeAction),
+        Form(_STRIKE_THING_PATTERN, StrikeThingAction),
+    )
 
     def _declares_a_round_action(self) -> bool:
         """A strike is the round's one action."""

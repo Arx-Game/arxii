@@ -179,6 +179,29 @@ def _resolve_challenges_on(thing: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - a
         challenge.save(update_fields=["is_active"])
 
 
+def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM - the room
+    """What a fighter in ``room`` can strike: each thing there that holds a durability property
+    and has not broken, and each prop a live challenge here is embodied by (a conjured wall's
+    prop has no place of its own, so the challenge placed in the room is how it is found)."""
+    from world.mechanics.models import ChallengeInstance  # noqa: PLC0415
+
+    found: dict[int, ObjectDB] = {each.pk: each for each in room.contents}
+    for challenge in ChallengeInstance.objects.filter(location=room, is_active=True).select_related(
+        "target_object"
+    ):
+        found[challenge.target_object_id] = challenge.target_object
+    broken = set(
+        ObjectDamage.objects.filter(objectdb_id__in=found, broken_at__isnull=False).values_list(
+            "objectdb_id", flat=True
+        )
+    )
+    return [
+        each
+        for pk, each in found.items()
+        if pk not in broken and thing_toughness_level(each, damage_type=None) is not None
+    ]
+
+
 def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
     """What a blow costs the one who struck it: 0 against something no tougher than she is,
     else the middle of the damage range at the levels it is tougher by."""
