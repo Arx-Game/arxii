@@ -262,7 +262,8 @@ class AbandonVoyageAction(Action):
 class InviteToVoyageAction(Action):
     """Invite a co-located character to join your voyage."""
 
-    # ``invite_to_voyage`` answers a face not worn now in the words of its own refusal.
+    # The person input answers a face not worn now as it answers anybody who is not here, in the
+    # shared not-found line, so the pre-check of ``persona_target_kwargs`` has nothing to add.
     persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "invite_to_voyage"
     name: str = "Invite to Voyage"

@@ -39,13 +39,13 @@ BY_TARGET_PERSONA_ID = (
     "send_away",
     "charm_asset",
     "org_invite",
+    "invite_to_voyage",
 )
 
 # These answer such a face with what they say of anybody who is not there, so that the reply
 # never says the person is in front of the asker under another face.
 ANSWERED_AS_ELSEWHERE = {
     "rally": "They are not here.",
-    "invite_to_voyage": "You aren't on a voyage.",
 }
 
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
