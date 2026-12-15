@@ -35,6 +35,7 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 from world.societies.houses.models import DomainHolding, HoldingKind, HouseStature, StatureBand
 from world.societies.houses.services import create_domain
 from world.societies.models import OrganizationOffice
+from world.traits.factories import ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities
 
 
@@ -82,6 +83,7 @@ class SettingTheStage(JourneyCase):
         gm(self, self.hobb, GMLevel.STARTING)
         staff(self, self.marrow)
         ensure_foundational_capabilities()  # taking a position asks whether one can move
+        ensure_level_ladder()  # and a capability is read as a level on the check ladder
         self.lone_dais = PositionBlueprintFactory(name="Lone Dais")
         add_blueprint_position(self.lone_dais, "Center", description="The centre")
         self.tight_alley = PositionBlueprintFactory(name="Tight Alley")
@@ -136,7 +138,7 @@ class SettingTheStage(JourneyCase):
         self.assertTrue(ObjectPosition.objects.filter(position__room=self.solar).exists())
         self.assertIn(
             "Cannot restage an occupied room.",
-            self.telnet(self.hobb, f"stage positions {self.lone_dais.pk} replace"),
+            self.telnet(self.hobb, f"stage positions/replace {self.lone_dais.pk}"),
         )
         self.assertTrue(Position.objects.filter(room=self.solar, name="Alley").exists())
 

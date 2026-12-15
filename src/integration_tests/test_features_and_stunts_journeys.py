@@ -414,8 +414,9 @@ class AStuntInTheMoveList(_TheHall):
         self.assertEqual(self.stunts(kit), [])
         result = self.stunt(kit, self.gallery)
 
+        # A feature is found only where she stands, so one in another place reads as not found.
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, CANT_FROM_HERE)
+        self.assertEqual(result.detail.message, f"'{self.chandelier.pk}' not found.")
 
 
 class MakingAStunt(_TheHall):
