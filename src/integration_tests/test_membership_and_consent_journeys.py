@@ -178,11 +178,11 @@ class KeepingHandsOffHerBody(JourneyCase):
         told = self.telnet(self.ysmay, "consent blacklist remove Hobb from body-handling")
         self.assertIn("removed from Body Handling blacklist.", told)
         told = self.telnet(self.ysmay, "consent blacklist remove Hobb from body-handling")
-        self.assertIn("That character is not on the blacklist.", told)
+        self.assertIn("'Hobb' not found.", told)
 
     def test_a_category_that_does_not_exist_is_named_back(self) -> None:
         told = self.telnet(self.ysmay, "consent blacklist add Hobb to hugging")
-        self.assertIn("No consent category named 'hugging'", told)
+        self.assertIn("'hugging' not found.", told)
 
     def carry_allowed(self) -> bool:
         """Whether Hobb may carry her right now; a carry is set down again so the next
@@ -303,7 +303,7 @@ class KeepingHandsOffHerBody(JourneyCase):
         self.assertFalse(result.detail.success)
         self.assertEqual(result.detail.message, "allow_social_actions must be a boolean.")
         self.assertIn(
-            "That character is not on the list.",
+            "'Hobb' not found.",
             self.telnet(self.ysmay, "consent whitelist remove Hobb from body-handling"),
         )
 
@@ -315,7 +315,7 @@ class KeepingHandsOffHerBody(JourneyCase):
         hobb_tenure.end_date = timezone.now() - timedelta(days=1)
         hobb_tenure.save(update_fields=["end_date"])
         self.assertIn(
-            "Hobb has no active character tenure.",
+            "That character cannot be whitelisted.",
             self.telnet(self.ysmay, "consent whitelist add Hobb to body-handling"),
         )
         result = self.web(

@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Model
 
 from actions.base import Action
-from actions.types import ActionResult, TargetType
+from actions.inputs.kinds import Choice, InputKind, Record, Target
+from actions.inputs.shapes import FaceScope, KnownFace, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
+from actions.types import ActionResult, PersonInput, TargetType
+from world.consent.models import SocialConsentCategory
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -18,7 +24,7 @@ if TYPE_CHECKING:
 
 _MSG_NO_IDENTITY = "You have no character identity to manage consent for."
 _MSG_NOT_YOUR_TENURE = "You can only manage consent for your own characters."
-_MSG_NO_CATEGORY = "No consent category named '{}'"
+_MSG_NO_TENURE = "You have no active character tenure."
 _MSG_OWNER_INACTIVE = "Your character is not currently active."
 _MSG_ALLOWED_INACTIVE = "That character is not currently active."
 _MSG_ADD_NOT_FOUND = "That character cannot be whitelisted."
@@ -46,6 +52,113 @@ def _display_mode(mode: str | None) -> str | None:
     return _MODE_DISPLAY.get(mode, mode)
 
 
+class ConsentModeWord(StrEnum):
+    """What a player types for a category's mode, and what the web sends: the player-facing
+    words and the stored values name the same modes."""
+
+    EVERYONE = "everyone"
+    ASK = "ask"
+    ALLOWLIST = "allowlist"
+    WHITELIST = "whitelist"
+    ALL_BUT_BLACKLIST = "all_but_blacklist"
+    BLACKLIST = "blacklist"
+    FRIENDS_WHITELIST = "friends_whitelist"
+    FRIENDS = "friends"
+    RIVALS = "rivals"
+    DEFAULT = "default"
+
+
+# The player-facing word for a mode, as the stored value.
+_STORED_MODE: dict[str, str] = {
+    ConsentModeWord.WHITELIST: "allowlist",
+    ConsentModeWord.BLACKLIST: "all_but_blacklist",
+    ConsentModeWord.FRIENDS: "friends_whitelist",
+}
+
+
+@dataclass(frozen=True)
+class ConsentCategory(Shape):
+    """A social-consent category, by its key or its name. The value is the row; the web sends
+    the key as ``<name>_key``."""
+
+    web_suffixes: ClassVar[tuple[str, ...]] = ("key",)
+
+    @staticmethod
+    def _all() -> list[SocialConsentCategory]:
+        return list(SocialConsentCategory.objects.all())
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, SocialConsentCategory) and value.pk is not None
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._all(), lambda each: [each.key, each.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._all()
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return SocialConsentCategory.objects.filter(key=str(raw_id)).first()
+
+
+def _active_tenure(actor: ObjectDB) -> Any:
+    """The actor's own open tenure, or None."""
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    if sheet is None:
+        return None
+    return RosterTenure.objects.filter(
+        roster_entry__character_sheet=sheet, end_date__isnull=True
+    ).first()
+
+
+@dataclass(frozen=True)
+class ListedEntry(Shape):
+    """A row of the actor's own whitelist or blacklist, by the name of the face listed in it
+    (``rows_with_face_named``, so a face that is gone can still be taken off). It reads the
+    category: the rows are that category's. The web sends the row's number as ``<name>_id``."""
+
+    blacklist: bool = False
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return ("category",)
+
+    def _rows(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any]:
+        tenure = _active_tenure(actor)
+        category = bound.get("category")
+        if tenure is None or category is None:
+            return []
+        rows = (
+            tenure.cached_consent_blacklist if self.blacklist else tenure.cached_consent_whitelist
+        )
+        return [row for row in rows if row.category_id == category.pk]
+
+    def _face(self, row: Any) -> Any:
+        return row.blocked_persona if self.blacklist else row.allowed_persona
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, Model) and any(
+            row.pk == value.pk for row in self._rows(actor, bound)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
+
+        return rows_with_face_named(self._rows(actor, bound), text, face=self._face)
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._rows(actor, bound)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        row_id = id_kwarg(raw_id)
+        tenure = _active_tenure(actor)
+        if tenure is None:
+            return None
+        rows = [*tenure.cached_consent_blacklist, *tenure.cached_consent_whitelist]
+        return next((row for row in rows if row.pk == row_id), None)
+
+
 def _listed_as(tenure: Any, face: Any) -> str:
     """The listed face as the list shows it (#5403): the roster label for a character's own
     face, else the face's name."""
@@ -58,6 +171,10 @@ def _resolve_owner_tenure(actor: ObjectDB, tenure_id: int | None):
     sheet = actor.character_sheet
     if sheet is None:
         return None, _MSG_NO_IDENTITY
+    if tenure_id is None:
+        # Typed on telnet: her own open tenure. The web names the tenure it means.
+        tenure = _active_tenure(actor)
+        return (tenure, "") if tenure is not None else (None, _MSG_NO_TENURE)
     try:
         actor_player = actor.account.player_data
     except (AttributeError, ObjectDoesNotExist):
@@ -73,17 +190,6 @@ def _resolve_owner_tenure(actor: ObjectDB, tenure_id: int | None):
     return tenure, ""
 
 
-def _resolve_category(key: str | None):
-    from world.consent.models import SocialConsentCategory  # noqa: PLC0415
-
-    if key is None:
-        return None, _MSG_NO_CATEGORY.format(key)
-    try:
-        return SocialConsentCategory.objects.get_by_natural_key(key), ""
-    except SocialConsentCategory.DoesNotExist:
-        return None, _MSG_NO_CATEGORY.format(key)
-
-
 def _resolve_owner_and_category(actor: ObjectDB, kwargs: dict[str, Any]):
     """The owner tenure and category of a list op, as ``(tenure, category, error)``."""
     tenure, err = _resolve_owner_tenure(actor, kwargs.get("tenure_id"))
@@ -91,10 +197,7 @@ def _resolve_owner_and_category(actor: ObjectDB, kwargs: dict[str, Any]):
         return None, None, ActionResult(success=False, message=err)
     if tenure.end_date is not None:
         return None, None, ActionResult(success=False, message=_MSG_OWNER_INACTIVE)
-    category, err = _resolve_category(kwargs.get("category_key"))
-    if category is None:
-        return None, None, ActionResult(success=False, message=err)
-    return tenure, category, None
+    return tenure, kwargs["category"], None
 
 
 def _named_face(kwargs: dict[str, Any]):
@@ -108,6 +211,10 @@ def _named_face(kwargs: dict[str, Any]):
     from world.scenes.known_faces import known_persona  # noqa: PLC0415
     from world.scenes.real_person import player_tenure_behind  # noqa: PLC0415
 
+    named = kwargs.get("persona")
+    if isinstance(named, PersonInput):
+        tenure = player_tenure_behind(named.persona)
+        return (tenure, named.persona) if tenure is not None else (None, None)
     if kwargs.get("persona_id") is not None:
         face = known_persona(kwargs["persona_id"])
         tenure = player_tenure_behind(face)
@@ -159,10 +266,12 @@ def _remove_listed_face(
     if error is not None:
         return error
     rows = [row for row in getattr(tenure, rows_attr) if row.category_id == category.pk]
-    if kwargs.get("entry_id") is not None:
-        rows = [row for row in rows if row.pk == kwargs["entry_id"]]
-    elif kwargs.get("persona_id") is not None:
-        rows = [row for row in rows if getattr(row, f"{side}_persona_id") == kwargs["persona_id"]]
+    entry = kwargs.get("entry")
+    named = kwargs.get("persona")
+    if entry is not None:
+        rows = [row for row in rows if row.pk == entry.pk]
+    elif isinstance(named, PersonInput):
+        rows = [row for row in rows if getattr(row, f"{side}_persona_id") == named.persona.pk]
     else:
         other_tenure, face = _named_face(kwargs)
         rows = [
@@ -213,8 +322,47 @@ class SetSocialConsentPreferenceAction(Action):
 
 
 @dataclass
+class AllowSocialActionsAction(SetSocialConsentPreferenceAction):
+    """Allow social actions toward the actor's own character: ``consent on``."""
+
+    key: str = "allow_social_actions"
+    name: str = "Allow Social Actions"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(actor, context, **{**kwargs, "allow_social_actions": True})
+
+
+@dataclass
+class BlockSocialActionsAction(SetSocialConsentPreferenceAction):
+    """Block social actions toward the actor's own character: ``consent off``."""
+
+    key: str = "block_social_actions"
+    name: str = "Block Social Actions"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(actor, context, **{**kwargs, "allow_social_actions": False})
+
+
+@dataclass
 class SetSocialConsentCategoryRuleAction(Action):
     """Set or clear a per-category consent mode."""
+
+    # The category by its key or name (the web sends ``category_key``) and the mode, as the
+    # words a player types or the stored values the web sends.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "category": Record(ConsentCategory()),
+        "mode": Choice(ConsentModeWord),
+    }
 
     key: str = "set_social_consent_category_rule"
     name: str = "Set Consent Category Rule"
@@ -236,10 +384,8 @@ class SetSocialConsentCategoryRuleAction(Action):
         tenure, err = _resolve_owner_tenure(actor, kwargs.get("tenure_id"))
         if tenure is None:
             return ActionResult(success=False, message=err)
-        category, err = _resolve_category(kwargs.get("category_key"))
-        if category is None:
-            return ActionResult(success=False, message=err)
-        mode = kwargs.get("mode")
+        category = kwargs["category"]
+        mode = _STORED_MODE.get(kwargs["mode"], str(kwargs["mode"]))
         try:
             preference = tenure.social_consent_preference
         except ObjectDoesNotExist:
@@ -271,6 +417,13 @@ class AddSocialConsentWhitelistAction(Action):
     icon: str = "shield"
     category: str = "consent"
     target_type: TargetType = TargetType.SELF
+
+    # The face listed, by name (the web sends ``persona_id``, or ``allowed_tenure_id`` for a
+    # pick from the roster) and the category (the web sends ``category_key``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "category": Record(ConsentCategory()),
+        "persona": Target(KnownFace(FaceScope.RECORD), optional=True, kwarg_for_web="persona_id"),
+    }
 
     def execute(
         self,
@@ -314,6 +467,14 @@ class RemoveSocialConsentWhitelistAction(Action):
     category: str = "consent"
     target_type: TargetType = TargetType.SELF
 
+    # The row on her own list, by the name of the face in it (the web sends ``entry_id``, or
+    # ``persona_id``), in the category (the web sends ``category_key``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "category": Record(ConsentCategory()),
+        "entry": Record(ListedEntry(blacklist=False), optional=True),
+        "persona": Target(KnownFace(FaceScope.RECORD), optional=True, kwarg_for_web="persona_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -334,6 +495,13 @@ class AddSocialConsentBlacklistAction(Action):
     icon: str = "shield"
     category: str = "consent"
     target_type: TargetType = TargetType.SELF
+
+    # The face listed, by name (the web sends ``persona_id``, or ``allowed_tenure_id`` for a
+    # pick from the roster) and the category (the web sends ``category_key``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "category": Record(ConsentCategory()),
+        "persona": Target(KnownFace(FaceScope.RECORD), optional=True, kwarg_for_web="persona_id"),
+    }
 
     def execute(
         self,
@@ -378,6 +546,14 @@ class RemoveSocialConsentBlacklistAction(Action):
     category: str = "consent"
     target_type: TargetType = TargetType.SELF
 
+    # The row on her own list, by the name of the face in it (the web sends ``entry_id``, or
+    # ``persona_id``), in the category (the web sends ``category_key``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "category": Record(ConsentCategory()),
+        "entry": Record(ListedEntry(blacklist=True), optional=True),
+        "persona": Target(KnownFace(FaceScope.RECORD), optional=True, kwarg_for_web="persona_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -387,3 +563,112 @@ class RemoveSocialConsentBlacklistAction(Action):
         return _remove_listed_face(
             actor, kwargs, side="blocked", not_found_message=_MSG_BLACKLIST_REMOVE_NOT_FOUND
         )
+
+
+_MODE_SHOWN: dict[str, str] = {
+    "allowlist": "whitelist",
+    "all_but_blacklist": "blacklist",
+    "friends_whitelist": "friends",
+    "rivals": "rivals",
+}
+
+
+def _list_section(
+    lines: list[str],
+    entries: Any,
+    category: Any,
+    *,
+    label: str,
+    tenure_attr: str,
+) -> None:
+    """Append a whitelist or blacklist section, scoped to one category when one is named."""
+    if category is not None:
+        filtered = [entry for entry in entries if entry.category_id == category.pk]
+        if filtered:
+            lines.append(f"  |w{label} for {category.name}:|n")
+            lines.extend(
+                f"    {entry.shown_as(str(getattr(entry, tenure_attr)))}" for entry in filtered
+            )
+        else:
+            lines.append(f"  No {label.lower()} entries for {category.name}.")
+    elif entries:
+        lines.append(f"  |w{label} entries:|n")
+        lines.extend(
+            f"    {entry.shown_as(str(getattr(entry, tenure_attr)))} - {entry.category.name}"
+            for entry in entries
+        )
+    else:
+        lines.append(f"  No {label.lower()} entries.")
+
+
+@dataclass
+class ShowSocialConsentAction(Action):
+    """The actor's social-consent settings: the master switch, the category rules and the
+    lists, scoped to one category when one is named (``consent``, ``consent whitelist list``)."""
+
+    key: str = "show_social_consent"
+    name: str = "Consent Settings"
+    icon: str = "shield"
+    category: str = "consent"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "category": Record(ConsentCategory(), optional=True),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.consent.services import get_social_consent_summary  # noqa: PLC0415
+
+        tenure, err = _resolve_owner_tenure(actor, None)
+        if tenure is None:
+            return ActionResult(success=False, message=err)
+        summary = get_social_consent_summary(tenure)
+        lines: list[str] = ["|wConsent settings:|n"]
+        pref = summary["preference"]
+        master = "allowed" if pref is None or pref.allow_social_actions else "blocked"
+        lines.append(f"  Social actions: {master}")
+        rules = summary["rules"]
+        if rules:
+            lines.append("  |wCategory rules:|n")
+            lines.extend(
+                f"    {rule.category.name}: {_MODE_SHOWN.get(rule.mode, rule.mode)}"
+                for rule in rules
+            )
+        else:
+            lines.append("  No per-category rules set (all categories use the global preference).")
+        category = kwargs.get("category")
+        _list_section(
+            lines, summary["whitelist"], category, label="Whitelist", tenure_attr="allowed_tenure"
+        )
+        _list_section(
+            lines, summary["blacklist"], category, label="Blacklist", tenure_attr="blocked_tenure"
+        )
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ShowConsentModesAction(Action):
+    """What each consent mode means, before a player chooses one (#2170)."""
+
+    key: str = "show_consent_modes"
+    name: str = "Consent Modes"
+    icon: str = "shield"
+    category: str = "consent"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.consent.constants import consent_mode_guidance  # noqa: PLC0415
+
+        lines = ["|wConsent modes|n (set with |wconsent category <key>=<mode>|n):"]
+        lines.extend(f"  |w{row['label']}|n — {row['guidance']}" for row in consent_mode_guidance())
+        return ActionResult(success=True, message="\n".join(lines))

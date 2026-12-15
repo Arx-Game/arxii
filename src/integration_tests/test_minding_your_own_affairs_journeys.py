@@ -352,32 +352,31 @@ class SettingHerTerms(JourneyCase):
         for mode in ConsentMode:
             self.assertIn(mode.label, told)
 
-        usage = "consent whitelist add <name> to <category>"
+        usage = "consent whitelist add <persona> to <category>"
         self.assertIn(usage, self.telnet(self.ysmay, "consent nonsense"))
         self.assertIn(usage, self.telnet(self.ysmay, "consent category romantic"))
         self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist"))
         self.assertIn(usage, self.telnet(self.ysmay, "consent blacklist frobnicate Hobb"))
+        self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist add Hobb"))
         self.assertIn(
-            "Usage: consent whitelist add <name> to <category>.",
-            self.telnet(self.ysmay, "consent whitelist add Hobb"),
-        )
-        self.assertIn(
-            "Usage: consent blacklist remove <name> from <category>.",
+            "consent blacklist remove <entry> from <category>",
             self.telnet(self.ysmay, "consent blacklist remove Hobb"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "consent whitelist add Nobody to romantic"),
         )
         cleo = CharacterFactory(db_key="Cleo", location=self.parlor)
         CharacterSheetFactory(character=cleo)
         self.assertIn(
-            "Cleo has no active character tenure.",
+            "That character cannot be whitelisted.",
             self.telnet(self.ysmay, "consent whitelist add Cleo to romantic"),
         )
         self.assertIn("You have no active character tenure.", self.telnet(cleo, "consent on"))
         shade = CharacterFactory(db_key="Shade", location=self.parlor)
-        self.assertIn("You have no character identity.", self.telnet(shade, "consent"))
+        self.assertIn(
+            "You have no character identity to manage consent for.", self.telnet(shade, "consent")
+        )
         self.assertFalse(SocialConsentWhitelist.objects.exists())
 
     def test_a_rule_and_the_lists(self) -> None:
@@ -419,7 +418,7 @@ class SettingHerTerms(JourneyCase):
         self.assertIn("  No blacklist entries for Romantic.", told)
         self.assertNotIn("Menace", told)
         self.assertIn(
-            "  No category named 'hugging'.",
+            "'hugging' not found.",
             self.telnet(self.ysmay, "consent whitelist list hugging"),
         )
 
