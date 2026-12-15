@@ -26,6 +26,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from django.db.models import F, Q
+
 from world.conditions.handlers import fill_condition_rows
 from world.mechanics.models import ObjectProperty
 
@@ -103,27 +105,28 @@ def _persona_tags(
     holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
     only: int | None,
 ) -> list[tuple[int, int, int, bool]]:
-    """Tags on each holder's active persona: the face it presents as, else its primary."""
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    """Tags on each holder's active persona: the face it presents as, else its primary.
 
-    holder_of_persona: dict[int, int] = {}
-    for holder in holders:
-        sheet = holder.character_sheet
-        if sheet is None:
-            continue
-        try:
-            holder_of_persona[active_persona_for_sheet(sheet).pk] = holder.pk
-        except Persona.DoesNotExist:
-            continue
-    if not holder_of_persona:
-        return []
-    tags = Persona.properties.through.objects.filter(persona_id__in=list(holder_of_persona))
+    A character's sheet shares the object's pk, so one read reaches every holder's persona
+    without fetching its sheet.
+    """
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.scenes.models import Persona  # noqa: PLC0415
+
+    holder_ids = [holder.pk for holder in holders]
+    tags = Persona.properties.through.objects.filter(
+        Q(persona__character_sheet__active_persona=F("persona"))
+        | Q(
+            persona__character_sheet__active_persona__isnull=True,
+            persona__persona_type=PersonaType.PRIMARY,
+        ),
+        persona__character_sheet_id__in=holder_ids,
+    )
     if only is not None:
         tags = tags.filter(property_id=only)
     return [
-        (holder_of_persona[persona_id], property_id, GRANTED_VALUE, True)
-        for persona_id, property_id in tags.values_list("persona_id", "property_id")
+        (sheet_id, property_id, GRANTED_VALUE, True)
+        for sheet_id, property_id in tags.values_list("persona__character_sheet_id", "property_id")
     ]
 
 

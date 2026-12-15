@@ -52,6 +52,8 @@ from world.mechanics.property_reader import (
     read_property,
 )
 from world.mechanics.services import property_damage_bonus
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
 
 PRY = "Pry the gate"
 FIRE_BONUS = 10
@@ -146,6 +148,22 @@ class _OnePropertyReaderScenes:
 
         self.assertEqual(read_property(target, self.noble), PropertyReading(value=1, shows=True))
         self.assertTrue(self.offered(target))
+
+    def test_only_the_face_presented_counts(self) -> None:
+        target = JourneyCase.make_player("Lord Aldous", room=self.room)
+        sheet = target.sheet_data
+        sheet.primary_persona.properties.add(self.noble)
+        mask = PersonaFactory(
+            character_sheet=sheet, persona_type=PersonaType.TEMPORARY, name="A Veiled Stranger"
+        )
+        sheet.active_persona = mask
+        sheet.save()
+
+        self.assertEqual(read_property(target, self.noble), NO_PROPERTY)
+
+        mask.properties.add(self.noble)
+
+        self.assertEqual(read_property(target, self.noble), PropertyReading(1, True))
 
     def test_a_hidden_condition_counts_but_does_not_show(self) -> None:
         gate = self.a_gate()
