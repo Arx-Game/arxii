@@ -437,6 +437,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/actions/characters/{character_id}/people-here/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The people this character can see here, by the face each wears (#5350).
+     *
+     *     The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
+     *     typed name and a sent id are read by, so a concealed character is absent and a face is
+     *     never the real name of a character the viewer may not know. Bounded by the room.
+     */
+    get: operations['actions_characters_people_here_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/actions/characters/{character_id}/personas/{persona_id}/menu/': {
     parameters: {
       query?: never;
@@ -50611,6 +50634,11 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    /** @description One person the character can see here, by the face worn: the scene picker's row. */
+    PersonHere: {
+      readonly persona_id: number;
+      readonly name: string;
+    };
     /** @description A persona as a list or a profile shows it. */
     Persona: {
       readonly id: number;
@@ -60138,6 +60166,27 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  actions_characters_people_here_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        character_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonHere'][];
+        };
       };
     };
   };

@@ -700,6 +700,34 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/actions/characters/{character_id}/people-here/:
+    get:
+      operationId: actions_characters_people_here_list
+      description: |-
+        The people this character can see here, by the face each wears (#5350).
+
+        The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
+        typed name and a sent id are read by, so a concealed character is absent and a face is
+        never the real name of a character the viewer may not know. Bounded by the room.
+      parameters:
+      - in: path
+        name: character_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - actions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonHere'
+          description: ''
   /api/actions/characters/{character_id}/personas/{persona_id}/menu/:
     get:
       operationId: actions_characters_personas_menu_retrieve
@@ -89844,6 +89872,20 @@ components:
       - record
       - sheet
       - titles
+    PersonHere:
+      type: object
+      description: 'One person the character can see here, by the face worn: the scene
+        picker''s row.'
+      properties:
+        persona_id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - name
+      - persona_id
     Persona:
       type: object
       description: A persona as a list or a profile shows it.
