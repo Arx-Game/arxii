@@ -279,6 +279,16 @@ export interface ConjureOffer {
   balance_line: string;
 }
 
+/**
+ * One person the character can see here, by the face worn: a row of the scene picker's list
+ * (GET /api/actions/characters/<id>/people-here/). The server lists it by the rule a typed
+ * name is found by, so a concealed character is absent.
+ */
+export interface PersonHere {
+  persona_id: number;
+  name: string;
+}
+
 export interface PlayerActionsResponse {
   count: number;
   next: string | null;

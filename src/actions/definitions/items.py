@@ -42,6 +42,7 @@ from actions.errors import (
     TARGET_INVALID_MESSAGE,
     TARGET_MISSING_MESSAGE,
 )
+from actions.inputs.binding import offered_rows
 from actions.inputs.kinds import Choice, InputKind, Record, Target
 from actions.inputs.requirements import IsItem, Open
 from actions.inputs.shapes import (
@@ -60,7 +61,7 @@ from actions.prerequisites import (
 )
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.target_resolution import resolve_menu_target
-from actions.types import ActionContext, ActionResult, PersonInput, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType, character_of
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import ActionIntentPayload
@@ -423,22 +424,16 @@ class PutInAction(Action):
         """Read one stable page of visible carried containers."""
         if MENU_TARGET_KEY not in kwargs or not self.is_applicable(actor, kwargs=kwargs):
             return (), None
-        from django.db.models import Q  # noqa: PLC0415
-
-        scope = Q(game_object__db_location=actor)
-        if actor.location is not None:
-            scope |= Q(game_object__db_location=actor.location)
-        base = (
-            ItemInstance.objects.in_play()
-            .filter(scope, contained_in__isnull=True, template__is_container=True)
-            .select_related("game_object")
-            .order_by("pk")
+        # The containers the container shape offers: the one rule the typed line and the web
+        # share (#5350).
+        offered = sorted(
+            (row.value for row in offered_rows(self, actor, "container")),
+            key=lambda container: container.pk,
         )
         if after_pk is not None:
-            base = base.filter(pk__gt=after_pk)
-        page = list(base[: page_size + 1])
-        has_more = len(page) > page_size
-        containers = page[:page_size]
+            offered = [container for container in offered if container.pk > after_pk]
+        has_more = len(offered) > page_size
+        containers = offered[:page_size]
         rows = []
         item = _put_item(actor, kwargs)
         for container in containers:
@@ -1373,11 +1368,19 @@ def _use_candidate_option_ids(item: ItemInstance, kwargs: dict[str, Any]) -> Any
 
 
 def _use_room_scope(actor: ObjectDB, kind: str) -> Any:
-    """The ids of the room's objects a use may be aimed at, in id order."""
-    scope = Q(db_location=actor.location)
+    """The ids of the room's objects a use may be aimed at, in id order.
+
+    The objects the ``target`` input's shape offers (the people and things she sees here, and
+    what she holds), herself, and for a room use the room: the one rule a typed name and the
+    web's list share (#5350).
+    """
+    seen = {actor.pk}
+    for row in offered_rows(UseItemAction(), actor, "target"):
+        seen.add(character_of(row.value).pk)
     if kind == TargetKind.ROOM:
-        scope |= Q(pk=actor.location.pk)
-    return ObjectDB.objects.filter(scope).order_by("pk").values_list("pk", flat=True)
+        seen.add(actor.location.pk)
+    scope = Q(db_location=actor.location) | Q(pk=actor.location.pk)
+    return ObjectDB.objects.filter(scope, pk__in=seen).order_by("pk").values_list("pk", flat=True)
 
 
 def _use_room_object_ids(

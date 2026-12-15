@@ -13,12 +13,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from actions.errors import ActionDispatchError
+from actions.inputs.shapes import PersonSeen
 from actions.persona_menu import build_persona_menu
 from actions.player_interface import dispatch_player_action, get_player_actions
 from actions.serializers import (
     DispatchActionSerializer,
     DispatchResultSerializer,
     PersonaMenuSerializer,
+    PersonHereSerializer,
     PlayerActionSerializer,
 )
 from actions.target_resolution import named_by_face
@@ -60,6 +62,27 @@ class AvailableActionsView(ListAPIView):
         actions = named_by_face(character, get_player_actions(character))
         attach_template_cards(character, actions)
         return actions
+
+
+class PeopleHereView(APIView):
+    """The people this character can see here, by the face each wears (#5350).
+
+    The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
+    typed name and a sent id are read by, so a concealed character is absent and a face is
+    never the real name of a character the viewer may not know. Bounded by the room.
+    """
+
+    permission_classes = [IsAuthenticated, IsCharacterOwner]
+
+    @extend_schema(responses={200: PersonHereSerializer(many=True)})
+    def get(self, request: Request, character_id: int) -> Response:
+        character = _character_or_404(character_id)
+        shape = PersonSeen()
+        rows = [
+            {"persona_id": person.persona.pk, "name": shape.label(person)}
+            for person in shape.offered(character, {}) or []
+        ]
+        return Response(PersonHereSerializer(rows, many=True).data)
 
 
 class PersonaMenuView(APIView):

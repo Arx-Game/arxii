@@ -3,7 +3,12 @@
 from django.urls import path
 
 from actions.target_menu_views import TargetMenuView
-from actions.views import AvailableActionsView, DispatchActionView, PersonaMenuView
+from actions.views import (
+    AvailableActionsView,
+    DispatchActionView,
+    PeopleHereView,
+    PersonaMenuView,
+)
 
 app_name = "actions"
 
@@ -12,6 +17,11 @@ urlpatterns = [
         "characters/<int:character_id>/available/",
         AvailableActionsView.as_view(),
         name="available-actions",
+    ),
+    path(
+        "characters/<int:character_id>/people-here/",
+        PeopleHereView.as_view(),
+        name="people-here",
     ),
     path(
         "characters/<int:character_id>/dispatch/",

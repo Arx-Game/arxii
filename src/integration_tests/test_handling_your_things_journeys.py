@@ -14,6 +14,7 @@ from typing import Any, ClassVar
 from unittest.mock import patch
 
 from django.test import tag
+from django.urls import reverse
 from evennia.commands.cmdset import CmdSet
 from evennia.objects.models import ObjectDB
 
@@ -1047,6 +1048,56 @@ class OneSyntaxForGive(JourneyCase):
         ).detail
         self.assertFalse(refused.success)
         self.assertEqual(NOT_FOUND.format("Bob"), refused.message)
+
+
+class ThePickerListsComeFromTheShapes(JourneyCase):
+    """The web's lists of people and containers are the lists the typed line finds from, so a
+    concealed person is absent from the scene picker and a bag she does not carry is absent
+    from the put-in list (#5350).
+
+    Ysmay carries a coin and a bag, and a second bag lies on the floor. Bob stands in view and
+    Charlotte is shrouded.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.bob = self.make_player("Bob", room=self.room)
+        self.charlotte = self.make_player("Charlotte", room=self.room)
+        hidden = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=self.charlotte, condition=hidden)
+        bag = {"is_container": True, "container_capacity": 2, "container_max_item_size": 5}
+        self.bag = held_item(self.ysmay, "Canvas Bag", **bag)
+        self.coin = held_item(self.ysmay, "Brass Coin", size=1)
+        floor = ObjectDBFactory(db_key="Floor Bag", location=self.room)
+        ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Floor Bag", **bag), game_object=floor
+        )
+
+    def _people_here(self) -> list[dict]:
+        url = reverse("actions:people-here", args=[self.ysmay.pk])
+        response = self.api(self.account_of(self.ysmay)).get(url)
+        self.assertEqual(response.status_code, 200, response.content[:500])
+        return response.data
+
+    def test_the_scene_picker_lists_who_she_sees_and_never_a_concealed_person(self) -> None:
+        rows = {row["name"]: row["persona_id"] for row in self._people_here()}
+
+        self.assertEqual({"Ysmay", "Bob"}, set(rows))
+        self.assertEqual(sheet_of(self.bob).primary_persona.pk, rows["Bob"])
+
+    def test_the_put_in_list_names_only_the_bag_she_carries(self) -> None:
+        url = reverse("actions:target-menu", args=[self.ysmay.pk, "items", self.coin.pk])
+        response = self.api(self.account_of(self.ysmay)).get(url, {"inputs_for": "put_in"})
+        self.assertEqual(response.status_code, 200, response.content[:500])
+        put = next(entry for entry in response.data["entries"] if entry["key"] == "put_in")
+
+        self.assertEqual(
+            [self.bag.pk], [row["kwargs"]["container_item_id"] for row in put["candidates"]]
+        )
 
 
 @dataclass

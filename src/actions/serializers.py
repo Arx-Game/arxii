@@ -278,6 +278,13 @@ class PersonaMenuGroupSerializer(serializers.Serializer):
     empty_state = serializers.CharField(allow_blank=True)
 
 
+class PersonHereSerializer(serializers.Serializer):
+    """One person the character can see here, by the face worn: the scene picker's row."""
+
+    persona_id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
 class PersonaMenuSerializer(serializers.Serializer):
     """The persona menu for one viewer and one target persona (#4030)."""
 
