@@ -129,6 +129,7 @@ from world.mechanics.models import (
     Prerequisite,
     PropertyDamageModifier,
     PropertyDetonation,
+    PropertyDurability,
 )
 from world.military.models import MilitaryUnit
 from world.pacts.models import PactOffer, PactPeriodDetails
@@ -1021,6 +1022,7 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(Persona, "properties", "a persona's own tags, not a condition's"),
     ExcludedField(PropertyDamageModifier, "property", _OBJECT_ONLY),
     ExcludedField(PropertyDetonation, "property", _OBJECT_ONLY),
+    ExcludedField(PropertyDurability, "property", _OBJECT_ONLY),
     ExcludedField(ContextConsequencePool, "property", _OBJECT_ONLY),
     ExcludedField(Application, "target_property", _OBJECT_ONLY),
     ExcludedField(Application, "required_effect_property", _SOURCE_PROPERTY),
