@@ -11749,6 +11749,12 @@ combat, poison, spells, exhaustion, and any damage source.
 - **Key Services (`world/vitals/services.py`):**
   - `is_dead(sheet)`, `is_alive(sheet)`, `can_act(sheet)` — mortality/agency gates.
   - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive at read time.
+  - `derive_status_for_a_page(sheet, *, source, context=None) -> str` — the same for a page read
+    (combat detail, vitals page, telnet `sheet/status`). Awareness is a level on the check ladder, so
+    a missing level row raises `ModifierConfigError`; a page is not an action, so the row is logged
+    once (`world.checks.exceptions.log_missing_row`, the line `Action.run` uses) and the status is
+    `unknown`, never a guess. The conditions summary leaves a capability it cannot read out of its
+    answer, and the outcome details say an ally's state could not be worked out (#5350).
   - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline:
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
     `spare_death=True` skips the death check; `apply_resolved_damage(..., lethal=False)` passes it and

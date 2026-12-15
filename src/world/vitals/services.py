@@ -40,6 +40,7 @@ from world.vitals.constants import (
     DERIVED_STATUS_DEAD,
     DERIVED_STATUS_DYING,
     DERIVED_STATUS_INCAPACITATED,
+    DERIVED_STATUS_UNKNOWN,
     ENDURANCE_CHECK_NAME,
     KNOCKOUT_HEALTH_THRESHOLD,
     MEDICINE_CHECK_NAME,
@@ -209,6 +210,35 @@ def derive_character_status(character_sheet: CharacterSheet | None) -> str:
     if not can_act(character_sheet):
         return DERIVED_STATUS_INCAPACITATED
     return DERIVED_STATUS_ALIVE
+
+
+#: The key a page read sets in its serializer context once it has logged a missing row.
+MISSING_ROW_LOGGED_KEY = "missing_row_logged"
+
+
+def derive_status_for_a_page(
+    character_sheet: CharacterSheet | None,
+    *,
+    source: str,
+    context: dict | None = None,
+) -> str:
+    """``derive_character_status`` for a page read, which never fails on a missing level row.
+
+    Awareness is a level read on the check ladder, so a ladder with no row for it raises
+    ``ModifierConfigError``. A page is not an action: the missing row is logged (once per
+    ``context``, when one is given) and the status is ``DERIVED_STATUS_UNKNOWN``, never a
+    guess at alive or incapacitated (#5350). The rest of the page is answered as usual.
+    """
+    from world.checks.exceptions import ModifierConfigError, log_missing_row  # noqa: PLC0415
+
+    try:
+        return derive_character_status(character_sheet)
+    except ModifierConfigError:
+        if context is None or not context.get(MISSING_ROW_LOGGED_KEY):
+            log_missing_row(source, character_sheet)
+            if context is not None:
+                context[MISSING_ROW_LOGGED_KEY] = True
+        return DERIVED_STATUS_UNKNOWN
 
 
 def _reaches_knockout(health_pct: float) -> bool:

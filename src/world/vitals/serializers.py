@@ -8,6 +8,7 @@ from world.vitals.constants import (
     DERIVED_STATUS_DEAD,
     DERIVED_STATUS_DYING,
     DERIVED_STATUS_INCAPACITATED,
+    DERIVED_STATUS_UNKNOWN,
     WoundKind,
 )
 from world.vitals.models import Wound
@@ -80,6 +81,7 @@ class CharacterVitalsSerializer(serializers.Serializer):
             DERIVED_STATUS_DYING,
             DERIVED_STATUS_INCAPACITATED,
             DERIVED_STATUS_DEAD,
+            DERIVED_STATUS_UNKNOWN,
         ]
     )
     fatigue = VitalsFatigueSerializer()

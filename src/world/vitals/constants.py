@@ -38,6 +38,8 @@ DERIVED_STATUS_DEAD: str = "dead"
 DERIVED_STATUS_DYING: str = "dying"
 DERIVED_STATUS_INCAPACITATED: str = "incapacitated"
 DERIVED_STATUS_ALIVE: str = "alive"
+# A page read whose status needs a level row nobody has authored says so, never a guess (#5350).
+DERIVED_STATUS_UNKNOWN: str = "unknown"
 
 
 # ---------------------------------------------------------------------------

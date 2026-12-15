@@ -1131,14 +1131,12 @@ class ParticipantSerializer(serializers.ModelSerializer):
         """Return a coarse, read-only life status — only if viewer has permission.
 
         Derived at read time from life_state + active conditions + agency (there
-        is no persisted status field anymore). The richer frontend status surface
-        is tracked by #521/#522.
+        is no persisted status field anymore). "unknown" when the level row it reads is
+        missing. The richer frontend status surface is tracked by #521/#522.
         """
         if not self._can_view_vitals(obj):
             return None
-        from world.vitals.services import (  # noqa: PLC0415
-            derive_character_status,
-        )
+        from world.vitals.services import derive_status_for_a_page  # noqa: PLC0415
 
         try:
             character_sheet = obj.character_sheet
@@ -1146,7 +1144,10 @@ class ParticipantSerializer(serializers.ModelSerializer):
             return None
         if character_sheet is None:
             return None
-        return derive_character_status(character_sheet)
+        # A level row nobody has authored makes the status unknown, not a 500 (#5350).
+        return derive_status_for_a_page(
+            character_sheet, source="the combat detail", context=self.context
+        )
 
     def get_fatigue(self, obj: CombatParticipant) -> dict[str, dict[str, int]] | None:
         """Return the three fatigue pools (physical/social/mental).

@@ -22,6 +22,7 @@ from rest_framework.response import Response
 
 from flows.models.triggers import TriggerDefinition
 from web.api.mixins import CharacterContextMixin
+from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
 from world.conditions.models import (
@@ -261,6 +262,7 @@ def _resolve_instance(
 def _aggregate_capability_effects(lookups: EffectLookups) -> CapabilitySummary:
     """Batch query capability effects and aggregate into additive values per capability."""
     summary = CapabilitySummary()
+    points_unread: list[str] = []
     for effect in ConditionCapabilityEffect.objects.filter(lookups.effect_filter).select_related(
         "capability"
     ):
@@ -274,10 +276,17 @@ def _aggregate_capability_effects(lookups: EffectLookups) -> CapabilitySummary:
             scaled_capability_effect_tenths(effect, inst)
         )
     # Floor at 0, then read each total as check points
-    summary.values = {
-        name: capability_value_at_level(Decimal(max(0, val)) / TENTHS_PER_LEVEL)
-        for name, val in summary.values.items()
-    }
+    # A page is not an action: a level the ladder has no row for is logged once and the
+    # capability is left out of the answer, never shown as a number it does not have (#5350).
+    points: dict[str, int] = {}
+    for name, val in summary.values.items():
+        try:
+            points[name] = capability_value_at_level(Decimal(max(0, val)) / TENTHS_PER_LEVEL)
+        except ModifierConfigError:
+            if not points_unread:
+                log_missing_row("the conditions summary", name)
+            points_unread.append(name)
+    summary.values = points
     return summary
 
 

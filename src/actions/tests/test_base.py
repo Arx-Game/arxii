@@ -99,7 +99,7 @@ class ActionBaseTests(TestCase):
         line."""
         actor = ObjectDBFactory(db_key="Alice")
 
-        with self.assertLogs("actions.base", level="ERROR"):
+        with self.assertLogs("world.checks.exceptions", level="ERROR"):
             result = MissingRowTestAction().run(actor)
 
         assert result.success is False

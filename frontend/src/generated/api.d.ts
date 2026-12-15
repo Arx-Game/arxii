@@ -33225,7 +33225,7 @@ export interface components {
      *     * `dead` - dead
      * @enum {string}
      */
-    CharacterVitalsStatusEnum: 'alive' | 'dying' | 'incapacitated' | 'dead';
+    CharacterVitalsStatusEnum: 'alive' | 'dying' | 'incapacitated' | 'dead' | 'unknown';
     /**
      * @description Response for CharacterSheetViewSet.xp-ledger (#3748): what this character cost.
      *

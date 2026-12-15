@@ -23,6 +23,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.combat.constants import OpponentStatus
 from world.combat.models import ClashContribution, CombatRoundAction
 from world.combat.permissions import can_view_encounter_effects
@@ -40,6 +41,10 @@ _ERR_NON_INTEGER_IDS = "action_interaction_ids must be comma-separated integers.
 # ---------------------------------------------------------------------------
 # Domain types
 # ---------------------------------------------------------------------------
+
+
+#: What an outcome row says of an ally whose state needs a level row nobody has authored.
+_STATE_NOT_WORKED_OUT = "has a state that could not be worked out"
 
 
 @dataclass(frozen=True)
@@ -190,16 +195,25 @@ class _RoundActionEffects:
             status_word: str | None = None
             if is_dead(ally_character_sheet):
                 status_word = "dead"
-            elif not can_act(ally_character_sheet):
-                # Not dead but cannot act → incapacitated (Unconscious condition).
-                status_word = "incapacitated"
+            else:
+                try:
+                    acts = can_act(ally_character_sheet)
+                except ModifierConfigError:
+                    # A page is not an action: log the missing level row and say the state
+                    # could not be worked out, never guess it (#5350).
+                    log_missing_row("the outcome details", ally_character_sheet)
+                    status_word = _STATE_NOT_WORKED_OUT
+                else:
+                    if not acts:
+                        # Not dead but cannot act → incapacitated (Unconscious condition).
+                        status_word = "incapacitated"
             if status_word is not None:
                 result.append(
                     EffectRow(
                         kind="status",
                         label=f"{display_name_of(ally_character_sheet.character)} {status_word}",
                         deep_link=DeepLinkRef(modal="participant", id=target_ally.pk),
-                        is_critical=True,
+                        is_critical=status_word != _STATE_NOT_WORKED_OUT,
                     )
                 )
 

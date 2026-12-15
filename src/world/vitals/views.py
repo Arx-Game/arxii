@@ -26,7 +26,7 @@ from world.vitals.filters import WoundFilter
 from world.vitals.models import Wound
 from world.vitals.permissions import SharesSceneOrFightWithPatient
 from world.vitals.serializers import CharacterVitalsSerializer, WoundSummarySerializer
-from world.vitals.services import derive_character_status
+from world.vitals.services import derive_status_for_a_page
 from world.vitals.wounds import listed_wounds
 
 
@@ -113,7 +113,7 @@ class CharacterVitalsView(APIView):
             max_health = 0
             health_percentage = 0.0
             wound_description = ""
-        vitals_status = derive_character_status(sheet)
+        vitals_status = derive_status_for_a_page(sheet, source="the vitals page")
 
         fatigue_pool = sheet.fatigue_or_none
         payload = {

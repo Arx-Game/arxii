@@ -34,7 +34,8 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
   baseline rows, or points past the top authored level) raises `ModifierConfigError`, never reads 0:
   `Action.run` logs it and answers with the shared "cannot be done now" line, and the Required
   content probe for the check level baselines lists the largest authored resistance the ladder
-  ends before. An opponent's `soak_value` (and its boss phase's)
+  ends before. A page read (the combat detail, the vitals page) answers 200 instead: it logs the
+  same line once and reports the status as `unknown` (`derive_status_for_a_page`). An opponent's `soak_value` (and its boss phase's)
   becomes a share of a level the same way. Nothing subtracts a resistance or a soak from the
   damage afterwards.
 

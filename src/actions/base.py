@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
 from actions.inputs.binding import bind_inputs
 from actions.prerequisites import Prerequisite
 from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType, character_of
-from world.checks.exceptions import ModifierConfigError
+from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.scenes.reachability import UnreachableError
 from world.scenes.thread_services import InteractionThreadError
 
@@ -23,8 +22,6 @@ if TYPE_CHECKING:
     from actions.models import ActionEnhancement, ActionTemplate
     from actions.types import TargetFilters
     from flows.scene_data_manager import SceneDataManager
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -470,9 +467,7 @@ class Action:
             # An authored row the act reads is missing or lies past the level ladder (#5350).
             # Staff read why in the log; the player is told, in the shared line, that it
             # cannot be done now. Nothing leaves the action as a traceback.
-            logger.exception(
-                "%s needs an authored row that is missing, running for %s", self.key, actor
-            )
+            log_missing_row(self.key, actor)
             refusal = InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NOT_SET_UP)
             result = ActionResult(success=False, message=refusal.user_message)
         return result

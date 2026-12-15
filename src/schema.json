@@ -55936,12 +55936,14 @@ components:
       - dying
       - incapacitated
       - dead
+      - unknown
       type: string
       description: |-
         * `alive` - alive
         * `dying` - dying
         * `incapacitated` - incapacitated
         * `dead` - dead
+        * `unknown` - unknown
     CharacterXPLedger:
       type: object
       description: |-

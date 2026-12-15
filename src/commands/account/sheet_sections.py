@@ -581,7 +581,7 @@ def _render_status_section(command: Command) -> list[str]:
     from world.currency.services import get_or_create_purse  # noqa: PLC0415
     from world.fatigue.services import get_full_status  # noqa: PLC0415
     from world.magic.constants import anima_band_for  # noqa: PLC0415
-    from world.vitals.services import derive_character_status  # noqa: PLC0415
+    from world.vitals.services import derive_status_for_a_page  # noqa: PLC0415
 
     viewer = _viewer_sheet(command)
     character = viewer.character
@@ -590,7 +590,9 @@ def _render_status_section(command: Command) -> list[str]:
 
     vitals = viewer.vitals_or_none
     wound = vitals.wound_description if vitals else "a healthy appearance"
-    lines.append(f"  Condition: {derive_character_status(viewer)} — {wound}")
+    lines.append(
+        f"  Condition: {derive_status_for_a_page(viewer, source='sheet/status')} — {wound}"
+    )
 
     fatigue_pool = viewer.fatigue_or_none
     fatigue = get_full_status(viewer, pool=fatigue_pool)
