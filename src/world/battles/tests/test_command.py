@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.factories import ActionTemplateFactory
 from commands.battle import CmdBattle
@@ -178,6 +178,22 @@ class CmdBattleDeclareTests(TestCase):
         feedback = _said(self.player_char)
         # Should contain an error mentioning the missing unit.
         self.assertIn("NonexistentUnit", feedback)
+
+    @tag("regression")
+    def test_a_unit_that_is_not_there_is_quoted_alone_not_the_whole_phrase(self) -> None:
+        """Regression for #5350. The part not found is quoted, never the phrase."""
+        cmd = CmdBattle()
+        _run(cmd, self.player_char, "declare strike NonexistentUnit with Lance Thrust")
+        self.assertEqual(_said(self.player_char), "'NonexistentUnit' not found.")
+
+    @tag("regression")
+    def test_declaring_in_no_battle_is_a_state_not_a_missing_name(self) -> None:
+        """Regression for #5350. Outside any battle the line is 'That cannot be done now.' with
+        the reason, not "'strike goblins' not found."."""
+        bystander = CharacterFactory(db_key="cmd_battle_bystander", location=self.room)
+        CharacterSheetFactory(character=bystander)
+        _run(CmdBattle(), bystander, "declare strike goblins with Lance Thrust")
+        self.assertEqual(_said(bystander), "That cannot be done now. You are not in a battle.")
 
     def test_declare_rescue_dispatches_rescue_action_kind(self) -> None:
         ally_char = CharacterFactory(db_key="cmd_battle_rescue_ally", location=self.room)
@@ -366,7 +382,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        self.assertEqual(_said(self.player_char), "'hold Iron Guard' not found.")
+        self.assertEqual(_said(self.player_char), "'Iron Guard' not found.")
 
     def test_declare_fortify_creates_declaration(self) -> None:
         from world.battles.factories import FortificationFactory
@@ -416,7 +432,7 @@ class CmdBattleDeclareTests(TestCase):
             BattleActionDeclaration.objects.filter(battle_round=self.battle_round).exists()
         )
         self.player_char.msg.assert_called()
-        self.assertEqual(_said(self.player_char), "'breach place East Wall' not found.")
+        self.assertEqual(_said(self.player_char), "'place East Wall' not found.")
 
     def test_declare_breach_unknown_fortification_sends_error(self) -> None:
         BattlePlaceFactory(battle=self.battle, name="Empty Yard")

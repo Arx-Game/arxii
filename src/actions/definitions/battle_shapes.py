@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason, not_found
 from actions.inputs.shapes import NamedRow, Shape
 
 if TYPE_CHECKING:
@@ -182,10 +183,14 @@ class BattleAim:
         }
 
 
-def _place_in(participant: BattleParticipant, name: str) -> BattlePlace | None:
+def _place_in(participant: BattleParticipant, name: str) -> BattlePlace:
+    """The front of the participant's battle called ``name``, else it is not found."""
     from world.battles.models import BattlePlace  # noqa: PLC0415
 
-    return BattlePlace.objects.filter(battle=participant.battle, name__iexact=name.strip()).first()
+    found = BattlePlace.objects.filter(battle=participant.battle, name__iexact=name.strip()).first()
+    if found is None:
+        raise not_found(name.strip())
+    return found
 
 
 def _after_place_word(rest: str) -> str | None:
@@ -194,28 +199,34 @@ def _after_place_word(rest: str) -> str | None:
     return tail.strip() if head.lower() == PLACE_WORD and tail.strip() else None
 
 
-def _enemy_unit(participant: BattleParticipant, name: str) -> BattleUnit | None:
+def _enemy_unit(participant: BattleParticipant, name: str) -> BattleUnit:
     from world.battles.constants import BattleUnitStatus  # noqa: PLC0415
     from world.battles.models import BattleUnit  # noqa: PLC0415
 
-    return BattleUnit.objects.filter(
+    found = BattleUnit.objects.filter(
         battle=participant.battle,
         military_unit__name__iexact=name,
         status=BattleUnitStatus.ACTIVE,
     ).first()
+    if found is None:
+        raise not_found(name)
+    return found
 
 
-def _own_unit(participant: BattleParticipant, name: str) -> BattleUnit | None:
+def _own_unit(participant: BattleParticipant, name: str) -> BattleUnit:
     """A unit on the participant's own side, a routed one too: rallying it is the point."""
     from world.battles.constants import BattleUnitStatus  # noqa: PLC0415
     from world.battles.models import BattleUnit  # noqa: PLC0415
 
-    return BattleUnit.objects.filter(
+    found = BattleUnit.objects.filter(
         battle=participant.battle,
         side=participant.side,
         military_unit__name__iexact=name,
         status__in=(BattleUnitStatus.ACTIVE, BattleUnitStatus.ROUTED),
     ).first()
+    if found is None:
+        raise not_found(name)
+    return found
 
 
 def ally_named(
@@ -247,7 +258,7 @@ def _decimal(word: str) -> Decimal | None:
 
 def _aim_unit_scoped(
     participant: BattleParticipant, kind: str, rest: str, *, own_side: bool
-) -> BattleAim | None:
+) -> BattleAim:
     """strike, rout and rally: ``side``, ``place <front>`` or a unit."""
     from world.battles.constants import BattleActionScope  # noqa: PLC0415
 
@@ -256,38 +267,36 @@ def _aim_unit_scoped(
             side = participant.side
         else:
             side = participant.battle.sides.exclude(pk=participant.side_id).first()
-        return None if side is None else BattleAim(kind, BattleActionScope.SIDE, side=side)
+        if side is None:
+            raise not_found(rest)
+        return BattleAim(kind, BattleActionScope.SIDE, side=side)
     front = _after_place_word(rest)
     if front is not None:
-        place = _place_in(participant, front)
-        return None if place is None else BattleAim(kind, BattleActionScope.PLACE, place=place)
+        return BattleAim(kind, BattleActionScope.PLACE, place=_place_in(participant, front))
     unit = _own_unit(participant, rest) if own_side else _enemy_unit(participant, rest)
-    return None if unit is None else BattleAim(kind, BattleActionScope.UNIT, unit=unit)
+    return BattleAim(kind, BattleActionScope.UNIT, unit=unit)
 
 
-def _aim_fortification(participant: BattleParticipant, kind: str, rest: str) -> BattleAim | None:
+def _aim_fortification(participant: BattleParticipant, kind: str, rest: str) -> BattleAim:
     """breach and fortify: ``place <front> fortification <kind>``."""
     from world.battles.constants import BattleActionScope  # noqa: PLC0415
     from world.battles.models import Fortification  # noqa: PLC0415
 
     front = _after_place_word(rest)
     if front is None or f" {FORTIFICATION_WORD} " not in front.lower():
-        return None
+        raise not_found(rest)
     split_at = front.lower().index(f" {FORTIFICATION_WORD} ")
     place = _place_in(participant, front[:split_at])
-    if place is None:
-        return None
+    wanted = front[split_at + len(FORTIFICATION_WORD) + 2 :].strip()
     fortification = Fortification.objects.filter(
-        place=place,
-        kind__iexact=front[split_at + len(FORTIFICATION_WORD) + 2 :].strip(),
-        breached=False,
+        place=place, kind__iexact=wanted, breached=False
     ).first()
     if fortification is None:
-        return None
+        raise not_found(wanted)
     return BattleAim(kind, BattleActionScope.UNIT, fortification=fortification)
 
 
-def _aim_move(participant: BattleParticipant, kind: str, rest: str) -> BattleAim | None:
+def _aim_move(participant: BattleParticipant, kind: str, rest: str) -> BattleAim:
     """move: ``withdraw``, a front, or ``<unit> to <front>``, a commander's order."""
     from world.battles.constants import BattleActionScope  # noqa: PLC0415
 
@@ -298,56 +307,83 @@ def _aim_move(participant: BattleParticipant, kind: str, rest: str) -> BattleAim
         split_at = rest.lower().index(joined)
         unit = _own_unit(participant, rest[:split_at].strip())
         place = _place_in(participant, rest[split_at + len(joined) :])
-        if unit is None or place is None:
-            return None
         return BattleAim(kind, BattleActionScope.PLACE, unit=unit, place=place)
-    place = _place_in(participant, rest)
-    return None if place is None else BattleAim(kind, BattleActionScope.UNIT, place=place)
+    return BattleAim(kind, BattleActionScope.UNIT, place=_place_in(participant, rest))
 
 
-def _aim_reposition(participant: BattleParticipant, kind: str, rest: str) -> BattleAim | None:
+def _aim_reposition(participant: BattleParticipant, kind: str, rest: str) -> BattleAim:
     """reposition: ``<front> <dx> <dy>``."""
     from world.battles.constants import BattleActionScope  # noqa: PLC0415
 
     words = rest.split()
     if len(words) < 3:  # noqa: PLR2004 - a front and two numbers
-        return None
-    dx, dy = _decimal(words[-2]), _decimal(words[-1])
+        raise not_found(rest)
     place = _place_in(participant, " ".join(words[:-2]))
-    if dx is None or dy is None or place is None:
-        return None
+    dx, dy = _decimal(words[-2]), _decimal(words[-1])
+    if dx is None:
+        raise not_found(words[-2])
+    if dy is None:
+        raise not_found(words[-1])
     return BattleAim(kind, BattleActionScope.PLACE, place=place, dx=dx, dy=dy)
+
+
+def _aim_ally(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    participant: BattleParticipant,
+    kind: str,
+    rest: str,
+) -> BattleAim:
+    """support and rescue: an ally of the fight, by the name the actor knows."""
+    from world.battles.constants import BattleActionScope  # noqa: PLC0415
+
+    ally = ally_named(actor, participant, rest)
+    if ally is None:
+        raise not_found(rest)
+    return BattleAim(kind, BattleActionScope.UNIT, ally=ally)
+
+
+def _front_of(participant: BattleParticipant, kind: str, rest: str) -> BattleAim:
+    """repel, hold and set_environment: ``place <front>``."""
+    from world.battles.constants import BattleActionScope  # noqa: PLC0415
+
+    front = _after_place_word(rest)
+    if front is None:
+        raise not_found(rest)
+    return BattleAim(kind, BattleActionScope.PLACE, place=_place_in(participant, front))
 
 
 def parse_aim(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
     text: str,
-) -> BattleAim | None:
-    """The aim ``<kind> <words>`` names for a participant, or None when any part is not found."""
+) -> BattleAim:
+    """The aim ``<kind> <words>`` names for a participant.
+
+    Raises:
+        InputRefused: "That cannot be done now." when the actor is in no battle (a state, not
+            a name), else not found, quoting the part that was not found: the kind, the unit,
+            the front or the fortification, never the whole phrase.
+    """
     from world.battles.constants import BattleActionKind, BattleActionScope  # noqa: PLC0415
 
     participant = participant_of(actor)
+    if participant is None:
+        raise InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NOT_IN_BATTLE)
     kind, _, rest = text.strip().partition(" ")
     kind, rest = kind.lower(), rest.strip()
-    if participant is None or kind not in BattleActionKind.values:
-        return None
+    if kind not in BattleActionKind.values:
+        raise not_found(kind)
     if kind in (BattleActionKind.STRIKE, BattleActionKind.ROUT, BattleActionKind.RALLY):
         return _aim_unit_scoped(participant, kind, rest, own_side=kind == BattleActionKind.RALLY)
     if kind in (BattleActionKind.SUPPORT, BattleActionKind.RESCUE):
-        ally = ally_named(actor, participant, rest)
-        return None if ally is None else BattleAim(kind, BattleActionScope.UNIT, ally=ally)
+        return _aim_ally(actor, participant, kind, rest)
     if kind in (BattleActionKind.REPEL, BattleActionKind.HOLD):
-        front = _after_place_word(rest)
-        place = None if front is None else _place_in(participant, front)
-        return None if place is None else BattleAim(kind, BattleActionScope.PLACE, place=place)
+        return _front_of(participant, kind, rest)
     if kind in (BattleActionKind.BREACH, BattleActionKind.FORTIFY):
         return _aim_fortification(participant, kind, rest)
     if kind == BattleActionKind.SET_ENVIRONMENT:
         if not rest:
             return BattleAim(kind, BattleActionScope.BATTLE)
-        front = _after_place_word(rest)
-        place = None if front is None else _place_in(participant, front)
-        return None if place is None else BattleAim(kind, BattleActionScope.PLACE, place=place)
+        return _front_of(participant, kind, rest)
     if kind == BattleActionKind.MOVE:
         return _aim_move(participant, kind, rest)
     return _aim_reposition(participant, kind, rest)
@@ -367,8 +403,7 @@ class BattleAimShape(Shape):
         return isinstance(value, BattleAim)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        aim = parse_aim(actor, text)
-        return [] if aim is None else [aim]
+        return [parse_aim(actor, text)]
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         return None

@@ -38,6 +38,7 @@ class RefusalReason(StrEnum):
     NEEDS_CAPABILITY = "needs_capability"
     LACKS_PROPERTY = "lacks_property"
     CLOSED = "closed"
+    NOT_IN_BATTLE = "not_in_battle"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -45,6 +46,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability} {level}.",
     RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
     RefusalReason.CLOSED: "{target} is closed.",
+    RefusalReason.NOT_IN_BATTLE: "You are not in a battle.",
 }
 
 
