@@ -175,6 +175,11 @@ from actions.definitions.companions import (
     ReleaseCompanionAction,
 )
 from actions.definitions.conditions import (
+    AcceptNudgeAction,
+    DeclineNudgeAction,
+    ListNudgesAction,
+    OfferTreatmentAction,
+    ShowWoundsAction,
     answer_condition_consent,
     break_free,
     rally,
@@ -184,11 +189,16 @@ from actions.definitions.conditions import (
 from actions.definitions.consent_preferences import (
     AddSocialConsentBlacklistAction,
     AddSocialConsentWhitelistAction,
+    AllowSocialActionsAction,
+    BlockSocialActionsAction,
     RemoveSocialConsentBlacklistAction,
     RemoveSocialConsentWhitelistAction,
     SetSocialConsentCategoryRuleAction,
     SetSocialConsentPreferenceAction,
+    ShowConsentModesAction,
+    ShowSocialConsentAction,
 )
+from actions.definitions.consider import ConsiderAction
 from actions.definitions.covenants import (
     AssignCovenantRankAction,
     DepositCovenantFundsAction,
@@ -208,7 +218,7 @@ from actions.definitions.crafting import (
     CutGemAction,
     DetachFacetAction,
 )
-from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction
+from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction, ShowCrownAction
 from actions.definitions.currency import DepositCoinsAction, GiveCoinsAction, WithdrawCoinsAction
 from actions.definitions.deeds import SaveDeedStoryAction, SpreadTaleAction
 from actions.definitions.details_box import EditDetailsBoxAction
@@ -224,8 +234,11 @@ from actions.definitions.domains import (
     AppointDomainOfficeAction,
     AssignGarrisonAction,
     GrantMaterialAction,
+    ListDomainsAction,
     RelieveGarrisonAction,
     SetAskingPriceAction,
+    ShowDomainOfficesAction,
+    ShowDomainStatureAction,
     StartDomainImprovementAction,
     TransferFoodAction,
     VacateDomainOfficeAction,
@@ -235,6 +248,9 @@ from actions.definitions.dramatic_moments import (
     ConfirmDramaticMomentSuggestionAction,
     DismissDramaticMomentSuggestionAction,
     DismissGMPromptAction,
+    ListDramaticMomentTypesAction,
+    ListMomentSuggestionsAction,
+    TagDramaticMomentAction,
 )
 from actions.definitions.dreams import (
     AscendAction,
@@ -288,7 +304,11 @@ from actions.definitions.fashion import (
     ShowcaseAction,
 )
 from actions.definitions.fatigue import RestAction
-from actions.definitions.forms import RevertFormAction, ShiftFormAction
+from actions.definitions.forms import (
+    ListAlternateSelvesAction,
+    RevertFormAction,
+    ShiftFormAction,
+)
 from actions.definitions.gift_acquisition import (
     AcceptTechniqueOfferAction,
     AcceptThreadWeavingOfferAction,
@@ -351,6 +371,7 @@ from actions.definitions.gm_story import (
     RunBeatAction,
 )
 from actions.definitions.gm_summon_offers import AcceptGMSummonAction, DeclineGMSummonAction
+from actions.definitions.gm_tables import ListIdleTablesAction
 from actions.definitions.goals import (
     CompleteGoalAction,
     LogGoalProgressAction,
@@ -585,8 +606,13 @@ from actions.definitions.ritual import PerformRitualAction
 from actions.definitions.room_features import (
     FundRoomWardAction,
     RepairLabStationAction,
+    ShowDefensesAction,
+    ShowLabStationAction,
     StartDefenseInstallationAction,
+    StartLabStationProjectAction,
     StartRoomFeatureProjectAction,
+    UpgradeDefenseInstallationAction,
+    UpgradeLabStationProjectAction,
 )
 from actions.definitions.round_pull import PullForTheRoundAction
 from actions.definitions.rounds import (
@@ -833,6 +859,11 @@ from actions.definitions.worship import (
     SendVisionAction,
     TakePledgeAction,
 )
+from actions.definitions.worship_listings import (
+    InvocationOptionsAction,
+    OwnPledgeAction,
+    PledgeOffersAction,
+)
 from actions.types import TargetType
 
 if TYPE_CHECKING:
@@ -899,12 +930,17 @@ _ALL_ACTIONS: list[Action] = [
     LeavePlaceAction(),
     ShiftFormAction(),
     RevertFormAction(),
+    ListAlternateSelvesAction(),
     SetSocialConsentPreferenceAction(),
     SetSocialConsentCategoryRuleAction(),
     AddSocialConsentWhitelistAction(),
     RemoveSocialConsentWhitelistAction(),
     AddSocialConsentBlacklistAction(),
     RemoveSocialConsentBlacklistAction(),
+    AllowSocialActionsAction(),
+    BlockSocialActionsAction(),
+    ShowSocialConsentAction(),
+    ShowConsentModesAction(),
     SpreadTaleAction(),
     SaveDeedStoryAction(),
     PutInAction(),
@@ -929,6 +965,9 @@ _ALL_ACTIONS: list[Action] = [
     ReviewSheetUpdateRequestAction(),
     # #2183 — dramatic-moment suggestion confirm/dismiss (account-authorized GM inbox).
     ConfirmDramaticMomentSuggestionAction(),
+    ListMomentSuggestionsAction(),
+    ListDramaticMomentTypesAction(),
+    TagDramaticMomentAction(),
     DismissDramaticMomentSuggestionAction(),
     # #4101 — the generalized GM prompt queue's dismiss (narration kinds).
     DismissGMPromptAction(),
@@ -1056,6 +1095,10 @@ _ALL_ACTIONS: list[Action] = [
     WithdrawChallengeAction(),
     YieldAction(),
     DuelStatusAction(),
+    ListIdleTablesAction(),
+    InvocationOptionsAction(),
+    OwnPledgeAction(),
+    PledgeOffersAction(),
     AcknowledgeRiskAction(),
     ProposeLethalDuelAction(),
     CastTechniqueAction(),
@@ -1233,6 +1276,11 @@ _ALL_ACTIONS: list[Action] = [
     treat_condition,
     break_free,
     answer_condition_consent,
+    AcceptNudgeAction(),
+    DeclineNudgeAction(),
+    ListNudgesAction(),
+    OfferTreatmentAction(),
+    ShowWoundsAction(),
     take_breath,
     rally,
     SanctumInstallAction(),
@@ -1258,9 +1306,14 @@ _ALL_ACTIONS: list[Action] = [
     BindMotifFacetAction(),
     UnbindMotifFacetAction(),
     StartRoomFeatureProjectAction(),
+    StartLabStationProjectAction(),
+    UpgradeLabStationProjectAction(),
+    ShowLabStationAction(),
     RepairLabStationAction(),
     StartDefenseInstallationAction(),
+    UpgradeDefenseInstallationAction(),
     FundRoomWardAction(),
+    ShowDefensesAction(),
     BuyStockAction(),
     SellToFenceAction(),
     SellMaterialsAction(),
@@ -1283,6 +1336,9 @@ _ALL_ACTIONS: list[Action] = [
     StartDomainImprovementAction(),
     AppointDomainOfficeAction(),
     VacateDomainOfficeAction(),
+    ListDomainsAction(),
+    ShowDomainOfficesAction(),
+    ShowDomainStatureAction(),
     # #696 gap 5 - post/relieve a MilitaryUnit garrisoning a domain.
     AssignGarrisonAction(),
     RelieveGarrisonAction(),
@@ -1344,6 +1400,8 @@ _ALL_ACTIONS: list[Action] = [
     StartGangTurfAction(),
     CallCrownVoteAction(),
     CastCrownVoteAction(),
+    ShowCrownAction(),
+    ConsiderAction(),
     ApplyShadeUndeathAction(),
     SpawnBattleUnitsAction(),
     EnlistBattleParticipantAction(),
