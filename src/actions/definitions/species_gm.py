@@ -13,12 +13,15 @@ condition reachable without inventing lore for it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import RealPerson
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, PersonInput, TargetType
 from world.gm.constants import GMLevel
 
 if TYPE_CHECKING:
@@ -43,6 +46,10 @@ class ApplyShadeUndeathAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(RealPerson(GMLevel.JUNIOR)),
+    }
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
 
@@ -52,17 +59,14 @@ class ApplyShadeUndeathAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
         from world.species.factories import apply_shade_undeath  # noqa: PLC0415
 
-        target_name = (kwargs.get("target_name") or "").strip()
-        if not target_name:
-            return ActionResult(success=False, message="Usage: gm shade <character>")
-        target = find_for_gm_tool(actor, target_name, global_search=True)
-        if target is None:
-            return ActionResult(success=False, message=f"No character called '{target_name}'.")
+        person = kwargs.get("target")
+        if not isinstance(person, PersonInput):
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        target = person.character
         if target.character_sheet is None:
-            return ActionResult(success=False, message="That is not a character.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         apply_shade_undeath(target)
         return ActionResult(
             success=True,

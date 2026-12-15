@@ -151,8 +151,7 @@ class GMToolNameSearchTests(TestCase):
         self.assertTrue(
             StoryProtectedSubject.objects.filter(subject_sheet=self.alice.sheet_data).exists()
         )
-        shade = get_action("gm_apply_shade").run(self.gwen, target_name="Alice")
-        self.assertTrue(shade.success, shade.message)
+        self.assertIn("is a Shade now", self._types(self.gwen, "gm shade Alice"))
 
     def test_the_same_tools_tell_an_ordinary_player_nothing(self) -> None:
         self.assertIn(
