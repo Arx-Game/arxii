@@ -590,8 +590,14 @@ repo, not a code constant), and its current state varies by environment:
   foundational capability no `CapabilityType` row names reads as the innate level
   (`FOUNDATIONAL_CAPABILITY_NAMES`), as `can_act` already reads a missing awareness row, so an
   unseeded database refuses nobody; the Required content panel lists the missing rows. A
-  refusal is the shared line "You are not able to do that." plus the reason "<Act> needs
-  <capability> 1."; half a level of speech still speaks, since capability gates the attempt
+  refusal is the shared line "You are not able to do that." plus one reason per foundational
+  capability, never a number: "Doing that needs awareness.", "Moving needs working legs.",
+  "Handling things needs working hands.", "Speaking needs a voice.", "Looking needs sight.",
+  "Following speech needs hearing." (`RefusalReason.NEEDS_*`, picked by `HasCapability` from the
+  capability's name); any other capability reads "<Act> needs <capability>.". `look` and
+  `look_at_item` declare `HasWayOfPerceiving(sight)` (#5350): sight, or any capability an
+  `Application` marks `way_of_perceiving` (`mechanics.services.perceiving_applications`) above 0
+  after the room's lighting, so any sense satisfies `look` and shows the ordinary view. Half a level of speech still speaks, since capability gates the attempt
   and the check sets how hard it is. Hearing is read by `speech_band_for`
   (`world/species/language_services.py`), see `docs/systems/species.md`.
 - Granted/specialty capabilities (magic-adjacent, techniques-only — e.g.

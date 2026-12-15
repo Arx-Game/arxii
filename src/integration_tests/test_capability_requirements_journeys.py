@@ -31,6 +31,11 @@ from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.seeds import ensure_foundational_capabilities
 
+VOICE = "Speaking needs a voice."
+HANDS = "Handling things needs working hands."
+LEGS = "Moving needs working legs."
+SIGHT = "Looking needs sight."
+
 
 def lower(character: ObjectDB, capability: str, tenths: int) -> None:
     """Take ``tenths`` of a level off ``capability`` for ``character``, by a condition."""
@@ -68,22 +73,29 @@ class RequirementsRefuseTheAct(JourneyCase):
         )
         self.watch(self.hobb)
 
-    def assertRefused(self, told: str) -> None:  # noqa: N802 - unittest style
-        self.assertTrue(told.startswith(NOT_ABLE_MESSAGE), told)
+    def assertRefused(self, told: str, reason: str) -> None:  # noqa: N802 - unittest style
+        self.assertTrue(told.startswith(f"{NOT_ABLE_MESSAGE} {reason}"), told)
 
-    def assertRefusedOnWeb(self, result) -> None:  # noqa: N802 - unittest style
+    def assertRefusedOnWeb(self, result, reason: str) -> None:  # noqa: N802 - unittest style
         self.assertFalse(result.detail.success, result.detail.message)
-        self.assertTrue(result.detail.message.startswith(NOT_ABLE_MESSAGE), result.detail.message)
+        self.assertTrue(
+            result.detail.message.startswith(f"{NOT_ABLE_MESSAGE} {reason}"),
+            result.detail.message,
+        )
 
     def test_a_character_with_no_speech_is_refused_say_whisper_and_mutter(self) -> None:
         lower(self.ysmay, FoundationalCapability.SPEECH, 10)
 
-        self.assertRefused(self.telnet(self.ysmay, "say hello"))
-        self.assertRefused(self.telnet(self.ysmay, "whisper Hobb=hello"))
-        self.assertRefused(self.telnet(self.ysmay, "mutter Hobb=hello"))
-        self.assertRefusedOnWeb(self.web(self.ysmay, "say", text="hello"))
-        self.assertRefusedOnWeb(self.web(self.ysmay, "whisper", target=self.hobb, text="hello"))
-        self.assertRefusedOnWeb(self.web(self.ysmay, "mutter", receivers=[self.hobb], text="hi"))
+        self.assertRefused(self.telnet(self.ysmay, "say hello"), VOICE)
+        self.assertRefused(self.telnet(self.ysmay, "whisper Hobb=hello"), VOICE)
+        self.assertRefused(self.telnet(self.ysmay, "mutter Hobb=hello"), VOICE)
+        self.assertRefusedOnWeb(self.web(self.ysmay, "say", text="hello"), VOICE)
+        self.assertRefusedOnWeb(
+            self.web(self.ysmay, "whisper", target=self.hobb, text="hello"), VOICE
+        )
+        self.assertRefusedOnWeb(
+            self.web(self.ysmay, "mutter", receivers=[self.hobb], text="hi"), VOICE
+        )
         self.assertNotIn("hello", self.said(self.hobb))
 
         # Acts that name no capability go on: a gesture and a description need no voice.
@@ -107,31 +119,34 @@ class RequirementsRefuseTheAct(JourneyCase):
             to_purse=get_or_create_purse(self.ysmay.sheet_data),
         )
 
-        self.assertRefused(self.telnet(self.ysmay, "get Brass Lantern"))
-        self.assertRefused(self.telnet(self.ysmay, "give 5c to Hobb"))
+        self.assertRefused(self.telnet(self.ysmay, "get Brass Lantern"), HANDS)
+        self.assertRefused(self.telnet(self.ysmay, "give 5c to Hobb"), HANDS)
         self.assertRefusedOnWeb(
             self.web(
                 self.ysmay,
                 "get",
                 menu_target={"kind": "items", "target_id": self.lantern_item.pk},
-            )
+            ),
+            HANDS,
         )
-        self.assertRefusedOnWeb(self.web(self.ysmay, "give_coins", recipient=self.hobb, amount=5))
+        self.assertRefusedOnWeb(
+            self.web(self.ysmay, "give_coins", recipient=self.hobb, amount=5), HANDS
+        )
         self.assertEqual(self.lantern.location, self.hall)
 
     def test_a_character_with_no_movement_cannot_walk_an_exit(self) -> None:
         lower(self.ysmay, FoundationalCapability.MOVEMENT, 10)
         north = ObjectDB.objects.get(db_key="north", db_location=self.hall)
 
-        self.assertRefused(self.telnet(self.ysmay, "north"))
-        self.assertRefusedOnWeb(self.web(self.ysmay, "traverse_exit", target=north))
+        self.assertRefused(self.telnet(self.ysmay, "north"), LEGS)
+        self.assertRefusedOnWeb(self.web(self.ysmay, "traverse_exit", target=north), LEGS)
         self.assertEqual(self.ysmay.location, self.hall)
 
     def test_a_character_with_no_sight_cannot_look(self) -> None:
         lower(self.ysmay, FoundationalCapability.SIGHT, 10)
 
-        self.assertRefused(self.telnet(self.ysmay, "look"))
-        self.assertRefusedOnWeb(self.web(self.ysmay, "look"))
+        self.assertRefused(self.telnet(self.ysmay, "look"), SIGHT)
+        self.assertRefusedOnWeb(self.web(self.ysmay, "look"), SIGHT)
 
     def test_the_dead_in_the_ghost_window_still_look_and_pose(self) -> None:
         CharacterVitalsFactory(

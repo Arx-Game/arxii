@@ -1167,7 +1167,7 @@ class LiftingThingsThatMustBeMovable(JourneyCase):
         self.assertEqual("You lift Crate.", self.telnet(self.ysmay, "lift Crate").strip())
 
     def test_without_force_the_actor_is_refused_with_the_capability_and_level(self) -> None:
-        line = "You are not able to do that. Lift needs force 1."
+        line = "You are not able to do that. Lift needs force."
         self.assertEqual(line, self.telnet(self.ysmay, "lift Crate").strip())
         self.assertEqual(line, self.web(self.ysmay, "lift", item="Crate").detail.message)
 

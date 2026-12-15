@@ -34,7 +34,12 @@ from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition, get_effective_capability_level
 from world.locations.constants import LocationParentType, StatKey
 from world.locations.models import LightingCapabilityEffect, LocationValueOverride
-from world.mechanics.factories import AerialPropertyFactory, MovementApplicationFactory
+from world.mechanics.constants import WayOfPerceiving
+from world.mechanics.factories import (
+    AerialPropertyFactory,
+    ApplicationFactory,
+    MovementApplicationFactory,
+)
 from world.traits.factories import ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities
 
@@ -173,3 +178,67 @@ class AWardHasALevel(JourneyCase):
 
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(position_of(hobb), self.middle)
+
+
+BLINDING = 2
+BLIND = "You are not able to do that. Looking needs sight."
+
+
+class AnySenseSatisfiesLook(JourneyCase):
+    """Ysmay is blind, and a condition gives her echolocation: a second capability that an
+    ``Application`` marks as a way of seeing. She looks, and sees the room as anyone does."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ensure_level_ladder()
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            ensure_foundational_capabilities()
+        self.sight = CapabilityType.objects.get(name=FoundationalCapability.SIGHT)
+        self.echo = CapabilityTypeFactory(name="echolocation", innate_level_tenths=0)
+        ApplicationFactory(
+            name="Echo sight",
+            capability=self.echo,
+            target_property=None,
+            way_of_perceiving=WayOfPerceiving.SEES,
+        )
+        LightingCapabilityEffect.objects.create(
+            lighting=PITCH_DARK, capability=self.sight, level_tenths=-10
+        )
+        self.hall = self.make_room("The Echoing Hall")
+        self.vault = self.make_room("The Pitch-Dark Vault")
+        self.glare = self.make_room("The Blinding Glare")
+        light(self.vault, PITCH_DARK)
+        light(self.glare, BLINDING)
+        self.ysmay = self.make_player("Ysmay", room=self.hall)
+        give(self.ysmay, self.sight, -10)  # blind
+        self.hobb = self.make_player("Hobb", room=self.hall)
+        give(self.hobb, self.sight, -10)
+
+    def test_blind_with_no_other_sense_she_cannot_look(self) -> None:
+        self.assertEqual(self.telnet(self.hobb, "look"), BLIND)
+        self.assertEqual(self.web(self.hobb, "look").detail.message, BLIND)
+
+    def test_a_second_sense_satisfies_look_and_shows_the_ordinary_view(self) -> None:
+        give(self.ysmay, self.echo, 10)
+
+        told = self.telnet(self.ysmay, "look")
+
+        self.assertIn("The Echoing Hall", told)
+        self.assertNotIn("not able", told)
+        self.assertTrue(self.web(self.ysmay, "look").detail.success)
+
+    def test_the_second_sense_sees_in_a_dark_room_that_has_no_lighting_row_for_it(self) -> None:
+        give(self.ysmay, self.echo, 10)
+        self.ysmay.move_to(self.vault, quiet=True)
+
+        self.assertIn("The Pitch-Dark Vault", self.telnet(self.ysmay, "look"))
+
+    def test_a_blinding_room_with_a_row_for_the_second_sense_refuses_look(self) -> None:
+        LightingCapabilityEffect.objects.create(
+            lighting=BLINDING, capability=self.echo, level_tenths=-10
+        )
+        give(self.ysmay, self.echo, 10)
+        self.ysmay.move_to(self.glare, quiet=True)
+
+        self.assertEqual(self.telnet(self.ysmay, "look"), BLIND)
+        self.assertFalse(self.web(self.ysmay, "look").detail.success)

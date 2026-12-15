@@ -94,11 +94,61 @@ class HasCapability(Requirement):
         )
         if held >= self.minimum:
             return None
-        # ``act`` is filled by ``bind_inputs`` with the action's name.
-        return RefusalReason.NEEDS_CAPABILITY, {
-            "capability": self.name,
-            "level": str(self.minimum),
-        }
+        return _lack_of(self.name)
+
+
+def _lack_of(name: str) -> Miss:
+    """The reason a missing capability is refused with: a foundational capability names its
+    own lack ("Speaking needs a voice."), any other names the capability. Never a number."""
+    from world.conditions.constants import FoundationalCapability  # noqa: PLC0415
+
+    foundational = {
+        FoundationalCapability.AWARENESS: RefusalReason.NEEDS_AWARENESS,
+        FoundationalCapability.MOVEMENT: RefusalReason.NEEDS_LEGS,
+        FoundationalCapability.LIMB_USE: RefusalReason.NEEDS_HANDS,
+        FoundationalCapability.SPEECH: RefusalReason.NEEDS_VOICE,
+        FoundationalCapability.SIGHT: RefusalReason.NEEDS_SIGHT,
+        FoundationalCapability.HEARING: RefusalReason.NEEDS_HEARING,
+    }
+    if name in foundational:
+        return foundational[name], {}
+    # ``act`` is filled by ``bind_inputs`` with the action's name.
+    return RefusalReason.NEEDS_CAPABILITY, {"capability": name.replace("_", " ")}
+
+
+@dataclass(frozen=True)
+class HasWayOfPerceiving(Requirement):
+    """The actor perceives: she holds ``name`` (sight, for ``look``), or any capability an
+    ``Application`` marks as a way of perceiving (``way_of_perceiving``) is above 0 for her
+    after the room's lighting (#5350).
+
+    Any sense satisfies the act, and an alternative sense shows the ordinary view. A miss
+    reads as the lack of ``name`` itself ("Looking needs sight."), so it never names a
+    sense she has not got. Reads ``get_effective_capability_value``, so a lighting row on
+    the alternative capability darkens it as it does sight.
+    """
+
+    name: str
+    line: ClassVar[str] = NOT_ABLE_MESSAGE
+
+    def check(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        value: object,
+    ) -> Miss | None:
+        miss = HasCapability(self.name).check(actor, value)
+        if miss is None:
+            return None
+        from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+        from world.mechanics.services import perceiving_applications  # noqa: PLC0415
+
+        sheet = actor.character_sheet
+        if sheet is None:
+            return miss
+        for application in perceiving_applications():
+            if get_effective_capability_value(sheet, application.capability) >= 1:
+                return None
+        return miss
 
 
 @dataclass(frozen=True)

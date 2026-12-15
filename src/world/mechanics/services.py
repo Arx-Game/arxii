@@ -2088,6 +2088,17 @@ def _item_source(item: ItemInstance, grant: ItemCapabilityGrant) -> CapabilitySo
     )
 
 
+def perceiving_applications() -> list[Application]:
+    """Every application that says its capability is a way of perceiving (#5350): one with
+    ``way_of_perceiving`` set (seeing, following speech), the way ``movement_applications``
+    reads the ways of moving. Each carries its capability."""
+    return list(
+        Application.objects.exclude(way_of_perceiving="")
+        .select_related("capability")
+        .order_by("pk")
+    )
+
+
 def item_capability_values(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the carrier's game object
 ) -> dict[int, int]:

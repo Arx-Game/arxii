@@ -21,7 +21,7 @@ from actions.definitions.room_target_helpers import (
 )
 from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Target
-from actions.inputs.requirements import HasCapability, Open, Requirement
+from actions.inputs.requirements import HasWayOfPerceiving, Open, Requirement
 from actions.inputs.shapes import ContainerInReach, ItemSeen, PersonSeen, Present
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
@@ -327,7 +327,7 @@ class LookAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(Present(held=True, room=True), optional=True),
     }
-    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SIGHT),)
+    needs: ClassVar[tuple[Requirement, ...]] = (HasWayOfPerceiving(FoundationalCapability.SIGHT),)
 
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
         return room_target(actor, kwargs, self.menu_kinds) is not None
@@ -468,7 +468,7 @@ class LookAtItemAction(Action):
         "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
         "item": Target(ItemSeen("owner", "container"), kwarg_for_web=_ITEM_LOOK_MENU_TARGET_KEY),
     }
-    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SIGHT),)
+    needs: ClassVar[tuple[Requirement, ...]] = (HasWayOfPerceiving(FoundationalCapability.SIGHT),)
 
     def execute(
         self,

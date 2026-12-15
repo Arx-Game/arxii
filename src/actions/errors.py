@@ -65,6 +65,12 @@ class RefusalReason(StrEnum):
     NOT_ON_VOYAGE = "not_on_voyage"
     NO_TRAVEL_METHOD = "no_travel_method"
     PROPERTY_BELOW = "property_below"
+    NEEDS_AWARENESS = "needs_awareness"
+    NEEDS_LEGS = "needs_legs"
+    NEEDS_HANDS = "needs_hands"
+    NEEDS_VOICE = "needs_voice"
+    NEEDS_SIGHT = "needs_sight"
+    NEEDS_HEARING = "needs_hearing"
     NO_CITY = "no_city"
     NO_CROWN_VOTE = "no_crown_vote"
     NO_DOMAIN = "no_domain"
@@ -72,7 +78,7 @@ class RefusalReason(StrEnum):
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.COOLDOWN: "{name} is still on cooldown for {seconds} seconds.",
-    RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability} {level}.",
+    RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability}.",
     RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
     RefusalReason.CLOSED: "{target} is closed.",
     RefusalReason.NOT_IN_BATTLE: "You are not in a battle.",
@@ -102,6 +108,12 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
     RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
     RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough; {minimum} is needed.",
+    RefusalReason.NEEDS_AWARENESS: "Doing that needs awareness.",
+    RefusalReason.NEEDS_LEGS: "Moving needs working legs.",
+    RefusalReason.NEEDS_HANDS: "Handling things needs working hands.",
+    RefusalReason.NEEDS_VOICE: "Speaking needs a voice.",
+    RefusalReason.NEEDS_SIGHT: "Looking needs sight.",
+    RefusalReason.NEEDS_HEARING: "Following speech needs hearing.",
     RefusalReason.NO_CITY: "No city claims this ground.",
     RefusalReason.NO_CROWN_VOTE: "No vote is open.",
     RefusalReason.NO_DOMAIN: "You don't run any domains.",
