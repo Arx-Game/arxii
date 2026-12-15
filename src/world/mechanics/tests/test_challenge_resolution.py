@@ -608,8 +608,8 @@ class ResolveFullTests(TestCase):
         assert challenge.is_active is True
 
     @patch("world.mechanics.challenge_resolution.perform_check")
-    def test_capability_source_value_folds_into_extra_modifiers(self, mock_check) -> None:
-        """resolve_challenge folds capability_source.value into extra_modifiers (#2505)."""
+    def test_capability_source_value_adds_nothing_to_extra_modifiers(self, mock_check) -> None:
+        """The source that opened the approach gates it and adds nothing to the roll (#5350)."""
         from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
@@ -626,10 +626,50 @@ class ResolveFullTests(TestCase):
         )
 
         challenge = self._make_challenge()
-        # self.source.value == 10 (see _make_source's default).
+        # self.source.value == 10 (see _make_source's default) and none of it reaches the roll.
         resolve_challenge(self.character, challenge, self.approach, self.source, extra_modifiers=7)
 
-        assert mock_check.call_args.kwargs["extra_modifiers"] == 7 + self.source.value
+        assert mock_check.call_args.kwargs["extra_modifiers"] == 7
+
+    @patch("world.mechanics.challenge_resolution.perform_check")
+    def test_a_cast_value_counts_through_the_authored_link(self, mock_check) -> None:
+        """A technique's cast value is not standing, so the check's links weigh it (#5350)."""
+        from world.checks.factories import CheckTypeCapabilityModifierFactory
+        from world.checks.types import CheckResult
+        from world.mechanics.challenge_resolution import resolve_challenge
+
+        mock_check.return_value = CheckResult(
+            check_type=self.approach.check_type,
+            outcome=self.outcome_success,
+            chart=None,
+            roller_rank=None,
+            target_rank=None,
+            rank_difference=0,
+            trait_points=0,
+            aspect_bonus=0,
+            total_points=0,
+        )
+        CheckTypeCapabilityModifierFactory(
+            check_type=self.approach.check_type, capability=self.capability, weight=2
+        )
+        source = _make_source(
+            capability_name="fire_full", capability_id=self.capability.id, value=10
+        )
+        source.source_type = CapabilitySourceType.TECHNIQUE
+
+        def cast(_character, _technique_id, _capability_id, roll):
+            return roll(8, 1)
+
+        with (
+            patch("world.mechanics.technique_casts.cast_for_roll", side_effect=cast),
+            patch("world.mechanics.challenge_resolution.capability_skill_terms", return_value=()),
+        ):
+            resolve_challenge(
+                self.character, self._make_challenge(), self.approach, source, extra_modifiers=7
+            )
+
+        # 7 from the caller, 1 pull bonus, and the link: weight 2 times the cast's 8.
+        assert mock_check.call_args.kwargs["extra_modifiers"] == 7 + 1 + 16
 
     @patch("actions.services.apply_resolution", return_value=[])
     @patch("actions.services.select_consequence_from_result")

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from copy import copy
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -13,7 +12,6 @@ from world.checks.consequence_resolution import (
     apply_resolution,
     select_consequence_from_result,
 )
-from world.checks.constants import ModifierSourceKind
 from world.checks.models import Consequence
 from world.checks.outcome_utils import build_outcome_display
 from world.checks.services import collect_check_modifiers, perform_check
@@ -21,7 +19,6 @@ from world.checks.text import result_text
 from world.checks.theater import deliver_wheel
 from world.checks.types import (
     ModifierBreakdown,
-    ModifierContribution,
     ResolutionContext,
 )
 from world.mechanics.constants import CapabilitySourceType, DiscoveryType, ResolutionType
@@ -111,7 +108,7 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
 
     1. Validate state
     2. Gather the character's modifiers for the check (#4629)
-    3. Perform check with them, the capability source's value and ``extra_modifiers``
+    3. Perform check with them and ``extra_modifiers``
     4. Select consequence
     5. Apply effects
     6. Update challenge state
@@ -121,14 +118,14 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
 
     The roll counts what any other check counts: worn items, buffs, conditions,
     distinctions and the active scene's modifiers, gathered by
-    ``collect_check_modifiers`` (see :func:`_gather_challenge_modifiers`). The
-    capability source's ``value`` (the one capability instance that opened this
-    approach, ADR-0145) is added once, as before; authored ``CheckTypeCapabilityModifier``
-    points are added once, by ``perform_check`` itself. ``extra_modifiers`` is the
-    caller's own bonus (the bond bonus on Interpose and Succor). ``outcome_text``, when
-    given, is called with the roll's result and returns the text the outcome Interaction
-    carries in place of the roll's own line; it is called only when an Interaction is
-    written, and ``roll_line`` on the result is still the roll's own line.
+    ``collect_check_modifiers`` (see :func:`_gather_challenge_modifiers`). The capability
+    source (the one capability instance that opened this approach, ADR-0145) decides whether
+    the approach can be attempted and adds nothing to the roll (#5350); authored
+    ``CheckTypeCapabilityModifier`` points are added once, by ``perform_check`` itself.
+    ``extra_modifiers`` is the caller's own bonus (the bond bonus on Interpose and Succor).
+    ``outcome_text``, when given, is called with the roll's result and returns the text the
+    outcome Interaction carries in place of the roll's own line; it is called only when an
+    Interaction is written, and ``roll_line`` on the result is still the roll's own line.
 
     ``target_difficulty`` (#5424), when given, is the points the roll is made against in place
     of the instance's own severity: a reaction to a blow or a hazard rolls against what it
@@ -137,22 +134,30 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
 
     A technique source makes the roll a cast of that technique (#5503, ADR-5503): the cast
     pays its anima first (``world.mechanics.technique_casts.cast_for_roll``) and the roll
-    runs as its ``resolve_fn``, adding the grant's value at the cast's power in place of the
-    source's preview value, and the cast's pull bonus. Any other source rolls as it is.
+    runs as its ``resolve_fn``, adding the grant's value at the cast's power, weighted by the
+    check's authored capability links, and the cast's pull bonus. Any other source rolls as
+    it is.
     """
     _validate(character, challenge_instance, approach)
     if capability_source.source_type == CapabilitySourceType.TECHNIQUE:
-        from world.mechanics.technique_casts import cast_for_roll  # noqa: PLC0415
+        from world.mechanics.services import _roll_check_type  # noqa: PLC0415
+        from world.mechanics.technique_casts import (  # noqa: PLC0415
+            cast_for_roll,
+            cast_link_points,
+        )
 
         def roll(value: int, pull_bonus: int) -> ChallengeResolutionResult:
-            cast_source = copy(capability_source)
-            cast_source.value = value
+            # A cast's value is not a standing one, so the check's authored links weigh it
+            # here, the way a mission option's roll does; a standing source adds nothing.
+            linked = cast_link_points(
+                _roll_check_type(approach), capability_source.capability_id, value
+            )
             return _resolve_roll(
                 character,
                 challenge_instance,
                 approach,
-                cast_source,
-                extra_modifiers=extra_modifiers + pull_bonus,
+                capability_source,
+                extra_modifiers=extra_modifiers + pull_bonus + linked,
                 outcome_text=outcome_text,
                 target_difficulty=target_difficulty,
                 style_fit=style_fit,
@@ -205,7 +210,6 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
             character,
             challenge_instance,
             approach,
-            capability_source,
             extra_modifiers=extra_modifiers,
             extra_traits=extra_traits,
             outcome_text=outcome_text,
@@ -221,14 +225,13 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
         character,
         approach.check_type,
         challenge_instance,
-        capability_source,
         extra_traits=extra_traits,
     )
     check_result = perform_check(
         character,
         approach.check_type,
         target_difficulty=difficulty,
-        extra_modifiers=_roll_modifiers(capability_source, breakdown, extra_modifiers),
+        extra_modifiers=_roll_modifiers(breakdown, extra_modifiers),
         extra_traits=extra_traits,
     )
     if breakdown is not None:
@@ -345,34 +348,10 @@ def _sheet_or_none(character: ObjectDB) -> CharacterSheet | None:
         return None
 
 
-def _capability_source_contribution(
-    capability_source: CapabilitySource,
-) -> list[ModifierContribution]:
-    """The approach's capability as a labelled CAPABILITY row, for the stored record.
-
-    CAPABILITY rows stay out of ``ModifierBreakdown.extra_modifiers_total`` because the
-    roll adds those points by its own route (#4453); this one's route is
-    :func:`_roll_modifiers`, which adds ``capability_source.value`` once. Labelled
-    "<capability>: <source>" so it never reads like an authored check link
-    ("Capability: <capability>"). A zero value moved nothing and is not recorded.
-    """
-    if capability_source.value == 0:
-        return []
-    names = [n for n in (capability_source.capability_name, capability_source.source_name) if n]
-    return [
-        ModifierContribution(
-            source_kind=ModifierSourceKind.CAPABILITY,
-            source_label=": ".join(names) or "Capability",
-            value=capability_source.value,
-        )
-    ]
-
-
-def _gather_challenge_modifiers(  # noqa: PLR0913 - the roll's inputs plus a listing's cache
+def _gather_challenge_modifiers(
     character: ObjectDB,
     check_type: CheckType,
     challenge_instance: ChallengeInstance,
-    capability_source: CapabilitySource,
     *,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
     bases: dict[BreakdownKey, ModifierBreakdown] | None = None,
@@ -381,16 +360,15 @@ def _gather_challenge_modifiers(  # noqa: PLR0913 - the roll's inputs plus a lis
 
     Through ``collect_check_modifiers`` with the active scene at the challenge's
     location, so worn items, buffs, conditions, distinctions, fashion and the scene's
-    own modifiers count as on any other check. The approach's capability rides along
-    as a CAPABILITY row (:func:`_capability_source_contribution`) so the stored record
-    shows it. This one breakdown feeds the roll and is the one stored on the
-    ``ConsequenceOutcome``; nothing rebuilds it afterwards. None for a sheet-less
-    actor, which rolls without gathered modifiers.
+    own modifiers count as on any other check. The approach's capability adds nothing of its
+    own: it reaches the roll only through an authored ``CheckTypeCapabilityModifier`` row,
+    which the seam records and ``perform_check`` counts (#5350). This one breakdown feeds the
+    roll and is the one stored on the ``ConsequenceOutcome``; nothing rebuilds it afterwards.
+    None for a sheet-less actor, which rolls without gathered modifiers.
 
     A listing building several cards for one character passes ``bases``: what
     ``collect_check_modifiers`` gathers for a check type, scene and skill terms is read
-    once into it, and the source's row is appended to a copy, where the seam puts a
-    caller's contributions. A roll passes none.
+    once into it and shared. A roll passes none.
     """
     sheet = _sheet_or_none(character)
     if sheet is None:
@@ -398,7 +376,6 @@ def _gather_challenge_modifiers(  # noqa: PLR0913 - the roll's inputs plus a lis
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     scene = get_active_scene(challenge_instance.location)
-    source_rows = _capability_source_contribution(capability_source)
     key: BreakdownKey = (
         check_type.pk,
         scene.pk if scene is not None else None,
@@ -406,33 +383,23 @@ def _gather_challenge_modifiers(  # noqa: PLR0913 - the roll's inputs plus a lis
     )
     base = bases.get(key) if bases is not None else None
     if base is None:
-        base = collect_check_modifiers(
-            sheet,
-            check_type,
-            scene=scene,
-            extra_contributions=source_rows if bases is None else None,
-            extra_traits=extra_traits,
-        )
-        if bases is None:
-            return base
-        bases[key] = base
-    return ModifierBreakdown(contributions=[*base.contributions, *source_rows], tapers=base.tapers)
+        base = collect_check_modifiers(sheet, check_type, scene=scene, extra_traits=extra_traits)
+        if bases is not None:
+            bases[key] = base
+    return base
 
 
-def _roll_modifiers(
-    capability_source: CapabilitySource,
-    breakdown: ModifierBreakdown | None,
-    extra_modifiers: int,
-) -> int:
+def _roll_modifiers(breakdown: ModifierBreakdown | None, extra_modifiers: int) -> int:
     """What a challenge roll adds as ``extra_modifiers``: each term exactly once.
 
-    The caller's bonus, the capability source's value (ADR-0145), and the gathered
-    breakdown's ``extra_modifiers_total``, which leaves out every CAPABILITY row:
-    authored capability links are added by ``perform_check`` itself and the source's
-    row is the value added here (#4453).
+    The caller's bonus and the gathered breakdown's ``extra_modifiers_total``, which leaves
+    out every CAPABILITY row: authored capability links are added by ``perform_check`` itself
+    (#4453). The capability source's own value adds nothing (#5350, ADR-0145 amended): a
+    capability decides whether the approach can be attempted, and the check decides how hard
+    it is, with a ``CheckTypeCapabilityModifier`` row as the only link between the two.
     """
     gathered = breakdown.extra_modifiers_total if breakdown is not None else 0
-    return extra_modifiers + capability_source.value + gathered
+    return extra_modifiers + gathered
 
 
 def _template_wheel_rows(
@@ -824,7 +791,6 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     character: ObjectDB,
     challenge_instance: ChallengeInstance,
     approach: ChallengeApproach,
-    capability_source: CapabilitySource,
     *,
     extra_modifiers: int = 0,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
@@ -834,9 +800,8 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     """Resolve challenge using the approach's ActionTemplate pipeline.
 
     The template's main check gets the same roll inputs as the plain path (#4629):
-    the gathered modifiers, the capability source's value and the caller's
-    ``extra_modifiers``. Gates roll without them, as ``start_action_resolution``
-    documents for every caller.
+    the gathered modifiers and the caller's ``extra_modifiers``. Gates roll without them, as
+    ``start_action_resolution`` documents for every caller.
     """
     from actions.services import (  # noqa: PLC0415
         spend_or_defer_condition_uses,
@@ -855,7 +820,6 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         character,
         action_template.check_type,
         challenge_instance,
-        capability_source,
         extra_traits=extra_traits,
     )
     pending = start_action_resolution(
@@ -863,7 +827,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         template=action_template,
         target_difficulty=target_difficulty,
         context=context,
-        extra_modifiers=_roll_modifiers(capability_source, breakdown, extra_modifiers),
+        extra_modifiers=_roll_modifiers(breakdown, extra_modifiers),
         extra_traits=extra_traits,
     )
     if breakdown is not None:

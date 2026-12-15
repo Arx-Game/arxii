@@ -12,9 +12,10 @@ Staff author (names and numbers invented for the test):
   A **Stuck gate** on the landing offers "Pry the gate" to anyone with force.
 
 Expected values come from the spec (#4445): carrying is enough, a bag's contents included
-(ruling 3, inference 4); the roll record names the capability and the item, "Fire: Torch"
-(the existing "<capability>: <source>" label); two of one kind count once at the better
-value, quality multiplying it (inferences 7 and 8: Fine's multiplier 1.5 makes 6 into 9);
+(ruling 3, inference 4); the torch opens the approach and the roll record carries no
+"Fire: Torch" line, since a capability reaches a roll only through a link staff author
+(#5350); two of one kind count once at the better value, quality multiplying it
+(inferences 7 and 8: Fine's multiplier 1.5 makes 6 into 9);
 a staff edit reaches every carried item of that kind on the next read; a repeat read makes
 no query; a condition that lowers a capability lowers what she carries in both oracles.
 """
@@ -158,7 +159,7 @@ class _ATorchInHerPack(_OilOnTheLanding):
 
 
 class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
-    def test_the_torch_in_her_pack_sets_off_the_oil_and_the_roll_names_it(self) -> None:
+    def test_the_torch_in_her_pack_sets_off_the_oil_and_adds_nothing_to_the_roll(self) -> None:
         self.assertEqual(self.offered(self.ysmay), ["Set off the oil"])
 
         result = self.set_off(self.ysmay)
@@ -166,7 +167,8 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
         self.resolve_with(self.success)
 
         self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "the hunter is caught")
-        self.assertIn("Fire: Torch", self.roll_card_labels(self.ysmay))
+        # The torch opened the approach and adds nothing to the roll (#5350).
+        self.assertNotIn("Fire: Torch", self.roll_card_labels(self.ysmay))
 
     def test_by_typing(self) -> None:
         told = self.telnet(self.ysmay, "apply Fire to Spilled lamp oil")

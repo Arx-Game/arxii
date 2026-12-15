@@ -377,7 +377,8 @@ class ImpossibleApproachListedTests(TestCase):
         ]
         # Severity is a level read as its baseline; the character carries none, so level 24
         # (202 points) is far up the ladder and level 30 (250) farther, and level 2 (26) is two
-        # ranks up.
+        # ranks up. The source's own value of 10 adds nothing to the roll (#5350), so the
+        # character brings only her level-1 term of 9 points, rank 0, two ranks below level 2.
         for severity in (2, 24, 30):
             prop = PropertyFactory(name=f"gap_prop_{severity}")
             app = ApplicationFactory(
@@ -401,7 +402,7 @@ class ImpossibleApproachListedTests(TestCase):
             self.character, self.location, capability_sources=self.sources, with_cards=True
         )
         gaps = {a.challenge_name: a.check_card.rank_gap for a in actions}
-        assert gaps == {"Gap door 2": -1, "Gap door 24": -8, "Gap door 30": -8}
+        assert gaps == {"Gap door 2": -2, "Gap door 24": -8, "Gap door 30": -8}
 
 
 class TechniqueMarksReachApproachTests(TestCase):

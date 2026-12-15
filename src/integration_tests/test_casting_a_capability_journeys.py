@@ -318,10 +318,9 @@ class ACastPerUse(_TheRiverbank):
         self.assertIn("Nerissa: Success.", result.detail.roll_line)
         self.assertEqual(self.anima(self.nerissa), ANIMA - CAST_COST)
         outcome = ConsequenceOutcome.objects.get(character=self.nerissa.sheet_data)
-        self.assertIn(
-            ("capability", "<swimming>: <Waterlung>", WATERLUNG),
-            list(outcome.modifiers.values_list("source_kind", "source_label", "value")),
-        )
+        # The cast opened the approach. No check link is authored for it, so nothing of its
+        # value reaches the roll and no capability line is recorded (#5350).
+        self.assertFalse(outcome.modifiers.filter(source_kind="capability").exists())
 
 
 class ALastingCast(_TheRiverbank):

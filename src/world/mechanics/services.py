@@ -2747,11 +2747,10 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
 
     Takes the inputs ``resolve_challenge`` takes: the modifiers gathered by
     ``_gather_challenge_modifiers`` (read at the active scene of ``instance``'s location,
-    else of ``location``, else of the character's own), the capability source's value added
-    once as ``_roll_modifiers`` adds it, the caller's own ``extra_modifiers`` (the points a
-    reaction passes ``resolve_challenge``), and the source's skill terms. An approach with an
-    action template is rolled on that template's check type, drawing from its consequence
-    pool, so the card reads those; any other approach reads its own check type and
+    else of ``location``, else of the character's own), the caller's own ``extra_modifiers``
+    (the points a reaction passes ``resolve_challenge``), and the source's skill terms. An
+    approach with an action template is rolled on that template's check type, drawing from its
+    consequence pool, so the card reads those; any other approach reads its own check type and
     ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
     nothing is announced.
 
@@ -2764,6 +2763,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         _gather_challenge_modifiers,
         capability_skill_terms,
     )
+    from world.mechanics.technique_casts import cast_link_points  # noqa: PLC0415
 
     check_type = _roll_check_type(approach)
     if loads is None:
@@ -2786,16 +2786,20 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         character,
         check_type,
         instance,
-        capability_source,
         extra_traits=extra_traits,
         bases=loads.base_breakdowns if loads is not None else None,
     )
+    if capability_source.source_type == CapabilitySourceType.TECHNIQUE:
+        # A cast's value is weighed by the check's authored links, as the roll weighs it.
+        extra_modifiers += cast_link_points(
+            check_type, capability_source.capability_id, capability_source.value
+        )
     return describe_check(
         character,
         check_type,
         points,
         rows,
-        extra_modifiers=capability_source.value + extra_modifiers,
+        extra_modifiers=extra_modifiers,
         breakdown=breakdown,
         extra_traits=extra_traits,
         value_table=loads.value_table if loads is not None else None,
