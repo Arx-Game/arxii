@@ -23,7 +23,13 @@ from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.modifier_models import ModifierLevelBaseline
-from world.combat.models import ResistanceProfile, ResistanceProfileEntry
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CreatureTemplateFactory,
+)
+from world.combat.models import CombatOpponent, ResistanceProfile, ResistanceProfileEntry
+from world.combat.services.damage_level import toughness_level
 from world.combat.services.thing_damage import (
     damage_thing,
     recoil_damage,
@@ -225,3 +231,27 @@ class StrikingAThing(JourneyCase):
         self.assertEqual(result.recoil, 0)
         self.assertGreater(result.weapon_wear, 0)
         self.assertEqual(sword.durability, max(0, before - result.weapon_wear))
+
+
+class AnOpponentWeakToAreaStrikes(JourneyCase):
+    """A resistance profile's area column, read for a creature in a fight."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+        profile = ResistanceProfile.objects.create(name="Thin hide", area_extra_levels=-1)
+        template = CreatureTemplateFactory(resistance_profile=profile)
+        encounter = CombatEncounterFactory()
+        cls.opponent_pk = CombatOpponentFactory(
+            encounter=encounter, creature_template=template, level=3
+        ).pk
+        flush_cache()
+
+    def test_an_area_strike_meets_one_level_less_toughness_than_a_single_strike(self) -> None:
+        opponent = CombatOpponent.objects.get(pk=self.opponent_pk)
+
+        single = toughness_level(opponent, damage_type=None, is_area=False)
+        area = toughness_level(opponent, damage_type=None, is_area=True)
+
+        self.assertEqual(single - area, Decimal(1))

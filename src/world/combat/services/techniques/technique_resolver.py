@@ -622,6 +622,14 @@ class CombatTechniqueResolver:
         technique = self.action.focused_action
         return technique is not None and technique.reach == TechniqueReach.ANY
 
+    def _is_area(self) -> bool:
+        """Whether this cast is an area strike, which a resistance profile may be weak or
+        strong against (#5350)."""
+        from actions.constants import ActionTargetType  # noqa: PLC0415
+
+        technique = self.action.focused_action
+        return technique is not None and technique.target_type == ActionTargetType.AREA
+
     def _skips_attack_roll(self, target: CombatOpponent | None) -> bool:
         """Whether the attack at ``target`` needs no roll and lands as a critical hit (#5350).
 
@@ -892,6 +900,7 @@ class CombatTechniqueResolver:
                         for (plan, _), level in zip(plans, levels, strict=True)
                     ],
                     encounter=self.participant.encounter,
+                    is_area=self._is_area(),
                 ),
             )
         )
@@ -1093,7 +1102,10 @@ class CombatTechniqueResolver:
         target's toughness for this hit.
         """
         toughness = toughness_level(
-            target, damage_type=damage_type, encounter=self.participant.encounter
+            target,
+            damage_type=damage_type,
+            encounter=self.participant.encounter,
+            is_area=self._is_area(),
         )
         if profile is not None:
             toughness -= resistance_shift_levels(profile.resistance_shift, target)

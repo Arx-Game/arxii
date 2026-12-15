@@ -645,6 +645,7 @@ def toughness_level(
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,
     resistance_shift: int = 0,
+    is_area: bool = False,
 ) -> Decimal:
     """``target``'s toughness against a hit of ``damage_type``, as a level.
 
@@ -658,21 +659,25 @@ def toughness_level(
     threads, as points turned into a share of a level at the target's own level
     (``resistance_levels``). ``resistance_shift`` is points a hit takes off that resistance, a
     technique's ``resistance_shift`` or what a form's roll did not soften. May be below 0.
+
+    ``is_area`` says the hit is an area strike, which an NPC's or a thing's resistance profile may
+    be weak or strong against (``ResistanceProfile.area_extra_levels``, #5350).
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
     if isinstance(target, CombatOpponent):
-        return _opponent_toughness(target, damage_type, encounter, resistance_shift)
+        return _opponent_toughness(target, damage_type, encounter, resistance_shift, is_area)
     if isinstance(target, ObjectDB):
-        return _thing_toughness(target, damage_type)
+        return _thing_toughness(target, damage_type, is_area)
     return _sheet_toughness(target, damage_type, encounter, resistance_shift)
 
 
 def _thing_toughness(
     thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
     damage_type: DamageType | None,
+    is_area: bool,
 ) -> Decimal:
     """The toughness level of a struck thing (``thing_toughness_level``). A thing with no
     durability has no toughness to read, which is an error."""
@@ -681,7 +686,7 @@ def _thing_toughness(
         thing_toughness_level,
     )
 
-    level = thing_toughness_level(thing, damage_type=damage_type)
+    level = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
     if level is None:
         raise ThingNotTough
     return level
@@ -692,6 +697,7 @@ def hit_toughness(
     parts: Sequence[tuple[DamageLevel, DamageType | None]],
     *,
     encounter: CombatEncounter | None = None,
+    is_area: bool = False,
 ) -> Decimal:
     """The toughness a hit's one impact roll is made against (#5424): the target's toughness
     to each part's damage type, averaged with each part weighted by the slice of the hit it takes.
@@ -706,7 +712,8 @@ def hit_toughness(
     """
     return sum(
         (
-            level.share * toughness_level(target, damage_type=damage_type, encounter=encounter)
+            level.share
+            * toughness_level(target, damage_type=damage_type, encounter=encounter, is_area=is_area)
             for level, damage_type in parts
         ),
         Decimal(0),
@@ -830,6 +837,7 @@ def _opponent_toughness(
     damage_type: DamageType | None,
     encounter: CombatEncounter | None,
     resistance_shift: int = 0,
+    is_area: bool = False,
 ) -> Decimal:
     from world.combat.models import ResistanceProfileEntry  # noqa: PLC0415
     from world.combat.services.damage.soak import opponent_soak_against  # noqa: PLC0415
@@ -849,6 +857,8 @@ def _opponent_toughness(
         ).first()
         if entry is not None:
             total += Decimal(entry.extra_levels)
+    if template is not None and template.resistance_profile_id is not None and is_area:
+        total += Decimal(template.resistance_profile.area_extra_levels)
     total += _condition_toughness_levels(opponent, level)
     if opponent.objectdb is not None:
         total += resistance_levels(
