@@ -504,10 +504,11 @@ class DamageVariations(BossFightScenarioCase):
         return HEALTH - CombatOpponent.objects.get(pk=target.pk).health
 
     def test_level_zero_target_takes_level_one_minimum(self) -> None:
-        """An attack below level 1, on a level 0 target, still reads the level 1 damage range
-        (10 to 15, so 13 at its middle) and the target is as tough as a level 1: the hit is
-        the technique's half level and the Success impact's 0.3, level 0.8, a gap of 0.2 below
-        its toughness, so 44 percent comes off. The hit does 7, never 0."""
+        """A level 0 target is as tough as a level 1 (toughness 1). With no strength her attack
+        rates the 17 base points, 17/18 of level 1 (points below level 1's baseline are a share of
+        the first step); the technique adds half a level and the Success impact 0.3, so the hit
+        is level 1.744 (a damage range of 14 to 20, 17 at its middle) and the gap is 0.744 above
+        toughness, so 28.83 percent comes off. The hit does 12, never 0."""
         strength = CharacterTraitValue.objects.get(
             character__character_id=self.caster_pk, trait__name="strength"
         )
@@ -519,7 +520,7 @@ class DamageVariations(BossFightScenarioCase):
         with patch("world.checks.services._award_check_development"):
             lost = self.cast_at(mook, "Success")
 
-        self.assertEqual(lost, 7)
+        self.assertEqual(lost, 12)
 
     def test_vulnerable_target_has_no_mitigation(self) -> None:
         """A window on the target takes a level off its toughness, which lets a Critical
