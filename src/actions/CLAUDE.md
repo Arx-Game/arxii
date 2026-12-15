@@ -182,9 +182,10 @@ and accepts only the model instance (`isinstance`), never a bare id; the
 
 **The web names a character by the face shown (#5403, ADR-5403-F).** A character's object id is
 also their sheet id, so one sent to or taken from a browser joins a mask to its roster page.
-Never put a character's id in a payload without `sheet_id_for_request` or the persona id. Every
-web dispatch passes `target_resolution.web_action_kwargs` first; telnet does not. A new action
-that takes a character declares how:
+Never put a character's id in a payload without `sheet_id_for_request` or the persona id. A
+web dispatch of an action that declares no inputs passes `target_resolution.web_action_kwargs`
+first; telnet does not. An action that declares inputs skips it, and its shapes do that work in
+`bind_inputs`. A new action that declares no inputs and takes a character declares how:
 
 - `objectdb_target_kwargs`: someone in front of the actor. `<name>_persona_id` arrives as the
   character under `<name>`, and an object id the actor may not use, or for someone they cannot

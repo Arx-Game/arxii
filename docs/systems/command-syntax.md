@@ -217,7 +217,11 @@ sends changes.
   early "You can't see them from here." refusal steps aside, so a concealed id and an unknown id
   both read `'<label>' not found.` and the line never says which.
 
-`target_resolution.web_action_kwargs` still runs first on every web dispatch (ADR-5403-F).
+`target_resolution.web_action_kwargs` runs first on a web dispatch only for an action that
+declares no inputs (ADR-5403-F). For an action that declares inputs, `bind_inputs` does that
+work through the shapes, and `web_action_kwargs`, the `ref.target_object_id` and
+`ref.target_persona_id` pre-checks and `objectdb_target_kwargs` are skipped
+(`player_interface._web_dispatch_kwargs`).
 
 ## Suppressions
 
