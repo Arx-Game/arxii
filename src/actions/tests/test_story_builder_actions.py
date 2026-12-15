@@ -697,7 +697,7 @@ class JoinLeaveStoryRoomActionTests(TestCase):
         self.player.location = None
         result = LeaveStoryRoomAction().run(self.player)
         assert not result.success
-        assert result.message == "You're not in a story room."
+        assert result.message == "That cannot be done now. You are not in a story room."
 
 
 class SpinUpCloseSceneRoomActionTests(TestCase):

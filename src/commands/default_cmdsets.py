@@ -199,7 +199,12 @@ from commands.sphinx import CmdSphinx  # #2640
 from commands.standoff import CmdStandoff
 from commands.stealth import CmdSneak, CmdUnsneak
 from commands.story import CmdStory
-from commands.story_rooms import CmdJoinRoom, CmdLeaveRoom, CmdSceneRoom  # #2450
+from commands.story_rooms import (  # #2450
+    CmdCloseSceneRoom,
+    CmdJoinRoom,
+    CmdLeaveRoom,
+    CmdSceneRoom,
+)
 from commands.study import CmdStudy  # #5423
 from commands.tavern_games import CmdGame  # #3292
 from commands.technique import CmdTechnique
@@ -517,6 +522,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #2450 — GM story rooms: spin up/close a temp scene room; join/leave a
             # granted story or scene room.
             CmdSceneRoom,
+            CmdCloseSceneRoom,
             CmdJoinRoom,
             CmdLeaveRoom,
             # #1895 — staff set-situation: instantiate a SituationTemplate into the room.

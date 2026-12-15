@@ -11,12 +11,18 @@ always origin=STORY, is_public=False, and never carry a fixture_key.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.fight_shapes import pk_of
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
+from actions.inputs.kinds import InputKind, Record, Text
+from actions.inputs.shapes import Shape, best_named
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 from world.gm.constants import GMLevel
@@ -97,24 +103,32 @@ def _resolve_owned_story_room(
     return room_profile, None
 
 
+def _owned_instances(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """The active GM-owned temp rooms the actor may act on: hers, or every one for staff.
+
+    A character with no GM standing and no staff standing gets none.
+    """
+    from world.instances.constants import InstanceStatus  # noqa: PLC0415
+    from world.instances.models import InstancedRoom  # noqa: PLC0415
+
+    rows = InstancedRoom.objects.filter(
+        status=InstanceStatus.ACTIVE, gm_owner__isnull=False
+    ).select_related("room", "room__objectdb")
+    if _is_staff(actor):
+        return rows
+    profile = _gm_profile_for(actor)
+    return rows.none() if profile is None else rows.filter(gm_owner=profile)
+
+
 def _resolve_owned_instance(
     actor: ObjectDB, room_id: Any
 ) -> tuple[InstancedRoom | None, str | None]:
     """Resolve room_id to an active GM-owned InstancedRoom (staff: any active gm-owned instance)."""
-    from world.instances.constants import InstanceStatus  # noqa: PLC0415
-    from world.instances.models import InstancedRoom  # noqa: PLC0415
-
     if not room_id:
         return None, _NO_SUCH_ROOM
-    qs = InstancedRoom.objects.filter(
-        room_id=room_id, status=InstanceStatus.ACTIVE, gm_owner__isnull=False
-    ).select_related("room")
-    if not _is_staff(actor):
-        profile = _gm_profile_for(actor)
-        if profile is None:
-            return None, _GM_TRUST_REQUIRED
-        qs = qs.filter(gm_owner=profile)
-    instance = qs.first()
+    if not _is_staff(actor) and _gm_profile_for(actor) is None:
+        return None, _GM_TRUST_REQUIRED
+    instance = _owned_instances(actor).filter(room_id=room_id).first()
     if instance is None:
         return None, _NO_SUCH_ROOM
     return instance, None
@@ -227,6 +241,77 @@ def _resolve_named_character(character_name: str) -> tuple[CharacterSheet | None
             f"Multiple characters are named {character_name} — staff can grant by a unique name."
         )
     return matches[0], None
+
+
+@dataclass(frozen=True)
+class _StoryRoom(Shape):
+    """A room a player names by its name or its number: one of a fixed list the actor may use.
+
+    ``_rooms`` is that list. The value is the room's ``RoomProfile``, whose number is the
+    object's, so the web sends it as ``<name>_id`` the way it always sent ``room_id``.
+    """
+
+    def _rooms(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[RoomProfile]:
+        raise NotImplementedError
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return any(room.pk == pk_of(value) for room in self._rooms(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip().lstrip("#")
+        if not typed:
+            return []
+        rooms = self._rooms(actor)
+        if typed.isascii() and typed.isdigit():
+            return [room for room in rooms if room.pk == int(typed)]
+        return best_named(text, rooms, lambda room: [room.objectdb.db_key])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._rooms(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        room_id = id_kwarg(raw_id)
+        return next((room for room in self._rooms(actor) if room.pk == room_id), None)
+
+
+@dataclass(frozen=True)
+class GrantedStoryRoom(_StoryRoom):
+    """A story or temp scene room the actor holds an access grant for."""
+
+    def _rooms(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[RoomProfile]:
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+
+        sheet = actor.character_sheet
+        if sheet is None:
+            return []
+        return list(
+            RoomProfile.objects.filter(story_grants__character=sheet)
+            .select_related("objectdb")
+            .order_by("pk")
+        )
+
+
+@dataclass(frozen=True)
+class OwnedSceneRoom(_StoryRoom):
+    """An active temp scene room the actor owns as a GM (staff: any GM-owned one)."""
+
+    def _rooms(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[RoomProfile]:
+        return [instance.room for instance in _owned_instances(actor).order_by("room_id")]
+
+
+#: The temp room to close, by name or number, among those she owns.
+OWNED_SCENE_ROOM = OwnedSceneRoom()
+#: The room to join, by name or number, among those she holds a grant for.
+GRANTED_STORY_ROOM = GrantedStoryRoom()
 
 
 @dataclass
@@ -661,11 +746,16 @@ class RevokeStoryRoomAccessAction(_StoryBuilderAction):
 
 @dataclass
 class SpinUpSceneRoomAction(_StoryBuilderAction):
-    """Spin up a temporary GM-owned scene room. Kwargs: ``name``, optional ``description``."""
+    """Spin up a temporary GM-owned scene room. Inputs: ``name``, optional ``description``."""
 
     key: str = "spin_up_scene_room"
     name: str = "Spin Up Scene Room"
     icon: str = "sparkles"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "name": Text(),
+        "description": Text(optional=True),
+    }
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
@@ -676,8 +766,6 @@ class SpinUpSceneRoomAction(_StoryBuilderAction):
         if profile is None:
             return ActionResult(success=False, message=_GM_TRUST_REQUIRED)
         room_name = (kwargs.get("name") or "").strip()
-        if not room_name:
-            return ActionResult(success=False, message="Name the room.")
         try:
             instance = spin_up_scene_room(
                 gm=profile, name=room_name, description=kwargs.get("description") or ""
@@ -697,19 +785,21 @@ class SpinUpSceneRoomAction(_StoryBuilderAction):
 class CloseSceneRoomAction(_StoryBuilderAction):
     """Close an active temp scene room you own, returning any joined characters.
 
-    Kwarg: ``room_id``.
+    Input: ``room``, one of her own temp rooms by name or number (the web sends ``room_id``).
     """
 
     key: str = "close_scene_room"
     name: str = "Close Scene Room"
     icon: str = "door-closed"
 
+    inputs: ClassVar[dict[str, InputKind]] = {"room": Record(OWNED_SCENE_ROOM)}
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from world.gm.story_services import StoryServiceError, close_scene_room  # noqa: PLC0415
 
-        instance, error = _resolve_owned_instance(actor, kwargs.get("room_id"))
+        instance, error = _resolve_owned_instance(actor, kwargs["room"].pk)
         if error is not None:
             return ActionResult(success=False, message=error)
         try:
@@ -733,27 +823,29 @@ class _StoryRoomPlayerAction(Action):
 
 @dataclass
 class JoinStoryRoomAction(_StoryRoomPlayerAction):
-    """Join a story or temp scene room you've been granted access to. Kwarg: ``room_id``."""
+    """Join a story or temp scene room you've been granted access to.
+
+    Input: ``room``, one she holds a grant for, by name or number (the web sends ``room_id``).
+    """
 
     key: str = "join_story_room"
     name: str = "Join Story Room"
     icon: str = "door-open"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"room": Record(GRANTED_STORY_ROOM)}
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
-        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
         from world.gm.story_services import StoryServiceError, join_story_room  # noqa: PLC0415
 
         try:
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             return ActionResult(success=False, message="You have no character sheet.")
-        room_profile = RoomProfile.objects.filter(objectdb_id=kwargs.get("room_id")).first()
-        if room_profile is None:
-            return ActionResult(success=False, message=_NO_SUCH_ROOM)
+        room_profile = kwargs["room"]
         try:
             join_story_room(sheet=sheet, room_profile=room_profile)
         except StoryServiceError as exc:
@@ -793,9 +885,30 @@ class LeaveStoryRoomAction(_StoryRoomPlayerAction):
             room_profile is None
             or not StoryRoomGrant.objects.filter(room=room_profile, character=sheet).exists()
         ):
-            return ActionResult(success=False, message="You're not in a story room.")
+            return cannot_now(RefusalReason.NO_STORY_ROOM)
         try:
             leave_story_room(sheet=sheet, room_profile=room_profile)
         except StoryServiceError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(success=True, message="You leave.")
+
+
+@dataclass
+class ListStoryRoomGrantsAction(_StoryRoomPlayerAction):
+    """List the story and temp scene rooms you hold an access grant for. A listing."""
+
+    key: str = "list_story_room_grants"
+    name: str = "Story Rooms You May Join"
+    icon: str = "door-open"
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        if actor.character_sheet is None:
+            return ActionResult(success=False, message="You have no character sheet.")
+        rooms = GRANTED_STORY_ROOM.offered(actor, {}) or []
+        if not rooms:
+            return ActionResult(success=True, message="You have no story room grants.")
+        lines = ["Rooms you may join:"]
+        lines += [f"  #{room.pk} {room.objectdb.db_key}" for room in rooms]
+        return ActionResult(success=True, message="\n".join(lines))

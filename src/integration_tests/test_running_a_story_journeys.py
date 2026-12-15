@@ -497,12 +497,12 @@ class OpeningASceneRoom(JourneyCase):
     def test_a_room_is_spun_up_entered_left_and_closed(self) -> None:
         self.assertIn(
             "GM trust required.",
-            self.telnet(self.hobb, "storyroom open The Old Mill = A ruined mill."),
+            self.telnet(self.hobb, "storyroom open The Old Mill description=A ruined mill."),
         )
-        self.assertIn("Usage: storyroom", self.telnet(self.ravenna, "storyroom open"))
+        self.assertIn("storyroom open <name>", self.telnet(self.ravenna, "storyroom open"))
 
         told = self.telnet(
-            self.ravenna, "storyroom open The Old Mill = A ruined mill, long abandoned."
+            self.ravenna, "storyroom open The Old Mill description=A ruined mill, long abandoned."
         )
         instance = InstancedRoom.objects.get(gm_owner=self.gm_profile)
         mill = instance.room.objectdb
@@ -511,11 +511,11 @@ class OpeningASceneRoom(JourneyCase):
 
         self.assertIn("You have no story room grants.", self.telnet(self.ysmay, "storyroom join"))
         self.assertIn(
-            "You have no invitation to that room.",
+            f"'{mill.pk}' not found.",
             self.telnet(self.ysmay, f"storyroom join {mill.pk}"),
         )
         self.assertIn(
-            "No such room among your grants. (storyroom join to see them.)",
+            "'Nowhere' not found.",
             self.telnet(self.ysmay, "storyroom join Nowhere"),
         )
 
@@ -534,25 +534,37 @@ class OpeningASceneRoom(JourneyCase):
         self.assertEqual(self.ysmay.location, mill)
         self.assertIn("You leave.", self.telnet(self.ysmay, "storyroom leave"))
         self.assertEqual(self.ysmay.location, self.lantern)
-        self.assertIn("You're not in a story room.", self.telnet(self.ysmay, "storyroom leave"))
+        self.assertIn(
+            "That cannot be done now. You are not in a story room.",
+            self.telnet(self.ysmay, "storyroom leave"),
+        )
 
-        # Two grants sharing a name: the lower room id wins, every time.
+        # Two grants sharing a name: the numbered list, and a number or `2-name` picks one.
         self.telnet(
-            self.ravenna, "storyroom open The Old Mill = The other mill, across the stream."
+            self.ravenna,
+            "storyroom open The Old Mill description=The other mill, across the stream.",
         )
         twin = InstancedRoom.objects.exclude(pk=instance.pk).get(gm_owner=self.gm_profile)
         self.web(self.ravenna, "grant_story_room", room_id=twin.room.pk, character_name="Ysmay")
         self.assertIn(
-            "You join The Old Mill.", self.telnet(self.ysmay, "storyroom join The Old Mill")
+            "More than one match for 'The Old Mill'",
+            self.telnet(self.ysmay, "storyroom join The Old Mill"),
         )
-        self.assertEqual(self.ysmay.location.pk, min(mill.pk, twin.room.pk))
+        self.assertIn(
+            "You join The Old Mill.", self.telnet(self.ysmay, f"storyroom join {twin.room.pk}")
+        )
+        self.assertEqual(self.ysmay.location.pk, twin.room.pk)
         self.assertIn("You leave.", self.telnet(self.ysmay, "storyroom leave"))
-        self.assertIn("Usage: storyroom", self.telnet(self.ravenna, "storyroom close x"))
+        self.assertIn("'x' not found.", self.telnet(self.ravenna, "storyroom close x"))
 
         self.assertIn(
             "You join The Old Mill.", self.telnet(self.ysmay, f"storyroom join #{mill.pk}")
         )
-        self.assertIn("GM trust required.", self.telnet(self.hobb, f"storyroom close {mill.pk}"))
+        self.assertIn(
+            f"'{mill.pk}' not found.", self.telnet(self.hobb, f"storyroom close {mill.pk}")
+        )
         self.assertIn("Scene room closed.", self.telnet(self.ravenna, f"storyroom close {mill.pk}"))
         self.assertEqual(self.ysmay.location, self.lantern)
-        self.assertIn("No such room.", self.telnet(self.ravenna, f"storyroom close {mill_id}"))
+        self.assertIn(
+            f"'{mill_id}' not found.", self.telnet(self.ravenna, f"storyroom close {mill_id}")
+        )
