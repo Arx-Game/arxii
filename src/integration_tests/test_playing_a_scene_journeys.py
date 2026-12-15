@@ -476,11 +476,12 @@ class ReactingToAPose(JourneyCase):
         self.telnet(self.hobb, "pose bows low.")
 
     def test_a_favorite_and_an_emoji_toggle(self) -> None:
-        self.assertIn("Favorited.", self.telnet(self.ysmay, "react favorite Hobb #1"))
-        self.assertIn("Favorite removed.", self.telnet(self.ysmay, "react favorite Hobb #1"))
-        self.assertIn("Reacted :clap:.", self.telnet(self.ysmay, "react emoji Hobb #1 :clap:"))
+        self.assertIn("Favorited.", self.telnet(self.ysmay, "react favorite Hobb"))
+        self.assertIn("Favorite removed.", self.telnet(self.ysmay, "react favorite Hobb"))
+        self.assertIn("Reacted :clap:.", self.telnet(self.ysmay, "react emoji Hobb emoji=:clap:"))
         self.assertIn(
-            "Removed your :clap: reaction.", self.telnet(self.ysmay, "react emoji Hobb #1 :clap:")
+            "Removed your :clap: reaction.",
+            self.telnet(self.ysmay, "react emoji Hobb emoji=:clap:"),
         )
 
     def test_kudos_open_a_moment_once_per_reactor_and_never_for_the_poser(self) -> None:
@@ -488,12 +489,12 @@ class ReactingToAPose(JourneyCase):
         told = self.telnet(self.ysmay, "react")
         self.assertIn("#entrance bows low.", told)
         self.assertNotIn("#kudos", told)
-        self.assertIn("Reaction recorded.", self.telnet(self.ysmay, "react kudos Hobb #1"))
+        self.assertIn("Reaction recorded.", self.telnet(self.ysmay, "react kudos Hobb"))
         self.assertIn(
-            "You have already reacted to this.", self.telnet(self.ysmay, "react kudos Hobb #1")
+            "You have already reacted to this.", self.telnet(self.ysmay, "react kudos Hobb")
         )
         self.assertIn(
-            "You cannot react to your own moment.", self.telnet(self.hobb, "react kudos Hobb #1")
+            "You cannot react to your own moment.", self.telnet(self.hobb, "react kudos Hobb")
         )
         told = self.telnet(self.ysmay, "react")
         self.assertIn("Open reactable events in this scene:", told)
@@ -502,18 +503,14 @@ class ReactingToAPose(JourneyCase):
     def test_a_wrong_pose_number_or_kind_is_named_back(self) -> None:
         self.assertIn(
             "No visible pose #4 from Hobb. Available: #1",
-            self.telnet(self.ysmay, "react favorite Hobb #4"),
+            self.telnet(self.ysmay, "react favorite Hobb pose=4"),
         )
         self.assertIn(
-            "No visible poses from Ysmay in this scene. Use 'endorse poses Ysmay'.",
-            self.telnet(self.hobb, "react favorite Ysmay #1"),
+            "No endorseable poses from Ysmay visible to you in this scene.",
+            self.telnet(self.hobb, "react favorite Ysmay"),
         )
-        self.assertIn(
-            "Unknown reaction 'applause'.", self.telnet(self.ysmay, "react applause Hobb #1")
-        )
-        self.assertIn(
-            "No character named 'Nobody' here.", self.telnet(self.ysmay, "react favorite Nobody #1")
-        )
+        self.assertIn("react favorite <face>", self.telnet(self.ysmay, "react applause Hobb"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "react favorite Nobody"))
 
     def test_a_character_off_the_roster_has_nothing_to_react_with(self) -> None:
         # A staff puppet or a stray body: a sheet but no roster entry and no account.
@@ -521,10 +518,11 @@ class ReactingToAPose(JourneyCase):
         CharacterSheetFactory(character=stray)
         self.assertIn(
             "You have no roster entry to favorite with.",
-            self.telnet(stray, "react favorite Hobb #1"),
+            self.telnet(stray, "react favorite Hobb"),
         )
         self.assertIn(
-            "You have no account to react with.", self.telnet(stray, "react emoji Hobb #1 :clap:")
+            "You have no account to react with.",
+            self.telnet(stray, "react emoji Hobb emoji=:clap:"),
         )
 
     def test_an_entrance_is_answered_with_one_of_the_posers_resonances(self) -> None:
@@ -533,13 +531,15 @@ class ReactingToAPose(JourneyCase):
         CharacterResonanceFactory(
             character_sheet=self.hobb.sheet_data, resonance=ResonanceFactory(name="Ember")
         )
-        self.assertIn("Reaction recorded.", self.telnet(self.ysmay, "react entrance Hobb #1 Ember"))
+        self.assertIn(
+            "Reaction recorded.", self.telnet(self.ysmay, "react entrance Hobb choice=Ember")
+        )
         self.assertEqual(
             WindowReaction.objects.filter(window__kind=ReactionWindowKind.ENTRANCE).count(), 1
         )
         self.assertIn(
             "You have already reacted to this.",
-            self.telnet(self.ysmay, "react entrance Hobb #1 Ember"),
+            self.telnet(self.ysmay, "react entrance Hobb choice=Ember"),
         )
 
 

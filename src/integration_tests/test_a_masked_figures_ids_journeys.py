@@ -759,8 +759,8 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         driver.telnet(bob, "pose nods.")
         driver.telnet(her, "whisper Bob=<masked pose> a word.")
         cls._does(bob, "whisper", target_persona_id=mask.pk, text="Psst.")
-        driver.telnet(bob, "react favorite Owl Mask #1")
-        driver.telnet(her, "react favorite Bob #1")
+        driver.telnet(bob, "react favorite Owl Mask")
+        driver.telnet(her, "react favorite Bob")
         PlaceFactory(room=get_room_profile(lantern), name="<corner table>")
         for character in (her, bob):
             driver.telnet(character, "places join <corner table>")

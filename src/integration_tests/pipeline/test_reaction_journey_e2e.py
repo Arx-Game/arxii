@@ -16,6 +16,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper import models as idmapper_models
 
 from commands.react import CmdReact
+from commands.syntax.forms import parse_line
 from evennia_extensions.factories import (
     AccountFactory,
     CharacterFactory,
@@ -102,43 +103,34 @@ class ReactionJourneyE2ETests(TestCase):
         self.reactor_char.msg = MagicMock()
 
     def _run_cmd(self, args: str) -> MagicMock:
-        cmd = CmdReact()
-        cmd.caller = self.reactor_char
-        cmd.args = args
-        cmd.raw_string = f"react {args}"
-        cmd.func()
+        """Read ``react <args>`` through the command's forms and run the action it reaches."""
+        parsed = parse_line(self.reactor_char, CmdReact(), args, [])
+        result = parsed.action().run(actor=self.reactor_char, **parsed.kwargs)
+        self.reactor_char.msg(result.message or "")
         return self.reactor_char.msg
 
     def _output(self) -> str:
         return " ".join(str(c[0][0]) for c in self.reactor_char.msg.call_args_list if c[0])
 
     def test_favorite_toggle_on_then_off(self) -> None:
-        self._run_cmd(f"favorite {self.poser_char.name} #1")
+        self._run_cmd(f"favorite {self.poser_char.name}")
         self.assertEqual(InteractionFavorite.objects.count(), 1)
-        self._run_cmd(f"favorite {self.poser_char.name} #1")
+        self._run_cmd(f"favorite {self.poser_char.name}")
         self.assertEqual(InteractionFavorite.objects.count(), 0)
 
     def test_emoji_toggle(self) -> None:
-        self._run_cmd(f"emoji {self.poser_char.name} #1 \U0001f389")
+        self._run_cmd(f"emoji {self.poser_char.name} emoji=\U0001f389")
         self.assertEqual(InteractionReaction.objects.count(), 1)
         self.assertEqual(InteractionReaction.objects.get().emoji, "\U0001f389")
 
     def test_kudos_lazy_open(self) -> None:
-        self._run_cmd(f"kudos {self.poser_char.name} #1")
+        self._run_cmd(f"kudos {self.poser_char.name}")
         self.assertEqual(WindowReaction.objects.count(), 1)
 
     def test_react_no_active_scene_shows_error(self) -> None:
-        empty_room = ObjectDBFactory(
-            db_key="EmptyRoom2", db_typeclass_path="typeclasses.rooms.Room"
-        )
-        self.reactor_char.location = empty_room
-        self.reactor_char.save()
-        self.reactor_char.msg.reset_mock()
-        cmd = CmdReact()
-        cmd.caller = self.reactor_char
-        cmd.args = f"favorite {self.poser_char.name} #1"
-        cmd.raw_string = "react ..."
-        cmd.func()
+        self.scene.is_active = False
+        self.scene.save(update_fields=["is_active"])
+        self._run_cmd(f"favorite {self.poser_char.name}")
         self.assertIn("scene", self._output().lower())
 
 

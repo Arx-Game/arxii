@@ -7,8 +7,6 @@ withdraw`` act on them. Each action finds the scene running in the caller's room
 
 from __future__ import annotations
 
-from typing import Any
-
 from actions.definitions.endorsements import (
     AnswerPoseProposalAction,
     DeclinePoseProposalAction,
@@ -19,29 +17,7 @@ from actions.definitions.endorsements import (
     WithdrawPoseEndorsementAction,
 )
 from commands.command import ArxCommand
-from commands.exceptions import CommandError
 from commands.syntax.forms import Form
-
-
-def face_named_here(command: ArxCommand, char_name: str) -> Any:
-    """The face ``char_name`` names among those here, or the command's own error (#5403).
-
-    ``react`` still reads its lines by hand and calls this; the endorse commands find the face
-    through the ``PersonSeen`` shape.
-
-    A pose belongs to the face that made it, so every verb here acts on this face's poses
-    only. A face not worn now is answered as a name nobody here has.
-    """
-    from world.scenes.name_search import face_called  # noqa: PLC0415
-
-    target = command.search_or_raise(
-        char_name,
-        not_found_msg=f"No character named '{char_name}' here.",
-    )
-    if target.character_sheet is None:
-        msg = f"'{char_name}' has no character sheet."
-        raise CommandError(msg)
-    return face_called(command.caller, target, char_name)
 
 
 class CmdPoses(ArxCommand):
