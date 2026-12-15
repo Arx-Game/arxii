@@ -94,6 +94,12 @@ class Shape(ABC):
     # Whether the shape reads the actor's room, so an actor in none is refused.
     needs_room: ClassVar[bool] = False
 
+    @property
+    def reads(self) -> tuple[str, ...]:
+        """The names of the inputs this shape reads from ``bound``. An action declares each
+        of them before the input that holds this shape."""
+        return ()
+
     @abstractmethod
     def admits(
         self,
@@ -312,6 +318,10 @@ class WornBy(Shape):
     """
 
     owner_input: str
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return (self.owner_input,)
 
     def _owner(self, bound: dict[str, Any]) -> PersonInput | None:
         owner = bound.get(self.owner_input)

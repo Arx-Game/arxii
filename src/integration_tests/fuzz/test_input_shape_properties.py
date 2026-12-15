@@ -34,16 +34,18 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.base import Action
 from actions.constants import ActionBackend
+from actions.definitions.currency import GiveCoinsAction
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     InputRefused,
     RefusalReason,
 )
 from actions.inputs.binding import bind_inputs, offered_rows
-from actions.inputs.kinds import Choice, InputKind, Number, Target
+from actions.inputs.kinds import Choice, InputKind, Number, ShapedInput, Target
 from actions.inputs.requirements import HasProperty, Requirement
 from actions.inputs.shapes import Carried, PersonSeen, Present, WornBy
 from actions.player_interface import _dispatch_scene_adaptive
+from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -52,6 +54,7 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.currency.constants import parse_coppers
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.roster.factories import grant_test_tenure
@@ -305,6 +308,49 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(bound["target"].character.pk, self.person_pks[CONCEALED])
         bound = bind_inputs(probe({"target": Target(Present())}), staff, {"target": "Charlotte"})
         self.assertEqual(bound["target"].pk, self.person_pks[CONCEALED])
+
+    @given(amount=st.integers(1, 10**9))
+    @settings(max_examples=40, deadline=None)
+    def test_a_parsed_number_is_not_read_again(self, amount: int) -> None:
+        """A number that is already a number is bound as it is: the reader is for typed text."""
+        calls: list[str] = []
+
+        def reader(text: str) -> int | None:
+            calls.append(text)
+            return None
+
+        action = probe({"amount": Number(minimum=1, reader=reader)})
+        bound = bind_inputs(action, self.actor(), {"amount": amount})
+        self.assertEqual(bound["amount"], amount)
+        self.assertEqual(calls, [])
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, self.actor(), {"amount": str(amount)})
+        self.assertEqual(calls, [str(amount)])
+        self.assertEqual(
+            caught.exception.user_message, "'amount' must be a whole number of 1 or more."
+        )
+
+    @given(amount=st.integers(1, 10**6))
+    @settings(max_examples=40, deadline=None)
+    def test_a_bare_number_is_not_coin(self, amount: int) -> None:
+        """``parse_coppers`` "rejects item-ish text (no unit match)": ``give 3 to Bob`` names an
+        item called "3", and ``3c`` is coin."""
+        action = probe({"amount": GiveCoinsAction.inputs["amount"]})
+        with self.assertRaises(InputRefused):
+            bind_inputs(action, self.actor(), {"amount": str(amount)})
+        bound = bind_inputs(action, self.actor(), {"amount": f"{amount}c"})
+        self.assertEqual(bound["amount"], amount)
+        self.assertEqual(parse_coppers(str(amount)), None)
+
+    def test_every_action_declares_an_input_after_what_it_reads(self) -> None:
+        """Inputs are bound in the order declared, so a shape that reads another input comes
+        after it."""
+        for key, action in ACTIONS_BY_KEY.items():
+            names = list(action.inputs)
+            for position, name in enumerate(names):
+                kind = action.inputs[name]
+                for read in kind.shape.reads if isinstance(kind, ShapedInput) else ():
+                    self.assertIn(read, names[:position], f"{key}: {name} reads {read}")
 
     @given(extras=EXTRAS)
     @settings(max_examples=25, deadline=None)

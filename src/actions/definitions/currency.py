@@ -35,17 +35,6 @@ from world.items.exceptions import RecipientNotAdjacent
 _NO_SHEET_MESSAGE = "You have no character sheet."
 
 
-def _coppers(text: str) -> int:
-    """Coppers typed as an amount (``3s 5c``), or a plain number already in coppers.
-
-    The line's amount is read once into coppers and sent on as a number, so a bare number is
-    that count and not an item called "300". Text that is not money reads as 0, which no amount
-    may be.
-    """
-    token = text.strip()
-    return int(token) if token.isascii() and token.isdigit() else (parse_coppers(token) or 0)
-
-
 def _positive_amount(kwargs: dict[str, Any]) -> int | None:
     """Return the ``amount`` kwarg if it's a positive int, else ``None``."""
     amount = kwargs.get("amount")
@@ -169,7 +158,7 @@ class GiveCoinsAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "amount": Number(minimum=1, reader=_coppers),
+        "amount": Number(minimum=1, reader=parse_coppers),
         "recipient": Target(PersonSeen(not_self=True)),
     }
 

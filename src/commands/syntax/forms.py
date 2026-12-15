@@ -19,11 +19,13 @@ typed ``name=value`` anywhere in the line. A ``Text`` input takes the rest of th
 typed.
 
 The rule that picks a form, in ``parse_line``: forms are tried in order. A form is taken once
-its words match and its first input resolves, and its refusals are final from then on. With
+its words match and its deciding input resolves, and its refusals are final from then on. With
 none taken, the refusal comes from the last form whose words matched. With no form's words
-matching, the player sees the generated usage lines. Where a clause word or ``'s`` appears
-more than once, each split is tried from the left and the first whose first input resolves is
-kept.
+matching, the player sees the generated usage lines. The deciding input is the head input
+the action declares first, not the leftmost typed: ``<item> on <owner>`` is decided by the
+owner, since an item can only be found once its owner has (``Shape.reads``). Where a clause
+word or ``'s`` appears more than once, each split is tried from the left and the first whose
+deciding input resolves is kept.
 """
 
 from __future__ import annotations
@@ -144,6 +146,22 @@ class Form:
             if kind is None or isinstance(kind, Flag):
                 msg = f"Form {self.pattern!r}: {name!r} is not an input a line can place."
                 raise ValueError(msg)
+        clause_names = {clause.name for clause in self.clauses}
+        for part in self.head:
+            if not isinstance(part, Slot):
+                continue
+            kind = self.action.inputs[part.name]
+            waits_on = (
+                clause_names.intersection(kind.shape.reads)
+                if isinstance(kind, ShapedInput)
+                else set()
+            )
+            if waits_on:
+                msg = (
+                    f"Form {self.pattern!r}: {part.name!r} reads {sorted(waits_on)[0]!r}, "
+                    "which is a clause and may be left out."
+                )
+                raise ValueError(msg)
         for before, after in zip(self.head, self.head[1:], strict=False):
             if isinstance(before, Slot) and isinstance(after, Slot):
                 msg = f"Form {self.pattern!r}: two inputs need a word between them."
@@ -172,9 +190,14 @@ class Form:
         )
 
     @property
-    def first_input(self) -> str | None:
-        """The head's first input: the one whose resolving takes the form."""
-        return next((part.name for part in self.head if isinstance(part, Slot)), None)
+    def deciding_input(self) -> str | None:
+        """The head input the action declares first: the one whose resolving takes the form.
+
+        Not the leftmost typed. ``<item> on <owner>`` is decided by the owner, because the item
+        cannot resolve until its owner has (``Shape.reads``). None for a head with no input.
+        """
+        slots = {part.name for part in self.head if isinstance(part, Slot)}
+        return next((name for name in self.action.inputs if name in slots), None)
 
 
 @dataclass
@@ -370,7 +393,7 @@ def _read_form(
         return None
     flags, text = split
     options, text = _take_options(form, text)
-    first = form.first_input
+    first = form.deciding_input
     seen: dict[str, bool] = {}
     leftmost: _Read | None = None
     for typed in _reads(form, text):
@@ -426,5 +449,5 @@ def parse_line(
     if last is None:
         raise InputRefused("\n".join(usage_lines(type(command))))
     _bind(actor, last)
-    first = last.form.first_input
+    first = last.form.deciding_input
     raise not_found(str(last.typed.get(first, text)))

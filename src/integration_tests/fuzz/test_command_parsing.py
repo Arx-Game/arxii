@@ -137,8 +137,40 @@ class Called(Shape):
         del actor, bound
         return [name for name in sorted(self.names) if name.lower() == text.strip().lower()]
 
-    def lookup_id(self, actor: Any, raw_id: object) -> object | None:
-        del actor, raw_id
+    def lookup_id(self, actor: Any, raw_id: object, suffix: str = "id") -> object | None:
+        del actor, raw_id, suffix
+        return None
+
+
+@dataclass(frozen=True)
+class OwnedItem(Shape):
+    """An item named through the owner already bound: admits only a (owner, item) pair it holds.
+
+    It reads ``owner``, as ``ItemSeen`` and ``WornBy`` do, so it can only be found once the
+    owner has been resolved.
+    """
+
+    held: frozenset[tuple[str, str]]
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return ("owner",)
+
+    def admits(self, actor: Any, value: object, bound: dict[str, Any]) -> bool:
+        del actor
+        return (bound.get("owner"), value) in self.held
+
+    def named(self, actor: Any, text: str, bound: dict[str, Any]) -> list[Any]:
+        del actor
+        owner = bound.get("owner")
+        return [
+            item
+            for who, item in sorted(self.held)
+            if who == owner and item.lower() == text.strip().lower()
+        ]
+
+    def lookup_id(self, actor: Any, raw_id: object, suffix: str = "id") -> object | None:
+        del actor, raw_id, suffix
         return None
 
 
@@ -324,6 +356,65 @@ class APossessiveIsSplitFromTheLeft(unittest.TestCase):
         self.assertEqual(
             parse(command, "L'Aurelia's cape").kwargs, {"owner": "L'Aurelia", "item": "cape"}
         )
+
+
+class TheDecidingInputIsTheFirstTheActionDeclares(unittest.TestCase):
+    """Spec: "A form is taken once its words match and its deciding input resolves. The deciding
+    input is the head input the action declares first." An item cannot resolve before its
+    owner has, so ``<item> on <owner>`` is decided by the owner although the item is typed
+    first."""
+
+    @staticmethod
+    def command(owners: list[str], held: set[tuple[str, str]]) -> type[ArxCommand]:
+        action = fake_action(
+            "look_at",
+            {"owner": Target(called(*owners)), "item": Target(OwnedItem(frozenset(held)))},
+        )
+        return fake_command(
+            Form("<owner>'s <item>", action), Form("<item> on <owner>", action), key="look"
+        )
+
+    @given(owner=NAMES, item=NAMES)
+    def test_item_first_and_owner_first_forms_agree(self, owner: str, item: str) -> None:
+        command = self.command([owner], {(owner, item)})
+        item_first = parse(command, f"{item} on {owner}").kwargs
+        owner_first = parse(command, f"{owner}'s {item}").kwargs
+        self.assertEqual(item_first, {"owner": owner, "item": item})
+        self.assertEqual(owner_first, item_first)
+
+    @given(owner=NAMES, item=NAMES, stranger=NAMES)
+    def test_a_form_whose_owner_is_unknown_is_not_taken(
+        self, owner: str, item: str, stranger: str
+    ) -> None:
+        assume(stranger != owner)
+        line = f"{item} on {stranger}"
+        plain = fake_action("plain", {"target": Target(called(line))})
+        worn = self.command([owner], {(owner, item)})
+        command = fake_command(*worn.forms, Form("<target>", plain), key="look")
+        parsed = parse(command, line)
+        self.assertIs(parsed.action, plain)
+        self.assertEqual(parsed.kwargs, {"target": line})
+
+    @given(first=NAMES, second=NAMES, owner=NAMES)
+    def test_the_split_keeps_the_first_owner_that_resolves(
+        self, first: str, second: str, owner: str
+    ) -> None:
+        """``ring on chain on Bob`` with only Bob an owner: the item is "ring on chain"."""
+        item = f"{first} on {second}"
+        assume(owner not in (first, second))
+        command = self.command([owner], {(owner, item)})
+        self.assertEqual(
+            parse(command, f"{item} on {owner}").kwargs, {"owner": owner, "item": item}
+        )
+
+    @given(owner=NAMES, item=NAMES)
+    def test_a_head_input_may_not_wait_on_a_clause(self, owner: str, item: str) -> None:
+        action = fake_action(
+            "look_at",
+            {"owner": Target(called(owner)), "item": Target(OwnedItem(frozenset({(owner, item)})))},
+        )
+        with self.assertRaises(ValueError):
+            Form("<item> [on <owner>]", action)
 
 
 class TheOneRuleThatPicksAForm(unittest.TestCase):

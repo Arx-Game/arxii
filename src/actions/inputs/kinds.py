@@ -70,12 +70,14 @@ class Choice(InputKind):
 
 @dataclass(frozen=True)
 class Number(InputKind):
-    """A whole number. ``reader`` turns typed text into one (an amount of coin)."""
+    """A whole number. ``reader`` turns typed text into one (an amount of coin), or gives None
+    when the text is not a number of this kind. A number already sent as a number is never
+    read again."""
 
     _: KW_ONLY
     minimum: int
     maximum: int | None = None
-    reader: Callable[[str], int] | None = None
+    reader: Callable[[str], int | None] | None = None
 
 
 @dataclass(frozen=True)

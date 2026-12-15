@@ -62,12 +62,14 @@ def bind_inputs(
 ) -> dict[str, Any]:
     """``kwargs`` with each of the action's declared inputs resolved.
 
-    A web id (under the input's ``web_key``) is looked up and then passed to ``admits``. An
-    object is passed to ``admits`` again, whoever resolved it. Typed text is matched with
-    ``named`` and taken only when it names one thing. ``labels`` holds the label the client
-    showed for each id, keyed as the id is, and is what a not-found line quotes. Keys the
-    action does not declare, and the web id keys, pass through untouched. An action that
-    declares nothing is returned as it came.
+    Inputs are bound in the order the action declares them, and ``bound`` holds those already
+    resolved, so an action declares an input after every input its shape reads
+    (``Shape.reads``). A web id (under the input's ``web_key``) is looked up and then passed
+    to ``admits``. An object is passed to ``admits`` again, whoever resolved it. Typed text
+    is matched with ``named`` and taken only when it names one thing. ``labels`` holds the
+    label the client showed for each id, keyed as the id is, and is what a not-found line
+    quotes. Keys the action does not declare, and the web id keys, pass through untouched.
+    An action that declares nothing is returned as it came.
 
     Raises:
         InputRefused: On the first input that is missing, not found, refused by a
@@ -135,11 +137,17 @@ def _bind_choice(name: str, kind: Choice, raw: object) -> Any:
     return _choice(name, kind, str(raw.value if isinstance(raw, kind.enum) else raw))
 
 
-def _number(name: str, kind: Number, text: str) -> int:
-    """``text`` as a whole number in range, with the lines ``parse_whole_number`` words."""
+def _number(name: str, kind: Number, text: str, *, typed: bool = True) -> int:
+    """``text`` as a whole number in range, with the lines ``parse_whole_number`` words.
+
+    Typed text goes through the kind's reader first; a reader that finds no number in it
+    leaves the text empty, which is refused as a missing number. ``typed`` is False for a
+    number that was already a number, which is only checked against its range.
+    """
     try:
-        if kind.reader is not None and text.strip():
-            text = str(kind.reader(text))
+        if typed and kind.reader is not None and text.strip():
+            read = kind.reader(text)
+            text = "" if read is None else str(read)
         return parse_whole_number(name, text, minimum=kind.minimum, maximum=kind.maximum)
     except CommandError as exc:
         raise InputRefused(exc.msg) from exc
@@ -148,6 +156,8 @@ def _number(name: str, kind: Number, text: str) -> int:
 def _bind_number(name: str, kind: Number, raw: object) -> int:
     if isinstance(raw, bool):
         return _number(name, kind, "")
+    if isinstance(raw, int):
+        return _number(name, kind, str(raw), typed=False)
     return _number(name, kind, str(raw))
 
 
