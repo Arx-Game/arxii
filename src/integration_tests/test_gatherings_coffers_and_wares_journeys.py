@@ -595,23 +595,23 @@ class KeepingAVault(JourneyCase):
         told = self.telnet(self.ysmay, "vault access remove Hobb")
         self.assertIn("Access revoked from Hobb.", told)
         told = self.telnet(self.ysmay, "vault access remove Hobb")
-        self.assertIn("That persona or organization was not on the access list.", told)
+        self.assertIn("That is not a valid target. Hobb is not on the access list.", told)
         told = self.telnet(self.ysmay, "vault access add Nobody")
-        self.assertIn("No persona named 'Nobody' was found.", told)
+        self.assertIn("'Nobody' not found.", told)
 
     def test_only_the_room_s_holder_controls_the_vault(self) -> None:
         told = self.telnet(self.hobb, "vault access add Hobb")
-        self.assertIn("You do not control this vault.", told)
+        self.assertIn("You are not able to do that.", told)
         told = self.telnet(self.hobb, "vault access list")
-        self.assertIn("You do not control this vault.", told)
+        self.assertIn("You are not able to do that.", told)
 
     def test_a_room_without_a_vault_says_so(self) -> None:
         parlour = self.make_room("The Parlour")
         self.hobb.location = parlour
         told = self.telnet(self.hobb, "vault status")
-        self.assertIn("There is no vault here.", told)
+        self.assertIn("That cannot be done now. There is no vault here.", told)
         told = self.telnet(self.hobb, "vault access add Ysmay")
-        self.assertIn("There is no vault here.", told)
+        self.assertIn("That cannot be done now. There is no vault here.", told)
 
 
 class BankingWithTheHouse(JourneyCase):

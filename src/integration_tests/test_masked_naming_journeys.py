@@ -450,7 +450,7 @@ class OldMaskNameJourneyTests(_StagCase):
         VaultDetails.objects.create(
             feature_instance=instance, founder_persona=self.owner, max_items=5
         )
-        self.assertEqual(self.told("vault access add Stag"), "No persona named 'Stag' was found.")
+        self.assertEqual(self.told("vault access add Stag"), "'Stag' not found.")
         event = create_event(
             name="Feast",
             location_id=self.profile.pk,
