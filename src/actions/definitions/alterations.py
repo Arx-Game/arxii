@@ -13,11 +13,19 @@ magical sight reads of it, from the web ``MageScarViewSet``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
+from actions.inputs.kinds import Choice, InputKind, Number, Record, Text
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
+from world.conditions.models import DamageType
+from world.items.constants import BodyRegion
+from world.magic.models import MagicalAlterationTemplate, PendingAlteration
 from world.magic.types import AlterationResolutionError
 
 logger = logging.getLogger(__name__)
@@ -28,7 +36,40 @@ if TYPE_CHECKING:
 
     from actions.types import ActionContext
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models import PendingAlteration
+
+
+class ScarVisibility(StrEnum):
+    """Whether a scar shows at rest, as a player types it and as the web sends it."""
+
+    YES = "yes"
+    NO = "no"
+
+
+def _open_pendings(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    """The pending Mage Scars the actor's character has not yet resolved."""
+    from world.magic.constants import PendingAlterationStatus  # noqa: PLC0415
+
+    try:
+        sheet = actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return PendingAlteration.objects.none()
+    return PendingAlteration.objects.filter(
+        character=sheet, status=PendingAlterationStatus.OPEN
+    ).select_related("character", "origin_resonance")
+
+
+def _library_entries(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return MagicalAlterationTemplate.objects.filter(is_library_entry=True).select_related(
+        "condition_template"
+    )
+
+
+def _any_template(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return MagicalAlterationTemplate.objects.select_related("condition_template")
+
+
+def _damage_types(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return DamageType.objects.all()
 
 
 def _entry_lines(kwargs: dict[str, Any]) -> dict[str, str]:
@@ -49,28 +90,45 @@ class ResolveAlterationAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
+    # The pending scar is found by its number or its resonance's name; a library entry or a
+    # parent by its number or its scar's name. The web sends each under ``<name>_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "pending": Record(NamedRow(PendingAlteration, _open_pendings, "origin_resonance.name")),
+        "library_template": Record(
+            NamedRow(MagicalAlterationTemplate, _library_entries, "condition_template.name"),
+            optional=True,
+        ),
+        "name": Text(optional=True),
+        "player_description": Text(optional=True),
+        "observer_description": Text(optional=True),
+        "weakness_damage_type": Record(NamedRow(DamageType, _damage_types), optional=True),
+        "weakness_magnitude": Number(minimum=0, optional=True),
+        "resonance_bonus_magnitude": Number(minimum=0, optional=True),
+        "social_reactivity_magnitude": Number(minimum=0, optional=True),
+        "is_visible_at_rest": Choice(ScarVisibility, optional=True),
+        "parent_template": Record(
+            NamedRow(MagicalAlterationTemplate, _any_template, "condition_template.name"),
+            optional=True,
+        ),
+        "body_region": Choice(BodyRegion, optional=True),
+        "entry_line": Text(optional=True),
+        "own_entry_line": Text(optional=True),
+    }
+
     def _resolve_library(  # noqa: PLR0913 - the pick, its actor and the refused entry lines
         self,
         pending: PendingAlteration,
-        library_template_id: int,
+        library_template: MagicalAlterationTemplate,
         account: AccountDB | None,
         is_staff: bool,
         sheet: CharacterSheet,
         entry_lines: dict[str, str],
     ) -> tuple[Any, str]:
         """Resolve via a library entry; return (resolution_result, error_message)."""
-        from world.magic.models import MagicalAlterationTemplate  # noqa: PLC0415
         from world.magic.services import (  # noqa: PLC0415
             resolve_pending_alteration,
             validate_alteration_resolution,
         )
-
-        try:
-            library_template = MagicalAlterationTemplate.objects.select_related(
-                "condition_template"
-            ).get(pk=library_template_id, is_library_entry=True)
-        except MagicalAlterationTemplate.DoesNotExist:
-            return None, "That library entry was not found."
 
         try:
             errors = validate_alteration_resolution(
@@ -123,15 +181,26 @@ class ResolveAlterationAction(Action):
         player_description = kwargs.get("player_description", "")
         observer_description = kwargs.get("observer_description", "")
         weakness_damage_type = kwargs.get("weakness_damage_type")
-        weakness_magnitude = kwargs.get("weakness_magnitude", 0)
-        resonance_bonus_magnitude = kwargs.get("resonance_bonus_magnitude", 0)
-        social_reactivity_magnitude = kwargs.get("social_reactivity_magnitude", 0)
-        is_visible_at_rest = kwargs.get("is_visible_at_rest", False)
+        weakness_magnitude = kwargs.get("weakness_magnitude") or 0
+        resonance_bonus_magnitude = kwargs.get("resonance_bonus_magnitude") or 0
+        social_reactivity_magnitude = kwargs.get("social_reactivity_magnitude") or 0
+        is_visible_at_rest = kwargs.get("is_visible_at_rest") == ScarVisibility.YES
         parent_template = kwargs.get("parent_template")
         is_library_entry = kwargs.get("is_library_entry", False)
         body_region = str(kwargs.get("body_region") or "")
         sight_text = str(kwargs.get("sight_text") or "").strip()
         entry_lines = _entry_lines(kwargs)
+        missing = [
+            word
+            for word, value in (
+                ("name", name),
+                ("player", player_description),
+                ("observer", observer_description),
+            )
+            if not str(value).strip()
+        ]
+        if missing:
+            return None, f"Missing scratch fields: {', '.join(sorted(missing))}"
 
         weakness_damage_type_id = weakness_damage_type.pk if weakness_damage_type else None
         parent_template_id = parent_template.pk if parent_template else None
@@ -195,33 +264,17 @@ class ResolveAlterationAction(Action):
         sheet: CharacterSheet,
         kwargs: dict[str, Any],
     ) -> tuple[Any, str]:
-        """Look up the pending alteration and dispatch; return (result, error_message)."""
-        from world.magic.constants import PendingAlterationStatus  # noqa: PLC0415
-        from world.magic.models import PendingAlteration  # noqa: PLC0415
+        """Dispatch the pending scar the inputs found; return (result, error_message)."""
         from world.scenes.scene_admin_services import resolve_actor_account  # noqa: PLC0415
 
-        pending_id = kwargs.get("pending_id")
-        if not isinstance(pending_id, int):
-            return None, "Which pending alteration do you want to resolve?"
-
-        try:
-            pending = PendingAlteration.objects.select_related("character").get(
-                pk=pending_id,
-                character=sheet,
-                status=PendingAlterationStatus.OPEN,
-            )
-        except PendingAlteration.DoesNotExist:
-            return None, "You have no open pending alteration with that id."
-
+        pending = kwargs["pending"]
         account = resolve_actor_account(actor)
         is_staff = bool(account and account.is_staff)
-        library_template_id = kwargs.get("library_template_id")
-        if library_template_id is not None:
-            if not isinstance(library_template_id, int):
-                return None, "A valid library entry is required."
+        library_template = kwargs.get("library_template")
+        if library_template is not None:
             return self._resolve_library(
                 pending,
-                library_template_id,
+                library_template,
                 account,
                 is_staff,
                 sheet,
@@ -241,8 +294,6 @@ class ResolveAlterationAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
         try:
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
@@ -259,6 +310,38 @@ class ResolveAlterationAction(Action):
                 data={"status": "RESOLVED", "event_id": result.event.pk},
             )
         return ActionResult(success=False, message=message)
+
+
+@dataclass
+class ListPendingAlterationsAction(Action):
+    """List the Mage Scars the character has yet to resolve (#1490, #5350)."""
+
+    key: str = "list_pending_alterations"
+    name: str = "Pending Mage Scars"
+    icon: str = "scar"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        pendings = list(_open_pendings(actor).select_related("origin_affinity", "triggering_scene"))
+        if not pendings:
+            return ActionResult(success=True, message="You have no pending Mage Scars.")
+        lines = ["|wPending Mage Scars:|n"]
+        for pending in pendings:
+            scene = pending.triggering_scene
+            scene_text = f" (scene {scene.pk})" if scene else ""
+            cosmetic_text = " (cosmetic: no drawbacks, does not hold back advancement)"
+            lines.append(
+                f"  [#{pending.pk}] Tier {pending.get_tier_display()} — "
+                f"{pending.origin_affinity.name}/{pending.origin_resonance.name}{scene_text}"
+                f"{cosmetic_text if pending.is_cosmetic else ''}"
+            )
+        return ActionResult(success=True, message="\n".join(lines))
 
 
 @dataclass
@@ -282,8 +365,6 @@ class SetScarLookAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
         from world.magic.exceptions import ScarLookRefused  # noqa: PLC0415
         from world.magic.services.alterations import (  # noqa: PLC0415
             editable_scars,

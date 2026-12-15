@@ -1062,6 +1062,7 @@ class PendingAlterationViewSet(
         """Resolve a pending alteration via author-from-scratch or library path."""
         from actions.definitions.alterations import (  # noqa: PLC0415
             ResolveAlterationAction,
+            ScarVisibility,
         )
 
         pending = self.get_object()
@@ -1095,7 +1096,9 @@ class PendingAlterationViewSet(
                     "weakness_magnitude": data.get("weakness_magnitude", 0),
                     "resonance_bonus_magnitude": data.get("resonance_bonus_magnitude", 0),
                     "social_reactivity_magnitude": data.get("social_reactivity_magnitude", 0),
-                    "is_visible_at_rest": data.get("is_visible_at_rest", False),
+                    "is_visible_at_rest": ScarVisibility.YES
+                    if data.get("is_visible_at_rest", False)
+                    else ScarVisibility.NO,
                     "parent_template": data.get("parent_template_id"),
                     "body_region": data.get("body_region", ""),
                     "sight_text": data.get("sight_text", ""),

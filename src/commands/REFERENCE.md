@@ -441,7 +441,7 @@ read it when working on a specific command. The traps that apply to every comman
   character_sheet`, raising `RelationshipBondNotOwned`) — protects the web path too, since
   both routes converge on the same service call. Proves the direct-viewset→Action telnet
   pattern (#1337)
-- **`alterations.py`**: `CmdMageScar` (`scar`) — telnet face of `ResolveAlterationAction` (#1490); lists and resolves pending Mage Scars by library template or scratch-authored fields. Uses namespaced `scar list` / `scar resolve <id> ...` subcommands.
+- **`alterations.py`**: `CmdMageScar` (`scar`) — telnet face of `ResolveAlterationAction` (#1490); lists (`ListPendingAlterationsAction`) and resolves pending Mage Scars by library template or scratch-authored fields, all on forms (#5350). `scar` / `scar list`, and `scar resolve <pending> [scratch] [template=<library scar>] [name=] [player=] [observer=] [weakness=<damage type>] [weak_mag=] [res_mag=] [social_mag=] [visible=yes|no] [parent=<scar>] [spot=<body spot>] [entry=] [ownentry=]`. Each `word=` value runs to the next such word, so a description keeps its spaces. The pending scar is found by number or its resonance's name, a library or parent scar by number or name, a damage type by name; a name that finds none is the shared "'<typed>' not found." The web view sends `pending_id`, `library_template_id`, `weakness_damage_type`, `parent_template` and `is_visible_at_rest` as "yes" or "no".
 - **`imbue.py`**: `CmdImbue` (`thread imbue`) — finisher for the Rite of Imbuing CEREMONY;
   parses `thread imbue thread=<name|id> amount=<n> [resonance=<name>]` (`resonance=` names the held
   resonance that pays and whose row of the thread grows, #5123; left out, the thread's leading

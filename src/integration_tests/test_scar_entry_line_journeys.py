@@ -32,7 +32,11 @@ from evennia.utils.idmapper.models import flush_cache
 from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
-from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
 from world.conditions.services import apply_condition
 from world.magic.constants import (
     MIN_ALTERATION_DESCRIPTION_LENGTH,
@@ -327,6 +331,61 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         self.assertEqual(scar.entry_line, CANDLES)
         self.walk(self.rook, self.taproom)
         self.assertEqual(len(self.lines_for(self.ysmay)), 1)
+
+
+class ScarTelnetJourneys(ScarEntryLineScenario):
+    """Rook types the lines of ``scar`` for her pending Mage Scar."""
+
+    def test_the_list_names_her_pending_scar_and_is_empty_once_it_is_resolved(self) -> None:
+        DamageTypeFactory(name="fire")
+        for line in ("scar", "scar list"):
+            self.assertIn(f"[#{self.pending_pk}] Tier", self.telnet(self.rook, line))
+        self.assertIn("Primal/Wrath", self.telnet(self.rook, "scar"))
+        self.assertIn(
+            "You resolve the Mage Scar 'Candle Ward'.",
+            self.telnet(
+                self.rook,
+                f"scar resolve {self.pending_pk} name=Candle Ward "
+                f"player={'warm wax ' * 6}observer={'guttering flame ' * 4}"
+                "weakness=fire weak_mag=1 res_mag=1 social_mag=0 visible=yes spot=left arm",
+            ),
+        )
+        self.assertIn("You have no pending Mage Scars.", self.telnet(self.rook, "scar"))
+        scar = MagicalAlterationTemplate.objects.get(condition_template__name="Candle Ward")
+        self.assertTrue(scar.is_visible_at_rest)
+        self.assertEqual(scar.weakness_damage_type.name, "fire")
+
+    def test_a_library_scar_is_found_by_its_name_or_number(self) -> None:
+        library = MagicalAlterationTemplateFactory(
+            condition_template=ConditionTemplateFactory(
+                name="Library Ward",
+                player_description="Player sees this.",
+                observer_description="Observer sees this.",
+            ),
+            tier=self.pending.tier,
+            origin_affinity=self.pending.origin_affinity,
+            origin_resonance=self.pending.origin_resonance,
+            is_library_entry=True,
+        )
+        self.assertIn(
+            "'Nothing' not found.",
+            self.telnet(self.rook, f"scar resolve {self.pending_pk} template=Nothing"),
+        )
+        self.assertIn(
+            "You resolve the Mage Scar 'Library Ward'.",
+            self.telnet(self.rook, f"scar resolve {self.pending_pk} template={library.pk}"),
+        )
+
+    def test_a_pending_scar_not_hers_and_missing_fields_are_refused(self) -> None:
+        self.assertIn("'999999' not found.", self.telnet(self.rook, "scar resolve 999999 name=X"))
+        self.assertIn(
+            "Missing scratch fields: observer, player",
+            self.telnet(self.rook, f"scar resolve {self.pending_pk} name=Candle Ward"),
+        )
+        self.assertIn("scar resolve <pending>", self.telnet(self.rook, "scar resolve"))
+        self.assertIn("scar list", self.telnet(self.rook, "scar whenever"))
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, PendingAlterationStatus.OPEN)
 
 
 class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
