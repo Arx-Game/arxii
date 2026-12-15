@@ -142,7 +142,9 @@ class GMToolNameSearchTests(TestCase):
             self.gwen, target_name="Alice", distinction_slug="no-such-distinction"
         )
         self.assertNotIn(missing, awarded.message)
-        self.assertNotIn(missing, self._types(self.gwen, "moment tag Alice=<no such moment>"))
+        self.assertNotIn(
+            "'Alice' not found.", self._types(self.gwen, "moment tag Alice=<no such moment>")
+        )
         self._types(self.gwen, "gm summon Alice")
         self.assertTrue(GMSummonOffer.objects.filter(target_sheet=self.alice.sheet_data).exists())
         self._protects(self.gwen)
@@ -153,7 +155,9 @@ class GMToolNameSearchTests(TestCase):
         self.assertTrue(shade.success, shade.message)
 
     def test_the_same_tools_tell_an_ordinary_player_nothing(self) -> None:
-        self.assertIn("Could not find", self._types(self.pat, "moment tag Alice=<no such moment>"))
+        self.assertIn(
+            "'Alice' not found.", self._types(self.pat, "moment tag Alice=<no such moment>")
+        )
         self._types(self.pat, "gm summon Alice")
         self.assertFalse(GMSummonOffer.objects.exists())
         self.assertIn("No character found named", self._protects(self.pat))

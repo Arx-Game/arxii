@@ -6,7 +6,11 @@ yes/no kwarg or an id is read the same way by every action that takes one.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
+    from evennia.objects.models import ObjectDB
 
 # The spellings of "yes" a typed or web caller may send.
 TRUTHY_KWARG_VALUES = frozenset({"yes", "y", "true", "1"})
@@ -40,3 +44,18 @@ def wire_item_id(raw_id: object) -> int | None:
             return None
         return id_kwarg(raw_id.get("target_id"))
     return id_kwarg(raw_id)
+
+
+def acting_account(
+    actor: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the acting character, or None for an account call
+    kwargs: dict[str, Any],
+) -> AccountDB | None:
+    """The account an account-authorized act is done under (#5350).
+
+    The actor's own account outranks a supplied one: the ``account`` kwarg exists for the
+    account-scoped web views and tests that run an action with no character, never for a client
+    to assert whose account it is (``SERVER_SUPPLIED_KWARGS``).
+    """
+    if actor is not None:
+        return actor.account
+    return kwargs.get("account")

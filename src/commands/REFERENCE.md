@@ -1692,26 +1692,24 @@ read it when working on a specific command. The traps that apply to every comman
   `world/magic/services/drift_correction.py` and `world/magic/services/settling_preview.py`.
 
 ### Magic-Adjacent Commands (`commands/`)
-- **`dramatic_moments.py`** (#2183, #2227): `CmdMoment` (`moment`) — the GM-facing
-  Dramatic Moment Suggestion inbox surfaced by technique entrances. `moment suggestions`
-  lists PENDING suggestions for the active scene here; `moment confirm <id>` / `moment
-  dismiss <id>` resolve one. Account-authorized (mirrors `CmdEvent`'s host-lifecycle
-  dispatch: `actor=None, account=self.caller.account`) via
-  `ConfirmDramaticMomentSuggestionAction` / `DismissDramaticMomentSuggestionAction`
-  (`actions/definitions/dramatic_moments.py`) — the same seam the web `GMPromptViewSet`
-  (#4101; retired the dedicated `DramaticMomentSuggestionViewSet`) uses. GM-gated (scene GM, owner, or staff) entirely in
-  the Actions; no business logic in the command. `moment tag <character>=<type>` (#2227)
-  is the direct-tagging telnet parity for the web `DramaticMomentTagDialog` — a thin
-  command calling `create_dramatic_moment_tag` directly (the same service the web
-  serializer calls, not via an Action). `moment tag list` browses the authored
-  `DramaticMomentType` catalog; a type with no resonance lists as "their own resonance",
-  since its grant follows the character's own (#4323: it had raised on that row). Both GM-gated via `_account_can_gm_scene` on the caller's
-  active scene (#5327 narrows what a tag may do: only the scene's GM and staff name a resonance the
-  character does not already have, nobody tags a character she plays, a character who is not part of the
-  scene is refused ("That character is not part of this scene."), and a worn payer refuses the tag before it
-  is written; the service decides all of it, so `moment confirm` for the GM's own character is refused with
-  the same line). Its `func` sends a `CommandError` the way `ArxCommand.func` does, typed
-  `error` with the structured `command_error` frame (#3657 tranche 11: the override had sent a
-  bare line the web could not place); the tagged name resolves through a quiet global search
-  and an absent name is the command's own line (the loud search had sent Evennia's bare line
-  and the command then said nothing); several matches are named.
+- **`dramatic_moments.py`** (#2183, #2227, #5350): `CmdMoment` (`moment`) — the GM-facing
+  Dramatic Moment Suggestion inbox surfaced by technique entrances, all on forms.
+  `moment suggestions` (`ListMomentSuggestionsAction`) lists PENDING suggestions for the active
+  scene here; `moment confirm <id>` / `moment dismiss <id>` resolve one
+  (`ConfirmDramaticMomentSuggestionAction` / `DismissDramaticMomentSuggestionAction`,
+  `actions/definitions/dramatic_moments.py`, the same seam the web `GMPromptViewSet` (#4101)
+  uses). The actor's own account authorizes (`acting_account`, `actions/kwarg_parsing.py`); the
+  `account` kwarg is for the web view and tests that run an action with no character.
+  GM-gated (scene GM, owner, or staff) entirely in the Actions. `moment tag <character>=<type>
+  [resonance=<name>]` (`TagDramaticMomentAction`, #2227) is the direct-tagging telnet parity for
+  the web `DramaticMomentTagDialog`: the character is found as a GM tool finds a real name, the
+  type and the resonance by name, and the action calls `create_dramatic_moment_tag`.
+  `moment tag list` (`ListDramaticMomentTypesAction`) browses the authored `DramaticMomentType`
+  catalog; a type with no resonance lists as "their own resonance", since its grant follows the
+  character's own (#4323). Both GM-gated via `_account_can_gm_scene` on the actor's active scene
+  (#5327 narrows what a tag may do: only the scene's GM and staff name a resonance the
+  character does not already have, nobody tags a character she plays, a character who is not
+  part of the scene is refused ("That character is not part of this scene."), and a worn payer
+  refuses the tag before it is written; the service decides all of it, so `moment confirm` for
+  the GM's own character is refused with the same line). A name that is not found, an unknown
+  type and an unknown resonance are the shared "'<typed>' not found." line.

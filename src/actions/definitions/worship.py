@@ -12,6 +12,7 @@ from actions.definitions.worship_inputs import ACTIVE_BEING, OfferedPledge
 from actions.inputs.kinds import Flag, InputKind, Number, Record, Target, Text
 from actions.inputs.requirements import IsItem
 from actions.inputs.shapes import Carried, PersonSeen, RealPerson
+from actions.kwarg_parsing import acting_account
 from actions.types import ActionContext, TargetType
 from world.gm.constants import GMLevel
 
@@ -448,9 +449,7 @@ class SendVisionAction(Action):
         from world.worship.models import Prayer  # noqa: PLC0415
         from world.worship.prayer_services import send_vision  # noqa: PLC0415
 
-        # An actor's own account outranks a supplied one; the kwarg exists for the
-        # account-scoped telnet face and tests, never for a client to assert staff.
-        account = actor.account if actor is not None else kwargs.get("account")
+        account = acting_account(actor, kwargs)
         if not isinstance(account, AccountDB) or not account.is_staff:
             return ActionResult(success=False, message="Only staff send visions.")
         recipient = kwargs["recipient"].character.sheet_data

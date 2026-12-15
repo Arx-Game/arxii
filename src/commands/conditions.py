@@ -57,7 +57,7 @@ class CmdBreakFree(ArxCommand):
     help_category = "Conditions"
     forms = (
         Form("", BreakFreeAction),
-        Form("<condition_name>", BreakFreeAction),
+        Form("<condition>", BreakFreeAction),
     )
 
 

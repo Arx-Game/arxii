@@ -45,7 +45,16 @@ from actions.errors import (
     RefusalReason,
 )
 from actions.inputs.binding import bind_inputs, offered_rows
-from actions.inputs.kinds import Choice, InputKind, Number, Pair, PairValue, ShapedInput, Target
+from actions.inputs.kinds import (
+    Choice,
+    InputKind,
+    Number,
+    Pair,
+    PairValue,
+    ShapedInput,
+    Target,
+    Text,
+)
 from actions.inputs.requirements import HasCapability, HasProperty, IsItem, Requirement
 from actions.inputs.shapes import (
     Carried,
@@ -58,6 +67,7 @@ from actions.inputs.shapes import (
     Present,
     label_of,
 )
+from actions.kwarg_parsing import acting_account
 from actions.player_interface import (
     _dispatch_scene_adaptive,
     _web_dispatch_kwargs,
@@ -933,6 +943,31 @@ class InputShapeProperties(HypothesisTestCase):
         ``Action._bind_inputs``."""
         for key, action in ACTIONS_BY_KEY.items():
             self.assertIs(type(action)._bind_inputs, Action._bind_inputs, key)
+
+    def test_no_text_input_is_a_name_to_look_up(self) -> None:
+        """A name a player types is found by a shape, never carried as text for the body to
+        search: no action declares a ``Text`` input called ``<thing>_name`` or
+        ``<things>_names``. ``custom_name`` is the one name a player gives rather than finds."""
+        offenders = [
+            f"{key}: {name}"
+            for key, action in ACTIONS_BY_KEY.items()
+            for name, kind in action.inputs.items()
+            if isinstance(kind, Text)
+            and name.endswith(("_name", "_names"))
+            and name != "custom_name"
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_the_actors_own_account_outranks_a_supplied_one(self) -> None:
+        """An account-authorized act reads the account from the actor when it has one; a client
+        cannot assert another."""
+        mine = MagicMock()
+        supplied = MagicMock()
+        actor = MagicMock(account=mine)
+
+        self.assertIs(acting_account(actor, {"account": supplied}), mine)
+        self.assertIs(acting_account(None, {"account": supplied}), supplied)
+        self.assertIsNone(acting_account(None, {}))
 
     @given(extras=EXTRAS)
     @settings(max_examples=25, deadline=None)

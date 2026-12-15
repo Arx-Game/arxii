@@ -12,8 +12,8 @@ from actions.constants import ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
 from actions.errors import TARGET_NOT_HERE_MESSAGE, ActionDispatchError
-from actions.inputs.kinds import Flag, IdUnder, InputKind, Number, Record, Target, Text
-from actions.inputs.shapes import PersonSeen, Shape, best_named
+from actions.inputs.kinds import Flag, IdUnder, InputKind, Number, Record, Target
+from actions.inputs.shapes import NamedRow, PersonSeen, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
 from actions.types import (
     ActionContext,
@@ -22,6 +22,7 @@ from actions.types import (
     TargetFilters,
     TargetType,
 )
+from world.conditions.models import ConditionInstance
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -30,7 +31,6 @@ if TYPE_CHECKING:
 
     from actions.round_context import RoundContext
     from world.combat.round_context import CombatRoundContext
-    from world.conditions.models import ConditionInstance
 
 _RALLY_SPENT_MESSAGE = ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message
 
@@ -298,12 +298,27 @@ class TreatConditionAction(Action):
 treat_condition = TreatConditionAction()
 
 
+def _breakable_on(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    """The conditions on ``actor`` she may fight off."""
+    from world.conditions.services import breakable_condition_filter  # noqa: PLC0415
+
+    return (
+        ConditionInstance.objects.select_related("condition", "condition__category")
+        .filter(breakable_condition_filter(), target=actor, resolved_at__isnull=True)
+        .exclude(condition__break_free_mode="none")
+    )
+
+
 @dataclass
 class BreakFreeAction(Action):
     """Attempt to break free from a behavior-altering condition (#2706)."""
 
     # The condition to fight, by name; left out, the most severe one on her.
-    inputs: ClassVar[dict[str, InputKind]] = {"condition_name": Text(optional=True)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "condition": Record(
+            NamedRow(ConditionInstance, _breakable_on, name_field="condition.name"), optional=True
+        )
+    }
 
     key: str = "break_free"
     name: str = "Break Free"
@@ -317,26 +332,13 @@ class BreakFreeAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.conditions.models import ConditionInstance  # noqa: PLC0415
-        from world.conditions.services import (  # noqa: PLC0415
-            attempt_break_free,
-            breakable_condition_filter,
-        )
+        from world.conditions.services import attempt_break_free  # noqa: PLC0415
         from world.magic.constants import ResistResult  # noqa: PLC0415
 
-        condition_name = kwargs.get("condition_name")
-
-        instances = (
-            ConditionInstance.objects.select_related("condition", "condition__category")
-            .filter(
-                breakable_condition_filter(),
-                target=actor,
-                resolved_at__isnull=True,
-            )
-            .exclude(condition__break_free_mode="none")
-        )
-        if condition_name:
-            instances = instances.filter(condition__name__iexact=condition_name)
+        instances = _breakable_on(actor)
+        chosen = kwargs.get("condition")
+        if chosen is not None:
+            instances = instances.filter(pk=chosen.pk)
 
         if not instances.exists():
             return ActionResult(

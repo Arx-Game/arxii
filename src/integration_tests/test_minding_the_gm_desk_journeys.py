@@ -44,7 +44,7 @@ from world.scenes.models import Interaction
 from world.societies.constants import RenownRisk
 from world.societies.factories import OrganizationFactory, SocietyFactory
 
-NOT_HERE = "Could not find '{}'."
+NOT_HERE = "'{}' not found."
 
 
 def staff(case: JourneyCase, character) -> None:
@@ -353,6 +353,8 @@ class AnsweringAPrompt(JourneyCase):
         elsewhere = self.make_room("The Road")
         self.hobb.location = elsewhere
         self.hobb.save()
+        # A GM works from a GM character, which finds the prompt's subject wherever they stand.
+        self.hobb.is_story_runner = True
         told = self.telnet(self.hobb, f"gm prompt send {his.pk}")
         self.assertIn("Narrate that prompt from the scene it happened in.", told)
         self.assertEqual(GMPromptNarration.objects.filter(prompt=his).count(), 0)
@@ -457,9 +459,7 @@ class SuggestingADramaticMoment(JourneyCase):
         )
 
     def test_a_suggestion_is_listed_for_the_gm_alone_and_confirmed_once(self) -> None:
-        usage = (
-            "Usage: moment suggestions|confirm <id>|dismiss <id>|tag <character>=<type>|tag list"
-        )
+        usage = "moment tag <target>= <moment_type> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment"))
         self.assertIn(usage, self.telnet(self.hobb, "moment frobnicate"))
         listed = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
@@ -471,7 +471,7 @@ class SuggestingADramaticMoment(JourneyCase):
             self.assertIn("No pending dramatic-moment suggestions in this scene.", told)
             self.assertNotIn(str(self.suggestion.pk), told)
 
-        self.assertIn("Usage: moment confirm <id>", self.telnet(self.hobb, "moment confirm"))
+        self.assertIn("moment confirm <suggestion_id>", self.telnet(self.hobb, "moment confirm"))
         self.assertIn(
             "Only the scene's GM, owner, or staff may resolve dramatic-moment suggestions.",
             self.telnet(self.ysmay, f"moment confirm {self.suggestion.pk}"),
@@ -558,9 +558,7 @@ class SuggestingADramaticMoment(JourneyCase):
         self.assertIn("Available dramatic-moment types:", types)
         self.assertIn("A Flourish of Steel", types)
         self.assertIn("Steel (15)", types)
-        usage = (
-            "Usage: moment suggestions|confirm <id>|dismiss <id>|tag <character>=<type>|tag list"
-        )
+        usage = "moment tag <target>= <moment_type> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment tag"))
         self.assertIn(usage, self.telnet(self.hobb, "moment tag Caddoc"))
         self.assertIn(
@@ -592,12 +590,11 @@ class SuggestingADramaticMoment(JourneyCase):
         )
         ObjectDBFactory(db_key="Pebble", location=self.lantern)
         self.assertIn(
-            "That is not a character.",
+            NOT_HERE.format("Pebble"),
             self.telnet(self.hobb, "moment tag Pebble=A Flourish of Steel"),
         )
         self.assertIn(
-            "No dramatic-moment type named 'Nothing'. Available: A Flourish of Steel",
-            self.telnet(self.hobb, "moment tag Caddoc=Nothing"),
+            NOT_HERE.format("Nothing"), self.telnet(self.hobb, "moment tag Caddoc=Nothing")
         )
         self.assertFalse(
             DramaticMomentTag.objects.filter(character_sheet=self.caddoc.sheet_data).exists()
@@ -638,7 +635,7 @@ class SuggestingADramaticMoment(JourneyCase):
             ),
         )
         self.assertIn(
-            "No resonance named 'Nothing'.",
+            NOT_HERE.format("Nothing"),
             self.telnet(self.hobb, "moment tag Ysmay=A Flourish of Steel resonance=Nothing"),
         )
 
