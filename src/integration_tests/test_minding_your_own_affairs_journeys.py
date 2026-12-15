@@ -354,9 +354,15 @@ class SettingHerTerms(JourneyCase):
 
         usage = "consent whitelist add <persona> to <category>"
         self.assertIn(usage, self.telnet(self.ysmay, "consent nonsense"))
-        self.assertIn(usage, self.telnet(self.ysmay, "consent category romantic"))
+        self.assertIn(
+            "consent category <category>=<everyone|",
+            self.telnet(self.ysmay, "consent category romantic"),
+        )
         self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist"))
-        self.assertIn(usage, self.telnet(self.ysmay, "consent blacklist frobnicate Hobb"))
+        self.assertIn(
+            "consent blacklist add <persona> to <category>",
+            self.telnet(self.ysmay, "consent blacklist frobnicate Hobb"),
+        )
         self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist add Hobb"))
         self.assertIn(
             "consent blacklist remove <entry> from <category>",
@@ -625,8 +631,9 @@ class GatheringTheLeavings(JourneyCase):
 
         # Gathering is done where the crime happened, on a Gather Evidence roll.
         self.ysmay.move_to(self.street, quiet=True)
+        # The listing and the gather name only what her crime left in the room she is in.
         self.assertIn(
-            "You must be standing where the crime happened to do that.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.ysmay, f"evidence gather {evidence.pk}"),
         )
         self.ysmay.move_to(self.alley, quiet=True)

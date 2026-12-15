@@ -392,7 +392,7 @@ class TypedRealNameJourneyTests(_StagCase):
         CrimeEvidenceFactory(state=EvidenceState.GATHERED, item_instance=item)
         for name in ("Rook", "Stag"):
             told = self.told(f"frame {name} = no-such-crime : a lie")
-            self.assertEqual(told, "There's no such crime to pin on them.", name)
+            self.assertEqual(told, "'no-such-crime' not found.", name)
 
     def test_the_speaker_line_is_cleared_of_the_mask(self) -> None:
         """Regression for #5403. The Stag joined the line, and the Stag is who is skipped."""
