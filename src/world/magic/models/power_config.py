@@ -183,6 +183,15 @@ class CapabilityPowerConfig(SharedMemoryModel):
             "Must be at least 1 (0 would divide by zero)."
         ),
     )
+    power_per_level = models.PositiveIntegerField(
+        default=10,
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "Power required to add one level to a capability. Lower = steeper curve. "
+            "At 10, a character at power 30 sits three levels up. Must be at least 1 "
+            "(0 would divide by zero)."
+        ),
+    )
 
     class Meta:
         verbose_name = "Capability Power Config"

@@ -194,6 +194,15 @@ class CapabilityType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "granted/specialty capabilities leave it 0."
         ),
     )
+    innate_level_tenths = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "The level every character has in this capability before modifiers and "
+            "conditions, in tenths of a level on the check curve (10 = level 1, the "
+            "unimpaired mortal). Foundational capacities and the senses are 10; "
+            "granted or specialty capabilities leave it 0."
+        ),
+    )
     prerequisite = models.ForeignKey(
         "arxii.Prerequisite",
         on_delete=models.SET_NULL,
@@ -1312,6 +1321,15 @@ class ConditionCapabilityEffect(NaturalKeyMixin, RelatedCacheClearingMixin, Cond
             "Additive modifier on the capability ladder (ADR-0164). Negative "
             "reduces, positive enhances; a block is a negative sized to the tier "
             "it must beat (mundane -20, potent -100, absolute -1000)."
+        ),
+    )
+    level_tenths = models.SmallIntegerField(
+        default=0,
+        help_text=(
+            "Levels this effect adds to the capability, in tenths of a level on the "
+            "check curve. Negative reduces, positive enhances (-10 is one level down, "
+            "+5 is half a level up); a block is a negative large enough to take the "
+            "capability to level 0."
         ),
     )
 
