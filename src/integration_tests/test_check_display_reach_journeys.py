@@ -292,6 +292,8 @@ class ADisarmedTrapIsSeenByEveryoneInTheRoom(_ARollThatCanKill):
             consequence_pool=self.pool,
             disarm_check_type=self.check,
             detect_check_type=self.check,
+            # Seen by Kell: a disarm names a trap she sees here, never a hidden one by its number.
+            is_hidden=False,
         )
 
     def disarm(self):

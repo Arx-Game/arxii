@@ -439,8 +439,8 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn(f"[{table.pk}] {table.name}", told)
         self.assertIn("Open group requests: 1", told)
         self.assertIn(f"[{request.pk}] The Iron Banner", told)
-        self.assertIn("gm claim <request_id>", self.telnet(ravenna, "gm frobnicate"))
-        self.assertIn("gm claim <request_id>", self.telnet(ravenna, "gm claim"))
+        self.assertIn("gm claim <request>", self.telnet(ravenna, "gm frobnicate"))
+        self.assertIn("gm claim <request>", self.telnet(ravenna, "gm claim"))
         tam = self.make_player("Tam", room=self.room)
         self.assertIn(
             "You must have a GM profile to use this command.", self.telnet(tam, "gm dashboard")
@@ -459,7 +459,7 @@ class RisingAndFallingInACovenant(JourneyCase):
             self.telnet(tam, f"gm claim {request.pk}"),
         )
         self.assertIn(
-            "'request_id' must be a whole number of 1 or more.",
+            "'request' must be a whole number of 1 or more.",
             self.telnet(ravenna, "gm claim abc"),
         )
         told = self.telnet(ravenna, f"gm claim {request.pk}")
@@ -512,7 +512,7 @@ class RisingAndFallingInACovenant(JourneyCase):
             "covenant kick <target> [in <covenant>]", self.telnet(self.ysmay, "covenant kick")
         )
         self.assertIn(
-            "covenant rank <target>= <rank> [in <covenant>]",
+            "covenant rank <target>=<rank> [in <covenant>]",
             self.telnet(self.ysmay, "covenant rank"),
         )
         self.assertIn(
