@@ -14,9 +14,15 @@ Legend deeds.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any, ClassVar
+
+from evennia.objects.models import ObjectDB
 
 from actions.base import Action
+from actions.errors import TARGET_INVALID_MESSAGE, InputRefused, RefusalReason
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import Shape, best_named, perceives
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import (
     HasCharacterSheetPrerequisite,
     IsExitRoomOwnerPrerequisite,
@@ -26,8 +32,53 @@ from actions.types import ActionContext, ActionResult, TargetType
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 
-if TYPE_CHECKING:
-    from evennia.objects.models import ObjectDB
+
+@dataclass(frozen=True)
+class ExitHere(Shape):
+    """An exit that stands in the actor's room and that she perceives, by its name or an alias.
+
+    The value is the exit object. The web sends its number under ``exit_id``.
+    """
+
+    needs_room: ClassVar[bool] = True
+
+    @staticmethod
+    def _exits(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[ObjectDB]:
+        """The exits of the room she stands in that she perceives."""
+        room = actor.location
+        if room is None:
+            return []
+        return [each for each in room.contents if each.destination and perceives(actor, each)]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, ObjectDB) and any(
+            each.pk == value.pk for each in self._exits(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._exits(actor), lambda each: [each.key, *each.aliases.all()])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._exits(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        exit_id = id_kwarg(raw_id)
+        return next((each for each in self._exits(actor) if each.pk == exit_id), None)
+
+
+_EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere())}
+
+
+def _not_locked(actor: ObjectDB, exit_obj: ObjectDB) -> ActionResult:
+    """The refusal for an exit the act needs locked: the shared line and the property reason."""
+    refused = InputRefused(
+        TARGET_INVALID_MESSAGE,
+        RefusalReason.LACKS_PROPERTY,
+        {"target": exit_obj.get_display_name(actor), "property": "locked"},
+    )
+    return ActionResult(success=False, message=refused.user_message)
 
 
 @dataclass
@@ -40,6 +91,8 @@ class LockAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsExitRoomOwnerPrerequisite()]
 
@@ -49,9 +102,7 @@ class LockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = kwargs.get("exit")
-        if exit_obj is None:
-            return ActionResult(success=False, message="Lock which exit?")
+        exit_obj = kwargs["exit"]
         exit_obj.db.locked = True
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
@@ -66,6 +117,8 @@ class UnlockAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsExitRoomOwnerPrerequisite()]
 
@@ -75,9 +128,7 @@ class UnlockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = kwargs.get("exit")
-        if exit_obj is None:
-            return ActionResult(success=False, message="Unlock which exit?")
+        exit_obj = kwargs["exit"]
         exit_obj.db.locked = False
         return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
 
@@ -85,24 +136,6 @@ class UnlockAction(Action):
 # ---------------------------------------------------------------------------
 # Intruder Actions (#2176)
 # ---------------------------------------------------------------------------
-
-
-def _resolve_exit_obj(actor: ObjectDB, kwargs: dict) -> ObjectDB | None:
-    """Resolve an exit from kwargs — ObjectDB (telnet) or exit_id int (web).
-
-    Follows the same dual-path pattern as ``_resolve_room`` in
-    ``definitions/locations.py``: accept a resolved ObjectDB from telnet or
-    a raw int pk from web dispatch.
-    """
-    exit_obj = kwargs.get("exit")
-    if exit_obj is not None and hasattr(exit_obj, "pk"):
-        return exit_obj
-    exit_id = kwargs.get("exit_id")
-    if exit_id is not None:
-        from evennia.objects.models import ObjectDB as _ObjectDB  # noqa: PLC0415
-
-        return _ObjectDB.objects.filter(pk=exit_id, db_location=actor.location).first()
-    return None
 
 
 def _burglary_crime_kind():
@@ -189,6 +222,8 @@ class PickLockAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
 
@@ -198,12 +233,10 @@ class PickLockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = _resolve_exit_obj(actor, kwargs)
-        if exit_obj is None:
-            return ActionResult(success=False, message="Pick which exit?")
+        exit_obj = kwargs["exit"]
 
         if not exit_obj.db.locked:
-            return ActionResult(success=False, message="That exit isn't locked.")
+            return _not_locked(actor, exit_obj)
 
         from world.checks.models import CheckType  # noqa: PLC0415
         from world.checks.services import perform_check  # noqa: PLC0415
@@ -260,6 +293,8 @@ class BreakExitAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
 
@@ -269,9 +304,7 @@ class BreakExitAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = _resolve_exit_obj(actor, kwargs)
-        if exit_obj is None:
-            return ActionResult(success=False, message="Break which exit?")
+        exit_obj = kwargs["exit"]
 
         from evennia_extensions.models import ExitProfile  # noqa: PLC0415
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
@@ -284,7 +317,7 @@ class BreakExitAction(Action):
         )
         was_locked = bool(exit_obj.db.locked)
         if not was_locked and bars is None:
-            return ActionResult(success=False, message="That exit isn't locked.")
+            return _not_locked(actor, exit_obj)
 
         if was_locked:
             exit_obj.db.locked = False

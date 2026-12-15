@@ -110,38 +110,38 @@ class LockingTheDoor(JourneyCase):
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
 
-        # An absent exit is the command's own typed line, with the structured frame.
+        # An absent exit is the shared not-found line, with the structured frame.
         box = self.mailbox(self.hobb)
         first_frame = len(box.calls)
-        self.assertIn(
-            "Could not find an exit called 'nowhere'.", self.telnet(self.hobb, "lock nowhere")
-        )
+        self.assertIn("'nowhere' not found.", self.telnet(self.hobb, "lock nowhere"))
         self.assertEqual(
             box.calls[first_frame:],
             [
-                ((("Could not find an exit called 'nowhere'.", {"type": "error"}),), {}),
+                ((("'nowhere' not found.", {"type": "error"}),), {}),
                 (
                     (None,),
                     {
                         "command_error": {
-                            "error": "Could not find an exit called 'nowhere'.",
+                            "error": "'nowhere' not found.",
                             "command": "lock nowhere",
                         }
                     },
                 ),
             ],
         )
+        # A line with no exit reads back the line it is typed as.
         for line, reply in (
-            ("lock", "Lock which exit?"),
-            ("unlock", "Unlock which exit?"),
-            ("door pick", "Pick which exit?"),
-            ("door break", "Break which exit?"),
+            ("lock", "lock <exit>"),
+            ("unlock", "unlock <exit>"),
+            ("door pick", "door pick <exit>"),
+            ("door break", "door break <exit>"),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line), line)
 
     def test_an_intruder_picks_or_breaks_a_locked_gate(self) -> None:
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door pick gate"))
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door break gate"))
+        not_locked = "That is not a valid target. gate is not locked."
+        self.assertIn(not_locked, self.telnet(self.ysmay, "door pick gate"))
+        self.assertIn(not_locked, self.telnet(self.ysmay, "door break gate"))
         self.telnet(self.hobb, "lock gate")
 
         # Lockpicking is a check staff author; without it the attempt is refused.
@@ -209,7 +209,10 @@ class LockingTheDoor(JourneyCase):
         self.telnet(self.hobb, "gate")
         self.assertEqual(self.hobb.location, self.yard)
         self.telnet(self.hobb, "back")
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door pick gate"))
+        self.assertIn(
+            "That is not a valid target. gate is not locked.",
+            self.telnet(self.ysmay, "door pick gate"),
+        )
 
         # Locked and barred: a pick clears the lock alone, and the bars still hold her.
         self.telnet(self.hobb, "lock gate")
@@ -244,7 +247,10 @@ class LockingTheDoor(JourneyCase):
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
         self.telnet(self.ysmay, "back")
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door break gate"))
+        self.assertIn(
+            "That is not a valid target. gate is not locked.",
+            self.telnet(self.ysmay, "door break gate"),
+        )
         self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 3)
 
         # A decayed house can fall no further.
