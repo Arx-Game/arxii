@@ -738,7 +738,8 @@ class SayAction(Action):
 
 
 #: What ``ooc`` with nothing to say answers, on telnet and the web alike.
-OOC_USAGE = "Usage: ooc <message>"
+# An empty ooc line is asked for its words, as an empty say is.
+OOC_EMPTY = "Say what?"
 
 
 def _ooc_muters_in(location: ObjectDB, speaker: ObjectDB) -> list[ObjectDB]:
@@ -801,7 +802,7 @@ class OOCSayAction(Action):
 
         text = (kwargs.get("text") or "").strip()
         if not text:
-            return ActionResult(success=False, message=OOC_USAGE)
+            return ActionResult(success=False, message=OOC_EMPTY)
         location = actor.location
         if location is None:
             return ActionResult(success=False, message="There is nobody here to hear you.")

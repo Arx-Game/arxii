@@ -9,7 +9,7 @@ hold.
 
 from __future__ import annotations
 
-from actions.definitions.communication import OOC_USAGE
+from actions.definitions.communication import OOC_EMPTY
 from actions.errors import TARGET_INVALID_MESSAGE
 from evennia_extensions.factories import CharacterFactory
 from evennia_extensions.models import PlayerData
@@ -210,7 +210,7 @@ class SpeakingOutOfCharacter(JourneyCase):
 
     def test_nothing_to_say_is_refused_and_nobody_hears_it(self) -> None:
         told = self.telnet(self.ysmay, "ooc")
-        self.assertIn(OOC_USAGE, told)
+        self.assertIn(OOC_EMPTY, told)
         self.assertEqual(self.said(self.hobb), "")
 
     def test_an_ooc_mute_silences_the_line_and_an_ic_mute_does_not(self) -> None:
@@ -292,7 +292,7 @@ class SpeakingWithoutAStanding(JourneyCase):
     def test_a_blank_ooc_sent_from_the_web_is_refused_in_the_same_words(self) -> None:
         refused = self.web(self.hobb, "ooc", text="   ")
         self.assertFalse(refused.detail.success)
-        self.assertEqual(refused.detail.message, OOC_USAGE)
+        self.assertEqual(refused.detail.message, OOC_EMPTY)
 
 
 class SpeakingATongue(JourneyCase):
