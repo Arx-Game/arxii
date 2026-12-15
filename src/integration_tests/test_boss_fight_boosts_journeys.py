@@ -188,4 +188,7 @@ class BoostVariations(BossFightScenarioCase):
         self.assertEqual(len(terms), 1)
         fraction = Decimal(ModifierSize.FULL) / 100
         self.assertGreater(terms[0].levels, fraction)
-        self.assertEqual(terms[0].levels, Decimal(2))
+        # The covenant is worth 16 points (its level's width). The character stands at 26
+        # points (level 2): 8 of them finish level 2, one whole level, and the other 8 go
+        # half way through level 3, which this ladder makes 16 wide. One and a half levels.
+        self.assertEqual(terms[0].levels, Decimal("1.5"))
