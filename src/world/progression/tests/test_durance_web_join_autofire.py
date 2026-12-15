@@ -2,7 +2,7 @@
 
 Telnet's ``ritual join`` auto-fires a site-convened Durance session (no live
 initiator exists to issue a separate ``ritual fire``) — see
-``commands.ritual.CmdRitual._maybe_auto_fire``. Before this fix,
+``JoinRitualSessionAction`` in ``actions/definitions/ritual_sessions.py``. Before this fix,
 ``RitualSessionViewSet.accept`` had no equivalent, so a web player who opened a
 Durance via ``DuranceConveneView`` and then accepted over REST would strand the
 session PENDING forever (their character is never the session's initiator, so

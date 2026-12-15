@@ -22,13 +22,19 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from commands.ritual import CmdRitual
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import ParticipantState
 from world.magic.factories import RenewTheOathRitualFactory
 from world.magic.models.sessions import RitualSession
 
 _PERFORM_COVENANT_RITE_PATH = "world.covenants.services.perform_covenant_rite"
+
+
+def _said(char: object) -> str:
+    """The text of the last message sent to ``char``: a refusal goes out as ``(text, options)``."""
+    sent = next(call.args[0] for call in reversed(char.msg.call_args_list) if call.args)
+    return sent[0] if isinstance(sent, tuple) else sent
 
 
 def _run(cmd_cls: type, caller: object, args: str = "") -> object:
@@ -46,9 +52,12 @@ class RitualSessionTelnetE2ETests(TestCase):
 
     def setUp(self) -> None:
         # Use setUp (not setUpTestData) to avoid DbHolder deepcopy issues in CI shards.
-        self.initiator = CharacterFactory(db_key="SessionInitiator")
-        self.participant = CharacterFactory(db_key="SessionParticipant")
-        self.uninvited = CharacterFactory(db_key="SessionUninvited")
+        self.room = ObjectDBFactory(
+            db_key="SessionHall", db_typeclass_path="typeclasses.rooms.Room"
+        )
+        self.initiator = CharacterFactory(db_key="SessionInitiator", location=self.room)
+        self.participant = CharacterFactory(db_key="SessionParticipant", location=self.room)
+        self.uninvited = CharacterFactory(db_key="SessionUninvited", location=self.room)
         self.initiator_sheet = CharacterSheetFactory(character=self.initiator)
         self.participant_sheet = CharacterSheetFactory(character=self.participant)
         self.uninvited_sheet = CharacterSheetFactory(character=self.uninvited)
@@ -56,9 +65,8 @@ class RitualSessionTelnetE2ETests(TestCase):
         self.ritual = RenewTheOathRitualFactory()
 
     def _draft(self) -> int:
-        """Run 'ritual draft Renew the Oath invite=Participant'; return session pk."""
-        cmd = _run(CmdRitual, self.initiator, f"draft {self.ritual.name} invite=Participant")
-        cmd.caller.search = MagicMock(return_value=self.participant)
+        """Run 'ritual draft Renew the Oath invite=SessionParticipant'; return session pk."""
+        cmd = _run(CmdRitual, self.initiator, f"draft {self.ritual.name} invite=SessionParticipant")
         cmd.func()
         return RitualSession.objects.get(ritual=self.ritual).pk
 
@@ -83,7 +91,7 @@ class RitualSessionTelnetE2ETests(TestCase):
             self.assertEqual(initiator_part.state, ParticipantState.ACCEPTED)
             self.assertEqual(participant_part.state, ParticipantState.INVITED)
             self.initiator.msg.assert_called()
-            self.assertIn(str(session_pk), self.initiator.msg.call_args[0][0])
+            self.assertIn(str(session_pk), _said(self.initiator))
 
             # 2. Participant joins.
             cmd = _run(CmdRitual, self.participant, f"join {session_pk}")
@@ -91,7 +99,7 @@ class RitualSessionTelnetE2ETests(TestCase):
             participant_part.refresh_from_db()
             self.assertEqual(participant_part.state, ParticipantState.ACCEPTED)
             self.participant.msg.assert_called()
-            self.assertIn("joined", self.participant.msg.call_args[0][0])
+            self.assertIn("joined", _said(self.participant))
 
             # 3. Initiator fires.
             cmd = _run(CmdRitual, self.initiator, f"fire {session_pk}")
@@ -99,7 +107,7 @@ class RitualSessionTelnetE2ETests(TestCase):
             mock_rite.assert_called_once()
             self.assertFalse(RitualSession.objects.filter(pk=session_pk).exists())
             self.initiator.msg.assert_called()
-            self.assertIn("complete", self.initiator.msg.call_args[0][0])
+            self.assertIn("complete", _said(self.initiator))
 
     # ------------------------------------------------------------------
     # sessions listing
@@ -111,7 +119,7 @@ class RitualSessionTelnetE2ETests(TestCase):
 
         cmd = _run(CmdRitual, self.initiator, "sessions")
         cmd.func()
-        output = self.initiator.msg.call_args[0][0]
+        output = _said(self.initiator)
         self.assertIn(str(session_pk), output)
         self.assertIn(self.ritual.name, output)
         self.assertIn("Participant", output)
@@ -120,7 +128,7 @@ class RitualSessionTelnetE2ETests(TestCase):
         """'ritual sessions' with no pending sessions says so."""
         cmd = _run(CmdRitual, self.initiator, "sessions")
         cmd.func()
-        output = self.initiator.msg.call_args[0][0]
+        output = _said(self.initiator)
         self.assertIn("no pending", output.lower())
 
     # ------------------------------------------------------------------
@@ -135,7 +143,7 @@ class RitualSessionTelnetE2ETests(TestCase):
             # participant has NOT joined — try to fire immediately.
             cmd = _run(CmdRitual, self.initiator, f"fire {session_pk}")
             cmd.func()
-            output = self.initiator.msg.call_args[0][0]
+            output = _said(self.initiator)
             self.assertIn("cannot fire", output.lower())
             # Session still exists (fire was blocked).
             self.assertTrue(RitualSession.objects.filter(pk=session_pk).exists())
@@ -146,7 +154,7 @@ class RitualSessionTelnetE2ETests(TestCase):
 
         cmd = _run(CmdRitual, self.participant, f"decline {session_pk}")
         cmd.func()
-        output = self.participant.msg.call_args[0][0]
+        output = _said(self.participant)
         # Session dissolved — threshold impossible after 1 decline in FORMATION.
         self.assertFalse(RitualSession.objects.filter(pk=session_pk).exists())
         self.assertIn("dissolved", output.lower())
@@ -155,8 +163,8 @@ class RitualSessionTelnetE2ETests(TestCase):
         """Joining a session ID with no matching participant row → error."""
         cmd = _run(CmdRitual, self.uninvited, "join 99999")
         cmd.func()
-        output = self.uninvited.msg.call_args[0][0]
-        self.assertIn("not an invited participant", output.lower())
+        output = _said(self.uninvited)
+        self.assertEqual(output, "'99999' not found.")
 
     def test_fire_by_non_initiator_sends_error(self) -> None:
         """Attempting to fire a session the caller didn't initiate → error."""
@@ -164,8 +172,8 @@ class RitualSessionTelnetE2ETests(TestCase):
 
         cmd = _run(CmdRitual, self.participant, f"fire {session_pk}")
         cmd.func()
-        output = self.participant.msg.call_args[0][0]
-        self.assertIn("not found or you are not its initiator", output.lower())
+        output = _said(self.participant)
+        self.assertEqual(output, f"'{session_pk}' not found.")
 
     # ------------------------------------------------------------------
     # cancel
@@ -178,7 +186,7 @@ class RitualSessionTelnetE2ETests(TestCase):
         cmd = _run(CmdRitual, self.initiator, f"cancel {session_pk}")
         cmd.func()
         self.assertFalse(RitualSession.objects.filter(pk=session_pk).exists())
-        output = self.initiator.msg.call_args[0][0]
+        output = _said(self.initiator)
         self.assertIn("cancelled", output.lower())
         self.assertIn(str(session_pk), output)
 
@@ -188,16 +196,16 @@ class RitualSessionTelnetE2ETests(TestCase):
 
         cmd = _run(CmdRitual, self.participant, f"cancel {session_pk}")
         cmd.func()
-        output = self.participant.msg.call_args[0][0]
-        self.assertIn("not found or you are not its initiator", output.lower())
+        output = _said(self.participant)
+        self.assertEqual(output, f"'{session_pk}' not found.")
         self.assertTrue(RitualSession.objects.filter(pk=session_pk).exists())
 
     def test_cancel_nonexistent_session_sends_error(self) -> None:
         """Cancelling a non-existent id → error message, no crash."""
         cmd = _run(CmdRitual, self.initiator, "cancel 99999")
         cmd.func()
-        output = self.initiator.msg.call_args[0][0]
-        self.assertIn("not found or you are not its initiator", output.lower())
+        output = _said(self.initiator)
+        self.assertEqual(output, "'99999' not found.")
 
     def test_cancel_after_participant_joined(self) -> None:
         """Cancel is unconditional for the initiator — works after a join."""
@@ -212,11 +220,10 @@ class RitualSessionTelnetE2ETests(TestCase):
 
     def test_draft_unknown_ritual_sends_error(self) -> None:
         """Drafting a non-existent ritual → error."""
-        cmd = _run(CmdRitual, self.initiator, "draft Rite of Nonexistent invite=Participant")
-        cmd.caller.search = MagicMock(return_value=self.participant)
+        cmd = _run(CmdRitual, self.initiator, "draft Rite of Nonexistent invite=SessionParticipant")
         cmd.func()
-        output = self.initiator.msg.call_args[0][0]
-        self.assertIn("No multi-participant ritual named", output)
+        output = _said(self.initiator)
+        self.assertEqual(output, "'Rite of Nonexistent' not found.")
 
     def test_single_actor_path_unchanged(self) -> None:
         """'ritual <name>' without a session subcommand still hits PerformRitualAction."""

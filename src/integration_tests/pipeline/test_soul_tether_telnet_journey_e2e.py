@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 from django.test import TestCase, override_settings
 
 from commands.ritual import CmdRitual
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.models import ConditionInstance
 from world.magic.constants import SoulTetherRole, TargetKind
@@ -104,6 +104,10 @@ class SoulTetherTelnetJourneyTests(TestCase):
         _set_aura(self.sineater_sheet, celestial="10.00", primal="80.00", abyssal="10.00")
 
         _make_active_relationship(self.sinner_sheet, self.sineater_sheet)
+        room = ObjectDBFactory(db_key="TetherHall", db_typeclass_path="typeclasses.rooms.Room")
+        for char in (self.sinner_char, self.sineater_char):
+            char.location = room
+            char.save()
 
     def test_formation_journey(self) -> None:
         """draft (Sinner, role=sinner) → join (Sineater, role=sineater) → fire forms bond."""
@@ -114,7 +118,6 @@ class SoulTetherTelnetJourneyTests(TestCase):
             f"draft accept_soul_tether invite=JourneySineater "
             f"role=sinner resonance={self.resonance.name}",
         )
-        cmd.caller.search = MagicMock(return_value=self.sineater_char)
         cmd.func()
         from world.magic.models.sessions import RitualSession
 

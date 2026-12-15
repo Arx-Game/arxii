@@ -5,18 +5,17 @@ Covers: the seeded ``Ritual`` row (idempotent, ``CONTENT_MODELS``-safe),
 refusal surfacing as a failure ``ActionResult`` rather than an unhandled
 exception (the ``HonorRefused`` catch added to
 ``actions/definitions/ritual.py`` alongside this), and the telnet grammar
-(``commands.ritual.CmdRitual._resolve_honors_args``).
+(the ``ritual`` forms and ``PerformNamedRitualAction``).
 """
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from django.test import TestCase, override_settings
 
 from actions.definitions.ritual import PerformRitualAction
-from commands.exceptions import CommandError
+from actions.errors import InputRefused
 from commands.ritual import CmdRitual
+from commands.syntax.forms import parse_line
 from world.character_creation.constants import SHROUDWATCH_ACADEMY_NAME
 from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.services import mint_favor_token
@@ -159,12 +158,15 @@ class PerformRiteOfHonorsDispatchTests(TestCase):
         assert LegendHonor.objects.count() == 1
 
 
-def _make_cmd(caller: object, args: str) -> CmdRitual:
-    cmd = CmdRitual()
-    cmd.caller = caller
-    cmd.args = args
-    cmd.raw_string = f"ritual {args}"
-    return cmd
+def _read(actor: object, args: str):
+    """What the ``ritual`` forms make of a typed line."""
+    return parse_line(actor, CmdRitual(), args, ())
+
+
+def _perform(actor: object, args: str):
+    """Type the line and run the action it reaches."""
+    parsed = _read(actor, args)
+    return parsed.action().run(actor=actor, **parsed.kwargs)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -214,39 +216,36 @@ class RiteOfHonorsTelnetGrammarTests(TestCase):
         InteractionFactory(persona=self.honoree_persona, scene=self.scene)
         mint_favor_token(self.academy, self.honorer_sheet, provenance_note="A deed done")
         self.character = self.honorer_sheet.character
-        self.character.msg = MagicMock()
 
     def test_resolves_honoree_and_deed_from_flat_tokens(self) -> None:
         args = (
             f"Rite of Honors honoree={self.honoree_persona.name} deed={self.deed.pk} "
             "title=A Great Deed body=They fought bravely and won"
         )
-        cmd = _make_cmd(self.character, args)
-        kwargs = cmd.resolve_action_args()
-        assert kwargs["ritual"] == self.rite
-        assert kwargs["honoree_persona"] == self.honoree_persona
-        assert kwargs["deed"] == self.deed
-        assert kwargs["journal_title"] == "A Great Deed"
-        assert kwargs["journal_body"] == "They fought bravely and won"
-        assert "event" not in kwargs
-        assert "deed_title" not in kwargs
+        parsed = _read(self.character, args)
+        assert parsed.kwargs["ritual"] == self.rite
+        assert parsed.kwargs["honoree"] == self.honoree_persona
+        assert parsed.kwargs["deed"] == self.deed
+        assert parsed.kwargs["title"] == "A Great Deed"
+        assert parsed.kwargs["body"] == "They fought bravely and won"
+        assert "event" not in parsed.kwargs
+        assert "deed_title" not in parsed.kwargs
 
-    def test_end_to_end_via_func_creates_legend_honor(self) -> None:
+    def test_end_to_end_creates_legend_honor(self) -> None:
         args = (
             f"Rite of Honors honoree={self.honoree_persona.name} deed={self.deed.pk} "
             "title=A Great Deed body=They fought bravely and won"
         )
-        cmd = _make_cmd(self.character, args)
-        cmd.func()
+        result = _perform(self.character, args)
+        assert result.success, result.message
         assert LegendHonor.objects.count() == 1
 
-    def test_unknown_honoree_name_raises_command_error(self) -> None:
+    def test_unknown_honoree_name_is_refused(self) -> None:
         args = f"Rite of Honors honoree=NoSuchPersonAtAll deed={self.deed.pk} title=T body=B"
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
+        with self.assertRaisesMessage(InputRefused, "'NoSuchPersonAtAll' not found."):
+            _read(self.character, args)
 
-    def test_ambiguous_honoree_name_raises_command_error(self) -> None:
+    def test_ambiguous_honoree_name_is_refused(self) -> None:
         """#3466 whole-branch-review I3: Persona names are not globally unique.
 
         ``unique_persona_name_per_character`` is per-CHARACTER, so two different
@@ -259,9 +258,8 @@ class RiteOfHonorsTelnetGrammarTests(TestCase):
         args = (
             f"Rite of Honors honoree={self.honoree_persona.name} deed={self.deed.pk} title=T body=B"
         )
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaisesMessage(CommandError, "More than one persona"):
-            cmd.resolve_action_args()
+        with self.assertRaises(InputRefused):
+            _read(self.character, args)
 
     def test_amplify_honoree_mismatched_with_deed_is_refused(self) -> None:
         """#3466 whole-branch-review I3: amplify ignores honoree_persona entirely.
@@ -272,21 +270,22 @@ class RiteOfHonorsTelnetGrammarTests(TestCase):
         """
         _other_sheet, other_persona = _sheet_with_persona()
         args = f"Rite of Honors honoree={other_persona.name} deed={self.deed.pk} title=T body=B"
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaisesMessage(CommandError, "honoree= must name the deed's own persona"):
-            cmd.resolve_action_args()
+        result = _perform(self.character, args)
+        assert not result.success
+        assert "honoree= must name the deed's own persona" in result.message
+        assert LegendHonor.objects.count() == 0
 
-    def test_non_numeric_deed_raises_command_error(self) -> None:
+    def test_non_numeric_deed_is_refused(self) -> None:
         args = f"Rite of Honors honoree={self.honoree_persona.name} deed=notanumber title=T body=B"
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
+        with self.assertRaises(InputRefused):
+            _read(self.character, args)
 
-    def test_missing_body_raises_usage_error(self) -> None:
+    def test_missing_body_gives_the_usage(self) -> None:
         args = f"Rite of Honors honoree={self.honoree_persona.name} deed={self.deed.pk} title=T"
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
+        result = _perform(self.character, args)
+        assert not result.success
+        assert result.message.startswith("Usage: ritual Rite of Honors")
+        assert LegendHonor.objects.count() == 0
 
     def test_resolves_honoree_and_event_for_establish(self) -> None:
         args = (
@@ -294,25 +293,24 @@ class RiteOfHonorsTelnetGrammarTests(TestCase):
             "deed_title=He Held the Door title=A Great Deed "
             "body=They fought bravely and won"
         )
-        cmd = _make_cmd(self.character, args)
-        kwargs = cmd.resolve_action_args()
-        assert kwargs["ritual"] == self.rite
-        assert kwargs["honoree_persona"] == self.honoree_persona
-        assert kwargs["event"] == self.establish_event
-        assert kwargs["deed_title"] == "He Held the Door"
-        assert kwargs["journal_title"] == "A Great Deed"
-        assert kwargs["journal_body"] == "They fought bravely and won"
-        assert "deed" not in kwargs
+        parsed = _read(self.character, args)
+        assert parsed.kwargs["ritual"] == self.rite
+        assert parsed.kwargs["honoree"] == self.honoree_persona
+        assert parsed.kwargs["event"] == self.establish_event
+        assert parsed.kwargs["deed_title"] == "He Held the Door"
+        assert parsed.kwargs["title"] == "A Great Deed"
+        assert parsed.kwargs["body"] == "They fought bravely and won"
+        assert "deed" not in parsed.kwargs
 
-    def test_end_to_end_establish_via_func_creates_solo_deed_and_honor(self) -> None:
+    def test_end_to_end_establish_creates_solo_deed_and_honor(self) -> None:
         deeds_before = LegendEntry.objects.count()
         args = (
             f"Rite of Honors honoree={self.honoree_persona.name} event={self.establish_event.pk} "
             "deed_title=He Held the Door title=A Great Deed "
             "body=They fought bravely and won"
         )
-        cmd = _make_cmd(self.character, args)
-        cmd.func()
+        result = _perform(self.character, args)
+        assert result.success, result.message
         assert LegendHonor.objects.count() == 1
         assert LegendEntry.objects.count() == deeds_before + 1
         honor = LegendHonor.objects.get()
@@ -326,21 +324,21 @@ class RiteOfHonorsTelnetGrammarTests(TestCase):
             f"Rite of Honors honoree={self.honoree_persona.name} deed={self.deed.pk} "
             f"event={self.establish_event.pk} deed_title=T title=T body=B"
         )
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaisesMessage(CommandError, "not both"):
-            cmd.resolve_action_args()
+        result = _perform(self.character, args)
+        assert not result.success
+        assert "not both" in result.message
 
     def test_giving_neither_deed_nor_event_is_refused(self) -> None:
         args = f"Rite of Honors honoree={self.honoree_persona.name} title=T body=B"
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaisesMessage(CommandError, "Give either deed="):
-            cmd.resolve_action_args()
+        result = _perform(self.character, args)
+        assert not result.success
+        assert "Give either deed=" in result.message
 
     def test_deed_title_without_event_is_refused(self) -> None:
         args = (
             f"Rite of Honors honoree={self.honoree_persona.name} deed={self.deed.pk} "
             "deed_title=T title=T body=B"
         )
-        cmd = _make_cmd(self.character, args)
-        with self.assertRaisesMessage(CommandError, "deed_title="):
-            cmd.resolve_action_args()
+        result = _perform(self.character, args)
+        assert not result.success
+        assert "deed_title=" in result.message

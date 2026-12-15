@@ -177,7 +177,6 @@ class WitnessedDuranceTelnetTests(TestCase):
         with mock.patch(_CHECK, return_value=(True, [])):
             # -- Draft --
             cmd = _run(CmdRitual, self.officiant, "draft Ritual of the Durance invite=Inductee")
-            cmd.caller.search = MagicMock(return_value=self.inductee)
             cmd.func()
             session_pk = RitualSession.objects.get(ritual=self.ritual).pk
 
@@ -413,7 +412,6 @@ class DuranceRegistrationTelnetTests(TestCase):
             self.officiant,
             "draft Ritual of the Durance: Registration invite=IntakeInductee",
         )
-        cmd.caller.search = MagicMock(return_value=self.inductee)
         cmd.func()
         session_pk = RitualSession.objects.get(ritual=self.ritual).pk
         _run(CmdRitual, self.inductee, f"join {session_pk}").func()

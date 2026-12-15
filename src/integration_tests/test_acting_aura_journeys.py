@@ -322,9 +322,7 @@ class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
         self.shift(self.ysmay)
 
     def test_the_fall_threshold_reads_the_true_aura(self) -> None:
-        told = self.telnet(
-            self.ysmay, f"ritual Ritual of Falling target_affinity={self.abyssal.pk}"
-        )
+        told = self.telnet(self.ysmay, f"ritual Ritual of Falling affinity={self.abyssal.pk}")
         self.assertIn("only 20", told)
         self.assertFalse(FallRedemptionRecord.objects.filter(character_sheet=self.sheet).exists())
 

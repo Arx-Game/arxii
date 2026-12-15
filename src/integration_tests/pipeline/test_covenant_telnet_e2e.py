@@ -25,6 +25,7 @@ from django.test import TestCase
 
 from commands.covenant import CmdCovenant
 from commands.ritual import CmdRitual
+from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.constants import BattleBinding, CovenantType
 from world.covenants.factories import (
@@ -37,6 +38,14 @@ from world.covenants.factories import (
 from world.covenants.models import CharacterCovenantRole
 from world.magic.factories import BattleCovenantRiseRitualFactory, CovenantInductionRitualFactory
 from world.magic.models.sessions import RitualSession
+
+
+def _meet(*characters: object) -> None:
+    """Put the characters in one room, where a draft's invitation can see its guest."""
+    room = ObjectDBFactory(db_key="CovenantHall", db_typeclass_path="typeclasses.rooms.Room")
+    for character in characters:
+        character.location = room
+        character.save()
 
 
 def _run(cmd_cls: type, caller: object, args: str = "") -> object:
@@ -156,6 +165,7 @@ class BannerCallRiseTests(TestCase):
 
         self.initiator_sheet = CharacterSheetFactory()
         self.member_sheet = CharacterSheetFactory()
+        _meet(self.initiator_sheet.character, self.member_sheet.character)
 
         # Both hold active memberships in the dormant covenant.
         self.initiator_membership = CharacterCovenantRoleFactory(
@@ -182,7 +192,6 @@ class BannerCallRiseTests(TestCase):
             initiator,
             f"draft Call the Banners invite={member.db_key} covenant=Steel Oath",
         )
-        cmd.caller.search = MagicMock(return_value=member)
         cmd.func()
 
         session = RitualSession.objects.get(ritual=self.ritual)
@@ -237,6 +246,7 @@ class CovenantInductionTests(TestCase):
 
         self.initiator_sheet = CharacterSheetFactory()
         self.outsider_sheet = CharacterSheetFactory()
+        _meet(self.initiator_sheet.character, self.outsider_sheet.character)
 
         self.initiator_membership = CharacterCovenantRoleFactory(
             character_sheet=self.initiator_sheet,
@@ -256,7 +266,6 @@ class CovenantInductionTests(TestCase):
             initiator,
             f"draft Covenant Induction invite={outsider.db_key} covenant=Silver Circle",
         )
-        cmd.caller.search = MagicMock(return_value=outsider)
         cmd.func()
 
         session = RitualSession.objects.get(ritual=self.ritual)
