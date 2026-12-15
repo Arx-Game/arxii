@@ -493,15 +493,14 @@ class OpeningAPortal(JourneyCase):
         return list(PortalAnchor.objects.active().filter(room_profile=self.profile).order_by("pk"))
 
     def test_anchors_are_installed_and_dissolved(self) -> None:
+        usage = self.telnet(self.ysmay, "portal")
+        self.assertIn("portal install <kind>= <name>", usage)
+        self.assertIn("portal dissolve <anchor>", usage)
         self.assertIn(
-            "Usage: portal/install <kind>=<name> | portal/dissolve [<kind>]",
-            self.telnet(self.ysmay, "portal"),
+            "portal install <kind>= <name>", self.telnet(self.ysmay, "portal/install Mirror")
         )
         self.assertIn(
-            "Usage: portal/install <kind>=<name>", self.telnet(self.ysmay, "portal/install Mirror")
-        )
-        self.assertIn(
-            "There is no portal anchor kind called 'Looking-glass'.",
+            "'Looking-glass' not found.",
             self.telnet(self.ysmay, "portal/install Looking-glass=a glass"),
         )
         self.assertIn(
@@ -543,23 +542,18 @@ class OpeningAPortal(JourneyCase):
         LocationOwnershipFactory(
             on_room=True, room_profile=self.profile, holder_persona=self.persona
         )
-        self.assertIn("specify a kind: Mirror, Well.", self.telnet(self.ysmay, "portal/dissolve"))
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "portal/dissolve"))
         self.assertIn(
             "a tall silvered mirror dissolves.", self.telnet(self.ysmay, "portal/dissolve Mirror")
         )
-        self.assertIn(
-            "There is no active Mirror anchor here.",
-            self.telnet(self.ysmay, "portal/dissolve Mirror"),
-        )
+        self.assertIn("'Mirror' not found.", self.telnet(self.ysmay, "portal/dissolve Mirror"))
         self.assertIn("a stone well dissolves.", self.telnet(self.ysmay, "portal/dissolve"))
         self.assertEqual(self.anchors(), [])
-        self.assertIn(
-            "There is no portal anchor here to dissolve.",
-            self.telnet(self.ysmay, "portal/dissolve"),
-        )
+        self.assertIn("That cannot be done now.", self.telnet(self.ysmay, "portal/dissolve"))
 
-        # The dispatch names the kind by id or by name and an anchor by id; the owner
-        # installs as the tenant did. Nothing in the browser sends either yet.
+        # The dispatch names the kind by id (``kind_id``) or by name and an anchor by id
+        # (``anchor_id``); the owner installs as the tenant did. Nothing in the browser sends
+        # either yet.
         self.purse.balance = 10_000
         self.purse.save()
 
@@ -569,16 +563,16 @@ class OpeningAPortal(JourneyCase):
         def dissolve(character, **kwargs):
             return self.web(character, "portal_anchor_dissolve", **kwargs).detail.message
 
-        self.assertEqual(install(self.ysmay, kind=None, name=""), "Install what, and of what kind?")
+        self.assertEqual(install(self.ysmay, kind=None, name=""), "Choose a target first.")
         self.assertEqual(
-            install(self.ysmay, kind=999999, name="a mirror"), "Install what, and of what kind?"
+            install(self.ysmay, kind_id=999999, name="a mirror"), "'999999' not found."
         )
         self.assertEqual(
-            install(self.hobb, kind=self.mirror.pk, name="a mirror"),
+            install(self.hobb, kind_id=self.mirror.pk, name="a mirror"),
             "You don't have standing to install a portal anchor here.",
         )
         self.assertEqual(
-            install(self.ysmay, kind=self.mirror.pk, name="a tall silvered mirror"),
+            install(self.ysmay, kind_id=self.mirror.pk, name="a tall silvered mirror"),
             "You install a tall silvered mirror here.",
         )
         self.assertEqual(
@@ -586,21 +580,18 @@ class OpeningAPortal(JourneyCase):
         )
         mirror, well = self.anchors()
         self.assertEqual((mirror.kind_id, well.kind_id), (self.mirror.pk, self.well.pk))
-        self.assertEqual(
-            dissolve(self.ysmay, anchor=999999), "There is no portal anchor here to dissolve."
-        )
+        self.assertEqual(dissolve(self.ysmay, anchor_id=999999), "'999999' not found.")
         self.assertEqual(len(self.anchors()), 2)
         self.assertEqual(
-            dissolve(self.ysmay, anchor=mirror.pk), "a tall silvered mirror dissolves."
+            dissolve(self.ysmay, anchor_id=mirror.pk), "a tall silvered mirror dissolves."
         )
         self.assertEqual(self.anchors(), [well])
         # A stale id does not fall through to the one anchor left.
-        self.assertEqual(
-            dissolve(self.ysmay, anchor=mirror.pk), "There is no portal anchor here to dissolve."
-        )
+        self.assertEqual(dissolve(self.ysmay, anchor_id=mirror.pk), f"'{mirror.pk}' not found.")
         self.assertEqual(self.anchors(), [well])
         self.assertEqual(
-            dissolve(self.hobb, anchor=well.pk), "You don't have standing to dissolve this anchor."
+            dissolve(self.hobb, anchor_id=well.pk),
+            "You don't have standing to dissolve this anchor.",
         )
         self.assertEqual(dissolve(self.ysmay), "a stone well dissolves.")
         self.assertEqual(self.anchors(), [])
