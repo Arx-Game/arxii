@@ -2002,21 +2002,20 @@ _ALL_ACTIONS: list[Action] = [
     SetChannelIdentityAction(),
     DeleteChannelMessageAction(),
     BanChannelAuthorAction(),
-    # batch 9 - kindled resonances listing
+    # kindled resonances listing
     ShowKindledResonancesAction(),
-    # batch 9 - research leads listing
+    # research leads listing
     ListResearchLeadsAction(),
-    # batch 9 - manifest choices listing
+    # manifest choices listing
     ListManifestChoicesAction(),
-    # batch 10
     ListPlacesAction(),
-    # batch 9 - keepsakes listing
+    # keepsakes listing
     ListKeepsakesAction(),
     ToggleAfkAction(),
     ToggleAppearOfflineAction(),
     AppearOnlineAction(),
     ListPrimumOffersAction(),
-    # batch 9 - hire status and summons
+    # hire status and summons
     HireStatusAction(),
     AcceptSummonsAction(),
     DeclineSummonsAction(),
@@ -2024,21 +2023,21 @@ _ALL_ACTIONS: list[Action] = [
     CreatePersonaAction(),
     CreateMaskAction(),
     PersonaProfileAction(),
-    # batch 9 - journals
+    # journals
     SetEntryDispositionAction(),
     ListJournalEntriesAction(),
-    # batch 9 - journal reflection
+    # journal reflection
     ReflectInJournalAction(),
     ListAppealsAction(),
     FavorMemberAction(),
     DisfavorMemberAction(),
-    # batch 9 - market browse
+    # market browse
     ListMarketAction(),
     ListPactsAction(),
-    # batch 11 - resonance listings
-    # batch 11 - the verbs of quirk, like and struggle
+    # resonance listings
+    # the verbs of quirk, like and struggle
     *QUIRK_VERB_ACTIONS,
-    # batch 11 - the verbs of relationship
+    # the verbs of relationship
     DeclareTieAction(),
     ShiftTieAction(),
     EndTieAction(),
@@ -2050,7 +2049,7 @@ _ALL_ACTIONS: list[Action] = [
     BumpTieMinusAction(),
     ListTiesAction(),
     ShowTieAction(),
-    # batch 11 - the verbs of sanctum
+    # the verbs of sanctum
     ListSanctumsAction(),
     SanctumAbsorbHereAction(),
     SanctumDissolveHereAction(),
@@ -2059,7 +2058,7 @@ _ALL_ACTIONS: list[Action] = [
     SanctumPurgingHereAction(),
     SanctumSeverHereAction(),
     SanctumWeaveHereAction(),
-    # batch 11 - the verbs of scene
+    # the verbs of scene
     InterposeForAllyAction(),
     SetSceneRoundAction(),
     SuccorAllyAction(),
@@ -2070,14 +2069,14 @@ _ALL_ACTIONS: list[Action] = [
     ListPrecapturedAction(),
     MarkDecisiveBeatAction(),
     SceneStatusAction(),
-    # batch 11 - the verbs of check
+    # the verbs of check
     AnswerCallAction(),
     CallCatalogCheckAction(),
     DeclineCallAction(),
     ListCatalogChecksAction(),
     ProposeCatalogCheckAction(),
     RollCatalogCheckAction(),
-    # batch 11 - the verbs of ritual
+    # the verbs of ritual
     AskAnimaPartnerAction(),
     AttuneRitualPicksAction(),
     EndorseWaitingRitualAction(),
@@ -2089,7 +2088,7 @@ _ALL_ACTIONS: list[Action] = [
     FireRitualSessionAction(),
     JoinRitualSessionAction(),
     ListRitualSessionsAction(),
-    # batch 11 - react verbs
+    # react verbs
     FavoritePoseAction(),
     EmojiPoseAction(),
     ReactEntranceAction(),
@@ -2097,10 +2096,10 @@ _ALL_ACTIONS: list[Action] = [
     ReactSpreadAssistAction(),
     ReactWitnessAction(),
     ListReactionWindowsAction(),
-    # batch 11 - project status and campaign scales
+    # project status and campaign scales
     ProjectStatusAction(),
     ListCampaignScalesAction(),
-    # batch 11 - training, mentoring and unlock verbs
+    # training, mentoring and unlock verbs
     AddSkillTrainingAction(),
     AddSpecializationTrainingAction(),
     UpdateTrainingAction(),
@@ -2123,31 +2122,31 @@ _ALL_ACTIONS: list[Action] = [
     DissolveOrgPactAction(),
     BetrothAction(),
     BreakVowAction(),
-    # batch 9 - room verbs
+    # room verbs
     SetRoomListingAction(),
     DropRoomAction(),
     AssignRoomKeyAction(),
     AssignRoomTrusteeAction(),
     EvictFromRoomAction(),
     RoomMapAction(),
-    # batch 9 - room verbs
+    # room verbs
     RenameRoomAction(),
     DescribeRoomAction(),
     ListMissivesAction(),
-    # batch 13 - the Sphinx's verdict
+    # the Sphinx's verdict
     SphinxVerdictAction(),
-    # batch 13 - technique meter listing
+    # technique meter listing
     ListTechniqueMetersAction(),
-    # batch 13 - tavern game listing
+    # tavern game listing
     ShowGameAction(),
-    # batch 13 - turf listing
+    # turf listing
     ListTurfAction(),
-    # batch 13 - story room listing
+    # story room listing
     ListStoryRoomGrantsAction(),
-    # batch 13 - thread perks
+    # thread perks
     ListThreadsAction(),
     ThreadPerkListingAction(),
-    # batch 13 - standoff
+    # standoff
     StandoffSummaryAction(),
     StandoffProfileShowAction(),
     StandoffOptInAction(),
@@ -2155,13 +2154,13 @@ _ALL_ACTIONS: list[Action] = [
     StandoffCauseAction(),
     StandoffDriveAction(),
     StandoffDropDriveAction(),
-    # batch 14 - who, where, time and the weather echo
+    # who, where, time and the weather echo
     WhoAction(),
     WhereAction(),
     TimeAction(),
     SquelchWeatherAction(),
     UnsquelchWeatherAction(),
-    # batch 14 - vault status, the voyage words and listing
+    # vault status, the voyage words and listing
     VaultStatusAction(),
     AcceptVoyageInviteAction(),
     DeclineVoyageInviteAction(),

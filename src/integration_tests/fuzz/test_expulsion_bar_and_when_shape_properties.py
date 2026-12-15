@@ -1,4 +1,4 @@
-"""Fuzz: what batch 7 of the command syntax finds and parses reads as the rules say (#5350).
+"""Fuzz: the expulsion bar and `when=` shapes read as the rules say (#5350).
 
 - An expulsion bar is named by the face it holds out, never by the real name of the character
   behind a mask (the masked-naming rule, ADR-5403-C): a typed name that is only the real name's

@@ -1010,21 +1010,20 @@ class ActionRegistryTests(TestCase):
             "list_nudges",
             "offer_treatment",
             "show_wounds",
-            # batch 9 - kindled resonances listing
+            # kindled resonances listing
             "show_kindled_resonances",
-            # batch 9 - research leads listing
+            # research leads listing
             "list_research_leads",
-            # batch 9 - manifest choices listing
+            # manifest choices listing
             "list_manifest_choices",
-            # batch 10
             "list_places",
-            # batch 9 - keepsakes listing
+            # keepsakes listing
             "keepsake_list",
             "toggle_afk",
             "toggle_appear_offline",
             "appear_online",
             "list_primum_offers",
-            # batch 9 - hire status and summons
+            # hire status and summons
             "npc_status",
             "npc_summons_accept",
             "npc_summons_decline",
@@ -1032,19 +1031,19 @@ class ActionRegistryTests(TestCase):
             "create_persona",
             "create_mask",
             "persona_profile",
-            # batch 9 - journals
+            # journals
             "set_journal_entry_disposition",
             "list_journal_entries",
-            # batch 9 - journal reflection
+            # journal reflection
             "reflect_in_journal",
             "org_appeal_list",
             "favor_member",
             "disfavor_member",
-            # batch 9 - market browse
+            # market browse
             "market_browse",
             "list_pacts",
-            # batch 11 - resonance listings
-            # batch 11 - the verbs of quirk, like and struggle
+            # resonance listings
+            # the verbs of quirk, like and struggle
             "list_quirk",
             "add_quirk",
             "set_quirk",
@@ -1078,7 +1077,7 @@ class ActionRegistryTests(TestCase):
             "rumor_struggle",
             "wellknown_struggle",
             "record_struggle",
-            # batch 11 - the verbs of relationship
+            # the verbs of relationship
             "declare_tie",
             "shift_tie",
             "end_tie",
@@ -1090,7 +1089,7 @@ class ActionRegistryTests(TestCase):
             "bump_tie_minus",
             "list_ties",
             "show_tie",
-            # batch 11 - the verbs of sanctum
+            # the verbs of sanctum
             "list_sanctums",
             "sanctum_install_here",
             "sanctum_homecoming_here",
@@ -1099,7 +1098,7 @@ class ActionRegistryTests(TestCase):
             "sanctum_dissolve_here",
             "sanctum_absorb_here",
             "sanctum_sever_here",
-            # batch 11 - the verbs of scene
+            # the verbs of scene
             "succor_ally",
             "interpose_for_ally",
             "set_scene_round",
@@ -1110,14 +1109,14 @@ class ActionRegistryTests(TestCase):
             "cancel_decisive",
             "decisive_status",
             "scene_status",
-            # batch 11 - the verbs of check
+            # the verbs of check
             "list_catalog_checks",
             "roll_catalog_check",
             "propose_catalog_check",
             "answer_call",
             "decline_call",
             "call_catalog_check",
-            # batch 11 - the verbs of ritual
+            # the verbs of ritual
             "ask_anima_partner",
             "attune_ritual_picks",
             "endorse_waiting_ritual",
@@ -1129,7 +1128,7 @@ class ActionRegistryTests(TestCase):
             "decline_ritual_session",
             "fire_ritual_session",
             "cancel_ritual_session",
-            # batch 11 - react verbs
+            # react verbs
             "favorite_pose",
             "emoji_pose",
             "react_entrance",
@@ -1137,10 +1136,10 @@ class ActionRegistryTests(TestCase):
             "react_spread_assist",
             "react_witness",
             "list_reaction_windows",
-            # batch 11 - project status and campaign scales
+            # project status and campaign scales
             "project_status",
             "list_campaign_scales",
-            # batch 11 - training, mentoring and unlock verbs
+            # training, mentoring and unlock verbs
             "add_skill_training",
             "add_specialization_training",
             "update_training",
@@ -1163,31 +1162,31 @@ class ActionRegistryTests(TestCase):
             "dissolve_org_pact",
             "propose_betrothal",
             "break_betrothal",
-            # batch 9 - room verbs
+            # room verbs
             "set_room_listing",
             "drop_room",
             "assign_room_key",
             "assign_room_trustee",
             "evict_from_room",
             "room_map",
-            # batch 9 - room verbs
+            # room verbs
             "rename_room",
             "describe_room",
             "list_missives",
-            # batch 13 - the Sphinx's verdict
+            # the Sphinx's verdict
             "sphinx_verdict",
-            # batch 13 - technique meter listing
+            # technique meter listing
             "list_technique_meters",
-            # batch 13 - tavern game listing
+            # tavern game listing
             "tavern_game_show",
-            # batch 13 - turf listing
+            # turf listing
             "list_turf",
-            # batch 13 - story room listing
+            # story room listing
             "list_story_room_grants",
-            # batch 13 - thread perks
+            # thread perks
             "list_threads",
             "thread_perk_listing",
-            # batch 13 - standoff
+            # standoff
             "standoff_summary",
             "standoff_profile_show",
             "standoff_opt_in",
@@ -1195,13 +1194,13 @@ class ActionRegistryTests(TestCase):
             "standoff_cause",
             "standoff_drive",
             "standoff_drop_drive",
-            # batch 14 - who, where, time and the weather echo
+            # who, where, time and the weather echo
             "who",
             "where",
             "time",
             "squelch_weather",
             "unsquelch_weather",
-            # batch 14 - vault status, the voyage words and listing
+            # vault status, the voyage words and listing
             "vault_status",
             "accept_voyage_invite",
             "decline_voyage_invite",
