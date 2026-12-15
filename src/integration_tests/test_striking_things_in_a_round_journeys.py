@@ -36,6 +36,11 @@ from world.combat.factories import (
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.magic.services.effect_handlers import create_obstacle
 from world.mechanics.models import ObjectDamage, ObjectProperty, Property
 from world.scenes.constants import RoundStatus
@@ -135,6 +140,32 @@ class BreakingABarrierInARound(JourneyCase):
         told = self.telnet(self.hobb, "strike wall")
 
         self.assertNotIn("You ready a strike", told)
+
+    def test_a_concealed_thing_is_refused_as_a_thing_that_is_not_there_is(self) -> None:
+        vase = create_object("typeclasses.objects.Object", key="stone vase", location=self.yard)
+        ObjectProperty.objects.create(
+            object=vase, property=Property.objects.get(name=BARRIER_DURABILITY_PROPERTY_NAME)
+        )
+        self.assertIn("You ready a strike at stone vase", self.telnet(self.hobb, "strike vase"))
+        ConditionInstanceFactory(
+            target=vase,
+            condition=ConditionTemplateFactory(
+                name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+            ),
+        )
+
+        by_name = self.telnet(self.hobb, "strike vase")
+        by_id = self.web(self.hobb, "combat_strike_thing", thing_id=vase.pk)
+        absent_by_name = self.telnet(self.hobb, "strike urn")
+        absent_by_id = self.web(self.hobb, "combat_strike_thing", thing_id=vase.pk + 10_000)
+
+        self.assertNotIn("You ready a strike", by_name)
+        self.assertIn("'vase' not found.", by_name)
+        self.assertIn("'urn' not found.", absent_by_name)
+        self.assertFalse(by_id.detail.success)
+        # Each refusal quotes the id it was sent, and says nothing more.
+        self.assertEqual(by_id.detail.message, f"'{vase.pk}' not found.")
+        self.assertEqual(absent_by_id.detail.message, f"'{vase.pk + 10_000}' not found.")
 
     def test_a_thing_out_of_reach_is_refused_as_a_person_out_of_reach_is(self) -> None:
         middle = Position.objects.get(room=self.yard, name="Middle")

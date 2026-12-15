@@ -10,8 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from actions.inputs.shapes import Present, Shape, best_named, label_of
+from actions.inputs.shapes import Present, Shape, best_named, label_of, perceives
 from actions.kwarg_parsing import id_kwarg
+from world.conditions.services import passes_concealment_check
 from world.scenes.name_search import rows_named, worn_name
 
 if TYPE_CHECKING:
@@ -204,7 +205,7 @@ class StrikeableThing(Shape):
     and has not broken (``things_to_strike``), such as a conjured wall.
 
     The value is the object. A thing with no durability is never offered, so a strike names
-    only what can take damage.
+    only what can take damage, and a thing the fighter cannot perceive is not found.
     """
 
     needs_room = True
@@ -213,7 +214,21 @@ class StrikeableThing(Shape):
         from world.combat.services.thing_damage import things_to_strike  # noqa: PLC0415
 
         room = actor.location
-        return [] if room is None else things_to_strike(room)
+        if room is None:
+            return []
+        in_room = {each.pk for each in room.contents}
+        # A thing in the room is found as any thing is (``perceives``). A conjured wall's prop
+        # has no place of its own: the challenge placed in this room is how it is reached, so
+        # only the concealment on it is read.
+        return [
+            each
+            for each in things_to_strike(room)
+            if (
+                perceives(actor, each)
+                if each.pk in in_room
+                else passes_concealment_check(actor, each)
+            )
+        ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return any(each.pk == pk_of(value) for each in self._things(actor))
