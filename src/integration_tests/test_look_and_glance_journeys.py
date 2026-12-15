@@ -80,7 +80,6 @@ SCAR_SIGHT = "<scar sight line>"
 MARKING = "<hidden marking>"
 SIGHT_TECHNIQUE = "<placeholder sight>"
 AURA = "Primal (most), Abyssal (a fifth)."
-NOT_VISIBLE_LINE = "You can't see them from here."
 RESOLVES_LINE = "Your technique resolves."
 
 
@@ -335,17 +334,14 @@ class OldFaceJourneyTests(_LookCase):
     """Rook is remembered by two faces in the Lantern: his own and the Stag Mask."""
 
     def refused(self, persona) -> None:
-        # A look names who it did not find by the label the client showed, the one shared
-        # line; a glance keeps its own.
+        # A look and a glance name who they did not find by the label the client showed, the
+        # one shared line.
         shown = {"target_persona_id": "Rook"}
-        look = self.web(self.wren, "look", target_persona_id=persona.pk, labels=shown).detail
-        self.assertFalse(look.success)
-        self.assertEqual(look.message, "'Rook' not found.")
-        self.assertFalse(look.data)
-        glance = self.web(self.wren, "glance", target_persona_id=persona.pk).detail
-        self.assertFalse(glance.success)
-        self.assertEqual(glance.message, NOT_VISIBLE_LINE)
-        self.assertFalse(glance.data)
+        for key in ("look", "glance"):
+            result = self.web(self.wren, key, target_persona_id=persona.pk, labels=shown).detail
+            self.assertFalse(result.success)
+            self.assertEqual(result.message, "'Rook' not found.")
+            self.assertFalse(result.data)
 
     def answered(self, looker, persona) -> None:
         result = self.web(looker, "look", target_persona_id=persona.pk).detail

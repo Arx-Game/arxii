@@ -512,26 +512,20 @@ class TakingAnotherShape(JourneyCase):
         hobbs_hub = self.telnet(self.hobb, "form")
         self.assertIn("You are in your true self.", hobbs_hub)
         self.assertIn("You have no alternate selves.", hobbs_hub)
-        self.assertIn(
-            "Usage: form [list | shift <name or id> | revert].",
-            self.telnet(self.ysmay, "form dance"),
-        )
-        self.assertIn(
-            "Shift into which alternate self? Usage: form shift <name or id>.",
-            self.telnet(self.ysmay, "form shift"),
-        )
-        self.assertIn(
-            "No alternate self named 'Nobody'. Available: the Beast, the Owl.",
-            self.telnet(self.ysmay, "form shift Nobody"),
-        )
-        # Hobb owns no alternate self, so her pk means nothing to him; and the web's
-        # shift, which takes a pk straight, is refused for want of the capability.
-        self.assertIn(
-            "You have no alternate selves.", self.telnet(self.hobb, f"form shift {self.beast.pk}")
-        )
+        usage = self.telnet(self.ysmay, "form dance")
+        self.assertIn("form shift <alternate_self>", usage)
+        self.assertIn("form revert", usage)
+        self.assertEqual(self.telnet(self.ysmay, "form shift"), usage)
+        self.assertEqual("'Nobody' not found.", self.telnet(self.ysmay, "form shift Nobody"))
+        # Hobb owns no alternate self, so her pk means nothing to him.
         self.assertEqual(
-            self.web(self.hobb, "shift_form", alternate_self_id=self.beast.pk).detail.message,
-            "You cannot shift forms at will.",
+            f"'{self.beast.pk}' not found.", self.telnet(self.hobb, f"form shift {self.beast.pk}")
+        )
+        # The web's shift, sent a self that is his own, is refused for want of the capability.
+        hobbs_own = AlternateSelfFactory(character=self.hobb.sheet_data, display_name="the Hare")
+        self.assertEqual(
+            self.web(self.hobb, "shift_form", alternate_self_id=hobbs_own.pk).detail.message,
+            "You are not able to do that. Assume Form needs at_will_shifting 1.",
         )
         self.assertIn(
             "You have no alternate self to revert.", self.telnet(self.ysmay, "form revert")
@@ -571,8 +565,9 @@ class TakingAnotherShape(JourneyCase):
     def test_two_selves_of_one_name_are_told_apart(self) -> None:
         AlternateSelfFactory(character=self.sheet, display_name="The Beast")
         told = self.telnet(self.ysmay, "form shift the beast")
-        self.assertIn("Multiple alternate selves match 'the beast':", told)
-        self.assertIn("Be more specific.", told)
+        self.assertIn("More than one match for 'the beast' (please narrow target):", told)
+        self.assertIn("1-the Beast", told)
+        self.assertIn("1-The Beast", told)
         self.assertIsNone(self._active())
 
     def test_shapes_that_are_not_hers_and_a_shift_while_not_in_control(self) -> None:
@@ -580,17 +575,16 @@ class TakingAnotherShape(JourneyCase):
         # Another's alternate self is no shape of hers, by name or by id (the forms view
         # sends the id).
         stranger = AlternateSelfFactory(character=hobbs, display_name="the Stranger")
-        self.assertIn(
-            "No alternate self named 'the Stranger'. Available: the Beast, the Owl.",
-            self.telnet(self.ysmay, "form shift the Stranger"),
+        self.assertEqual(
+            "'the Stranger' not found.", self.telnet(self.ysmay, "form shift the Stranger")
         )
         self.assertEqual(
             self.web(self.ysmay, "shift_form", alternate_self_id=stranger.pk).detail.message,
-            "You have no such alternate self.",
+            f"'{stranger.pk}' not found.",
         )
         self.assertEqual(
             self.web(self.ysmay, "shift_form", alternate_self_id=999999).detail.message,
-            "You have no such alternate self.",
+            "'999999' not found.",
         )
         # A grant of hers whose persona or form is another character's (a bad seed) is
         # refused in words, and nothing is assumed.

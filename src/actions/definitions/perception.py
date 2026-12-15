@@ -25,10 +25,6 @@ from actions.inputs.requirements import Open
 from actions.inputs.shapes import ContainerInReach, ItemSeen, PersonSeen, Present
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
-from actions.target_resolution import (
-    persona_answers_for,
-    resolve_persona_pk_to_character,
-)
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.consts import GLANCE_MODE
 from flows.object_states.character_look import CharacterLookParts, format_character_look
@@ -43,8 +39,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.items.models import ItemInstance
 
-_LOOK_AT_WHAT_MESSAGE = "Look at what?"
-_GLANCE_AT_WHAT_MESSAGE = "Glance at what?"
 LOOK_NOT_VISIBLE_MESSAGE = CANNOT_SEE_THEM_MESSAGE
 #: The chip beside a sight's name when the sight raises Perception while it lasts.
 PERCEPTION_RAISED_CHIP = "Perception raised"
@@ -69,24 +63,6 @@ def look_target_visible(actor: ObjectDB, target: ObjectDB) -> bool:
     from world.conditions.services import can_perceive  # noqa: PLC0415
 
     return can_perceive(actor, target)
-
-
-def _resolve_look_target(kwargs: dict[str, Any]) -> ObjectDB | None:
-    """Resolve the look target from any dispatch shape (#3044, #4030).
-
-    - Telnet passes an already-resolved ``target`` ``ObjectDB``.
-    - The web room-objects panel sends ``target`` as an object pk (an ``int``).
-    - The web persona menu sends ``target_persona_id`` (a ``Persona`` pk); it resolves
-      to the character underneath through ``actions.target_resolution``. The perception
-      gate and masked-name rendering in ``execute()`` still apply unchanged.
-    REST dispatch does no ``ObjectDB`` resolution of its own, so resolve here.
-    """
-    target = kwargs.get("target")
-    if isinstance(target, ObjectDB):
-        return target
-    if target is not None:
-        return ObjectDB.objects.filter(pk=target).first()
-    return resolve_persona_pk_to_character(kwargs.get("target_persona_id"))
 
 
 def _character_look_worn_data(actor: ObjectDB, target: ObjectDB) -> dict[str, Any]:
@@ -141,23 +117,6 @@ def _with_primum_line(actor: ObjectDB, target: ObjectDB, description: str) -> st
         if line
     ]
     return "\n".join([description, *lines]) if lines else description
-
-
-def _unseen_refusal(
-    actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]
-) -> ActionResult | None:
-    """The refusal for a look or glance the actor is not answered, or None (#1225, #5403).
-
-    One message for every reason, and it never names the target: the caller may hold only
-    a mask, or a number. Telnet rewrites it to the not-found line with what was typed
-    (``commands.evennia_overrides.perception``).
-    """
-    by_persona = kwargs.get("target") is None
-    if look_target_visible(actor, target) and not (
-        by_persona and not persona_answers_for(actor, kwargs.get("target_persona_id"))
-    ):
-        return None
-    return ActionResult(success=False, message=LOOK_NOT_VISIBLE_MESSAGE)
 
 
 def _dreamside_target(actor: ObjectDB, target: ObjectDB) -> ObjectDB:
@@ -429,6 +388,10 @@ class GlanceAction(Action):
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
+    # The same input as a look: a thing here or what she holds, a person, or the room itself.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(Present(held=True, room=True), optional=True),
+    }
 
     def execute(
         self,
@@ -436,12 +399,9 @@ class GlanceAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        target = _resolve_look_target(kwargs)
+        target = _looked_at(actor, kwargs)
         if target is None:
-            return ActionResult(success=False, message=_GLANCE_AT_WHAT_MESSAGE)
-        refusal = _unseen_refusal(actor, target, kwargs)
-        if refusal is not None:
-            return refusal
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         target = _dreamside_target(actor, target)
         from actions.definitions.examine_extras import emit_examine_pre  # noqa: PLC0415
 

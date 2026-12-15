@@ -64,10 +64,9 @@ class OldFaceLookTests(TestCase):
         for key in ("look", "glance"):
             result = self._run(key, self.viewer, persona)
             self.assertFalse(result.success, key)
-            # ``look`` declares its target, so it answers in the shared line and quotes the
-            # id it was given; ``glance`` keeps the one line that names nobody.
-            said = f"'{persona.pk}' not found." if key == "look" else LOOK_NOT_VISIBLE_MESSAGE
-            self.assertEqual(result.message, said)
+            # ``look`` and ``glance`` declare their target, so each answers in the shared line
+            # and quotes the id it was given.
+            self.assertEqual(result.message, f"'{persona.pk}' not found.")
             self.assertFalse(result.data)
         menu = build_persona_menu(self.viewer, persona)
         self.assertEqual([item.key for item in menu.items], ["look", "mute", "block"])
@@ -87,7 +86,7 @@ class OldFaceLookTests(TestCase):
         self.rook.move_to(RoomProfileFactory().objectdb, quiet=True)
         for key, said in (
             ("look", f"'{label_of(self.rook)}' not found."),
-            ("glance", LOOK_NOT_VISIBLE_MESSAGE),
+            ("glance", f"'{label_of(self.rook)}' not found."),
         ):
             result = get_action(key).run(self.viewer, target=self.rook)
             self.assertEqual(result.message, said)

@@ -9,17 +9,32 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import InputKind, Record
 from actions.inputs.requirements import HasCapability, Requirement
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
+from world.forms.models import AlternateSelf
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
 
 
-# Uniform failure message for unknown/foreign alternate-self ids (no identity leak).
-_UNKNOWN_ALT_SELF_MSG = "You have no such alternate self."
+def own_alternate_selves(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the acting character
+) -> QuerySet[AlternateSelf]:
+    """The alternate selves the actor's sheet holds, and none for an object with no sheet."""
+    sheet = actor.character_sheet
+    if sheet is None:
+        return AlternateSelf.objects.none()
+    return AlternateSelf.objects.filter(character_id=sheet.pk)
+
+
+ALTERNATE_SELF = NamedRow(AlternateSelf, own_alternate_selves, name_field="display_name")
+
+NO_SHEET_MESSAGE = "You have no character sheet."
 
 # Safe message for the no-active-alt-self revert case. Mirrors the service's
 # ``_NO_ACTIVE_ALT_SELF_MSG`` but kept here so the action never reaches into the
@@ -34,8 +49,9 @@ class ShiftFormAction(Action):
     stat + ability suites. NOT gated by ``in_control``: you can assume (or be
     forced into) an alternate self while not in control (moon madness, rage).
 
-    The ``alternate_self_id`` kwarg must be the pk of an ``AlternateSelf`` owned
-    by the actor's sheet. A foreign or unknown id returns a uniform failure.
+    The ``alternate_self`` input is an ``AlternateSelf`` owned by the actor's sheet, typed as
+    its name and sent by the web as ``alternate_self_id``. A foreign or unknown one is refused
+    as not found.
     The alt-self's optional ``persona`` FK must also belong to the actor's
     sheet — a cross-sheet persona (bad seed/admin edit) is rejected before
     reaching ``set_active_persona`` rather than raising an uncaught
@@ -48,6 +64,7 @@ class ShiftFormAction(Action):
     category: str = "forms"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"alternate_self": Record(ALTERNATE_SELF)}
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability("at_will_shifting", minimum=1),)
 
     def execute(
@@ -57,7 +74,6 @@ class ShiftFormAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.forms.constants import TransformationCause  # noqa: PLC0415
-        from world.forms.models import AlternateSelf  # noqa: PLC0415
         from world.forms.services import (  # noqa: PLC0415
             AlternateSelfActiveError,
             FormOwnershipError,
@@ -68,11 +84,7 @@ class ShiftFormAction(Action):
         from world.scenes.services import ActivePersonaError  # noqa: PLC0415
 
         sheet = actor.sheet_data
-        alt = AlternateSelf.objects.filter(
-            pk=kwargs.get("alternate_self_id"), character_id=sheet.pk
-        ).first()
-        if alt is None:
-            return ActionResult(success=False, message=_UNKNOWN_ALT_SELF_MSG)
+        alt = kwargs["alternate_self"]
         # Defense in depth: the alt-self's ``form`` and ``persona`` FKs should
         # belong to this sheet too. ``switch_form`` raises ``FormOwnershipError``
         # and ``set_active_persona`` raises ``ActivePersonaError`` (both ValueError
@@ -170,3 +182,72 @@ class RevertFormAction(Action):
             message = attempt.line if attempt.waiting else f"{attempt.line} {_REVERT_RESISTED_MSG}"
             return ActionResult(success=False, message=message)
         return ActionResult(success=True, message="You revert to your true self.")
+
+
+@dataclass
+class ListAlternateSelvesAction(Action):
+    """Say which alternate self the actor wears and which she holds (#1111).
+
+    A listing: the active self, then each alternate self with the facets it grants, and the
+    warning that changing back takes a roll while a compulsion holds her.
+    """
+
+    key: str = "list_alternate_selves"
+    name: str = "Alternate Selves"
+    icon: str = "list"
+    category: str = "forms"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.conditions.control_loss import has_compulsion  # noqa: PLC0415
+        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+
+        sheet = actor.character_sheet
+        if sheet is None:
+            return ActionResult(success=False, message=NO_SHEET_MESSAGE)
+        lines: list[str] = [self._active_self_line(sheet)]
+        alts = list(AlternateSelf.objects.filter(character_id=sheet.pk).order_by("display_name"))
+        if alts:
+            lines.append("Available alternate selves:")
+            lines.extend(f"  {self._alt_label(alt)}" for alt in alts)
+        else:
+            lines.append("You have no alternate selves.")
+        # Only a player character rolls; an NPC changes back with no roll.
+        if has_compulsion(sheet.character) and is_player_character(sheet):
+            lines.append("You are compelled; changing back takes a roll against it.")
+        return ActionResult(success=True, message="\n".join(lines))
+
+    @staticmethod
+    def _active_self_line(sheet: Any) -> str:
+        """One line naming the active alternate self, or the true self."""
+        from world.forms.models import ActiveAlternateSelf  # noqa: PLC0415
+
+        active = (
+            ActiveAlternateSelf.objects.filter(character=sheet)
+            .select_related("alternate_self")
+            .first()
+        )
+        if active is not None and active.alternate_self is not None:
+            name = active.alternate_self.display_name or "an alternate self"
+            return f"You are in {name}."
+        return "You are in your true self."
+
+    @staticmethod
+    def _alt_label(alt: AlternateSelf) -> str:
+        """Display label for one alternate self, annotated with its facets."""
+        label = alt.display_name or "unnamed"
+        facets: list[str] = []
+        if alt.persona is not None:
+            facets.append(f"persona {alt.persona.name}")
+        if alt.form_id is not None:
+            facets.append("form")
+        if alt.combat_profile_id is not None:
+            facets.append("combat profile")
+        if facets:
+            label += f" ({', '.join(facets)})"
+        return label
