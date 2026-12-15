@@ -8,20 +8,22 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.commands.command import Command
 
-from actions.constants import READY_FOR_ROUND_LINE
-from actions.errors import ActionDispatchError
+from actions.base import Action
+from actions.constants import READY_FOR_ROUND_LINE, ActionBackend
+from actions.errors import ActionDispatchError, InputRefused
 from actions.player_interface import dispatch_player_action
 from actions.result_extraction import extract_dispatch_message_data
-from actions.types import ActionResult
+from actions.types import ActionRef, ActionResult
 from commands.consts import HelpFileViewMode
 from commands.descriptors import CommandDescriptor
 from commands.exceptions import CommandError
 from commands.frontend_types import FrontendDescriptor
+from commands.syntax.forms import Form, parse_line
+from commands.syntax.usage import description_without_usage, usage_lines
 from world.mechanics.types import ChallengeResolutionResult
 
 if TYPE_CHECKING:
-    from actions.base import Action
-    from actions.types import ActionRef, DispatchResult
+    from actions.types import DispatchResult
 
 
 def parse_greedy_kwargs(args: str, *, greedy_key: str | None = None) -> dict[str, str]:
@@ -74,6 +76,18 @@ def split_switches(args: str) -> tuple[list[str], str]:
     return switches, match["rest"]
 
 
+def action_ref(action: type[Action]) -> ActionRef:
+    """The dispatch reference for a form's action.
+
+    An action that declares a round (``round_declaration`` overridden) goes through the
+    scene-adaptive backend, which defers it to a declaration inside a round. Every other
+    action runs at once through the registry.
+    """
+    adaptive = action.round_declaration is not Action.round_declaration
+    backend = ActionBackend.SCENE_ADAPTIVE if adaptive else ActionBackend.REGISTRY
+    return ActionRef(backend=backend, registry_key=action.key)
+
+
 class ArxCommand(Command):
     """Base command class for Arx II.
 
@@ -109,6 +123,11 @@ class ArxCommand(Command):
     account: Any = None
     raw_string: str | None = None
     obj: Any | None = None
+    # Where this command's inputs sit in the typed line (#5350). With forms, ``func()`` reads
+    # the line through ``commands.syntax.forms.parse_line`` and dispatches the action the
+    # rule picks, and help prints the usage lines generated from them. Flags are switches, so
+    # a command with forms takes switches whether or not it sets ``takes_switches``.
+    forms: ClassVar[tuple[Form, ...]] = ()
     # A command that reads ``self.switches`` sets this. Every other command gets its
     # typed line untouched: dropping an unread switch would turn ``retire/x`` into a
     # bare ``retire``, and ``CMD_NOMATCH`` receives the whole unmatched line as ``args``.
@@ -123,7 +142,7 @@ class ArxCommand(Command):
         switches. Without this, ``self.switches`` was never set on a typed command and
         ``/finish`` stayed at the front of ``self.args``.
         """
-        if self.takes_switches:
+        if self.takes_switches or self.forms:
             self.switches, self.args = split_switches(self.args or "")
 
     def msg(self, *args: object, **kwargs: Any) -> None:
@@ -271,6 +290,9 @@ class ArxCommand(Command):
         Default: resolve args and run ``self.action``. Override in ``action=None``
         subclasses; raise :class:`~commands.exceptions.CommandError` for errors.
         """
+        if self.forms:
+            self._run_forms()
+            return
         if self.action is None:
             msg = "This command is not available."
             raise CommandError(msg)
@@ -278,6 +300,40 @@ class ArxCommand(Command):
         result = self.action.run(actor=self.caller, **kwargs)
         if result.message:
             self.send_result(result.message, failed=not result.success)
+
+    def parse_forms(self) -> tuple[ActionRef, dict[str, Any]]:
+        """The dispatch reference and resolved kwargs the typed line reaches, by the forms.
+
+        Raises:
+            CommandError: With the refusal line, when the line matches no form or its
+                inputs are refused.
+        """
+        try:
+            parsed = parse_line(self.caller, self, self.args or "", self.switches)
+        except InputRefused as refused:
+            raise CommandError(refused.user_message) from refused
+        return action_ref(parsed.action), parsed.kwargs
+
+    def _run_forms(self) -> None:
+        """Parse the line against the forms, dispatch it and report the result."""
+        ref, kwargs = self.parse_forms()
+        try:
+            result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True)
+        except ActionDispatchError as err:
+            raise CommandError(err.user_message) from err
+        self._report_form_result(result)
+
+    def _report_form_result(self, result: DispatchResult) -> None:
+        """Send what a dispatched form action did. A failed result is typed as an error."""
+        if result.deferred:
+            self.msg(READY_FOR_ROUND_LINE)
+        elif isinstance(result.detail, ActionResult):
+            if result.detail.message:
+                self.send_result(result.detail.message, failed=not result.detail.success)
+        elif isinstance(result.detail, ChallengeResolutionResult):
+            message, _ = extract_dispatch_message_data(result.detail)
+            if message:
+                self.msg(message)
 
     def send_result(self, message: str, *, failed: bool = False) -> None:
         """Send a result line, typed by ``feed_kind`` when the command declares one.
@@ -312,6 +368,14 @@ class ArxCommand(Command):
     ) -> str:
         """Return help text for this command."""
         title = self.title or self.key
+        if self.forms:
+            # The usage is generated from the forms, so a hand-written ``Usage:`` block in the
+            # docstring is left out; the rest of the description is kept as written.
+            return self.base_ascii_template.format(
+                title=title,
+                syntax="\n".join(usage_lines(type(self))),
+                description=description_without_usage(self.description or self.__doc__),
+            )
         description = self.description or (self.__doc__ or "").strip()
         return self.base_ascii_template.format(
             title=title,
@@ -364,6 +428,9 @@ class DispatchCommand(ArxCommand):
     def func(self) -> None:
         """Execute the command by routing through the player-action dispatcher."""
         try:
+            if self.forms:
+                self._run_forms()
+                return
             ref = self.resolve_action_ref()
             kwargs = self.resolve_action_args()
             result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True)
