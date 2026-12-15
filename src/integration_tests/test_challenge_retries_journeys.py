@@ -38,12 +38,11 @@ from world.mechanics.models import (
     CharacterChallengeRecord,
 )
 from world.narrative.line_cooldowns import CHALLENGE_ATTEMPT
-from world.scenes.models import Scene
 
 #: What a failed pry wears off the crowbar.
 WEAR = 1
-#: The crowbar's durability before the first pry.
-SOUND = 10
+#: The crowbar's durability before the first pry: two failed pries break it.
+SOUND = 2
 
 
 class RetryingAChallenge(_TheQuarryFace):
@@ -217,4 +216,7 @@ class RetryingAChallenge(_TheQuarryFace):
         self.assertEqual(pry(), 200)
         crowbar.refresh_from_db()
         self.assertEqual(crowbar.durability, SOUND - 2 * WEAR)
-        self.assertEqual(Scene.objects.filter(pk=self.scene.pk).count(), 1)
+        # Worn to nothing it is still hers, and it opens no approach.
+        self.assertIsNone(crowbar.destroyed_at)
+        self.assertEqual(crowbar.game_object.location, self.ysmay)
+        self.assertEqual(pry(), 400)

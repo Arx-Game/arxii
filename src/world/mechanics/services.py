@@ -2071,7 +2071,12 @@ def _get_item_sources(
 
 
 def _item_source(item: ItemInstance, grant: ItemCapabilityGrant) -> CapabilitySource | None:
-    """The source ``grant`` gives on ``item``, or None when it gives nothing now."""
+    """The source ``grant`` gives on ``item``, or None when it gives nothing now.
+
+    A broken item (durability worn to 0) gives nothing, as a broken weapon deals no damage.
+    """
+    if item.is_broken:
+        return None
     value = item.capability_grant_value(grant)
     if value <= 0:
         return None
