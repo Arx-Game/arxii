@@ -1063,9 +1063,9 @@ class PersonaViewSet(
                     "persona_id": persona.pk,
                     "scene_id": scene.pk,
                     "deed_id": deed.pk,
-                    "effort_level": data["effort_level"],
+                    "effort": data["effort_level"],
                     "specialization_id": specialization_id,
-                    "pose_text": data["pose_text"],
+                    "pose": data["pose_text"],
                     "requester_account_id": request.user.pk,
                 },
             )

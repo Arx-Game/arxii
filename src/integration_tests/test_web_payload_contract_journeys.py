@@ -16,14 +16,18 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from django.test import TestCase
+from django.urls import reverse
 from evennia.objects.models import ObjectDB
 from rest_framework.test import APIClient
 
+from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_conditions_journeys import ROLL_WELL, fresh_check_system, severity_of
 from server.conf.inputfuncs import execute_action
+from world.action_points.models import ActionPointPool
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import BreakFreeMode
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -53,8 +57,15 @@ from world.items.services.equip import equip_item
 from world.mechanics.factories import ChallengeTemplateFactory, SituationTemplateFactory
 from world.mechanics.models import ChallengeInstance, SituationInstance
 from world.roster.models import RosterTenure
+from world.scenes.action_models import SceneActionRequest
+from world.scenes.factories import SceneFactory
+from world.scenes.models import Interaction
 from world.scenes.name_search import worn_persona
-from world.traits.factories import ensure_level_ladder
+from world.scenes.services import create_mask
+from world.societies.factories import LegendEntryFactory
+from world.societies.models import LegendDeedStory, LegendSpread
+from world.societies.spread_services import SPREAD_TALE_ACTION_KEY
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
 
 def socket_send(character: ObjectDB, action: str, **kwargs: Any) -> tuple[bool, str | None]:
@@ -327,6 +338,96 @@ class WebPayloadContract:
         self.assertTrue(reply["success"], reply["message"])
         self.assertEqual(severity_of(gloom), 1)
         self.assertEqual(severity_of(honeyed), 3)
+
+    # -- REST views the pages call: spread a tale and write a deed's story ---------------
+
+    def _tale_world(self) -> tuple[Any, Any]:
+        """A scene in the room both players are in, and a deed Ysmay's own face knows."""
+        scene = SceneFactory(
+            room=self.room,
+            participants=[JourneyCase.account_of(self.ysmay), JourneyCase.account_of(self.hobb)],
+        )
+        deed = LegendEntryFactory(
+            persona=self.ysmay.sheet_data.primary_persona,
+            title="The Sinking of the Argent",
+            base_value=50,
+        )
+        pool = ActionPointPool.get_or_create_for_character(self.ysmay)
+        pool.current = 200
+        pool.save()
+        pending_actions._LAST_ACTED.pop(self.ysmay.sheet_data.pk, None)
+        return scene, deed
+
+    def _post(self, character: ObjectDB, route: str, persona: Any, payload: dict[str, Any]) -> Any:
+        client = APIClient()
+        client.force_authenticate(user=character.db_account)
+        return client.post(reverse(route, args=[persona.pk]), payload, format="json")
+
+    def test_spread_sends_effort_level_and_pose_text(self) -> None:
+        """SpreadTaleDialog.tsx submit: POST ``/api/personas/<id>/spread/`` with
+        ``{scene, deed, pose_text, effort_level, specialization}``."""
+        scene, deed = self._tale_world()
+        face = self.ysmay.sheet_data.primary_persona
+        with force_check_outcome(CheckOutcomeFactory(name="Told well", success_level=2)):
+            response = self._post(
+                self.ysmay,
+                "persona-spread",
+                face,
+                {
+                    "scene": scene.pk,
+                    "deed": deed.pk,
+                    "pose_text": "She sings of the Argent going down.",
+                    "effort_level": "extreme",
+                    "specialization": None,
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        request = SceneActionRequest.objects.get(scene=scene, action_key=SPREAD_TALE_ACTION_KEY)
+        self.assertEqual(request.effort_level, "extreme")
+        self.assertEqual(request.pose_text, "She sings of the Argent going down.")
+        self.assertTrue(
+            Interaction.objects.filter(scene=scene, content__icontains="Argent going down")
+        )
+
+    def test_spread_as_the_face_the_page_names_not_the_one_she_wears(self) -> None:
+        """The same POST names its persona in the URL: she wears a mask, and the tale is told
+        by the face the page chose."""
+        scene, deed = self._tale_world()
+        face = self.ysmay.sheet_data.primary_persona
+        create_mask(self.ysmay.sheet_data, name="A Grey Hood")
+        self.assertNotEqual(worn_persona(self.ysmay), face)
+        with force_check_outcome(CheckOutcomeFactory(name="Told well", success_level=2)):
+            response = self._post(
+                self.ysmay, "persona-spread", face, {"scene": scene.pk, "deed": deed.pk}
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(LegendSpread.objects.get(legend_entry=deed).spreader_persona_id, face.pk)
+
+    def test_spread_in_the_scene_the_page_names(self) -> None:
+        """The same POST names its scene: the tale is told in that scene, not the room's."""
+        _room_scene, deed = self._tale_world()
+        other_room = JourneyCase.make_room("The Far Hall")
+        far_scene = SceneFactory(room=other_room, participants=[JourneyCase.account_of(self.ysmay)])
+        face = self.ysmay.sheet_data.primary_persona
+        with force_check_outcome(CheckOutcomeFactory(name="Told well", success_level=2)):
+            response = self._post(
+                self.ysmay, "persona-spread", face, {"scene": far_scene.pk, "deed": deed.pk}
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(SceneActionRequest.objects.filter(scene=far_scene).exists())
+
+    def test_deed_story_is_saved_under_the_persona_in_the_url(self) -> None:
+        """AccountPage deed story save: POST ``/api/personas/<id>/deed-story/`` with
+        ``{deed, text}``; she wears a mask and the account is saved under the face named."""
+        _scene, deed = self._tale_world()
+        face = self.ysmay.sheet_data.primary_persona
+        create_mask(self.ysmay.sheet_data, name="A Grey Hood")
+        response = self._post(
+            self.ysmay, "persona-deed-story", face, {"deed": deed.pk, "text": "I sang of it."}
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        story = LegendDeedStory.objects.get(deed=deed)
+        self.assertEqual((story.author_id, story.text), (face.pk, "I sang of it."))
 
 
 class WebPayloadContractJourneys(WebPayloadContract, JourneyCase):
