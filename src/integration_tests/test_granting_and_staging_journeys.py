@@ -429,19 +429,19 @@ class AnsweringAWrong(JourneyCase):
         self.assertIn(f"[{self.quiet.pk}] Quiet Hurt", told)
 
         self.assertIn(
-            "Name the secret by its number (see +grievance).",
+            "'the poisoning' not found.",
             self.telnet(self.ysmay, "+grievance the poisoning = Furious Revelation"),
         )
         self.assertIn(
-            "That is not a secret you may answer with a grievance.",
+            f"'{self.unrelated.pk}' not found.",
             self.telnet(self.ysmay, f"+grievance {self.unrelated.pk} = Furious Revelation"),
         )
         self.assertIn(
-            "That is not a secret you may answer with a grievance.",
+            f"'{self.theft.pk}' not found.",
             self.telnet(self.ysmay, f"+grievance {self.theft.pk} = Furious Revelation"),
         )
         self.assertIn(
-            "That is not an available response (see +grievance).",
+            "'Shrug' not found.",
             self.telnet(self.ysmay, f"+grievance {self.poisoning.pk} = Shrug"),
         )
         self.assertFalse(
@@ -457,7 +457,7 @@ class AnsweringAWrong(JourneyCase):
 
         # Answered once: it leaves the menu and cannot be answered again.
         self.assertIn(
-            "That is not a secret you may answer with a grievance.",
+            f"'{self.poisoning.pk}' not found.",
             self.telnet(self.ysmay, f"+grievance {self.poisoning.pk} = Quiet Hurt"),
         )
         self.assertIn(
