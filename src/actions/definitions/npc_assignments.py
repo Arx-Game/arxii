@@ -93,8 +93,8 @@ class AssignGuardAction(Action):
     """Assign a Functionary or NPCAsset as a guard to the actor's room.
 
     Kwargs:
-        source_type: ``"functionary"`` or ``"npc_asset"``.
-        npc_id: The pk of the Functionary or NPCAsset.
+        npc: The Functionary placed here or the NPCAsset the actor promotes (the web sends
+            ``npc_functionary_id`` or ``npc_asset_id``).
         room_id: Optional web canvas anchor (defaults to actor.location).
     """
 
@@ -105,6 +105,8 @@ class AssignGuardAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"npc": Record(AssignableNpc())}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
 
@@ -114,7 +116,14 @@ class AssignGuardAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        return _assign_npc_role(actor, kwargs, role="guard", on_duty_label="on guard duty")
+        from world.npc_services.models import Functionary, NPCSourceType  # noqa: PLC0415
+
+        npc = kwargs["npc"]
+        source = (
+            NPCSourceType.FUNCTIONARY if isinstance(npc, Functionary) else NPCSourceType.NPC_ASSET
+        )
+        posted = {**kwargs, "source_type": source.value, "npc_id": npc.pk}
+        return _assign_npc_role(actor, posted, role="guard", on_duty_label="on guard duty")
 
 
 @dataclass
