@@ -59,7 +59,11 @@ from actions.definitions.almanach import (
     AlmanachVacateHolderAction,
     AlmanachWithdrawClaimAction,
 )
-from actions.definitions.alterations import ResolveAlterationAction, SetScarLookAction
+from actions.definitions.alterations import (
+    ListPendingAlterationsAction,
+    ResolveAlterationAction,
+    SetScarLookAction,
+)
 from actions.definitions.anima_ritual import AttuneAnimaRitualAction, EndorseAnimaRitualAction
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
@@ -96,6 +100,11 @@ from actions.definitions.boards import (
     PostToBoardAction,
     ReadBoardPostAction,
     RemoveBoardPostAction,
+)
+from actions.definitions.canon_review import (
+    ClearCanonReviewAction,
+    ListCanonReviewsAction,
+    RequestCanonChangesAction,
 )
 from actions.definitions.captivity import DemandRansomAction
 from actions.definitions.cast import CastTechniqueAction, ListCastableAction
@@ -169,8 +178,12 @@ from actions.definitions.companions import (
     CompanionFightAction,
     DeployCompanionAction,
     DismountCompanionAction,
+    ListCompanionsAction,
     MountCompanionAction,
     OrderCompanionAction,
+    OrderCompanionAttackAction,
+    OrderCompanionDefendAction,
+    OrderCompanionHoldAction,
     PromoteSummonAction,
     ReleaseCompanionAction,
 )
@@ -258,7 +271,7 @@ from actions.definitions.dreams import (
     DreamwalkAction,
     SleepAction,
 )
-from actions.definitions.drift_correction import PerformSettlingRiteAction
+from actions.definitions.drift_correction import PerformSettlingRiteAction, ShowAuraAction
 from actions.definitions.duels import (
     AcceptChallengeAction,
     AcknowledgeRiskAction,
@@ -271,6 +284,8 @@ from actions.definitions.duels import (
 )
 from actions.definitions.endorsements import (
     AnswerPoseProposalAction,
+    DeclinePoseProposalAction,
+    ListEndorseablePosesAction,
     PoseEndorseAction,
     SceneEntryEndorseAction,
     StylePresentationEndorseAction,
@@ -284,8 +299,10 @@ from actions.definitions.events import (
     ContributeGrandeurAction,
     CreateEventAction,
     InviteToEventAction,
+    ListEventsAction,
     RespondInvitationAction,
     ScheduleEventAction,
+    ShowEventAction,
     StartEventAction,
 )
 from actions.definitions.evidence import (
@@ -309,12 +326,23 @@ from actions.definitions.forms import (
     RevertFormAction,
     ShiftFormAction,
 )
+from actions.definitions.functionaries import (
+    ListFunctionariesAction,
+    PlaceFunctionaryAction,
+    RemoveFunctionaryAction,
+)
+from actions.definitions.gemit import (
+    GemitAction,
+    GemitToOrganizationsAction,
+    GemitToSocietiesAction,
+)
 from actions.definitions.gift_acquisition import (
     AcceptTechniqueOfferAction,
     AcceptThreadWeavingOfferAction,
+    LearningHubAction,
     PurchaseGiftUnlockAction,
 )
-from actions.definitions.gift_substance import ConjureSubstanceAction
+from actions.definitions.gift_substance import ConjureSubstanceAction, ListConjureOffersAction
 from actions.definitions.gm_adjudication import (
     GMApplyConditionAction,
     GMAwardAction,
@@ -344,6 +372,7 @@ from actions.definitions.gm_props import (
     GMListKindlingAction,
     GMListSubstancesAction,
     KindleResonanceAction,
+    MarkSubstanceAbsentAction,
     MarkSubstancePresentAction,
     StagePropAction,
     StagePropertyAction,
@@ -371,7 +400,17 @@ from actions.definitions.gm_story import (
     RunBeatAction,
 )
 from actions.definitions.gm_summon_offers import AcceptGMSummonAction, DeclineGMSummonAction
-from actions.definitions.gm_tables import ListIdleTablesAction
+from actions.definitions.gm_tables import (
+    ArchiveGMTableAction,
+    CreateGMTableAction,
+    InviteToGMTableAction,
+    ListGMTableMembersAction,
+    ListGMTablesAction,
+    ListIdleTablesAction,
+    RemoveFromGMTableAction,
+    TransferGMTableAction,
+)
+from actions.definitions.gm_trust import PromoteGMAction, ShowGMEvidenceAction, ShowGMTrustAction
 from actions.definitions.goals import (
     CompleteGoalAction,
     LogGoalProgressAction,
@@ -995,6 +1034,8 @@ _ALL_ACTIONS: list[Action] = [
     CoverUpAction(),
     PoseEndorseAction(),
     AnswerPoseProposalAction(),
+    DeclinePoseProposalAction(),
+    ListEndorseablePosesAction(),
     WithdrawPoseEndorsementAction(),
     SceneEntryEndorseAction(),
     StylePresentationEndorseAction(),
@@ -1021,6 +1062,7 @@ _ALL_ACTIONS: list[Action] = [
     PlaceChallengeAction(),
     PerformRitualAction(),
     PerformSettlingRiteAction(),
+    ShowAuraAction(),
     EntreatSineatingAction(),
     PerformSineatingAction(),
     DeclineSineatingAction(),
@@ -1096,6 +1138,9 @@ _ALL_ACTIONS: list[Action] = [
     YieldAction(),
     DuelStatusAction(),
     ListIdleTablesAction(),
+    ListCanonReviewsAction(),
+    ClearCanonReviewAction(),
+    RequestCanonChangesAction(),
     InvocationOptionsAction(),
     OwnPledgeAction(),
     PledgeOffersAction(),
@@ -1130,10 +1175,12 @@ _ALL_ACTIONS: list[Action] = [
     StagePropAction(),
     StagePropertyAction(),
     MarkSubstancePresentAction(),
+    MarkSubstanceAbsentAction(),
     GMListSubstancesAction(),
     KindleResonanceAction(),
     GMListKindlingAction(),
     ConjureSubstanceAction(),
+    ListConjureOffersAction(),
     HarvestPrimumAction(),
     EndorseAnimaRitualAction(),
     AttuneAnimaRitualAction(),
@@ -1149,6 +1196,7 @@ _ALL_ACTIONS: list[Action] = [
     GMListRunnableBeatsAction(),
     AdvanceClockAction(),
     ResolveAlterationAction(),
+    ListPendingAlterationsAction(),
     SetScarLookAction(),
     RestAction(),
     ToggleFavoriteAction(),
@@ -1192,6 +1240,8 @@ _ALL_ACTIONS: list[Action] = [
     RespondInvitationAction(),
     CaterEventAction(),
     ContributeGrandeurAction(),
+    ListEventsAction(),
+    ShowEventAction(),
     ManageTrainingAction(),
     AnswerMentoringAction(),
     PurchaseUnlockAction(),
@@ -1331,6 +1381,10 @@ _ALL_ACTIONS: list[Action] = [
     DeployCompanionAction(),
     ReleaseCompanionAction(),
     OrderCompanionAction(),
+    OrderCompanionAttackAction(),
+    OrderCompanionHoldAction(),
+    OrderCompanionDefendAction(),
+    ListCompanionsAction(),
     # #2239 — in-play domain management + office delegation.
     AddDomainHoldingAction(),
     StartDomainImprovementAction(),
@@ -1361,6 +1415,23 @@ _ALL_ACTIONS: list[Action] = [
     CloseWindowAction(),
     # #2116 — gift/technique/thread-weaving acquisition surface.
     PurchaseGiftUnlockAction(),
+    LearningHubAction(),
+    ListFunctionariesAction(),
+    PlaceFunctionaryAction(),
+    RemoveFunctionaryAction(),
+    GemitAction(),
+    GemitToSocietiesAction(),
+    GemitToOrganizationsAction(),
+    ListGMTablesAction(),
+    CreateGMTableAction(),
+    ListGMTableMembersAction(),
+    InviteToGMTableAction(),
+    RemoveFromGMTableAction(),
+    ArchiveGMTableAction(),
+    TransferGMTableAction(),
+    ShowGMTrustAction(),
+    ShowGMEvidenceAction(),
+    PromoteGMAction(),
     AcceptTechniqueOfferAction(),
     AcceptThreadWeavingOfferAction(),
     # #2118 — GM adjudication toolkit: catalog check invocation, awards, conditions.
