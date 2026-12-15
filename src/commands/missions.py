@@ -86,7 +86,7 @@ def _feeds_lines(option: BeatOption) -> list[str]:
     ]
 
 
-class CmdMission(ArxCommand):
+class CmdMission(ArxCommand):  # noqa: COMMAND_FORMS - no action yet: report, invite, respond, take call mission services directly
     """Play a mission: inspect your journal, resolve beats, or run a group decision.
 
     **Read:**
