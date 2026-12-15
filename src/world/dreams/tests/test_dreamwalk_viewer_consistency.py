@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.conditions.models import ConditionTemplate
 from world.dreams.engagement import is_dream_engaged
 from world.dreams.services import start_dreamwalk
@@ -17,7 +18,7 @@ from world.vitals.seeds import (
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class DreamwalkViewerConsistencyTests(DreamSleeperTestMixin, TestCase):
+class DreamwalkViewerConsistencyTests(SeededLevelLadderMixin, DreamSleeperTestMixin, TestCase):
     """After a dreamwalk, look/room-state/wake-gate all resolve to the host's dream room.
 
     Gates on SEED_SAMPLE_CONTENT (#2698), same as test_dreamwalk.py/test_dreamwalk_presence.py.
