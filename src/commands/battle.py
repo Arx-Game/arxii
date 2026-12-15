@@ -2,12 +2,10 @@
 
 One ``battle`` command reads a leading subverb against the battle lifecycle actions' inputs.
 ``battle create`` keeps its own command because the battle's name is free text that comes
-before its ``map=`` and ``risk=`` options. The actions hold all the logic.
+before its ``map=`` and ``risk=`` words. The actions hold all the logic.
 """
 
 from __future__ import annotations
-
-from typing import TYPE_CHECKING
 
 from actions.definitions.battles import (
     BattleStatusAction,
@@ -26,13 +24,7 @@ from actions.definitions.battles import (
     StageBattleMapAction,
 )
 from commands.command import ArxCommand
-from commands.parsing import parse_kv_and_flags
 from commands.syntax.forms import Form
-
-if TYPE_CHECKING:
-    from typing import Any
-
-_CREATE_USAGE = "Usage: battle create <name> [risk=<level>] [map=<blueprint>]"
 
 
 class CmdBattle(ArxCommand):
@@ -114,7 +106,7 @@ class CmdBattle(ArxCommand):
     )
 
 
-class CmdBattleCreate(ArxCommand):  # noqa: COMMAND_FORMS - the name is free text before key=value options
+class CmdBattleCreate(ArxCommand):
     """Create a battle (GM): ``battle create <name> [risk=<level>] [map=<blueprint>]``.
 
     Makes a new Battle, optionally staging a named blueprint at creation time with ``map=``,
@@ -125,25 +117,4 @@ class CmdBattleCreate(ArxCommand):  # noqa: COMMAND_FORMS - the name is free tex
     key = "battle create"
     locks = "cmd:all()"
     action = CreateBattleAction()
-
-    def func(self) -> None:
-        tokens = (self.args or "").split()
-        split_at = next(
-            (i for i, token in enumerate(tokens) if "=" in token and not token.startswith("=")),
-            len(tokens),
-        )
-        name = " ".join(tokens[:split_at]).strip()
-        if not name:
-            self.msg(_CREATE_USAGE)
-            return
-        options, _flags = parse_kv_and_flags(
-            " ".join(tokens[split_at:]), multiword_keys=frozenset({"map"}), known_flags=frozenset()
-        )
-        kwargs: dict[str, Any] = {"name": name}
-        if options.get("risk"):
-            kwargs["risk_level"] = options["risk"]
-        if options.get("map"):
-            kwargs["map"] = options["map"]
-        result = self.action.run(self.caller, **kwargs)
-        if result.message:
-            self.msg(result.message)
+    forms = (Form("<name> [risk=<risk_level>] [map=<map>]", CreateBattleAction),)

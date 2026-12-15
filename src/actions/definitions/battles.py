@@ -19,6 +19,7 @@ from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, PersonInput, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
 from world.battles.constants import BattleSideRole
+from world.combat.constants import RiskLevel
 from world.gm.constants import GMLevel
 
 if TYPE_CHECKING:
@@ -644,6 +645,8 @@ class CreateBattleAction(Action):
 
     # ``map`` is the blueprint to stage at creation; the web sends its id as ``blueprint_id``.
     inputs: ClassVar[dict[str, InputKind]] = {
+        "name": Text(),
+        "risk_level": Choice(RiskLevel, optional=True),
         "map": Record(
             battle_shapes.blueprint(),
             optional=True,
@@ -673,7 +676,6 @@ class CreateBattleAction(Action):
         from world.battles.exceptions import BattleStagingError  # noqa: PLC0415
         from world.battles.models import BattleMapBlueprint  # noqa: PLC0415
         from world.battles.staging import stage_battle  # noqa: PLC0415
-        from world.combat.constants import RiskLevel  # noqa: PLC0415
         from world.scenes.models import SceneParticipation  # noqa: PLC0415
         from world.stories.models import Story  # noqa: PLC0415
 
