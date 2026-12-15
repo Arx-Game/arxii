@@ -3,7 +3,7 @@
 A maneuver declares the inputs its telnet line names (an ally, an opponent, a technique), each
 with ``kwarg_for_web`` set to the id key the web already sends (``ally_participant_id``,
 ``opponent_id``, ``technique_id``). ``bind_inputs`` finds the row from a typed name or from that
-id, and leaves it under the input's own name; ``legacy_ids`` then writes the row's number back
+id, and leaves it under the input's own name; the input's ``wire`` then writes the row's number back
 under the id key, so each body reads one id from either client, as it always has.
 """
 
@@ -25,8 +25,6 @@ if TYPE_CHECKING:
 AWAY = "away"
 # What ``dodgewith`` takes for "my saved one".
 DEFAULT_WORD = "default"
-# What ``autopull`` takes for "no defensive pull".
-OFF_WORD = "off"
 # What a Strike with no weapon is typed as.
 BARE_HANDS_WORDS = frozenset({"hands", "bare hands", "fists", "fist", "bare"})
 
@@ -79,11 +77,9 @@ def default_technique_wire(technique: object) -> dict[str, Any]:
     return {**IdUnder("technique_id")(technique), "save_default": True}
 
 
-def autopull_wire(tier: object) -> dict[str, Any]:
-    """The defensive pull's tier: ``off`` (0) turns it off, a tier turns it on at that tier."""
-    if not isinstance(tier, int):
-        return {}
-    return {"auto_pull": tier > 0, **({"pull_tier": tier} if tier > 0 else {})}
+def autopull_off_wire(_switched: object) -> dict[str, bool]:
+    """``off`` turns the defensive pull off; a tier turns it on (the action reads the tier)."""
+    return {"auto_pull": False}
 
 
 @dataclass(frozen=True)
@@ -241,28 +237,3 @@ class DodgeTechnique(Shape):
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         return self._known().lookup_id(actor, raw_id, suffix)
-
-
-@dataclass(frozen=True)
-class AutoPullTier(Shape):
-    """The tier of the saved defensive pull: ``1`` to ``3``, or ``off`` for none (0).
-
-    The value is the whole number. The action's own check keeps it between 0 and 3.
-    """
-
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        return isinstance(value, int) and 0 <= value <= MAX_AUTOPULL_TIER
-
-    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        wanted = text.strip().lower()
-        if wanted == OFF_WORD:
-            return [0]
-        if wanted.isascii() and wanted.isdigit() and int(wanted) <= MAX_AUTOPULL_TIER:
-            return [int(wanted)]
-        return []
-
-    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
-        return None
-
-
-MAX_AUTOPULL_TIER = 3

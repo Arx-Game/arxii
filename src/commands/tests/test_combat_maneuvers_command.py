@@ -16,7 +16,7 @@ from actions.definitions.combat_status import combo_lines
 from actions.definitions.maneuver_inputs import (
     AWAY,
     BARE,
-    autopull_wire,
+    autopull_off_wire,
     default_technique_wire,
     destination_wire,
     dodge_technique_wire,
@@ -122,9 +122,8 @@ class WireTests(TestCase):
             default_technique_wire(MagicMock(pk=6)), {"technique_id": 6, "save_default": True}
         )
 
-    def test_autopull_off_and_a_tier(self) -> None:
-        self.assertEqual(autopull_wire(0), {"auto_pull": False})
-        self.assertEqual(autopull_wire(2), {"auto_pull": True, "pull_tier": 2})
+    def test_autopull_off_turns_the_defensive_pull_off(self) -> None:
+        self.assertEqual(autopull_off_wire("off"), {"auto_pull": False})
 
 
 class CmdCombatPendingWindupsQueryTests(TestCase):

@@ -21,18 +21,18 @@ Soulfray answer is ``accept|decline dodgesoulfray`` (``world.combat.services.dod
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.maneuver_inputs import (
-    AutoPullTier,
     DodgeTechnique,
-    autopull_wire,
+    autopull_off_wire,
     default_technique_wire,
     dodge_technique_wire,
 )
-from actions.inputs.kinds import InputKind, Record, Tool
+from actions.inputs.kinds import Choice, InputKind, KeyUnder, Number, Tool
 from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -51,6 +51,15 @@ _NOT_IN_FIGHT = "You are not in a fight; only a saved default can be set."
 _NOTHING_SET = "Say which dodge setting to change."
 _BAD_PULL = "Pick a tier from 1 to 3 for the defensive pull."
 _TIERS = (1, 2, 3)
+MAX_AUTOPULL_TIER = _TIERS[-1]
+# The input a tier typed is bound under; the web sends it as ``pull_tier``.
+TIER_INPUT = "tier"
+
+
+class AutoPullOff(StrEnum):
+    """The one word ``combat autopull`` takes besides a tier."""
+
+    OFF = "off"
 
 
 def _dodging_technique_ids(actor: ObjectDB) -> list[int]:  # noqa: OBJECTDB_PARAM
@@ -91,7 +100,17 @@ class DodgeSettingsAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "technique": Tool(DodgeTechnique(), optional=True, wire=dodge_technique_wire),
         "default_technique": Tool(DodgeTechnique(), optional=True, wire=default_technique_wire),
-        "autopull": Record(AutoPullTier(), optional=True, wire=autopull_wire),
+        # ``autopull <tier>`` turns it on at that tier; the web sends ``pull_tier`` for it.
+        TIER_INPUT: Number(
+            minimum=1,
+            maximum=MAX_AUTOPULL_TIER,
+            optional=True,
+            kwarg_for_web=PULL_TIER_KWARG,
+            text_keys=(PULL_TIER_KWARG,),
+            wire=KeyUnder(PULL_TIER_KWARG),
+        ),
+        # ``autopull off`` turns it off.
+        "autopull": Choice(AutoPullOff, optional=True, wire=autopull_off_wire, label="off"),
     }
 
     key: str = "dodge_settings"
@@ -113,6 +132,9 @@ class DodgeSettingsAction(Action):
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
+        if TIER_INPUT in kwargs and AUTO_PULL_KWARG not in kwargs:
+            # ``combat autopull 2`` names a tier and nothing else: it turns the pull on.
+            kwargs = {**kwargs, AUTO_PULL_KWARG: True}
         sheet = _sheet(actor)
         if sheet is None:
             return ActionResult(success=False, message=_NOT_IN_FIGHT)

@@ -212,7 +212,7 @@ class TypingTheDefensivePull(_PullsInTheCellar):
     def test_a_tier_out_of_range_is_refused(self) -> None:
         told = self.telnet(self.ondrelle, "combat autopull 4")
 
-        self.assertIn("'4' not found.", told)
+        self.assertIn("'tier' must be a whole number from 1 to 3.", told)
         self.assertFalse(self.participant(self.ondrelle).auto_pull_defense)
 
 

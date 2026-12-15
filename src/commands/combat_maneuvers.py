@@ -128,7 +128,9 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
         Form("<place>", DodgePlanAction, sub_verb="dodge"),
         Form("<technique>", DodgeSettingsAction, sub_verb="dodgewith"),
         Form("<default_technique>", DodgeSettingsAction, sub_verb="dodgedefault"),
+        # ``off`` first: a tier that is neither is refused by the tier form, which comes last.
         Form("<autopull>", DodgeSettingsAction, sub_verb="autopull"),
+        Form("<tier>", DodgeSettingsAction, sub_verb="autopull"),
         Form("<tier>=<pull>", PullForTheRoundAction, sub_verb="pull"),
         Form("<opponent> with <technique>", ChargeAction, sub_verb="charge"),
         Form(_STRIKE_PATTERN, StrikeAction, sub_verb=_STRIKE_SUBVERB),
