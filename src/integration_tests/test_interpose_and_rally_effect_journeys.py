@@ -206,11 +206,15 @@ class InterposeReadsTheCatalog(JourneyCase):
     def landed_after_stopping(self, stopped_percent: int) -> int:
         """What lands of the brute's swing when ``stopped_percent`` of it is stopped.
 
-        The swing is the damage tables' blow at Hobb, which must be a real hit for the
-        percentages to be told apart; the interposer's share comes off it, rounded down.
+        The swing is the damage tables' blow at Hobb, which must be big enough for the two
+        percentages to leave different amounts; the interposer's share comes off it, rounded
+        down.
         """
         swing = npc_blow_damage(self.brute, self.swing_entry, self.hobb.sheet_data)
-        self.assertGreaterEqual(swing, 10)
+        self.assertNotEqual(
+            swing * (100 - STOPPED_BY_DEFAULT) // 100,
+            swing * (100 - STOPPED_WITH_TEN_MORE) // 100,
+        )
         return swing * (100 - stopped_percent) // 100
 
     def interpose_and_resolve(self) -> None:
