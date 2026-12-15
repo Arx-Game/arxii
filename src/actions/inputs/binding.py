@@ -9,8 +9,10 @@ only what the client sent, never a name the server looked up.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 from typing import TYPE_CHECKING, Any
 
+from django.conf import settings
 from evennia.objects.models import ObjectDB
 
 from actions.errors import (
@@ -23,7 +25,7 @@ from actions.errors import (
 )
 from actions.inputs.kinds import Choice, Flag, InputKind, Number, ShapedInput, Target, Text
 from actions.inputs.requirements import Requirement
-from actions.inputs.shapes import PersonSeen, label_of
+from actions.inputs.shapes import PersonSeen, Shape, label_of
 from actions.kwarg_parsing import truthy_kwarg
 from actions.types import PersonInput
 from commands.exceptions import CommandError
@@ -33,6 +35,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from actions.base import Action
+
+# ``2-lantern``: the number first, the way the numbered list prints it.
+_NUMBER_FIRST = re.compile(r"(?P<number>[0-9]+)-(?P<name>.*)")
 
 # What an input that was not given is bound to: nothing, so its key stays out of the kwargs.
 _ABSENT = object()
@@ -146,7 +151,7 @@ def _bind_number(name: str, kind: Number, raw: object) -> int:
     return _number(name, kind, str(raw))
 
 
-def _bind_shaped(  # noqa: PLR0913, C901 - the one place a shaped input is read and checked
+def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and checked
     action: Action,
     actor: ObjectDB,
     name: str,
@@ -173,10 +178,7 @@ def _bind_shaped(  # noqa: PLR0913, C901 - the one place a shaped input is read 
         if found is None:
             raise not_found(quoted)
     elif isinstance(raw, str):
-        matches = shape.named(actor, raw, bound)
-        if len(matches) != 1:
-            raise not_found(quoted or raw)
-        found = matches[0]
+        found = _pick(shape, actor, raw, bound, quoted or raw)
     else:
         found = raw
         quoted = quoted or label_of(found)
@@ -187,6 +189,60 @@ def _bind_shaped(  # noqa: PLR0913, C901 - the one place a shaped input is read 
     for requirement in kind.needs:
         _require(action, actor, requirement, found)
     return found
+
+
+def _narrowed(text: str) -> tuple[str, int] | None:
+    """``("lantern", 2)`` for ``2-lantern``, the way a numbered list is narrowed, else None.
+
+    Evennia's own search reads ``lantern-2`` (``SEARCH_MULTIMATCH_REGEX``); that spelling
+    works as it did.
+    """
+    typed = text.strip()
+    for pattern in (_NUMBER_FIRST, re.compile(settings.SEARCH_MULTIMATCH_REGEX, re.IGNORECASE)):
+        found = pattern.match(typed)
+        if found is not None and found.group("name").strip():
+            return found.group("name").strip(), int(found.group("number"))
+    return None
+
+
+def _numbered_list(typed: str, matches: list[Any]) -> str:
+    """The lines Evennia's search words for several matches, numbered within each name.
+
+    The number is the one ``2-lantern`` narrows by: it counts matches called the same.
+    """
+    lines = [f"More than one match for '{typed}' (please narrow target):"]
+    seen: dict[str, int] = {}
+    for match in matches:
+        label = label_of(match)
+        seen[label] = seen.get(label, 0) + 1
+        lines.append(f" {seen[label]}-{label}")
+    return "\n".join(lines)
+
+
+def _pick(
+    shape: Shape,
+    actor: ObjectDB,
+    typed: str,
+    bound: dict[str, Any],
+    quoted: str,
+) -> Any:
+    """The one thing typed text names among what the shape admits.
+
+    Several matches are refused with the numbered list, and ``2-lantern`` picks the second.
+    Only what ``named`` returns is counted, so a concealed character is in neither.
+    """
+    matches = shape.named(actor, typed, bound)
+    if not matches:
+        narrowed = _narrowed(typed)
+        if narrowed is not None:
+            name, number = narrowed
+            listed = shape.named(actor, name, bound)
+            if 1 <= number <= len(listed):
+                return listed[number - 1]
+        raise not_found(quoted)
+    if len(matches) > 1:
+        raise InputRefused(_numbered_list(typed.strip(), matches))
+    return matches[0]
 
 
 def _blank(value: object) -> bool:

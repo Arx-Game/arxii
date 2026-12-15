@@ -28,6 +28,7 @@ from world.scenes.known_faces import known_persona
 from world.scenes.name_search import (
     face_called,
     face_reaches,
+    finds_by_real_name,
     matches_typed_name,
     shown_name,
     worn_persona,
@@ -44,6 +45,20 @@ def _web_ref(actor: ObjectDB, raw_id: object) -> ObjectDB | None:
     from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
 
     return character_for_web_ref(actor, object_id=raw_id)
+
+
+def perceives(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
+) -> bool:
+    """``can_perceive``, with the exemption today's room search gives (``_perceived_by``).
+
+    Staff, and a GM acting as one, find a concealed character as they find one by real name,
+    so their tools can name a hidden character. Where the target is is still checked.
+    """
+    if finds_by_real_name(actor):
+        return target.location in (actor.location, actor)
+    return can_perceive(actor, target)
 
 
 def label_of(value: object) -> str:
@@ -147,7 +162,7 @@ def _characters_in_view(actor: ObjectDB) -> list[ObjectDB]:
     return [
         each
         for each in room.contents
-        if worn_persona(each) is not None and (each.pk == actor.pk or can_perceive(actor, each))
+        if worn_persona(each) is not None and (each.pk == actor.pk or perceives(actor, each))
     ]
 
 
@@ -176,7 +191,7 @@ class Present(Shape):
         room = actor.location
         if room is None or not isinstance(value, ObjectDB) or value.pk == room.pk:
             return False
-        return value.pk == actor.pk or (value.location == room and can_perceive(actor, value))
+        return value.pk == actor.pk or (value.location == room and perceives(actor, value))
 
     def _in_view(self, actor: ObjectDB, bound: dict[str, Any]) -> list[ObjectDB]:
         room = actor.location
@@ -229,7 +244,7 @@ class PersonSeen(Shape):
         room = actor.location
         if room is None or character.location != room:
             return False
-        if character.pk != actor.pk and not can_perceive(actor, character):
+        if character.pk != actor.pk and not perceives(actor, character):
             return False
         return face_reaches(actor, person.persona)
 

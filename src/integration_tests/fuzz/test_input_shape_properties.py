@@ -11,6 +11,9 @@ act needs"):
   is not movable is found by name, and the refusal says so, never that it is not there.
 - "`offered()` lists every target the shape admits. The picker greys out one that fails a
   requirement and shows its reason." A concealed character is never offered.
+- Today's lookup is kept, not dropped: two visible matches for a typed name give Evennia's
+  numbered list (numbered within each display name), `2-bob` picks the second, and staff and
+  a GM acting as one find a concealed character the way ``get_search_result`` lets them.
 
 The scene is one room: Ysmay, a visible Charlie, a concealed Charlotte (the game's
 ``conceals_from_perception`` condition, the way the handling-your-things journeys hide a
@@ -39,7 +42,7 @@ from actions.inputs.kinds import Choice, InputKind, Number, Target
 from actions.inputs.requirements import HasProperty, Requirement
 from actions.inputs.shapes import Carried, PersonSeen, Present, WornBy
 from actions.types import PersonInput, TargetType
-from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -48,6 +51,7 @@ from world.conditions.factories import (
 )
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
+from world.roster.factories import grant_test_tenure
 
 CONCEALED = "Charlotte"
 
@@ -80,13 +84,20 @@ class InputShapeProperties(HypothesisTestCase):
         super().setUpTestData()
         room = ObjectDBFactory(db_key="The Lantern", db_typeclass_path="typeclasses.rooms.Room")
         people = {}
-        for name in ("Ysmay", "Charlie", CONCEALED):
+        for name in ("Ysmay", "Charlie", CONCEALED, "Marshal"):
             character = CharacterFactory(db_key=name, location=room)
             people[name] = CharacterSheetFactory(character=character)
+        # Three Bobs: two the actor sees, and a third in hiding.
+        bobs = [
+            CharacterSheetFactory(character=CharacterFactory(db_key="Bob", location=room))
+            for _ in range(3)
+        ]
         hidden = ConditionTemplateFactory(
             name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
         )
         ConditionInstanceFactory(target=people[CONCEALED].character, condition=hidden)
+        ConditionInstanceFactory(target=bobs[2].character, condition=hidden)
+        grant_test_tenure(people["Marshal"], AccountFactory(username="marshal", is_staff=True))
         ItemInstanceFactory(
             template=ItemTemplateFactory(name="Velvet Cape"),
             game_object=ObjectDBFactory(db_key="Velvet Cape", location=people["Ysmay"].character),
@@ -97,10 +108,14 @@ class InputShapeProperties(HypothesisTestCase):
         ObjectPropertyFactory(object=crate, property=PropertyFactory(name="movable"))
         cls.room_pk = room.pk
         cls.person_pks = {name: sheet.pk for name, sheet in people.items()}
+        cls.bob_pks = [sheet.pk for sheet in bobs]
         flush_cache()
 
     def actor(self) -> ObjectDB:
         return ObjectDB.objects.get(pk=self.person_pks["Ysmay"])
+
+    def staff(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.person_pks["Marshal"])
 
     def persona_pk(self, name: str) -> int:
         return ObjectDB.objects.get(pk=self.person_pks[name]).character_sheet.primary_persona.pk
@@ -196,3 +211,65 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertTrue(Carried().admits(actor, cape[0], {}))
         charlie = ObjectDB.objects.get(pk=self.person_pks["Charlie"])
         self.assertFalse(WornBy("owner").admits(actor, cape[0], {"owner": charlie}))
+
+    @given(length=st.integers(2, 3), shout=st.booleans())
+    @settings(max_examples=20, deadline=None)
+    def test_two_visible_matches_give_the_numbered_list(self, length: int, shout: bool) -> None:
+        typed = "Bob"[:length].upper() if shout else "Bob"[:length]
+        for shape in (PersonSeen(), Present()):
+            action = probe({"target": Target(shape)})
+            with self.assertRaises(InputRefused) as caught:
+                bind_inputs(action, self.actor(), {"target": typed})
+            # The hidden third Bob is neither listed nor counted.
+            self.assertEqual(
+                caught.exception.user_message,
+                f"More than one match for '{typed}' (please narrow target):\n 1-Bob\n 2-Bob",
+            )
+            self.assertIsNone(caught.exception.reason)
+
+    @given(length=st.integers(2, 3), shout=st.booleans())
+    @settings(max_examples=20, deadline=None)
+    def test_a_number_narrows_to_the_nth_visible_match(self, length: int, shout: bool) -> None:
+        typed = "Bob"[:length].upper() if shout else "Bob"[:length]
+        for shape in (PersonSeen(), Present()):
+            action = probe({"target": Target(shape)})
+            actor = self.actor()
+            found = []
+            for number in (1, 2):
+                bound = bind_inputs(action, actor, {"target": f"{number}-{typed}"})["target"]
+                found.append(bound.character.pk if isinstance(bound, PersonInput) else bound.pk)
+            listed = shape.named(actor, typed, {})
+            self.assertEqual(
+                found,
+                [
+                    each.character.pk if isinstance(each, PersonInput) else each.pk
+                    for each in listed
+                ],
+            )
+            self.assertEqual(sorted(found), sorted(self.bob_pks[:2]))
+            # The hidden Bob is no third match.
+            with self.assertRaises(InputRefused) as caught:
+                bind_inputs(action, actor, {"target": f"3-{typed}"})
+            self.assertEqual(caught.exception.user_message, f"'3-{typed}' not found.")
+
+    def test_staff_find_a_concealed_character_as_a_search_does(self) -> None:
+        staff, player = self.staff(), self.actor()
+        for typed in ("Charlotte", "Charlo", "Bob"):
+            searched = {each.pk for each in staff.search(typed, quiet=True)}
+            for shape in (PersonSeen(), Present()):
+                found = shape.named(staff, typed, {})
+                pks = {
+                    each.character.pk if isinstance(each, PersonInput) else each.pk
+                    for each in found
+                }
+                self.assertEqual(pks, searched, (typed, shape))
+                self.assertEqual(len(found), len(searched))
+            # The same text finds nothing hidden for a player, by search or by shape.
+            self.assertNotIn(
+                self.person_pks[CONCEALED], {each.pk for each in player.search(typed, quiet=True)}
+            )
+        self.assertEqual(len(PersonSeen().named(staff, "Bob", {})), 3)
+        bound = bind_inputs(probe({"target": Target(PersonSeen())}), staff, {"target": "Charlotte"})
+        self.assertEqual(bound["target"].character.pk, self.person_pks[CONCEALED])
+        bound = bind_inputs(probe({"target": Target(Present())}), staff, {"target": "Charlotte"})
+        self.assertEqual(bound["target"].pk, self.person_pks[CONCEALED])
