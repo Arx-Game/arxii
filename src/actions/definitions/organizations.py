@@ -14,13 +14,14 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.shapes import NamedRow, PersonSeen
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.scenes.models import Persona
-from world.scenes.name_search import face_reaches
 from world.societies.exceptions import (
     AlreadyOrganizationMemberError,
     CannotDemoteError,
@@ -52,9 +53,20 @@ from world.societies.models import Organization, OrganizationMembership, Organiz
 _TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
 _MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
-_MSG_WHICH_ORGANIZATION = "Which organization?"
 _MSG_NOT_A_MEMBER = "You are not a member of that organization."
 _MSG_TARGET_NOT_A_MEMBER = "That person is not a member of the organization."
+
+
+def _all_organizations(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    return Organization.objects.all()
+
+
+# An organization, by its name (any case, else the start of one) or its number. Whether the actor
+# may act in it is the service's rule. The web sends its number as ``organization_id``.
+ORGANIZATION = NamedRow(Organization, _all_organizations)
+
+# A member the actor can see in her room; the act is aimed at the face worn now.
+MEMBER_HERE = Target(PersonSeen(not_self=True))
 
 
 def _actor_sheet(actor: ObjectDB) -> Any:
@@ -76,38 +88,6 @@ def _actor_persona(actor: ObjectDB) -> Persona | None:
         return None
 
 
-def _resolve_target_value(value: Any) -> Persona | None:
-    from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
-    from world.scenes.known_faces import known_persona  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    if value is None:
-        return None
-    if isinstance(value, Persona):
-        return value
-    if isinstance(value, ObjectDB):
-        try:
-            sheet = value.sheet_data
-        except (AttributeError, ObjectDoesNotExist):
-            return None
-        if sheet is None:
-            return None
-        try:
-            return active_persona_for_sheet(sheet)
-        except ObjectDoesNotExist:
-            return None
-    return known_persona(value)
-
-
-def _resolve_target_persona(kwargs: dict[str, Any]) -> Persona | None:
-    target = kwargs.get("target")
-    if target is None:
-        target = kwargs.get("target_persona_id")
-    return _resolve_target_value(target)
-
-
 def _resolve_organization(value: Any) -> Organization | None:
     from world.societies.models import Organization  # noqa: PLC0415
 
@@ -119,26 +99,6 @@ def _resolve_organization(value: Any) -> Organization | None:
         return Organization.objects.filter(pk=int(value)).first()
     except (TypeError, ValueError):
         return None
-
-
-def _same_room(actor: ObjectDB, target_persona: Persona) -> bool:
-    try:
-        actor_room = actor.db_location
-    except (AttributeError, ObjectDoesNotExist):
-        return False
-
-    try:
-        sheet = target_persona.character_sheet
-        character = sheet.character
-        target_room = character.db_location
-    except (AttributeError, ObjectDoesNotExist):
-        return False
-
-    if actor_room is None or target_room is None:
-        return False
-
-    # A face not worn now is as far off as anybody in another room (#5403).
-    return actor_room.pk == target_room.pk and face_reaches(actor, target_persona)
 
 
 def _tell_invitee(
@@ -158,8 +118,6 @@ def _tell_invitee(
 
 @dataclass
 class OrgInviteAction(Action):
-    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_invite"
     name: str = "Invite to Organization"
     icon: str = "user-plus"
@@ -169,6 +127,11 @@ class OrgInviteAction(Action):
     target_kind: TargetKind = TargetKind.PERSONA
     target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": MEMBER_HERE,
+        "organization": Record(ORGANIZATION),
+    }
 
     def execute(
         self,
@@ -180,19 +143,8 @@ class OrgInviteAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        target_persona = _resolve_target_persona(kwargs)
-        if target_persona is None:
-            return ActionResult(success=False, message="Invite whom?")
-
-        organization = _resolve_organization(kwargs.get("organization_id"))
-        if organization is None:
-            return ActionResult(success=False, message=_MSG_WHICH_ORGANIZATION)
-
-        if not _same_room(actor, target_persona):
-            return ActionResult(
-                success=False,
-                message="You must be in the same room to invite someone.",
-            )
+        target_persona = kwargs["target"].persona
+        organization = kwargs["organization"]
 
         try:
             invite_to_organization(organization, actor_persona, target_persona)
@@ -222,6 +174,8 @@ class OrgApplyAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = True
 
+    inputs: ClassVar[dict[str, InputKind]] = {"organization": Record(ORGANIZATION)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -232,9 +186,7 @@ class OrgApplyAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        organization = _resolve_organization(kwargs.get("organization_id"))
-        if organization is None:
-            return ActionResult(success=False, message=_MSG_WHICH_ORGANIZATION)
+        organization = kwargs["organization"]
 
         try:
             apply_to_organization(organization, actor_persona)
@@ -262,6 +214,8 @@ class OrgJoinAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = True
 
+    inputs: ClassVar[dict[str, InputKind]] = {"organization": Record(ORGANIZATION)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -272,9 +226,7 @@ class OrgJoinAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        organization = _resolve_organization(kwargs.get("organization_id"))
-        if organization is None:
-            return ActionResult(success=False, message=_MSG_WHICH_ORGANIZATION)
+        organization = kwargs["organization"]
 
         offer = OrganizationMembershipOffer.objects.filter(
             organization=organization,
@@ -315,6 +267,8 @@ class OrgLeaveAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = True
 
+    inputs: ClassVar[dict[str, InputKind]] = {"organization": Record(ORGANIZATION)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -325,9 +279,7 @@ class OrgLeaveAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        organization = _resolve_organization(kwargs.get("organization_id"))
-        if organization is None:
-            return ActionResult(success=False, message=_MSG_WHICH_ORGANIZATION)
+        organization = kwargs["organization"]
 
         membership = active_membership_for_persona(organization, actor_persona)
         if membership is None:
@@ -356,19 +308,8 @@ def _run_membership_management(  # noqa: PLR0913
     if actor_persona is None:
         return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-    target_persona = _resolve_target_persona(kwargs)
-    if target_persona is None:
-        return ActionResult(success=False, message=f"{verb.capitalize()} whom?")
-
-    organization = _resolve_organization(kwargs.get("organization_id"))
-    if organization is None:
-        return ActionResult(success=False, message=_MSG_WHICH_ORGANIZATION)
-
-    if not _same_room(actor, target_persona):
-        return ActionResult(
-            success=False,
-            message=f"You must be in the same room to {verb} someone.",
-        )
+    target_persona = kwargs["target"].persona
+    organization = kwargs["organization"]
 
     actor_membership = active_membership_for_persona(organization, actor_persona)
     target_membership = active_membership_for_persona(organization, target_persona)
@@ -390,8 +331,6 @@ def _run_membership_management(  # noqa: PLR0913
 
 @dataclass
 class OrgPromoteAction(Action):
-    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_promote"
     name: str = "Promote Member"
     icon: str = "arrow-up"
@@ -401,6 +340,11 @@ class OrgPromoteAction(Action):
     target_kind: TargetKind = TargetKind.PERSONA
     target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": MEMBER_HERE,
+        "organization": Record(ORGANIZATION),
+    }
 
     def execute(
         self,
@@ -424,8 +368,6 @@ class OrgPromoteAction(Action):
 
 @dataclass
 class OrgDemoteAction(Action):
-    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_demote"
     name: str = "Demote Member"
     icon: str = "arrow-down"
@@ -435,6 +377,11 @@ class OrgDemoteAction(Action):
     target_kind: TargetKind = TargetKind.PERSONA
     target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": MEMBER_HERE,
+        "organization": Record(ORGANIZATION),
+    }
 
     def execute(
         self,
@@ -458,8 +405,6 @@ class OrgDemoteAction(Action):
 
 @dataclass
 class OrgExpelAction(Action):
-    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_expel"
     name: str = "Expel Member"
     icon: str = "user-minus"
@@ -469,6 +414,11 @@ class OrgExpelAction(Action):
     target_kind: TargetKind = TargetKind.PERSONA
     target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": MEMBER_HERE,
+        "organization": Record(ORGANIZATION),
+    }
 
     def execute(
         self,

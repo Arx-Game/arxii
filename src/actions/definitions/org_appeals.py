@@ -10,19 +10,23 @@ into failure `ActionResult`s.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Q
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.organizations import ORGANIZATION
+from actions.inputs.kinds import Choice, InputKind, Record, Text
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
+from world.societies.models import OrgAppeal
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.scenes.models import Persona
-    from world.societies.models import Organization, OrgAppeal
 
 from world.societies.appeal_services import (
     lodge_appeal,
@@ -30,7 +34,7 @@ from world.societies.appeal_services import (
     signon_appeal,
     withdraw_appeal,
 )
-from world.societies.constants import OrgAppealState
+from world.societies.constants import AppealVerdict, OrgAppealState
 from world.societies.exceptions import (
     AppealNotOpenError,
     InvalidAppealVerdictError,
@@ -40,18 +44,13 @@ from world.societies.exceptions import (
 )
 
 _MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
-_MSG_WHICH_ORGANIZATION = "Which organization?"
-_MSG_WHICH_APPEAL = "Which appeal?"
 _MSG_TITLE_REQUIRED = "An appeal needs a title."
 _MSG_BODY_REQUIRED = "An appeal needs a body."
-_MSG_VERDICT_REQUIRED = "Resolve an appeal as either grant or decline."
 _MSG_ALREADY_OPEN = "You already have an open appeal with that organization."
 
-_VERDICT_MAP: dict[str, str] = {
-    "grant": OrgAppealState.GRANTED,
-    "granted": OrgAppealState.GRANTED,
-    "decline": OrgAppealState.DECLINED,
-    "declined": OrgAppealState.DECLINED,
+_VERDICT_STATE: dict[str, str] = {
+    AppealVerdict.GRANT: OrgAppealState.GRANTED,
+    AppealVerdict.DECLINE: OrgAppealState.DECLINED,
 }
 
 
@@ -81,30 +80,29 @@ def _actor_is_staff(actor: ObjectDB) -> bool:
     return bool(account and account.is_staff)
 
 
-def _resolve_organization(value: Any) -> Organization | None:
-    from world.societies.models import Organization  # noqa: PLC0415
+def _visible_appeals(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """The appeals the actor may read: any for staff, else her own and her organizations'."""
+    if _actor_is_staff(actor):
+        return OrgAppeal.objects.select_related("organization").order_by("pk")
+    sheet = _actor_sheet(actor)
+    if sheet is None:
+        return OrgAppeal.objects.none()
+    own = Q(petitioner_persona__character_sheet_id=sheet.pk)
+    held = Q(
+        organization__memberships__persona__character_sheet_id=sheet.pk,
+        organization__memberships__left_at__isnull=True,
+        organization__memberships__exiled_at__isnull=True,
+    )
+    return (
+        OrgAppeal.objects.filter(own | held)
+        .select_related("organization")
+        .distinct()
+        .order_by("pk")
+    )
 
-    if value is None:
-        return None
-    if isinstance(value, Organization):
-        return value
-    try:
-        return Organization.objects.filter(pk=int(value)).first()
-    except (TypeError, ValueError):
-        return None
 
-
-def _resolve_appeal(value: Any) -> OrgAppeal | None:
-    from world.societies.models import OrgAppeal  # noqa: PLC0415
-
-    if value is None:
-        return None
-    if isinstance(value, OrgAppeal):
-        return value
-    try:
-        return OrgAppeal.objects.filter(pk=int(value)).select_related("organization").first()
-    except (TypeError, ValueError):
-        return None
+# An appeal the actor may read, by its number or its title. The web sends ``appeal_id``.
+APPEAL = NamedRow(OrgAppeal, _visible_appeals, name_field="title")
 
 
 @dataclass
@@ -120,6 +118,12 @@ class LodgeAppealAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "organization": Record(ORGANIZATION),
+        "title": Text(),
+        "body": Text(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -130,9 +134,7 @@ class LodgeAppealAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        organization = _resolve_organization(kwargs.get("organization_id"))
-        if organization is None:
-            return ActionResult(success=False, message=_MSG_WHICH_ORGANIZATION)
+        organization = kwargs["organization"]
 
         title = (kwargs.get("title") or "").strip()
         if not title:
@@ -176,6 +178,11 @@ class SignonAppealAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "appeal": Record(APPEAL),
+        "note": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -186,9 +193,7 @@ class SignonAppealAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        appeal = _resolve_appeal(kwargs.get("appeal_id"))
-        if appeal is None:
-            return ActionResult(success=False, message=_MSG_WHICH_APPEAL)
+        appeal = kwargs["appeal"]
 
         note = (kwargs.get("note") or "").strip()
         try:
@@ -214,20 +219,20 @@ class ResolveAppealAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "appeal": Record(APPEAL),
+        "verdict": Choice(AppealVerdict),
+        "answer": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        appeal = _resolve_appeal(kwargs.get("appeal_id"))
-        if appeal is None:
-            return ActionResult(success=False, message=_MSG_WHICH_APPEAL)
-
-        verdict_token = str(kwargs.get("verdict") or "").strip().lower()
-        verdict = _VERDICT_MAP.get(verdict_token)
-        if verdict is None:
-            return ActionResult(success=False, message=_MSG_VERDICT_REQUIRED)
+        appeal = kwargs["appeal"]
+        verdict = _VERDICT_STATE[kwargs["verdict"]]
 
         actor_persona = _actor_persona(actor)
         is_staff = _actor_is_staff(actor)
@@ -267,6 +272,8 @@ class WithdrawAppealAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {"appeal": Record(APPEAL)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -277,9 +284,7 @@ class WithdrawAppealAction(Action):
         if actor_persona is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
 
-        appeal = _resolve_appeal(kwargs.get("appeal_id"))
-        if appeal is None:
-            return ActionResult(success=False, message=_MSG_WHICH_APPEAL)
+        appeal = kwargs["appeal"]
 
         try:
             withdraw_appeal(appeal=appeal, petitioner_persona=actor_persona)
@@ -290,6 +295,61 @@ class WithdrawAppealAction(Action):
             success=True,
             message=f"You withdraw your appeal '{appeal.title}'.",
         )
+
+
+@dataclass
+class ListAppealsAction(Action):
+    """List the appeals to an organization that the actor may read."""
+
+    key: str = "org_appeal_list"
+    name: str = "List Appeals"
+    icon: str = "list"
+    category: str = "social"
+    action_category: ActionCategory = ActionCategory.SOCIAL
+    target_type: TargetType = TargetType.SELF
+    costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {"organization": Record(ORGANIZATION)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.societies.membership_services import (  # noqa: PLC0415
+            active_membership_for_persona,
+        )
+
+        organization = kwargs["organization"]
+        actor_persona = _actor_persona(actor)
+        is_staff = _actor_is_staff(actor)
+        if actor_persona is None and not is_staff:
+            return ActionResult(success=False, message=_MSG_NO_CHARACTER_IDENTITY)
+
+        appeals_here = OrgAppeal.objects.filter(organization=organization)
+        if not is_staff:
+            is_member = (
+                actor_persona is not None
+                and active_membership_for_persona(organization, actor_persona) is not None
+            )
+            if not is_member:
+                appeals_here = appeals_here.filter(petitioner_persona=actor_persona)
+
+        appeals = list(
+            appeals_here.select_related("petitioner_persona").order_by("-created_at")[:20]
+        )
+        if not appeals:
+            return ActionResult(
+                success=True, message=f"No visible appeals for {organization.name}."
+            )
+        lines = [f"Appeals to {organization.name}:"]
+        lines.extend(
+            f"  #{appeal.pk} [{appeal.get_state_display()}] {appeal.title} "
+            f"(by {appeal.petitioner_persona.name})"
+            for appeal in appeals
+        )
+        return ActionResult(success=True, message="\n".join(lines))
 
 
 # Module-level singletons registered in actions.registry.

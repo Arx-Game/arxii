@@ -227,9 +227,9 @@ class DeclareStandingActionTests(TestCase):
         OrganizationMembershipFactory(organization=self.org, persona=self.leader_persona, rank=1)
 
     def test_execute_declares_favor(self):
-        result = declare_standing_action.execute(
+        result = declare_standing_action.run(
             self.leader_actor,
-            target=self.target_persona,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
             direction=StandingDirection.FAVOR,
             citation="Recognized before the whole guild.",
@@ -241,9 +241,9 @@ class DeclareStandingActionTests(TestCase):
         assert reputation.value == STANDING_DECLARATION_FAVOR_DELTA
 
     def test_execute_requires_a_citation(self):
-        result = declare_standing_action.execute(
+        result = declare_standing_action.run(
             self.leader_actor,
-            target=self.target_persona,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
             direction=StandingDirection.FAVOR,
             citation="   ",
@@ -256,9 +256,9 @@ class DeclareStandingActionTests(TestCase):
         member_persona = member_roster.character_sheet.primary_persona
         OrganizationMembershipFactory(organization=self.org, persona=member_persona, rank=5)
 
-        result = declare_standing_action.execute(
+        result = declare_standing_action.run(
             member_actor,
-            target=self.target_persona,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
             direction=StandingDirection.FAVOR,
             citation="I'll declare it myself.",

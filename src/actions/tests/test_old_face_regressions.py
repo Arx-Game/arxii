@@ -38,6 +38,7 @@ BY_TARGET_PERSONA_ID = (
     "scene_interpose",
     "send_away",
     "charm_asset",
+    "org_invite",
 )
 
 # These answer such a face with what they say of anybody who is not there, so that the reply
@@ -45,7 +46,6 @@ BY_TARGET_PERSONA_ID = (
 ANSWERED_AS_ELSEWHERE = {
     "rally": "They are not here.",
     "invite_to_voyage": "You aren't on a voyage.",
-    "org_invite": "You must be in the same room to invite someone.",
 }
 
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.

@@ -37,10 +37,7 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
         result = self.web(
             self.wren, "org_invite", target_persona_id=self.mask.pk, organization_id=organization.pk
         ).detail
-        self.assertEqual(
-            (result.success, result.message),
-            (False, "You must be in the same room to invite someone."),
-        )
+        self.assertEqual((result.success, result.message), (False, f"'{self.mask.pk}' not found."))
 
 
 @tag("regression")

@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
-
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from actions.constants import ActionBackend
 from actions.definitions.org_appeals import (
     org_appeal_lodge_action,
     org_appeal_resolve_action,
     org_appeal_signon_action,
     org_appeal_withdraw_action,
 )
-from actions.types import ActionResult, DispatchResult
-from commands.organizations import CmdAppeal
 from world.roster.factories import RosterEntryFactory, grant_test_tenure
 from world.societies.appeal_services import (
     can_resolve_org_appeals,
@@ -233,7 +228,7 @@ class OrgAppealActionTests(TestCase):
         self.leader_membership.save()
 
     def test_lodge_action(self):
-        result = org_appeal_lodge_action.execute(
+        result = org_appeal_lodge_action.run(
             self.petitioner,
             organization_id=self.org.pk,
             title="Bandits on the road",
@@ -245,18 +240,18 @@ class OrgAppealActionTests(TestCase):
         assert OrgAppeal.objects.filter(pk=appeal_id, organization=self.org).exists()
 
     def test_lodge_action_requires_title_and_body(self):
-        missing_title = org_appeal_lodge_action.execute(
+        missing_title = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="", body="Body"
         )
         assert missing_title.success is False
-        missing_body = org_appeal_lodge_action.execute(
+        missing_body = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="Title", body=""
         )
         assert missing_body.success is False
 
     def test_full_journey_lodge_signon_resolve_read(self):
         """Outsider lodges -> member signs on -> leadership grants -> petitioner reads it."""
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner,
             organization_id=self.org.pk,
             title="Bandits on the road",
@@ -265,7 +260,7 @@ class OrgAppealActionTests(TestCase):
         assert lodge_result.success is True
         appeal_id = lodge_result.data["appeal_id"]
 
-        signon_result = org_appeal_signon_action.execute(
+        signon_result = org_appeal_signon_action.run(
             self.member, appeal_id=appeal_id, note="I'll ride with you."
         )
         assert signon_result.success is True
@@ -273,7 +268,7 @@ class OrgAppealActionTests(TestCase):
             appeal_id=appeal_id, member_persona=self.member_persona
         ).exists()
 
-        resolve_result = org_appeal_resolve_action.execute(
+        resolve_result = org_appeal_resolve_action.run(
             self.leader, appeal_id=appeal_id, verdict="grant", answer="Guards are dispatched."
         )
         assert resolve_result.success is True
@@ -284,22 +279,20 @@ class OrgAppealActionTests(TestCase):
         assert appeal.resolved_by_persona_id == self.leader_persona.pk
 
     def test_signon_action_requires_membership(self):
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="T", body="B"
         )
         outsider_roster = RosterEntryFactory()
         outsider = outsider_roster.character_sheet.character
-        result = org_appeal_signon_action.execute(
-            outsider, appeal_id=lodge_result.data["appeal_id"]
-        )
+        result = org_appeal_signon_action.run(outsider, appeal_id=lodge_result.data["appeal_id"])
         assert result.success is False
-        assert "member" in result.message.lower()
+        assert result.message == f"'{lodge_result.data['appeal_id']}' not found."
 
     def test_resolve_action_rejects_non_privileged_member(self):
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="T", body="B"
         )
-        result = org_appeal_resolve_action.execute(
+        result = org_appeal_resolve_action.run(
             self.member,
             appeal_id=lodge_result.data["appeal_id"],
             verdict="grant",
@@ -309,7 +302,7 @@ class OrgAppealActionTests(TestCase):
         assert "authorized" in result.message.lower()
 
     def test_resolve_action_allows_staff_without_rank(self):
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="T", body="B"
         )
         tenure = grant_test_tenure(self.member_roster.character_sheet)
@@ -321,7 +314,7 @@ class OrgAppealActionTests(TestCase):
         # (and active_account) see the tenure just created.
         self.member_roster.invalidate_tenure_cache()
 
-        result = org_appeal_resolve_action.execute(
+        result = org_appeal_resolve_action.run(
             self.member,
             appeal_id=lodge_result.data["appeal_id"],
             verdict="decline",
@@ -330,10 +323,10 @@ class OrgAppealActionTests(TestCase):
         assert result.success is True
 
     def test_resolve_action_requires_verdict(self):
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="T", body="B"
         )
-        result = org_appeal_resolve_action.execute(
+        result = org_appeal_resolve_action.run(
             self.leader,
             appeal_id=lodge_result.data["appeal_id"],
             verdict="",
@@ -342,10 +335,10 @@ class OrgAppealActionTests(TestCase):
         assert result.success is False
 
     def test_withdraw_action_by_petitioner(self):
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="T", body="B"
         )
-        result = org_appeal_withdraw_action.execute(
+        result = org_appeal_withdraw_action.run(
             self.petitioner, appeal_id=lodge_result.data["appeal_id"]
         )
         assert result.success is True
@@ -353,114 +346,11 @@ class OrgAppealActionTests(TestCase):
         assert appeal.state == OrgAppealState.WITHDRAWN
 
     def test_withdraw_action_rejects_non_petitioner(self):
-        lodge_result = org_appeal_lodge_action.execute(
+        lodge_result = org_appeal_lodge_action.run(
             self.petitioner, organization_id=self.org.pk, title="T", body="B"
         )
-        result = org_appeal_withdraw_action.execute(
+        result = org_appeal_withdraw_action.run(
             self.member, appeal_id=lodge_result.data["appeal_id"]
         )
         assert result.success is False
         assert "own" in result.message.lower()
-
-
-_DISPATCH = "commands.command.dispatch_player_action"
-
-
-def _make_cmd(args: str) -> CmdAppeal:
-    cmd = CmdAppeal()
-    cmd.caller = MagicMock()
-    cmd.args = args
-    cmd.raw_string = f"appeal {args}"
-    cmd.cmdname = "appeal"
-    return cmd
-
-
-class CmdAppealTests(TestCase):
-    def setUp(self):
-        self.org = OrganizationFactory(name="Testers Guild")
-
-    def test_bare_appeal_shows_hub(self):
-        cmd = _make_cmd("")
-        cmd.func()
-        cmd.caller.msg.assert_called_once()
-        assert "Appeal actions" in cmd.caller.msg.call_args.args[0]
-
-    def test_lodge_grammar_dispatches(self):
-        cmd = _make_cmd("Testers Guild=Aid needed/Bandits on the road, please help.")
-        result = ActionResult(success=True, message="Lodged.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY, deferred=False, detail=result
-        )
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        mock_dispatch.assert_called_once()
-        _, ref, kwargs = mock_dispatch.call_args.args
-        assert ref.registry_key == "org_appeal_lodge"
-        assert kwargs["organization_id"] == self.org.pk
-        assert kwargs["title"] == "Aid needed"
-        assert kwargs["body"] == "Bandits on the road, please help."
-
-    def test_signon_grammar_dispatches_with_note(self):
-        cmd = _make_cmd("signon 7=I vouch for this.")
-        result = ActionResult(success=True, message="Signed on.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY, deferred=False, detail=result
-        )
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        _, ref, kwargs = mock_dispatch.call_args.args
-        assert ref.registry_key == "org_appeal_signon"
-        assert kwargs["appeal_id"] == 7
-        assert kwargs["note"] == "I vouch for this."
-
-    def test_signon_grammar_without_note(self):
-        cmd = _make_cmd("signon 7")
-        result = ActionResult(success=True, message="Signed on.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY, deferred=False, detail=result
-        )
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        _, _ref, kwargs = mock_dispatch.call_args.args
-        assert kwargs["appeal_id"] == 7
-        assert kwargs["note"] == ""
-
-    def test_resolve_grammar_dispatches(self):
-        cmd = _make_cmd("resolve 3=grant/Guards are on the way.")
-        result = ActionResult(success=True, message="Granted.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY, deferred=False, detail=result
-        )
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        _, ref, kwargs = mock_dispatch.call_args.args
-        assert ref.registry_key == "org_appeal_resolve"
-        assert kwargs["appeal_id"] == 3
-        assert kwargs["verdict"] == "grant"
-        assert kwargs["answer"] == "Guards are on the way."
-
-    def test_withdraw_grammar_dispatches(self):
-        cmd = _make_cmd("withdraw 9")
-        result = ActionResult(success=True, message="Withdrawn.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY, deferred=False, detail=result
-        )
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        _, ref, kwargs = mock_dispatch.call_args.args
-        assert ref.registry_key == "org_appeal_withdraw"
-        assert kwargs["appeal_id"] == 9
-
-    def test_withdraw_rejects_non_numeric_id(self):
-        cmd = _make_cmd("withdraw not-a-number")
-        cmd.func()
-        # DispatchCommand.func()'s CommandError handler sends both the plain-text
-        # message and a structured command_error payload (mirrors test_grant_item.py
-        # / test_dispatchers.py's documented two-call convention) — assert the text
-        # was sent, not that msg() was called exactly once.
-        cmd.caller.msg.assert_any_call("Which appeal? Use its numeric id.")

@@ -20,7 +20,7 @@ from world.relationships.constants import TypeValence
 from world.relationships.factories import RelationshipTypeFactory
 from world.roster.models import RosterTenure
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
-from world.societies.models import OrganizationMembership
+from world.societies.models import OrganizationMembership, OrgAppeal
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_unconscious_condition
 
 
@@ -87,6 +87,21 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         self.assertNotIn("You leave", told)
         self.assertTrue(told.strip(), "a second leave said nothing")
 
+    def test_a_character_applies_to_an_organization(self) -> None:
+        told = self.telnet(self.hobb, "org apply The Lantern Guild")
+        self.assertIn("You apply to join The Lantern Guild.", told)
+
+    def test_a_person_who_is_not_here_is_not_found(self) -> None:
+        told = self.telnet(self.ysmay, "org invite Nobody in The Lantern Guild")
+        self.assertIn("'Nobody' not found.", told)
+
+    def test_a_leader_favors_a_member_anywhere_and_each_verb_shows_its_usage(self) -> None:
+        OrganizationMembershipFactory(organization=self.guild, persona=persona_of(self.hobb))
+        told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild=Tireless service.")
+        self.assertIn("You declare Hobb favored by The Lantern Guild: Tireless service.", told)
+        told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild")
+        self.assertIn("org favor <target> in <organization>= <citation>", told)
+
     def test_a_rank_and_file_member_cannot_promote_the_leader(self) -> None:
         OrganizationMembershipFactory(organization=self.guild, persona=persona_of(self.hobb))
         told = self.telnet(self.hobb, "org promote Ysmay in The Lantern Guild")
@@ -96,7 +111,7 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
 
     def test_an_unknown_organization_is_named_back(self) -> None:
         told = self.telnet(self.hobb, "org join The Moth Club")
-        self.assertIn("Could not find organization 'The Moth Club'.", told)
+        self.assertIn("'The Moth Club' not found.", told)
 
     def test_the_web_invite_is_the_same_action(self) -> None:
         result = self.web(
@@ -342,3 +357,64 @@ class KeepingHandsOffHerBody(JourneyCase):
         )
         self.assertFalse(result.detail.success)
         self.assertEqual(result.detail.message, "Your character is not currently active.")
+
+
+class AppealingToAnOrganization(JourneyCase):
+    """Hobb lodges an appeal with the Lantern Guild; its leader Ysmay reads and answers it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.wat = self.make_player("Wat", room=self.room)
+        self.guild = OrganizationFactory(name="The Lantern Guild")
+        OrganizationMembershipFactory(
+            organization=self.guild, persona=persona_of(self.ysmay), rank=1
+        )
+
+    def test_an_appeal_is_lodged_listed_and_granted(self) -> None:
+        told = self.telnet(
+            self.hobb,
+            "appeal The Lantern Guild title=Aid needed body=Bandits on the road, please help.",
+        )
+        self.assertIn("You lodge an appeal with The Lantern Guild: Aid needed", told)
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+        self.assertEqual(appeal.body, "Bandits on the road, please help.")
+
+        told = self.telnet(self.hobb, "appeal list The Lantern Guild")
+        self.assertIn(f"#{appeal.pk} [Open] Aid needed (by Hobb)", told)
+
+        told = self.telnet(self.ysmay, f"appeal signon {appeal.pk} note=I vouch for this.")
+        self.assertIn("You sign onto the appeal 'Aid needed'.", told)
+
+        told = self.telnet(
+            self.ysmay, f"appeal resolve {appeal.pk} verdict=grant answer=Guards are on the way."
+        )
+        self.assertIn("You grant the appeal 'Aid needed'.", told)
+        appeal.refresh_from_db()
+        self.assertEqual(appeal.resolution_text, "Guards are on the way.")
+
+    def test_an_appeal_is_withdrawn_and_a_stranger_cannot_see_it(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+
+        told = self.telnet(self.wat, f"appeal withdraw {appeal.pk}")
+        self.assertIn(f"'{appeal.pk}' not found.", told)
+
+        told = self.telnet(self.hobb, f"appeal withdraw {appeal.pk}")
+        self.assertIn("You withdraw your appeal 'Aid needed'.", told)
+
+    def test_an_unknown_organization_and_a_missing_body_are_refused(self) -> None:
+        told = self.telnet(self.hobb, "appeal The Moth Club title=Aid body=Help.")
+        self.assertIn("'The Moth Club' not found.", told)
+        told = self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed")
+        self.assertIn("appeal <organization> title=<title> body=<body>", told)
+
+    def test_the_web_resolves_an_appeal_by_its_verdict(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+        result = self.web(self.ysmay, "org_appeal_resolve", appeal_id=appeal.pk, verdict="decline")
+        self.assertTrue(result.detail.success, result.detail.message)
+        appeal.refresh_from_db()
+        self.assertEqual(appeal.state, "declined")

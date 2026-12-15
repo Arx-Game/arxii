@@ -90,7 +90,7 @@ export function DeclareStandingDialog({
       const result = await dispatchDeclare({
         ref: { backend: 'registry', registry_key: 'declare_standing' },
         kwargs: {
-          target: selectedPersona.id,
+          target_persona_id: selectedPersona.id,
           organization_id: organizationId,
           direction,
           citation: citation.trim(),
