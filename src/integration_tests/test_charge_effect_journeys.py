@@ -36,7 +36,7 @@ from world.areas.positioning.services import (
 from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -53,6 +53,7 @@ from world.covenants.factories import CovenantFactory, CovenantRoleFactory, enga
 from world.covenants.models import VowStatScaling
 from world.distinctions.factories import DistinctionEffectFactory
 from world.items.constants import GearArchetype
+from world.magic.constants import TechniqueReach
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -89,7 +90,7 @@ TO_HIT = 10
 NOT_REACHABLE = "Cannot charge: the target is not reachable."
 
 
-class _ChargeField(JourneyCase):
+class _ChargeField(SeededLevelLadderMixin, JourneyCase):
     """Hobb, mounted at the Lane, and a bandit in the Barn with a Yard behind it."""
 
     @classmethod
@@ -120,6 +121,9 @@ class _ChargeField(JourneyCase):
             damage_profile=False,
             action_category=ActionCategory.PHYSICAL,
             action_template=ActionTemplateFactory(check_type=self.attack_check),
+            # A rider strikes what stands beside him: a technique that reaches anywhere would
+            # be a ranged blow at his own position once the charge ends, which needs no roll.
+            reach=TechniqueReach.ADJACENT,
         )
         TechniqueDamageProfileFactory(
             technique=self.technique,
