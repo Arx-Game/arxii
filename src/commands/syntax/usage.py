@@ -11,8 +11,8 @@ from __future__ import annotations
 import inspect
 from typing import TYPE_CHECKING
 
-from actions.inputs.kinds import Choice, InputKind, Target
-from commands.syntax.forms import Form, Word
+from actions.inputs.kinds import Choice, InputKind
+from commands.syntax.forms import Form, Word, input_required
 
 if TYPE_CHECKING:
     from commands.command import ArxCommand
@@ -36,11 +36,6 @@ def _head_text(form: Form) -> str:
     return text
 
 
-def _required(kind: InputKind) -> bool:
-    """Whether the input must be given: not optional, and with no default to fall back on."""
-    return not kind.optional and not (isinstance(kind, Target) and kind.default is not None)
-
-
 def _clause_text(form: Form) -> str:
     text = ""
     for clause in form.clauses:
@@ -52,7 +47,7 @@ def _clause_text(form: Form) -> str:
         else:
             lead, body = "", f"{clause.word}{shown}"
         # An input the line must give is not in brackets.
-        must = clause.required or _required(form.action.inputs[clause.name])
+        must = clause.required or input_required(form.action.inputs[clause.name])
         text += f"{lead}{body}" if must else f"{lead}[{body}]"
     return text
 

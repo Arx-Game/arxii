@@ -145,6 +145,15 @@ form whose words matched; with no form matching, the player sees the generated u
 Where a clause word appears more than once, each split is tried from the left and the first
 whose deciding input resolves is kept.
 
+**A bare line** (nothing typed after the verb) reads a form only when the form says so. A head
+input may be left out only when it is a `Text` (the action's own prompt, `Say what?`) or a
+`Target` with a `default`; an input that is merely `optional` is optional for the web, which sends
+one of several alternatives (`study` takes a target or an opponent), so a bare `study` reads no
+form and is shown the usage lines. A command that means a bare line (`look`, `glance`, `invoke`)
+declares `Form("", Action)`, and the usage prints it. A bare line also needs every clause whose
+input the action requires (`thread imbue`), as the usage line prints it without brackets.
+`EveryBareCommandAnswersWithItsUsageOrAStateRefusal` types the bare key of every forms command.
+
 **Finding by name and the numbered list** (`_pick`): a typed name finds the rows called exactly
 that (any case), else the rows with a name it starts (`best_named`). One match is taken. Several
 are refused with the numbered list, `More than one match for 'flame' (please narrow target):`

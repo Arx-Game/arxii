@@ -32,9 +32,10 @@ a ``name=`` word, so nothing a person writes in a sentence can cut the text shor
 The rule that picks a form, in ``parse_line``: forms are tried in order. A form is taken once
 its words match and its deciding input resolves, and its refusals are final from then on. With
 none taken, the refusal comes from the last form whose words matched. With no form's words
-matching, the player sees the generated usage lines. The deciding input is the head input
-the action declares first, not the leftmost typed: ``<item> on <owner>`` is decided by the
-owner, since an item can only be found once its owner has (``Shape.reads``). Where a clause
+matching, the player sees the generated usage lines. A bare line reads a form only through a head
+input that is a text or a target with a default (``_may_be_left_out``). The deciding input is the
+head input the action declares first, not the leftmost typed: ``<item> on <owner>`` is decided
+by the owner, since an item can only be found once its owner has (``Shape.reads``). Where a clause
 word or ``'s`` appears more than once, each split is tried from the left and the first whose
 deciding input resolves is kept.
 """
@@ -48,7 +49,16 @@ from typing import TYPE_CHECKING, Any
 
 from actions.errors import NOT_FOUND_TEMPLATE, InputRefused, not_found
 from actions.inputs.binding import bind_inputs
-from actions.inputs.kinds import Choice, Flag, InputKind, Number, Pair, ShapedInput, Text
+from actions.inputs.kinds import (
+    Choice,
+    Flag,
+    InputKind,
+    Number,
+    Pair,
+    ShapedInput,
+    Target,
+    Text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -332,7 +342,7 @@ def _head_reads(
         resume = index + 1
     for start, end in stops:
         value = text[position:start].strip()
-        if value or _optional(form, part.name):
+        if value or _may_be_left_out(form, part.name):
             held = {**out, part.name: value} if value else out
             yield from _head_reads(form, resume, text, end, held)
 
@@ -346,8 +356,19 @@ def _skip(text: str, position: int, *, glued: bool) -> int:
     return position
 
 
-def _optional(form: Form, name: str) -> bool:
-    return form.action.inputs[name].optional
+def _may_be_left_out(form: Form, name: str) -> bool:
+    """Whether the line may give nothing for the head input ``name``.
+
+    A text left out is the action's own prompt (``Say what?``), and a target with a default
+    falls back on it. Any other input the action takes optionally is optional for the web, which
+    sends one of several alternatives (``study`` takes a target or an opponent), so a line that
+    names none of them is not a read of the form: a bare ``study`` is shown the usage lines. A
+    command that means a bare line (``glance``, ``look``) has a form with an empty pattern.
+    """
+    kind = form.action.inputs[name]
+    if not kind.optional:
+        return False
+    return _holds_text(kind) or (isinstance(kind, Target) and kind.default is not None)
 
 
 def _clause_reads(
@@ -459,13 +480,27 @@ def _stray_name_word(read: _Read) -> bool:
     return False
 
 
-def _missing_text(read: _Read) -> str | None:
-    """The name of a clause the line must give and did not: a named text the action requires,
-    or a clause the form writes without brackets."""
+def input_required(kind: InputKind) -> bool:
+    """Whether the line must give the input: not optional, and with no default to fall back on.
+
+    The usage line prints such an input without brackets, and the parser refuses a line that
+    leaves it out, so what is printed and what is refused are the same.
+    """
+    return not kind.optional and not (isinstance(kind, Target) and kind.default is not None)
+
+
+def _missing_clause(read: _Read, *, bare: bool) -> str | None:
+    """The name of a clause the line must give and did not.
+
+    One the form writes without brackets, or a named text the action requires. On a bare line
+    (nothing typed after the verb, a switch or an option aside) also a clause whose input the
+    action requires: the usage line prints it without brackets, and a bare ``thread imbue``
+    is shown that line, not the action's "Choose a target first.".
+    """
     for clause in read.form.clauses:
         kind = read.form.action.inputs[clause.name]
         must = clause.required or (_holds_text(kind) and not kind.optional)
-        if must and clause.name not in read.typed:
+        if (must or (bare and input_required(kind))) and clause.name not in read.typed:
             return clause.name
     return None
 
@@ -578,7 +613,7 @@ def parse_line(
             continue
         read, taken = outcome
         if taken:
-            if _missing_text(read) is not None or _stray_name_word(read):
+            if _missing_clause(read, bare=not text) is not None or _stray_name_word(read):
                 raise InputRefused(usage_line(type(command), form))
             return ParsedLine(form.action, _bind(actor, read))
         if last is None or form.sub_verb is not None or last.form.sub_verb is None:

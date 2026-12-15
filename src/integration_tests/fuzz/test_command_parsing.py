@@ -16,13 +16,16 @@ from typing import Any, ClassVar
 import unittest
 from unittest.mock import patch
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
+from django.test import tag
 from evennia import CmdSet
 from hypothesis import assume, example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.base import Action
-from actions.errors import InputRefused
+from actions.constants import CANNOT_SEE_THEM_MESSAGE
+from actions.errors import TARGET_MISSING_MESSAGE, InputRefused
 from actions.inputs.binding import bind_inputs
 from actions.inputs.kinds import (
     Choice,
@@ -45,6 +48,8 @@ from commands.default_cmdsets import CharacterCmdSet
 from commands.syntax.forms import (
     Form,
     ParsedLine,
+    Slot,
+    _holds_text,
     _reads,
     _split_switches,
     _take_options,
@@ -52,6 +57,7 @@ from commands.syntax.forms import (
 )
 from commands.syntax.usage import usage_line, usage_lines
 from integration_tests.harness import JourneyCase
+from world.seeds.social_actions import ensure_social_action_templates
 
 printable_lines = st.text(
     alphabet=st.characters(blacklist_categories=("Cs",)), min_size=0, max_size=80
@@ -1398,3 +1404,94 @@ class NamedClausesBindEachOnTheirOwn(unittest.TestCase):
     ) -> None:
         usage = usage_line(self.COMMAND, self.COMMAND.forms[0])
         self.assertEqual(refusal_of(self.COMMAND, f"flare {name}={value} {stray}=x"), usage)
+
+
+@tag("regression")
+class ABareLineNamesWhatItNeeds(unittest.TestCase):
+    """Regression for #5350. A form that places a person or thing in its head is not read from a
+    line that names none, though the action takes the input optionally for the web (a client that
+    sends the other of two inputs). Read, a bare ``study`` reached the action with no target and
+    answered "You can't see them from here." where the usage lines belong. A text left out is the
+    action's own prompt ("Say what?"), and a target that has a default is read, so those are
+    still read. A bare line also names a clause its action requires, as ``thread imbue`` does
+    (it answered "Choose a target first.")."""
+
+    OPTIONAL_PERSON = fake_action("study", {"target": Target(called("bob"), optional=True)})
+    REQUIRED_CLAUSE = fake_action(
+        "imbue",
+        {"thread": Target(called("ember")), "resonance": Target(called("a"), optional=True)},
+    )
+    WITH_DEFAULT = fake_action(
+        "look", {"target": Target(called("bob"), default=called("here"), optional=True)}
+    )
+    WORDS = fake_action("say", {"text": Text(optional=True)})
+    COMMAND = fake_command(Form("<target>", OPTIONAL_PERSON), key="study")
+
+    @given(st.text(alphabet=" \t", max_size=6))
+    def test_a_line_naming_nobody_gives_the_usage_lines(self, blank: str) -> None:
+        self.assertEqual(refusal_of(self.COMMAND, blank), "\n".join(usage_lines(self.COMMAND)))
+
+    @given(st.text(alphabet=" \t", max_size=6))
+    def test_a_target_with_a_default_and_a_text_may_be_left_out(self, blank: str) -> None:
+        for action in (self.WITH_DEFAULT, self.WORDS):
+            command = fake_command(
+                Form("<target>" if action is self.WITH_DEFAULT else "<text>", action)
+            )
+            self.assertEqual(parse(command, blank).kwargs, {})
+
+    @given(st.text(alphabet=" \t", max_size=6))
+    def test_a_bare_line_is_shown_the_usage_when_a_clause_it_needs_is_left_out(
+        self, blank: str
+    ) -> None:
+        command = fake_command(
+            Form("[thread=<thread>] [resonance=<resonance>]", self.REQUIRED_CLAUSE), key="imbue"
+        )
+        usage = "imbue thread=<thread> [resonance=<resonance>]"
+        self.assertEqual(usage_lines(command), [usage])
+        self.assertEqual(refusal_of(command, blank), usage)
+        self.assertEqual(parse(command, "thread=ember").kwargs, {"thread": "ember"})
+
+    def test_no_form_of_any_command_reads_a_bare_line_through_a_head_input_it_must_name(
+        self,
+    ) -> None:
+        reached = []
+        for command in _forms_commands():
+            for form in command.forms:
+                if _split_switches(form, [], "") is None:
+                    continue  # a sub-verb form is never read from a line that has no sub-verb
+                for part in form.head:
+                    kind = form.action.inputs[part.name] if isinstance(part, Slot) else None
+                    if kind is None or _holds_text(kind):
+                        continue
+                    if isinstance(kind, Target) and kind.default is not None:
+                        continue
+                    if list(_reads(form, "")):
+                        reached.append(f"{command.key}: {form.pattern}")
+        self.maxDiff = None
+        self.assertEqual(reached, [])
+
+
+@tag("regression")
+class EveryBareCommandAnswersWithItsUsageOrAStateRefusal(JourneyCase):
+    """Regression for #5350. Each forms command typed with nothing after it prints its usage
+    lines, or the state it is refused in ("You are not carrying anything."), never the line of
+    a target that was never named: "You can't see them from here.", "Choose a target first." or
+    "You must specify a target." """
+
+    NAMES_NOBODY = (CANNOT_SEE_THEM_MESSAGE, TARGET_MISSING_MESSAGE, "You must specify a target.")
+
+    def test_a_bare_line_never_answers_for_a_target_it_was_not_given(self) -> None:
+        room = self.make_room()
+        ysmay = self.make_player("Ysmay", room=room)
+        ensure_social_action_templates()
+        offenders: list[str] = []
+        for command in _forms_commands():
+            try:
+                told = self.telnet(ysmay, command.key)
+            except ObjectDoesNotExist:
+                # Content this test database was never seeded with (a specialization), met
+                # before any line was read: no answer to judge.
+                continue
+            if any(line in told for line in self.NAMES_NOBODY):
+                offenders.append(f"{command.key}: {told!r}")
+        self.assertEqual(offenders, [])

@@ -79,7 +79,10 @@ class CmdInvoke(ArxCommand):
     locks = "cmd:all()"
     help_category = "Social"
     action = InvocationOptionsAction()
-    forms = (Form("<being>", InvocationOptionsAction),)
+    forms = (
+        Form("", InvocationOptionsAction),
+        Form("<being>", InvocationOptionsAction),
+    )
 
 
 class CmdPledge(ArxCommand):
