@@ -21,6 +21,7 @@ from world.relationships.factories import RelationshipTypeFactory
 from world.roster.models import RosterTenure
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import OrganizationMembership, OrgAppeal
+from world.traits.factories import ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_unconscious_condition
 
 
@@ -142,6 +143,8 @@ class KeepingHandsOffHerBody(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The awareness capability is read as a level on the check ladder.
+        ensure_level_ladder()
         ensure_foundational_capabilities()
         ensure_unconscious_condition()
         body_handling_category()
@@ -154,20 +157,26 @@ class KeepingHandsOffHerBody(JourneyCase):
         result = apply_condition(character, template, severity=1)
         self.assertTrue(result.success, result.message)
 
+    def carry_ysmay(self):
+        """Hobb picks her up, naming the face the web picker shows."""
+        return self.web(
+            self.hobb, "carry_body", target_persona_id=self.ysmay.sheet_data.primary_persona.pk
+        )
+
     def test_an_awake_character_is_asked_not_carried(self) -> None:
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertFalse(result.detail.success)
         self.assertIn("Ysmay is in no state to be slung over a shoulder", result.detail.message)
 
     def test_consent_opens_the_door_and_the_blacklist_shuts_it(self) -> None:
         self.knock_out(self.ysmay)
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertFalse(result.detail.success)
         self.assertIn("Ysmay's player has not consented to body handling.", result.detail.message)
 
         told = self.telnet(self.ysmay, "consent whitelist add Hobb to body-handling")
         self.assertIn("may target you with Body Handling actions.", told)
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertIn("You are now carrying Ysmay.", result.detail.message)
 
@@ -183,7 +192,7 @@ class KeepingHandsOffHerBody(JourneyCase):
         # blacklist command's reply does not say. Recorded as a gap on #3657.)
         told = self.telnet(self.ysmay, "consent whitelist remove Hobb from body-handling")
         self.assertIn("removed from Body Handling whitelist.", told)
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertFalse(result.detail.success)
         self.assertIn("Ysmay's player has not consented to body handling.", result.detail.message)
 
@@ -202,7 +211,7 @@ class KeepingHandsOffHerBody(JourneyCase):
     def carry_allowed(self) -> bool:
         """Whether Hobb may carry her right now; a carry is set down again so the next
         check starts from the floor."""
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         if result.detail.success:
             self.web(self.hobb, "set_down_body")
             return True
