@@ -162,19 +162,20 @@ class ScalingPanelReaderTests(TestCase):
         self.assertIn("one at every tenth level is enough", perk_points.note)
         self.assertIn(f"lane__exact={ModifierLane.THREAD_PERK_POINTS}", perk_points.edit.url)
 
-    def test_authored_perk_point_rows_read_back_by_the_highest_row_at_or_below(self) -> None:
+    def test_authored_perk_point_rows_read_back_only_at_the_levels_they_were_authored(self) -> None:
+        """A level with no row of its own reads "not set": nothing fills in from a lower row."""
         ModifierLevelBaseline.objects.create(
             lane=ModifierLane.THREAD_PERK_POINTS, level=1, baseline=4
         )
         ModifierLevelBaseline.objects.create(
-            lane=ModifierLane.THREAD_PERK_POINTS, level=10, baseline=9
+            lane=ModifierLane.THREAD_PERK_POINTS, level=11, baseline=9
         )
         panel = build_scaling_settings_panel()
         perk_points = {row.label: row for row in panel.pools}["Thread perk points"]
         self.assertTrue(perk_points.has_rows)
         by_level = {cell.level: cell.value for cell in perk_points.cells}
         self.assertEqual(by_level[1], 4)
-        self.assertEqual(by_level[6], 4)
+        self.assertIsNone(by_level[6])
         self.assertEqual(by_level[11], 9)
 
     def test_buff_sizes_are_points_at_the_path_levels(self) -> None:
