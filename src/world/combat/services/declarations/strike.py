@@ -82,7 +82,7 @@ if TYPE_CHECKING:
     ]
 
 BARE_HANDS_NAME = "bare hands"
-_RANGED_ARCHETYPES = frozenset({GearArchetype.RANGED, GearArchetype.THROWN})
+RANGED_ARCHETYPES = frozenset({GearArchetype.RANGED, GearArchetype.THROWN})
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +174,7 @@ def strike_reaches(attacker: Character, weapon: StrikeWeapon, opponent: CombatOp
         return True
     reach = (
         TechniqueReach.ANY
-        if weapon.gear_archetype in _RANGED_ARCHETYPES
+        if weapon.gear_archetype in RANGED_ARCHETYPES
         else TechniqueReach.ADJACENT
     )
     return position_reachable(origin, target, reach)

@@ -2630,7 +2630,18 @@ def get_capability_status(
     Returns:
         CapabilityStatus with total ``level_tenths`` and per-condition breakdown
     """
-    target = character_sheet.character
+    return _capability_status_of(character_sheet.character, capability)
+
+
+def _capability_status_of(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a character or a sheetless opponent
+    capability: CapabilityType,
+) -> CapabilityStatus:
+    """``get_capability_status`` for any object that can carry conditions (#5350).
+
+    Reads only the object's active conditions, so an opponent with no sheet is read the same
+    way a character is.
+    """
     result = CapabilityStatus()
 
     active_instances = get_active_conditions(target)
@@ -2650,6 +2661,29 @@ def get_capability_status(
     result.level_tenths = max(0, result.level_tenths)
 
     return result
+
+
+def capability_level_from_conditions(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - an opponent has no sheet; any carrier of conditions
+    capability: CapabilityType,
+) -> Decimal:
+    """An object's capability level from its innate level and its active conditions (#5350).
+
+    For a target with no sheet, such as a combat opponent. The innate level plus every active
+    condition effect's ``level_tenths / 10`` and the room's lighting row, floored at 0. A
+    character with a sheet is read
+    by ``get_effective_capability_level``, which adds the sources a sheet carries.
+    """
+    from world.locations.capability_effects import lighting_level_tenths  # noqa: PLC0415
+
+    status = _capability_status_of(target, capability)
+    condition_tenths = sum(modifier for _instance, modifier in status.condition_contributions)
+    lighting_tenths = lighting_level_tenths(target.location, capability)
+    return max(
+        Decimal(0),
+        Decimal(capability.innate_level_tenths + condition_tenths + lighting_tenths)
+        / TENTHS_PER_LEVEL,
+    )
 
 
 def scaled_condition_effect_value(
