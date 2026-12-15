@@ -1234,7 +1234,8 @@ class StartBuildingRenovationAction(_RoomBuilderAction):
     icon: str = "hammer"
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target_kind": Record(CanonicalName(_building_kind_names, numbers=True)),
+        # Left out, the action lists the kinds the building may become.
+        "target_kind": Record(CanonicalName(_building_kind_names, numbers=True), optional=True),
     }
 
     def execute(

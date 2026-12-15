@@ -36,6 +36,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from actions.base import Action
 from actions.constants import ActionBackend
 from actions.definitions.currency import GiveCoinsAction
+from actions.definitions.locations import StartBuildingRenovationAction
 from actions.definitions.magic_shapes import OwnThread
 from actions.definitions.movement import GiveAction
 from actions.definitions.perception import LookAtItemAction
@@ -57,6 +58,7 @@ from actions.inputs.kinds import (
     ShapedInput,
     Target,
     Text,
+    sent_as,
 )
 from actions.inputs.requirements import HasCapability, HasProperty, IsItem, Requirement
 from actions.inputs.shapes import (
@@ -1124,6 +1126,28 @@ class InputShapeProperties(HypothesisTestCase):
             caught.exception.user_message, "'stack' must be a whole number of 1 or more."
         )
 
+    @given(
+        count=st.integers(1, 9),
+        before=st.sampled_from(["", " ", "  "]),
+        after=st.sampled_from(["", " ", "  "]),
+    )
+    @settings(max_examples=30, deadline=None)
+    def test_a_pair_typed_with_spaces_around_its_colon_binds_as_one_without(
+        self, count: int, before: str, after: str
+    ) -> None:
+        """``Velvet Cape : 3`` is ``Velvet Cape:3``, and a first half not found is quoted
+        without the spaces typed around the colon."""
+        action = probe(
+            {"stack": Pair(Target(Carried()), Number(minimum=1, maximum=9), optional=True)}
+        )
+        actor = self.actor()
+        tight = bind_inputs(action, actor, {"stack": f"Velvet Cape:{count}"})["stack"]
+        loose = bind_inputs(action, actor, {"stack": f"Velvet Cape{before}:{after}{count}"})
+        self.assertEqual(loose["stack"], tight)
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"stack": f"Nonesuch{before}:{after}{count}"})
+        self.assertEqual(caught.exception.user_message, "'Nonesuch' not found.")
+
     @tag("regression")
     @given(flips=st.lists(st.booleans(), min_size=1, max_size=5))
     @settings(max_examples=15, deadline=None)
@@ -1307,3 +1331,104 @@ class RowLabelProperties(HypothesisTestCase):
         thread = ThreadFactory(owner=sheet, name="Flame", _trait_value=100)
         anchors = anchor_labels([thread])
         self.assertEqual(OwnThread().label(thread), thread_label(thread, anchors[thread.pk]))
+
+
+class Reflection(StrEnum):
+    EMBRACE = "EMBRACE"
+    DISOWN = "DISOWN"
+    HALF_WAY = "HALF_WAY"
+
+
+class InputWordProperties(HypothesisTestCase):
+    """A refusal speaks in the words a player types, never an internal name or a stored value.
+
+    "A Choice or Number is typed ``name=value``": the refusal lists the values as they are typed
+    (lowercase) and quotes the input's own typed word, so an input a client sends under an
+    older key is renamed to a plain word and keeps the key it was sent under.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.character_pk = CharacterFactory(db_key="Ysmay").pk
+        flush_cache()
+
+    def actor(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.character_pk)
+
+    @given(typed=st.text(alphabet="xyz ", min_size=1, max_size=6))
+    @settings(max_examples=20, deadline=None)
+    def test_a_choice_refusal_lists_the_values_a_player_types_in_lowercase(
+        self, typed: str
+    ) -> None:
+        assume(typed.strip())
+        action = probe({"reflection": Choice(Reflection)})
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, self.actor(), {"reflection": typed})
+        self.assertEqual(
+            caught.exception.user_message,
+            "'reflection' must be one of: embrace, disown, half_way.",
+        )
+
+    @given(shout=st.booleans(), spaced=st.booleans())
+    @settings(max_examples=20, deadline=None)
+    def test_a_value_is_still_read_in_any_case(self, shout: bool, spaced: bool) -> None:
+        typed = "half_way"
+        typed = typed.replace("_", " ") if spaced else typed
+        action = probe({"reflection": Choice(Reflection)})
+        bound = bind_inputs(action, self.actor(), {"reflection": typed.upper() if shout else typed})
+        self.assertEqual(bound["reflection"], Reflection.HALF_WAY)
+
+    def test_an_input_with_a_label_is_refused_under_the_label(self) -> None:
+        action = probe(
+            {
+                "reach_id": Number(minimum=1, label="reach"),
+                "mood": Choice(Reflection, label="feeling"),
+            }
+        )
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, self.actor(), {"reach_id": "many", "mood": "embrace"})
+        self.assertEqual(
+            caught.exception.user_message, "'reach' must be a whole number of 1 or more."
+        )
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, self.actor(), {"reach_id": 2, "mood": "nobody"})
+        self.assertEqual(
+            caught.exception.user_message,
+            "'feeling' must be one of: embrace, disown, half_way.",
+        )
+
+    @given(number=st.integers(1, 500), as_text=st.booleans())
+    @settings(max_examples=25, deadline=None)
+    def test_a_renamed_input_is_read_from_its_old_key_and_written_under_it(
+        self, number: int, as_text: bool
+    ) -> None:
+        """A client that sends ``prompt_id`` still reaches ``prompt``, and a body that reads
+        ``prompt_id`` still finds it."""
+        action = probe({"prompt": sent_as("prompt_id", Number(minimum=1))})
+        sent = str(number) if as_text else number
+        for kwargs in ({"prompt_id": sent}, {"prompt": sent}):
+            bound = bind_inputs(action, self.actor(), kwargs)
+            self.assertEqual(bound["prompt"], number)
+            self.assertEqual(bound["prompt_id"], number)
+
+    def test_no_input_is_typed_by_an_internal_name(self) -> None:
+        """A player types the word an input is named, so no input is named for a column, a
+        number or a type: nothing ends in ``_id`` or ``_amount``, and ``target_type``,
+        ``body_region`` and ``equipment_layer`` are not words anyone types. An input that must
+        keep such a name carries a ``label``, which is the word the refusal quotes."""
+        internal = ("_id", "_ids", "_amount")
+        columns = {"target_type", "body_region", "equipment_layer"}
+        offenders = [
+            f"{key}: {name}"
+            for key, action in ACTIONS_BY_KEY.items()
+            for name, kind in action.inputs.items()
+            if kind.label is None and (name.endswith(internal) or name in columns)
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_a_bare_renovate_reaches_the_action_that_lists_the_kinds(self) -> None:
+        """``room/renovate`` with no kind is the action's own listing of the kinds a building
+        may be renovated to, not a refusal asking for a target first."""
+        bound = bind_inputs(StartBuildingRenovationAction(), self.actor(), {})
+        self.assertNotIn("target_kind", bound)

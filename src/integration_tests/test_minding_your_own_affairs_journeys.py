@@ -85,7 +85,7 @@ class ManufacturingAScandal(JourneyCase):
         CrimeKindFactory(slug="theft", name="Theft")
 
     def test_a_scandal_and_then_a_crime(self) -> None:
-        usage = "accuse <target>= <content>"
+        usage = "accuse <target>=<content>"
         self.assertIn(usage, self.telnet(self.ysmay, "accuse"))
         self.assertIn(usage, self.telnet(self.ysmay, "accuse Hobb ="))
         self.assertIn(usage, self.telnet(self.ysmay, "accuse = he waters the wine"))
@@ -112,7 +112,7 @@ class ManufacturingAScandal(JourneyCase):
         self.assertEqual(scandal.provenance, SecretProvenance.ACCUSATION)
         self.assertEqual(scandal.content, "he waters the wine")
 
-        crime_usage = "accuse crime <target>= <crime>"
+        crime_usage = "accuse crime <target>=<crime>"
         self.assertIn(
             "'he stole it' not found.", self.telnet(self.ysmay, "accuse/crime Hobb = he stole it")
         )
@@ -185,7 +185,7 @@ class SpreadingATale(JourneyCase):
         self.watch(self.hobb)
 
     def test_a_tale_told_and_written_down(self) -> None:  # noqa: PLR0915 - one tale, read top to bottom
-        for line in ("deed spread <deed>", "deed story <deed>= <text>"):
+        for line in ("deed spread <deed>", "deed story <deed>=<text>"):
             self.assertIn(line, self.telnet(self.ysmay, "deed"))
             self.assertIn(line, self.telnet(self.ysmay, "deed dance"))
         self.assertIn("deed spread <deed>", self.telnet(self.ysmay, "deed spread"))
@@ -257,16 +257,16 @@ class SpreadingATale(JourneyCase):
         self.assertIn("You spread the tale of The Sinking of the Argent.", told)
         self.assertEqual(LegendSpread.objects.filter(legend_entry=self.deed).count(), 2)
 
-        self.assertIn("deed story <deed>= <text>", self.telnet(self.hobb, "deed story"))
+        self.assertIn("deed story <deed>=<text>", self.telnet(self.hobb, "deed story"))
         self.assertIn(
-            "deed story <deed>= <text>",
+            "deed story <deed>=<text>",
             self.telnet(self.hobb, "deed story The Sinking of the Argent"),
         )
         self.assertIn(
-            "deed story <deed>= <text>", self.telnet(self.hobb, "deed story =I heard it sung.")
+            "deed story <deed>=<text>", self.telnet(self.hobb, "deed story =I heard it sung.")
         )
         self.assertIn(
-            "deed story <deed>= <text>",
+            "deed story <deed>=<text>",
             self.telnet(self.hobb, "deed story The Sinking of the Argent="),
         )
         told = self.telnet(

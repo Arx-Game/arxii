@@ -41,7 +41,7 @@ from actions.kwarg_parsing import truthy_kwarg
 from actions.target_menu_types import INPUT_CONTAINER_ITEM, INPUT_OWNER_PERSONA, MENU_TARGET_KEY
 from actions.types import PersonInput
 from commands.exceptions import CommandError
-from commands.parsing import parse_choice, parse_whole_number
+from commands.parsing import choice_refusal, parse_whole_number
 from world.items.models import ItemInstance
 
 if TYPE_CHECKING:
@@ -384,7 +384,9 @@ def _pair_from_text(  # noqa: PLR0913 - one input needs the actor, the action an
     chosen: tuple[Any, str | None] | None = None
     refusals: list[InputRefused | None] = []
     for cut in cuts:
-        value, refused, found = _try_first_half(action, actor, name, kind, text[:cut], bound)
+        value, refused, found = _try_first_half(
+            action, actor, name, kind, text[:cut].strip(), bound
+        )
         refusals.append(refused)
         if found:
             if refused is not None:
@@ -406,9 +408,9 @@ def _absent_option(name: str, kind: InputKind) -> object:
     if kind.optional:
         return _ABSENT
     if isinstance(kind, Choice):
-        _choice(name, kind, "")
+        _choice(kind.typed_word(name), kind, "")
     if isinstance(kind, Number):
-        _number(name, kind, "")
+        _number(kind.typed_word(name), kind, "")
     raise InputRefused(TARGET_MISSING_MESSAGE)
 
 
@@ -418,7 +420,7 @@ def _plain(text: str) -> str:
 
 
 def _choice(name: str, kind: Choice, text: str) -> Any:
-    """The enum member ``text`` names, with the one line ``parse_choice`` words.
+    """The enum member ``text`` names, with the one line ``choice_refusal`` words.
 
     A member is named by its value or its label, in any case and with spaces for underscores
     (``left_arm``, ``left arm`` and ``Left Arm`` are one member).
@@ -430,14 +432,14 @@ def _choice(name: str, kind: Choice, text: str) -> Any:
             names.append(str(member.label))
         if typed in {_plain(each) for each in names}:
             return member
-    try:
-        return kind.enum(parse_choice(name, text, [member.value for member in kind.enum]))
-    except CommandError as exc:
-        raise InputRefused(exc.msg) from exc
+    # The refusal lists the values as a player types them: lowercase.
+    values = [str(member.value).lower() for member in kind.enum]
+    raise InputRefused(choice_refusal(name, values))
 
 
 def _bind_choice(name: str, kind: Choice, raw: object) -> Any:
-    return _choice(name, kind, str(raw.value if isinstance(raw, kind.enum) else raw))
+    word = kind.typed_word(name)
+    return _choice(word, kind, str(raw.value if isinstance(raw, kind.enum) else raw))
 
 
 def _number(name: str, kind: Number, text: str, *, typed: bool = True) -> int:
@@ -457,11 +459,12 @@ def _number(name: str, kind: Number, text: str, *, typed: bool = True) -> int:
 
 
 def _bind_number(name: str, kind: Number, raw: object) -> int:
+    word = kind.typed_word(name)
     if isinstance(raw, bool):
-        return _number(name, kind, "")
+        return _number(word, kind, "")
     if isinstance(raw, int):
-        return _number(name, kind, str(raw), typed=False)
-    return _number(name, kind, str(raw))
+        return _number(word, kind, str(raw), typed=False)
+    return _number(word, kind, str(raw))
 
 
 def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and checked

@@ -289,7 +289,7 @@ class RollingAtTheTable(JourneyCase):
         self.assertIn("GM trust required.", self.telnet(self.ysmay, "check call Climbing=Hobb"))
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
-            "check call <check>= <targets>",
+            "check call <check>=<targets>",
             self.telnet(self.ravenna, "check call Climbing"),
         )
 

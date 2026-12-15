@@ -373,7 +373,7 @@ class ASubVerbFormOwnsTheRefusalOfItsLine(unittest.TestCase):
 
     def test_a_sub_verb_given_nothing_to_read_is_shown_its_own_usage(self) -> None:
         self.assertEqual(
-            refusal_of(self.COMMAND, "challenge Gate="), "stage challenge <template>= <target>"
+            refusal_of(self.COMMAND, "challenge Gate="), "stage challenge <template>=<target>"
         )
 
     def test_every_form_under_the_sub_verb_is_shown(self) -> None:
@@ -1296,3 +1296,44 @@ class AFormsCommandRunsThroughDispatch(JourneyCase):
     def test_an_unmatched_line_is_answered_with_the_usage(self) -> None:
         told = self.telnet(self.ysmay, "formsprobe/nonsense anvil")
         self.assertIn("formsprobe[/thrown] <target> [with <weapon>]", told)
+
+
+class AGluedEqualsIsPrintedWithNothingAfterIt(unittest.TestCase):
+    """A usage line prints a head written ``<receivers>=<text>`` as it is typed: nothing between
+    the ``=`` and what follows it, for every form of every command."""
+
+    def test_a_form_with_a_glued_equals_prints_no_space_after_it(self) -> None:
+        action = fake_action("probe", {"receivers": Target(called("a")), "text": Text()})
+        command = fake_command(Form("<receivers>=<text>", action), key="say")
+        self.assertEqual(usage_lines(command), ["say <receivers>=<text>"])
+
+    def test_no_printed_usage_line_has_a_space_after_an_equals(self) -> None:
+        offenders = [
+            line for command in _forms_commands() for line in usage_lines(command) if "= " in line
+        ]
+        self.assertEqual(offenders, [])
+
+
+class ARequiredClauseMustBeTyped(unittest.TestCase):
+    """A clause written without brackets (``name=<words>``) must be typed, though its action
+    takes the input optionally for the web: left out, the line is refused with the usage line,
+    and nothing runs."""
+
+    @given(first=st.integers(1, 99), second=st.integers(1, 99), words=NAMES)
+    def test_a_form_needing_name_refuses_a_line_without_it_with_the_usage_line(
+        self, first: int, second: int, words: str
+    ) -> None:
+        action = fake_action(
+            "probe",
+            {
+                "first": Number(minimum=1),
+                "second": Number(minimum=1),
+                "label": Text(optional=True),
+            },
+        )
+        command = fake_command(Form("rename <first>=<second> name=<label>", action))
+        usage = "probe rename <first>=<second> name=<label>"
+        self.assertEqual(usage_lines(command), [usage])
+        self.assertEqual(refusal_of(command, f"rename {first}={second}"), usage)
+        parsed = parse(command, f"rename {first}={second} name={words}")
+        self.assertEqual(parsed.kwargs, {"first": first, "second": second, "label": words})

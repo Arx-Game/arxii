@@ -65,7 +65,7 @@ _USAGE = (
     "  story complete <story>\n"
     "  story resolve <episode> [notes=<notes>]\n"
     "  story promote <episode>=<pitch|outline|plot>\n"
-    "  story mark <beat_id>=<outcome> [danger=<level>] [notes=<notes>]\n"
+    "  story mark <beat>=<outcome> [danger=<level>] [notes=<notes>]\n"
     "  story protect <story-id> add|remove|list ...  - custody protection (#2001)\n"
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
@@ -207,7 +207,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
         Form("<story>", CompleteStoryAction, sub_verb="complete"),
         Form("<episode> [notes=<notes>]", ResolveEpisodeAction, sub_verb="resolve"),
         Form("<episode>=<target>", PromoteEpisodeAction, sub_verb="promote"),
-        Form("<beat_id>=<outcome> [notes=<notes>]", MarkBeatAction, sub_verb="mark"),
+        Form("<beat>=<outcome> [notes=<notes>]", MarkBeatAction, sub_verb="mark"),
         Form("<by>", AdvanceClockAction, sub_verb="clock"),
     )
 

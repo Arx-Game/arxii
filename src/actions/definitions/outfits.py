@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from actions.base import Action
 from actions.definitions.item_helpers import HELD_ITEM, OWN_OUTFIT
 from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
-from actions.inputs.kinds import Choice, InputKind, Target, Text
+from actions.inputs.kinds import Choice, InputKind, Target, Text, sent_as
 from actions.prerequisites import OwnsOutfitPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.object_states.outfit_state import OutfitState
@@ -226,8 +226,8 @@ class AddOutfitSlotAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "item_instance": Target(HELD_ITEM),
         "outfit": Target(OWN_OUTFIT),
-        "body_region": Choice(BodyRegion),
-        "equipment_layer": Choice(EquipmentLayer),
+        "region": sent_as("body_region", Choice(BodyRegion)),
+        "layer": sent_as("equipment_layer", Choice(EquipmentLayer)),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -269,8 +269,8 @@ class RemoveOutfitSlotAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "outfit": Target(OWN_OUTFIT),
-        "body_region": Choice(BodyRegion),
-        "equipment_layer": Choice(EquipmentLayer),
+        "region": sent_as("body_region", Choice(BodyRegion)),
+        "layer": sent_as("equipment_layer", Choice(EquipmentLayer)),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

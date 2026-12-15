@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.inputs.kinds import InputKind, Number, Record, Target
+from actions.inputs.kinds import InputKind, Number, Record, Target, sent_as
 from actions.inputs.shapes import NamedRow, RealPerson
 from actions.kwarg_parsing import acting_account
 from actions.prerequisites import Prerequisite
@@ -125,7 +125,9 @@ class ConfirmDramaticMomentSuggestionAction(_DramaticMomentSuggestionActionBase)
     name: str = "Confirm Dramatic Moment Suggestion"
     icon: str = "check"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"suggestion_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "suggestion": sent_as("suggestion_id", Number(minimum=1))
+    }
 
     def execute(
         self,
@@ -152,7 +154,9 @@ class DismissDramaticMomentSuggestionAction(_DramaticMomentSuggestionActionBase)
     name: str = "Dismiss Dramatic Moment Suggestion"
     icon: str = "x"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"suggestion_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "suggestion": sent_as("suggestion_id", Number(minimum=1))
+    }
 
     def execute(
         self,
@@ -185,7 +189,7 @@ class DismissGMPromptAction(_DramaticMomentSuggestionActionBase):
     name: str = "Dismiss GM Prompt"
     icon: str = "x"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"prompt_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {"prompt": sent_as("prompt_id", Number(minimum=1))}
 
     def execute(self, actor, context=None, **kwargs: Any) -> ActionResult:
         from core_management.permissions import is_staff_observer  # noqa: PLC0415

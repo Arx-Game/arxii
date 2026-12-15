@@ -222,7 +222,7 @@ class CmdPositionPlaceTests(TestCase):
 
         messages = self._run(staff, "notanassignment", ["place"])
 
-        assert any("position place <target>= <position>" in m for m in messages)
+        assert any("position place <target>=<position>" in m for m in messages)
 
     def test_non_co_located_target_not_found(self):
         room = ObjectDBFactory(

@@ -1233,7 +1233,7 @@ read it when working on a specific command. The traps that apply to every comman
   <agent>` (`post_listener`), `collect` (`collect_harvest`, in person), `sweep`
   (`detect_listeners`, consentless), `clear` (`clear_room_listeners`, room authority),
   `suppress`/`flip` (`suppress_listener`/`flip_listener`, consent-gated by the owner's
-  `espionage` category, closed by default) and `plant <post> about <character>= <lie>`
+  `espionage` category, closed by default) and `plant <post> about <character>=<lie>`
   (`plant_red_herring`, the flip controller's). Each line is a form (#5350): a template,
   organization, task, agent and post are found by name or number, an unknown one is the shared
   `'<typed>' not found.` line. Every subverb, as the leader, an outsider and the room's owner, with the gate

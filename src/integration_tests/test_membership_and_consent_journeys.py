@@ -100,7 +100,7 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild=Tireless service.")
         self.assertIn("You declare Hobb favored by The Lantern Guild: Tireless service.", told)
         told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild")
-        self.assertIn("org favor <target> in <organization>= <citation>", told)
+        self.assertIn("org favor <target> in <organization>=<citation>", told)
 
     def test_a_rank_and_file_member_cannot_promote_the_leader(self) -> None:
         OrganizationMembershipFactory(organization=self.guild, persona=persona_of(self.hobb))

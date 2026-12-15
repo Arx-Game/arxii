@@ -58,8 +58,8 @@ class CmdNominate(ArxCommand):
     forms = (
         Form("", ListNominationsAction),
         Form("", ListNominationsAction, sub_verb="list"),
-        Form("<target_type>=<target_id>", WithdrawNominationAction, sub_verb="remove"),
-        Form("<target_type>=<target_id>", NominateAction),
+        Form("<piece>=<entry>", WithdrawNominationAction, sub_verb="remove"),
+        Form("<piece>=<entry>", NominateAction),
     )
 
 

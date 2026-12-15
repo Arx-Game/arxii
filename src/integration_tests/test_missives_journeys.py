@@ -369,7 +369,7 @@ class TypingAMissive(MissiveJourneyCase):
         for line, reply in (
             ("missive/send Nobody body=Hello.", "'Nobody' not found."),
             ("missive/send Hobb item=Moth Brooch body=Hello.", "'Moth Brooch' not found."),
-            ("missive/send Hobb coin=lots body=Hello.", "'coin_amount' must be a whole number"),
+            ("missive/send Hobb coin=lots body=Hello.", "'coin' must be a whole number"),
             ("missive/send", "missive send <recipient>"),
             ("missive/read 99999", "'99999' not found."),
             ("missive/reply 99999 body=Hello.", "'99999' not found."),

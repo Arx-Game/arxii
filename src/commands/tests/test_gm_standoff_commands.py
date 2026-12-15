@@ -100,7 +100,7 @@ class GMStandoffTelnetTests(TestCase):
 
         prompt = self._second_proposal(steps=1)
         text = self._run(CmdGMDashboard, f"prompt override {prompt.pk}")
-        self.assertIn("gm prompt override <prompt_id>= <reason>", text)
+        self.assertIn("gm prompt override <prompt>=<reason>", text)
         self._run(CmdGMDashboard, f"prompt override {prompt.pk}=PLACEHOLDER reason")
         prompt.refresh_from_db()
         self.assertEqual(prompt.resolution_note, "Overridden: PLACEHOLDER reason")
@@ -127,7 +127,7 @@ class GMStandoffTelnetTests(TestCase):
 
     def test_gm_standoff_needs_a_reason(self) -> None:
         text = self._run(CmdGMDashboard, "standoff shake")
-        self.assertIn("gm standoff shake <group>= <reason>", text)
+        self.assertIn("gm standoff shake <group>=<reason>", text)
 
     def test_standoff_shows_the_gm_view_to_the_gm(self) -> None:
         text = self._run(CmdStandoff, "")

@@ -23,7 +23,7 @@ def _placeholder(form: Form, name: str) -> str:
     kind: InputKind = form.action.inputs[name]
     if isinstance(kind, Choice):
         return "<" + "|".join(member.value for member in kind.enum) + ">"
-    return f"<{name}>"
+    return f"<{kind.typed_word(name)}>"
 
 
 def _head_text(form: Form) -> str:
@@ -31,7 +31,8 @@ def _head_text(form: Form) -> str:
     for part in form.head:
         shown = part.text if isinstance(part, Word) else _placeholder(form, part.name)
         glued = isinstance(part, Word) and part.glued
-        text += shown if glued or not text else f" {shown}"
+        # What follows a glued ``=`` is written against it: ``<receivers>=<text>``.
+        text += shown if glued or not text or text.endswith("=") else f" {shown}"
     return text
 
 
@@ -51,7 +52,8 @@ def _clause_text(form: Form) -> str:
         else:
             lead, body = "", f"{clause.word}{shown}"
         # An input the line must give is not in brackets.
-        text += f"{lead}{body}" if _required(form.action.inputs[clause.name]) else f"{lead}[{body}]"
+        must = clause.required or _required(form.action.inputs[clause.name])
+        text += f"{lead}{body}" if must else f"{lead}[{body}]"
     return text
 
 

@@ -106,7 +106,7 @@ class CmdDuelJourneyTests(TestCase):
 
         _run(self.target, "accept bogus")
 
-        self.assertIn("challenge_id", " ".join(told))
+        self.assertIn("'challenge' must be a whole number of 1 or more.", " ".join(told))
         challenge.refresh_from_db()
         self.assertEqual(challenge.status, DuelChallengeStatus.PENDING)
 

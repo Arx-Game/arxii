@@ -120,7 +120,7 @@ class RunningAStory(_StoryTable):
         self.assertIn("Usage: story beats <episode-id>.", self.telnet(self.ysmay, "story beats"))
 
         self.assertIn(
-            "'beat_id' must be a whole number of 1 or more.",
+            "'beat' must be a whole number of 1 or more.",
             self.telnet(self.ravenna, "story mark abc=success"),
         )
         told = self.telnet(self.hobb, f"story mark {self.beat.pk}=success")
@@ -152,7 +152,7 @@ class RunningAStory(_StoryTable):
             self.telnet(self.ravenna, f"story mark {self.beat.pk}=maybe"),
         )
         self.assertIn(
-            "story mark <beat_id>= <unsatisfied|success|failure|expired>",
+            "story mark <beat_id>=<unsatisfied|success|failure|expired>",
             self.telnet(self.ravenna, "story mark"),
         )
 
@@ -203,7 +203,7 @@ class RunningAStory(_StoryTable):
             ),
         )
         self.assertIn(
-            "story promote <episode>= <pitch|outline|plot>",
+            "story promote <episode>=<pitch|outline|plot>",
             self.telnet(self.ravenna, f"story promote {draft.pk}"),
         )
         self.assertIn(

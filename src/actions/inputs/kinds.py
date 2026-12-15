@@ -8,7 +8,7 @@ declaration. ``bind_inputs`` (``binding.py``) is what reads them.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, replace
 from enum import StrEnum
 from typing import Any
 
@@ -26,6 +26,16 @@ class IdUnder:
     def __call__(self, value: Any) -> Mapping[str, Any]:
         number = value.pk if hasattr(value, "pk") else None
         return {} if number is None else {self.key: number}
+
+
+@dataclass(frozen=True)
+class KeyUnder:
+    """A ``wire`` that writes the bound value, as it is, under ``key``."""
+
+    key: str
+
+    def __call__(self, value: Any) -> Mapping[str, Any]:
+        return {self.key: value}
 
 
 @dataclass(frozen=True)
@@ -57,6 +67,13 @@ class InputKind:
     # name, a line of text). ``bind_inputs`` reads the first one sent when the input's own
     # name is blank, so the web's older key never goes unread.
     text_keys: tuple[str, ...] = ()
+    # The word a refusal and a usage line call this input, when its name is not the word a
+    # player types (an input that must keep a structured name). Left None, the name is it.
+    label: str | None = None
+
+    def typed_word(self, name: str) -> str:
+        """The word a player is told this input is: its ``label``, else its name."""
+        return self.label or name
 
     def web_key(self, name: str) -> str:
         return self.kwarg_for_web or name
@@ -171,3 +188,13 @@ class Pair(InputKind):
     second: InputKind
     _: KW_ONLY
     optional_second: bool = False
+
+
+def sent_as[K: InputKind](old: str, kind: K) -> K:
+    """``kind``, named a plain word a player types, that a client still sends as ``old``.
+
+    The client's ``old`` key is read when its own is blank, and the bound value is also
+    written under ``old``, so the web payload and a body that reads ``old`` are unchanged.
+    For a Choice, a Number or a Text; a shaped input names its id keys instead.
+    """
+    return replace(kind, kwarg_for_web=old, text_keys=(*kind.text_keys, old), wire=KeyUnder(old))

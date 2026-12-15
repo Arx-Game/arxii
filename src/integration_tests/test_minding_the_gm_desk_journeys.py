@@ -114,7 +114,7 @@ class KeepingATable(JourneyCase):
         )
         self.assertIn("'abc' not found.", self.telnet(self.hobb, "gm table invite abc=Ysmay"))
         self.assertIn(
-            "gm table invite <table>= <persona>",
+            "gm table invite <table>=<persona>",
             self.telnet(self.hobb, f"gm table invite {table.pk}"),
         )
         self.assertEqual(GMTableMembership.objects.filter(table=table).count(), 1)
@@ -231,7 +231,7 @@ class TrustingAGM(JourneyCase):
         self.assertIn("Stories running: 0", evidence)
         self.assertIn("Recent level changes: none", evidence)
 
-        usage = "gm trust promote <gm>= <starting|junior|gm|experienced|senior> reason=<reason>"
+        usage = "gm trust promote <gm>=<starting|junior|gm|experienced|senior> reason=<reason>"
         self.assertIn(usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm"))
         self.assertIn(
             usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm reason=")
@@ -465,7 +465,7 @@ class SuggestingADramaticMoment(JourneyCase):
         )
 
     def test_a_suggestion_is_listed_for_the_gm_alone_and_confirmed_once(self) -> None:
-        usage = "moment tag <target>= <moment_type> [resonance=<resonance>]"
+        usage = "moment tag <target>=<moment_type> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment"))
         self.assertIn(usage, self.telnet(self.hobb, "moment frobnicate"))
         listed = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
@@ -564,7 +564,7 @@ class SuggestingADramaticMoment(JourneyCase):
         self.assertIn("Available dramatic-moment types:", types)
         self.assertIn("A Flourish of Steel", types)
         self.assertIn("Steel (15)", types)
-        usage = "moment tag <target>= <moment_type> [resonance=<resonance>]"
+        usage = "moment tag <target>=<moment_type> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment tag"))
         self.assertIn(usage, self.telnet(self.hobb, "moment tag Caddoc"))
         self.assertIn(
@@ -691,15 +691,15 @@ class ProclaimingToTheRealm(JourneyCase):
             "'Nowhere' not found.", self.telnet(self.marrow, "gemit/org Nowhere = Hello.")
         )
         self.assertIn(
-            "gemit society <societies>= <message>",
+            "gemit society <societies>=<message>",
             self.telnet(self.marrow, "gemit/society The Compact"),
         )
         self.assertIn(
-            "gemit society <societies>= <message>",
+            "gemit society <societies>=<message>",
             self.telnet(self.marrow, "gemit/society The Compact ="),
         )
         self.assertIn(
-            "gemit society <societies>= <message>",
+            "gemit society <societies>=<message>",
             self.telnet(self.marrow, "gemit/society = Hello."),
         )
         self.assertEqual(Gemit.objects.count(), 3)

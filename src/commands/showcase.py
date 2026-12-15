@@ -49,7 +49,7 @@ class CmdReveal(ArxCommand):
     locks = LOCK_ALL
     action = RevealAction()
     forms = (
-        Form("<body_region>", RevealAction),
+        Form("<region>", RevealAction),
         Form("<item>", RevealAction),
         Form("<marking>", RevealAction),
     )
@@ -67,7 +67,7 @@ class CmdCover(ArxCommand):
     locks = LOCK_ALL
     action = CoverUpAction()
     forms = (
-        Form("<body_region>", CoverUpAction),
+        Form("<region>", CoverUpAction),
         Form("<item>", CoverUpAction),
         Form("<marking>", CoverUpAction),
     )

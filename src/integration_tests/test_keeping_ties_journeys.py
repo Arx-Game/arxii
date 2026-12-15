@@ -94,7 +94,7 @@ class KeepingTies(JourneyCase):
         self.assertIn("Lover (former)", self.telnet(self.ysmay, "relationship"))
 
     def test_the_lines_that_go_nowhere(self) -> None:
-        usage = "relationship declare <who>= <type>"
+        usage = "relationship declare <who>=<type>"
         self.assertIn(usage, self.telnet(self.ysmay, "relationship declare =Friend"))
         self.assertIn(usage, self.telnet(self.ysmay, "relationship declare Hobb"))
         self.assertIn(
@@ -116,10 +116,10 @@ class KeepingTies(JourneyCase):
             self.telnet(self.ysmay, "relationship reveal Hobb=Friend"),
         )
         self.assertIn(
-            "relationship end <who>= <type>", self.telnet(self.ysmay, "relationship end Hobb")
+            "relationship end <who>=<type>", self.telnet(self.ysmay, "relationship end Hobb")
         )
         self.assertIn(
-            "relationship end <who>= <type>", self.telnet(self.ysmay, "relationship end Hobb")
+            "relationship end <who>=<type>", self.telnet(self.ysmay, "relationship end Hobb")
         )
         self.assertEqual(RelationshipLabel.objects.count(), 0)
         self.assertIn(
@@ -140,9 +140,7 @@ class KeepingTies(JourneyCase):
             "'ap' must be a whole number of 0 or more.",
             self.telnet(self.ysmay, "relationship ap Hobb=nine"),
         )
-        self.assertIn(
-            "relationship ap <who>= <ap>", self.telnet(self.ysmay, "relationship ap Hobb")
-        )
+        self.assertIn("relationship ap <who>=<ap>", self.telnet(self.ysmay, "relationship ap Hobb"))
 
         self.assertIn(
             "Summary saved.", self.telnet(self.ysmay, "relationship summary Hobb=A throat I owe.")

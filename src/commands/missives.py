@@ -13,7 +13,7 @@ from actions.definitions.missives import (
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
-_LETTER = "[coin=<coin_amount>] [item=<items>] [body=<body>]"
+_LETTER = "[coin=<coin>] [item=<items>] [body=<body>]"
 
 
 class CmdMissive(ArxCommand):

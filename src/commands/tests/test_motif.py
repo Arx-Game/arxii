@@ -105,7 +105,7 @@ class MotifTelnetE2ETest(TestCase):
         self.assertFalse(MotifResonanceStyle.objects.exists())
         self.character.msg.assert_called()
         msg = _text(self.character.msg.call_args_list[0])
-        self.assertIn("motif bindstyle <style>= <resonance>", msg)
+        self.assertIn("motif bindstyle <style>=<resonance>", msg)
 
     # ------------------------------------------------------------------
     # unbindstyle

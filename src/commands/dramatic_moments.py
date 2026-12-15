@@ -47,8 +47,8 @@ class CmdMoment(ArxCommand):
     action = ConfirmDramaticMomentSuggestionAction()
     forms = (
         Form("", ListMomentSuggestionsAction, sub_verb="suggestions"),
-        Form("<suggestion_id>", ConfirmDramaticMomentSuggestionAction, sub_verb="confirm"),
-        Form("<suggestion_id>", DismissDramaticMomentSuggestionAction, sub_verb="dismiss"),
+        Form("<suggestion>", ConfirmDramaticMomentSuggestionAction, sub_verb="confirm"),
+        Form("<suggestion>", DismissDramaticMomentSuggestionAction, sub_verb="dismiss"),
         Form("list", ListDramaticMomentTypesAction, sub_verb="tag"),
         Form(
             "<target>=<moment_type> [resonance=<resonance>]",

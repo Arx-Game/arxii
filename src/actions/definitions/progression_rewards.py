@@ -16,7 +16,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.inputs.kinds import Choice, InputKind, Number, Record
+from actions.inputs.kinds import Choice, InputKind, Number, Record, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
 from world.classes.models import Path, PathStage
@@ -224,8 +224,8 @@ class NominateAction(Action):
 
     # What the piece is, typed ``pose``, ``journal`` or ``interaction``, and its number.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target_type": Choice(NominatedPiece),
-        "target_id": Number(minimum=1),
+        "piece": sent_as("target_type", Choice(NominatedPiece)),
+        "entry": sent_as("target_id", Number(minimum=1)),
     }
 
     key: str = "nominate"
@@ -263,8 +263,8 @@ class WithdrawNominationAction(Action):
     """Take back this week's citation of a piece. Wraps ``withdraw_nomination``."""
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target_type": Choice(NominatedPiece),
-        "target_id": Number(minimum=1),
+        "piece": sent_as("target_type", Choice(NominatedPiece)),
+        "entry": sent_as("target_id", Number(minimum=1)),
     }
 
     key: str = "withdraw_nomination"

@@ -494,10 +494,10 @@ class OpeningAPortal(JourneyCase):
 
     def test_anchors_are_installed_and_dissolved(self) -> None:
         usage = self.telnet(self.ysmay, "portal")
-        self.assertIn("portal install <kind>= <name>", usage)
+        self.assertIn("portal install <kind>=<name>", usage)
         self.assertIn("portal dissolve <anchor>", usage)
         self.assertIn(
-            "portal install <kind>= <name>", self.telnet(self.ysmay, "portal/install Mirror")
+            "portal install <kind>=<name>", self.telnet(self.ysmay, "portal/install Mirror")
         )
         self.assertIn(
             "'Looking-glass' not found.",
@@ -629,7 +629,7 @@ class KeepingAFunctionary(JourneyCase):
 
         self.assertIn("'Nobody' not found.", self.telnet(self.marrow, "functionary place Nobody"))
         self.assertIn(
-            "functionary place <role>= <name>", self.telnet(self.marrow, "functionary place")
+            "functionary place <role>=<name>", self.telnet(self.marrow, "functionary place")
         )
         self.assertIn(
             "Removed the Barkeep functionary here.",

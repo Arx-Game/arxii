@@ -87,7 +87,7 @@ class StagingASituation(JourneyCase):
 
     def test_one_challenge_is_placed_on_a_named_thing_and_shifted_a_band(self) -> None:
         self.assertIn(
-            "stage situation challenge <template>= <target>",
+            "stage situation challenge <template>=<target>",
             self.telnet(self.ravenna, "stage situation challenge Barred Gate"),
         )
         self.assertIn(
@@ -95,7 +95,7 @@ class StagingASituation(JourneyCase):
             self.telnet(self.ravenna, "stage situation challenge Portcullis=the gate"),
         )
         self.assertIn(
-            "stage situation challenge <template>= <target>",
+            "stage situation challenge <template>=<target>",
             self.telnet(self.ravenna, "stage situation challenge Barred Gate="),
         )
         self.assertIn(

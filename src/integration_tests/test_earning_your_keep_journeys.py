@@ -196,7 +196,7 @@ class KeepingAJournal(JourneyCase):
             self.telnet(self.hobb, "journal respond 99999=praise title=x body=y"),
         )
         self.assertIn(
-            "journal respond <parent>= <praise|retort|condemn>",
+            "journal respond <parent>=<praise|retort|condemn>",
             self.telnet(self.hobb, "journal respond"),
         )
         self.assertIn(

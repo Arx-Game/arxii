@@ -21,7 +21,7 @@ from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.definitions.encounter_inputs import CharacterHere
 from actions.errors import NOT_IN_ROOM_MESSAGE
-from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text, sent_as
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
@@ -35,7 +35,7 @@ from actions.types import (
 from world.combat.constants import OpponentTier
 
 # A pending challenge by its number, left out when there is only one.
-_CHALLENGE_NUMBER = Number(minimum=1, optional=True)
+_CHALLENGE_NUMBER = sent_as("challenge_id", Number(minimum=1, optional=True))
 
 _CHALLENGE_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
@@ -336,7 +336,7 @@ class AcceptChallengeAction(Action):
     challenge, creates a CombatEncounter, and returns the encounter ID.
     """
 
-    inputs: ClassVar[dict[str, InputKind]] = {"challenge_id": _CHALLENGE_NUMBER}
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge": _CHALLENGE_NUMBER}
 
     key: str = "accept"
     name: str = "Accept Duel"
@@ -386,7 +386,7 @@ class DeclineChallengeAction(Action):
     Only the *challenged* PC may decline.  No encounter is created.
     """
 
-    inputs: ClassVar[dict[str, InputKind]] = {"challenge_id": _CHALLENGE_NUMBER}
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge": _CHALLENGE_NUMBER}
 
     key: str = "decline"
     name: str = "Decline Duel"
@@ -436,7 +436,7 @@ class WithdrawChallengeAction(Action):
     Only the *challenger* may withdraw.  No encounter is created.
     """
 
-    inputs: ClassVar[dict[str, InputKind]] = {"challenge_id": _CHALLENGE_NUMBER}
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge": _CHALLENGE_NUMBER}
 
     key: str = "withdraw"
     name: str = "Withdraw Challenge"

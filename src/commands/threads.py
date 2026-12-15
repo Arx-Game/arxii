@@ -37,7 +37,7 @@ class CmdThreads(ArxCommand):
         Form("buy <thread>=<perk> [name=<custom_name>]", BuyThreadPerkAction, sub_verb="perk"),
         Form("refund <thread>=<holding>", RefundThreadPerkAction, sub_verb="perk"),
         Form(
-            "rename <thread>=<holding> [name=<custom_name>]",
+            "rename <thread>=<holding> name=<custom_name>",
             RenameThreadPerkAction,
             sub_verb="perk",
         ),

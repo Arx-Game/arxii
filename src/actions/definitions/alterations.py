@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
-from actions.inputs.kinds import Choice, InputKind, Number, Record, Text
+from actions.inputs.kinds import Choice, InputKind, Number, Record, Text, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
 from world.conditions.models import DamageType
@@ -110,7 +110,7 @@ class ResolveAlterationAction(Action):
             NamedRow(MagicalAlterationTemplate, _any_template, "condition_template.name"),
             optional=True,
         ),
-        "body_region": Choice(BodyRegion, optional=True),
+        "region": sent_as("body_region", Choice(BodyRegion, optional=True)),
         "entry_line": Text(optional=True),
         "own_entry_line": Text(optional=True),
     }

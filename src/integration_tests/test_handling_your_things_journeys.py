@@ -670,7 +670,7 @@ class HandingThingsOver(JourneyCase):
                 template=locket, holder_character_sheet=sheet_of(self.ysmay)
             ).exists()
         )
-        usage = "gm grant item <target>= <template>"
+        usage = "gm grant item <target>=<template>"
         self.assertEqual(usage, self.telnet(self.ravenna, "gm grant item").strip())
         self.assertEqual(usage, self.telnet(self.ravenna, "gm grant item Ysmay").strip())
         self.assertIn(

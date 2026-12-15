@@ -14,7 +14,7 @@ from actions.errors import (
     TARGET_MISSING_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
 )
-from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target
+from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.scene_data_manager import SceneDataManager
@@ -211,7 +211,7 @@ def _showcase_status(sheet: Any) -> str:
 
 # What show and conceal name: a body part, a worn piece or one of the wearer's own markings.
 _SHOW_INPUTS: dict[str, InputKind] = {
-    "body_region": Choice(BodyRegion, optional=True),
+    "region": sent_as("body_region", Choice(BodyRegion, optional=True)),
     "item": Target(WORN_ITEM, optional=True),
     "marking": Target(OWN_MARKING, optional=True),
 }

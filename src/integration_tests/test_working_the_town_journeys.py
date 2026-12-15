@@ -298,8 +298,8 @@ class PlayingAtTheTable(JourneyCase):
         for line, reply in (
             ("wager open Not A Real Game=10", "'Not A Real Game' not found."),
             (f"wager open {DICE_GAME_NAME}=ten", "'ante' must be a whole number of 1 or more."),
-            (f"wager open {DICE_GAME_NAME}", "wager open <game>= <ante>"),
-            ("wager frob", "wager open <game>= <ante>"),
+            (f"wager open {DICE_GAME_NAME}", "wager open <game>=<ante>"),
+            ("wager frob", "wager open <game>=<ante>"),
             (f"wager open {DICE_GAME_NAME}=900", "That ante is outside the game's allowed range."),
             ("wager join", "That cannot be done now. No game is open here."),
         ):
@@ -574,7 +574,7 @@ class RunningASpyNetwork(JourneyCase):
             ("network issue Watch the docks org=Nowhere", "'Nowhere' not found."),
             ("network accept soon", "'soon' not found."),
             ("network accept 99999", "'99999' not found."),
-            ("network assign x", "network assign <task>= <agent>"),
+            ("network assign x", "network assign <task>=<agent>"),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertIn(
@@ -696,7 +696,7 @@ class RunningASpyNetwork(JourneyCase):
             ).exists()
         )
         for line, reply in (
-            ("network plant", "network plant <post> about <subject>= <content>"),
+            ("network plant", "network plant <post> about <subject>=<content>"),
             (f"network plant {post.pk} about Nobody = She sold the key", "'Nobody' not found."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))

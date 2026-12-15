@@ -191,7 +191,7 @@ class AwardingADistinction(JourneyCase):
             self.telnet(self.hobb, "gm grant distinction Ysmay=silver-tongue"),
         )
         self.assertIn(
-            "gm grant distinction[/remove] <target>= <distinction> [rank=<number>]",
+            "gm grant distinction[/remove] <target>=<distinction> [rank=<number>]",
             self.telnet(self.ravenna, "gm grant distinction Ysmay"),
         )
         self.assertIn(
@@ -263,7 +263,7 @@ class AwardingADistinction(JourneyCase):
 
     def test_a_curse_is_free_to_lay_and_costs_xp_to_lift(self) -> None:
         self.assertIn(
-            "gm grant distinction[/remove] <target>= <distinction> [rank=<number>]",
+            "gm grant distinction[/remove] <target>=<distinction> [rank=<number>]",
             self.telnet(self.ravenna, "gm grant distinction/remove Ysmay"),
         )
         self.assertIn(

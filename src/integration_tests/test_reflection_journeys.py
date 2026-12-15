@@ -168,7 +168,7 @@ class ReflectingInAPose(_Reflecting):
     def test_a_line_in_the_old_spelling_is_refused_and_nothing_is_posted(self) -> None:
         told = self.telnet(self.mira, f"pose/reflect {self.deed.pk}=embrace {POSE}")
         self.assertEqual(
-            told, "'reflection' must be one of: EMBRACE, DISOWN, ABSOLVE, CONDEMN, SUCCUMB."
+            told, "'reflection' must be one of: embrace, disown, absolve, condemn, succumb."
         )
         self.assertNotTold(self.tomas, POSE)
         self.assertFalse(Reflection.objects.exists())

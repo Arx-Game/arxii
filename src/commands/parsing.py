@@ -65,8 +65,12 @@ def parse_choice(name: str, value: str, choices: Sequence[str]) -> str:
     for choice in choices:
         if choice.lower() == token:
             return choice
-    msg = f"'{name}' must be one of: {', '.join(choices)}."
-    raise CommandError(msg)
+    raise CommandError(choice_refusal(name, choices))
+
+
+def choice_refusal(name: str, choices: Sequence[str]) -> str:
+    """The one refusal for a value that is not one of ``choices``, listing them."""
+    return f"'{name}' must be one of: {', '.join(choices)}."
 
 
 def parse_targets_from_text(

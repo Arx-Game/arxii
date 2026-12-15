@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.inputs.kinds import InputKind, Number
+from actions.inputs.kinds import InputKind, Number, sent_as
 from actions.kwarg_parsing import acting_account
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, TargetType
@@ -193,7 +193,7 @@ class SendGMPromptDefaultsAction(_GMQueueAction):
     name: str = "Send GM Prompt Defaults"
     icon: str = "send"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"prompt_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {"prompt": sent_as("prompt_id", Number(minimum=1))}
 
     def execute(
         self,

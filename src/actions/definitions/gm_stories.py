@@ -17,7 +17,7 @@ from django.db.models import Model
 
 from actions.base import Action
 from actions.definitions.covenant_inputs import OwnCovenant, acting_membership
-from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Text
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Text, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
@@ -402,7 +402,7 @@ class MarkBeatAction(Action):
     costs_turn: bool = False
     # A beat has no title, so it is typed by its number alone.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "beat_id": Number(minimum=1),
+        "beat": sent_as("beat_id", Number(minimum=1)),
         "outcome": Choice(BeatOutcome),
         "danger": Choice(RenownRisk, optional=True),
         "notes": Text(optional=True),
@@ -676,7 +676,7 @@ class ClaimGroupStoryRequestAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
-    inputs: ClassVar[dict[str, InputKind]] = {"request_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {"request": sent_as("request_id", Number(minimum=1))}
 
     def execute(
         self,

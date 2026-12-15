@@ -18,7 +18,7 @@ _RESOLVE_WORDS = (
     "[observer=<observer_description>] [weakness=<weakness_damage_type>] "
     "[weak_mag=<weakness_magnitude>] [res_mag=<resonance_bonus_magnitude>] "
     "[social_mag=<social_reactivity_magnitude>] [visible=<is_visible_at_rest>] "
-    "[parent=<parent_template>] [spot=<body_region>] [entry=<entry_line>] "
+    "[parent=<parent_template>] [spot=<region>] [entry=<entry_line>] "
     "[ownentry=<own_entry_line>]"
 )
 

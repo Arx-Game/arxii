@@ -9,7 +9,7 @@ from django.db.models import Q
 
 from actions.base import Action
 from actions.errors import NOT_IN_ROOM_MESSAGE
-from actions.inputs.kinds import InputKind, Number, Record
+from actions.inputs.kinds import InputKind, Number, Record, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.prerequisites import (
     IsSceneGMPrerequisite,
@@ -285,7 +285,7 @@ class ArmTrapAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SELF
     # The number ``gm trap list`` prints; the web sends the same number.
-    inputs: ClassVar[dict[str, InputKind]] = {"trap_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {"trap": sent_as("trap_id", Number(minimum=1))}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return _gm_trap_prerequisites()
@@ -313,7 +313,7 @@ class GmDisarmTrapAction(Action):
     icon: str = "shield-check"
     category: str = "gm"
     target_type: TargetType = TargetType.SELF
-    inputs: ClassVar[dict[str, InputKind]] = {"trap_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {"trap": sent_as("trap_id", Number(minimum=1))}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return _gm_trap_prerequisites()

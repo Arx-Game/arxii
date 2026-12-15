@@ -11,6 +11,10 @@ literal words
     (``<owner>'s <item>``) is glued: it ends that input's text, with no space before it.
 ``[word <input>]``
     A clause. Every clause is optional and the clauses may come in any order.
+``name=<input>``
+    A clause the line must give: written without brackets, a named word and its input. Left
+    out, the line is refused with the usage line, though the action may take the input
+    optionally (the web sends it only when it changes it).
 ``[=<input>]``
     A clause whose word is the character ``=``, written against the input before it.
 ``[pull=<input>]``
@@ -59,6 +63,7 @@ if TYPE_CHECKING:
 _TOKEN = re.compile(
     r"""
     \[(?P<clause_word>[^\s<>\[\]]+)\s*<(?P<clause_input>\w+)>\]
+    | (?P<required_word>[A-Za-z_]\w*=)<(?P<required_input>\w+)>
     | <(?P<input>\w+)>
     | (?P<word>[^\s<>\[\]]+)
     """,
@@ -109,6 +114,8 @@ class Clause:
 
     word: str
     name: str
+    # A clause written without brackets must be typed, whatever its input allows.
+    required: bool = False
 
     @property
     def named(self) -> bool:
@@ -153,6 +160,10 @@ class Form:
         for found in _TOKEN.finditer(self.pattern):
             if found["clause_word"]:
                 clauses.append(Clause(found["clause_word"], found["clause_input"]))
+            elif found["required_word"]:
+                clauses.append(
+                    Clause(found["required_word"], found["required_input"], required=True)
+                )
             elif clauses:
                 msg = f"Form {self.pattern!r}: the head comes before the clauses."
                 raise ValueError(msg)
@@ -428,10 +439,12 @@ def _take_options(form: Form, text: str) -> tuple[dict[str, str], str]:
 
 
 def _missing_text(read: _Read) -> str | None:
-    """The name of a named text the form places, that is not optional and was not typed."""
+    """The name of a clause the line must give and did not: a named text the action requires,
+    or a clause the form writes without brackets."""
     for clause in read.form.clauses:
         kind = read.form.action.inputs[clause.name]
-        if _holds_text(kind) and not kind.optional and clause.name not in read.typed:
+        must = clause.required or (_holds_text(kind) and not kind.optional)
+        if must and clause.name not in read.typed:
             return clause.name
     return None
 

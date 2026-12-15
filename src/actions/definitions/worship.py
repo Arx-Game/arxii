@@ -9,7 +9,7 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action, ActionResult
 from actions.definitions.worship_inputs import ACTIVE_BEING, OfferedPledge
-from actions.inputs.kinds import Flag, InputKind, Number, Record, Target, Text
+from actions.inputs.kinds import Flag, InputKind, Number, Record, Target, Text, sent_as
 from actions.inputs.requirements import IsItem
 from actions.inputs.shapes import Carried, PersonSeen, RealPerson
 from actions.kwarg_parsing import acting_account
@@ -969,7 +969,7 @@ class AnswerBeingPromptAction(Action):
     # as ``answer_id``, ``miracle_id`` and ``clue_id``. A line that sends none of them and no
     # words lists what the steward can send.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "prompt_id": Number(minimum=1),
+        "prompt": sent_as("prompt_id", Number(minimum=1)),
         "answer": Number(minimum=1, optional=True),
         "miracle": Number(minimum=1, optional=True),
         "clue": Number(minimum=1, optional=True),

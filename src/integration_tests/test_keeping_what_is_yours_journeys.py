@@ -191,7 +191,7 @@ class KeepingACompanion(JourneyCase):
         )
 
         # Posing as a present companion; an absent one cannot be posed.
-        usage = "companion emote <companion>= <text>"
+        usage = "companion emote <companion>=<text>"
         self.assertIn(usage, self.telnet(self.ysmay, "companion emote"))
         self.assertIn(usage, self.telnet(self.ysmay, "companion emote Skree"))
         self.assertIn(

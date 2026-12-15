@@ -268,7 +268,7 @@ class ShapingTheHouse(HouseCase):
         self.assertIn(ROOM_USAGE_FIRST_LINE, self.telnet(self.ysmay, "room/frob something"))
 
         self.assertIn(
-            "room dig <direction>= <name> [like=<like>] [size=<size>]",
+            "room dig <direction>=<name> [like=<like>] [size=<size>]",
             self.telnet(self.ysmay, "room/dig"),
         )
         self.assertIn("room dig", self.telnet(self.ysmay, "room/dig west="))

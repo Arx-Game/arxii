@@ -455,7 +455,7 @@ class PrayingAndTheVision(JourneyCase):
         ShrineDetailsFactory(feature_instance__room_profile=chapel_profile, being=self.shepherd)
 
     def test_prayers_at_the_shrine_and_away_from_it(self) -> None:
-        usage = "pray [ap=<number>] <being>= <text>"
+        usage = "pray [ap=<number>] <being>=<text>"
         self.assertIn(usage, self.telnet(self.ysmay, "pray"))
         self.assertIn(usage, self.telnet(self.ysmay, "pray The Shepherd"))
         self.assertIn(usage, self.telnet(self.ysmay, "pray The Shepherd="))
@@ -504,7 +504,7 @@ class PrayingAndTheVision(JourneyCase):
             "Command 'vision Hobb from The Shepherd=A door opens.' is not available.",
             self.telnet(self.ysmay, "vision Hobb from The Shepherd=A door opens."),
         )
-        usage = "vision[/reveal] [prayer=<number>] <recipient> from <being>= <body>"
+        usage = "vision[/reveal] [prayer=<number>] <recipient> from <being>=<body>"
         self.assertIn(usage, self.telnet(self.marrow, "vision"))
         self.assertIn(usage, self.telnet(self.marrow, "vision Hobb=A door opens."))
         self.assertIn(

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions.row_inputs import RowByNumber
-from actions.inputs.kinds import InputKind, Number, Record, Target, Text, Tool
+from actions.inputs.kinds import InputKind, Number, Record, Target, Text, Tool, sent_as
 from actions.inputs.shapes import Carried, FaceScope, KnownFace, NamedRow, item_of
 from actions.types import ActionResult, PersonInput, TargetType
 from world.currency.constants import parse_coppers
@@ -189,7 +189,7 @@ def _letter_inputs(**extra: InputKind) -> dict[str, InputKind]:
     return {
         **extra,
         "body": Text(optional=True),
-        "coin_amount": Number(minimum=0, reader=parse_coppers, optional=True),
+        "coin": sent_as("coin_amount", Number(minimum=0, reader=parse_coppers, optional=True)),
         "items": Tool(Carried(), many=True, optional=True, kwarg_for_web="item_ids"),
         "method": Record(TRANSMISSION, optional=True),
         "sender": Record(SENDING_FACE, optional=True, kwarg_for_web="sender_persona_id"),

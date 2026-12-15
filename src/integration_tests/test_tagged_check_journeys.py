@@ -735,7 +735,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         use.refresh_from_db()
         self.assertEqual(use.note, "The first time she enjoyed losing.")
 
-        self.assertIn("goal note <record>= <note>", self.telnet(self.ysmay, "goal note"))
+        self.assertIn("goal note <record>=<note>", self.telnet(self.ysmay, "goal note"))
         self.assertIn("Note cleared.", self.telnet(self.ysmay, f"goal note {use.pk}="))
         use.refresh_from_db()
         self.assertEqual(use.note, "")

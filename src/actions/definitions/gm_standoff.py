@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions.gm_inputs import GMStandoffGroup
-from actions.inputs.kinds import IdUnder, InputKind, Number, Record, Text
+from actions.inputs.kinds import IdUnder, InputKind, Number, Record, Text, sent_as
 from actions.kwarg_parsing import acting_account
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, TargetType
@@ -77,7 +77,7 @@ class _GMStandoffActionBase(Action):
 class _ResolveProposalAction(_GMStandoffActionBase):
     resolution: str = ""
 
-    inputs: ClassVar[dict[str, InputKind]] = {"prompt_id": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {"prompt": sent_as("prompt_id", Number(minimum=1))}
 
     def execute(
         self,
@@ -142,7 +142,7 @@ class GMStandoffOverrideAction(_ResolveProposalAction):
     resolution: str = ProposalResolution.OVERRIDE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "prompt_id": Number(minimum=1),
+        "prompt": sent_as("prompt_id", Number(minimum=1)),
         "reason": Text(),
     }
 

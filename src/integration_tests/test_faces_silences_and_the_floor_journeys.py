@@ -177,7 +177,7 @@ class KeepingSomeoneOut(JourneyCase):
 
     def test_a_block_stops_his_pages_and_hides_his_poses(self) -> None:
         self.assertIn(
-            "block[/persona] <target>= <reason>",
+            "block[/persona] <target>=<reason>",
             self.telnet(self.ysmay, "block Hobb"),
         )
         self.assertIn(
@@ -443,7 +443,7 @@ class NarratingInPrivate(JourneyCase):
         GMProfileFactory(account=self.ravenna.db_account)
 
         self.assertIn(
-            "pemit [prompt=<number>] <receivers>= <text>", self.telnet(self.ravenna, "pemit Hobb")
+            "pemit [prompt=<number>] <receivers>=<text>", self.telnet(self.ravenna, "pemit Hobb")
         )
         self.assertIn("'Nobody' not found.", self.telnet(self.ravenna, "pemit Nobody=Boo."))
 

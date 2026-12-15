@@ -42,11 +42,11 @@ class CmdDuel(ArxCommand):
     forms = (
         Form("", DuelStatusAction),
         Form("<target>", ChallengeAction, sub_verb="challenge"),
-        Form("<challenge_id>", AcceptChallengeAction, sub_verb="accept"),
+        Form("<challenge>", AcceptChallengeAction, sub_verb="accept"),
         Form("", AcceptChallengeAction, sub_verb="accept"),
-        Form("<challenge_id>", DeclineChallengeAction, sub_verb="decline"),
+        Form("<challenge>", DeclineChallengeAction, sub_verb="decline"),
         Form("", DeclineChallengeAction, sub_verb="decline"),
-        Form("<challenge_id>", WithdrawChallengeAction, sub_verb="withdraw"),
+        Form("<challenge>", WithdrawChallengeAction, sub_verb="withdraw"),
         Form("", WithdrawChallengeAction, sub_verb="withdraw"),
         Form("", AcknowledgeRiskAction, sub_verb="risk"),
     )
