@@ -9,9 +9,11 @@ converge on ``action.run()`` (ADR-0001), as the goal actions do.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.goals import OwnRecord
+from actions.inputs.kinds import InputKind, Record, Text
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -143,9 +145,9 @@ class DeleteQuirkAction(Action):
 class AnnotateTaggedCheckAction(Action):
     """Write the player's note on one use in their own character's record (#5381 ruling 16).
 
-    Kwargs: ``tagged_check_id`` and ``note`` (free text of any length, replaced whole; blank
-    clears it). The record must be the actor's own: another character's is not found, the
-    refusal a record that does not exist gets.
+    Inputs: ``record`` (the use's number, which the web sends as ``tagged_check_id``) and
+    ``note`` (free text of any length, replaced whole; blank clears it). The record must be the
+    actor's own: another character's is not found, the refusal a record that does not exist gets.
     """
 
     key: str = "annotate_tagged_check"
@@ -154,6 +156,11 @@ class AnnotateTaggedCheckAction(Action):
     category: str = "quirks"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "record": Record(OwnRecord(), kwarg_for_web=_TAGGED_CHECK_ID),
+        "note": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -161,17 +168,8 @@ class AnnotateTaggedCheckAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.quirks.check_context import set_tagged_check_note  # noqa: PLC0415
-        from world.quirks.models import TaggedCheck  # noqa: PLC0415
-        from world.quirks.types import QuirkError  # noqa: PLC0415
 
-        record_id = kwargs.get(_TAGGED_CHECK_ID)
-        record = (
-            TaggedCheck.objects.filter(pk=record_id, character=actor.sheet_data).first()
-            if isinstance(record_id, int)
-            else None
-        )
-        if record is None:
-            return ActionResult(success=False, message=QuirkError.unknown_record().user_message)
+        record = kwargs["record"]
         note = kwargs.get("note")
         set_tagged_check_note(record, note if isinstance(note, str) else "")
         return ActionResult(

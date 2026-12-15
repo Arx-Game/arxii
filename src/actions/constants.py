@@ -47,6 +47,13 @@ OFFSCREEN_ACT_KEYS: frozenset[str] = frozenset(
         "set_character_goals",
         "log_goal_progress",
         "complete_goal",
+        # #5350: the telnet goal verbs each save the goals through one thin action.
+        "add_goal",
+        "change_goal",
+        "drop_goal",
+        "make_goal_private",
+        "make_goal_rumor",
+        "make_goal_well_known",
         # #5381: a like or a struggle is written and changed as a goal is.
         "create_quirk",
         "update_quirk",

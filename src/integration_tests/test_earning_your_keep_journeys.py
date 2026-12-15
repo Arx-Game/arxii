@@ -311,7 +311,7 @@ class SettingGoals(JourneyCase):
         self.assertEqual(xp_of(self, self.ysmay), 1)
         self.assertIn(
             "You log progress: Idle thoughts.",
-            self.telnet(self.ysmay, "goal log title=Idle thoughts content=Nothing today. public"),
+            self.telnet(self.ysmay, "goal/public log title=Idle thoughts content=Nothing today."),
         )
         reflection = GoalJournal.objects.get(character=self.ysmay.sheet_data, title="Idle thoughts")
         self.assertIsNone(reflection.goal)
@@ -328,21 +328,22 @@ class SettingGoals(JourneyCase):
         self.assertIn("Goals: 0/30 points allocated", told)
         self.assertIn("[1] Win the summer tourney - 20 pts (Inactive)", told)
 
-        self.assertIn("title is required.", self.telnet(self.ysmay, "goal add points=5"))
+        add_usage = "goal add title=<title> [description=<description>] points=<number>"
+        self.assertIn(add_usage, self.telnet(self.ysmay, "goal add points=5"))
         self.assertIn(
-            "points must be a number.", self.telnet(self.ysmay, "goal add title=Rest points=many")
+            "'points' must be a whole number of 0 or more.",
+            self.telnet(self.ysmay, "goal add title=Rest points=many"),
         )
-        self.assertIn("content is required.", self.telnet(self.ysmay, "goal log title=Only"))
         self.assertIn(
-            "Usage: goal set <goal> [title=<text>] [points=<n>] [description=<text>]",
+            "goal[/public] log [goal=<goal>]", self.telnet(self.ysmay, "goal log title=Only")
+        )
+        self.assertIn(
+            "goal set <goal> [title=<title>] [description=<description>] [points=<number>]",
             self.telnet(self.ysmay, "goal set"),
         )
-        self.assertIn(
-            "Name a goal by its number, as the list shows it.",
-            self.telnet(self.ysmay, "goal set tourney points=5"),
-        )
-        self.assertIn("No goal '9' found.", self.telnet(self.ysmay, "goal complete 9"))
-        self.assertIn("Usage: goal [list | add", self.telnet(self.ysmay, "goal frobnicate"))
+        self.assertIn("'tourney' not found.", self.telnet(self.ysmay, "goal set tourney points=5"))
+        self.assertIn("'9' not found.", self.telnet(self.ysmay, "goal complete 9"))
+        self.assertIn(add_usage, self.telnet(self.ysmay, "goal frobnicate"))
 
     def test_the_total_and_the_limit_for_one_goal_hold(self) -> None:
         self.assertIn(
@@ -404,7 +405,7 @@ class CompletingAGoal(JourneyCase):
         told = strip_ansi(self.telnet(self.ysmay, "goal"))
         self.assertIn("Goals: 10/30 points allocated", told)
         self.assertIn("[1] Win the summer tourney - 10 pts (Completed)", told)
-        self.assertIn("No goal '1' found.", self.telnet(self.ysmay, "goal complete 1"))
+        self.assertIn("'1' not found.", self.telnet(self.ysmay, "goal complete 1"))
 
         # The second completion of the month, from the web: completed, and it pays nothing.
         debt = self._goal("Pay the debt")

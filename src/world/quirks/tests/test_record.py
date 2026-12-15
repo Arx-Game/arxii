@@ -414,7 +414,7 @@ class TheRecordOnTelnet(RecordCase):
         told = write_record_note(self.hobb.character, f"{record.pk}=Mine now.")
 
         record.refresh_from_db()
-        assert (told, record.note) == ("No such record found.", "Hers.")
+        assert (told, record.note) == (f"'{record.pk}' not found.", "Hers.")
 
     def test_a_line_that_names_no_record_reads_the_usage(self) -> None:
         for line in ("", "She did not flinch.", "seven=words", "=words"):

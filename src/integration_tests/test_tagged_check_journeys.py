@@ -729,11 +729,13 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
 
         # Hobb reads none of it and cannot write on it.
         self.assertIn("No uses recorded.", strip_ansi(self.telnet(self.hobb, "quirk record")))
-        self.assertIn("No such record found.", self.telnet(self.hobb, f"quirk note {use.pk}=Mine."))
+        self.assertIn(
+            f"'{use.pk}' not found.", self.telnet(self.hobb, f"quirk note {use.pk}=Mine.")
+        )
         use.refresh_from_db()
         self.assertEqual(use.note, "The first time she enjoyed losing.")
 
-        self.assertIn("Usage: note <record number>=<text>", self.telnet(self.ysmay, "goal note"))
+        self.assertIn("goal note <record>= <note>", self.telnet(self.ysmay, "goal note"))
         self.assertIn("Note cleared.", self.telnet(self.ysmay, f"goal note {use.pk}="))
         use.refresh_from_db()
         self.assertEqual(use.note, "")

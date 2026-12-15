@@ -312,7 +312,7 @@ class LikesStrugglesAndRumors(JourneyCase):
             "You write about your like: A room that turned.",
             self.telnet(
                 self.kathryn,
-                "goal log like=1 title=A room that turned content=They all looked. public",
+                "goal/public log like=1 title=A room that turned content=They all looked.",
             ),
         )
         entry = GoalJournal.objects.get(character=self.kathryn.sheet_data)
@@ -380,7 +380,7 @@ class LikesStrugglesAndRumors(JourneyCase):
             self.telnet(self.kathryn, "goal log like=1 struggle=1 title=Both content=No."),
         )
         self.assertIn(
-            "No quirk 'like:9' found.",
+            "'9' not found.",
             self.telnet(self.kathryn, "goal log like=9 title=Lost content=No."),
         )
         self.assertFalse(
@@ -506,7 +506,7 @@ class LikesStrugglesAndRumors(JourneyCase):
             "[1] Keep the favorites close - 12 pts (Well known)",
             strip_ansi(self.telnet(self.kathryn, "goal")),
         )
-        told = strip_ansi(self.telnet(self.kathryn, "goal private 1 shareable"))
+        told = strip_ansi(self.telnet(self.kathryn, "goal/shareable private 1"))
         self.assertIn("[1] Keep the favorites close - 12 pts (Shareable)", told)
         self.assertEqual(self._known_for(self.hobb), [])
-        self.assertIn("Usage: goal rumor <goal>", self.telnet(self.kathryn, "goal rumor"))
+        self.assertIn("goal rumor <goal>", self.telnet(self.kathryn, "goal rumor"))
