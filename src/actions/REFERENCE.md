@@ -281,7 +281,9 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   and `PendingActionResolution` carry `outcome_lift` (1 when a reverie was spent), so a
   paused GATED resolution lifts the same roll when it resumes;
   `npc_services.py` — `StartNPCInteractionAction` / `ResolveNPCOfferAction` /
-  `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), REGISTRY
+  `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), plus
+  `HireStatusAction` (`"npc_status"`), `AcceptSummonsAction` (`"npc_summons_accept"`) and
+  `DeclineSummonsAction` (`"npc_summons_decline"`) for the telnet `hire` forms (#5350); REGISTRY
   backend, `target_type=SELF`; thin wrappers around `world.npc_services.services.start_interaction`,
   `resolve_offer`, and `end_interaction`. Shared by telnet `CmdHire` and the web
   `InteractionViewSet`. The start message names whoever answered: the persona asked for
@@ -587,7 +589,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `accuse/denounce`). `investigation.py` gains `StartInvestigationAction`
   (`start_investigation`) — the first player start surface for RESEARCH projects:
   at an active LAB, from a held RESEARCH clue or held frame evidence; telnet
-  `search start [<#>]`.
+  `search start [<lead>]`; `ListResearchLeadsAction` (`list_research_leads`) lists the
+  held leads (#5350).
   `movement.py` (#2163) — alongside the existing `GetAction`/`DropAction`/`GiveAction`/
   `TraverseExitAction`/`HomeAction`, the "go there" auto-walk pair: `TravelAction`
   (key `"travel_to"`, `target_type=SINGLE`) computes a route via
