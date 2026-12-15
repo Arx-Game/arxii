@@ -367,7 +367,8 @@ class TakingTheFloor(JourneyCase):
             self.telnet(self.hobb, "queue"),
         )
         self.assertIn(
-            "There is no active speaker queue here.", self.telnet(self.hobb, "queue join")
+            "That cannot be done now. No speaker queue is open here.",
+            self.telnet(self.hobb, "queue join"),
         )
         self.assertIn("A speaker queue is now open.", self.telnet(self.ysmay, "queue open"))
         self.assertIn("A speaker queue is already open here.", self.telnet(self.hobb, "queue open"))
@@ -383,29 +384,25 @@ class TakingTheFloor(JourneyCase):
         self.assertIn("Speaker queue:\n > Hobb\n  2. Bram", told)
 
         told = self.telnet(self.bram, "queue next")
-        self.assertIn(
-            "It is not your turn, and only the current speaker, the person who opened the "
-            "queue, or a GM may advance it.",
-            told,
-        )
+        self.assertIn("You are not able to do that.", told)
         self.assertIn("The queue advances. Bram is now up.", self.telnet(self.hobb, "queue next"))
-        self.assertIn("You are not in line.", self.telnet(self.hobb, "queue leave"))
+        self.assertIn(
+            "That cannot be done now. You are not in the speaker queue.",
+            self.telnet(self.hobb, "queue leave"),
+        )
 
         self.assertIn("You are now in line at position 2.", self.telnet(self.hobb, "queue join"))
         self.assertIn(
             "Bram is skipped. Hobb is now up.", self.telnet(self.ysmay, "queue skip Bram")
         )
-        self.assertIn("Skip whom?", self.telnet(self.ysmay, "queue skip"))
-        self.assertIn("No one named 'Nobody' here.", self.telnet(self.ysmay, "queue skip Nobody"))
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "queue skip"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "queue skip Nobody"))
         self.assertIn("You leave the speaker queue.", self.telnet(self.hobb, "queue leave"))
         self.assertIn("The queue is now empty.", self.telnet(self.ysmay, "queue next"))
 
-        self.assertIn(
-            "Only the person who opened the queue or a GM may close it.",
-            self.telnet(self.hobb, "queue close"),
-        )
+        self.assertIn("You are not able to do that.", self.telnet(self.hobb, "queue close"))
         self.assertIn("The speaker queue is now closed.", self.telnet(self.ysmay, "queue close"))
-        self.assertIn("Usage: queue <subcommand>", self.telnet(self.ysmay, "queue dance"))
+        self.assertIn("queue skip <speaker>", self.telnet(self.ysmay, "queue dance"))
 
     def test_the_web_opens_and_joins_the_same_queue(self) -> None:
         result = self.web(self.ysmay, "open_speaker_queue")

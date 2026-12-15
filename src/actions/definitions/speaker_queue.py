@@ -7,9 +7,18 @@ Shared by telnet ``CmdLine`` and the web ``SpeakerQueueViewSet``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    NOT_IN_ROOM_MESSAGE,
+    TARGET_INVALID_MESSAGE,
+    RefusalReason,
+)
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 from world.scenes.services import active_persona_for_sheet
@@ -21,6 +30,7 @@ from world.scenes.speaker_queue_services import (
     join_queue,
     leave_queue,
     open_queue,
+    queue_entries,
     skip_speaker,
 )
 
@@ -28,9 +38,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
-
-_NOT_IN_ROOM = "You are not in a room."
-_NO_QUEUE = "There is no active speaker queue here."
 
 
 def _broadcast_room_state(actor: ObjectDB) -> None:
@@ -48,11 +55,11 @@ def _resolve_queue(actor: ObjectDB) -> tuple[Any, Any, Any] | ActionResult:
     """
     room = actor.location
     if room is None:
-        return ActionResult(success=False, message=_NOT_IN_ROOM)
+        return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
     persona = active_persona_for_sheet(actor.sheet_data)
     queue = get_active_queue(room)
     if queue is None:
-        return ActionResult(success=False, message=_NO_QUEUE)
+        return cannot_now(RefusalReason.NO_QUEUE)
     return room, persona, queue
 
 
@@ -74,7 +81,7 @@ class OpenSpeakerQueueAction(Action):
     ) -> ActionResult:
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=_NOT_IN_ROOM)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         persona = active_persona_for_sheet(actor.sheet_data)
         try:
             open_queue(room, persona)
@@ -109,10 +116,7 @@ class CloseSpeakerQueueAction(Action):
         _, persona, queue = resolved
         is_staff = bool(actor.account and actor.account.is_staff)
         if not (queue.opened_by_id == persona.pk or is_staff):
-            return ActionResult(
-                success=False,
-                message="Only the person who opened the queue or a GM may close it.",
-            )
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
         close_queue(queue)
         _broadcast_room_state(actor)
         return ActionResult(success=True, message="The speaker queue is now closed.")
@@ -171,7 +175,7 @@ class LeaveSpeakerQueueAction(Action):
         _, persona, queue = resolved
         left = leave_queue(queue, persona)
         if not left:
-            return ActionResult(success=False, message="You are not in line.")
+            return cannot_now(RefusalReason.NOT_IN_QUEUE)
         _broadcast_room_state(actor)
         return ActionResult(success=True, message="You leave the speaker queue.")
 
@@ -206,11 +210,7 @@ class AdvanceSpeakerQueueAction(Action):
         is_current = current is not None and current.persona_id == persona.pk
         is_opener = queue.opened_by_id == persona.pk
         if not (is_current or is_opener or is_staff):
-            return ActionResult(
-                success=False,
-                message="It is not your turn, and only the current speaker, the "
-                "person who opened the queue, or a GM may advance it.",
-            )
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
         next_entry = advance_queue(queue)
         _broadcast_room_state(actor)
         if next_entry is None:
@@ -225,7 +225,8 @@ class AdvanceSpeakerQueueAction(Action):
 class SkipSpeakerAction(Action):
     """Skip a specific persona from the speaker queue.
 
-    Open to anyone — the AFK escape valve. Takes ``target_name`` kwarg.
+    Open to anyone — the AFK escape valve. Takes the ``speaker`` input: the person in the
+    room, found by the face they wear.
     """
 
     key: str = "skip_speaker"
@@ -233,6 +234,8 @@ class SkipSpeakerAction(Action):
     icon: str = "list-skip-forward"
     category: str = "scenes"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"speaker": Target(PersonSeen())}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -244,19 +247,52 @@ class SkipSpeakerAction(Action):
         if isinstance(resolved, ActionResult):
             return resolved
         _, _persona, queue = resolved
-        target_name = kwargs.get("target_name", "")
-        if not target_name:
-            return ActionResult(success=False, message="Skip whom?")
-        target = actor.search(target_name, global_search=False)
-        if target is None:
-            return ActionResult(success=False, message=f"No one named '{target_name}' here.")
+        person = kwargs["speaker"]
+        target_name = person.character.get_display_name(actor)
         from world.scenes.name_search import worn_persona  # noqa: PLC0415
 
         # The queue holds the face each speaker joined with, the one they wear (#5403).
-        target_persona = worn_persona(target)
-        if target_persona is None:
-            return ActionResult(success=False, message=f"{target_name} is not in line.")
+        target_persona = worn_persona(person.character)
+        if target_persona is None or not queue.entries.filter(persona=target_persona).exists():
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         return _skip_result(actor, queue, target_name, skip_speaker(queue, target_persona))
+
+
+@dataclass
+class ShowSpeakerQueueAction(Action):
+    """List the speaker queue of the actor's room, in order."""
+
+    key: str = "show_speaker_queue"
+    name: str = "Show Speaker Queue"
+    icon: str = "list"
+    category: str = "scenes"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        room = actor.location
+        if room is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        queue = get_active_queue(room)
+        if queue is None:
+            return ActionResult(
+                success=True,
+                message="There is no active speaker queue here. Use 'queue open' to start one.",
+            )
+        entries = list(queue_entries(queue))
+        if not entries:
+            return ActionResult(
+                success=True,
+                message="The speaker queue is open but empty. Use 'queue join' to get in line.",
+            )
+        lines = ["Speaker queue:"]
+        for entry in entries:
+            marker = " >" if entry.position == 1 else f"  {entry.position}."
+            lines.append(f"{marker} {entry.persona.name}")
+        lines.append("")
+        lines.append("Use 'queue join' to get in line, 'queue next' to advance.")
+        return ActionResult(success=True, message="\n".join(lines))
 
 
 def _skip_result(actor: ObjectDB, queue: Any, target_name: str, next_entry: Any) -> ActionResult:
