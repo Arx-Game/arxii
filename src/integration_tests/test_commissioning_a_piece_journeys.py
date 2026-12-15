@@ -148,7 +148,7 @@ class CommissioningACoat(JourneyCase):
         )
 
         # She shows it at a gathering; four others engage; the week settles.
-        self.web(self.linnet, "showcase", mode="piece", item_id=coat.pk)
+        self.web(self.linnet, "showcase", item_id=coat.pk)
         showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
         for _ in range(4):
             record_showing_engagement(showing)

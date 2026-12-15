@@ -9,6 +9,7 @@ from actions.base import Action
 from actions.definitions.item_helpers import HELD_ITEM, OWN_OUTFIT
 from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import Choice, InputKind, Target, Text, sent_as
+from actions.inputs.shapes import ItemSeen
 from actions.prerequisites import OwnsOutfitPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.object_states.outfit_state import OutfitState
@@ -123,7 +124,7 @@ class SaveOutfitAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "wardrobe": Target(HELD_ITEM),
+        "wardrobe": Target(ItemSeen("", None)),
         "name": Text(),
     }
 

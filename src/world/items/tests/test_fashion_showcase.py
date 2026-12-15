@@ -162,18 +162,18 @@ class ShowcaseActionTests(TestCase):
         cls.item = ItemInstanceFactory(holder_character_sheet=cls.sheet)
 
     def test_piece_toggle_on_and_off(self):
-        result = self.action_cls().run(actor=self.character, mode="piece", item_id=self.item.pk)
+        result = self.action_cls().run(actor=self.character, item_id=self.item.pk)
         assert result.success, result.message
         state = ShowcaseState.objects.get(character_sheet=self.sheet)
         assert state.is_active
         assert state.item == self.item
 
-        result = self.action_cls().run(actor=self.character, mode="off")
+        result = self.action_cls().run(actor=self.character, off=True)
         assert result.success
         state.refresh_from_db()
         assert not state.is_active
 
     def test_unowned_item_rejected(self):
         stranger_item = ItemInstanceFactory()
-        result = self.action_cls().run(actor=self.character, mode="piece", item_id=stranger_item.pk)
+        result = self.action_cls().run(actor=self.character, item_id=stranger_item.pk)
         assert not result.success
