@@ -152,7 +152,7 @@ class HeldResonance(Shape):
 
 @dataclass(frozen=True)
 class AnyResonance(Shape):
-    """A resonance by name, held or not: whether she may use it is the rules' call.
+    """A resonance by name or number, held or not: whether she may use it is the rules' call.
 
     ``variant=<resonance>`` and the resonance a ``givein`` names read it; the cast refuses a
     resonance its Gift's thread lacks, and giving in refuses one that is not kindled.
@@ -166,8 +166,14 @@ class AnyResonance(Shape):
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         from world.magic.models import Resonance  # noqa: PLC0415
 
-        wanted = text.strip()
-        return list(Resonance.objects.filter(name__iexact=wanted)) if wanted else []
+        wanted = text.strip().lstrip("#")
+        if not wanted:
+            return []
+        if wanted.isascii() and wanted.isdigit():
+            by_number = list(Resonance.objects.filter(pk=int(wanted)))
+            if by_number:
+                return by_number
+        return list(Resonance.objects.filter(name__iexact=wanted))
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         from world.magic.models import Resonance  # noqa: PLC0415

@@ -51,7 +51,6 @@ class FlourishResonanceFormTests(TestCase):
             self._read(self.sheet, "Shadow")
         self.assertEqual(str(raised.exception), "'Shadow' not found.")
 
-    def test_a_resonance_she_has_not_claimed_is_not_found(self) -> None:
-        with self.assertRaises(CommandError) as raised:
-            self._read(self.bare_sheet, "Embers")
-        self.assertEqual(str(raised.exception), "'Embers' not found.")
+    def test_a_resonance_she_has_not_claimed_yet_is_still_named(self) -> None:
+        """The flourish earns it (#5308), so the line binds it rather than refusing."""
+        self.assertEqual(self._read(self.bare_sheet, "Embers")["resonance"], self.embers)
