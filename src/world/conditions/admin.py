@@ -339,7 +339,12 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Held Breath",
             {
-                "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
+                "fields": [
+                    "holds_breath",
+                    "breath_runs_out_condition",
+                    "breathed_with",
+                    "breaks_held_breath",
+                ],
             },
         ),
         (

@@ -417,6 +417,18 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
             "any, still applies (struggling to the surface). Blank: it just ends."
         ),
     )
+    breathed_with = models.ForeignKey(
+        "arxii.CapabilityType",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="breathable_conditions",
+        help_text=(
+            "The capability that breathes this condition's medium (water breathing for being "
+            "underwater). A bearer whose level in it is above 0 rolls no breath check and never "
+            "runs out of breath. Blank: nobody breathes it."
+        ),
+    )
     breaks_held_breath = models.BooleanField(
         default=False,
         help_text=(
