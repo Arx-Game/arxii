@@ -15,6 +15,7 @@ tables.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -323,6 +324,16 @@ def _width_or_none(table: BaselineTable, level: int) -> int | None:
         return None
 
 
+def _points_or_none(read: Callable[[int], int], level: int, has_baselines: bool) -> int | None:
+    """A level's points, or None (shown "not set") when its baseline row is missing (#5350)."""
+    if not has_baselines:
+        return None
+    try:
+        return read(level)
+    except ModifierConfigError:
+        return None
+
+
 def _tier_jumps(tiers: TierTable, levels: tuple[int, ...]) -> tuple[LevelCell, ...]:
     """The jump on reaching each level: the bonus its level has over the one before it shown."""
     cells: list[LevelCell] = []
@@ -353,8 +364,14 @@ def _strength_rows(
         )
 
     base = [_baseline_or_none(baselines, level) for level in levels]
-    term = [level_points(level, tables, level_share) if has_baselines else None for level in levels]
-    opposition = [level_strength(level, tables) if has_baselines else None for level in levels]
+    term = [
+        _points_or_none(lambda lv: level_points(lv, tables, level_share), level, has_baselines)
+        for level in levels
+    ]
+    opposition = [
+        _points_or_none(lambda lv: level_strength(lv, tables), level, has_baselines)
+        for level in levels
+    ]
     widths = [_width_or_none(baselines, level) for level in levels]
     return (
         StrengthRow(
