@@ -86,7 +86,12 @@ class _YsmayCharmsHobb(JourneyCase):
     def behaviour_changing(name: str) -> ConditionTemplate:
         category = ConditionCategoryFactory(name="Sways the heart", alters_behavior=True)
         return ConditionTemplateFactory(
-            name=name, category=category, default_duration_type=DurationType.UNTIL_CURED
+            name=name,
+            category=category,
+            default_duration_type=DurationType.UNTIL_CURED,
+            # #5560: the long text read on looking it up, and the line told when it lands.
+            description=f"<all about {name}>",
+            player_description=f"<{name} lands>",
         )
 
     def technique(self, name: str) -> Technique:
@@ -223,16 +228,23 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
         self.assertEqual(waiting["name"], "Charmed")
         self.assertEqual(waiting["nudge_source"], "technique")
         self.assertEqual(waiting["nudge_source_name"], "")
+        # #5560: the prompt shows the long description, and a charm he has not answered
+        # for has not landed, so its landing line is not told.
+        self.assertEqual(waiting["description"], "<all about Charmed>")
+        self.assertNotTold(self.hobb, "<Charmed lands>")
 
     def test_accepting_over_the_api_lets_the_charm_take_hold(self) -> None:
         self.cast(self.hobb)
 
-        answer = self.answer_by_api(self.held_pk(self.charmed), accept=True)
+        with self.captureOnCommitCallbacks(execute=True):
+            answer = self.answer_by_api(self.held_pk(self.charmed), accept=True)
 
         self.assertTrue(answer["success"], answer)
         self.assertEqual(answer["message"], "You accept Charmed. It takes hold of you.")
         self.assertEqual(self.row_of(self.hobb, self.charmed), (False, False))
         self.assertEqual(self.names_listed(self.hobb), ["Charmed", "Warmed"])
+        # #5560: accepting is the moment it lands, so he is told its line then, once.
+        self.assertEqual(self.mailbox(self.hobb).lines.count("<Charmed lands>"), 1)
 
     def test_typing_nudge_decline_removes_only_the_charm(self) -> None:
         self.cast(self.hobb)
@@ -243,6 +255,8 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
         self.assertIn("- Charmed", listed)
         self.assertIn("You decline Charmed, and the rest of the cast stays.", declined)
         self.assertIsNone(self.row_of(self.hobb, self.charmed))
+        # #5560: a declined charm never landed.
+        self.assertNotTold(self.hobb, "<Charmed lands>")
         self.assertEqual(self.row_of(self.hobb, self.warmed), (False, False))
 
     def test_a_charm_hobb_already_carries_is_never_held_or_removed(self) -> None:
