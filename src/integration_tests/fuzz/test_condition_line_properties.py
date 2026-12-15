@@ -25,7 +25,11 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import DurationType
-from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionInstanceFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.models import ConditionInstance, ConditionStage, ConditionTemplate
 from world.conditions.services import (
     advance_condition_severity,
@@ -156,3 +160,38 @@ class WhatAConditionTellsItsBearer(HypothesisTestCase):
             instance.save()
 
         assert heard == []
+
+    @given(gains=st.lists(st.integers(1, 12), min_size=1, max_size=5))
+    def test_the_stages_of_a_clash_lock_tell_nothing(self, gains: list[int]) -> None:
+        """A clash lock's stages are the positions of a meter that moves every round."""
+        _forget_rolled_back_rows()
+        character = CharacterSheetFactory().character
+        lock = ConditionTemplateFactory(is_clash_lock=True, clash_lock_strength=12)
+        held = ConditionStageFactory(
+            condition=lock,
+            stage_order=1,
+            severity_threshold=0,
+            rounds_to_next=None,
+            description="<held>",
+        )
+        ConditionStageFactory(
+            condition=lock,
+            stage_order=2,
+            severity_threshold=6,
+            rounds_to_next=None,
+            description="<held hard>",
+        )
+        grip = ConditionInstanceFactory(
+            condition=lock, target=character, current_stage=held, severity=1
+        )
+        heard = _listen(character)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            for gain in gains:
+                advance_condition_severity(grip, gain, apply_build_rate=False)
+
+        assert "<held>" not in heard
+        assert "<held hard>" not in heard
+        if sum(gains) >= 5:
+            # The meter did move into its second position, and still told nothing.
+            assert grip.current_stage.stage_order == 2
