@@ -7968,6 +7968,13 @@ Unified modifier system — categories, types, sources, and per-character modifi
   applies the pool's damage for the check's outcome tier. Equipment as a capability source
   stays open as #4445. See `mechanics.md` "Volatile objects" and `magic.md` "Cast at a
   volatile object".
+- **Things take damage (#5350):** `PropertyDurability` (a property's toughness level and profile)
+  and `ObjectDamage` (a pool's damage and `broken_at`, play state) in `world/mechanics/models.py`;
+  `world.combat.services.thing_damage` (`strike_thing`, `damage_thing`, `thing_pool`,
+  `things_to_strike`) serves `door break`, the conjured barrier and a Strike declared at a thing
+  in a fight round (`declare_strike_thing`). A blow at a target that cannot defend itself lands
+  as a critical hit (`world.combat.services.defenselessness`). See `mechanics.md` "Things take
+  damage".
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the

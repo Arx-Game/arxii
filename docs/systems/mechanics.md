@@ -789,6 +789,48 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
   fight already in progress.
 
+## Things take damage (#5350, step 12) [BUILT & WIRED]
+
+A door, a wall or a conjured barrier is tough when it holds an `ObjectProperty` whose `Property`
+has a `PropertyDurability` row; the property's value is its toughness level, and the row's
+optional `resistance_profile` makes it weak or strong to a damage type
+(`ResistanceProfileEntry.extra_levels`) and to area strikes (`ResistanceProfile.area_extra_levels`).
+`ObjectDamage` (one row per object, keyed on it) holds `damage_taken` and a `broken_at` stamp.
+It is play state, never authored. The pool is the toughness level's value on the HEALTH lane
+(`thing_pool`); an undefined level raises `ModifierConfigError`.
+
+`world.combat.services.thing_damage` is the one seam: `thing_toughness_level`, `thing_pool`,
+`damage_thing` (adds, stamps `broken_at` when the pool is spent), `reset_thing_damage`,
+`recoil_damage` (0 against a thing no tougher than the striker, else the middle of the damage
+range at the gap), `things_to_strike(room)` (what a fight may name) and `strike_thing`.
+`strike_thing` makes no attack roll (a thing cannot defend itself, so the blow lands as a
+critical hit, `landed_as_critical`) and rolls the impact against the thing's toughness; damage
+is never below 1. A bare hand pays recoil as health (`apply_resolved_damage(..., lethal=False)`),
+a weapon pays it as durability wear. A strike that empties the pool resolves each live
+`ChallengeInstance` embodied by the thing (`is_active` cleared), which opens a conjured wall.
+`standing_level` lets something else hold the toughness: an exit's `ExitBarsDetails.level`.
+`toughness_level(target, ..., is_area=)` takes a `CombatOpponent`, a `CharacterSheet` or a thing.
+
+Where it is used:
+
+- `BreakExitAction` (`door break <exit>`): standing bars take the blows first and dissolve when
+  the pool empties (the pool starts over); with no bars the door's durability property is the
+  toughness and an emptied pool clears the lock. An exit with neither cannot be broken down.
+  The tier wear and the break-in deed happen on the strike that breaks something.
+- The conjured barrier (`create_obstacle`): its prop holds the "Conjured Barrier" property at the
+  template's severity level, so attacks break it. The authored "Smash Through" approach is gone
+  from the seeded content (staff retire the authored row).
+- A fight round: `strike <thing>` / `combat_strike_thing` (`declare_strike_thing`) sets
+  `CombatRoundAction.volatile_object_target` with the Strike maneuver and no opponent; the round
+  calls `strike_thing`.
+- A pull declared in a scene (`SceneActionPullDeclaration.charged_flat_bonus`) reaches damage and
+  toughness outside a fight (`scene_pull_level_terms`), never a roll.
+
+A blow that skips the attack roll lands as a critical hit: a target that cannot defend itself
+(`cannot_defend`: awareness 0, or movement and limb use both 0) and a ranged blow from the
+target's own position (`needs_no_attack_roll`, `world.combat.services.defenselessness`).
+`capability_level_from_conditions` reads a sheetless opponent's capability level.
+
 ## Capability sources [BUILT & WIRED]
 
 `get_capability_sources_for_character` (`services.py`) is the availability oracle: one
