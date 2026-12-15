@@ -128,7 +128,7 @@ from world.mechanics.constants import (
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.levers import scale_by_percent
 from world.mechanics.meters import keys as meter_keys
-from world.mechanics.models import CharacterModifier, ModifierTarget
+from world.mechanics.models import ModifierTarget
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -2664,19 +2664,21 @@ def _capability_status_of(
     """``get_capability_status`` for any object that can carry conditions (#5350).
 
     Reads only the object's active conditions, so an opponent with no sheet is read the same
-    way a character is.
+    way a character is. The rows come from the object's condition handler and the catalog's
+    cached effect rows, so a repeat read costs no query (#5350). A lapsed in-game-time condition
+    is left out of the sum, as ``active_condition_instances_by_sheet`` leaves it out; nothing
+    is torn down here.
     """
     result = CapabilityStatus()
 
-    active_instances = get_active_conditions(target)
-
-    for instance in active_instances:
-        query = Q(condition=instance.condition)
+    for instance in target.conditions.current():
+        effects = list(instance.condition.cached_capability_effects)
         if instance.current_stage:
-            query |= Q(stage=instance.current_stage)
-        effects = ConditionCapabilityEffect.objects.filter(query, capability=capability)
+            effects.extend(instance.current_stage.cached_capability_effects)
 
         for effect in effects:
+            if effect.capability_id != capability.pk:
+                continue
             modifier = scaled_capability_effect_tenths(effect, instance)
             result.level_tenths += modifier
             result.condition_contributions.append((instance, modifier))
@@ -3221,11 +3223,12 @@ def get_effective_capability_level(
     Returns:
         The level on the check curve (0 = effectively blocked / not possessed).
     """
+    now = timezone.now()
     modifier_total = sum(
         m.value
-        for m in CharacterModifier.objects.active().filter(
-            character=character_sheet, target__target_capability=capability
-        )
+        for m in character_sheet.cached_modifiers
+        if m.target.target_capability_id == capability.pk
+        and (m.expires_at is None or m.expires_at > now)
     )
     status = get_capability_status(character_sheet, capability)
     condition_tenths = sum(modifier for _instance, modifier in status.condition_contributions)

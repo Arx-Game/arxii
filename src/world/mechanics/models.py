@@ -1211,7 +1211,7 @@ class CharacterModifierQuerySet(ArxSharedMemoryQuerySet):
         return lookup
 
 
-class CharacterModifier(SharedMemoryModel):
+class CharacterModifier(PopsParentRowsMixin, SharedMemoryModel):
     """Actual modifier value on a character, with source tracking.
 
     Modifiers from various sources (distinctions, equipment, conditions) are
@@ -1258,6 +1258,10 @@ class CharacterModifier(SharedMemoryModel):
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = CharacterModifierQuerySet.as_manager()  # type: ignore[assignment]
+
+    # The sheet's ``cached_modifiers`` list (#5350): this row's save and delete, a queryset or
+    # cascade delete (a ``ModifierSource`` delete reaches it) and a bulk write all drop it.
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_modifiers")]
 
     class Meta:
         verbose_name = "Character modifier"

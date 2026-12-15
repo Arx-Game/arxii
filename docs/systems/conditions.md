@@ -580,6 +580,19 @@ that level back as check points with `capability_value_at_level`, so "above 0" s
 attempt" and `HasCapability(name, minimum=1)` is unchanged. A level that needs a CHECK row the
 table lacks raises `ModifierConfigError` (ADR-5350-C).
 
+**A repeat read costs no query (#5350).** Every act declares a capability need, so the sum runs on
+every say and every step. Each term comes from a list kept in memory: the active conditions from
+the character's condition handler (`character.conditions.current()`), each condition's and stage's
+effect rows from the template's `cached_capability_effects`, and the `CharacterModifier` rows from
+the sheet's `cached_modifiers` (`PrunedCachedProperty`, filled in one query with the target
+joined in). A modifier's `expires_at` is compared on every read, never cached. Writers drop the
+lists: a `ConditionInstance` write drops the handler (`PopsParentRowsMixin`); a
+`ConditionCapabilityEffect` write drops its owner's `cached_capability_effects`
+(`related_cache_fields`); a `CharacterModifier` save, delete, bulk create, queryset delete or a
+cascade from its `ModifierSource` drops the sheet's `cached_modifiers`
+(`CharacterModifier.parent_cached_rows`). Nothing is torn down on a read: a lapsed in-game-time
+condition is left out of the sum, and its teardown stays with the next `get_active_conditions` read.
+
 **Blocking is arithmetic, never a flag.** A condition effect negative enough to take the level
 to 0 blocks the capability; a smaller one only lowers it. Staff author the number and no tier
 names exist in code. See ADR-0164 D2, which stands.

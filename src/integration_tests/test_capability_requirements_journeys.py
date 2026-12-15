@@ -9,6 +9,9 @@ and so does everything a dead character may do in the ghost window.
 
 from __future__ import annotations
 
+from datetime import timedelta
+from decimal import Decimal
+
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -28,9 +31,15 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.conditions.models import CapabilityType
-from world.conditions.services import apply_condition
+from world.conditions.services import (
+    apply_condition,
+    get_effective_capability_level,
+    remove_condition,
+)
 from world.currency.services import get_or_create_purse, transfer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.mechanics.factories import ModifierCategoryFactory
+from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
 from world.traits.factories import ensure_level_ladder
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
@@ -174,13 +183,19 @@ class RequirementsRefuseTheAct(JourneyCase):
 
     def test_a_repeat_say_look_get_and_walk_read_no_capability_or_lock_row(self) -> None:
         """What the requirements and the gates read is kept in memory: the capability catalog
-        (the rows ``say`` follows hearing through included) and an exit's profile. The second
-        time a line is typed, no query touches those tables."""
+        (the rows ``say`` follows hearing through included), the conditions and modifiers that
+        move a capability, and an exit's profile. The second time a line is typed, no query
+        touches those tables, and the capability levels themselves are read with no query at
+        all."""
         north = ObjectDB.objects.get(db_key="north", db_location=self.hall)
         ExitProfile.get_or_create_for_exit(north)
+        evennia_create.create_object(
+            "typeclasses.exits.Exit", key="south", location=self.yard, destination=self.hall
+        )
         lines = ("say hello", "look", "get Brass Lantern", "drop Brass Lantern", "north", "south")
         for line in lines:
             self.telnet(self.ysmay, line)
+        self.assertEqual(self.ysmay.location, self.hall)
 
         for line in lines:
             with CaptureQueriesContext(connection) as queries:
@@ -190,10 +205,92 @@ class RequirementsRefuseTheAct(JourneyCase):
                 for query in queries.captured_queries
                 if any(
                     f'FROM "{table}"' in query["sql"]
-                    for table in ("arxii_capabilitytype", "arxii_application", "arxii_exitprofile")
+                    for table in (
+                        "arxii_capabilitytype",
+                        "arxii_application",
+                        "arxii_exitprofile",
+                        "arxii_charactermodifier",
+                        "arxii_conditioncapabilityeffect",
+                    )
                 )
             ]
             self.assertEqual(read, [], line)
+        self.assertEqual(self.ysmay.location, self.hall)
+
+        sheet = self.ysmay.sheet_data
+        for name in (
+            FoundationalCapability.SPEECH,
+            FoundationalCapability.MOVEMENT,
+            FoundationalCapability.LIMB_USE,
+            FoundationalCapability.SIGHT,
+        ):
+            capability = CapabilityType.objects.get(name=name)
+            with self.assertNumQueries(0):
+                level = get_effective_capability_level(sheet, capability)
+            self.assertEqual(level, Decimal(1), name)
+
+    def test_a_repeat_read_never_answers_with_a_level_a_write_has_changed(self) -> None:
+        """Every writer of what a capability level adds up reaches the next read: applying and
+        removing a condition, a staff edit to the condition's effect, and a character modifier
+        added, deleted by queryset and deleted through its source. A temporary modifier that has
+        run out stays out of a read that was cached while it ran."""
+        speech = CapabilityType.objects.get(name=FoundationalCapability.SPEECH)
+        sheet = self.ysmay.sheet_data
+        self.assertIn('You say "hello"', self.telnet(self.ysmay, "say hello"))
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(1))
+
+        template = ConditionTemplateFactory(
+            name="Hushed",
+            default_duration_type=DurationType.UNTIL_CURED,
+            default_duration_value=0,
+        )
+        effect = ConditionCapabilityEffectFactory(
+            condition=template, capability=speech, level_tenths=-10
+        )
+        apply_condition(self.ysmay, template)
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(0))
+        self.assertRefused(self.telnet(self.ysmay, "say hello"), VOICE)
+
+        effect.level_tenths = -5
+        effect.save()
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal("0.5"))
+        self.assertIn('You say "hello"', self.telnet(self.ysmay, "say hello"))
+
+        remove_condition(self.ysmay, template)
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(1))
+
+        target = ModifierTarget.objects.create(
+            name="speech_points",
+            category=ModifierCategoryFactory(name="capability"),
+            description="test",
+            display_order=0,
+            is_active=True,
+            target_capability=speech,
+        )
+        lapsed = CharacterModifier.objects.create(
+            character=sheet,
+            target=target,
+            value=-30,
+            source=ModifierSource.objects.create(),
+            expires_at=timezone.now() - timedelta(hours=1),
+        )
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(1))
+        lapsed.delete()
+
+        CharacterModifier.objects.create(
+            character=sheet, target=target, value=-30, source=ModifierSource.objects.create()
+        )
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(0))
+        self.assertRefused(self.telnet(self.ysmay, "say hello"), VOICE)
+        CharacterModifier.objects.filter(character=sheet, target=target).delete()
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(1))
+
+        source = ModifierSource.objects.create()
+        CharacterModifier.objects.create(character=sheet, target=target, value=-30, source=source)
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(0))
+        source.delete()
+        self.assertEqual(get_effective_capability_level(sheet, speech), Decimal(1))
+        self.assertIn('You say "hello"', self.telnet(self.ysmay, "say hello"))
 
     def test_a_staff_avatar_with_no_sheet_holds_every_capability_at_its_innate_level(self) -> None:
         """Nothing can lower the capabilities of a character with no sheet, so the rows that

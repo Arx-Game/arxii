@@ -1892,7 +1892,6 @@ def unconscious_instance(character_sheet: CharacterSheet | None) -> ConditionIns
     """Return the character's active Unconscious ConditionInstance, if any."""
     from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME  # noqa: PLC0415
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-    from world.conditions.services import get_active_conditions  # noqa: PLC0415
 
     if character_sheet is None:
         return None
@@ -1900,7 +1899,10 @@ def unconscious_instance(character_sheet: CharacterSheet | None) -> ConditionIns
         template = ConditionTemplate.get_by_name(UNCONSCIOUS_CONDITION_NAME)
     except ConditionTemplate.DoesNotExist:
         return None
-    return get_active_conditions(character_sheet.character, condition=template).first()
+    # The character's condition handler holds the rows, so a repeat read costs no query (#5350).
+    return next(
+        iter(character_sheet.character.conditions.instances_for_templates([template])), None
+    )
 
 
 def get_dream_room() -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - genuinely a room object
@@ -1937,19 +1939,19 @@ def perceives_dreamside(character_sheet: CharacterSheet | None) -> bool:
     if unconscious_instance(character_sheet) is not None:
         return True
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-    from world.conditions.services import (  # noqa: PLC0415
-        has_condition,
-        has_condition_property,
-    )
+    from world.conditions.services import has_condition_property  # noqa: PLC0415
     from world.vitals.constants import (  # noqa: PLC0415
         OPENS_DREAMSIDE_PROPERTY_NAME,
         SLEEPING_CONDITION_NAME,
     )
 
-    sleeping_template = ConditionTemplate.objects.filter(name=SLEEPING_CONDITION_NAME).first()
-    if sleeping_template is None:
+    try:
+        sleeping_template = ConditionTemplate.get_by_name(SLEEPING_CONDITION_NAME)
+    except ConditionTemplate.DoesNotExist:
         return False
-    if not has_condition(character_sheet.character, sleeping_template):
+    # The template comes from the catalog kept in memory and the sleeper's rows from her
+    # condition handler, so a character who is awake costs no query (#5350).
+    if not character_sheet.character.conditions.has_template(sleeping_template):
         return False
     return has_condition_property(character_sheet.character, OPENS_DREAMSIDE_PROPERTY_NAME)
 

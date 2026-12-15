@@ -1091,6 +1091,14 @@ class CharacterSheet(SharedMemoryModel):
         return list(self.distinctions.select_related("distinction"))
 
     @PrunedCachedProperty
+    def cached_modifiers(self) -> list:
+        """Every ``CharacterModifier`` this character holds, with its target joined in, loaded
+        once (#5350). Whether a temporary one has run out is read off its own ``expires_at``
+        on each read, never cached. Cleared by any ``CharacterModifier`` save, delete, bulk
+        create or queryset delete (``PopsParentRowsMixin``)."""
+        return list(self.modifiers.select_related("target"))
+
+    @PrunedCachedProperty
     def cached_forms(self) -> list:
         """Every form of this character (true, alternate, disguise), loaded once (#5403).
         Cleared by any ``CharacterForm`` save or delete (``PopsParentRowsMixin``)."""
