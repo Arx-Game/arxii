@@ -184,16 +184,6 @@ class CapabilityType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
-    innate_baseline = models.IntegerField(
-        default=0,
-        help_text=(
-            "Default value every character has for this capability before "
-            "modifiers/conditions, on the capability ladder (ADR-0164): 5 = an "
-            "unimpaired mortal. Foundational capacities (awareness, movement, "
-            "limb_use) and the senses (sight, hearing) set this to 5; "
-            "granted/specialty capabilities leave it 0."
-        ),
-    )
     innate_level_tenths = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
@@ -1297,32 +1287,15 @@ class ConditionCapabilityEffect(NaturalKeyMixin, RelatedCacheClearingMixin, Cond
     """
     Defines how a condition affects a capability.
 
-    Uses an additive integer model on the capability ladder (ADR-0164). Negative
-    values reduce, positive enhance; the total floors at 0 in
-    ``get_effective_capability_value``.
+    The effect adds ``level_tenths`` to the capability, in tenths of a level on the check curve
+    (#5350): negative reduces, positive enhances, and the total floors at 0 (level 0 is blocked)
+    in ``get_effective_capability_level``.
 
-    The ladder: 0 blocked, 1-3 impaired, 5 unimpaired mortal, 8-12 gifted,
-    25+ greater supernatural, 100+ mythic. It is deliberately uncapped — a high
-    enough value lets a being do what is impossible for a mortal.
-
-    Blocking is emergent arithmetic, never a flag: a block is a negative large
-    enough to beat the tier it is meant to beat.
-      - Mundane block (-20): Grappled. Stops mortal and gifted; a greater
-        supernatural walks out of it.
-      - Potent block (-100): Frozen, Unconscious. Beats everything below mythic.
-      - Absolute block (-1000): reserved for mythic-defeating effects.
-      - Graded impairment: Chilled -2, Slowed -3, Hastened +3.
+    Blocking is emergent arithmetic, never a flag: a block is a negative large enough to take the
+    capability to level 0, however high the character's innate level and other effects stand.
     """
 
     capability = models.ForeignKey(CapabilityType, on_delete=models.CASCADE)
-    value = models.IntegerField(
-        default=0,
-        help_text=(
-            "Additive modifier on the capability ladder (ADR-0164). Negative "
-            "reduces, positive enhances; a block is a negative sized to the tier "
-            "it must beat (mundane -20, potent -100, absolute -1000)."
-        ),
-    )
     level_tenths = models.SmallIntegerField(
         default=0,
         help_text=(

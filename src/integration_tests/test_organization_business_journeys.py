@@ -17,7 +17,7 @@ One scenario is built once: the guild's hall (owned) and a street (nobody's), th
 rival (Despised), its friend (Liked) and a stranger, and a Court with its own hall and a
 master who holds a regard of the guild's friend. Each test moves one piece inside its own
 savepoint. Expected values come from the rulings and the climbing curve the grant states
-(``value = base * 2 ** (sensitivity * power / power_per_doubling)``), never from the code's own
+(``level = base_level + sensitivity * power / power_per_level``), never from the code's own
 output.
 """
 

@@ -2642,8 +2642,8 @@ class CombatPullResolvedEffect(SharedMemoryModel):
         null=True,
         blank=True,
         help_text=(
-            "Frozen curved magnitude for CAPABILITY_GRANT rows (#2730). "
-            "Computed at pull-commit time via apply_capability_curve with "
+            "Frozen grant, in check points, for CAPABILITY_GRANT rows (#2730). "
+            "Computed at pull-commit time via grant_points_from_power with "
             "context_free_power. Null for every other effect_kind."
         ),
     )

@@ -172,15 +172,6 @@ class CapabilityPowerConfig(SharedMemoryModel):
     ``services/capability_curve.py``.
     """
 
-    power_per_doubling = models.PositiveIntegerField(
-        default=10,
-        validators=[MinValueValidator(1)],
-        help_text=(
-            "Power required to double a capability's value. Lower = steeper curve. "
-            "At 10, a character at power 30 sits two tiers up the ADR-0164 ladder. "
-            "Must be at least 1 (0 would divide by zero)."
-        ),
-    )
     power_per_level = models.PositiveIntegerField(
         default=10,
         validators=[MinValueValidator(1)],
@@ -196,4 +187,4 @@ class CapabilityPowerConfig(SharedMemoryModel):
         verbose_name_plural = "Capability Power Configs"
 
     def __str__(self) -> str:
-        return f"CapabilityPowerConfig(doubling every {self.power_per_doubling} power)"
+        return f"CapabilityPowerConfig(one level per {self.power_per_level} power)"
