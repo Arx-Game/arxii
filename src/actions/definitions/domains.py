@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Number, Record, Target, Text
 from actions.inputs.shapes import FaceScope, KnownFace, NamedRow, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
@@ -94,6 +96,9 @@ class SoleDomain(AdministeredDomain):
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         domains = _administrable_domains(actor)
         return domains if len(domains) == 1 else []
+
+    def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
+        return None if _administrable_domains(actor) else RefusalReason.NO_DOMAIN
 
 
 @dataclass(frozen=True)
@@ -664,7 +669,7 @@ class ListDomainsAction(Action):
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         domains = _administrable_domains(actor)
         if not domains:
-            return ActionResult(success=True, message="You don't run any domains.")
+            return cannot_now(RefusalReason.NO_DOMAIN)
         lines = ["Domains you run:"]
         lines.extend(
             f"  {d.name}  [prosperity {d.prosperity} / unrest {d.unrest} / pop {d.population}]"

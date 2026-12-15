@@ -147,7 +147,9 @@ class KeepingATable(JourneyCase):
         self.assertIn("'999999' not found.", self.telnet(self.hobb, "gm table kick 999999"))
 
         # Archive and transfer are staff's.
-        self.assertIn("Staff only.", self.telnet(self.hobb, f"gm table archive {table.pk}"))
+        self.assertIn(
+            "You are not able to do that.", self.telnet(self.hobb, f"gm table archive {table.pk}")
+        )
         bram_name = self.account_of(self.bram).username
         self.assertIn(
             f"'{bram_name}' not found.",

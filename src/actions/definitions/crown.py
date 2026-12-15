@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import REASON_TEMPLATES, RefusalReason
 from actions.inputs.kinds import Choice, InputKind, Record, Target
 from actions.inputs.shapes import NamedRow, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
@@ -83,6 +85,9 @@ class CityShape(Shape):
         here = city_of(actor)
         return [] if here is None else [here]
 
+    def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
+        return RefusalReason.NO_CITY
+
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         from world.areas.models import Area  # noqa: PLC0415
 
@@ -115,6 +120,9 @@ class OpenCrownBid(Shape):
         if here is None:
             return []
         return list(self._open().filter(city=here))
+
+    def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
+        return RefusalReason.NO_CROWN_VOTE if city_of(actor) is not None else RefusalReason.NO_CITY
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         bid_id = id_kwarg(raw_id)
@@ -157,7 +165,7 @@ class ShowCrownAction(Action):
 
         city = city_of(actor)
         if city is None:
-            return ActionResult(success=True, message="No city claims this ground.")
+            return cannot_now(RefusalReason.NO_CITY)
         lines = []
         crown = current_crown(city)
         if crown is None:
@@ -173,7 +181,7 @@ class ShowCrownAction(Action):
             .first()
         )
         if bid is None:
-            lines.append("No vote is open.")
+            lines.append(REASON_TEMPLATES[RefusalReason.NO_CROWN_VOTE])
             return ActionResult(success=True, message="\n".join(lines))
         lines.append(
             f"|c{bid.bidder.name}|n bids for the crown; the vote closes {bid.closes_at:%Y-%m-%d}."

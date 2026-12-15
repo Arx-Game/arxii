@@ -24,7 +24,7 @@ two-place actions (``staff_move_room``/``staff_duplicate_room``) require the
 warrant over BOTH the source room's area and the destination; and the
 row-anchored verbs (exits, places, variants, emits, placed clues/triggers/
 anchors) resolve through their own FK chains instead of refusing every
-warranted non-staff GM as "Staff only.". ``edit_area``/``create_area`` add
+warranted non-staff GM as "You are not able to do that.". ``edit_area``/``create_area`` add
 ``warrant_level_param="level"`` — for ``edit_area`` the ceiling check is the
 stricter of the area's current level and the incoming ``level`` kwarg (#3477
 fix round 1); ``staff_remove_area``/``promote_area`` use the ``"area"`` kind,
@@ -541,7 +541,7 @@ class _WorldBuilderAction(Action):
     how (#3477 fix round 2) — see ``BuildWarrantPrerequisite``. The default
     covers the most common shape (a single ``room_id``); every action whose
     kwargs differ MUST override it, or non-staff grant holders are refused
-    ("Staff only.") on kwargs the check can't resolve.
+    ("You are not able to do that.") on kwargs the check can't resolve.
     """
 
     category: str = "world_builder"

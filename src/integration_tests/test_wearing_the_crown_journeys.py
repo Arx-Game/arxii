@@ -49,11 +49,15 @@ class WearingTheCrown(JourneyCase):
         self.assertIn("Nobody wears the crown of |wLuxen|n.", told)
         self.assertIn("No vote is open.", told)
         self.bob.move_to(self.make_room("The Wilds"), quiet=True)
-        self.assertIn("No city claims this ground.", self.telnet(self.bob, "crown"))
+        self.assertIn(
+            "That cannot be done now. No city claims this ground.", self.telnet(self.bob, "crown")
+        )
 
     def test_a_family_calls_the_vote_and_a_seat_casts_it(self) -> None:
         self.assertIn("'Nowhere' not found.", self.telnet(self.bob, "crown bid Nowhere"))
-        self.assertIn("Choose a target first.", self.telnet(self.bob, "crown vote for"))
+        self.assertIn(
+            "That cannot be done now. No vote is open.", self.telnet(self.bob, "crown vote for")
+        )
         self.assertIn(
             "Dread Buns bids for the crown of Luxen.", self.telnet(self.bob, "crown bid Dread Buns")
         )

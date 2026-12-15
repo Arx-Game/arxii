@@ -34,7 +34,7 @@ def _not_a_window(
     refused = InputRefused(
         TARGET_INVALID_MESSAGE,
         RefusalReason.LACKS_PROPERTY,
-        {"target": exit_obj.get_display_name(actor), "property": "a window"},
+        {"target": f"The {exit_obj.get_display_name(actor)}", "property": "a window"},
     )
     return ActionResult(success=False, message=refused.user_message)
 

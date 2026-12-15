@@ -11,7 +11,8 @@ from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
-from actions.errors import TARGET_NOT_HERE_MESSAGE, ActionDispatchError
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import TARGET_NOT_HERE_MESSAGE, ActionDispatchError, RefusalReason
 from actions.inputs.kinds import Flag, IdUnder, InputKind, Number, Record, Target
 from actions.inputs.shapes import NamedRow, PersonSeen, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
@@ -40,7 +41,6 @@ _NO_IDENTITY_MSG = "You have no character identity."
 _TARGET_NO_IDENTITY_MSG = "{} has no character identity."
 _INVALID_CANDIDATE_MSG = "Invalid candidate number."
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
-_NO_NUDGE_MSG = "No nudge is waiting for your answer."
 _NO_WOUNDS_MSG = "None."
 
 
@@ -232,6 +232,9 @@ class OnlyNudge(HeldNudge):
         held = self._held(actor)
         return held if len(held) == 1 else []
 
+    def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
+        return None if self._held(actor) else RefusalReason.NO_PENDING_OFFER
+
 
 @dataclass
 class ListNudgesAction(Action):
@@ -254,7 +257,7 @@ class ListNudgesAction(Action):
 
         held = held_nudges(actor)
         if not held:
-            return ActionResult(success=True, message=_NO_NUDGE_MSG)
+            return cannot_now(RefusalReason.NO_PENDING_OFFER)
         lines = [f"- {condition_display_name(instance)}" for instance in held]
         return ActionResult(
             success=True, message="\n".join(["Nudges waiting for your answer:", *lines])

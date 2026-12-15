@@ -139,7 +139,7 @@ class LockingTheDoor(JourneyCase):
             self.assertIn(reply, self.telnet(self.hobb, line), line)
 
     def test_an_intruder_picks_or_breaks_a_locked_gate(self) -> None:
-        not_locked = "That is not a valid target. gate is not locked."
+        not_locked = "That is not a valid target. The gate is not locked."
         self.assertIn(not_locked, self.telnet(self.ysmay, "door pick gate"))
         self.assertIn(not_locked, self.telnet(self.ysmay, "door break gate"))
         self.telnet(self.hobb, "lock gate")
@@ -210,7 +210,7 @@ class LockingTheDoor(JourneyCase):
         self.assertEqual(self.hobb.location, self.yard)
         self.telnet(self.hobb, "back")
         self.assertIn(
-            "That is not a valid target. gate is not locked.",
+            "That is not a valid target. The gate is not locked.",
             self.telnet(self.ysmay, "door pick gate"),
         )
 
@@ -248,7 +248,7 @@ class LockingTheDoor(JourneyCase):
         self.assertEqual(self.ysmay.location, self.yard)
         self.telnet(self.ysmay, "back")
         self.assertIn(
-            "That is not a valid target. gate is not locked.",
+            "That is not a valid target. The gate is not locked.",
             self.telnet(self.ysmay, "door break gate"),
         )
         self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 3)

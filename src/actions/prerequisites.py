@@ -95,7 +95,7 @@ class StaffOnlyPrerequisite(Prerequisite):
 
         if is_staff_observer(actor):
             return True, ""
-        return False, "Staff only."
+        return False, NOT_ABLE_MESSAGE
 
 
 # BuildWarrantPrerequisite target kinds with non-BUILDING level semantics
@@ -111,7 +111,7 @@ class BuildWarrantPrerequisite(Prerequisite):
     """Staff bypass, or an ``AreaBuildGrant`` (#3477) over EVERY declared target area.
 
     Mirrors ``StaffOnlyPrerequisite``'s staff check exactly -- same
-    ``is_staff_observer(actor)`` call, same "Staff only." refusal -- so every
+    ``is_staff_observer(actor)`` call, same ``NOT_ABLE_MESSAGE`` refusal -- so every
     existing staff-actor world_builder test (#2449) keeps passing unchanged
     after this class replaces ``StaffOnlyPrerequisite`` on the registry: staff
     pass implicitly, with zero ``AreaBuildGrant`` rows in play.
@@ -292,14 +292,14 @@ class BuildWarrantPrerequisite(Prerequisite):
         kwargs = (context or {}).get("kwargs", {})
         resolved = self._resolve_declared_targets(kwargs)
         if not resolved:
-            return False, "Staff only."
+            return False, NOT_ABLE_MESSAGE
 
         try:
             account = actor.active_account
         except AttributeError:
             account = None
         if account is None:
-            return False, "Staff only."
+            return False, NOT_ABLE_MESSAGE
 
         for kind, area in resolved:
             level = self._resolve_required_level(kind, area, kwargs)

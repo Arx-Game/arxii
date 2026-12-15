@@ -501,7 +501,9 @@ class RunningADomain(JourneyCase):
         )
 
     def test_the_leader_runs_the_vale_and_appoints_a_steward(self) -> None:
-        self.assertIn("You don't run any domains.", self.telnet(self.hobb, "domain"))
+        self.assertIn(
+            "That cannot be done now. You don't run any domains.", self.telnet(self.hobb, "domain")
+        )
         told = self.telnet(self.ysmay, "domain")
         self.assertIn("Domains you run:", told)
         self.assertIn("  Westrock Vale  [prosperity", told)
@@ -591,7 +593,9 @@ class RunningADomain(JourneyCase):
             "The domain-steward office is vacated.", self.telnet(self.ysmay, "domain vacate")
         )
         self.assertIsNone(OrganizationOffice.objects.get(pk=office.pk).holder)
-        self.assertIn("You don't run any domains.", self.telnet(self.hobb, "domain"))
+        self.assertIn(
+            "That cannot be done now. You don't run any domains.", self.telnet(self.hobb, "domain")
+        )
         self.assertIn(
             "  Minister of the Domains: vacant", self.telnet(self.ysmay, "domain offices")
         )
@@ -673,7 +677,10 @@ class RunningADomain(JourneyCase):
         self.assertIn("Renown 5000 / military 2000 / economy 500 / allies 1500", told)
         self.assertIn("Open troubles drag them by 250.", told)
         self.assertIn("Ranked 2 of 7 polities of the realm.", told)
-        self.assertIn("Choose a target first.", self.telnet(self.maud, "domain stature"))
+        self.assertIn(
+            "That cannot be done now. You don't run any domains.",
+            self.telnet(self.maud, "domain stature"),
+        )
 
         # Two domains need naming.
         create_domain(area=AreaFactory(), name="Westrock Mill", owner_org=self.westrock)

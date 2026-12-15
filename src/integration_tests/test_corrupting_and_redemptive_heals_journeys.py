@@ -469,7 +469,10 @@ class AVowNudgeRidingAHealWaitsForThePatient(_ANudgeRidesTheHeal):
 
         self.assertIn("You accept Reaching for the Light. It takes hold of you.", accepted)
         self.assertEqual(self.row_of(self.ilse, self.nudge), (False, False))
-        self.assertIn("No nudge is waiting for your answer.", self.telnet(self.ilse, "nudge"))
+        self.assertIn(
+            "That cannot be done now. Nothing is waiting for your answer.",
+            self.telnet(self.ilse, "nudge"),
+        )
 
     def test_typing_nudge_decline_leaves_the_plain_heal(self) -> None:
         self.cast(self.serafine, self.ilse)
@@ -489,7 +492,10 @@ class AVowNudgeRidingAHealWaitsForThePatient(_ANudgeRidesTheHeal):
         self.assertFalse(answer["success"], answer)
         self.assertEqual(answer["message"], "That is not a nudge waiting for your answer.")
         self.assertEqual(self.row_of(self.ilse, self.nudge), (True, True))
-        self.assertIn("No nudge is waiting for your answer.", self.telnet(wren, "nudge"))
+        self.assertIn(
+            "That cannot be done now. Nothing is waiting for your answer.",
+            self.telnet(wren, "nudge"),
+        )
 
 
 class AnAllysVowNudgeRidingTheCastIsHeldTheSameWay(_ANudgeRidesTheHeal):

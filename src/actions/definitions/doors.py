@@ -76,7 +76,7 @@ def _not_locked(actor: ObjectDB, exit_obj: ObjectDB) -> ActionResult:
     refused = InputRefused(
         TARGET_INVALID_MESSAGE,
         RefusalReason.LACKS_PROPERTY,
-        {"target": exit_obj.get_display_name(actor), "property": "locked"},
+        {"target": f"The {exit_obj.get_display_name(actor)}", "property": "locked"},
     )
     return ActionResult(success=False, message=refused.user_message)
 
