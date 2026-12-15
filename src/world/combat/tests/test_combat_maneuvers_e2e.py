@@ -132,12 +132,14 @@ class UseItemDispatchResolveE2E(TestCase):
 
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         CombatOpponentFactory(encounter=encounter, tier=OpponentTier.MOOK)
-        actor = CharacterFactory(db_key="e2eresolveuser")
+        # A used item's target is read in the room, so the fight is in one.
+        room = ObjectDBFactory(db_key="e2e fight room", db_typeclass_path="typeclasses.rooms.Room")
+        actor = CharacterFactory(db_key="e2eresolveuser", location=room)
         actor_sheet = CharacterSheetFactory(character=actor)
         actor_participant = CombatParticipantFactory(
             encounter=encounter, character_sheet=actor_sheet, status=ParticipantStatus.ACTIVE
         )
-        ally = CharacterFactory(db_key="e2eresolveally", location=actor.location)
+        ally = CharacterFactory(db_key="e2eresolveally", location=room)
         ally_sheet = CharacterSheetFactory(character=ally)
         ally_participant = CombatParticipantFactory(
             encounter=encounter, character_sheet=ally_sheet, status=ParticipantStatus.ACTIVE
