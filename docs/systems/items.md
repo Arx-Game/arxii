@@ -490,8 +490,8 @@ design; see the cleanup section below for what the purge spares.
 - **Surfaces:** web commission form `CommissionDialog` on the market page (`/market`), the
   Made for and Worked from fields on `CreateItemDialog`, the item admin's Dedication
   fieldset, Lineage inline and meaning rail; telnet `market/commission <offer>=<item>,<target>
-  [;<name>;<description>;<made for>]` and `craft create <template>=<name>, <desc> [for=<persona>]
-  [from=<item id>]`.
+  [;<name>;<description>;<made for>]` and `craft create <template> [name=<name>]
+  [description=<text>] [for=<persona>] [from=<item>]` (an item's name or its number).
 
 ### Time-based cleanup of soft-deleted items
 

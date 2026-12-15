@@ -270,10 +270,12 @@ class WorkingAnHeirloomIn(JourneyCase):
         with force_check_outcome(self.ok):
             self.telnet(
                 self.bracken,
-                f"craft create Craftable Dagger=Riding Boots for=Abel from={saddle.pk}",
+                "craft create Craftable Dagger name=Riding Boots description=Soft, and resoled "
+                f"for=Abel from={saddle.pk}",
             )
 
         boots = ItemInstance.objects.get(custom_name="Riding Boots")
+        self.assertEqual(boots.custom_description, "Soft, and resoled")
         saddle.refresh_from_db()
         self.assertIsNotNone(saddle.destroyed_at)
         row = ItemLineage.objects.get(item=boots)

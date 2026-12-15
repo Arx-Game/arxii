@@ -467,13 +467,15 @@ class CraftingAtTheBench(JourneyCase):
         )
 
         self.assertIn(
-            "No craftable template called 'Nothing'.",
+            "'Nothing' not found.",
             self.telnet(self.ysmay, "craft create Nothing"),
         )
         with force_check_outcome(self.ok):
             self.assertIn(
                 "You craft Fang (Common quality).",
-                self.telnet(self.ysmay, "craft create Craftable Dagger=Fang, A thin blade"),
+                self.telnet(
+                    self.ysmay, "craft create Craftable Dagger name=Fang description=A thin blade"
+                ),
             )
         fang = ItemInstance.objects.get(custom_name="Fang")
         self.assertEqual(fang.holder_character_sheet, self.sheet)
@@ -483,7 +485,7 @@ class CraftingAtTheBench(JourneyCase):
         with force_check_outcome(self.botch):
             self.assertIn(
                 "You craft Splinter (Common quality).",
-                self.telnet(self.ysmay, "craft create Craftable Dagger=Splinter"),
+                self.telnet(self.ysmay, "craft create Craftable Dagger name=Splinter"),
             )
         self.assertEqual(
             ItemInstance.objects.get(custom_name="Splinter").quality_tier.name, "Common"

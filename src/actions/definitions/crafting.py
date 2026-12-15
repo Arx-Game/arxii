@@ -375,6 +375,7 @@ class CreateItemAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "output_template": Record(CRAFTABLE_TEMPLATE),
         "custom_name": Text(optional=True),
+        "custom_description": Text(optional=True),
         "made_for": Target(KnownFace(FaceScope.RECORD), optional=True),
         "worked_from": Target(HELD_ITEM, optional=True),
     }

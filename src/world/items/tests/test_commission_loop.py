@@ -12,6 +12,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from actions.definitions.crafting import CreateItemAction
+from actions.errors import not_found
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import force_check_outcome
@@ -22,7 +23,6 @@ from world.items.exceptions import (
     CannotDedicateToSelf,
     DesignAlreadyWritten,
     ItemAlreadyDedicated,
-    WorkedFromUnavailable,
 )
 from world.items.factories import (
     ItemInstanceFactory,
@@ -127,7 +127,7 @@ class MakingTests(_CommissionCase):
         result = self._make(self.corwen, worked_from=theirs)
 
         self.assertFalse(result.success)
-        self.assertEqual(result.message, WorkedFromUnavailable.user_message)
+        self.assertEqual(result.message, not_found(theirs.display_name).line)
         theirs.refresh_from_db()
         self.assertIsNone(theirs.destroyed_at)
 

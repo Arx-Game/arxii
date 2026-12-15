@@ -41,6 +41,7 @@ from actions.inputs.shapes import Shape
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.command import ArxCommand, parse_greedy_kwargs, split_switches
+from commands.crafting import CmdCraft
 from commands.default_cmdsets import CharacterCmdSet
 from commands.syntax.forms import (
     Form,
@@ -570,6 +571,59 @@ class ANamedTextRunsToTheNextNameWord(unittest.TestCase):
     ) -> None:
         parsed = parse(self.COMMAND, f"bob note={left} tier={tier} {right}").kwargs
         self.assertEqual(parsed, {"target": "bob", "note": f"{left} {right}", "tier": tier})
+
+
+class CraftCreateKeepsEveryCapabilityOfItsOldLine(unittest.TestCase):
+    """``craft create`` was typed ``<template>=<name>, <description> [for=<persona>]
+    [from=<item id>]`` on ``main``. Its form reads the same five things, the four clauses in any
+    order, with commas and spaces inside the name and the description."""
+
+    FORM = next(each for each in CmdCraft.forms if each.sub_verb == "create")
+
+    @given(
+        template=TEXTS,
+        name=TEXTS,
+        description=TEXTS,
+        made_for=WORDS,
+        worked_from=st.integers(1, 10**6).map(str),
+        order=st.permutations(["name", "description", "for", "from"]),
+        left_out=st.sets(st.sampled_from(["name", "description", "for", "from"])),
+    )
+    def test_every_clause_is_read_in_any_order(  # noqa: PLR0913 - one value per clause
+        self,
+        template: str,
+        name: str,
+        description: str,
+        made_for: str,
+        worked_from: str,
+        order: list[str],
+        left_out: set[str],
+    ) -> None:
+        given_ = {
+            "name": name,
+            "description": description,
+            "for": made_for,
+            "from": worked_from,
+        }
+        words = [word for word in order if word not in left_out]
+        line = " ".join([template, *(f"{word}={given_[word]}" for word in words)])
+        expected = {"output_template": template} | {
+            {
+                "name": "custom_name",
+                "description": "custom_description",
+                "for": "made_for",
+                "from": "worked_from",
+            }[word]: given_[word]
+            for word in words
+        }
+        self.assertEqual(next(_reads(self.FORM, line)), expected)
+
+    def test_the_form_prints_the_clauses_the_old_line_had(self) -> None:
+        self.assertIn(
+            "craft create <output_template> [name=<custom_name>] [description=<custom_description>]"
+            " [for=<made_for>] [from=<worked_from>]",
+            usage_lines(CmdCraft),
+        )
 
 
 class AHeadTextTakesTheWholeLine(unittest.TestCase):
