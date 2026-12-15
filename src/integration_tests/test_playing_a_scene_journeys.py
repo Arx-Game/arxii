@@ -232,9 +232,7 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertIn(
             "You are not at a place. Join one first.", self.telnet(self.ysmay, "tt nods.")
         )
-        self.assertIn(
-            "No such place here: 'Nowhere'.", self.telnet(self.ysmay, "places join Nowhere")
-        )
+        self.assertIn("'Nowhere' not found.", self.telnet(self.ysmay, "places join Nowhere"))
 
         self.assertIn("You join The Hearth.", self.telnet(self.ysmay, "places join The Hearth"))
         self.telnet(self.ysmay, "tt nods to the empty chair.")
@@ -242,8 +240,8 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertIn("Tabletalk what?", self.telnet(self.ysmay, "tt"))
 
         self.assertIn("You leave The Hearth.", self.telnet(self.ysmay, "places leave"))
-        self.assertIn("You aren't at a place.", self.telnet(self.ysmay, "places leave"))
-        self.assertIn("Join which place?", self.telnet(self.ysmay, "places join"))
+        self.assertIn("That cannot be done now.", self.telnet(self.ysmay, "places leave"))
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "places join"))
 
     def test_the_web_poses_the_same_line(self) -> None:
         result = self.web(self.ysmay, "pose", text="waves.")
