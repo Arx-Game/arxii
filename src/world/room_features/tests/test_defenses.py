@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ExitProfile, RoomProfile
@@ -46,6 +46,36 @@ class ExitBarsDetailsTests(TestCase):
         )
         assert not ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().exists()
         assert ExitBarsDetails.objects.filter(pk=bars.pk).exists()
+
+
+class ReinstallingBarsTests(TestCase):
+    @tag("regression")
+    def test_reinstall_after_bars_destroyed(self):
+        """Regression for #5350. Bars an exit lost to destruction can be installed again.
+
+        The bars row is one per exit and a destroyed row stays (it is dissolved, not deleted),
+        so installing new bars made a second row and broke the one-per-exit key.
+        """
+        from django.utils import timezone
+
+        from world.room_features.services import _install_or_level_bars
+
+        room = ObjectDBFactory(db_key="BarsRoom3", db_typeclass_path="typeclasses.rooms.Room")
+        dest = ObjectDBFactory(db_key="BarsDest3", db_typeclass_path="typeclasses.rooms.Room")
+        exit_obj = ObjectDBFactory(db_key="east", db_typeclass_path="typeclasses.exits.Exit")
+        exit_obj.location = room
+        exit_obj.destination = dest
+        exit_obj.save()
+        exit_profile = ExitProfile.get_or_create_for_exit(exit_obj)
+        ExitBarsDetails.objects.create(
+            exit_profile=exit_profile, level=1, dissolved_at=timezone.now()
+        )
+
+        _install_or_level_bars(exit_profile, 3)
+
+        bars = ExitBarsDetails.objects.get(exit_profile=exit_profile)
+        assert bars.dissolved_at is None
+        assert bars.level == 3
 
 
 class RoomWardAlarmCoexistenceTests(TestCase):

@@ -655,9 +655,16 @@ def _install_or_level_bars(exit_profile, target_level: int) -> None:
 
     from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
 
-    details = ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().first()
+    details = ExitBarsDetails.objects.filter(exit_profile=exit_profile).first()
     if details is None:
         ExitBarsDetails.objects.create(exit_profile=exit_profile, level=max(1, target_level))
+        return
+    if details.dissolved_at is not None:
+        # Bars an exit lost to destruction stay as a row (one per exit): new bars reuse it.
+        details.dissolved_at = None
+        details.level = max(1, target_level)
+        details.last_upgraded_at = _tz.now()
+        details.save(update_fields=["dissolved_at", "level", "last_upgraded_at"])
         return
     if target_level > details.level:
         details.level = target_level
