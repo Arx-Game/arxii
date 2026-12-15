@@ -742,7 +742,7 @@ class CommissioningAShip(JourneyCase):
         )
         self.assertIn("You are not able to do that.", self.telnet(self.hobb, "ship repair"))
         self.assertIn(
-            "'speed'",
+            "'stat' must be one of: handling, armament, hull.",
             self.telnet(self.ysmay, "ship upgrade stat=speed level=2"),
         )
         self.assertIn(
@@ -854,6 +854,7 @@ class CommissioningAShip(JourneyCase):
             "'999999' not found.",
         )
         # A ship she neither owns nor stands on is not hers to name.
+        self.ysmay.move_to(self.quay, quiet=True)
         self.assertEqual(
             self.web(self.ysmay, "ship_status", ship_id=tidesong.pk).detail.message,
             f"'{tidesong.pk}' not found.",

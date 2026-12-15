@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
+    from world.scenes.models import Persona
+
 
 def _every_ship_type(_actor: ObjectDB) -> QuerySet[ShipType]:  # noqa: OBJECTDB_PARAM - a scope
     return ShipType.objects.all()
@@ -41,6 +43,30 @@ def _every_ship_type(_actor: ObjectDB) -> QuerySet[ShipType]:  # noqa: OBJECTDB_
 
 def _every_covenant(_actor: ObjectDB) -> QuerySet[Covenant]:  # noqa: OBJECTDB_PARAM - a scope
     return Covenant.objects.all()
+
+
+def _deck_ids_held_by(persona: Persona) -> list[int]:
+    """The room profiles the persona, or a covenant she is a current member of, holds the deed to.
+
+    ``IsShipOwnerPrerequisite`` asks ``is_owner`` of the ship's deck, and a deed on the deck
+    itself counts there as much as one on the ship's area, so the ships she may name answer to
+    the same deeds (the area deeds are read by ``_covenant_owned_ship_ids``).
+    """
+    from django.db.models import Q  # noqa: PLC0415
+
+    from world.locations.constants import LocationParentType  # noqa: PLC0415
+    from world.locations.models import LocationOwnership  # noqa: PLC0415
+    from world.locations.services import _persona_organization_ids  # noqa: PLC0415
+
+    org_ids = _persona_organization_ids(persona)
+    held = Q(holder_persona=persona) | Q(holder_organization_id__in=org_ids)
+    return list(
+        LocationOwnership.objects.filter(
+            held,
+            parent_type=LocationParentType.ROOM,
+            ended_at__isnull=True,
+        ).values_list("room_profile_id", flat=True)
+    )
 
 
 def _ships_of(actor: ObjectDB) -> QuerySet[ShipDetails]:  # noqa: OBJECTDB_PARAM - the actor
@@ -55,7 +81,11 @@ def _ships_of(actor: ObjectDB) -> QuerySet[ShipDetails]:  # noqa: OBJECTDB_PARAM
     here = Q(building__entry_room__objectdb=actor.location) if actor.location else Q(pk__in=[])
     if persona is None:
         return ShipDetails.objects.filter(here).select_related("building__area")
-    mine = Q(building__owner_persona=persona) | Q(pk__in=_covenant_owned_ship_ids(persona))
+    mine = (
+        Q(building__owner_persona=persona)
+        | Q(pk__in=_covenant_owned_ship_ids(persona))
+        | Q(building__entry_room_id__in=_deck_ids_held_by(persona))
+    )
     return ShipDetails.objects.filter(mine | here).select_related("building__area").distinct()
 
 
