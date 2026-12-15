@@ -64,6 +64,7 @@ class RefusalReason(StrEnum):
     NO_VAULT = "no_vault"
     NOT_ON_VOYAGE = "not_on_voyage"
     NO_TRAVEL_METHOD = "no_travel_method"
+    PROPERTY_BELOW = "property_below"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -97,6 +98,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_VAULT: "There is no vault here.",
     RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
     RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
+    RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough; {minimum} is needed.",
 }
 
 
@@ -127,6 +129,22 @@ class InputRefused(Exception):
 def not_found(typed: str) -> InputRefused:
     """The not-found refusal. It quotes only what was typed and never carries a reason."""
     return InputRefused(NOT_FOUND_TEMPLATE.format(typed=typed))
+
+
+def property_refusal(
+    target: str, prop: str, minimum: int, value: int, *, shows: bool
+) -> tuple[RefusalReason, dict[str, str]]:
+    """The reason and values for a target that holds a property below the level needed.
+
+    One place words it for the picker, the typed refusal and a challenge's prerequisite. A
+    holder with none, or only a hidden source of it (``shows`` False), is "not <property>",
+    so a value that is not shown never reaches a player; one that shows below the level is
+    "not <property> enough".
+    """
+    values = {"target": target, "property": prop, "minimum": str(minimum)}
+    if value > 0 and shows:
+        return RefusalReason.PROPERTY_BELOW, values
+    return RefusalReason.LACKS_PROPERTY, values
 
 
 class ActionDispatchError(Exception):

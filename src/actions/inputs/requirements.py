@@ -11,13 +11,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
-from django.db.models import Q
-
 from actions.errors import (
     NOT_ABLE_MESSAGE,
     TARGET_INVALID_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
     RefusalReason,
+    property_refusal,
 )
 from actions.inputs.shapes import item_of, label_of
 from actions.types import PersonInput
@@ -25,30 +24,11 @@ from actions.types import PersonInput
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.mechanics.property_reader import PropertyReading
+
 # A miss: the reason, and the values that fill its template. A requirement whose line says it
 # all (a thing that is no item) misses with no reason.
 Miss = tuple[RefusalReason | None, dict[str, str]]
-
-
-def read_property(obj: ObjectDB, name: str) -> int:  # noqa: OBJECTDB_PARAM - any prop or person
-    """What ``obj`` holds of the property called ``name``, 0 when it holds none.
-
-    The same read as ``world.mechanics.models.Prerequisite.evaluate``: the stored
-    ``ObjectProperty`` value, or 1 when an active condition on it grants the property (its
-    template's or its current stage's ``properties``), whichever is higher. A granted
-    property carries no magnitude, so it meets a presence check and nothing above it.
-    Step 8 of #5350 replaces this with the one shared reader.
-    """
-    from world.conditions.services import _active_matching_instances  # noqa: PLC0415
-    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
-
-    stored = ObjectProperty.objects.filter(object=obj, property__name=name).first()
-    value = stored.value if stored is not None else 0
-    granted = _active_matching_instances(
-        [obj],
-        Q(condition__properties__name=name) | Q(current_stage__properties__name=name),
-    ).exists()
-    return max(value, 1) if granted else value
 
 
 class Requirement(ABC):
@@ -63,6 +43,18 @@ class Requirement(ABC):
         value: object,
     ) -> Miss | None:
         """None when it holds, else the reason and the values that fill its template."""
+
+    def greys(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        value: object,
+    ) -> bool:
+        """Whether a picker lists a missed entry greyed, with its reason.
+
+        A requirement whose reason would show what the actor may not see says False: the
+        entry is listed as it is for anyone, and the attempt is refused in the shared line.
+        """
+        return True
 
 
 @dataclass(frozen=True)
@@ -111,24 +103,58 @@ class HasCapability(Requirement):
 
 @dataclass(frozen=True)
 class HasProperty(Requirement):
-    """The input holds the property at or above ``minimum``."""
+    """The input holds the property at or above ``minimum``.
+
+    Reads ``world.mechanics.property_reader.read_property``, the one reader every server-side
+    property question asks: a stored row, a tag on the active persona, or an active condition.
+    A property only a hidden condition grants counts toward the minimum, but a miss below the
+    minimum then names no reason (``greys`` is False), so the refusal and the picker never
+    show that the holder carries it.
+    """
 
     name: str
     minimum: int = 1
     line: ClassVar[str] = TARGET_INVALID_MESSAGE
+
+    def _reading(self, value: object) -> PropertyReading:
+        from world.mechanics.models import Property  # noqa: PLC0415
+        from world.mechanics.property_reader import NO_PROPERTY, read_property  # noqa: PLC0415
+
+        holder = _holder_of(value)
+        prop = Property.objects.filter(name=self.name).first()
+        if holder is None or prop is None:
+            return NO_PROPERTY
+        return read_property(holder, prop)
 
     def check(
         self,
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
         value: object,
     ) -> Miss | None:
-        holder = _holder_of(value)
-        if holder is not None and read_property(holder, self.name) >= self.minimum:
+        reading = self._reading(value)
+        if reading.value >= self.minimum:
             return None
-        return RefusalReason.LACKS_PROPERTY, {
-            "target": label_of(value),
-            "property": self.name,
-        }
+        if self._hidden(reading):
+            return None, {}
+        return property_refusal(
+            label_of(value),
+            self.name,
+            self.minimum,
+            reading.value,
+            shows=reading.shows,
+        )
+
+    def greys(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
+        value: object,
+    ) -> bool:
+        return not self._hidden(self._reading(value))
+
+    @staticmethod
+    def _hidden(reading: PropertyReading) -> bool:
+        """Whether the holder carries the property only through sources that do not show."""
+        return reading.value > 0 and not reading.shows
 
 
 @dataclass(frozen=True)

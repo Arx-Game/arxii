@@ -1333,7 +1333,9 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         is highest. A granted property carries no magnitude, so it meets a presence check
         (minimum 1) and nothing above it.
         """
-        from world.mechanics.property_reader import read_property  # noqa: PLC0415
+        from actions.errors import REASON_TEMPLATES, property_refusal  # noqa: PLC0415
+        from actions.inputs.shapes import label_of  # noqa: PLC0415
+        from world.mechanics.property_reader import NO_PROPERTY, read_property  # noqa: PLC0415
         from world.mechanics.types import PrerequisiteEvaluation  # noqa: PLC0415
 
         entity_map = {
@@ -1343,26 +1345,19 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         }
         entity = entity_map[self.property_holder]
 
-        value = read_property(entity, self.property).value if entity is not None else 0
+        reading = read_property(entity, self.property) if entity is not None else NO_PROPERTY
+        if reading.value >= max(self.minimum_value, 1):
+            return PrerequisiteEvaluation(met=True)
 
-        if value == 0:
-            return PrerequisiteEvaluation(
-                met=False,
-                reason=(f"Requires {self.property.name} on {self.get_property_holder_display()}"),
-            )
-
-        if value < self.minimum_value:
-            return PrerequisiteEvaluation(
-                met=False,
-                reason=(
-                    f"Requires {self.property.name} >="
-                    f" {self.minimum_value} on"
-                    f" {self.get_property_holder_display()}"
-                    f" (current: {value})"
-                ),
-            )
-
-        return PrerequisiteEvaluation(met=True)
+        # The words the picker and the typed refusal use for the same miss (#5350).
+        reason, values = property_refusal(
+            label_of(entity) if entity is not None else self.get_property_holder_display(),
+            self.property.name,
+            self.minimum_value,
+            reading.value,
+            shows=reading.shows,
+        )
+        return PrerequisiteEvaluation(met=False, reason=REASON_TEMPLATES[reason].format(**values))
 
 
 class PropertyCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):

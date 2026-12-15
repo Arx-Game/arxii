@@ -686,7 +686,9 @@ def offered_rows(
         available = True
         for requirement in kind.needs:
             miss = requirement.check(actor, entry)
-            if miss is not None:
+            # A miss whose reason would show what she may not see lists the entry as any
+            # other, and the attempt is refused in the shared line.
+            if miss is not None and requirement.greys(actor, entry):
                 available = False
                 reason, values = miss
                 values.setdefault("act", action.name)

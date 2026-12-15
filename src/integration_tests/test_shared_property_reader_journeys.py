@@ -17,11 +17,26 @@ The assertions live in ``_OnePropertyReaderScenes``. The fast tier runs them as
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any, ClassVar
+from unittest.mock import patch
+
 from django.contrib import admin
 from django.forms import modelform_factory
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from evennia.commands.cmdset import CmdSet
+from evennia.objects.models import ObjectDB
 
+from actions.base import Action
+from actions.inputs.binding import offered_rows
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.requirements import HasProperty
+from actions.inputs.shapes import Present
+from actions.registry import ACTIONS_BY_KEY
+from actions.types import ActionContext, ActionResult, TargetType
+from commands.command import ArxCommand
+from commands.syntax.forms import Form
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
@@ -376,3 +391,123 @@ class OnePropertyReader(_OnePropertyReaderScenes, SeededLevelLadderMixin, Journe
         )
 
         self.assertEqual(read_property(gate, self.noble), PropertyReading(1, False))
+
+
+NOT_VALID = "That is not a valid target."
+NEEDS_THREE = 3
+
+
+@dataclass
+class _Anoint(Action):
+    """A probe action: anoint a thing that is noble at level 3 or more (#5350)."""
+
+    key: str = "anoint"
+    name: str = "Anoint"
+    icon: str = "hand"
+    category: str = "test"
+    target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(Present(), needs=(HasProperty("noble", NEEDS_THREE),))
+    }
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        del actor, context
+        return ActionResult(success=True, message=f"You anoint {kwargs['item'].key}.")
+
+
+class _CmdAnoint(ArxCommand):
+    key = "anoint"
+    locks = "cmd:all()"
+    action = _Anoint()
+    forms = (Form("<item>", _Anoint),)
+
+
+class _AnointCmdSet(CmdSet):
+    key = "anoint_probe"
+
+    def at_cmdset_creation(self) -> None:
+        self.add(_CmdAnoint())
+
+
+class _HasPropertyThroughTheReaderScenes:
+    """A target is noble enough by any route the one reader counts, and a miss is worded once.
+
+    Ysmay may anoint a thing that is noble at level 3. Expected lines come from the spec
+    (#5350, "Properties" and "Shared refusal lines"): a target with no source reads "is not
+    noble", one that shows some below the need reads "is not noble enough; 3 is needed", and
+    one whose only source is hidden is listed as any other and refused in the shared
+    "not a valid target" line with no reason.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()  # ty: ignore[unresolved-attribute] - mixed in ahead of a TestCase
+        cls.room = JourneyCase.make_room()
+        cls.ysmay = JourneyCase.make_player("Ysmay", room=cls.room)
+        cls.noble = PropertyFactory(name="noble")
+        cls.plain = ObjectDBFactory(db_key="Plain", location=cls.room)
+        cls.low = ObjectDBFactory(db_key="Low", location=cls.room)
+        ObjectPropertyFactory(object=cls.low, property=cls.noble, value=1)
+        cls.high = ObjectDBFactory(db_key="High", location=cls.room)
+        ObjectPropertyFactory(object=cls.high, property=cls.noble, value=NEEDS_THREE)
+        cls.veiled = ObjectDBFactory(db_key="Veiled", location=cls.room)
+        bloodline = ConditionTemplateFactory(name="Hidden bloodline", is_visible_to_others=False)
+        bloodline.properties.add(cls.noble)
+        apply_condition(cls.veiled, bloodline)
+
+    def setUp(self) -> None:
+        super().setUp()  # ty: ignore[unresolved-attribute] - mixed in ahead of a TestCase
+        patcher = patch.dict(ACTIONS_BY_KEY, {"anoint": _Anoint()})
+        patcher.start()
+        self.addCleanup(patcher.stop)  # ty: ignore[unresolved-attribute]
+        self.ysmay.cmdset.add(_AnointCmdSet)
+
+    def test_the_picker_greys_what_lacks_a_showing_property_with_its_reason(self) -> None:
+        rows = {row.label: row for row in offered_rows(_Anoint(), self.ysmay, "item")}
+
+        self.assertFalse(rows["Plain"].available)
+        self.assertEqual(["Plain is not noble."], rows["Plain"].reasons)
+        self.assertFalse(rows["Low"].available)
+        self.assertEqual(["Low is not noble enough; 3 is needed."], rows["Low"].reasons)
+        self.assertTrue(rows["High"].available)
+
+    def test_a_target_whose_only_source_is_hidden_is_listed_plain_and_refused_plain(self) -> None:
+        rows = {row.label: row for row in offered_rows(_Anoint(), self.ysmay, "item")}
+        self.assertTrue(rows["Veiled"].available)
+        self.assertEqual([], rows["Veiled"].reasons)
+
+        self.assertEqual(NOT_VALID, self.telnet(self.ysmay, "anoint Veiled").strip())  # ty: ignore[unresolved-attribute]
+        self.assertEqual(
+            NOT_VALID,
+            self.web(self.ysmay, "anoint", item="Veiled").detail.message,  # ty: ignore[unresolved-attribute]
+        )
+
+    def test_the_refusal_names_the_same_reason_on_both_clients(self) -> None:
+        line = f"{NOT_VALID} Low is not noble enough; 3 is needed."
+        self.assertEqual(line, self.telnet(self.ysmay, "anoint Low").strip())  # ty: ignore[unresolved-attribute]
+        self.assertEqual(
+            line,
+            self.web(self.ysmay, "anoint", item="Low").detail.message,  # ty: ignore[unresolved-attribute]
+        )
+        self.assertEqual("You anoint High.", self.telnet(self.ysmay, "anoint High").strip())  # ty: ignore[unresolved-attribute]
+
+    def test_a_challenge_prerequisite_gives_the_picker_the_same_reason(self) -> None:
+        need = PrerequisiteFactory(
+            name="Only the noble",
+            property=self.noble,
+            property_holder=PropertyHolder.TARGET,
+            minimum_value=NEEDS_THREE,
+        )
+        evaluated = need.evaluate(self.ysmay, self.low, self.room)
+        self.assertFalse(evaluated.met)
+        self.assertEqual("Low is not noble enough; 3 is needed.", evaluated.reason)
+        self.assertEqual(
+            "Plain is not noble.", need.evaluate(self.ysmay, self.plain, self.room).reason
+        )
+        self.assertTrue(need.evaluate(self.ysmay, self.high, self.room).met)
+
+
+class HasPropertyThroughTheReader(_HasPropertyThroughTheReaderScenes, JourneyCase):
+    """The journey: telnet through the handler, and web through dispatch, on Postgres."""
