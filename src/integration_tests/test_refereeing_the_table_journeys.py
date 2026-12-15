@@ -60,7 +60,12 @@ from world.societies.factories import OrganizationFactory
 from world.species.factories import make_language_with_target, make_understanding_condition
 from world.species.language_services import comprehension_value
 from world.traits.constants import STAT_POINT_VALUE
-from world.traits.factories import CheckSystemSetupFactory, TraitFactory, ensure_check_rank
+from world.traits.factories import (
+    CheckSystemSetupFactory,
+    TraitFactory,
+    ensure_check_rank,
+    ensure_level_ladder,
+)
 from world.traits.models import (
     CharacterTraitChange,
     CharacterTraitValue,
@@ -133,6 +138,7 @@ class _TheLongTable(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        ensure_level_ladder()  # a called check reads its words as ranks on the check ladder
         self.room = self.make_room("The Long Table")
         self.ravenna = self.make_player("Ravenna", room=self.room)
         self.ysmay = self.make_player("Ysmay", room=self.room)
@@ -486,7 +492,7 @@ class RewardingAPlayerByFiat(_TheLongTable):
         )
 
     def test_the_usage_and_who_may_award(self) -> None:
-        self.assertIn("A target character is required.", self.telnet(self.ravenna, "gm award"))
+        self.assertIn("gm award <character> [dev=<dev>]", self.telnet(self.ravenna, "gm award"))
         self.assertIn(AWARD_USAGE, self.telnet(self.ravenna, "gm award Ysmay"))
         self.assertIn(
             "'Ysmay legend=5' not found.", self.telnet(self.ravenna, "gm award Ysmay legend=5")
@@ -644,7 +650,7 @@ class MarkingAndClearingACondition(_TheLongTable):
         )
         self.assertIn(f"[{rows[0]['id']}] Marsh Fever (severity 2)", listed.detail.message)
 
-        self.assertIn(REMOVE_USAGE, self.telnet(self.ravenna, "gm condition remove"))
+        self.assertIn(REMOVE_USAGE, self.telnet(self.ravenna, "gm condition"))
         self.assertIn(
             REMOVE_USAGE,
             self.telnet(self.ravenna, "gm condition remove Ysmay condition=Marsh Fever"),
