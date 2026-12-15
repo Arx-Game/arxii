@@ -13,6 +13,7 @@ from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE
 from actions.registry import get_action
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.models import CharacterSheet
+from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory
 from world.roster.factories import RosterEntryFactory
 from world.scenes.services import create_mask, record_persona_discovery
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
@@ -68,6 +69,8 @@ class OldFaceAcrossActionsTests(TestCase):
         cls.rook.move_to(cls.room, quiet=True)
         cls.own_face = cls.sheet.primary_persona
         cls.mask = create_mask(cls.sheet, name="Stag Mask")
+        cls.technique = TechniqueFactory()
+        CharacterTechniqueFactory(character=cls.viewer.sheet_data, technique=cls.technique)
 
     def _wear(self, persona) -> None:
         # The shared sheet row is the one the action reads; ``self.sheet`` is this test's own copy.
@@ -77,11 +80,18 @@ class OldFaceAcrossActionsTests(TestCase):
 
     def _assert_refused(self, actor, persona) -> None:
         for key in BY_TARGET_PERSONA_ID:
-            result = get_action(key).run(actor, target_persona_id=persona.pk)
+            action = get_action(key)
+            # A cast is asked for a technique before it is aimed, so it is given one.
+            given = {"technique": self.technique} if key == "cast_technique" else {}
+            result = action.run(actor, target_persona_id=persona.pk, **given)
             self.assertFalse(result.success, key)
-            # An action that declares its target as an input answers in the shared line and
-            # quotes the id it was given; the rest keep the one line that names nobody.
-            declares = bool(get_action(key).inputs)
+            # An action that reads the id as an input answers in the shared line and quotes
+            # the id it was given; the rest keep the one line that names nobody.
+            declares = any(
+                "target_persona_id" in kind.web_keys(name)
+                for name, kind in action.inputs.items()
+                if hasattr(kind, "web_keys")
+            )
             said = f"'{persona.pk}' not found." if declares else LOOK_NOT_VISIBLE_MESSAGE
             self.assertEqual(result.message, said, key)
             self.assertFalse(result.data, key)

@@ -21,10 +21,12 @@ Soulfray answer is ``accept|decline dodgesoulfray`` (``world.combat.services.dod
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.maneuver_inputs import AutoPullTier, DodgeTechnique, LegacyIdInputs
+from actions.inputs.kinds import InputKind, Record, Tool
 from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -73,8 +75,18 @@ def _save_default(sheet_id: int, technique_id: int | None) -> None:
 
 
 @dataclass
-class DodgeSettingsAction(Action):
+class DodgeSettingsAction(LegacyIdInputs, Action):
     """Set which technique answers her dodges, Soulfray, and the defensive pull (#5066)."""
+
+    # What ``combat dodgewith``, ``dodgedefault`` and ``autopull`` type, one input each: the
+    # technique for this fight (or ``default``), the technique to save as her default, and the
+    # defensive pull's tier (``off`` is 0). The web sends ``technique_id``, ``save_default``,
+    # ``auto_pull`` and ``pull_tier`` directly.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "technique": Tool(DodgeTechnique(), optional=True),
+        "default_technique": Tool(DodgeTechnique(), optional=True),
+        "autopull": Record(AutoPullTier(), optional=True),
+    }
 
     key: str = "dodge_settings"
     name: str = "Dodge settings"

@@ -323,6 +323,8 @@ class ActionRegistryTests(TestCase):
             "endorse_style_presentation",
             "cast_technique",
             "cast_list",
+            "combat_status",
+            "combat_combos",
             "combat_flee",
             "combat_cover",
             "combat_interpose",

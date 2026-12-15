@@ -14,13 +14,15 @@ the action is driven through ``run()`` or through the scene consent resolution.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
+from actions.definitions.maneuver_inputs import AnyFighter, LegacyIdInputs
+from actions.inputs.kinds import InputKind, Target
 from actions.target_resolution import character_in_front_of
 from actions.types import ActionResult, TargetFilters, TargetType
 
@@ -247,7 +249,7 @@ _TAUNT_NOT_IN_THE_FIGHT = "They are not in this fight."
 
 
 @dataclass
-class TauntAction(_SocialTemplateAction):
+class TauntAction(LegacyIdInputs, _SocialTemplateAction):
     """Taunt: mock, gloat at or provoke someone, in a scene or a fight (#5328).
 
     One action. Outside a fight it is a scene request the target answers (the request flow
@@ -261,6 +263,10 @@ class TauntAction(_SocialTemplateAction):
     ``target`` (the character from telnet) / ``target_persona_id`` (the web), which may name
     either in a fight. Exactly one target.
     """
+
+    # What ``combat taunt <name>`` types: an ally or an opponent of her fight. Optional: a taunt
+    # out of a fight names its target as ``target``.
+    inputs: ClassVar[dict[str, InputKind]] = {"who": Target(AnyFighter(), optional=True)}
 
     key: str = "taunt"
     name: str = "Taunt"

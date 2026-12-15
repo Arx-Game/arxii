@@ -7,10 +7,10 @@ and must find no one by his real name, so nobody can work through the roster to 
 
 from django.test import TestCase, tag
 
+from actions.definitions.fight_shapes import ActiveAlly
+from actions.definitions.maneuver_inputs import AnyFighter
 from actions.definitions.rounds import _resolve_guard_and_ally
 from commands.battle import CmdBattle
-from commands.combat import CmdDeclareTechnique
-from commands.combat_maneuvers import CmdCombat
 from commands.companion import CmdCompanion
 from commands.exceptions import CommandError
 from evennia_extensions.factories import RoomProfileFactory
@@ -64,37 +64,20 @@ class CombatAllyNameTests(_MaskedAllyCase):
             encounter=cls.encounter, character_sheet=cls.rook.sheet_data
         )
 
-    def _declare(self, typed: str):
-        command = self._command(CmdDeclareTechnique)
-        command._target_name = typed
-        return self._takes(
-            lambda _name: command._resolve_ally_target_id(self.wren_in_fight),
-            typed,
-        )
+    def _ally(self, typed: str) -> list:
+        return ActiveAlly().named(self.wren, typed, {})
 
     @tag("regression")
     def test_a_real_name_finds_no_ally_to_target(self) -> None:
-        """Regression for #5403."""
-        self.assertIsNone(self._declare("Rook"))
-        self.assertEqual(self._declare("Stag Mask"), self.rook_in_fight.pk)
-
-    @tag("regression")
-    def test_a_real_name_finds_no_ally_for_a_maneuver(self) -> None:
-        """Regression for #5403."""
-        command = self._command(CmdCombat)
-        self.assertIsNone(self._takes(command._resolve_ally_pk, "Rook"))
-        self.assertEqual(
-            self._takes(command._resolve_ally_pk, "Stag Mask"),
-            self.rook_in_fight.pk,
-        )
+        """Regression for #5403. Every fight command that names an ally reads this shape."""
+        self.assertEqual(self._ally("Rook"), [])
+        self.assertEqual(self._ally("Stag Mask"), [self.rook_in_fight])
 
     @tag("regression")
     def test_a_real_name_finds_neither_ally_nor_opponent_for_an_item(self) -> None:
         """Regression for #5403."""
-        command = self._command(CmdCombat)
-        self.assertIsNone(self._takes(command._resolve_use_item_target, "Rook"))
-        found = command._resolve_use_item_target("Stag Mask")
-        self.assertEqual(found, {"ally_participant_id": self.rook_in_fight.pk})
+        self.assertEqual(AnyFighter().named(self.wren, "Rook", {}), [])
+        self.assertEqual(AnyFighter().named(self.wren, "Stag Mask", {}), [self.rook_in_fight])
 
     @tag("regression")
     def test_a_companion_order_finds_an_ally_only_by_the_face_worn(self) -> None:
@@ -110,9 +93,8 @@ class CombatAllyNameTests(_MaskedAllyCase):
         record_persona_discovery(
             self.mask, self.rook.sheet_data.primary_persona, self.wren.sheet_data
         )
-        command = self._command(CmdCombat)
-        self.assertEqual(command._resolve_ally_pk("Rook"), self.rook_in_fight.pk)
-        self.assertEqual(command._resolve_ally_pk("Stag Mask"), self.rook_in_fight.pk)
+        self.assertEqual(self._ally("Rook"), [self.rook_in_fight])
+        self.assertEqual(self._ally("Stag Mask"), [self.rook_in_fight])
 
 
 class BattleAllyNameTests(_MaskedAllyCase):

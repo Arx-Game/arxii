@@ -182,7 +182,9 @@ class FuryTierNamed(Shape):
         wanted = text.strip()
         if not wanted:
             return []
-        tier = FuryTier.objects.filter(name__iexact=wanted).first()
+        # An underscore for a space (lose_yourself) is the spelling this took before spaces were
+        # read as typed.
+        tier = FuryTier.objects.filter(name__iexact=wanted.replace("_", " ")).first()
         if tier is None and wanted.isdigit():
             tier = FuryTier.objects.filter(depth=int(wanted)).first()
         return [] if tier is None else [tier]

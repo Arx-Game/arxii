@@ -413,7 +413,9 @@ class SeeingTheTrade(_AtTheFord):
             "Fury tiers: Seething: surrender 6 control; Unbound: surrender 12 control (Berserk)",
             told,
         )
-        self.assertIn("Give in with givein=<resonance>:<tier>, writing _ for a space", told)
+        self.assertIn(
+            "Give in with givein=<resonance>:<tier>, typing the tier as it is named", told
+        )
         self.assertIn("Fury declared: Seething: surrender 6 control, giving in to Wrath", told)
         self.assertIn("Pressure: intensity +0, control +0", told)
         self.assertNotIn("Fury: surrendered", told)

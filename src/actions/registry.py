@@ -135,6 +135,7 @@ from actions.definitions.combat_maneuvers import (
     UpgradeComboAction,
     UseItemManeuverAction,
 )
+from actions.definitions.combat_status import CombatCombosAction, CombatStatusAction
 from actions.definitions.communication import (
     EmitAction,
     MutterAction,
@@ -1007,6 +1008,8 @@ _ALL_ACTIONS: list[Action] = [
     ProposeLethalDuelAction(),
     CastTechniqueAction(),
     ListCastableAction(),
+    CombatStatusAction(),
+    CombatCombosAction(),
     StartSceneAction(),
     FinishSceneAction(),
     GrantSceneGMAction(),

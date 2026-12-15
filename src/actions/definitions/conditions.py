@@ -9,7 +9,11 @@ from django.db import transaction
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.definitions.fight_shapes import ActiveAlly
+from actions.definitions.magic_shapes import AnyResonance
+from actions.definitions.maneuver_inputs import LegacyIdInputs
 from actions.errors import ActionDispatchError
+from actions.inputs.kinds import InputKind, Record, Target
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
@@ -357,7 +361,7 @@ def _record_scene_rally(context: Any, actor: ObjectDB) -> str:
 
 
 @dataclass
-class RallyAction(Action):
+class RallyAction(LegacyIdInputs, Action):
     """Rally a friend: one action in a scene or a fight (#2706, #2015, #3771, #5353, #5354).
 
     In a fight it is declared for the round and takes only the helper's social action
@@ -378,6 +382,14 @@ class RallyAction(Action):
 
     # The web persona menu sends the face as an integer ``target`` (#5403).
     persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
+
+    # What ``combat rally <ally>[=<resonance>]`` types; the web sends the ids these read as
+    # ``ally_participant_id`` and ``resonance_id``. Both are optional: a rally out of a fight
+    # names its target as ``target``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(ActiveAlly(), optional=True, kwarg_for_web="ally_participant_id"),
+        "resonance": Record(AnyResonance(), optional=True, kwarg_for_web="resonance_id"),
+    }
 
     key: str = "rally"
     name: str = "Rally"

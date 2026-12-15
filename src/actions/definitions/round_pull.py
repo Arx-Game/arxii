@@ -14,10 +14,12 @@ Dispatch: REGISTRY ``registry_key="combat_pull"`` with ``pull_tier`` and
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.pull_inputs import pull_declaration, pull_inputs
+from actions.inputs.kinds import InputKind
 from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -31,6 +33,12 @@ PULLED = "You pull {count} thread{s} for the round."
 @dataclass
 class PullForTheRoundAction(Action):
     """Declare a thread pull on its own for this round (#5066)."""
+
+    # ``combat pull <tier>=<thread>[:<resonance>][,...]`` types the first two; the web sends
+    # ``pull_tier`` and ``pull_thread_ids``. A burn rides a cast or a clash, so it is not typed.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        name: kind for name, kind in pull_inputs().items() if name in ("pull", "tier")
+    }
 
     key: str = "combat_pull"
     name: str = "Pull threads"
@@ -63,6 +71,9 @@ class PullForTheRoundAction(Action):
         if participant is None:
             return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
         try:
+            typed = pull_declaration(kwargs)
+            if typed is not None:
+                kwargs = {**kwargs, "cast_pull": typed}
             declaration = resolve_pull_from_kwargs(participant.character_sheet, kwargs)
         except MagicError as refusal:
             return ActionResult(success=False, message=refusal.user_message)

@@ -673,7 +673,7 @@ def _forms_line(forms: list) -> str:
     """One compact line naming the caster's alternate forms, or ``""`` (#2901).
 
     The cast list is already dense, so this is an affordance rather than a
-    catalogue: enough to reveal that ``base`` and ``variant=<resonance>``
+    catalogue: enough to reveal that ``/base`` and ``variant=<resonance>``
     exist and what they are called. The sheet carries the full block,
     including forms not yet unlocked.
 

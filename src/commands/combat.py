@@ -35,7 +35,6 @@ from actions.errors import ActionDispatchError
 from actions.types import ActionRef
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
-from commands.pull_parsing import PullParsingMixin
 from commands.syntax.forms import Form
 
 if TYPE_CHECKING:
@@ -46,7 +45,7 @@ if TYPE_CHECKING:
 SECONDARY_SWITCH = "secondary"
 
 
-class _CombatCommandMixin(PullParsingMixin):
+class _CombatCommandMixin:
     """Shared helpers for combat telnet commands.
 
     Provides ``_combat_participant_or_none``, ``_find_technique_id``, and
