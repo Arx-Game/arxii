@@ -371,6 +371,7 @@ class ActionRegistryTests(TestCase):
             "combat_succor",
             "combat_charge",
             "combat_strike",
+            "combat_strike_thing",
             "combat_await_opening",
             "combat_joust",
             "combat_use",
