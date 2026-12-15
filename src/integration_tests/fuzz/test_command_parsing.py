@@ -18,6 +18,7 @@ from typing import Any, ClassVar
 import unittest
 from unittest.mock import patch
 
+from django.db import models
 from evennia import CmdSet
 from hypothesis import assume, example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -624,6 +625,63 @@ class CraftCreateKeepsEveryCapabilityOfItsOldLine(unittest.TestCase):
             " [for=<made_for>] [from=<worked_from>]",
             usage_lines(CmdCraft),
         )
+
+
+class Region(StrEnum):
+    LEFT_ARM = "left_arm"
+    TORSO = "torso"
+
+
+class Layer(models.TextChoices):
+    SKIN_DEEP = "skin_deep", "Skin Deep"
+    OUTER = "outer", "Outer Layer"
+
+
+class AChoiceIsNamedByItsValueOrItsLabel(unittest.TestCase):
+    """A choice is read by its value or its label, in any case and with spaces where the value
+    holds underscores: ``left_arm``, ``left arm`` and ``Left Arm`` are one member."""
+
+    @given(
+        member=st.sampled_from(Region),
+        gaps=st.lists(st.sampled_from([" ", "_", "  ", " _"]), min_size=3, max_size=3),
+        flips=st.lists(st.booleans(), min_size=1, max_size=6),
+        padding=st.sampled_from(["", " "]),
+    )
+    def test_a_choice_reads_its_value_with_spaces_in_any_case(
+        self, member: Region, gaps: list[str], flips: list[bool], padding: str
+    ) -> None:
+        typed = member.value.replace("_", gaps[0])
+        typed = "".join(
+            char.upper() if flips[index % len(flips)] else char.lower()
+            for index, char in enumerate(typed)
+        )
+        action = fake_action("pick", {"region": Choice(Region)})
+        command = fake_command(Form("<region>", action), key="pick")
+        self.assertEqual(parse(command, padding + typed).kwargs, {"region": member})
+
+    @given(
+        member=st.sampled_from(Layer),
+        flips=st.lists(st.booleans(), min_size=1, max_size=6),
+        gap=st.sampled_from([" ", "  ", "\t"]),
+    )
+    def test_a_choice_reads_its_label_in_any_case(
+        self, member: Layer, flips: list[bool], gap: str
+    ) -> None:
+        typed = member.label.replace(" ", gap)
+        typed = "".join(
+            char.upper() if flips[index % len(flips)] else char.lower()
+            for index, char in enumerate(typed)
+        )
+        action = fake_action("pick", {"layer": Choice(Layer)})
+        command = fake_command(Form("<layer>", action), key="pick")
+        self.assertEqual(parse(command, typed).kwargs, {"layer": member})
+
+    @given(typed=st.text(alphabet="xyz ", min_size=1, max_size=8))
+    def test_a_word_that_is_no_member_lists_what_is_valid(self, typed: str) -> None:
+        assume(typed.strip())
+        action = fake_action("pick", {"region": Choice(Region)})
+        command = fake_command(Form("<region>", action), key="pick")
+        self.assertEqual(refusal_of(command, typed), "'region' must be one of: left_arm, torso.")
 
 
 class AHeadTextTakesTheWholeLine(unittest.TestCase):

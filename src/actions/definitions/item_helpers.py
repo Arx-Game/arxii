@@ -11,8 +11,6 @@ from typing import Any
 
 from evennia.objects.models import ObjectDB
 
-from actions.errors import TARGET_INVALID_MESSAGE
-from actions.inputs.requirements import Miss, Requirement
 from actions.inputs.shapes import NamedRow
 from actions.target_menu_types import (
     MENU_TARGET_KEY,
@@ -214,17 +212,3 @@ ANY_FACET = NamedRow(Facet, lambda _: Facet.objects.all())
 ANY_STYLE = NamedRow(Style, lambda _: Style.objects.all())
 CRAFTABLE_TEMPLATE = NamedRow(ItemTemplate, lambda _: ItemTemplate.objects.filter(is_active=True))
 ANY_TEMPLATE = NamedRow(ItemTemplate, lambda _: ItemTemplate.objects.all())
-
-
-class IsItemObject(Requirement):
-    """The input is an item, or the game object of one: ``IsItem`` for an act whose callers
-    (a servant, a staged flow, a REST view) hold the object and not the row."""
-
-    line = TARGET_INVALID_MESSAGE
-
-    def check(
-        self,
-        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
-        value: object,
-    ) -> Miss | None:
-        return None if resolve_item_instance(value) is not None else (None, {})

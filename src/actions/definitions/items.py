@@ -14,7 +14,6 @@ from actions.constants import ActionCategory, TargetKind
 from actions.definitions.item_helpers import (
     ANY_TEMPLATE,
     MENU_TARGET_KEY,
-    IsItemObject,
     emit_typed_item_intent,
     resolve_item_instance,
     resolve_typed_item,
@@ -44,7 +43,7 @@ from actions.errors import (
     TARGET_MISSING_MESSAGE,
 )
 from actions.inputs.kinds import Choice, InputKind, Record, Target
-from actions.inputs.requirements import Open
+from actions.inputs.requirements import IsItem, Open
 from actions.inputs.shapes import (
     Carried,
     ContainerInReach,
@@ -179,7 +178,7 @@ class EquipAction(_EquipmentAction):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
     }
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -214,7 +213,7 @@ class UnequipAction(_EquipmentAction):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
     }
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -343,7 +342,7 @@ class PutInAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
         "container": Target(ContainerInReach()),
     }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_PUT_CONTAINER})

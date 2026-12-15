@@ -46,7 +46,7 @@ from actions.errors import (
 )
 from actions.inputs.binding import bind_inputs, offered_rows
 from actions.inputs.kinds import Choice, InputKind, Number, Pair, PairValue, ShapedInput, Target
-from actions.inputs.requirements import HasCapability, HasProperty, Requirement
+from actions.inputs.requirements import HasCapability, HasProperty, IsItem, Requirement
 from actions.inputs.shapes import (
     Carried,
     ContainerInReach,
@@ -65,6 +65,7 @@ from actions.player_interface import (
 )
 from actions.prerequisites import Prerequisite
 from actions.registry import ACTIONS_BY_KEY
+from actions.target_menu_types import MENU_TARGET_KEY
 from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
 from commands.evennia_overrides.movement import CmdGive
 from commands.evennia_overrides.perception import CmdLook
@@ -1119,6 +1120,59 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(caught.exception.user_message, f"'{missing}zz' not found.")
         given_ = parse_line(actor, CmdGive(), "velvet cape to Charlie", [])
         self.assertEqual(given_.kwargs["item"].display_name, "Velvet Cape")
+
+    @given(
+        extras=st.dictionaries(st.sampled_from(["note", "text", "kind2"]), st.text(max_size=8)),
+        nobody=st.integers(10**6, 10**7),
+    )
+    @settings(max_examples=25, deadline=None)
+    def test_a_web_item_wire_with_no_label_never_prints_the_wire(
+        self, extras: dict[str, str], nobody: int
+    ) -> None:
+        """The wire is a dict, and a refusal never quotes one. With no label the line names the
+        item the wire points at while the actor holds it or sees it lie in her reach, and is
+        the shared "not a valid target" line for an id nobody has or an item she cannot
+        reach (a piece worn by someone hidden), so the id of an item she cannot see never
+        gives its name away."""
+        actor = self.actor()
+        lantern = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Dropped Lantern"),
+            game_object=ObjectDBFactory(db_key="Dropped Lantern", location=actor.location),
+        )
+        charlie = self.person("Charlie")
+        cases = {
+            nobody: TARGET_INVALID_MESSAGE,
+            self.item("Silk Cape").pk: TARGET_INVALID_MESSAGE,
+            lantern.pk: "'Dropped Lantern' not found.",
+        }
+        for item_pk, expected in cases.items():
+            wire = {"kind": "items", "target_id": item_pk, **extras}
+            with self.assertRaises(InputRefused) as caught:
+                bind_inputs(GiveAction(), actor, {MENU_TARGET_KEY: wire, "recipient": charlie})
+            self.assertEqual(caught.exception.user_message, expected)
+            self.assertNotIn("{", caught.exception.user_message)
+        shown = {MENU_TARGET_KEY: "Dusty Lamp"}
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(
+                GiveAction(),
+                actor,
+                {MENU_TARGET_KEY: {"kind": "items", "target_id": nobody}, "recipient": charlie},
+                labels=shown,
+            )
+        self.assertEqual(caught.exception.user_message, "'Dusty Lamp' not found.")
+
+    def test_an_items_game_object_is_an_item_to_the_requirement(self) -> None:
+        """The core requirement reads an item's game object as the item it belongs to, as
+        ``Carried`` does; an object with no item behind it still is not one."""
+        actor = self.actor()
+        cape = self.item("Velvet Cape")
+        self.assertIsNone(IsItem().check(actor, cape))
+        self.assertIsNone(IsItem().check(actor, cape.game_object))
+        self.assertEqual(IsItem().check(actor, self.thing_held("Pebble")), (None, {}))
+        bound = bind_inputs(
+            GiveAction(), actor, {"item": cape.game_object, "recipient": self.person("Charlie")}
+        )
+        self.assertEqual(bound["item"], cape.game_object)
 
     def thing_held(self, key: str) -> ObjectDB:
         return ObjectDB.objects.get(db_key=key, db_location_id=self.person_pks["Ysmay"])

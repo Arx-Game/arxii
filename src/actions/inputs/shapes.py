@@ -436,7 +436,7 @@ class Carried(Shape):
         return [
             each
             for each in actor.contents
-            if each.character_sheet is None and _item_of(each) is None
+            if each.character_sheet is None and item_of(each) is None
         ]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
@@ -445,7 +445,7 @@ class Carried(Shape):
                 return True
             # An item's game object, as a caller that holds the object and not the row sends it:
             # the same rule reads the row it belongs to.
-            value = _item_of(value)
+            value = item_of(value)
         return (
             isinstance(value, ItemInstance)
             and self._carried(actor, value)
@@ -483,7 +483,7 @@ class Carried(Shape):
         return ItemInstance.objects.in_play().filter(pk=item_id).first()
 
 
-def _item_of(
+def item_of(
     value: object,  # noqa: OBJECTDB_PARAM - an item's row, or the object a row is attached to
 ) -> ItemInstance | None:
     """The item a value is: the row itself, or the row the object is attached to."""
@@ -506,7 +506,7 @@ def _items_near(
     rows = {
         row.pk: row
         for each in here
-        if (row := _item_of(each)) is not None
+        if (row := item_of(each)) is not None
         and row.contained_in_id is None
         and perceives(actor, each)
     }
@@ -541,7 +541,7 @@ class ItemSeen(Shape):
     def _container(self, bound: dict[str, Any]) -> ItemInstance | None:
         if self.container_input is None:
             return None
-        return _item_of(bound.get(self.container_input))
+        return item_of(bound.get(self.container_input))
 
     def _context_given(self, bound: dict[str, Any]) -> bool:
         """Whether the line gave an owner or a container, usable or not."""
@@ -576,7 +576,7 @@ class ItemSeen(Shape):
 
         if isinstance(value, ObjectDB):
             # An item's game object, as a caller that holds the object and not the row sends it.
-            value = _item_of(value)
+            value = item_of(value)
         if not isinstance(value, ItemInstance):
             return False
         if finds_by_real_name(actor) and self._inside(value, bound):
@@ -627,7 +627,7 @@ class ContainerInReach(Shape):
         return [row for row in _items_near(actor) if row.template.is_container]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        row = _item_of(value)
+        row = item_of(value)
         if row is None:
             return False
         if finds_by_real_name(actor):
@@ -875,7 +875,7 @@ class ItemOrRoomObject(ItemSeen):
             each
             for each in room.contents
             if each.character_sheet is None
-            and _item_of(each) is None
+            and item_of(each) is None
             and not each.destination
             and perceives(actor, each)
         ]

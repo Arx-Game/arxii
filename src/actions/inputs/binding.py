@@ -13,6 +13,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
+from django.db.models import Choices
 from evennia.objects.models import ObjectDB
 
 from actions.errors import (
@@ -35,12 +36,13 @@ from actions.inputs.kinds import (
     Text,
 )
 from actions.inputs.requirements import Requirement
-from actions.inputs.shapes import PersonSeen, Shape, label_of
+from actions.inputs.shapes import PersonSeen, Shape, label_of, perceives
 from actions.kwarg_parsing import truthy_kwarg
 from actions.target_menu_types import INPUT_CONTAINER_ITEM, INPUT_OWNER_PERSONA, MENU_TARGET_KEY
 from actions.types import PersonInput
 from commands.exceptions import CommandError
 from commands.parsing import parse_choice, parse_whole_number
+from world.items.models import ItemInstance
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -394,8 +396,24 @@ def _absent_option(name: str, kind: InputKind) -> object:
     raise InputRefused(TARGET_MISSING_MESSAGE)
 
 
+def _plain(text: str) -> str:
+    """``text`` lower-cased, with runs of spaces and underscores read as one space."""
+    return re.sub(r"[\s_]+", " ", text.strip().lower())
+
+
 def _choice(name: str, kind: Choice, text: str) -> Any:
-    """The enum member ``text`` names, with the one line ``parse_choice`` words."""
+    """The enum member ``text`` names, with the one line ``parse_choice`` words.
+
+    A member is named by its value or its label, in any case and with spaces for underscores
+    (``left_arm``, ``left arm`` and ``Left Arm`` are one member).
+    """
+    typed = _plain(text)
+    for member in kind.enum:
+        names = [member.value, member.name]
+        if isinstance(member, Choices):
+            names.append(str(member.label))
+        if typed in {_plain(each) for each in names}:
+            return member
     try:
         return kind.enum(parse_choice(name, text, [member.value for member in kind.enum]))
     except CommandError as exc:
@@ -453,21 +471,58 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
     quoted = labels.get(sent[0] if sent is not None else "") or labels.get(name)
     if sent is not None:
         found = shape.lookup_id(actor, raw_id, sent[2])
-        quoted = quoted or str(raw_id)
         if found is None:
-            raise not_found(quoted)
+            raise _unfound(actor, quoted, raw_id, None)
     elif isinstance(raw, str):
         found = _pick(shape, actor, raw, bound, quoted or raw)
     else:
         found = raw
         quoted = quoted or label_of(found)
     if not shape.admits(actor, found, bound):
-        raise not_found(quoted)
+        raise _unfound(actor, quoted, raw_id, found)
     if isinstance(shape, PersonSeen) and shape.not_self and _is_actor(actor, found):
         raise InputRefused(TARGET_INVALID_MESSAGE)
     for requirement in kind.needs:
         _require(action, actor, requirement, found)
     return found
+
+
+def _unfound(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    quoted: str | None,
+    raw_id: object,
+    found: object | None,
+) -> InputRefused:
+    """The refusal for a thing the actor may not use, quoting what the client showed.
+
+    A client that sent no label is quoted its id, which it chose itself. The typed menu's wire
+    is a dict and is never printed: with no label it is quoted the name of the item it points
+    at while that item is in the actor's reach and perceived by her, else the shared line for
+    a target that is not valid, so the id of an item she cannot see never gives its name away.
+    """
+    if quoted:
+        return not_found(quoted)
+    if not isinstance(raw_id, dict):
+        return not_found(str(raw_id))
+    if isinstance(found, ItemInstance) and _in_reach(actor, found):
+        return not_found(found.display_name)
+    return InputRefused(TARGET_INVALID_MESSAGE)
+
+
+def _in_reach(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    item: ItemInstance,
+) -> bool:
+    """Whether the item is carried by the actor, or lies in her hands or room and is
+    perceived by her."""
+    if actor.carried_items.get(item.pk) is not None:
+        return True
+    game_object = item.game_object
+    return (
+        game_object is not None
+        and game_object.location in (actor, actor.location)
+        and perceives(actor, game_object)
+    )
 
 
 def _sent_id(

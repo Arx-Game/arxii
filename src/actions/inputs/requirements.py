@@ -19,7 +19,7 @@ from actions.errors import (
     TARGET_UNAVAILABLE_MESSAGE,
     RefusalReason,
 )
-from actions.inputs.shapes import label_of
+from actions.inputs.shapes import item_of, label_of
 from actions.types import PersonInput
 
 if TYPE_CHECKING:
@@ -147,10 +147,13 @@ class Open(Requirement):
 
 @dataclass(frozen=True)
 class IsItem(Requirement):
-    """The input is an item, not an object with no item behind it: the act works on items.
+    """The input is an item, or the game object of one, not an object with no item behind it:
+    the act works on items.
 
     A thing the actor holds is found whatever it is, so this is what refuses a pebble to a
-    ``give`` in the shared line for a found target that cannot be used.
+    ``give`` in the shared line for a found target that cannot be used. A caller that holds
+    an item's game object and not its row (a servant, a staged flow, a REST view) is read as
+    the item the object is attached to, the way ``Carried`` reads it.
     """
 
     line: ClassVar[str] = TARGET_INVALID_MESSAGE
@@ -160,9 +163,7 @@ class IsItem(Requirement):
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
         value: object,
     ) -> Miss | None:
-        from world.items.models import ItemInstance  # noqa: PLC0415
-
-        return None if isinstance(value, ItemInstance) else (None, {})
+        return None if item_of(value) is not None else (None, {})
 
 
 def _holder_of(value: object) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - a prop or a person
