@@ -7,9 +7,10 @@ between the three currencies:
   part is the highest level whose baseline is at or below the points, and the fraction is the
   progress toward the next baseline. Level 0 is 0 points, so below level 1 the level is
   fractional too, and negative points are a negative level that mirrors the positive one.
-- ``level_share`` turns a sized modifier into a share of a level. A modifier's size is a
-  fraction of one level's width at the modifier's own level, so a low-level modifier is worth
-  less to a higher-level holder, whose level is wider.
+- ``level_share`` turns a sized modifier into a share of the holder's levels. A modifier's size
+  is a step of a fraction of a level up the table from the modifier's own level, and the share
+  is the levels those points span from the holder's level, so a low-level modifier is worth
+  less to a higher-level holder, whose levels are wider.
 - ``levels_to_points`` is the inverse: a check reads a level term as the points between the
   holder's level and the level the term reaches, walking the authored rows, so a term of two
   levels is worth more at level 3 than at level 1 and a penalty walks down the table.
@@ -60,36 +61,31 @@ def points_to_level(points: int) -> Decimal:
     rows, or when ``points`` lie past the top authored baseline.
     """
     table = load_baselines(ModifierLane.CHECK)
-    if not table.levels:
-        msg = "The check lane has no level baseline rows to turn points into a level."
-        raise ModifierConfigError(msg)
-    if points < 0:
-        return -points_to_level(-points)
-    index = _highest_row_at_or_below(table.baselines, points)
-    if index < 0:
-        return Decimal(points) / Decimal(table.width(0))
-    level = table.levels[index]
-    progress = points - table.baselines[index]
-    if progress == 0:
-        return Decimal(level)
-    return Decimal(level) + Decimal(progress) / Decimal(table.width(level))
+    return _level_at_points(table, Decimal(points))
 
 
 def level_share(size: int, *, modifier_level: int, holder_level: int) -> Decimal:
-    """A modifier's share of one level for a holder, on the CHECK lane.
+    """A modifier's share of the holder's levels, on the CHECK lane.
 
-    ``fraction(size) x width(modifier_level) / width(holder_level)``. The fall-off rule: a
-    level 1 modifier is worth less to a level 10 holder than a level 10 modifier is, because
-    the holder's level is wider. A modifier of a higher level than its holder is worth more
-    than its fraction, and nothing raises. Raises ``ModifierConfigError`` when ``size`` has no
-    CHECK-lane fraction row or either width cannot be read.
+    The modifier is worth the points of a step up the table from ``modifier_level`` by the
+    size's fraction (the same step ``ValueTable.value`` reads, unrounded). The share is how
+    many levels those points span from ``holder_level``, walking the rows, so it is the exact
+    inverse of ``levels_to_points``. The fall-off rule: a level 1 modifier is worth less to a
+    level 10 holder than a level 10 modifier is, because the holder's levels are wider. A
+    modifier of a higher level than its holder is worth more than its fraction, and nothing
+    raises. Raises ``ModifierConfigError`` when ``size`` has no CHECK-lane fraction row or the
+    walk needs a row the lane does not have, or the points lie past the top authored baseline.
     """
     fraction = load_value_table(ModifierLane.CHECK).fractions.get(size)
     if fraction is None:
         msg = f"The check lane has no size fraction row for size {size}."
         raise ModifierConfigError(msg)
     table = load_baselines(ModifierLane.CHECK)
-    return fraction * Decimal(table.width(modifier_level)) / Decimal(table.width(holder_level))
+    points = baseline_at_level(table, Decimal(modifier_level) + fraction) - Decimal(
+        table.baseline(modifier_level)
+    )
+    holder = Decimal(table.baseline(holder_level))
+    return _level_at_points(table, holder + points) - Decimal(holder_level)
 
 
 def levels_to_points(levels: Decimal, *, holder_level: int) -> int:
@@ -167,7 +163,29 @@ def healing_range(level: Decimal) -> tuple[int, int]:
     )
 
 
-def _highest_row_at_or_below(baselines: tuple[int, ...], points: int) -> int:
+def _level_at_points(table: BaselineTable, points: Decimal) -> Decimal:
+    """The fractional level ``points`` reach on ``table``: the walk behind ``points_to_level``.
+
+    Negative points mirror. Points between 0 and level 1's baseline are a fraction of the first
+    step. Raises ``ModifierConfigError`` when ``table`` has no rows or ``points`` are past its
+    top baseline.
+    """
+    if not table.levels:
+        msg = "The check lane has no level baseline rows to turn points into a level."
+        raise ModifierConfigError(msg)
+    if points < 0:
+        return -_level_at_points(table, -points)
+    index = _highest_row_at_or_below(table.baselines, points)
+    if index < 0:
+        return points / Decimal(table.width(0))
+    level = table.levels[index]
+    progress = points - table.baselines[index]
+    if progress == 0:
+        return Decimal(level)
+    return Decimal(level) + progress / Decimal(table.width(level))
+
+
+def _highest_row_at_or_below(baselines: tuple[int, ...], points: Decimal) -> int:
     """The index of the last baseline that is at or below ``points``, or -1 when none is."""
     low, high = 0, len(baselines)
     while low < high:

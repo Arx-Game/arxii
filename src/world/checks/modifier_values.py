@@ -4,9 +4,9 @@ Pure readers over ``ModifierSizeFraction``, ``ModifierValue``, ``ModifierLevelBa
 ``LevelTier`` and ``ModifierTaper``. Each reads a lane's rows through
 ``core.table_cache``: loaded once per process and again after a write to that table.
 
-A modifier's value is derived: its size's fraction times one level's width at the level
-it was applied at. A ``ModifierValue`` row at exactly that level and size overrides the
-derived number.
+A modifier's value is derived: a step of its size's fraction of a level, walked up the
+baseline table from the level it was applied at (a penalty walks down). A ``ModifierValue``
+row at exactly that level and size overrides the derived number.
 
 The baselines are the check ladder and the unit of every bonus (#5093): rank N starts at
 the level-N baseline total, and ``level_width`` is one level's worth of points. The
@@ -115,10 +115,12 @@ class ValueTable:
         """The modifier's magnitude at ``level`` and ``size``, or None when none is defined.
 
         The override row at exactly this level and size wins. Otherwise the size's
-        fraction times one level's width at ``level``, rounded half up, never below 1
-        while the fraction is nonzero. None when the size has no fraction and no override.
-        Raises ``ModifierConfigError`` when a fraction needs a width the lane's baseline
-        rows cannot give.
+        fraction is a step up the table from ``level``: the baseline ``fraction`` of a level
+        above, minus the baseline at ``level``, rounded half up, never below 1 while the
+        fraction is nonzero. A fraction of 1 or less is the fraction times one level's width;
+        a fraction above 1 keeps walking the rows and stays on the curve. None when the size
+        has no fraction and no override. Raises ``ModifierConfigError`` when the walk needs a
+        baseline row the lane does not have.
         """
         override = self.overrides.get((level, size))
         if override is not None:
@@ -126,21 +128,26 @@ class ValueTable:
         fraction = self.fractions.get(size)
         if fraction is None:
             return None
-        magnitude = round_half_up(fraction * self.baselines.width(level))
+        from world.checks.levels import baseline_at_level  # noqa: PLC0415 - levels imports us
+
+        rise = baseline_at_level(self.baselines, Decimal(level) + fraction) - Decimal(
+            self.baselines.baseline(level)
+        )
+        magnitude = round_half_up(rise)
         return max(1, magnitude) if fraction > 0 else magnitude
 
     def signed_value(self, authored_value: int, level: int | None, size: int | None) -> int | None:
         """The table's number for a sized modifier, signed like its authored row, or None.
 
-        A bonus is ``value`` at ``level`` and ``size``: the size's fraction times one level's
-        width above the level. A penalty walks the table down instead: the baseline at
-        ``level`` minus the baseline ``fraction`` of a level lower, which may cross level 0
-        into the mirror. An override row at the exact level and size gives either sign its
-        magnitude. A penalty never rounds to 0 while the fraction is nonzero. None (keep the
-        flat authored value) when the source has no level or no size, its authored value is 0,
-        or no override or fraction covers the pair. Shared by every sized source on a lane:
-        technique buffs (#4594) and worn items (#4628). Raises ``ModifierConfigError`` when the
-        walk needs a baseline row the lane does not have.
+        A bonus is ``value`` at ``level`` and ``size``: the baseline the size's fraction of a
+        level above ``level``, minus the baseline at ``level``. A penalty walks the table down
+        instead: the baseline at ``level`` minus the baseline ``fraction`` of a level lower,
+        which may cross level 0 into the mirror. An override row at the exact level and size
+        gives either sign its magnitude. A penalty never rounds to 0 while the fraction is
+        nonzero. None (keep the flat authored value) when the source has no level or no size,
+        its authored value is 0, or no override or fraction covers the pair. Shared by every
+        sized source on a lane: technique buffs (#4594) and worn items (#4628). Raises
+        ``ModifierConfigError`` when the walk needs a baseline row the lane does not have.
         """
         if level is None or size is None or authored_value == 0:
             return None

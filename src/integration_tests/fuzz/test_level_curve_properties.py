@@ -20,12 +20,20 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.exceptions import ModifierConfigError
 from world.checks.levels import (
+    baseline_at_level,
+    level_share,
     levels_to_points,
     points_to_level,
     points_to_level_share,
     value_at_level,
 )
-from world.checks.modifier_values import BaselineTable, TierTable, ValueTable, load_baselines
+from world.checks.modifier_models import ModifierSizeFraction
+from world.checks.modifier_values import (
+    BaselineTable,
+    TierTable,
+    ValueTable,
+    load_baselines,
+)
 from world.checks.test_helpers import DOUBLING_LADDER, seed_doubling_ladder
 from world.checks.types import round_half_up
 from world.traits.factories import ensure_level_ladder
@@ -169,6 +177,55 @@ class LevelFunctionProperties(HypothesisTestCase):
         bonus = values.signed_value(1, level, ModifierSize.LARGE)
         self.assertLessEqual(penalty, -1)
         self.assertLessEqual(-penalty, bonus)
+
+    @given(
+        level=st.integers(min_value=1, max_value=TOP_LEVEL - 2),
+        tenths=st.integers(min_value=1, max_value=30),
+    )
+    def test_a_bonus_walks_up_the_table_by_its_fraction(self, level: int, tenths: int) -> None:
+        """A step of ``f`` levels up is the baseline ``f`` above, minus the level's own."""
+        fraction = Decimal(tenths) / 10
+        values = ValueTable(fractions={ModifierSize.LARGE: fraction}, baselines=self.table)
+        if level + fraction > TOP_LEVEL:
+            with self.assertRaises(ModifierConfigError):
+                values.signed_value(1, level, ModifierSize.LARGE)
+            return
+        expected = round_half_up(
+            baseline_at_level(self.table, Decimal(level) + fraction)
+            - Decimal(self.table.baseline(level))
+        )
+        self.assertEqual(values.signed_value(1, level, ModifierSize.LARGE), expected)
+
+    @given(
+        level=st.integers(min_value=1, max_value=TOP_LEVEL - 2),
+        tenths=st.integers(min_value=1, max_value=30),
+    )
+    def test_a_penalty_walks_down_the_table_by_its_fraction(self, level: int, tenths: int) -> None:
+        """A step of ``f`` levels down is the baseline ``f`` below, minus the level's own."""
+        fraction = Decimal(tenths) / 10
+        values = ValueTable(fractions={ModifierSize.LARGE: fraction}, baselines=self.table)
+        expected = round_half_up(
+            baseline_at_level(self.table, Decimal(level) - fraction)
+            - Decimal(self.table.baseline(level))
+        )
+        self.assertEqual(values.signed_value(-1, level, ModifierSize.LARGE), expected)
+
+    def test_a_fraction_above_one_stays_on_the_curve(self) -> None:
+        """One and a half levels up from level 1 is the 1.5 point on the table, not 1.5 widths."""
+        values = ValueTable(fractions={ModifierSize.MAJOR: Decimal("1.5")}, baselines=self.table)
+        # Level 1 is 10, level 2 is 30, level 3 is 70: 1.5 levels up reads 50, so 40 points.
+        self.assertEqual(values.signed_value(1, 1, ModifierSize.MAJOR), 40)
+
+    def test_a_level_share_is_the_walked_level_the_points_reach(self) -> None:
+        """A level 3 modifier of one level is 80 points: from level 1 (10) that reaches 90."""
+        ModifierSizeFraction.objects.update_or_create(
+            lane=CHECK, size=ModifierSize.FULL, defaults={"fraction": Decimal(1)}
+        )
+        # 80 points from holder level 1 (10 points) reaches 90, between level 3 (70) and 4 (150).
+        self.assertEqual(
+            level_share(ModifierSize.FULL, modifier_level=3, holder_level=1),
+            points_to_level(90) - 1,
+        )
 
     @given(
         holder_level=st.integers(min_value=0, max_value=TOP_LEVEL),
