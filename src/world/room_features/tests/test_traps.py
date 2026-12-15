@@ -145,6 +145,8 @@ class TrapDisarmActionTest(_TrapSceneMixin, TestCase):
         super().setUp()
         self.character.location = self.room
         self.character.save()
+        # Disarm finds only a trap the actor has detected (or that is plain to see).
+        self.trap.detected_by.add(self.sheet)
 
     def test_successful_disarm_disarms_trap(self) -> None:
         action = get_action("disarm_trap")
