@@ -1257,11 +1257,9 @@ class CatchingUpOnTidings(JourneyCase):
         self.assertIn("The tidings of your circles:", told)
         self.assertIn("slew the wyrm", told)
         self.assertIn("consorts with the abyss", told)
+        self.assertIn("tidings local", self.telnet(self.ysmay, "tidings gossip"))
         self.assertIn(
-            "Usage: tidings  or  tidings local", self.telnet(self.ysmay, "tidings gossip")
-        )
-        self.assertIn(
-            "There is no notice board or crier here; local tidings are found where folk gather.",
+            "That cannot be done now. No notice board or town crier is here.",
             self.telnet(self.ysmay, "tidings local"),
         )
 
@@ -1288,7 +1286,7 @@ class CatchingUpOnTidings(JourneyCase):
         stray = CharacterFactory(db_key="Stray", location=self.lantern)
         CharacterSheetFactory(character=stray)
         self.assertIn(
-            "You have no active character to catch up on the tidings with.",
+            "There are no tidings circulating in your circles right now.",
             self.telnet(stray, "tidings"),
         )
 
@@ -1301,7 +1299,7 @@ class CatchingUpOnTidings(JourneyCase):
         self.ysmay.location = square
         self.ysmay.save()
         self.assertIn(
-            "There is no notice board or crier here", self.telnet(self.ysmay, "tidings local")
+            "No notice board or town crier is here.", self.telnet(self.ysmay, "tidings local")
         )
 
         board = RoomFeatureInstance.objects.create(
