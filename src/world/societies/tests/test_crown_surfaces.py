@@ -73,7 +73,7 @@ class CrownActionTests(CrownSurfaceFixture):
 
     def test_casting_records_the_vote_at_the_actors_weight(self):
         bid = call_crown_vote(self.buns, self.city, self.bob)
-        result = CastCrownVoteAction().run(self.character, bid_id=bid.pk, in_favor=True)
+        result = CastCrownVoteAction().run(self.character, bid_id=bid.pk, side="for")
         self.assertTrue(result.success, result.message)
         vote = CrownVote.objects.get(bid=bid, character_sheet=self.sheet)
         self.assertEqual((vote.weight, vote.in_favor, vote.persona), (20, True, self.bob))
@@ -94,7 +94,7 @@ class CrownApiTests(CrownSurfaceFixture):
         self.assertTrue(data["may_call"])
 
         bid = call_crown_vote(self.buns, self.city, self.bob)
-        CastCrownVoteAction().run(self.character, bid_id=bid.pk, in_favor=True)
+        CastCrownVoteAction().run(self.character, bid_id=bid.pk, side="for")
         data = self._get()
         self.assertEqual(data["bid"]["bidder"], "Dread Buns")
         self.assertEqual(data["bid"]["status"], CrownBidStatus.OPEN)

@@ -890,18 +890,23 @@ class KeepingALabStation(JourneyCase):
         hub = self.telnet(self.ysmay, "lab")
         self.assertIn("Station actions", hub)
         self.assertIn("There is no Lab station here.", hub)
-        self.assertIn(
-            "Unknown lab action 'frobnicate'. Try: install, repair, upgrade.",
-            self.telnet(self.ysmay, "lab frobnicate"),
-        )
+        usage = self.telnet(self.ysmay, "lab frobnicate")
+        for line in (
+            "lab install [level=<number>]",
+            "lab upgrade level=<number>",
+            "lab repair points=<number>",
+        ):
+            self.assertIn(line, usage)
         self.assertIn(
             "You don't have standing to build here.", self.telnet(self.hobb, "lab install")
         )
         self.assertIn(
-            "Usage: lab install level=<n>.",
+            "'level' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "lab install level=two"),
         )
-        self.assertIn("Usage: lab upgrade level=<n>.", self.telnet(self.ysmay, "lab upgrade"))
+        self.assertIn(
+            "'level' must be a whole number of 1 or more.", self.telnet(self.ysmay, "lab upgrade")
+        )
         self.assertIn(
             "Level 9 exceeds this feature kind's maximum of 5.",
             self.telnet(self.ysmay, "lab install level=9"),
@@ -944,7 +949,9 @@ class KeepingALabStation(JourneyCase):
         )
 
         # Repairs cost 15 coppers a point at level 1.
-        self.assertIn("Usage: lab repair points=<n>.", self.telnet(self.ysmay, "lab repair"))
+        self.assertIn(
+            "'points' must be a whole number of 1 or more.", self.telnet(self.ysmay, "lab repair")
+        )
         self.assertIn(
             "You don't have standing to build here.",
             self.telnet(self.hobb, "lab repair points=2"),
@@ -1031,22 +1038,16 @@ class KeepingALabStation(JourneyCase):
             (progression.target_level, progression.target_feature_kind_id), (2, self.lab.pk)
         )
         self.assertEqual(result.detail.data, {"project_id": progression.project_id})
-        result = self.web(
-            self.ysmay, "repair_lab_station", room_profile=self.profile, restore_points=3
-        )
+        result = self.web(self.ysmay, "repair_lab_station", points=3)
         self.assertEqual(result.detail.message, "There is no Lab station here.")
         instance = RoomFeatureInstanceFactory(room_profile=self.profile, feature_kind=self.lab)
         station = LabStationDetails.objects.create(
             feature_instance=instance, durability=2, max_durability=10
         )
         fund(self.ysmay, 45)
-        result = self.web(
-            self.hobb, "repair_lab_station", room_profile=self.profile, restore_points=3
-        )
+        result = self.web(self.hobb, "repair_lab_station", points=3)
         self.assertEqual(result.detail.message, "You don't have standing to build here.")
-        result = self.web(
-            self.ysmay, "repair_lab_station", room_profile=self.profile, restore_points=3
-        )
+        result = self.web(self.ysmay, "repair_lab_station", points=3)
         self.assertEqual(result.detail.message, "You repair the Lab station: 5/10.")
         self.assertEqual(result.detail.data, {"durability": 5, "max_durability": 10})
         self.assertEqual(LabStationDetails.objects.get(pk=station.pk).durability, 5)

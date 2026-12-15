@@ -9,7 +9,6 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory, Objec
 from evennia_extensions.models import RoomProfile
 from world.character_sheets.factories import CharacterSheetFactory
 from world.locations.services import transfer_ownership
-from world.room_features.constants import DefenseKind
 from world.scenes.factories import PersonaFactory
 
 
@@ -38,8 +37,8 @@ class StartDefenseInstallationActionTests(TestCase):
 
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.EXIT_BARS,
-            target_level=1,
+            kind="bars",
+            level=1,
             exit=exit_obj,
         )
         assert result.success
@@ -49,9 +48,7 @@ class StartDefenseInstallationActionTests(TestCase):
 
     def test_install_ward_requires_resonance(self):
         actor, _room, _room_profile = self._owner_actor_and_room()
-        result = StartDefenseInstallationAction().run(
-            actor=actor, defense_kind=DefenseKind.ROOM_WARD, target_level=1
-        )
+        result = StartDefenseInstallationAction().run(actor=actor, kind="ward", level=1)
         assert not result.success
 
     def test_install_ward_with_resonance(self):
@@ -61,17 +58,15 @@ class StartDefenseInstallationActionTests(TestCase):
         resonance = ResonanceFactory()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
         )
         assert result.success
 
     def test_install_alarm(self):
         actor, _room, _room_profile = self._owner_actor_and_room()
-        result = StartDefenseInstallationAction().run(
-            actor=actor, defense_kind=DefenseKind.ROOM_ALARM, target_level=1
-        )
+        result = StartDefenseInstallationAction().run(actor=actor, kind="alarm", level=1)
         assert result.success
 
     def test_non_owner_cannot_install(self):
@@ -84,16 +79,12 @@ class StartDefenseInstallationActionTests(TestCase):
         persona = PersonaFactory(character_sheet=sheet)
         sheet.active_persona = persona
         sheet.save(update_fields=["active_persona"])
-        result = StartDefenseInstallationAction().run(
-            actor=actor, defense_kind=DefenseKind.ROOM_ALARM, target_level=1
-        )
+        result = StartDefenseInstallationAction().run(actor=actor, kind="alarm", level=1)
         assert not result.success
 
     def test_level_exceeding_max_rejected(self):
         actor, _room, _room_profile = self._owner_actor_and_room()
-        result = StartDefenseInstallationAction().run(
-            actor=actor, defense_kind=DefenseKind.ROOM_ALARM, target_level=99
-        )
+        result = StartDefenseInstallationAction().run(actor=actor, kind="alarm", level=99)
         assert not result.success
 
     def test_install_alarm_not_an_upgrade_rejected(self):
@@ -102,9 +93,7 @@ class StartDefenseInstallationActionTests(TestCase):
         actor, _room, room_profile = self._owner_actor_and_room()
         RoomAlarmDetails.objects.create(room_profile=room_profile, level=1)
 
-        result = StartDefenseInstallationAction().run(
-            actor=actor, defense_kind=DefenseKind.ROOM_ALARM, target_level=1
-        )
+        result = StartDefenseInstallationAction().run(actor=actor, kind="alarm", level=1)
         assert result.success is False
 
     def test_install_bars_not_an_upgrade_rejected(self):
@@ -122,8 +111,8 @@ class StartDefenseInstallationActionTests(TestCase):
 
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.EXIT_BARS,
-            target_level=1,
+            kind="bars",
+            level=1,
             exit=exit_obj,
         )
         assert result.success is False
@@ -138,8 +127,8 @@ class StartDefenseInstallationActionTests(TestCase):
 
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.EXIT_BARS,
-            target_level=1,
+            kind="bars",
+            level=1,
             exit_id=exit_obj.pk,
         )
         assert result.success
@@ -191,11 +180,11 @@ class WardReactionConditionInstallTests(TestCase):
         condition = self._negative_condition()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition=condition,
-            reaction_damage_amount=5,
+            condition=condition,
+            damage=5,
         )
         assert result.success
         from world.room_features.models import DefenseProgressionDetails
@@ -212,10 +201,10 @@ class WardReactionConditionInstallTests(TestCase):
         condition = self._negative_condition()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition=condition,
+            condition=condition,
         )
         assert result.success
         from world.room_features.models import DefenseProgressionDetails
@@ -231,10 +220,10 @@ class WardReactionConditionInstallTests(TestCase):
         resonance = ResonanceFactory()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_damage_amount=10,
+            damage=10,
         )
         assert result.success
         from world.room_features.models import DefenseProgressionDetails
@@ -250,8 +239,8 @@ class WardReactionConditionInstallTests(TestCase):
         resonance = ResonanceFactory()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
         )
         assert result.success
@@ -262,7 +251,7 @@ class WardReactionConditionInstallTests(TestCase):
         assert details.reaction_damage_amount == 0
 
     def test_install_ward_rejects_non_negative_condition(self):
-        from actions.definitions.room_features import _MSG_CONDITION_NOT_NEGATIVE
+        from actions.errors import TARGET_INVALID_MESSAGE
         from world.magic.factories import ResonanceFactory
 
         actor, _room, _room_profile = self._owner_actor_and_room()
@@ -270,29 +259,28 @@ class WardReactionConditionInstallTests(TestCase):
         condition = self._positive_condition()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition=condition,
+            condition=condition,
         )
         assert not result.success
-        assert result.message == _MSG_CONDITION_NOT_NEGATIVE
+        assert result.message == TARGET_INVALID_MESSAGE
 
     def test_install_ward_rejects_nonexistent_condition_id(self):
-        from actions.definitions.room_features import _MSG_CONDITION_NOT_FOUND
         from world.magic.factories import ResonanceFactory
 
         actor, _room, _room_profile = self._owner_actor_and_room()
         resonance = ResonanceFactory()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition_id=999999,
+            condition_id=999999,
         )
         assert not result.success
-        assert result.message == _MSG_CONDITION_NOT_FOUND.format(name=999999)
+        assert result.message == "'999999' not found."
 
     def test_install_ward_with_condition_id_resolves_condition(self):
         from world.magic.factories import ResonanceFactory
@@ -302,10 +290,10 @@ class WardReactionConditionInstallTests(TestCase):
         condition = self._negative_condition()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition_id=condition.pk,
+            condition_id=condition.pk,
         )
         assert result.success
         from world.room_features.models import DefenseProgressionDetails
@@ -323,11 +311,11 @@ class WardReactionConditionInstallTests(TestCase):
         condition = self._negative_condition()
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition=condition,
-            reaction_damage_amount=7,
+            condition=condition,
+            damage=7,
         )
         assert result.success
 
@@ -354,11 +342,11 @@ class WardReactionConditionInstallTests(TestCase):
         # Install with condition
         result = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=1,
+            kind="ward",
+            level=1,
             resonance=resonance,
-            reaction_condition=condition,
-            reaction_damage_amount=3,
+            condition=condition,
+            damage=3,
         )
         assert result.success
         from world.projects.models import Project
@@ -369,8 +357,8 @@ class WardReactionConditionInstallTests(TestCase):
         # Upgrade without specifying condition — should preserve
         result2 = StartDefenseInstallationAction().run(
             actor=actor,
-            defense_kind=DefenseKind.ROOM_WARD,
-            target_level=2,
+            kind="ward",
+            level=2,
             resonance=resonance,
         )
         assert result2.success
@@ -442,22 +430,22 @@ class FundRoomWardActionTests(TestCase):
         assert ward.lapsed_at is None
 
     def test_fund_ward_negative_amount_rejected(self):
-        from actions.definitions.room_features import _MSG_INVALID_AMOUNT, FundRoomWardAction
+        from actions.definitions.room_features import FundRoomWardAction
 
         actor, ward, _sheet, _resonance = self._owner_actor_with_ward(balance=50)
         result = FundRoomWardAction().run(actor=actor, amount=-100)
         assert not result.success
-        assert result.message == _MSG_INVALID_AMOUNT
+        assert result.message == "'amount' must be a whole number of 1 or more."
         ward.refresh_from_db()
         assert ward.resonance_reserve == 0
 
     def test_fund_ward_zero_amount_rejected(self):
-        from actions.definitions.room_features import _MSG_INVALID_AMOUNT, FundRoomWardAction
+        from actions.definitions.room_features import FundRoomWardAction
 
         actor, _ward, _sheet, _resonance = self._owner_actor_with_ward(balance=50)
         result = FundRoomWardAction().run(actor=actor, amount=0)
         assert not result.success
-        assert result.message == _MSG_INVALID_AMOUNT
+        assert result.message == "'amount' must be a whole number of 1 or more."
 
     def test_fund_ward_no_active_persona_fails(self):
         from actions.definitions.room_features import (
