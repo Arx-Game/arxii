@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action, ActionResult
-from actions.definitions.pacts import RowByNumber
+from actions.definitions.row_inputs import RowByNumber
 from actions.inputs.kinds import InputKind, Record
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.types import ActionContext, TargetType

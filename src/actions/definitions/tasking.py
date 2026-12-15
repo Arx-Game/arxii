@@ -11,18 +11,27 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.db.models import Q
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.types import ActionResult, TargetType
+from actions.definitions.organizations import ORGANIZATION
+from actions.definitions.row_inputs import RowByNumber
+from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Record, Target, Text
+from actions.inputs.shapes import FaceScope, KnownFace, NamedRow
+from actions.types import ActionResult, PersonInput, TargetType
+from world.assets.constants import AssetStatus
+from world.assets.models import NPCAsset
+from world.societies.models import OrganizationMembership
+from world.tasking.models import ListenerPost, OrgTask, TaskTemplate
 
 if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.scenes.models import Persona
 
 _CATEGORY = "tasking"
-_NOT_IN_ROOM_MESSAGE = "You're not in a room."
 
 
 def _active_persona(actor: ObjectDB) -> Persona | None:
@@ -46,8 +55,6 @@ def _room_profile(actor: ObjectDB):
 
 
 def _sitting_post(room_profile):
-    from world.tasking.models import ListenerPost  # noqa: PLC0415
-
     if room_profile is None:
         return None
     return ListenerPost.objects.filter(
@@ -55,6 +62,44 @@ def _sitting_post(room_profile):
         assignment__is_active=True,
     ).first()
 
+
+def _reachable_agents(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """The actor's active agents: her own, then those held by organizations she belongs to."""
+    persona = _active_persona(actor)
+    if persona is None:
+        return NPCAsset.objects.none()
+    member_org_ids = OrganizationMembership.objects.filter(
+        persona=persona, left_at__isnull=True, exiled_at__isnull=True
+    ).values_list("organization_id", flat=True)
+    return (
+        NPCAsset.objects.filter(status=AssetStatus.ACTIVE)
+        .filter(Q(promoter_persona=persona) | Q(promoter_org_id__in=member_org_ids))
+        .select_related("asset_persona")
+        .order_by("pk")
+    )
+
+
+def _posts_in_reach(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """The listener posts the actor handles or has turned, or whose agent her organization holds."""
+    persona = _active_persona(actor)
+    if persona is None:
+        return ListenerPost.objects.none()
+    member_org_ids = OrganizationMembership.objects.filter(
+        persona=persona, left_at__isnull=True, exiled_at__isnull=True
+    ).values_list("organization_id", flat=True)
+    return ListenerPost.objects.filter(
+        Q(handler=persona)
+        | Q(flipped_controller=persona)
+        | Q(assignment__npc_asset__promoter_org_id__in=member_org_ids)
+    ).distinct()
+
+
+# A task template by name or number; a task by its number on the board; an agent of the
+# actor's by the name it goes by or its number; a posted listener by its number.
+TASK_TEMPLATE = NamedRow(TaskTemplate, lambda _actor: TaskTemplate.objects.all())
+TASK = RowByNumber(OrgTask, lambda _actor: OrgTask.objects.all())
+AGENT = NamedRow(NPCAsset, _reachable_agents, name_field="asset_persona.name")
+LISTENER_POST = RowByNumber(ListenerPost, _posts_in_reach)
 
 _NO_PERSONA = ActionResult(success=False, message="You have no active persona.")
 
@@ -80,9 +125,7 @@ class ListOrgTasksAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.societies.models import OrganizationMembership  # noqa: PLC0415
         from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
-        from world.tasking.models import ListenerPost, OrgTask  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
@@ -130,8 +173,8 @@ class ListOrgTasksAction(Action):
 class IssueOrgTaskAction(Action):
     """Issue a task from a template (org leadership only).
 
-    Kwargs:
-        template_id, org_id, and optional target_room_id / target_org_id /
+    Inputs: ``template`` (``template_id``) and ``organization`` (the web sends ``org_id``).
+    Kwargs the web adds: target_room_id / target_org_id /
         target_domain_id / target_persona_id / target_crisis_id matching the
         template's kind.
     """
@@ -145,6 +188,11 @@ class IssueOrgTaskAction(Action):
     # A task acts on a face's standing and its mark need not be present, so any face the
     # issuer knows may be named, worn now or not (#5403).
     persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "template": Record(TASK_TEMPLATE),
+        "organization": Record(ORGANIZATION, kwarg_for_web="org_id"),
+    }
 
     def execute(
         self,
@@ -160,16 +208,12 @@ class IssueOrgTaskAction(Action):
         from world.societies.houses.services import is_org_leader  # noqa: PLC0415
         from world.societies.models import Organization  # noqa: PLC0415
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
-        from world.tasking.models import TaskTemplate  # noqa: PLC0415
         from world.tasking.services import create_task  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return _NO_PERSONA
-        template = TaskTemplate.objects.filter(pk=kwargs.get("template_id")).first()
-        org = Organization.objects.filter(pk=kwargs.get("org_id")).first()
-        if template is None or org is None:
-            return ActionResult(success=False, message="No such template or organization.")
+        template, org = kwargs["template"], kwargs["organization"]
         if not is_org_leader(persona, org):
             return ActionResult(
                 success=False,
@@ -206,7 +250,7 @@ class IssueOrgTaskAction(Action):
 class AssignTaskAgentAction(Action):
     """Dispatch an agent on an OPEN task (rolls your dispatch check).
 
-    Kwargs: task_id, npc_asset_id.
+    Inputs: ``task`` (``task_id``) and ``agent`` (the web sends ``npc_asset_id``).
     """
 
     key: str = "assign_task_agent"
@@ -216,24 +260,24 @@ class AssignTaskAgentAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "task": Record(TASK),
+        "agent": Record(AGENT, kwarg_for_web="npc_asset_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.assets.models import NPCAsset  # noqa: PLC0415
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
-        from world.tasking.models import OrgTask  # noqa: PLC0415
         from world.tasking.services import assign_agent  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return _NO_PERSONA
-        task = OrgTask.objects.filter(pk=kwargs.get("task_id")).first()
-        npc_asset = NPCAsset.objects.filter(pk=kwargs.get("npc_asset_id")).first()
-        if task is None or npc_asset is None:
-            return ActionResult(success=False, message="No such task or agent.")
+        task, npc_asset = kwargs["task"], kwargs["agent"]
         try:
             assign_agent(task, npc_asset, persona)
         except TaskingError as exc:
@@ -251,7 +295,7 @@ class AssignTaskAgentAction(Action):
 class AcceptOrgTaskAction(Action):
     """Pick up a PC-fulfillable task yourself as a mission.
 
-    Kwargs: task_id.
+    Input: ``task`` (the web sends ``task_id``).
     """
 
     key: str = "accept_org_task"
@@ -261,6 +305,8 @@ class AcceptOrgTaskAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"task": Record(TASK)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -268,15 +314,12 @@ class AcceptOrgTaskAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
-        from world.tasking.models import OrgTask  # noqa: PLC0415
         from world.tasking.services import accept_task  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return _NO_PERSONA
-        task = OrgTask.objects.filter(pk=kwargs.get("task_id")).first()
-        if task is None:
-            return ActionResult(success=False, message="No such task.")
+        task = kwargs["task"]
         try:
             fulfillment = accept_task(task, persona)
         except TaskingError as exc:
@@ -295,7 +338,7 @@ class AcceptOrgTaskAction(Action):
 class PostListenerAction(Action):
     """Post an agent as this room's listener.
 
-    Kwargs: npc_asset_id (room = your location).
+    Input: ``agent`` (the web sends ``npc_asset_id``); the room is your location.
     """
 
     key: str = "post_listener"
@@ -305,6 +348,10 @@ class PostListenerAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "agent": Record(AGENT, kwarg_for_web="npc_asset_id"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -312,7 +359,6 @@ class PostListenerAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-        from world.assets.models import NPCAsset  # noqa: PLC0415
         from world.gm.services import check_level_refusal  # noqa: PLC0415
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
         from world.tasking.listener_services import create_listener_post  # noqa: PLC0415
@@ -327,10 +373,8 @@ class PostListenerAction(Action):
         else:
             room = _room_profile(actor)
         if room is None:
-            return ActionResult(success=False, message=_NOT_IN_ROOM_MESSAGE)
-        npc_asset = NPCAsset.objects.filter(pk=kwargs.get("npc_asset_id")).first()
-        if npc_asset is None:
-            return ActionResult(success=False, message="No such agent.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        npc_asset = kwargs["agent"]
         check_type = None
         if kwargs.get("check_type_id"):
             from world.checks.models import CheckType  # noqa: PLC0415
@@ -378,7 +422,6 @@ class CollectHarvestAction(Action):
     ) -> ActionResult:
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
         from world.tasking.listener_services import collect_harvest  # noqa: PLC0415
-        from world.tasking.models import ListenerPost  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
@@ -480,8 +523,9 @@ class FlipListenerAction(Action):
 class PlantRedHerringAction(Action):
     """Queue a false catch on a listener you control.
 
-    Kwargs: post_id, content, and either subject_persona_id (the face the lie names, #5403)
-    or subject_sheet_id (that character's own face).
+    Inputs: ``post`` (``post_id``), ``subject`` (the face the lie names, #5403, a name or
+    ``subject_persona_id``) and ``content``. The web may send ``subject_sheet_id`` instead of
+    a face: that character's own face.
     """
 
     key: str = "plant_red_herring"
@@ -491,6 +535,12 @@ class PlantRedHerringAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "post": Record(LISTENER_POST),
+        "subject": Target(KnownFace(FaceScope.ANYWHERE), optional=True),
+        "content": Text(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -498,22 +548,21 @@ class PlantRedHerringAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.tasking.counterplay_services import plant_red_herring  # noqa: PLC0415
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
-        from world.tasking.models import ListenerPost  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return _NO_PERSONA
-        post = ListenerPost.objects.filter(pk=kwargs.get("post_id")).first()
-        face = known_persona(kwargs.get("subject_persona_id"))
+        post = kwargs["post"]
+        subject_input = kwargs.get("subject")
+        face = subject_input.persona if isinstance(subject_input, PersonInput) else None
         if face is None:
-            subject = CharacterSheet.objects.filter(pk=kwargs.get("subject_sheet_id")).first()
-            face = None if subject is None else subject.primary_persona
-        content = (kwargs.get("content") or "").strip()
-        if post is None or face is None or not content:
-            return ActionResult(success=False, message="Plant what, about whom, where?")
+            sheet = CharacterSheet.objects.filter(pk=kwargs.get("subject_sheet_id")).first()
+            face = None if sheet is None else sheet.primary_persona
+        content = kwargs["content"].strip()
+        if face is None or not content:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             plant_red_herring(persona, post, subject_persona=face, content=content)
         except TaskingError as exc:
@@ -549,7 +598,7 @@ class DetectListenersAction(Action):
             return _NO_PERSONA
         room = _room_profile(actor)
         if room is None:
-            return ActionResult(success=False, message=_NOT_IN_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         try:
             revealed = detect_listeners(persona, room)
         except TaskingError as exc:
@@ -589,7 +638,7 @@ class ClearRoomListenersAction(Action):
             return _NO_PERSONA
         room = _room_profile(actor)
         if room is None:
-            return ActionResult(success=False, message=_NOT_IN_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         try:
             count = clear_room_listeners(persona, room)
         except TaskingError as exc:

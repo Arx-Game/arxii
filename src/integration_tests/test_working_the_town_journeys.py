@@ -567,12 +567,12 @@ class RunningASpyNetwork(JourneyCase):
     def test_tasks_are_issued_dispatched_and_taken(self) -> None:
         self.assertIn("Your networks report nothing.", self.telnet(self.ysmay, "network"))
         for line, reply in (
-            ("network skulk", "Usage: network |"),
-            ("network issue", "Usage: network issue <template> org=<org>"),
-            ("network issue Nothing org=The Ledger", "No such template or organization."),
-            ("network accept soon", "Usage: network accept <task id>"),
-            ("network accept 99999", "No such task."),
-            ("network assign x", "Usage: network assign <task id> = <agent name>"),
+            ("network issue", "network issue <template> org=<organization>"),
+            ("network issue Nothing org=The Ledger", "'Nothing' not found."),
+            ("network issue Watch the docks org=Nowhere", "'Nowhere' not found."),
+            ("network accept soon", "'soon' not found."),
+            ("network accept 99999", "'99999' not found."),
+            ("network assign x", "network assign <task>= <agent>"),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertIn(
@@ -589,8 +589,7 @@ class RunningASpyNetwork(JourneyCase):
             strip_ansi(self.telnet(self.ysmay, "network")),
         )
         self.assertIn(
-            "Usage: network assign <task id> = <agent name>",
-            self.telnet(self.ysmay, f"network assign {task.pk} = Nobody"),
+            "'Nobody' not found.", self.telnet(self.ysmay, f"network assign {task.pk} = Nobody")
         )
         with force_check_outcome(self.win):
             told = self.telnet(self.ysmay, f"network assign {task.pk} = Wren")
@@ -627,10 +626,7 @@ class RunningASpyNetwork(JourneyCase):
         self.assertEqual(OrgTask.objects.get(pk=errand.pk).status, TaskStatus.ASSIGNED)
 
     def test_a_listener_is_posted_worked_against_and_ushered_out(self) -> None:
-        self.assertIn(
-            "Usage: network post <agent name> (one of your agents)",
-            self.telnet(self.ysmay, "network post Nobody"),
-        )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "network post Nobody"))
         told = self.telnet(self.ysmay, "network post Wren")
         post = ListenerPost.objects.get()
         self.assertIn(f"Wren settles in here, ears open (post #{post.pk}).", told)
@@ -698,17 +694,17 @@ class RunningASpyNetwork(JourneyCase):
             ).exists()
         )
         for line, reply in (
-            ("network plant", "Usage: network plant <post id> <character> = <the lie>"),
-            (f"network plant {post.pk} Nobody = She sold the key", "No such character."),
+            ("network plant", "network plant <post> about <subject>= <content>"),
+            (f"network plant {post.pk} about Nobody = She sold the key", "'Nobody' not found."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))
         self.assertIn(
             "That move is not possible here.",
-            self.telnet(self.ysmay, f"network plant {post.pk} Hobb = He sold the key"),
+            self.telnet(self.ysmay, f"network plant {post.pk} about Hobb = He sold the key"),
         )
         self.assertIn(
             "The lie is seeded. Their next collection will carry it.",
-            self.telnet(self.hobb, f"network plant {post.pk} Ysmay = She sold the key"),
+            self.telnet(self.hobb, f"network plant {post.pk} about Ysmay = She sold the key"),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)
 

@@ -905,7 +905,7 @@ class RecordsTypedAtTheMaskJourneyTests(_StagCase):
         post.flipped_controller = self.wren.sheet_data.primary_persona
         post.save(update_fields=["flipped_controller"])
 
-        told = self.told(f"network plant {post.pk} Stag = The Stag sold the key.")
+        told = self.told(f"network plant {post.pk} about Stag = The Stag sold the key.")
 
         self.assertIn("The lie is seeded.", told)
         secret = ListenerPost.objects.get(pk=post.pk).pending_plant.target_secret

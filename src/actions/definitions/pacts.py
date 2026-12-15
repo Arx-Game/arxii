@@ -16,9 +16,9 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.definitions.organizations import ORGANIZATION
+from actions.definitions.row_inputs import RowByNumber
 from actions.inputs.kinds import InputKind, Record
-from actions.inputs.shapes import NamedRow, Shape
-from actions.kwarg_parsing import id_kwarg
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from world.roster.models import Kinsperson
 from world.societies.houses.models import Betrothal, OrgPact, PactKind
@@ -69,37 +69,6 @@ def _beings_with_pacts(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the ac
 PACT_BEING = NamedRow(WorshippedBeing, _beings_with_pacts)
 PACT_KIND = NamedRow(PactKind, lambda _actor: PactKind.objects.all())
 KINSPERSON = NamedRow(Kinsperson, lambda _actor: Kinsperson.objects.all())
-
-
-@dataclass(frozen=True)
-class RowByNumber(Shape):
-    """A row of one model named by its number alone: a pact, a vow, a union is told apart by
-    its number in ``pact list``, so no typed name finds one. ``scope`` reads the rows this actor
-    may name. The value is the row; the web sends its number under ``<name>_id``."""
-
-    model: type[Any]
-    scope: Any
-
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        return (
-            isinstance(value, self.model)
-            and value.pk is not None
-            and self.scope(actor).filter(pk=value.pk).exists()
-        )
-
-    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        typed = text.strip().lstrip("#")
-        if not (typed.isascii() and typed.isdigit()):
-            return []
-        row = self.scope(actor).filter(pk=int(typed)).first()
-        return [] if row is None else [row]
-
-    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return list(self.scope(actor))
-
-    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
-        row_id = id_kwarg(raw_id)
-        return None if row_id is None else self.scope(actor).filter(pk=row_id).first()
 
 
 def _standing_org_pacts(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character

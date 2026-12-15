@@ -1187,7 +1187,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         for line in (
             "@sheet {}",
             "travel {}",
-            "network plant 1 {} = a lie",
+            "network plant 1 about {} = a lie",
             "kudos death {}",
             "sheet/secrets {}",
             "mission invite {job} {}",
