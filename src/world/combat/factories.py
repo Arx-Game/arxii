@@ -207,6 +207,17 @@ class CombatOpponentFactory(factory_django.DjangoModelFactory):
 
         stamp_opponent(self, placement_profile(self.creature_template))
 
+    @factory.post_generation
+    def ensure_tier_template(self, create: bool, extracted: object, **kwargs: object) -> None:
+        """Make sure the opponent's tier has its row, as a seeded database does (#5350).
+
+        An opponent's toughness reads its tier's ``OpponentTierTemplate`` row and a tier with
+        none raises, so an opponent a test builds carries the authored default row for its tier
+        unless the test made one. Create-if-missing: a row a test authored is left alone.
+        """
+        if create:
+            ensure_tier_template(self.tier)
+
 
 class BossOpponentFactory(CombatOpponentFactory):
     """Factory for a boss-tier CombatOpponent."""
@@ -507,6 +518,7 @@ class ClashFactory(factory_django.DjangoModelFactory):
 
     @factory.lazy_attribute
     def npc_opponent(self) -> CombatOpponent:
+        ensure_tier_template(OpponentTier.MOOK)
         return CombatOpponent.objects.create(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,
@@ -613,7 +625,6 @@ class OpponentTierTemplateFactory(factory_django.DjangoModelFactory):
 
     class Meta:
         model = OpponentTierTemplate
-        django_get_or_create = ("tier",)
 
     tier = OpponentTier.MOOK
     base_health = 30
@@ -625,6 +636,26 @@ class OpponentTierTemplateFactory(factory_django.DjangoModelFactory):
     barrier_strength = None
     boss_phase_count = 1
     base_actions_per_round = 1
+    # The tier's authored offset, as the seed writes it: a boss row reads +2 levels of toughness
+    # unless a test sets another (#5350).
+    toughness_levels = factory.LazyAttribute(
+        lambda row: DEFAULT_TIER_TEMPLATES[row.tier]["toughness_levels"]
+    )
+
+    @classmethod
+    def _create(cls, model_class, *args, **kwargs):
+        """Get-or-create on the tier, then apply the rest to a row that already existed.
+
+        A ``CombatOpponentFactory`` ensures its tier's row, so this row may exist before the test
+        asks for it; ``django_get_or_create`` alone would drop the test's own values.
+        """
+        tier = kwargs.pop("tier")
+        instance, created = model_class.objects.get_or_create(tier=tier, defaults=kwargs)
+        if not created:
+            for field, value in kwargs.items():
+                setattr(instance, field, value)
+            instance.save()
+        return instance
 
 
 class CreatureTemplateFactory(factory_django.DjangoModelFactory):
@@ -696,6 +727,19 @@ class EncounterScalingConfigFactory(factory_django.DjangoModelFactory):
     per_extra_member_pct = Decimal(SCALING_CONFIG_PER_EXTRA_MEMBER_PCT)
     per_avg_level_pct = Decimal(SCALING_CONFIG_PER_AVG_LEVEL_PCT)
     updated_by = None
+
+
+def ensure_tier_template(tier: str) -> OpponentTierTemplate:
+    """The tier's ``OpponentTierTemplate`` row, created from its authored defaults if missing.
+
+    A test that builds an opponent without ``CombatOpponentFactory`` (a bare
+    ``CombatOpponent.objects.create``) calls this, since an opponent's toughness reads its
+    tier's row and a tier with none raises (#5350). A row a test already authored is left alone.
+    """
+    row, _ = OpponentTierTemplate.objects.get_or_create(
+        tier=tier, defaults=DEFAULT_TIER_TEMPLATES[tier]
+    )
+    return row
 
 
 def seed_scaling_defaults() -> EncounterScalingConfig:

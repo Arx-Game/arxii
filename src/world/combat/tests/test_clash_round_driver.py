@@ -25,6 +25,7 @@ from world.combat.factories import (
     CombatEncounterFactory,
     ThreatPoolEntryFactory,
     WardClashFactory,
+    ensure_tier_template,
 )
 from world.combat.models import Clash, ClashRound, CombatOpponent
 from world.combat.types import (
@@ -292,6 +293,7 @@ class RunClashRoundTests(TestCase):
             objectdb=npc_objectdb,
             objectdb_is_ephemeral=False,
         )
+        ensure_tier_template(OpponentTier.MOOK)
 
         # progress=3, pc_win_threshold=5 → ratio=0.6 → success band → pool fires.
         clash = ClashFactory(
