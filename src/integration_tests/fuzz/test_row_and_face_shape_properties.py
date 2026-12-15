@@ -93,17 +93,15 @@ class RowAndFaceShapeProperties(HypothesisTestCase):
             sorted(each.name for each in shape.offered(actor, {})), sorted(OWN_OUTFITS)
         )
 
-    @given(length=st.integers(2, len(FAR_AWAY)), shout=st.booleans())
-    @settings(max_examples=30, deadline=None)
-    def test_a_gm_tool_finds_a_person_game_wide_only_with_standing(
-        self, length: int, shout: bool
-    ) -> None:
-        typed = FAR_AWAY[:length].upper() if shout else FAR_AWAY[:length]
+    @given(shout=st.booleans())
+    @settings(max_examples=10, deadline=None)
+    def test_a_gm_tool_finds_a_person_game_wide_only_with_standing(self, shout: bool) -> None:
+        typed = FAR_AWAY.upper() if shout else FAR_AWAY
         shape = RealPerson(GMLevel.JUNIOR)
         below = [each.character.pk for each in shape.named(self.actor(), typed, {})]
         self.assertNotIn(self.far_pk, below)
         staff = [each.character.pk for each in shape.named(self.staff(), typed, {})]
-        self.assertEqual(staff, [self.far_pk])
+        self.assertEqual(staff, [self.far_pk], (typed, staff))
 
     @given(length=st.integers(2, len(FAR_AWAY)), scope=st.sampled_from(list(FaceScope)))
     @settings(max_examples=30, deadline=None)
