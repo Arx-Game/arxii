@@ -102,7 +102,7 @@ class ChallengeActionConsentingTargetTests(django.test.TestCase):
         self.target_sheet.active_persona = persona
         self.target_sheet.save(update_fields=["active_persona"])
 
-        result = get_action("challenge").run(self.actor, target=persona.pk)
+        result = get_action("challenge").run(self.actor, target_persona_id=persona.pk)
 
         self.assertTrue(result.success, msg=result.message)
         challenge = DuelChallenge.objects.filter(

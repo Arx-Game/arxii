@@ -862,8 +862,8 @@ class ConsentBindsSocialActions(JourneyCase):
 
         switch_told = self.telnet(self.hobb, "duel challenge Ysmay")
         block_told = self.telnet(self.hobb, "duel challenge Wat")
-        switch_web = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
-        block_web = self.web(self.hobb, "challenge", target=persona_of(self.wat).pk)
+        switch_web = self.web(self.hobb, "challenge", target_persona_id=persona_of(self.ysmay).pk)
+        block_web = self.web(self.hobb, "challenge", target_persona_id=persona_of(self.wat).pk)
 
         self.assertEqual(switch_told.strip(), NOT_RECEPTIVE_YSMAY)
         self.assertEqual(block_told.strip(), NOT_RECEPTIVE_WAT)
@@ -880,10 +880,10 @@ class ConsentBindsSocialActions(JourneyCase):
         """
         mask = self._ysmay_in_a_mask()
         self.telnet(self.ysmay, "consent off")
-        switch = self.web(self.hobb, "challenge", target=mask.pk)
+        switch = self.web(self.hobb, "challenge", target_persona_id=mask.pk)
         self.telnet(self.ysmay, "consent on")
         self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
-        block = self.web(self.hobb, "challenge", target=mask.pk)
+        block = self.web(self.hobb, "challenge", target_persona_id=mask.pk)
 
         self.assertEqual(switch.detail.message, "a person wearing an Owl Mask is not receptive.")
         self.assertEqual(block.detail.message, switch.detail.message)

@@ -54,8 +54,13 @@ class OldFaceReadsAsElsewhereJourneyTests(_LookCase):
         self.away = ash.sheet_data.primary_persona
 
     def answer(self, key: str, **kwargs: int) -> tuple[bool, str | None, object]:
+        """What the action said, with the id sent written as ``<id>``: an input's not-found line
+        quotes what the client sent, and the two ids sent here differ."""
         result = self.web(self.wren, key, **kwargs).detail
-        return result.success, result.message, result.data or None
+        message = result.message
+        for sent in kwargs.values():
+            message = message and message.replace(f"'{sent}'", "'<id>'")
+        return result.success, message, result.data or None
 
     def test_every_action_answers_both_alike(self) -> None:
         for key in ("study", "challenge", "rally", "send_away"):

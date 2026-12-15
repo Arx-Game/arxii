@@ -203,7 +203,7 @@ def _challenge_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]
             "challenge",
             "Challenge to a duel",
             PersonaMenuGroupKey.CONFLICT,
-            {"target": persona.pk},
+            {"target_persona_id": persona.pk},
         )
     ]
 

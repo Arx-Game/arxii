@@ -17,99 +17,50 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from actions.constants import ActionBackend
-from commands.command import DispatchCommand
-from commands.exceptions import CommandError
+from actions.definitions.duels import (
+    AcceptChallengeAction,
+    AcknowledgeRiskAction,
+    ChallengeAction,
+    DeclineChallengeAction,
+    WithdrawChallengeAction,
+)
+from commands.command import ArxCommand
+from commands.syntax.forms import Form
 
 if TYPE_CHECKING:
-    from actions.types import ActionRef
     from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
 
-# subverb -> registry action key. ``risk`` is the short verb for acknowledge-risk.
-_SUBVERBS: dict[str, str] = {
-    "challenge": "challenge",
-    "accept": "accept",
-    "decline": "decline",
-    "withdraw": "withdraw",
-    "risk": "acknowledge_risk",
-}
 
-# subverbs that take a single target-name argument.
-_TARGET_SUBVERBS = frozenset({"challenge"})
-# subverbs that take an optional numeric challenge id.
-_ID_SUBVERBS = frozenset({"accept", "decline", "withdraw"})
-
-
-class CmdDuel(DispatchCommand):
+class CmdDuel(ArxCommand):
     """Issue or answer a PC-vs-PC duel challenge.
 
-    Usage:
-        duel                        - show your pending challenges + duel state
-        duel challenge <name>       - challenge a co-located character to a duel
-        duel accept [id]            - accept a pending challenge directed at you
-        duel decline [id]           - decline a pending challenge directed at you
-        duel withdraw [id]          - rescind a pending challenge you issued
-        duel risk                   - acknowledge the lethal risk of your duel
-
-    The optional ``id`` selects a specific pending challenge when you have more
-    than one; without it the command acts on your single pending challenge. To
-    concede an active duel, use ``combat yield``.
+    The optional challenge number selects a specific pending challenge when you have more
+    than one; without it the command acts on your single pending challenge. Bare ``duel``
+    shows your pending challenges and duel state. To concede an active duel, use
+    ``combat yield``.
     """
 
     key = "duel"
     locks = "cmd:all()"
-
-    _subverb: str = ""
-    _rest: str = ""
+    action = ChallengeAction()
+    forms = (
+        Form("<target>", ChallengeAction, sub_verb="challenge"),
+        Form("<challenge_id>", AcceptChallengeAction, sub_verb="accept"),
+        Form("", AcceptChallengeAction, sub_verb="accept"),
+        Form("<challenge_id>", DeclineChallengeAction, sub_verb="decline"),
+        Form("", DeclineChallengeAction, sub_verb="decline"),
+        Form("<challenge_id>", WithdrawChallengeAction, sub_verb="withdraw"),
+        Form("", WithdrawChallengeAction, sub_verb="withdraw"),
+        Form("", AcknowledgeRiskAction, sub_verb="risk"),
+    )
 
     def func(self) -> None:
-        """Route the leading subverb; bare ``duel`` shows the status hub."""
-        raw = (self.args or "").strip()
-        if not raw:
+        """Bare ``duel`` shows the status hub; every other line is read through the forms."""
+        if not (self.args or "").strip():
             self._show_status_hub()
             return
-        parts = raw.split(maxsplit=1)
-        self._subverb = parts[0].lower()
-        self._rest = parts[1].strip() if len(parts) > 1 else ""
-        if self._subverb not in _SUBVERBS:
-            options = ", ".join(_SUBVERBS)
-            self.msg(f"Unknown duel action '{self._subverb}'. Try: {options}.")
-            return
-        super().func()  # resolve_action_ref + resolve_action_args + dispatch
-
-    def resolve_action_ref(self) -> ActionRef:
-        """Build a REGISTRY ActionRef for the parsed subverb."""
-        from actions.types import ActionRef  # noqa: PLC0415
-
-        return ActionRef(backend=ActionBackend.REGISTRY, registry_key=_SUBVERBS[self._subverb])
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        """Resolve the subverb's arguments into dispatch kwargs."""
-        if self._subverb in _TARGET_SUBVERBS:
-            target = self.search_or_raise(self._require_rest("a target name"))
-            return {"target": target}
-        if self._subverb in _ID_SUBVERBS:
-            challenge_id = self._parse_optional_id()
-            return {} if challenge_id is None else {"challenge_id": challenge_id}
-        return {}  # risk — no arguments
-
-    # -- helpers ---------------------------------------------------------------
-
-    def _require_rest(self, what: str) -> str:
-        if not self._rest:
-            msg = f"Usage: duel {self._subverb} <{what}>."
-            raise CommandError(msg)
-        return self._rest
-
-    def _parse_optional_id(self) -> int | None:
-        """Return the optional numeric challenge id, or None when omitted."""
-        if not self._rest:
-            return None
-        if not self._rest.isdigit():
-            msg = f"Usage: duel {self._subverb} [<challenge id>]."
-            raise CommandError(msg)
-        return int(self._rest)
+        super().func()
 
     def _incoming_challenge(self) -> Any:
         """Return the caller's single PENDING incoming challenge, or None."""

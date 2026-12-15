@@ -30,6 +30,7 @@ BY_TARGET_PERSONA_ID = (
     "study",
     "cast_technique",
     "persuade",
+    "challenge",
     "flirt",
     "intimidate",
     "scene_succor",
@@ -40,7 +41,6 @@ BY_TARGET_PERSONA_ID = (
 # never says the person is in front of the asker under another face.
 ANSWERED_AS_ELSEWHERE = {
     "charm_asset": "They are not here.",
-    "challenge": "Challenge whom?",
     "rally": "They are not here.",
     "send_away": "They are not here.",
     "invite_to_voyage": "You aren't on a voyage.",
@@ -49,7 +49,6 @@ ANSWERED_AS_ELSEWHERE = {
 
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
 BY_TARGET = {
-    "challenge": "You can only challenge someone in the same room.",
     "rally": ANSWERED_AS_ELSEWHERE["rally"],
 }
 

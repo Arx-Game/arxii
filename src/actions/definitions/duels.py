@@ -19,9 +19,20 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.inputs.kinds import InputKind, Number, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.types import (
+    ActionContext,
+    ActionResult,
+    TargetFilters,
+    TargetType,
+    character_of,
+)
+
+# A pending challenge by its number, left out when there is only one.
+_CHALLENGE_NUMBER = Number(minimum=1, optional=True)
 
 _CHALLENGE_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
@@ -53,6 +64,7 @@ def _resolve_challenge_target(target: object) -> ObjectDB | None:
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
+    target = character_of(target)
     if target is None or isinstance(target, ObjectDB):
         return target
     return resolve_persona_pk_to_character(target)
@@ -178,7 +190,11 @@ class ChallengeTargetPrerequisite(Prerequisite):
     ) -> tuple[bool, str]:
         del target  # the raw kwarg may be a persona pk; resolve it the dispatch way
         kwargs = (context or {}).get("kwargs", {})
-        refusal = challenge_refusal(actor, _resolve_challenge_target(kwargs.get("target")))
+        named = kwargs.get("target")
+        if named is None:
+            # The persona menu names the face under ``target_persona_id``.
+            named = kwargs.get("target_persona_id")
+        refusal = challenge_refusal(actor, _resolve_challenge_target(named))
         return refusal is None, refusal or ""
 
 
@@ -217,8 +233,9 @@ class ChallengeAction(Action):
     and be in the same room.  Self-challenge is rejected.
     """
 
-    # The web persona menu sends the face as an integer ``target`` (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
+    # Someone in the room by the face worn here, as a name or ``target_persona_id``. Reaching a
+    # face not worn now is refused by the input itself, as for any person (#5403).
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
 
     key: str = "challenge"
     name: str = "Challenge"
@@ -228,15 +245,6 @@ class ChallengeAction(Action):
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.CHARACTER
     target_filters: TargetFilters = field(default=_CHALLENGE_TARGET_FILTERS)
-
-    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """A face not worn now is answered as somebody who is elsewhere is (#5403).
-
-        This action reads only ``target``; a client that named nobody there is asked whom.
-        """
-        if super().persona_not_worn_refusal(actor, kwargs) is None:
-            return None
-        return _CHALLENGE_WHOM if kwargs.get("target") is None else _NOT_SAME_ROOM
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [ChallengeTargetPrerequisite()]
@@ -325,6 +333,8 @@ class AcceptChallengeAction(Action):
     challenge, creates a CombatEncounter, and returns the encounter ID.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge_id": _CHALLENGE_NUMBER}
+
     key: str = "accept"
     name: str = "Accept Duel"
     icon: str = "check"
@@ -373,6 +383,8 @@ class DeclineChallengeAction(Action):
     Only the *challenged* PC may decline.  No encounter is created.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge_id": _CHALLENGE_NUMBER}
+
     key: str = "decline"
     name: str = "Decline Duel"
     icon: str = "x"
@@ -420,6 +432,8 @@ class WithdrawChallengeAction(Action):
 
     Only the *challenger* may withdraw.  No encounter is created.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge_id": _CHALLENGE_NUMBER}
 
     key: str = "withdraw"
     name: str = "Withdraw Challenge"

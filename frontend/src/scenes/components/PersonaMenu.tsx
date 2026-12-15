@@ -478,7 +478,7 @@ export function PersonaMenu({
   function handleChallenge() {
     dispatchChallenge({
       ref: { backend: 'registry', registry_key: 'challenge' },
-      kwargs: { target: personaId },
+      kwargs: { target_persona_id: personaId },
     })
       .then((result) => {
         if (isDispatchFailure(result)) {

@@ -90,6 +90,26 @@ class CmdDuelJourneyTests(TestCase):
         self.assertIsNotNone(challenge.resulting_encounter, "accept should link an encounter")
         self.assertEqual(CombatEncounter.objects.count(), 1)
 
+    def test_accept_by_challenge_number_accepts_that_challenge(self) -> None:
+        challenge = self._challenge()
+
+        _run(self.target, f"accept {challenge.pk}")
+
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.status, DuelChallengeStatus.ACCEPTED)
+
+    def test_a_challenge_number_that_is_not_a_number_is_refused(self) -> None:
+        challenge = self._challenge()
+
+        told: list[str] = []
+        self.target.msg = lambda *args, **kwargs: told.append(str(args))  # noqa: ARG005
+
+        _run(self.target, "accept bogus")
+
+        self.assertIn("challenge_id", " ".join(told))
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.status, DuelChallengeStatus.PENDING)
+
     def test_decline_terminates_without_encounter(self) -> None:
         challenge = self._challenge()
 
