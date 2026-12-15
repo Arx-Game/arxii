@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import KW_ONLY, dataclass
 from enum import StrEnum
+from typing import Any
 
 from actions.inputs.requirements import Requirement
 from actions.inputs.shapes import Shape
@@ -22,11 +23,18 @@ class InputKind:
     ``kwarg_for_web`` overrides the key; left None, a shaped input is sent as
     ``<name>_<shape suffix>`` (``recipient_persona_id``), once for each suffix its shape lists,
     and an option as ``<name>``.
+
+    ``many`` lets the input take a list (#5350, the council ruling on ``cast``): typed as
+    comma-separated entries, sent by the web as a list, bound to a list. Each entry is found and
+    checked as a single value would be, and the first entry that fails refuses with its own
+    line. It is one of two additions to how a value is typed, with ``Pair``; a third needs the
+    maintainer.
     """
 
     _: KW_ONLY
     optional: bool = False
     kwarg_for_web: str | None = None
+    many: bool = False
 
     def web_key(self, name: str) -> str:
         return self.kwarg_for_web or name
@@ -96,3 +104,30 @@ class Flag(InputKind):
 @dataclass(frozen=True)
 class Text(InputKind):
     """Words as typed: the rest of the line."""
+
+
+@dataclass(frozen=True)
+class PairValue:
+    """What a ``Pair`` binds to: the first half, and the second or None when it was left out."""
+
+    first: Any
+    second: Any = None
+
+
+@dataclass(frozen=True)
+class Pair(InputKind):
+    """A value made of two parts, typed ``a:b`` and bound to ``PairValue(first, second)``.
+
+    Each half is any input kind and is found, read and checked by that kind, so a shaped half
+    uses ``named()`` and ``admits()`` and a ``Choice`` or ``Number`` half reads its own text. A
+    refusal quotes the half that failed, never the whole entry. Typed, the whole entry is tried
+    as a name first, then each colon from the left, so a name that holds a colon still
+    resolves. On the web a pair is a dict whose keys are the halves' ``kwarg_for_web``
+    (``first`` and ``second`` where a half has none): ``{"resonance_id": 4, "points": 3}``. With
+    ``many`` it is a list of them. ``optional_second`` lets the second half be left out.
+    """
+
+    first: InputKind
+    second: InputKind
+    _: KW_ONLY
+    optional_second: bool = False

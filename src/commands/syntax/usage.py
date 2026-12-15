@@ -39,8 +39,10 @@ def _clause_text(form: Form) -> str:
     text = ""
     for clause in form.clauses:
         shown = _placeholder(form, clause.name)
-        if clause.word[0].isalnum():
+        if clause.word[0].isalnum() and not clause.word.endswith("="):
             text += f" [{clause.word} {shown}]"
+        elif clause.word.endswith("="):
+            text += f" [{clause.word}{shown}]"
         else:
             text += f"[{clause.word}{shown}]"
     return text

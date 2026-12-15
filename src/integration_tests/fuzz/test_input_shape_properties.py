@@ -43,7 +43,7 @@ from actions.errors import (
     RefusalReason,
 )
 from actions.inputs.binding import bind_inputs, offered_rows
-from actions.inputs.kinds import Choice, InputKind, Number, ShapedInput, Target
+from actions.inputs.kinds import Choice, InputKind, Number, Pair, PairValue, ShapedInput, Target
 from actions.inputs.requirements import HasCapability, HasProperty, Requirement
 from actions.inputs.shapes import (
     Carried,
@@ -947,3 +947,98 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(result.detail.message, f"'{CONCEALED}' not found.")
         ctx.record_declaration.assert_not_called()
         self.assertEqual(seen, [])
+
+    # -- many and Pair (#5350, the council ruling on ``cast``) ---------------------------------
+
+    @given(
+        first=st.text(alphabet="xyz", min_size=1, max_size=5),
+        second=st.text(alphabet="xyz", min_size=1, max_size=5),
+    )
+    @settings(max_examples=20, deadline=None)
+    def test_a_list_binds_each_entry_and_the_first_that_fails_gives_the_line(
+        self, first: str, second: str
+    ) -> None:
+        """Each entry is found as a single value is. The refusal quotes that entry alone."""
+        action = probe({"things": Target(Carried(), many=True)})
+        actor = self.actor()
+        bound = bind_inputs(action, actor, {"things": "velvet cape, Canvas Bag"})
+        self.assertEqual(
+            [each.display_name for each in bound["things"]], ["Velvet Cape", "Canvas Bag"]
+        )
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"things": f"velvet cape,{first},{second}"})
+        self.assertEqual(caught.exception.user_message, f"'{first}' not found.")
+        by_id = bind_inputs(
+            action, actor, {"things_id": [self.item("Velvet Cape").pk, self.item("Canvas Bag").pk]}
+        )
+        self.assertEqual(by_id["things"], bound["things"])
+
+    @given(low=st.integers(1, 3), high=st.integers(4, 12))
+    @settings(max_examples=20, deadline=None)
+    def test_a_list_of_numbers_and_choices_reads_each_by_its_kind(
+        self, low: int, high: int
+    ) -> None:
+        action = probe(
+            {
+                "wounds": Number(minimum=1, maximum=3, many=True),
+                "efforts": Choice(Effort, many=True, optional=True),
+            }
+        )
+        actor = self.actor()
+        bound = bind_inputs(action, actor, {"wounds": f"{low},1", "efforts": "LOW,high"})
+        self.assertEqual(bound["wounds"], [low, 1])
+        self.assertEqual(bound["efforts"], [Effort.LOW, Effort.HIGH])
+        self.assertEqual(bind_inputs(action, actor, {"wounds": [low, 2]})["wounds"], [low, 2])
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"wounds": f"{low},{high}"})
+        self.assertEqual(
+            caught.exception.user_message, "'wounds' must be a whole number from 1 to 3."
+        )
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"wounds": low, "efforts": "low,sideways"})
+        self.assertEqual(caught.exception.user_message, "'efforts' must be one of: low, high.")
+
+    @given(count=st.integers(1, 9), missing=st.text(alphabet="xyz", min_size=1, max_size=5))
+    @settings(max_examples=20, deadline=None)
+    def test_a_pair_of_a_shaped_input_and_a_number_binds_typed_and_sent(
+        self, count: int, missing: str
+    ) -> None:
+        """A shaped half is found by ``named()`` and ``admits()``, a number half by its own
+        reader, and the web dict binds equal to the line typed."""
+        action = probe(
+            {
+                "stack": Pair(
+                    Target(Carried(), kwarg_for_web="item_id"),
+                    Number(minimum=1, maximum=9, kwarg_for_web="count"),
+                    many=True,
+                    optional=True,
+                ),
+            }
+        )
+        actor = self.actor()
+        cape, bag = self.item("Velvet Cape"), self.item("Canvas Bag")
+        typed = bind_inputs(action, actor, {"stack": f"Velvet Cape:{count},Canvas Bag:2"})
+        self.assertEqual(typed["stack"], [PairValue(cape, count), PairValue(bag, 2)])
+        sent = bind_inputs(
+            action,
+            actor,
+            {"stack": [{"item_id": cape.pk, "count": count}, {"item_id": bag.pk, "count": 2}]},
+        )
+        self.assertEqual(sent["stack"], typed["stack"])
+        again = bind_inputs(action, actor, {"stack": typed["stack"]})
+        self.assertEqual(again["stack"], typed["stack"])
+        for given_, quoted in (
+            (f"Velvet Cape:{count},{missing}:2", missing),
+            (f"{missing}:{count}", missing),
+        ):
+            with self.assertRaises(InputRefused) as caught:
+                bind_inputs(action, actor, {"stack": given_})
+            self.assertEqual(caught.exception.user_message, f"'{quoted}' not found.")
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"stack": [{"item_id": 10**9, "count": count}]})
+        self.assertEqual(caught.exception.user_message, f"'{10**9}' not found.")
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"stack": "Velvet Cape:0"})
+        self.assertEqual(
+            caught.exception.user_message, "'stack' must be a whole number of 1 or more."
+        )

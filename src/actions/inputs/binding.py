@@ -8,7 +8,7 @@ only what the client sent, never a name the server looked up.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -23,7 +23,17 @@ from actions.errors import (
     InputRefused,
     not_found,
 )
-from actions.inputs.kinds import Choice, Flag, InputKind, Number, ShapedInput, Target, Text
+from actions.inputs.kinds import (
+    Choice,
+    Flag,
+    InputKind,
+    Number,
+    Pair,
+    PairValue,
+    ShapedInput,
+    Target,
+    Text,
+)
 from actions.inputs.requirements import Requirement
 from actions.inputs.shapes import PersonSeen, Shape, label_of
 from actions.kwarg_parsing import truthy_kwarg
@@ -139,6 +149,20 @@ def _bind_one(  # noqa: PLR0913 - one input needs the actor, the action and what
     bound: dict[str, Any],
     labels: Mapping[str, str],
 ) -> object:
+    if kind.many and not isinstance(kind, Flag):
+        return _bind_many(action, actor, name, kind, kwargs, bound, labels)
+    return _bind_single(action, actor, name, kind, kwargs, bound, labels)
+
+
+def _bind_single(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: InputKind,
+    kwargs: dict[str, Any],
+    bound: dict[str, Any],
+    labels: Mapping[str, str],
+) -> object:
     if isinstance(kind, ShapedInput):
         return _bind_shaped(action, actor, name, kind, kwargs, bound, labels)
     raw = kwargs.get(name)
@@ -146,11 +170,217 @@ def _bind_one(  # noqa: PLR0913 - one input needs the actor, the action and what
         return truthy_kwarg(raw)
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         return _absent_option(name, kind)
+    if isinstance(kind, Pair):
+        return _bind_pair(action, actor, name, kind, raw, bound)
     if isinstance(kind, Choice):
         return _bind_choice(name, kind, raw)
     if isinstance(kind, Number):
         return _bind_number(name, kind, raw)
     return str(raw) if isinstance(kind, Text) else raw
+
+
+def _entries(name: str, kind: InputKind, kwargs: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a ``many`` input was given, as the kwargs one entry would have been given in.
+
+    Typed text is split at commas. A list is taken entry by entry. A shaped input's web ids
+    are a list under its web key, one entry each.
+    """
+    raw = kwargs.get(name)
+    if not _blank(raw):
+        return [{name: each} for each in _listed(raw)]
+    if not isinstance(kind, ShapedInput):
+        return []
+    for key in kind.web_keys(name):
+        if not _blank(kwargs.get(key)):
+            return [{key: each} for each in _listed(kwargs[key])]
+    return []
+
+
+def _listed(raw: object) -> list[Any]:
+    """The entries of ``raw``: comma-separated text, a list, or one value."""
+    if isinstance(raw, str):
+        return [each.strip() for each in raw.split(",") if each.strip()]
+    if isinstance(raw, (list, tuple)):
+        return [each for each in raw if not _blank(each)]
+    return [raw]
+
+
+def _bind_many(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: InputKind,
+    kwargs: dict[str, Any],
+    bound: dict[str, Any],
+    labels: Mapping[str, str],
+) -> object:
+    """Each entry bound as a single value would be; the first that fails refuses.
+
+    A label names the one thing the client showed for an id, so it is kept only when there is
+    one entry. A typed entry is quoted as typed.
+    """
+    entries = _entries(name, kind, kwargs)
+    if not entries:
+        if not isinstance(kind, ShapedInput):
+            return _absent_option(name, kind)
+        # A shaped input left out reads its default, which is one value.
+        value = _bind_shaped(action, actor, name, kind, kwargs, bound, labels)
+        return value if value is _ABSENT else [value]
+    quoted = labels if len(entries) == 1 and name not in entries[0] else {}
+    values = [_bind_single(action, actor, name, kind, entry, bound, quoted) for entry in entries]
+    return [each for each in values if each is not _ABSENT]
+
+
+def _missing_half(name: str, half: InputKind) -> InputRefused:
+    """The line a half left out is refused with: the half's own, as when it is left out alone."""
+    try:
+        _absent_option(name, replace(half, optional=False))
+    except InputRefused as refused:
+        return refused
+    return InputRefused(TARGET_MISSING_MESSAGE)
+
+
+def _half(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    half: InputKind,
+    kwargs: dict[str, Any],
+    bound: dict[str, Any],
+) -> Any:
+    """One half of a pair, bound as the input it is. Never optional here: a half that may be
+    left out is the pair's ``optional_second``."""
+    if isinstance(half, ShapedInput):
+        half = replace(half, optional=False)
+    value = _bind_single(action, actor, name, half, kwargs, bound, {})
+    if value is _ABSENT:
+        raise _missing_half(name, half)
+    return value
+
+
+def _bind_pair(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: Pair,
+    raw: object,
+    bound: dict[str, Any],
+) -> PairValue:
+    if isinstance(raw, PairValue):
+        return _pair_of_values(action, actor, name, kind, raw, bound)
+    if isinstance(raw, dict):
+        return _pair_from_dict(action, actor, name, kind, raw, bound)
+    return _pair_from_text(action, actor, name, kind, str(raw), bound)
+
+
+def _pair_of_values(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: Pair,
+    value: PairValue,
+    bound: dict[str, Any],
+) -> PairValue:
+    """A pair that was already bound is checked again, half by half."""
+    first = _half(action, actor, name, kind.first, {name: value.first}, bound)
+    if value.second is None and kind.optional_second:
+        return PairValue(first)
+    return PairValue(first, _half(action, actor, name, kind.second, {name: value.second}, bound))
+
+
+def _web_half(half: InputKind, key: str) -> InputKind:
+    """``half`` sent under ``key`` (a shaped half's id key) when the half names no key."""
+    if isinstance(half, ShapedInput) and half.kwarg_for_web is None:
+        return replace(half, kwarg_for_web=key)
+    return half
+
+
+def _web_value(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    half: InputKind,
+    key: str,
+    sent: object,
+    bound: dict[str, Any],
+) -> Any:
+    """One half of a pair the web sent as a dict entry. A shaped half is sent as an id (a
+    number or its digits), and anything else is already the thing."""
+    half = _web_half(half, key)
+    is_id = isinstance(sent, (int, str)) and isinstance(half, ShapedInput)
+    return _half(action, actor, name, half, {key if is_id else name: sent}, bound)
+
+
+def _pair_from_dict(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: Pair,
+    sent: dict[str, Any],
+    bound: dict[str, Any],
+) -> PairValue:
+    first_key = kind.first.kwarg_for_web or "first"
+    second_key = kind.second.kwarg_for_web or "second"
+    first = _web_value(action, actor, name, kind.first, first_key, sent.get(first_key), bound)
+    if _blank(sent.get(second_key)) and kind.optional_second:
+        return PairValue(first)
+    second = _web_value(action, actor, name, kind.second, second_key, sent.get(second_key), bound)
+    return PairValue(first, second)
+
+
+def _try_first_half(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: Pair,
+    text: str,
+    bound: dict[str, Any],
+) -> tuple[Any, InputRefused | None, bool]:
+    """The first half read from ``text``, the refusal if any, and whether it counts as found.
+
+    A shaped half is found once its name finds something, however it is refused after. A
+    ``Choice`` or ``Number`` half is found when it reads.
+    """
+    if not text.strip():
+        return None, _missing_half(name, kind.first), False
+    try:
+        return _half(action, actor, name, kind.first, {name: text}, bound), None, True
+    except InputRefused as refused:
+        found = isinstance(kind.first, ShapedInput) and refused.line != not_found(text).line
+        return None, refused, found
+
+
+def _pair_from_text(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: Pair,
+    text: str,
+    bound: dict[str, Any],
+) -> PairValue:
+    """A pair typed ``a:b``. The whole entry is tried as one name first, then each colon from
+    the left; the first split whose first half is found is kept. With none found, the first
+    colon splits and the first half refuses as not found."""
+    text = text.strip()
+    cuts = [len(text), *(at for at, char in enumerate(text) if char == ":")]
+    chosen: tuple[Any, str | None] | None = None
+    refusals: list[InputRefused | None] = []
+    for cut in cuts:
+        value, refused, found = _try_first_half(action, actor, name, kind, text[:cut], bound)
+        refusals.append(refused)
+        if found:
+            if refused is not None:
+                raise refused
+            chosen = (value, text[cut + 1 :] if cut < len(text) else None)
+            break
+    if chosen is None:
+        raise (refusals[1] if len(refusals) > 1 else refusals[0]) or not_found(text)
+    first, rest = chosen
+    if rest is None or not rest.strip():
+        if kind.optional_second:
+            return PairValue(first)
+        raise _missing_half(name, kind.second)
+    return PairValue(first, _half(action, actor, name, kind.second, {name: rest.strip()}, bound))
 
 
 def _absent_option(name: str, kind: InputKind) -> object:

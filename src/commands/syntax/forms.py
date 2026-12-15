@@ -13,6 +13,9 @@ literal words
     A clause. Every clause is optional and the clauses may come in any order.
 ``[=<input>]``
     A clause whose word is the character ``=``, written against the input before it.
+``[pull=<input>]``
+    A clause whose word ends in ``=``: the value is written against it (``pull=Ember Strand``)
+    and runs to the next clause word, so it may hold spaces.
 
 A flag is a switch (``/thrown``). A ``Choice`` or ``Number`` the pattern does not place is
 typed ``name=value`` anywhere in the line. A ``Text`` input takes the rest of the line as
@@ -37,7 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 from actions.errors import NOT_FOUND_TEMPLATE, InputRefused, not_found
 from actions.inputs.binding import bind_inputs
-from actions.inputs.kinds import Choice, Flag, InputKind, Number, ShapedInput, Text
+from actions.inputs.kinds import Choice, Flag, InputKind, Number, Pair, ShapedInput, Text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -92,6 +95,9 @@ class Clause:
 
     def marker(self) -> re.Pattern[str]:
         word = re.escape(self.word)
+        if self.word.endswith("="):
+            # ``pull=Ember Strand``: the word is written against its value.
+            return re.compile(rf"(?<!\S){word}", re.IGNORECASE)
         if self.word[0].isalnum():
             return re.compile(rf"(?<!\S){word}(?!\S)", re.IGNORECASE)
         return re.compile(word)
@@ -389,10 +395,18 @@ def _resolves(
     try:
         bind_inputs(_only(form.action, name)(), actor, {name: typed}, labels={name: typed})
     except InputRefused as refused:
+        if isinstance(kind, Pair) or kind.many:
+            # An entry or half is quoted alone, so any not-found line is a name not found.
+            return not _is_not_found(refused.line)
         if isinstance(kind, ShapedInput):
             return refused.line != NOT_FOUND_TEMPLATE.format(typed=typed)
         return False
     return True
+
+
+def _is_not_found(line: str) -> bool:
+    prefix, suffix = NOT_FOUND_TEMPLATE.split("{typed}")
+    return line.startswith(prefix) and line.endswith(suffix)
 
 
 def _read_form(

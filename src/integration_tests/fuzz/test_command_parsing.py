@@ -23,7 +23,19 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.base import Action
 from actions.errors import InputRefused
-from actions.inputs.kinds import Choice, Flag, InputKind, Number, Target, Text, Tool
+from actions.inputs.binding import bind_inputs
+from actions.inputs.kinds import (
+    Choice,
+    Flag,
+    InputKind,
+    Number,
+    Pair,
+    PairValue,
+    Record,
+    Target,
+    Text,
+    Tool,
+)
 from actions.inputs.shapes import Shape
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionResult, TargetType
@@ -576,6 +588,209 @@ class HelpPrintsTheGeneratedUsageAndTheOldDescription(unittest.TestCase):
         self.assertNotIn("old-usage-line", text)
         self.assertNotIn("Usage:", text)
         self.assertIn("probe <target>", text)
+
+
+# -- many and Pair (#5350, the council ruling on ``cast``) --------------------------------------
+#
+# Spec: any input may be ``many`` (typed comma-separated, sent as a list, bound to a list), and a
+# ``Pair`` is typed ``a:b`` and bound to ``PairValue(first, second)``. Each entry, and each half,
+# is found and checked as a single value would be; the first entry that fails refuses with its
+# own line.
+
+THREADS = ("Ember Strand", "Old Oath")
+RESONANCES = ("Wrath", "Joy")
+MISSING = st.text(alphabet="xyz", min_size=1, max_size=6)
+
+
+@dataclass(frozen=True)
+class Listed(Shape):
+    """A shape over a fixed list of names; a web id is a place in the list."""
+
+    names: tuple[str, ...]
+
+    def admits(self, actor: Any, value: object, bound: dict[str, Any]) -> bool:
+        del actor, bound
+        return value in self.names
+
+    def named(self, actor: Any, text: str, bound: dict[str, Any]) -> list[Any]:
+        del actor, bound
+        return [name for name in self.names if name.lower() == text.strip().lower()]
+
+    def lookup_id(self, actor: Any, raw_id: object, suffix: str = "id") -> object | None:
+        del actor, suffix
+        if isinstance(raw_id, int) and 0 <= raw_id < len(self.names):
+            return self.names[raw_id]
+        return None
+
+
+class Quirk(StrEnum):
+    LIKE = "like"
+    DISLIKE = "dislike"
+
+
+PULL = Pair(
+    Tool(Listed(THREADS), kwarg_for_web="thread_id"),
+    Record(Listed(RESONANCES), kwarg_for_web="resonance_id"),
+    optional_second=True,
+    many=True,
+    optional=True,
+)
+BURN = Pair(
+    Record(Listed(RESONANCES), kwarg_for_web="resonance_id"),
+    Number(minimum=0, kwarg_for_web="points"),
+    many=True,
+    optional=True,
+)
+PAIR_ACTION = fake_action("pairs", {"target": Target(called("bob")), "pull": PULL, "burn": BURN})
+PAIR_COMMAND = fake_command(Form("<target> [pull=<pull>] [burn=<burn>]", PAIR_ACTION), key="pairs")
+PULLS = st.lists(
+    st.tuples(st.sampled_from(THREADS), st.none() | st.sampled_from(RESONANCES)),
+    min_size=1,
+    max_size=3,
+)
+BURNS = st.lists(st.tuples(st.sampled_from(RESONANCES), st.integers(0, 9)), min_size=1, max_size=3)
+
+
+def _pull_text(pulls: list[tuple[str, str | None]]) -> str:
+    return ",".join(thread if payer is None else f"{thread}:{payer}" for thread, payer in pulls)
+
+
+def _burn_text(burns: list[tuple[str, int]]) -> str:
+    return ",".join(f"{resonance}:{points}" for resonance, points in burns)
+
+
+class AListOfPairsIsTypedAsCommasAndColons(unittest.TestCase):
+    """Spec: ``pull=Ember Strand:Wrath,Old Oath`` binds two pairs, the second with no second
+    half; ``burn=Wrath:3,Joy:1`` binds two pairs of a resonance and a number."""
+
+    def test_the_pull_and_the_burn_of_the_ruling(self) -> None:
+        bound = parse(
+            PAIR_COMMAND, "bob pull=Ember Strand:Wrath,Old Oath burn=Wrath:3,Joy:1"
+        ).kwargs
+        self.assertEqual(
+            bound["pull"],
+            [PairValue("Ember Strand", "Wrath"), PairValue("Old Oath", None)],
+        )
+        self.assertEqual(bound["burn"], [PairValue("Wrath", 3), PairValue("Joy", 1)])
+
+    @given(pulls=PULLS, burns=BURNS)
+    def test_every_entry_binds_in_the_order_typed(
+        self, pulls: list[tuple[str, str | None]], burns: list[tuple[str, int]]
+    ) -> None:
+        line = f"bob pull={_pull_text(pulls)} burn={_burn_text(burns)}"
+        bound = parse(PAIR_COMMAND, line).kwargs
+        self.assertEqual(bound["pull"], [PairValue(thread, payer) for thread, payer in pulls])
+        self.assertEqual(bound["burn"], [PairValue(res, points) for res, points in burns])
+
+    @given(pulls=PULLS)
+    def test_the_clauses_come_in_either_order(self, pulls: list[tuple[str, str | None]]) -> None:
+        forward = parse(PAIR_COMMAND, f"bob pull={_pull_text(pulls)} burn=Joy:2").kwargs
+        reverse = parse(PAIR_COMMAND, f"bob burn=Joy:2 pull={_pull_text(pulls)}").kwargs
+        self.assertEqual(forward, reverse)
+
+    @given(quirk=st.sampled_from(Quirk), points=st.integers(0, 9))
+    def test_a_choice_and_a_number_bind_as_one_pair(self, quirk: Quirk, points: int) -> None:
+        """``like:3``: neither half is a shaped input, each is read by its own kind."""
+        action = fake_action("quirk", {"quirk": Pair(Choice(Quirk), Number(minimum=0))})
+        command = fake_command(Form("<quirk>", action), key="quirk")
+        self.assertEqual(
+            parse(command, f"{quirk.value.upper()}:{points}").kwargs,
+            {"quirk": PairValue(quirk, points)},
+        )
+
+    @given(thread=st.sampled_from(THREADS), missing=MISSING)
+    def test_a_half_that_is_not_found_is_quoted_alone(self, thread: str, missing: str) -> None:
+        """The refusal quotes the half that was not found, not the entry it sat in."""
+        self.assertEqual(
+            refusal_of(PAIR_COMMAND, f"bob pull={thread}:{missing}"), f"'{missing}' not found."
+        )
+        self.assertEqual(
+            refusal_of(PAIR_COMMAND, f"bob pull={missing}:Wrath"), f"'{missing}' not found."
+        )
+        self.assertEqual(
+            refusal_of(PAIR_COMMAND, f"bob burn={missing}:3"), f"'{missing}' not found."
+        )
+
+    @given(first=MISSING, second=MISSING)
+    def test_the_first_entry_that_fails_gives_the_line(self, first: str, second: str) -> None:
+        line = f"bob pull=Ember Strand:Wrath,{first},Old Oath:{second}"
+        self.assertEqual(refusal_of(PAIR_COMMAND, line), f"'{first}' not found.")
+        line = f"bob pull=Ember Strand:Wrath,Old Oath:{second},{first}"
+        self.assertEqual(refusal_of(PAIR_COMMAND, line), f"'{second}' not found.")
+
+    def test_a_pair_missing_its_required_second_half_is_refused(self) -> None:
+        self.assertEqual(
+            refusal_of(PAIR_COMMAND, "bob burn=Wrath"),
+            "'burn' must be a whole number of 0 or more.",
+        )
+
+    @given(thread=st.sampled_from(THREADS), payer=st.sampled_from(RESONANCES))
+    def test_a_name_that_holds_a_colon_is_found_whole_first(self, thread: str, payer: str) -> None:
+        """Spec (council): the whole entry is tried as a name first, so a thread whose name
+        holds a colon still resolves."""
+        colon_thread = f"{thread}: Third"
+        action = fake_action(
+            "pairs2",
+            {
+                "target": Target(called("bob")),
+                "pull": Pair(
+                    Tool(Listed((colon_thread, thread))),
+                    Record(Listed(RESONANCES)),
+                    optional_second=True,
+                    many=True,
+                ),
+            },
+        )
+        command = fake_command(Form("<target> [pull=<pull>]", action), key="pairs2")
+        self.assertEqual(
+            parse(command, f"bob pull={colon_thread}").kwargs["pull"],
+            [PairValue(colon_thread, None)],
+        )
+        self.assertEqual(
+            parse(command, f"bob pull={thread}:{payer}").kwargs["pull"],
+            [PairValue(thread, payer)],
+        )
+
+
+class TheWebDictBindsEqualToTheTelnetLine(unittest.TestCase):
+    """Spec: a Pair arrives on the web as a two-key dict, a list of them when ``many``, and
+    binds equal to what the same pair typed on telnet binds."""
+
+    @given(pulls=PULLS, burns=BURNS)
+    def test_dict_form_equals_telnet_form(
+        self, pulls: list[tuple[str, str | None]], burns: list[tuple[str, int]]
+    ) -> None:
+        telnet = parse(
+            PAIR_COMMAND, f"bob pull={_pull_text(pulls)} burn={_burn_text(burns)}"
+        ).kwargs
+        web = bind_inputs(
+            PAIR_ACTION(),
+            ACTOR,
+            {
+                "target": "bob",
+                "pull": [
+                    {"thread_id": THREADS.index(thread)}
+                    | ({} if payer is None else {"resonance_id": RESONANCES.index(payer)})
+                    for thread, payer in pulls
+                ],
+                "burn": [
+                    {"resonance_id": RESONANCES.index(res), "points": points}
+                    for res, points in burns
+                ],
+            },
+        )
+        self.assertEqual(web["pull"], telnet["pull"])
+        self.assertEqual(web["burn"], telnet["burn"])
+
+    @given(missing=st.integers(10, 99), points=st.integers(0, 9))
+    def test_a_web_id_nobody_has_quotes_what_was_sent(self, missing: int, points: int) -> None:
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(
+                PAIR_ACTION(),
+                ACTOR,
+                {"target": "bob", "burn": [{"resonance_id": missing, "points": points}]},
+            )
+        self.assertEqual(caught.exception.user_message, f"'{missing}' not found.")
 
 
 def _one_command_set(command_class: type[ArxCommand]) -> type[CmdSet]:
