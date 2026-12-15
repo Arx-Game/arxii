@@ -621,7 +621,7 @@ class KeepingAFunctionary(JourneyCase):
     def test_a_functionary_is_placed_and_removed(self) -> None:
         self.assertIn("No functionaries are here.", self.telnet(self.ysmay, "functionary"))
         self.assertIn(
-            "Only staff may place or remove functionaries.",
+            "You are not able to do that.",
             self.telnet(self.ysmay, "functionary place Barkeep=Old Marta"),
         )
         self.assertFalse(Functionary.objects.filter(role=self.barkeep).exists())
@@ -636,12 +636,9 @@ class KeepingAFunctionary(JourneyCase):
         )
         self.assertIn("Old Marta", self.telnet(self.ysmay, "look"))
 
+        self.assertIn("'Nobody' not found.", self.telnet(self.marrow, "functionary place Nobody"))
         self.assertIn(
-            "No NPC role by that name or id.", self.telnet(self.marrow, "functionary place Nobody")
-        )
-        self.assertIn(
-            "Usage: functionary place <role>[=<name>]",
-            self.telnet(self.marrow, "functionary place"),
+            "functionary place <role>[=<name>]", self.telnet(self.marrow, "functionary place")
         )
         self.assertIn(
             "Removed the Barkeep functionary here.",
@@ -650,14 +647,13 @@ class KeepingAFunctionary(JourneyCase):
         self.assertFalse(functionaries_in_room(self.profile).exists())
         self.assertIn("No functionaries are here.", self.telnet(self.ysmay, "functionary list"))
         self.assertIn(
-            "No Barkeep functionary is here.",
+            "That cannot be done now. No Barkeep functionary is here.",
             self.telnet(self.marrow, "functionary remove Barkeep"),
         )
         self.assertIn(
-            "Only staff may place or remove functionaries.",
-            self.telnet(self.ysmay, "functionary remove Barkeep"),
+            "You are not able to do that.", self.telnet(self.ysmay, "functionary remove Barkeep")
         )
+        self.assertIn("functionary remove <role>", self.telnet(self.marrow, "functionary remove"))
         self.assertIn(
-            "Usage: functionary remove <role>", self.telnet(self.marrow, "functionary remove")
+            "functionary place <role>", self.telnet(self.marrow, "functionary frobnicate")
         )
-        self.assertIn("Usage:", self.telnet(self.marrow, "functionary frobnicate"))
