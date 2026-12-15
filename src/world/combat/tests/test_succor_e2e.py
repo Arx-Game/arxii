@@ -44,6 +44,7 @@ from django.test import TestCase, override_settings, tag
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatRoundAction
@@ -84,7 +85,7 @@ def _advance_to_burning(target, template) -> None:
 
 @tag("postgres")  # apply_condition (Sunlight Exposure + capability grant) uses DISTINCT ON
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_succor_content gates on #2698
-class SuccorCombatE2ETests(TestCase):
+class SuccorCombatE2ETests(SeededLevelLadderMixin, TestCase):
     def setUp(self) -> None:
         from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models

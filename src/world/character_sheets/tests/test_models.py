@@ -19,6 +19,7 @@ from world.character_sheets.factories import (
     ObjectDisplayDataFactory,
 )
 from world.character_sheets.models import CharacterSheet, MoodOption
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.classes.factories import CharacterClassLevelFactory
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -429,7 +430,7 @@ class CachedActiveConditionTemplatesTests(TestCase):
         self.assertIn(template, sheet.cached_active_condition_templates)
 
 
-class CharacterSheetCapabilityPropertyProtocolTests(TestCase):
+class CharacterSheetCapabilityPropertyProtocolTests(SeededLevelLadderMixin, TestCase):
     """CharacterSheet conforms to HasCapabilities/HasProperties (#1794)."""
 
     def test_effective_capability_matches_get_effective_capability_value(self) -> None:

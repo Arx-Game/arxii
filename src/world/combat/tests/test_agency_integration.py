@@ -21,7 +21,11 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
+from world.checks.test_helpers import (
+    SeededLevelLadderMixin,
+    force_check_outcome,
+    seed_doubling_ladder,
+)
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -175,7 +179,7 @@ class UnconsciousAgencyTests(TestCase):
 
 
 @tag("postgres")
-class DyingAgencyTests(TestCase):
+class DyingAgencyTests(SeededLevelLadderMixin, TestCase):
     """Dying-but-conscious PC (Bleeding-Out, awareness intact) can still declare.
 
     Bleeding-Out is progressive → apply_condition uses DISTINCT ON → @tag("postgres").
@@ -183,6 +187,7 @@ class DyingAgencyTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.gift = GiftFactory()
         cls.effect_attack = EffectTypeFactory(name="Attack-Dying", base_power=10)
 

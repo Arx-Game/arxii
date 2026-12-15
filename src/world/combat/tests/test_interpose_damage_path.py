@@ -25,6 +25,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import (
     CombatManeuver,
     ParticipantStatus,
@@ -185,7 +186,7 @@ class ApplyDamageZeroAfterInterposeTest(TestCase):
 
 @tag("postgres")  # apply_condition (capability grant) uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeReducesAllyDamageTest(TestCase):
+class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
     """End-to-end: Guardian's INTERPOSE reduces damage dealt to Ally.
 
     Setup:
