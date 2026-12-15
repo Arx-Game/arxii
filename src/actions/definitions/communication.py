@@ -43,6 +43,7 @@ from world.scenes.thread_services import (
     ReplyTarget,
     coerce_reply_target,
 )
+from world.species.language_constants import Fluency
 
 
 def _parse_reply_target(kwargs: dict[str, Any]) -> tuple[ReplyTarget | None, ActionResult | None]:
@@ -65,7 +66,6 @@ if TYPE_CHECKING:
     from world.magic.types.soul_tether import PendingSineating
     from world.scenes.models import Interaction, Persona, Scene
     from world.scenes.place_models import Place
-    from world.species.language_constants import Fluency
     from world.species.models import Language
 
 
@@ -331,13 +331,14 @@ def _resolve_spoken_language(
     return language, None
 
 
-def _render_speech_for_listener(
+def _render_speech_for_listener(  # noqa: PLR0913 - a listener's language and her way of hearing
     obj: ObjectDB,
     text: str,
     *,
-    language: Language,
+    language: Language | None,
     speaker_band: Fluency,
     listener_values: dict[int, int],
+    bands: dict[int, Fluency | None],
 ) -> str:
     """Per-listener comprehension render for live telnet delivery (#2993).
 
@@ -348,6 +349,8 @@ def _render_speech_for_listener(
     than a garbled read. The listener reads comprehension (trained plus
     active-condition bonuses, #4090) from ``listener_values``, computed once for the
     whole room by ``comprehension_values``; the speaker's band stays on trained fluency.
+    How well she follows speech at all (hearing, or a way of following it, #5350) is her
+    entry in ``bands``, read once for the room by ``speech_bands``: a pk it lacks follows fully.
     """
     account = obj.account
     if account is not None and account.is_staff:
@@ -364,22 +367,61 @@ def _render_speech_for_listener(
         language=language,
         speaker_band=speaker_band,
         listener_value=listener_values.get(sheet.pk, 0),
+        speech_band=bands.get(sheet.pk, Fluency.FLUENT),
     )
+
+
+@dataclass(frozen=True)
+class _SayAudience:
+    """Who a say reaches in the room, and how each follows it (#5350)."""
+
+    contents: list[ObjectDB]
+    excluded_ids: set[int]
+    bands: dict[int, Fluency | None]
+
+    @property
+    def hears_in_full(self) -> bool:
+        """Whether every listener follows speech fully, so one shared line serves the room."""
+        return all(band == Fluency.FLUENT for band in self.bands.values())
+
+
+def _say_audience(actor: ObjectDB, location: ObjectDB) -> _SayAudience:
+    # #2287 parity (C2 final-review fix), routed through the Axis-1
+    # broadcast-exclusion registry (#2997): the per-recipient loop hand-rolls room
+    # delivery instead of going through message_location()/msg_contents, so it must apply
+    # the same room-broadcast exclusions by hand or a dreamside-perceiving (or any other
+    # registered-exclusion) character illegitimately hears waking-room says. Calling the
+    # registry union (not `_dreamside_occupants` by name) means a second registered
+    # resolver (a haunting/vision/glamour) is honored here too, not just at
+    # `message_location`'s call site.
+    from flows.service_functions.perception_registry import (  # noqa: PLC0415
+        resolve_broadcast_exclusions,
+    )
+    from world.species.language_services import speech_bands  # noqa: PLC0415
+
+    excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)}
+    contents = list(location.contents)
+    # CharacterSheet shares ObjectDB's pk: every listener's way of following speech in one
+    # batched read, never one per listener inside the delivery loop.
+    bands = speech_bands(
+        obj.pk for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids
+    )
+    return _SayAudience(contents=contents, excluded_ids=excluded_ids, bands=bands)
 
 
 def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delivery params
     obj: ObjectDB,
     actor: ObjectDB,
     text: str,
-    language: Language,
+    language: Language | None,
     speaker_band: Fluency,
-    excluded_ids: set[int],
+    audience: _SayAudience,
     sdm: SceneDataManager,
     listener_values: dict[int, int],
 ) -> None:
     if not hasattr(obj, "msg"):
         return
-    if obj.pk in excluded_ids:
+    if obj.pk in audience.excluded_ids:
         return
     rendered = (
         text
@@ -390,68 +432,82 @@ def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delive
             language=language,
             speaker_band=speaker_band,
             listener_values=listener_values,
+            bands=audience.bands,
         )
     )
     obj_state = sdm.initialize_state_for_object(obj)
+    # A tagged language names itself on every line (ratified default #3); a universal one
+    # is the room's own tongue and says nothing of it.
+    tongue = f" in {language.name}," if language is not None else ""
     if obj.pk == actor.pk:
         # Speaker's own echo stays second-person, matching the
-        # $You() $conj(say) voice of the universal-language branch
-        # above (#2993 final-review M2).
-        send_message(
-            obj_state, f'You say in {language.name}, "{rendered}"', echo_of=InteractionMode.SAY
-        )
+        # $You() $conj(say) voice of the shared room line (#2993 final-review M2).
+        send_message(obj_state, f'You say{tongue} "{rendered}"', echo_of=InteractionMode.SAY)
     else:
         send_message(
             obj_state,
-            f'{actor.get_display_name(obj)} says in {language.name}, "{rendered}"',
+            f'{actor.get_display_name(obj)} says{tongue} "{rendered}"',
             echo_of=InteractionMode.SAY,
         )
 
 
-def _deliver_language_tagged_say(
-    actor: ObjectDB, text: str, language: Language, sdm: SceneDataManager
+def _deliver_say_per_listener(
+    actor: ObjectDB,
+    text: str,
+    language: Language | None,
+    sdm: SceneDataManager,
+    audience: _SayAudience,
 ) -> None:
-    # Per-recipient telnet delivery (#2993): the writer and every other
-    # character-with-sheet listener gets a comprehension-graded read of
-    # the same tagged line -- the language name is always visible
-    # (ratified default #3), only the spoken content garbles.
+    """Per-recipient telnet delivery (#2993, #5350): the writer and every other
+    character-with-sheet listener gets a comprehension-graded read of the same line.
+    The language name is always visible (ratified default #3), only the spoken content
+    garbles; a listener who follows speech less than fully gets it garbled too, to
+    ``"..."`` when she follows none of it."""
     from world.species.language_constants import fluency_band  # noqa: PLC0415
     from world.species.language_services import (  # noqa: PLC0415
         comprehension_values,
         fluency_value,
     )
 
-    speaker_band = fluency_band(fluency_value(actor.sheet_data, language))
+    if language is None:
+        speaker_band = Fluency.FLUENT
+        listener_values: dict[int, int] = {}
+    else:
+        speaker_band = fluency_band(fluency_value(actor.sheet_data, language))
+        # #4090: every listener's comprehension in one batched read (CharacterSheet shares
+        # ObjectDB's pk), never a per-listener query inside the loop below.
+        listener_values = comprehension_values(
+            [
+                obj.pk
+                for obj in audience.contents
+                if obj.pk != actor.pk and obj.pk not in audience.excluded_ids
+            ],
+            language,
+        )
+    for obj in audience.contents:
+        _deliver_say_to_object(
+            obj, actor, text, language, speaker_band, audience, sdm, listener_values
+        )
+
+
+def _deliver_say(
+    actor: ObjectDB,
+    text: str,
+    language: Language | None,
+    sdm: SceneDataManager,
+    caller_state: Any,
+) -> None:
+    """Deliver one say to the room: a shared line where everyone follows it in full and the
+    language is the room's own, else one line per listener."""
     location = actor.location
     if location is None:
         return
-
-    # #2287 parity (C2 final-review fix), routed through the Axis-1
-    # broadcast-exclusion registry (#2997): the per-recipient loop below
-    # hand-rolls room delivery instead of going through
-    # message_location()/msg_contents, so it must apply the same
-    # room-broadcast exclusions by hand or a dreamside-perceiving (or any
-    # other registered-exclusion) character illegitimately hears
-    # waking-room language-tagged says. Calling the registry union
-    # (not `_dreamside_occupants` by name) means a second registered
-    # resolver (a haunting/vision/glamour) is honored here too, not
-    # just at `message_location`'s call site.
-    from flows.service_functions.perception_registry import (  # noqa: PLC0415
-        resolve_broadcast_exclusions,
-    )
-
-    excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)}
-    contents = list(location.contents)
-    # #4090: every listener's comprehension in one batched read (CharacterSheet shares
-    # ObjectDB's pk), never a per-listener query inside the loop below.
-    listener_values = comprehension_values(
-        [obj.pk for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids],
-        language,
-    )
-    for obj in contents:
-        _deliver_say_to_object(
-            obj, actor, text, language, speaker_band, excluded_ids, sdm, listener_values
-        )
+    tagged = language is not None and not language.is_universal
+    audience = _say_audience(actor, location)
+    if not tagged and audience.hears_in_full:
+        message_location(caller_state, f'$You() $conj(say) "{text}"', echo_of=InteractionMode.SAY)
+        return
+    _deliver_say_per_listener(actor, text, language if tagged else None, sdm, audience)
 
 
 def _record_say_submission(  # noqa: PLR0913
@@ -628,12 +684,7 @@ class SayAction(Action):
         target_personas = _characters_to_active_personas(targets) if targets else None
 
         def _broadcast() -> None:
-            if language is None or language.is_universal:
-                message_location(
-                    caller_state, f'$You() $conj(say) "{text}"', echo_of=InteractionMode.SAY
-                )
-            else:
-                _deliver_language_tagged_say(actor, text, language, sdm)
+            _deliver_say(actor, text, language, sdm, caller_state)
 
         client_request_id = kwargs.get("client_request_id")
         if client_request_id is not None:

@@ -1,0 +1,173 @@
+"""A deaf listener hears a say with its words garbled away (#5350, Task 40).
+
+Journey row: "A deaf listener gets a say with its words garbled away" in
+``docs/testing/journeys.md``. Deafness has degrees: a listener with no hearing is told
+``"..."``, one with partial hearing is told the words garbled at the band her hearing level
+maps to (``SpeechFollowingBand`` rows), and a way of following speech (lip reading, an
+``Application`` marked ``follows_speech``) lets her follow the words, until a condition
+nullifies it and she drops back to her hearing alone. A pose reaches her whole.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.test import override_settings
+from evennia.objects.models import ObjectDB
+
+from integration_tests.harness import JourneyCase
+from world.conditions.constants import DurationType, FoundationalCapability
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import CapabilityType
+from world.conditions.services import apply_condition
+from world.mechanics.constants import WayOfPerceiving
+from world.mechanics.models import Application
+from world.scenes.models import Scene
+from world.species.factories import LanguageFactory
+from world.species.language_constants import Fluency
+from world.species.models import SpeechFollowingBand
+from world.traits.factories import ensure_level_ladder
+from world.traits.models import CharacterTraitValue, Trait, TraitCategory, TraitType
+from world.vitals.seeds import ensure_foundational_capabilities
+
+TEXT = "The vault is open"
+
+
+def lower(character: ObjectDB, capability: str, tenths: int) -> None:
+    """Take ``tenths`` of a level off ``capability`` for ``character``, by a condition."""
+    template = ConditionTemplateFactory(
+        name=f"Lowered {capability} {tenths} for {character.key}",
+        default_duration_type=DurationType.UNTIL_CURED,
+        default_duration_value=0,
+    )
+    ConditionCapabilityEffectFactory(
+        condition=template,
+        capability=CapabilityType.objects.get(name=capability),
+        level_tenths=-tenths,
+    )
+    apply_condition(character, template)
+
+
+class DeafListenerHearsNoWords(JourneyCase):
+    """Ysmay speaks in the Hall to Hobb who hears, Dorran who is deaf and Wren who is half deaf."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ensure_level_ladder()
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            ensure_foundational_capabilities()
+        # Half a level of hearing follows speech no better than broken; more than that, in full.
+        SpeechFollowingBand.objects.create(up_to_level_tenths=5, band=Fluency.BROKEN.value)
+        self.hall = self.make_room("The Hall")
+        self.ysmay = self.make_player("Ysmay", room=self.hall)
+        self.hobb = self.make_player("Hobb", room=self.hall)
+        self.dorran = self.make_player("Dorran", room=self.hall)
+        self.wren = self.make_player("Wren", room=self.hall)
+        lower(self.dorran, FoundationalCapability.HEARING, 10)
+        lower(self.wren, FoundationalCapability.HEARING, 5)
+        self.watch(self.hobb, self.dorran, self.wren)
+
+    def feed_of(self, character: ObjectDB) -> list[dict[str, Any]]:
+        """The interactions of the scene as ``character``'s own account reads them."""
+        scene = Scene.objects.get()
+        response = self.api(character.db_account).get(f"/api/interactions/?scene={scene.pk}")
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        return data["results"] if isinstance(data, dict) else data
+
+    def stored_line(self, character: ObjectDB) -> str:
+        said = [row for row in self.feed_of(character) if row["mode"] == "say"]
+        self.assertEqual(len(said), 1, said)
+        return said[0]["content"]
+
+    def lip_reading(self, character: ObjectDB):
+        """A lip-reading capability, an application that follows speech by it, and one level
+        of it for ``character``."""
+        capability = CapabilityTypeFactory(name="lip_reading", innate_level_tenths=0)
+        Application.objects.create(
+            name="Lip Reading",
+            capability=capability,
+            way_of_perceiving=WayOfPerceiving.FOLLOWS_SPEECH,
+        )
+        template = ConditionTemplateFactory(
+            name=f"Reads lips {character.key}",
+            default_duration_type=DurationType.UNTIL_CURED,
+            default_duration_value=0,
+        )
+        ConditionCapabilityEffectFactory(condition=template, capability=capability, level_tenths=10)
+        apply_condition(character, template)
+        return capability
+
+    def test_a_say_in_the_rooms_own_tongue_reaches_each_listener_by_how_she_hears(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+        told = self.telnet(self.ysmay, f"say {TEXT}")
+
+        self.assertIn(f'You say "{TEXT}"', told)
+        self.assertTold(self.hobb, f'Ysmay says "{TEXT}"')
+        deaf = self.said(self.dorran)
+        self.assertIn('Ysmay says "..."', deaf)
+        self.assertNotIn("vault", deaf)
+        half = self.said(self.wren)
+        self.assertIn("Ysmay says", half)
+        self.assertNotIn(TEXT, half)
+        self.assertIn("...", half)
+
+    def test_the_stored_say_reads_the_same_to_each_listener_over_the_api(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+        self.telnet(self.ysmay, f"say {TEXT}")
+
+        self.assertEqual(self.stored_line(self.hobb), TEXT)
+        self.assertEqual(self.stored_line(self.dorran), "...")
+        partly = self.stored_line(self.wren)
+        self.assertNotEqual(partly, TEXT)
+        self.assertNotEqual(partly, "...")
+        self.assertEqual(self.stored_line(self.ysmay), TEXT)
+
+    def test_a_way_of_following_speech_gives_the_words_back_until_it_is_nullified(self) -> None:
+        self.lip_reading(self.dorran)
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, f"say {TEXT}")
+        self.assertIn(f'Ysmay says "{TEXT}"', self.said(self.dorran))
+        self.assertEqual(self.stored_line(self.dorran), TEXT)
+
+        # A condition takes the lip reading away: she is left on her hearing alone.
+        lower(self.dorran, "lip_reading", 10)
+        self.telnet(self.ysmay, f"say {TEXT} again")
+        self.assertIn('Ysmay says "..."', self.said(self.dorran))
+        self.assertNotIn("again", self.said(self.dorran))
+
+    def test_the_same_holds_in_a_tongue_both_listeners_know(self) -> None:
+        trait = Trait.objects.create(
+            name="Khatic", trait_type=TraitType.LANGUAGE, category=TraitCategory.GENERAL
+        )
+        LanguageFactory(name="Khatic", trait=trait)
+        for person in (self.ysmay, self.hobb, self.dorran, self.wren):
+            CharacterTraitValue.objects.update_or_create(
+                character=person.sheet_data, trait=trait, defaults={"value": 100}
+            )
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, f"say (Khatic) {TEXT}")
+
+        self.assertTold(self.hobb, f'Ysmay says in Khatic, "{TEXT}"')
+        deaf = self.said(self.dorran)
+        self.assertIn('Ysmay says in Khatic, "..."', deaf)
+        self.assertNotIn("vault", deaf)
+        half = self.said(self.wren)
+        self.assertNotIn(TEXT, half)
+        self.assertIn("Ysmay says in Khatic,", half)
+        self.assertEqual(self.stored_line(self.dorran), "...")
+
+    def test_a_pose_reaches_the_deaf_listener_whole(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, "pose nods toward the vault door.")
+
+        self.assertTold(self.dorran, "nods toward the vault door.")
+        poses = [row for row in self.feed_of(self.dorran) if row["mode"] == "pose"]
+        self.assertTrue(any("nods toward the vault door." in row["content"] for row in poses))

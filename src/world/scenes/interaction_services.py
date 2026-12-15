@@ -1096,33 +1096,43 @@ def _language_render_for(
 ) -> Callable[[ObjectDB], str] | None:
     """Per-recipient language-comprehension renderer for the broadcast branch (#2993).
 
-    None when the interaction carries no language or a universal one — the caller
-    then skips the per-object payload rebuild and broadcasts identical content,
-    exactly as before #2993. The writer and staff always get ground truth; any
-    object without a resolvable sheet (no CharacterSheet — e.g. an NPC prop or
+    None when the interaction carries no language or a universal one and every listener
+    follows speech in full (#5350) — the caller then skips the per-object payload rebuild
+    and broadcasts identical content, exactly as before #2993. The writer and staff always get
+    ground truth; any object without a resolvable sheet (no CharacterSheet — e.g. an NPC prop or
     other non-player object) also gets ground truth rather than a garbled read.
     The listener reads comprehension (trained plus active-condition bonuses, #4090),
     computed for every object in ``listeners`` with one batched ``comprehension_values``
     read before any delivery; the speaker's band stays on trained fluency.
     """
     language = interaction.language if interaction.language_id else None
-    if language is None or language.is_universal:
-        return None
+    tagged = language is not None and not language.is_universal
 
-    from world.species.language_constants import fluency_band  # noqa: PLC0415
+    from world.species.language_constants import Fluency, fluency_band  # noqa: PLC0415
     from world.species.language_services import (  # noqa: PLC0415
         comprehension_values,
         fluency_value,
         render_speech,
+        speech_bands,
     )
 
     speaker_sheet = persona.character_sheet
-    speaker_band = fluency_band(fluency_value(speaker_sheet, language))
     writer_char = speaker_sheet.character
     # CharacterSheet shares ObjectDB's pk, so a listener's pk is its sheet pk.
-    listener_values = comprehension_values(
-        [obj.pk for obj in listeners if obj.pk != writer_char.pk], language
-    )
+    listener_pks = [obj.pk for obj in listeners if obj.pk != writer_char.pk]
+    # How well each listener follows speech at all (hearing, or a way of following it, #5350):
+    # one batched read for the whole audience, empty when nobody's hearing can be lowered.
+    # Only what is said is followed by ear: a pose or an emit is read, not heard.
+    bands = speech_bands(listener_pks) if interaction.mode == InteractionMode.SAY else {}
+    if not tagged and all(band == Fluency.FLUENT for band in bands.values()):
+        return None
+
+    if tagged:
+        speaker_band = fluency_band(fluency_value(speaker_sheet, language))
+        listener_values = comprehension_values(listener_pks, language)
+    else:
+        speaker_band = Fluency.FLUENT
+        listener_values = {}
 
     def _render_for(obj: ObjectDB) -> str:
         if obj.pk == writer_char.pk:
@@ -1145,6 +1155,7 @@ def _language_render_for(
             language=language,
             speaker_band=speaker_band,
             listener_value=listener_values.get(sheet.pk, 0),
+            speech_band=bands.get(sheet.pk, Fluency.FLUENT),
         )
 
     return _render_for

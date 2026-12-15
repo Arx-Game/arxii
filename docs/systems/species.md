@@ -98,7 +98,17 @@ instead of snapshotting per ADR-0170's pattern).
   text)` so live delivery, the WS push, and every later scene-log read garble identically for a
   given viewer's fluency — the retroactive-readability property ADR-0214 calls out (learn the
   language later, reread old logs in the clear). `render_speech(...)` composes the three into the
-  full per-listener render. `garble_text(seed_key=None)` (SystemRandom, non-reproducible) is
+  full per-listener render. Deafness has degrees (#5350): `speech_band_for(sheet)` reads the
+  listener's best way of following speech, the highest effective level among `hearing` and every
+  capability an `Application` marks `way_of_perceiving = follows_speech` (lip reading, mind
+  reading are authored this way), through the `SpeechFollowingBand` rows (the smallest row whose
+  `up_to_level_tenths` is at or above her level gives the band; above every row is full; level 0
+  follows nothing, `"..."`; no hearing row or no band rows degrade nobody). `render_speech`'s
+  `speech_band` joins the speaker's and the listener's language bands as the lowest of the three.
+  A condition that nullifies the compensating capability leaves her on her hearing alone. Say is
+  delivered per listener whenever anyone follows less than fully
+  (`actions/definitions/communication.py` `_deliver_say`); a whisper or mutter names its audience
+  and is not graded by hearing. `garble_text(seed_key=None)` (SystemRandom, non-reproducible) is
   `mutter_fragment`'s pre-existing behavior — mutter still garbles randomly per-read, not
   per-language.
 
