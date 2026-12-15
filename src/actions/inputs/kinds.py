@@ -103,7 +103,13 @@ class Flag(InputKind):
 
 @dataclass(frozen=True)
 class Text(InputKind):
-    """Words as typed: the rest of the line."""
+    """Words as typed. A form places it one of two ways.
+
+    In the head, as the last input: it takes the rest of the line, and the form has no clauses,
+    so ``say note=hello`` is said whole. Or in a clause whose word is a name ending in ``=``
+    (``[note=<note>]``): it runs to the next such word of the form or to the end of the line,
+    keeping its spacing, and every clause of that form is written as a ``name=`` word.
+    """
 
 
 @dataclass(frozen=True)

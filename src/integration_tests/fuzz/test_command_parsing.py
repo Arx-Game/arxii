@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+import re
 from types import SimpleNamespace
 from typing import Any, ClassVar
 import unittest
@@ -40,8 +41,16 @@ from actions.inputs.shapes import Shape
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.command import ArxCommand, parse_greedy_kwargs, split_switches
-from commands.syntax.forms import Form, ParsedLine, parse_line
-from commands.syntax.usage import usage_lines
+from commands.default_cmdsets import CharacterCmdSet
+from commands.syntax.forms import (
+    Form,
+    ParsedLine,
+    _reads,
+    _split_switches,
+    _take_options,
+    parse_line,
+)
+from commands.syntax.usage import usage_line, usage_lines
 from integration_tests.harness import JourneyCase
 
 printable_lines = st.text(
@@ -444,29 +453,171 @@ class TheDecidingInputIsTheFirstTheActionDeclares(unittest.TestCase):
             Form("<item> [on <owner>]", action)
 
 
-class ATextInputIsNeverAClause(unittest.TestCase):
-    """A ``Text`` input takes the rest of the line, which a clause word cuts short: so it may
-    only be the last input of the head, and a form that places one has no clauses."""
+class ATextClauseNeedsANameWord(unittest.TestCase):
+    """A ``Text`` input is placed in the head, last, with no clauses, or in a clause whose word
+    is a name ending in ``=`` (``note=``), and then every clause of the form is such a name. A
+    plain word (``for``, ``with``) or the bare ``=`` would cut a sentence that holds it."""
 
     ACTION = fake_action("tell", {"target": Target(called("a")), "text": Text()})
 
-    def test_text_in_a_clause_is_refused_when_the_form_is_built(self) -> None:
+    @given(word=st.sampled_from(["for", "with", "to", "on"]))
+    def test_a_text_clause_needs_a_name_word(self, word: str) -> None:
+        action = fake_action(
+            "tell", {"x": Target(called("a")), "words": Text(), "tool": Tool(called("b"))}
+        )
         with self.assertRaises(ValueError):
-            Form("<target> [for <text>]", self.ACTION)
+            Form(f"<x> [{word} <words>]", action)
+        with self.assertRaises(ValueError):
+            Form(f"<x> [note=<words>] [{word} <tool>]", action)
+        with self.assertRaises(ValueError):
+            Form("<x> [=<tool>] [note=<words>]", action)
+        built = Form("<x> [note=<words>] [tool=<tool>]", action)
+        self.assertEqual(built.placed, ("x", "words", "tool"))
+        self.assertTrue(all(clause.named for clause in built.clauses))
+
+    def test_a_pair_with_a_text_half_counts_as_text(self) -> None:
+        action = fake_action(
+            "tell", {"x": Target(called("a")), "both": Pair(Text(), Number(minimum=1))}
+        )
+        with self.assertRaises(ValueError):
+            Form("<x> [for <both>]", action)
+        self.assertEqual(Form("<x> [note=<both>]", action).placed, ("x", "both"))
 
     def test_text_before_another_input_is_refused_when_the_form_is_built(self) -> None:
         with self.assertRaises(ValueError):
             Form("<text> to <target>", self.ACTION)
 
-    def test_a_form_that_places_text_has_no_clauses(self) -> None:
+    def test_a_head_text_form_has_no_clauses(self) -> None:
         action = fake_action(
             "tell", {"target": Target(called("a")), "text": Text(), "sight": Tool(called("b"))}
         )
         with self.assertRaises(ValueError):
             Form("<target> to <text> [with <sight>]", action)
+        with self.assertRaises(ValueError):
+            Form("<target> to <text> [sight=<sight>]", action)
 
     def test_text_last_in_the_head_is_fine(self) -> None:
         self.assertEqual(Form("<target> to <text>", self.ACTION).placed, ("target", "text"))
+
+
+# Words a typed text is made of: none can start a ``note=``, ``reason=`` or ``tier=`` word.
+WORDS = st.text(alphabet="abcdefgh.,'!?", min_size=1, max_size=8)
+
+
+def _spaced(words: list[str], gaps: list[str]) -> str:
+    """``words`` joined by ``gaps`` (runs of spaces), kept as typed."""
+    text = words[0]
+    for gap, each in zip(gaps, words[1:], strict=False):
+        text += gap + each
+    return text
+
+
+TEXTS = st.integers(1, 4).flatmap(
+    lambda count: st.tuples(
+        st.lists(WORDS, min_size=count, max_size=count),
+        st.lists(st.sampled_from([" ", "  ", "   "]), min_size=count, max_size=count),
+    ).map(lambda pair: _spaced(*pair))
+)
+
+
+class ANamedTextRunsToTheNextNameWord(unittest.TestCase):
+    """Spec: a free text typed ``name=<words>`` runs to the next ``name=`` word of the form or
+    the end of the line, and keeps its spacing. ``parse_kv_and_flags``' own statement: "A
+    multiword key consumes tokens until the next ``key=`` token"."""
+
+    ACTION = fake_action(
+        "noted",
+        {
+            "target": Target(called("bob")),
+            "note": Text(optional=True),
+            "reason": Text(optional=True),
+            "tier": Number(minimum=0, maximum=9, optional=True),
+        },
+    )
+    COMMAND = fake_command(Form("<target> [note=<note>] [reason=<reason>]", ACTION), key="noted")
+
+    @given(first=TEXTS, second=TEXTS, reason_first=st.booleans())
+    def test_a_named_text_reads_back_what_was_typed(
+        self, first: str, second: str, reason_first: bool
+    ) -> None:
+        line = (
+            f"bob reason={second} note={first}"
+            if reason_first
+            else f"bob note={first} reason={second}"
+        )
+        self.assertEqual(
+            parse(self.COMMAND, line).kwargs,
+            {"target": "bob", "note": first, "reason": second},
+        )
+
+    @given(first=TEXTS, tier=st.integers(0, 9), where=st.sampled_from(["before", "after"]))
+    def test_an_option_is_never_part_of_a_named_text(
+        self, first: str, tier: int, where: str
+    ) -> None:
+        """``tier=n`` is an option wherever it stands: the note holds the words around it."""
+        line = (
+            f"bob tier={tier} note={first}"
+            if where == "before"
+            else f"bob note={first} tier={tier}"
+        )
+        self.assertEqual(
+            parse(self.COMMAND, line).kwargs, {"target": "bob", "note": first, "tier": tier}
+        )
+
+    @given(left=WORDS, right=WORDS, tier=st.integers(0, 9))
+    def test_an_option_inside_the_words_is_cut_out_where_it_stands(
+        self, left: str, right: str, tier: int
+    ) -> None:
+        parsed = parse(self.COMMAND, f"bob note={left} tier={tier} {right}").kwargs
+        self.assertEqual(parsed, {"target": "bob", "note": f"{left} {right}", "tier": tier})
+
+
+class AHeadTextTakesTheWholeLine(unittest.TestCase):
+    """Spec: "A Text input takes the rest of the line as typed", ``note=`` words included."""
+
+    COMMAND = fake_command(Form("<text>", fake_action("say", {"text": Text()})), key="say")
+
+    @given(
+        before=st.text(alphabet="abc de", max_size=10),
+        after=st.text(alphabet="abc de", max_size=10),
+        word=st.sampled_from(["note=", "reason=", "tier=", "x=y"]),
+    )
+    def test_a_head_text_takes_the_whole_line(self, before: str, after: str, word: str) -> None:
+        line = f"{before} {word}{after}"
+        self.assertEqual(parse(self.COMMAND, line).kwargs, {"text": line.strip()})
+
+
+class ARequiredNamedTextLeftOutShowsThatFormsUsage(unittest.TestCase):
+    """Spec, fourth signature: a named text the form needs that was not typed is answered with the
+    usage line of the form taken, never with another form's, nor the missing-target line."""
+
+    DRAMATIC = fake_action("dramatic", {"target": Target(called("bob")), "reason": Text()})
+    NOTED = fake_action("noted", {"target": Target(called("bob")), "note": Text(optional=True)})
+    COMMAND = fake_command(
+        Form("<target> [reason=<reason>]", DRAMATIC, sub_verb="dramatic"),
+        Form("<target> [note=<note>]", NOTED, sub_verb="noted"),
+        key="gm",
+    )
+
+    @given(shout=st.booleans(), text=TEXTS)
+    def test_a_required_named_text_left_out_shows_that_forms_usage(
+        self, shout: bool, text: str
+    ) -> None:
+        word = "DRAMATIC" if shout else "dramatic"
+        expected = "gm dramatic <target> reason=<reason>"
+        self.assertEqual(refusal_of(self.COMMAND, f"{word} bob"), expected)
+        self.assertEqual(
+            parse(self.COMMAND, f"{word} bob reason={text}").kwargs,
+            {"target": "bob", "reason": text},
+        )
+        # The other form leaves its text out and is read as it is.
+        self.assertEqual(parse(self.COMMAND, "noted bob").kwargs, {"target": "bob"})
+
+    def test_the_usage_line_prints_a_required_clause_without_brackets(self) -> None:
+        self.assertEqual(
+            usage_lines(self.COMMAND),
+            ["gm dramatic <target> reason=<reason>", "gm noted <target> [note=<note>]"],
+        )
 
 
 class TheOneRuleThatPicksAForm(unittest.TestCase):
@@ -603,6 +754,77 @@ class HelpPrintsTheGeneratedUsageAndTheOldDescription(unittest.TestCase):
         self.assertNotIn("old-usage-line", text)
         self.assertNotIn("Usage:", text)
         self.assertIn("probe <target>", text)
+
+
+def _printed_line_filled(command: type[ArxCommand], form: Form) -> tuple[str, dict[str, str]]:
+    """The line a player would type by following ``form``'s usage line, and what each input
+    shown on it is given: ``<name>`` becomes a word made from the name, a choice its first
+    member, a number ``1``. Brackets are dropped, as a player drops them."""
+    printed = usage_line(command, form)
+    typed = printed[len(command.key) + sum(len(f"[/{flag}]") for flag in form.flags) :]
+    given: dict[str, str] = {}
+
+    def fill(found: re.Match[str]) -> str:
+        shown = found["shown"]
+        if shown == "number":
+            return "1"
+        if "|" in shown:
+            return shown.split("|")[0]
+        given[shown] = "v" + shown.replace("_", "")
+        return given[shown]
+
+    typed = re.sub(r"<(?P<shown>[^<>]+)>", fill, typed)
+    return typed.replace("[", "").replace("]", "").strip(), given
+
+
+def _forms_commands() -> list[type[ArxCommand]]:
+    return sorted(
+        {
+            type(each)
+            for each in CharacterCmdSet().commands
+            if isinstance(each, ArxCommand) and each.forms
+        },
+        key=lambda each: each.__name__,
+    )
+
+
+class AUsageLineIsReadTheWayItIsPrinted(unittest.TestCase):
+    """A player who follows a usage line is read as the line shows. Options a usage line prints
+    before the words (``emit [prompt=<number>] <text>``) are read there; an option printed after
+    a head text would be sent to the room as part of the text. Each input a line shows is read
+    where the line shows it, for every form of every command."""
+
+    def test_a_usage_line_is_read_the_way_it_is_printed(self) -> None:
+        checked = 0
+        for command in _forms_commands():
+            for form in command.forms:
+                line, given = _printed_line_filled(command, form)
+                with self.subTest(command=command.__name__, form=form.pattern):
+                    split = _split_switches(form, list(form.flags), line)
+                    self.assertIsNotNone(split, line)
+                    _, text = split
+                    options, text = _take_options(form, text)
+                    self.assertEqual(sorted(options), sorted(form.options), line)
+                    reads = list(_reads(form, text))
+                    shown = {name: given[name] for name in form.placed if name in given}
+                    self.assertTrue(
+                        any(shown.items() <= read.items() for read in reads),
+                        f"{line!r} reads as {reads}, not as {shown}",
+                    )
+                checked += 1
+        self.assertGreater(checked, 0)
+
+    @given(first=NAMES, second=NAMES)
+    def test_an_option_printed_before_a_head_text_is_read_before_it(
+        self, first: str, second: str
+    ) -> None:
+        action = fake_action("emit", {"prompt": Number(minimum=1, optional=True), "text": Text()})
+        command = fake_command(Form("<text>", action), key="emit")
+        self.assertEqual(usage_lines(command), ["emit [prompt=<number>] <text>"])
+        self.assertEqual(
+            parse(command, f"prompt=12 {first} {second}").kwargs,
+            {"prompt": 12, "text": f"{first} {second}"},
+        )
 
 
 # -- many and Pair (#5350, the council ruling on ``cast``) --------------------------------------

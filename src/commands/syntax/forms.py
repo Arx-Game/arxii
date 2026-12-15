@@ -18,8 +18,11 @@ literal words
     and runs to the next clause word, so it may hold spaces.
 
 A flag is a switch (``/thrown``). A ``Choice`` or ``Number`` the pattern does not place is
-typed ``name=value`` anywhere in the line. A ``Text`` input takes the rest of the line as
-typed.
+typed ``name=value`` anywhere in the line. A ``Text`` input is placed one of two ways: last in
+the head, where it takes the rest of the line as typed (and the form has no clauses), or in a
+clause whose word is a name ending in ``=`` (``[note=<note>]``), where it runs to the next such
+word of the form or the end of the line. A form that places a named text writes every clause as
+a ``name=`` word, so nothing a person writes in a sentence can cut the text short.
 
 The rule that picks a form, in ``parse_line``: forms are tried in order. A form is taken once
 its words match and its deciding input resolves, and its refusals are final from then on. With
@@ -60,8 +63,17 @@ _TOKEN = re.compile(
     """,
     re.VERBOSE,
 )
+# A clause word that is a name: ``note=``, not ``with`` and not the bare ``=``.
+_NAME_WORD = re.compile(r"[A-Za-z_]\w*=")
 # ``name=value`` as one whitespace-free token.
 _OPTION = re.compile(r"(?P<name>[A-Za-z_]\w*)=(?P<value>\S+)")
+
+
+def _holds_text(kind: InputKind) -> bool:
+    """Whether the input is a ``Text``, or a ``Pair`` with a ``Text`` half."""
+    if isinstance(kind, Pair):
+        return _holds_text(kind.first) or _holds_text(kind.second)
+    return isinstance(kind, Text)
 
 
 @dataclass(frozen=True)
@@ -96,6 +108,11 @@ class Clause:
 
     word: str
     name: str
+
+    @property
+    def named(self) -> bool:
+        """Whether the word is a name that ends in ``=`` (``note=``), not a plain word or ``=``."""
+        return _NAME_WORD.fullmatch(self.word) is not None
 
     def marker(self) -> re.Pattern[str]:
         word = re.escape(self.word)
@@ -179,17 +196,34 @@ class Form:
                 raise ValueError(msg)
 
     def _validate_text(self) -> None:
-        """A ``Text`` input takes the rest of the line, which a clause word would cut short: it
-        is the last input of the head, and a form that places one has no clauses."""
+        """A text is placed in one of two ways.
+
+        In the head, as its last input, with no clauses: it takes the rest of the line, which a
+        clause word would cut short. Or in a clause that is ``named`` (``[note=<note>]``), and
+        then every clause of the form is named, so no word a person writes in a sentence
+        (``for``, ``with``, a bare ``=``) can end it. A ``Pair`` with a ``Text`` half counts as
+        a text.
+        """
         for index, part in enumerate(self.head):
-            is_text = isinstance(part, Slot) and isinstance(self.action.inputs[part.name], Text)
-            if is_text and (index != len(self.head) - 1 or self.clauses):
+            holds = isinstance(part, Slot) and _holds_text(self.action.inputs[part.name])
+            if holds and (index != len(self.head) - 1 or self.clauses):
                 msg = f"Form {self.pattern!r}: text takes the rest of the line, so it comes last."
                 raise ValueError(msg)
         for clause in self.clauses:
-            if isinstance(self.action.inputs[clause.name], Text):
-                msg = f"Form {self.pattern!r}: {clause.name!r} is text and may not be a clause."
+            if _holds_text(self.action.inputs[clause.name]) and not all(
+                each.named for each in self.clauses
+            ):
+                msg = (
+                    f"Form {self.pattern!r}: {clause.name!r} is text, so it and every clause of "
+                    "the form are written as name= words."
+                )
                 raise ValueError(msg)
+
+    @property
+    def head_ends_in_text(self) -> bool:
+        """Whether the head's last input is a text, which takes the rest of the line."""
+        last = self.head[-1] if self.head else None
+        return isinstance(last, Slot) and _holds_text(self.action.inputs[last.name])
 
     @property
     def placed(self) -> tuple[str, ...]:
@@ -357,23 +391,42 @@ def _split_switches(
 def _take_options(form: Form, text: str) -> tuple[dict[str, str], str]:
     """The ``name=value`` options of ``text`` and the text without them.
 
-    With a ``Text`` input the rest of the line is the player's words, so only the options
-    typed before them are read and the text keeps its spacing.
+    With a head text the rest of the line is the player's words, so only the options typed
+    before them are read. Any other form reads an option wherever it stands: each option token
+    is cut out where it is, with the space before it, and the rest keeps its spacing.
     """
     if not form.options:
         return {}, text
-    has_text = any(isinstance(form.action.inputs[name], Text) for name in form.placed)
     options: dict[str, str] = {}
-    kept: list[str] = []
+    cuts: list[tuple[int, int]] = []
     for token in re.finditer(r"\S+", text):
         found = _OPTION.fullmatch(token[0])
         if found is not None and found["name"].lower() in form.options:
             options[found["name"].lower()] = found["value"]
-        elif has_text:
+            cuts.append(token.span())
+        elif form.head_ends_in_text:
             return options, text[token.start() :].strip()
-        else:
-            kept.append(token[0])
-    return options, " ".join(kept)
+    if form.head_ends_in_text:
+        return options, ""
+    for start, end in reversed(cuts):
+        before = start
+        while before > 0 and text[before - 1].isspace():
+            before -= 1
+        after = end
+        if before == 0:
+            while after < len(text) and text[after].isspace():
+                after += 1
+        text = text[:before] + text[after:]
+    return options, text
+
+
+def _missing_text(read: _Read) -> str | None:
+    """The name of a named text the form places, that is not optional and was not typed."""
+    for clause in read.form.clauses:
+        kind = read.form.action.inputs[clause.name]
+        if _holds_text(kind) and not kind.optional and clause.name not in read.typed:
+            return clause.name
+    return None
 
 
 @functools.cache
@@ -466,7 +519,7 @@ def parse_line(
         InputRefused: With the generated usage lines when no form's words match, else with
             the shared refusal of the form the rule picked.
     """
-    from commands.syntax.usage import usage_lines  # noqa: PLC0415 - usage reads forms
+    from commands.syntax.usage import usage_line, usage_lines  # noqa: PLC0415 - usage reads forms
 
     text = (args or "").strip()
     last: _Read | None = None
@@ -476,6 +529,8 @@ def parse_line(
             continue
         read, taken = outcome
         if taken:
+            if _missing_text(read) is not None:
+                raise InputRefused(usage_line(type(command), form))
             return ParsedLine(form.action, _bind(actor, read))
         last = read
     if last is None:

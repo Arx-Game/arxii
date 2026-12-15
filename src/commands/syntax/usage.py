@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 from typing import TYPE_CHECKING
 
-from actions.inputs.kinds import Choice, InputKind
+from actions.inputs.kinds import Choice, InputKind, Target
 from commands.syntax.forms import Form, Word
 
 if TYPE_CHECKING:
@@ -35,16 +35,23 @@ def _head_text(form: Form) -> str:
     return text
 
 
+def _required(kind: InputKind) -> bool:
+    """Whether the input must be given: not optional, and with no default to fall back on."""
+    return not kind.optional and not (isinstance(kind, Target) and kind.default is not None)
+
+
 def _clause_text(form: Form) -> str:
     text = ""
     for clause in form.clauses:
         shown = _placeholder(form, clause.name)
-        if clause.word[0].isalnum() and not clause.word.endswith("="):
-            text += f" [{clause.word} {shown}]"
-        elif clause.word.endswith("="):
-            text += f" [{clause.word}{shown}]"
+        if clause.word.endswith("="):
+            lead, body = " ", f"{clause.word}{shown}"
+        elif clause.word[0].isalnum():
+            lead, body = " ", f"{clause.word} {shown}"
         else:
-            text += f"[{clause.word}{shown}]"
+            lead, body = "", f"{clause.word}{shown}"
+        # An input the line must give is not in brackets.
+        text += f"{lead}{body}" if _required(form.action.inputs[clause.name]) else f"{lead}[{body}]"
     return text
 
 
@@ -58,6 +65,23 @@ def _option_text(form: Form) -> str:
     return text
 
 
+def usage_line(command: type[ArxCommand], form: Form) -> str:
+    """The line one form is typed as: the switches, the words, the options."""
+    flags = "".join(f"[/{flag}]" for flag in form.flags)
+    line = command.key + flags
+    if form.sub_verb:
+        line += f" {form.sub_verb}"
+    head = _head_text(form)
+    if form.head_ends_in_text:
+        # The parser reads options only before the words of a head text, so the line prints
+        # them where they are read.
+        line += _option_text(form)
+        return f"{line} {head}" if head else line
+    if head:
+        line += f" {head}"
+    return line + _clause_text(form) + _option_text(form)
+
+
 def usage_lines(command: type[ArxCommand]) -> list[str]:
     """One usage line per form, as the player types it: the switches, the words, the options.
 
@@ -65,14 +89,7 @@ def usage_lines(command: type[ArxCommand]) -> list[str]:
     """
     lines: list[str] = []
     for form in command.forms:
-        flags = "".join(f"[/{flag}]" for flag in form.flags)
-        line = command.key + flags
-        if form.sub_verb:
-            line += f" {form.sub_verb}"
-        head = _head_text(form)
-        if head:
-            line += f" {head}"
-        line += _clause_text(form) + _option_text(form)
+        line = usage_line(command, form)
         if line not in lines:
             lines.append(line)
     return lines
