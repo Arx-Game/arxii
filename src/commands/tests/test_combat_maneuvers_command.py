@@ -68,20 +68,24 @@ _ROUTES = {
     "combos": "combat_combos",
 }
 
+# A subverb whose second form reaches a second action: a strike at a thing is its own action.
+_SECOND_FORMS = {("strike", "combat_strike_thing")}
+
 
 class CmdCombatFormsTests(TestCase):
     def test_every_subverb_reaches_its_action(self) -> None:
-        routed = {
-            form.sub_verb: form.action.key for form in CmdCombat.forms if form.sub_verb is not None
-        }
-        self.assertEqual(routed, _ROUTES)
+        routed = {(form.sub_verb, form.action.key) for form in CmdCombat.forms if form.sub_verb}
+        self.assertEqual(routed, set(_ROUTES.items()) | _SECOND_FORMS)
 
     def test_bare_combat_is_the_status(self) -> None:
         bare = [form for form in CmdCombat.forms if form.sub_verb is None]
         self.assertEqual([form.action.key for form in bare], ["combat_status"])
 
     def test_strike_is_its_own_command_with_the_same_action(self) -> None:
-        self.assertEqual([form.action.key for form in CmdStrike.forms], ["combat_strike"])
+        self.assertEqual(
+            [form.action.key for form in CmdStrike.forms],
+            ["combat_strike", "combat_strike_thing"],
+        )
 
 
 class WireTests(TestCase):
