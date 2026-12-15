@@ -33,6 +33,7 @@ class ProjectKind(models.TextChoices):
     SHIP_CONSTRUCTION = "SHIP_CONSTRUCTION", "Ship Construction"
     SHIP_UPGRADE = "SHIP_UPGRADE", "Ship Upgrade"
     SHIP_REPAIR = "SHIP_REPAIR", "Ship Repair"
+    STRUCTURE_REPAIR = "STRUCTURE_REPAIR", "Structure Repair"
     TEST_KIND = "TEST_KIND", "Test Kind (framework tests only)"
     GANG_TURF = "GANG_TURF", "Gang Turf"
     ORGANIZATION_CAPABILITY = "ORGANIZATION_CAPABILITY", "Organization Capability"

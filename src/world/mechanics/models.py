@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -1594,6 +1595,24 @@ class PropertyDurability(SharedMemoryModel):
         blank=True,
         related_name="durable_properties",
         help_text="Levels this kind of thing adds or loses against a damage type.",
+    )
+    default_level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Set only on the one default property: the toughness level of a thing that holds "
+            "no durable property of its own."
+        ),
+    )
+    repair_threshold = models.PositiveIntegerField(
+        default=500,
+        validators=[MinValueValidator(1)],
+        help_text="Progress a project to repair damage to a thing of this kind must be funded to.",
+    )
+    repair_days = models.PositiveSmallIntegerField(
+        default=14,
+        validators=[MinValueValidator(1)],
+        help_text="Days a repair project of this kind has before it lapses unfinished.",
     )
 
     def __str__(self) -> str:

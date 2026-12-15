@@ -854,6 +854,38 @@ class DefenseProgressionDetails(SharedMemoryModel):
         return f"DefenseProgression#{self.project_id}: {self.defense_kind} L{self.target_level}"
 
 
+class StructureRepairDetails(SharedMemoryModel):
+    """Per-(STRUCTURE_REPAIR Project) details payload (#5350).
+
+    Names the damage pool the project repairs. Mirrors ``ShipRepairDetails``: ``applied_at``
+    is NULL until the completion handler empties the pool exactly once.
+    """
+
+    project = models.OneToOneField(
+        "arxii.Project",
+        on_delete=models.CASCADE,
+        related_name="structure_repair_details",
+        primary_key=True,
+    )
+    damage = models.ForeignKey(
+        "arxii.ObjectDamage",
+        on_delete=models.CASCADE,
+        related_name="repair_details",
+    )
+    applied_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the repair was applied; NULL until the handler runs. Idempotency marker.",
+    )
+
+    class Meta:
+        ordering = ["project"]
+        verbose_name_plural = "Structure repair details"
+
+    def __str__(self) -> str:
+        return f"Structure repair of object {self.damage_id}"
+
+
 class BrigDetails(SharedMemoryModel):
     """Per-(BRIG RoomFeatureInstance) details payload (#1862).
 
