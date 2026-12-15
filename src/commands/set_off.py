@@ -21,11 +21,8 @@ if TYPE_CHECKING:
 _USAGE = "Usage: apply <capability> to <object>."
 
 
-class CmdSetOff(DispatchCommand):
+class CmdSetOff(DispatchCommand):  # noqa: COMMAND_FORMS - the action it runs is chosen at run time from the actions listed for the named object and capability (a world-interaction attempt or a minted challenge), so no single action exists to name in a form
     """Apply a capability you have to an object, such as fire to a pool of lamp oil.
-
-    Usage:
-        apply <capability> to <object>
 
     In a fight this is your action for the round, and it goes off when the round
     resolves. You must be at the object's spot or one step from it.
