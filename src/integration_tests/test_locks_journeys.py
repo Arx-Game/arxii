@@ -84,6 +84,19 @@ class ALockHasALevel(JourneyCase):
             self.telnet(self.hobb, "door pick gate"),
         )
 
+    def test_locking_and_unlocking_delete_the_old_release_attribute(self) -> None:
+        """The held cleanup migration re-copies any true ``locked`` Attribute onto the column, so
+        a door unlocked after this release must not keep one, or the cleanup locks it again."""
+        self.gate.db.locked = True
+
+        self.telnet(self.hobb, "lock gate")
+        self.assertFalse(self.gate.attributes.has("locked"))
+
+        self.gate.db.locked = True  # a stale copy left by the previous release
+        self.telnet(self.hobb, "unlock gate")
+        self.assertFalse(is_locked(self.gate))
+        self.assertFalse(self.gate.attributes.has("locked"))
+
     def test_picking_rolls_against_the_difficulty_of_the_locks_level(self) -> None:
         self.telnet(self.hobb, "lock gate")
 

@@ -43,10 +43,16 @@ def is_locked(exit_obj: ObjectDB) -> bool:
 
 
 def set_locked(exit_obj: ObjectDB, locked: bool) -> None:
-    """Lock or unlock the exit. Its lock's level is left as it was."""
+    """Lock or unlock the exit. Its lock's level is left as it was.
+
+    The previous release kept the lock in a ``locked`` Attribute, and a later migration copies
+    any true one onto the column again. So a write here deletes that Attribute, or an exit
+    unlocked in between would be locked again by the cleanup (ADR-5350-H).
+    """
     profile = ExitProfile.get_or_create_for_exit(exit_obj)
     profile.is_locked = locked
     profile.save(update_fields=["is_locked"])
+    exit_obj.attributes.remove("locked")
 
 
 def effective_enclosure_for_room(room_obj: ObjectDB) -> RoomEnclosure:
