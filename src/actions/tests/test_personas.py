@@ -27,7 +27,7 @@ from world.items.services.usage import use_item
 from world.scenes.constants import PersonaType
 from world.scenes.factories import InteractionFactory, PersonaFactory
 from world.scenes.models import Persona
-from world.scenes.services import ActivePersonaError, create_mask
+from world.scenes.services import create_mask
 
 
 class SetActivePersonaActionTests(TestCase):
@@ -38,7 +38,7 @@ class SetActivePersonaActionTests(TestCase):
     def test_rejects_unknown_id(self) -> None:
         result = SetActivePersonaAction().run(actor=self.character, persona_id=999999)
         self.assertFalse(result.success)
-        self.assertEqual(result.message, ActivePersonaError.user_message)
+        self.assertEqual(result.message, "'999999' not found.")
 
 
 @tag("regression")
