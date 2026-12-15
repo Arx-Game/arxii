@@ -174,17 +174,17 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
             mend_on_partial=5,
             mend_intensity_multiplier=Decimal(50),
         )
-        # damage_taken=10 -> fraction cap = floor(0.75 * 10) = 7. The cast's heal amount
-        # (at least the level 1 range minimum of 10, #5424) overwhelms it.
+        # damage_taken=3 -> fraction cap = floor(0.75 * 3) = 2. A level 1 caster's heal on the
+        # seeded healing range (#5424) is several points, which overwhelms it.
         technique = self._make_treatment_technique(
             intensity=1000, treatment_template=treatment_template
         )
-        self._make_wound(treatment_template=treatment_template, damage_taken=10)
+        self._make_wound(treatment_template=treatment_template, damage_taken=3)
         start_health = self._refresh_health()
 
         self._cast_with_deterministic_checks(technique)
 
         mended = self._refresh_health() - start_health
         self.assertEqual(
-            mended, 7, "mend must be clamped exactly at the never-to-full fraction cap"
+            mended, 2, "mend must be clamped exactly at the never-to-full fraction cap"
         )
