@@ -9,18 +9,36 @@ delegating to ``world/magic/services/motif_style.py``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import InputKind, Record
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
+from world.items.models import Style
 from world.magic.exceptions import (
     StyleBindingCapExceeded,
     StyleNotBound,
     StyleResonanceUnclaimed,
 )
+from world.magic.models import Resonance
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
+
+
+def _all_styles(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    return Style.objects.all()
+
+
+def _all_resonances(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    return Resonance.objects.all()
+
+
+# A style or a resonance of the catalog, by its name (any case, else the start of one) or its
+# number. Whether the actor has claimed the resonance is the service's rule.
+STYLE_ROW = NamedRow(Style, _all_styles)
+RESONANCE_ROW = NamedRow(Resonance, _all_resonances)
 
 _BIND_EXCEPTIONS = (StyleResonanceUnclaimed, StyleBindingCapExceeded)
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
@@ -51,12 +69,17 @@ class MotifStyleActionBase(Action):
 class BindMotifStyleAction(MotifStyleActionBase):
     """Bind a Style to one of the actor's claimed resonances.
 
-    Expects kwargs: ``style`` (Style), ``resonance`` (Resonance).
+    inputs: ``style`` (the web sends ``style_id``), ``resonance`` (``resonance_id``).
     """
 
     key: str = "bind_motif_style"
     name: str = "Bind Motif Style"
     icon: str = "sparkles"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "style": Record(STYLE_ROW),
+        "resonance": Record(RESONANCE_ROW),
+    }
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.services.motif_style import bind_motif_style  # noqa: PLC0415
@@ -79,11 +102,13 @@ class BindMotifStyleAction(MotifStyleActionBase):
 
 @dataclass
 class UnbindMotifStyleAction(MotifStyleActionBase):
-    """Remove the actor's binding of a Style. Expects kwarg: ``style``."""
+    """Remove the actor's binding of a Style. Input: ``style`` (the web sends ``style_id``)."""
 
     key: str = "unbind_motif_style"
     name: str = "Unbind Motif Style"
     icon: str = "x"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"style": Record(STYLE_ROW)}
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.services.motif_style import unbind_motif_style  # noqa: PLC0415

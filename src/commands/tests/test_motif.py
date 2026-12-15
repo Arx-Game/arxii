@@ -38,6 +38,12 @@ def _run(caller: object, args: str = "") -> CmdMotif:
     return cmd
 
 
+def _text(call: object) -> str:
+    """The line one ``msg`` call sent: a refusal is sent typed, as ``(line, {"type": ...})``."""
+    sent = call[0][0]
+    return sent[0] if isinstance(sent, tuple) else sent
+
+
 class MotifTelnetE2ETest(TestCase):
     """bindstyle / unbindstyle / list through telnet CmdMotif."""
 
@@ -78,8 +84,8 @@ class MotifTelnetE2ETest(TestCase):
 
         self.assertFalse(MotifResonanceStyle.objects.exists())
         self.character.msg.assert_called()
-        msg = self.character.msg.call_args_list[0][0][0]
-        self.assertIn("no style called", msg.lower())
+        msg = _text(self.character.msg.call_args_list[0])
+        self.assertEqual("'Nonexistent' not found.", msg)
 
     def test_bindstyle_unclaimed_resonance_surfaces_service_message(self) -> None:
         """motif bindstyle with an unclaimed resonance → service user_message surfaced."""
@@ -89,7 +95,7 @@ class MotifTelnetE2ETest(TestCase):
 
         self.assertFalse(MotifResonanceStyle.objects.exists())
         self.character.msg.assert_called()
-        msg = self.character.msg.call_args[0][0]
+        msg = _text(self.character.msg.call_args)
         self.assertIn("have not claimed", msg.lower())
 
     def test_bindstyle_missing_resonance_side_is_rejected(self) -> None:
@@ -98,8 +104,8 @@ class MotifTelnetE2ETest(TestCase):
 
         self.assertFalse(MotifResonanceStyle.objects.exists())
         self.character.msg.assert_called()
-        msg = self.character.msg.call_args_list[0][0][0]
-        self.assertIn("usage", msg.lower())
+        msg = _text(self.character.msg.call_args_list[0])
+        self.assertIn("motif bindstyle <style>= <resonance>", msg)
 
     # ------------------------------------------------------------------
     # unbindstyle
@@ -122,15 +128,15 @@ class MotifTelnetE2ETest(TestCase):
         _run(self.character, "unbindstyle Nonexistent")
 
         self.character.msg.assert_called()
-        msg = self.character.msg.call_args_list[0][0][0]
-        self.assertIn("no style called", msg.lower())
+        msg = _text(self.character.msg.call_args_list[0])
+        self.assertEqual("'Nonexistent' not found.", msg)
 
     def test_unbindstyle_not_bound_surfaces_service_message(self) -> None:
         """motif unbindstyle on a style that exists but isn't bound → service message."""
         _run(self.character, f"unbindstyle {self.style.name}")
 
         self.character.msg.assert_called()
-        msg = self.character.msg.call_args[0][0]
+        msg = _text(self.character.msg.call_args)
         self.assertIn("not bound", msg.lower())
 
     # ------------------------------------------------------------------

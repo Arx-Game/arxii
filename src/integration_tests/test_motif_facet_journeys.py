@@ -116,7 +116,7 @@ class TyingAFacetOverTelnet(_FacetCase):
     def test_an_unknown_facet_is_refused(self) -> None:
         told = self.telnet(self.ysmay, "motif bindfacet Griffon=Wildfire")
 
-        self.assertIn("There is no facet called 'Griffon'.", told)
+        self.assertIn("'Griffon' not found.", told)
         self.assertFalse(MotifResonanceAssociation.objects.exists())
 
     def test_untying_a_facet_she_never_tied_is_refused(self) -> None:
