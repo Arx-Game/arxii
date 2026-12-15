@@ -536,12 +536,13 @@ class OpeningAWindow(JourneyCase):
         return ExitProfile.objects.get(objectdb=self.window).is_open
 
     def test_the_tenant_opens_and_closes_it(self) -> None:
-        self.assertIn("Open which exit?", self.telnet(self.ysmay, "window open"))
-        self.assertIn("Close which exit?", self.telnet(self.ysmay, "window close"))
+        self.assertIn("window open <exit>", self.telnet(self.ysmay, "window open"))
+        self.assertIn("window close <exit>", self.telnet(self.ysmay, "window close"))
+        self.assertIn("'gate' not found.", self.telnet(self.ysmay, "window open gate"))
         self.assertIn(
-            "Could not find an exit called 'gate'.", self.telnet(self.ysmay, "window open gate")
+            "That is not a valid target. door is not a window.",
+            self.telnet(self.ysmay, "window open door"),
         )
-        self.assertIn("That is not a window.", self.telnet(self.ysmay, "window open door"))
         self.assertIn(
             "You don't have standing in that room.", self.telnet(self.hobb, "window open window")
         )
