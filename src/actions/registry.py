@@ -89,7 +89,7 @@ from actions.definitions.boards import (
     PostToBoardAction,
     RemoveBoardPostAction,
 )
-from actions.definitions.cast import CastTechniqueAction
+from actions.definitions.cast import CastTechniqueAction, ListCastableAction
 from actions.definitions.ceremonies import (
     AbandonCeremonyAction,
     CeremonyOfferingAction,
@@ -416,6 +416,7 @@ from actions.definitions.movement import (
     HomeAction,
     StopTravelAction,
     TravelAction,
+    TravelToPersonAction,
     TraverseExitAction,
 )
 from actions.definitions.npc_ambience import (
@@ -907,6 +908,7 @@ _ALL_ACTIONS: list[Action] = [
     StylePresentationEndorseAction(),
     TraverseExitAction(),
     TravelAction(),
+    TravelToPersonAction(),
     StopTravelAction(),
     HomeAction(),
     MoveToPositionAction(),
@@ -1000,6 +1002,7 @@ _ALL_ACTIONS: list[Action] = [
     AcknowledgeRiskAction(),
     ProposeLethalDuelAction(),
     CastTechniqueAction(),
+    ListCastableAction(),
     StartSceneAction(),
     FinishSceneAction(),
     GrantSceneGMAction(),

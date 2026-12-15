@@ -1,0 +1,215 @@
+"""Shapes for what a fight names: its opponents, its allies and the objects in its room (#5350).
+
+A fight here is the DECLARING combat encounter the actor is an active participant in. These are
+local to the actions that name a fighter (``cast``, ``clash`` and the ``combat`` maneuvers), so
+they live beside those actions and not in ``actions.inputs``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from actions.inputs.shapes import Present, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
+from world.scenes.name_search import rows_named
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
+    from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
+
+
+def pk_of(value: object) -> int | None:
+    """The number of a row, or None for a value that is no row."""
+    return value.pk if hasattr(value, "pk") else None
+
+
+def declaring_participant(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> CombatParticipant | None:
+    """The actor's active participant in a DECLARING encounter, or None.
+
+    None when the actor is not in a combat round that is taking declarations, which is how a
+    cast outside a fight is told from one in it.
+    """
+    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    if sheet is None:
+        return None
+    return (
+        CombatParticipant.objects.filter(
+            character_sheet=sheet,
+            status=ParticipantStatus.ACTIVE,
+            encounter__status=RoundStatus.DECLARING,
+        )
+        .select_related("encounter")
+        .order_by("-encounter__created_at")
+        .first()
+    )
+
+
+def _encounter(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> CombatEncounter | None:
+    participant = declaring_participant(actor)
+    return None if participant is None else participant.encounter
+
+
+@dataclass(frozen=True)
+class ActiveOpponent(Shape):
+    """An opponent of the actor's DECLARING fight that is still standing, by name.
+
+    The value is the ``CombatOpponent`` row. The web names one by ``<name>_id``.
+    """
+
+    def _rows(self, actor: ObjectDB) -> list[CombatOpponent]:
+        from world.combat.constants import OpponentStatus  # noqa: PLC0415
+        from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+        encounter = _encounter(actor)
+        if encounter is None:
+            return []
+        return list(
+            CombatOpponent.objects.filter(encounter=encounter, status=OpponentStatus.ACTIVE)
+        )
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return any(row.pk == pk_of(value) for row in self._rows(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        wanted = text.strip().lower()
+        return [row for row in self._rows(actor) if row.name.lower() == wanted]
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._rows(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+        opponent_id = id_kwarg(raw_id)
+        return (
+            None if opponent_id is None else CombatOpponent.objects.filter(pk=opponent_id).first()
+        )
+
+
+@dataclass(frozen=True)
+class ActiveAlly(Shape):
+    """An active participant of the actor's DECLARING fight, by the name the actor may use.
+
+    Typed, a name is matched as ``rows_named`` matches a worn face, so a masked ally answers
+    only to the face worn. The value is the ``CombatParticipant`` row.
+    """
+
+    def _rows(self, actor: ObjectDB) -> list[CombatParticipant]:
+        from world.combat.constants import ParticipantStatus  # noqa: PLC0415
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        encounter = _encounter(actor)
+        if encounter is None:
+            return []
+        return list(
+            CombatParticipant.objects.filter(
+                encounter=encounter, status=ParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character")
+        )
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return any(row.pk == pk_of(value) for row in self._rows(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return rows_named(
+            actor, self._rows(actor), text, character=lambda row: row.character_sheet.character
+        )
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._rows(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        participant_id = id_kwarg(raw_id)
+        return (
+            None
+            if participant_id is None
+            else CombatParticipant.objects.filter(pk=participant_id).first()
+        )
+
+
+@dataclass(frozen=True)
+class VolatileObject(Shape):
+    """A volatile object (one that can be set off) in the actor's room, by name.
+
+    Found as any object here is found, so ``keg-2`` picks the second keg; only one that carries
+    the property that lets it detonate counts. The value is the object.
+    """
+
+    needs_room = True
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        from world.mechanics.services import volatile_object_property  # noqa: PLC0415
+
+        return (
+            isinstance(value, ObjectDB)
+            and value.location == actor.location
+            and volatile_object_property(value) is not None
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        return [
+            each
+            for each in Present().named(actor, text, bound)
+            if isinstance(each, ObjectDB) and self.admits(actor, each, bound)
+        ]
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        room = actor.location
+        if room is None:
+            return []
+        return [each for each in room.contents if self.admits(actor, each, bound)]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return Present().lookup_id(actor, raw_id, suffix)
+
+
+@dataclass(frozen=True)
+class ActiveClash(Shape):
+    """A clash of the actor's DECLARING fight that is still going, named by the opponent in it.
+
+    The value is the ``Clash`` row.
+    """
+
+    def _rows(self, actor: ObjectDB) -> list[Any]:
+        from world.combat.constants import ClashStatus  # noqa: PLC0415
+        from world.combat.models import Clash  # noqa: PLC0415
+
+        encounter = _encounter(actor)
+        if encounter is None:
+            return []
+        return list(
+            Clash.objects.filter(encounter=encounter, status=ClashStatus.ACTIVE).select_related(
+                "npc_opponent"
+            )
+        )
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return any(row.pk == pk_of(value) for row in self._rows(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._rows(actor), lambda row: [row.npc_opponent.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._rows(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.combat.models import Clash  # noqa: PLC0415
+
+        clash_id = id_kwarg(raw_id)
+        return None if clash_id is None else Clash.objects.filter(pk=clash_id).first()
