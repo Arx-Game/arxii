@@ -48,19 +48,10 @@ SECONDARY_SWITCH = "secondary"
 class _CombatCommandMixin:
     """Shared helpers for combat telnet commands.
 
-    Provides ``_combat_participant_or_none``, ``_find_technique_id``, and
-    inherits pull-keyword parsing from ``PullParsingMixin``
-    (``_extract_pull_keywords``, ``_resolve_cast_pull``, and related statics),
-    so that ``CmdDeclareTechnique`` and ``CmdClashCommit`` can reuse the same
-    logic without duplicating it.
-
-    ``_find_technique_id`` is CharacterTechnique-only (never an ultimate) — used
-    by ``CmdClashCommit`` directly, and by ``CmdDeclareTechnique`` only outside an
-    active combat declaration. ``CmdDeclareTechnique._resolve_technique`` additionally
-    matches a readied Audere ultimate by name, but only while
-    ``_combat_participant_or_none()`` is not None (#4098: "castable only in combat
-    encounters" — clash, scene casts, and every other combat maneuver keep the
-    CharacterTechnique-only gate).
+    Reports a dispatch through the form path, led by the compulsion warning when the declare
+    goes against it, and finds the caller's participant in a DECLARING round
+    (``_combat_participant_or_none``). Lines are read by the commands' forms; a technique is
+    found by the action's own shape (``CastableTechnique``, ``KnownTechnique``).
     """
 
     def _declares_a_round_action(self) -> bool:
@@ -106,30 +97,6 @@ class _CombatCommandMixin:
         proceed without branching the dispatch regime.
         """
         return declaring_participant(self.caller)
-
-    def _find_technique_id(self, technique_name: str) -> int:
-        """Return the pk of the technique matching *technique_name*.
-
-        Matches case-insensitively against ``Technique.name`` for techniques
-        the caller knows (via ``CharacterTechnique``).
-
-        Raises:
-            CommandError: If no matching known technique is found.
-        """
-        from world.magic.models import CharacterTechnique  # noqa: PLC0415
-
-        ct = (
-            CharacterTechnique.objects.filter(
-                character=self.caller.sheet_data,
-                technique__name__iexact=technique_name,
-            )
-            .select_related("technique")
-            .first()
-        )
-        if ct is None:
-            msg = f"You don't know a technique called '{technique_name}'."
-            raise CommandError(msg)
-        return ct.technique_id
 
 
 class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):

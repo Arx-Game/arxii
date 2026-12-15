@@ -65,7 +65,7 @@ _ORDER_VERBS = frozenset({_ORDER_ATTACK, _ORDER_HOLD, _ORDER_DEFEND})
 _ORDER_WITH = "with"
 
 
-class CmdCompanion(DispatchCommand):
+class CmdCompanion(DispatchCommand):  # noqa: COMMAND_FORMS - name= is free text on bind and promote, and order names a companion of several words before its verb
     """Manage your bonded companions: bind, release, fight, deploy, order, mount (#1918,
     #1921, #1843).
 

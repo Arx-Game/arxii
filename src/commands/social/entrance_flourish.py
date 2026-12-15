@@ -49,7 +49,7 @@ def _resolve_known_technique_id(technique_name: str, sheet: CharacterSheet) -> i
     """Return the pk of the technique named *technique_name* among *sheet*'s known techniques.
 
     Case-insensitive match against ``CharacterTechnique`` (mirrors
-    ``commands.combat._CombatCommandMixin._find_technique_id``).
+    the known-technique shape of the combat commands, ``KnownTechnique``).
 
     Raises:
         CommandError: If no matching known technique is found.
