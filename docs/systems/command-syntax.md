@@ -90,7 +90,12 @@ its template. `needs=` on an input checks the found value; `Action.needs` checks
 - `HasCapability(name, minimum)`: the actor's effective capability value is at least the
   minimum. A foundational capability has six names: awareness, movement, limb use, speech,
   sight and hearing. With no authored row it reads as the innate level, so nothing is refused
-  before staff author the rows. The tuning page lists the missing rows.
+  before staff author the rows. A character with no sheet (a staff avatar) holds every capability
+  at its innate level, since nothing can lower it. The row is read from the catalog kept in
+  memory, so a repeat check costs no query. A level the CHECK scale has no row for is refused as
+  "That cannot be done now. Staff have not finished setting this up." and logged as an error,
+  never a traceback (`binding._checked`). The tuning page lists the missing rows, including the
+  levels a capability can be lifted to (its innate level plus its largest condition effect).
 - `HasWayOfPerceiving`: the actor has sight, or any capability marked as a way of perceiving,
   once the room's lighting applies. `look` uses it.
 - `HasProperty(name, minimum)`: the found thing holds a property. It reads the shared property
@@ -147,6 +152,10 @@ and a line ` 2-flame` for each match, numbered 1 to N across all of them. `2-fla
 Evennia's `flame-2`) binds the second row printed. Only what `named` returns is counted, so a
 concealed person is never in the list, and staff and GM characters keep the search exemption
 they had. Several visible matches keep this list on every command; no command builds its own.
+Each line prints `Shape.label(row)`, which is `label_of` unless a shape overrides it. A row about a
+person (a character sheet, a fight's participant) is labelled by the face worn, never by its
+`str`, which would print "Sheet for <real name>" for a masked person; `ActiveAlly`, `AnyFighter`
+and the Sineater's `SinnerWaiting` say so in their own `label`.
 
 **Usage lines** are generated: the key with its flags as switches, the sub-verb, the head, the
 clauses, then the options. An input the line must give is not in brackets. A command's help text
@@ -204,7 +213,9 @@ sends changes.
 - `text_keys` are other keys a client sends the value under; `bind_inputs` reads the first one
   sent when the input's own name is blank.
 - `id_keys` are other keys a client sends the row's own number under. Each is read as
-  `<name>_<suffix>` is.
+  `<name>_<suffix>` is. Listing the input's own name (`id_keys=("target",)`) reads a bare number
+  sent under it as that number, not as typed digits: `look`, `challenge` and `declare_standing`
+  do, for a tab opened before the deploy.
 - `object_id_keys` are keys under which a client sends the number of the thing's game object (the
   wardrobe sends `target_id`). Each is read as that object and found as the item or person it is.
 - `wire` is a callable from the bound value to the keys it is also written under
