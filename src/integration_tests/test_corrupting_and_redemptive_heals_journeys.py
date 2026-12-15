@@ -29,8 +29,9 @@ Hand-worked numbers:
   percent worth (no bonus check is configured, so the worth is 100) is 5. Celestial beats Abyssal
   and the demo's line reads "Edge against an Abyssal wound". A Primal wound is one Celestial does
   not beat, so it reads no line at all.
-* The heal is Mending Light's share of the wound's damage: 0.40 x 20 = 8, so Ilse's health goes from
-  10 to 18 whether or not a nudge rides it.
+* The heal is Mending Light's share of the wound's damage: 0.40 x 5 = 2, so Ilse's health goes from
+  10 to 12 whether or not a nudge rides it. The wound is small so the share is the limit: a level 1
+  caster's own heal on the healing range is several points, more than the share allows.
 * A push of 2 into a Celestial resonance at the default earn rate of 100 percent pays 2; at 150
   percent it pays 2 x 150 // 100 = 3.
 
@@ -116,9 +117,9 @@ EDGE_PERCENT = 25
 TECHNIQUE_INTENSITY = 20
 EDGE_AMOUNT = 5
 EDGE_LINE = "Edge against an Abyssal wound"
-WOUND_DAMAGE = 20
+WOUND_DAMAGE = 5
 PATIENT_HEALTH = 10
-HEALED = 8
+HEALED = 2
 MERCY_BEFORE = 5
 
 
@@ -219,7 +220,7 @@ class _AHealerAndHerPatients(JourneyCase):
         return character
 
     def wounded(self, name: str, *, source: Affinity | None) -> ObjectDB:
-        """A patient carrying a 20-damage wound whose source affinity is ``source``."""
+        """A patient carrying a wound of WOUND_DAMAGE points whose source affinity is ``source``."""
         patient = self.player(name)
         wound = ConditionInstanceFactory(target=patient, condition=self.wound_condition, severity=1)
         Wound.objects.create(
@@ -487,10 +488,12 @@ class AVowNudgeRidingAHealWaitsForThePatient(_ANudgeRidesTheHeal):
         wren = self.player("Wren")
         self.cast(self.serafine, self.ilse)
 
-        answer = self.answer_by_api(wren, self.held_nudge_pk(), accept=True)
+        held = self.held_nudge_pk()
+        answer = self.answer_by_api(wren, held, accept=True)
 
+        # A nudge held for someone else reads like a number nobody has.
         self.assertFalse(answer["success"], answer)
-        self.assertEqual(answer["message"], "That is not a nudge waiting for your answer.")
+        self.assertEqual(answer["message"], f"'{held}' not found.")
         self.assertEqual(self.row_of(self.ilse, self.nudge), (True, True))
         self.assertIn(
             "That cannot be done now. Nothing is waiting for your answer.",
