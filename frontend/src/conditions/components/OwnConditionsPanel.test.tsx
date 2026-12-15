@@ -84,4 +84,41 @@ describe('OwnConditionsPanel', () => {
     expect(screen.getByTestId('condition-modal-stage')).toHaveTextContent('Stage: Uneasy');
     expect(fetchConditionInstance).toHaveBeenCalledWith(1);
   });
+
+  // #5560: found in the browser pass. The box kept its first answer for 30 seconds, so a
+  // player who rose a stage and opened the box again read the stage she had left.
+  it('reads the condition again each time the box is opened', async () => {
+    const first = {
+      ...held,
+      description: 'A place is pulling at her instincts.',
+      severity: 3,
+      severity_scale: 10,
+      stacks: 1,
+      meter: null,
+    } as ConditionInstance;
+    vi.mocked(fetchOwnConditions).mockReset().mockResolvedValue([first]);
+    vi.mocked(fetchConditionInstance)
+      .mockReset()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValue({ ...first, stage_name: 'Shaken' });
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={new QueryClient()}>
+          <OwnConditionsPanel characterId={7} />
+        </QueryClientProvider>
+      </Provider>
+    );
+
+    await userEvent.click(await screen.findByTestId('condition-detail-1'));
+    expect(await screen.findByTestId('condition-modal-stage')).toHaveTextContent('Stage: Uneasy');
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() =>
+      expect(screen.queryByTestId('condition-modal-stage')).not.toBeInTheDocument()
+    );
+
+    await userEvent.click(screen.getByTestId('condition-detail-1'));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('condition-modal-stage')).toHaveTextContent('Stage: Shaken')
+    );
+  });
 });

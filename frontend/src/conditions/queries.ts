@@ -21,12 +21,17 @@ export const ownConditionsKey = (characterId: number) =>
 const OWN_CONDITIONS_REFETCH_MS = 15_000;
 
 /**
- * Re-read what a place's hold on her shows (#3771): her own conditions, the scene's cast
- * cards and the combat cards' surroundings. Call it after a room change, a cast, a Break
- * Free or a Rally.
+ * Re-read what a place's hold on her shows (#3771): her own conditions, an open condition
+ * box (#5560), the scene's cast cards and the combat cards' surroundings. Call it after a
+ * room change, a cast, a Break Free or a Rally.
  */
 export function refreshPlaceState(queryClient: QueryClient): void {
-  for (const queryKey of [['conditions', 'own'], ['castable-techniques'], ['available-actions']]) {
+  for (const queryKey of [
+    ['conditions', 'own'],
+    ['conditionInstance'],
+    ['castable-techniques'],
+    ['available-actions'],
+  ]) {
     readAgain(queryClient, queryKey);
   }
 }
@@ -43,14 +48,15 @@ export function useOwnConditions(characterId: number) {
 
 /**
  * Fetch a single condition instance by pk.
- * Disabled when id is null (modal closed).
+ * Disabled when id is null (modal closed). Read again each time the box opens (#5560): its
+ * stage and points move while the box is closed.
  */
 export function useConditionInstance(id: number | null) {
   return useQuery({
     queryKey: ['conditionInstance', id],
     queryFn: () => fetchConditionInstance(id as number),
     enabled: id != null,
-    staleTime: 30_000,
+    staleTime: 0,
   });
 }
 
