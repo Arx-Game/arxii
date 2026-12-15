@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.errors import (
-    NOT_ABLE_MESSAGE,
     NOT_IN_ROOM_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
     InputRefused,
@@ -21,7 +20,7 @@ from actions.errors import (
 )
 from actions.inputs.kinds import InputKind, Record, Text
 from actions.inputs.shapes import NamedRow
-from actions.prerequisites import Prerequisite
+from actions.prerequisites import HoldsPermissionPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 from world.npc_services.models import NPCRole
 
@@ -40,28 +39,6 @@ def _all_roles(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting ch
 
 # A role, by its name (any case, else the start of one) or its number.
 ANY_ROLE = NamedRow(NPCRole, _all_roles)
-
-
-@dataclass
-class BuilderPermissionPrerequisite(Prerequisite):
-    """The actor's account holds the Builder permission.
-
-    The account's permissions, the way a ``perm()`` lock reads them: Evennia's
-    ``check_permstring`` on a character reads the character's own permissions (an account's
-    only when it is a superuser), so a staff account puppeting an ordinary character was
-    refused here (#3657 tranche 13).
-    """
-
-    def is_met(
-        self,
-        actor: ObjectDB,
-        target: ObjectDB | None = None,
-        context: dict | None = None,
-    ) -> tuple[bool, str]:
-        holder = actor.account or actor
-        if holder.check_permstring(_BUILDER_PERM):
-            return True, ""
-        return False, NOT_ABLE_MESSAGE
 
 
 def _room_profile(actor: ObjectDB) -> RoomProfile | None:  # noqa: OBJECTDB_PARAM - the actor
@@ -114,7 +91,7 @@ class PlaceFunctionaryAction(Action):
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [BuilderPermissionPrerequisite()]
+        return [HoldsPermissionPrerequisite(_BUILDER_PERM)]
 
     def execute(
         self,
@@ -149,7 +126,7 @@ class RemoveFunctionaryAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {"role": Record(ANY_ROLE)}
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [BuilderPermissionPrerequisite()]
+        return [HoldsPermissionPrerequisite(_BUILDER_PERM)]
 
     def execute(
         self,

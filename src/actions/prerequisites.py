@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from actions.errors import TARGET_NOT_HERE_MESSAGE
+from actions.errors import NOT_ABLE_MESSAGE, TARGET_NOT_HERE_MESSAGE
 
 CANNOT_BE_USED_MESSAGE = "That can't be used."
 CANNOT_SEE_MESSAGE = "You can't see that."
@@ -1331,3 +1331,27 @@ class CombatMovementPrerequisite(Prerequisite):
         if hops_left(participant) <= 0:
             return False, "You have no movement left this round."
         return True, ""
+
+
+@dataclass
+class HoldsPermissionPrerequisite(Prerequisite):
+    """The actor's account holds ``permission`` (``Builder``, ``Admin``), as a lock reads it.
+
+    Read from the account: Evennia's ``check_permstring`` on a character reads the character's
+    own permissions (an account's only when it is a superuser), so a staff account puppeting an
+    ordinary character was refused by a check made on the character (#3657 tranche 13). The
+    refusal is the shared "You are not able to do that.".
+    """
+
+    permission: str
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        holder = actor.account or actor
+        if holder.check_permstring(self.permission):
+            return True, ""
+        return False, NOT_ABLE_MESSAGE

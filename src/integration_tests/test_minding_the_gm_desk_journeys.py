@@ -652,7 +652,7 @@ class ProclaimingToTheRealm(JourneyCase):
 
     def test_a_gemit_goes_out_verbatim_to_its_reach(self) -> None:
         self.assertIn("is not available", self.telnet(self.ysmay, "gemit Hello."))
-        self.assertIn("Usage:", self.telnet(self.marrow, "gemit"))
+        self.assertIn("gemit <message>", self.telnet(self.marrow, "gemit"))
         self.assertIn(
             "Gemit sent game-wide.",
             self.telnet(self.marrow, "gemit |rWar|n has come to the realm."),
@@ -679,20 +679,21 @@ class ProclaimingToTheRealm(JourneyCase):
         self.assertEqual(list(Gemit.objects.latest("pk").reach_organizations.all()), [wardens])
 
         self.assertIn(
-            "No society named 'Nowhere'.",
-            self.telnet(self.marrow, "gemit/society Nowhere = Hello."),
+            "'Nowhere' not found.", self.telnet(self.marrow, "gemit/society Nowhere = Hello.")
         )
         self.assertIn(
-            "No organization named 'Nowhere'.",
-            self.telnet(self.marrow, "gemit/org Nowhere = Hello."),
+            "'Nowhere' not found.", self.telnet(self.marrow, "gemit/org Nowhere = Hello.")
         )
-        self.assertIn("Usage:", self.telnet(self.marrow, "gemit/society The Compact"))
         self.assertIn(
-            "The gemit needs a message after the '='.",
+            "gemit society <societies>= <message>",
+            self.telnet(self.marrow, "gemit/society The Compact"),
+        )
+        self.assertIn(
+            "gemit society <societies>= <message>",
             self.telnet(self.marrow, "gemit/society The Compact ="),
         )
         self.assertIn(
-            "Name at least one target before the '='.",
+            "gemit society <societies>= <message>",
             self.telnet(self.marrow, "gemit/society = Hello."),
         )
         self.assertEqual(Gemit.objects.count(), 3)
