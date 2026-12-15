@@ -3423,6 +3423,24 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   none, so the disguised fall out — by design). History is reach-scoped so a specified gemit never
   leaks to outsiders (staff see all).
   Faces: telnet `gemit` (`CmdGemit`, staff `perm(Admin)`) + web `POST /api/narrative/gemits/`.
+### Command syntax (#5350, ADR-5350)
+
+- **Inputs, forms and shared refusals:** an `Action` declares `inputs` (kinds in
+  `src/actions/inputs/kinds.py`: `Target`, `Tool`, `Record`, `Choice`, `Number`, `Flag`, `Text`,
+  with `many=True` and `Pair`) and `needs`; a command declares `forms`
+  (`src/commands/syntax/forms.py`: `Form`, `Clause`, `parse_line`) and its usage lines are
+  generated (`syntax/usage.py`). `bind_inputs` (`actions/inputs/binding.py`) finds each input
+  through its `Shape` (`shapes.py`: `Present`, `PersonSeen`, `KnownFace`, `RealPerson`,
+  `ItemSeen`, `ContainerInReach`, `OpponentInFight`, `NamedRow` and others), checks its
+  `Requirement` (`requirements.py`: `HasCapability`, `HasWayOfPerceiving`, `HasProperty`, `Open`,
+  `IsItem`), and refuses with the shared lines of `actions/errors.py` (`not_found`,
+  `TARGET_INVALID_MESSAGE`, `TARGET_UNAVAILABLE_MESSAGE` plus a `RefusalReason`,
+  `NOT_ABLE_MESSAGE`, `NOT_IN_ROOM_MESSAGE`; `cannot_now` in
+  `actions/definitions/state_refusals.py`). Web keys: `kwarg_for_web`, `sent_as`, `text_keys`,
+  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. The `command-forms`
+  hook rejects a command with a `key` and no `forms`; a suppression carries its reason. Details:
+  [command-syntax.md](command-syntax.md).
+
 ### Consent
 OOC visibility groups and per-category social consent preferences for player-controlled
 content sharing and social action targeting (#1141). Consent mutations are shared REGISTRY actions

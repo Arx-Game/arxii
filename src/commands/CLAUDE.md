@@ -222,11 +222,33 @@ excerpts from them are the traps that apply to any command in this folder:
 
 ## Adding a New Command
 
-1. Create the Action first (see `src/actions/CLAUDE.md`)
-2. Create a command class inheriting from `ArxCommand`
-3. Set `key`, `aliases`, `locks`, and `action`
-4. Override `resolve_action_args()` to parse telnet text into action kwargs
-5. Add to the appropriate cmdset in `default_cmdsets.py`
+**A command declares `forms`; it parses nothing itself (#5350, ADR-5350).** The
+`command-forms` hook (`tools/lint_command_forms.py`) rejects a class that sets a `key` and
+has no `forms`.
+
+1. Create the Action first (see `src/actions/CLAUDE.md`) and declare its `inputs` (and `needs`).
+   The kinds, shapes, forms and shared refusals are in `docs/systems/command-syntax.md`.
+2. Create a command class inheriting from `ArxCommand`.
+3. Set `key`, `aliases`, `locks`, and `forms = (Form("<pattern>", ActionClass, sub_verb=...), ...)`.
+   The usage line is generated from them; never write a `Usage:` block, and never override
+   `resolve_action_args()` to read text.
+4. Add to the appropriate cmdset in `default_cmdsets.py`.
+
+Rules that hold for every form:
+
+- Typed words are plain words: no clause word, switch, option or sub-verb holds an underscore
+  (`there=`, `/noabout`). A client that sends another key keeps it through `kwarg_for_web`,
+  `sent_as`, `text_keys` or `id_keys` on the input.
+- A flag is a switch (`cast/openly`). A `Choice` or `Number` is typed `name=value`. A `Text` takes
+  the rest of the line, or sits in a named clause (`note=<words>`) that runs to the next `name=`
+  word.
+- Never find a person, item or row by name in a command: the input's shape does it, and several
+  matches give the one numbered list.
+- Never write a refusal for a target that cannot be used: raise the shared line (`not_found`,
+  "That is not a valid target.", "That cannot be done now." with a `RefusalReason`).
+- A command that truly cannot fit carries `# noqa: COMMAND_FORMS - <reason>` on its class line.
+  "No action" is not a reason (a listing gets a thin listing action); no acting character,
+  Evennia's own builder grammar, and a family whose sub-verbs call services with no action yet are.
 
 ## Telnet input markup (`%r` / `%t`)
 

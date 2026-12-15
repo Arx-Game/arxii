@@ -159,8 +159,42 @@ A function in `src/flows/service_functions/` that performs an actual state chang
 Actions and Flows call service functions rather than mutating state inline. _Avoid_: helper, util, manager method.
 
 **Command**:
-The thin telnet-compatibility wrapper (`src/commands/`) that parses text and calls
-`action.run()`; it carries no business logic. _Avoid_: action.
+The thin telnet-compatibility wrapper (`src/commands/`) that declares its typed line as `forms`
+and calls `action.run()`; it carries no business logic and no parser of its own. _Avoid_: action.
+
+**Input**:
+One thing an Action takes, declared by name in `Action.inputs` (#5350, ADR-5350) as a kind:
+Target, Tool, Record, Choice, Number, Flag or Text. A command or a web control reads it, and
+`bind_inputs` finds, reads and checks it the same way for both. A player types an input as a
+plain word. _Avoid_: argument, parameter, kwarg.
+
+**Shape**:
+The one rule for what a Target, Tool or Record input may be (`src/actions/inputs/shapes.py`):
+`admits` is the rule, `named` finds what typed text names, `offered` is the web picker's list.
+_Avoid_: filter, resolver.
+
+**Form**:
+Where one Action's inputs sit in a typed line: the verb and sub-verb, the head, the clauses,
+then switches and `name=value` options. A Command declares `forms`, and `parse_line` is the one
+parser. _Avoid_: syntax string, usage block.
+
+**Requirement**:
+What an act needs of an input or of the actor (`HasCapability`, `HasProperty`, `Open`,
+`IsItem`), checked beside the shape. A miss is refused with a shared line and a reason.
+_Avoid_: precondition, gate (a Prerequisite is the older check on the action itself).
+
+**Named free text**:
+A Text input typed in a clause whose word is a name ending in `=` (`note=`, `reason=`,
+`description=`). It runs to the next such word or the end of the line and keeps its spacing.
+_Avoid_: keyword argument, option text.
+
+**`many`**:
+A flag on an input that lets it take a list: typed as comma-separated entries, sent by the web as
+a list, each entry found and checked as one value would be. _Avoid_: multi-select.
+
+**Pair**:
+An input kind of two parts typed `a:b` and bound to `PairValue(first, second)`, each half any
+input kind. `cast` pulls and burns are `many` Pairs. _Avoid_: tuple argument.
 
 **ActionRef / dispatch_player_action**:
 The reference and dispatch path by which the web frontend names an Action (by registry
