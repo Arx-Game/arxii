@@ -1,0 +1,88 @@
+"""The kinds of input an action declares (#5350).
+
+An action declares an input only when a command or a web control reads it. Each kind knows the
+key the web sends it under (``web_key``), so the picker, the dispatch and the help read one
+declaration. ``bind_inputs`` (``binding.py``) is what reads them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import KW_ONLY, dataclass
+from enum import StrEnum
+
+from actions.inputs.requirements import Requirement
+from actions.inputs.shapes import Shape
+
+
+@dataclass(frozen=True)
+class InputKind:
+    """What every input has: whether it may be left out, and the key the web sends it under.
+
+    ``kwarg_for_web`` overrides the key; left None, a shaped input is sent as
+    ``<name>_<shape suffix>`` (``recipient_persona_id``) and an option as ``<name>``.
+    """
+
+    _: KW_ONLY
+    optional: bool = False
+    kwarg_for_web: str | None = None
+
+    def web_key(self, name: str) -> str:
+        return self.kwarg_for_web or name
+
+
+@dataclass(frozen=True)
+class ShapedInput(InputKind):
+    """An input found through a shape, then checked against what the act needs of it."""
+
+    shape: Shape
+    _: KW_ONLY
+    needs: tuple[Requirement, ...] = ()
+
+    def web_key(self, name: str) -> str:
+        return self.kwarg_for_web or f"{name}_{self.shape.web_suffix}"
+
+
+@dataclass(frozen=True)
+class Target(ShapedInput):
+    """Who or what the act is aimed at. ``default`` is the shape used when none is given."""
+
+    _: KW_ONLY
+    default: Shape | None = None
+
+
+@dataclass(frozen=True)
+class Tool(ShapedInput):
+    """What the actor acts with: a technique, a wielded weapon."""
+
+
+@dataclass(frozen=True)
+class Record(ShapedInput):
+    """A row the game showed the actor, by id or name: a request, an offer."""
+
+
+@dataclass(frozen=True)
+class Choice(InputKind):
+    """One value from a fixed list, typed ``name=value``."""
+
+    enum: type[StrEnum]
+
+
+@dataclass(frozen=True)
+class Number(InputKind):
+    """A whole number. ``reader`` turns typed text into one (an amount of coin)."""
+
+    _: KW_ONLY
+    minimum: int
+    maximum: int | None = None
+    reader: Callable[[str], int] | None = None
+
+
+@dataclass(frozen=True)
+class Flag(InputKind):
+    """On or off, typed as a switch."""
+
+
+@dataclass(frozen=True)
+class Text(InputKind):
+    """Words as typed: the rest of the line."""

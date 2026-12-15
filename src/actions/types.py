@@ -29,6 +29,18 @@ if TYPE_CHECKING:
     from world.traits.models import CheckOutcome
 
 
+@dataclass(frozen=True)
+class PersonInput:
+    """A person an input resolved to: the character, and the face the actor named (#5350).
+
+    The face is what a record about the person is about (``name_search.face_called``): the face
+    worn now, or the one the actor typed and may know to be the same person.
+    """
+
+    character: ObjectDB
+    persona: Persona
+
+
 class TargetType(StrEnum):
     """What kind of target an action operates on."""
 
