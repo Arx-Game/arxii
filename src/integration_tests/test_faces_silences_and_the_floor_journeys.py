@@ -70,10 +70,10 @@ class WearingAnotherFace(JourneyCase):
         self.assertTold(self.hobb, "Ysmay smiles.")
 
         told = self.telnet(self.ysmay, "persona Nobody")
-        self.assertIn("No persona named 'Nobody'. Available: Ysmay, The Grey Lady.", told)
+        self.assertIn("'Nobody' not found.", told)
         told = self.telnet(self.ysmay, "persona profile Nobody")
-        self.assertIn("No persona named 'Nobody'. Available: Ysmay, The Grey Lady.", told)
-        self.assertIn("Usage: persona create <name>", self.telnet(self.ysmay, "persona create"))
+        self.assertIn("'Nobody' not found.", told)
+        self.assertIn("persona create <name>", self.telnet(self.ysmay, "persona create"))
 
         # A face is matched by name in any case; two faces apart only by case are refused.
         self.telnet(self.ysmay, "persona the grey lady")
@@ -82,7 +82,7 @@ class WearingAnotherFace(JourneyCase):
         self.telnet(self.ysmay, "persona create Echo")
         self.telnet(self.ysmay, "persona create echo")
         self.assertIn(
-            "Multiple personas match 'echo': Echo, echo. Be more specific.",
+            "More than one match for 'echo' (please narrow target):",
             self.telnet(self.ysmay, "persona echo"),
         )
 

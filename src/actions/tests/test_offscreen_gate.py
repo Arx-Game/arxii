@@ -29,6 +29,11 @@ from actions.definitions.perception import (
     LookAtItemAction,
 )
 from actions.definitions.personas import SetActivePersonaAction
+from actions.definitions.presence import (
+    AppearOnlineAction,
+    ToggleAfkAction,
+    ToggleAppearOfflineAction,
+)
 from actions.definitions.vitals import GiveDeathKudosAction, RetireCharacterAction, WakeAction
 from actions.offscreen_gate import OffscreenGateResult, offscreen_act_state
 from world.character_sheets.factories import CharacterSheetFactory
@@ -223,6 +228,9 @@ class DeadGateRegressionTests(TestCase):
                     "retire",
                     "death_kudos",
                     "ooc",
+                    "toggle_afk",
+                    "toggle_appear_offline",
+                    "appear_online",
                 }
             ),
         )
@@ -239,6 +247,9 @@ class DeadGateRegressionTests(TestCase):
             "retire": RetireCharacterAction(),
             "death_kudos": GiveDeathKudosAction(),
             "ooc": OOCSayAction(),
+            "toggle_afk": ToggleAfkAction(),
+            "toggle_appear_offline": ToggleAppearOfflineAction(),
+            "appear_online": AppearOnlineAction(),
         }
         self.assertEqual(set(actions_by_key), DEAD_ALLOWED_ACTION_KEYS)
         for key, action_obj in actions_by_key.items():
