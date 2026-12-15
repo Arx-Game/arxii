@@ -64,7 +64,14 @@ from actions.definitions.alterations import (
     ResolveAlterationAction,
     SetScarLookAction,
 )
-from actions.definitions.anima_ritual import AttuneAnimaRitualAction, EndorseAnimaRitualAction
+from actions.definitions.anima_ritual import (
+    AskAnimaPartnerAction,
+    AttuneAnimaRitualAction,
+    AttuneRitualPicksAction,
+    EndorseAnimaRitualAction,
+    EndorseWaitingRitualAction,
+    WithholdWaitingRitualAction,
+)
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
 from actions.definitions.assets import IntroduceAssetAction
@@ -759,7 +766,18 @@ from actions.definitions.relationships import (
     ShowTieAction,
 )
 from actions.definitions.resonance import ListResonancesAction, ResonanceHistoryAction
-from actions.definitions.ritual import PerformRitualAction
+from actions.definitions.ritual import (
+    PerformNamedRitualAction,
+    PerformRitualAction,
+)
+from actions.definitions.ritual_sessions import (
+    CancelRitualSessionAction,
+    DeclineRitualSessionAction,
+    DraftRitualSessionAction,
+    FireRitualSessionAction,
+    JoinRitualSessionAction,
+    ListRitualSessionsAction,
+)
 from actions.definitions.room_features import (
     FundRoomWardAction,
     RepairLabStationAction,
@@ -2048,6 +2066,18 @@ _ALL_ACTIONS: list[Action] = [
     ListCatalogChecksAction(),
     ProposeCatalogCheckAction(),
     RollCatalogCheckAction(),
+    # batch 11 - the verbs of ritual
+    AskAnimaPartnerAction(),
+    AttuneRitualPicksAction(),
+    EndorseWaitingRitualAction(),
+    WithholdWaitingRitualAction(),
+    PerformNamedRitualAction(),
+    CancelRitualSessionAction(),
+    DeclineRitualSessionAction(),
+    DraftRitualSessionAction(),
+    FireRitualSessionAction(),
+    JoinRitualSessionAction(),
+    ListRitualSessionsAction(),
     # batch 11 - react verbs
     FavoritePoseAction(),
     EmojiPoseAction(),

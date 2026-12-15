@@ -1115,6 +1115,18 @@ class ActionRegistryTests(TestCase):
             "answer_call",
             "decline_call",
             "call_catalog_check",
+            # batch 11 - the verbs of ritual
+            "ask_anima_partner",
+            "attune_ritual_picks",
+            "endorse_waiting_ritual",
+            "withhold_waiting_ritual",
+            "perform_named_ritual",
+            "list_ritual_sessions",
+            "draft_ritual_session",
+            "join_ritual_session",
+            "decline_ritual_session",
+            "fire_ritual_session",
+            "cancel_ritual_session",
             # batch 11 - react verbs
             "favorite_pose",
             "emoji_pose",
