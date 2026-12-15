@@ -24,10 +24,13 @@ the seam's "AP is always spent in full" contract.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import IdUnder, InputKind, Number, Record
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
+from world.magic.models import Technique
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -40,6 +43,18 @@ if TYPE_CHECKING:
 # on the resolve_training_check seam today (verified 2026-08-07) — defaults to
 # 1 AP per session until one is authored.
 _DEFAULT_AP_TO_INVEST = 1
+
+
+def _techniques_in_training(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    """The techniques the actor holds an open meter for: the only ones a session can go to."""
+    sheet = actor.sheet_data
+    if sheet is None:
+        return Technique.objects.none()
+    return Technique.objects.filter(progress_records__character_sheet=sheet)
+
+
+#: A technique the actor is training, by name or number.
+TECHNIQUE_IN_TRAINING = NamedRow(Technique, _techniques_in_training)
 
 
 def _co_present_teacher(actor: ObjectDB, progress: TechniqueProgress) -> RosterTenure | None:
@@ -65,16 +80,14 @@ def _co_present_teacher(actor: ObjectDB, progress: TechniqueProgress) -> RosterT
 class TrainTechniqueAction(Action):
     """Run one training session against an in-progress ``TechniqueProgress`` meter.
 
-    kwargs:
-        technique_id: PK of the ``Technique`` being trained (required). Resolved
-            against the learner's own ``TechniqueProgress`` meter — a technique
-            with no meter fails cleanly, naming the front doors that create one
-            (accepting a teaching offer, or an Academy TRAIN offer).
-        ap_to_invest: AP to invest this session. Omitted defaults to
-            ``_DEFAULT_AP_TO_INVEST``; a supplied value of 0 or less is rejected.
-            The seam itself spends this AP in full and raises on pool/cap
-            overruns — this action maps those raises to failure results rather
-            than pre-bounding.
+    inputs:
+        technique: the ``Technique`` being trained (required), found among the techniques
+            the learner holds a ``TechniqueProgress`` meter for, by name or number; the web
+            sends its number as ``technique_id``. A technique with no meter is not found.
+        ap: AP to invest this session. Omitted defaults to ``_DEFAULT_AP_TO_INVEST``; a
+            value under 1 is refused as the shared whole-number line. The seam itself
+            spends this AP in full and raises on pool/cap overruns, and this action maps
+            those raises to failure results rather than pre-bounding.
     """
 
     key: str = "train_technique"
@@ -83,13 +96,20 @@ class TrainTechniqueAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "technique": Record(
+            TECHNIQUE_IN_TRAINING, kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
+        "ap": Number(minimum=1, optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
         technique_id: int,
-        ap_to_invest: int | None = None,
+        ap: int | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         """Resolve the learner's meter, the co-present teacher (if any), and train.
@@ -98,7 +118,7 @@ class TrainTechniqueAction(Action):
             ``success=True`` with ``data`` describing the session outcome when the
             session resolves (including a botch — a botch still spends AP and
             still "succeeds" as a session). ``success=False`` with a player-safe
-            ``message`` when there's no meter to train, AP is non-positive, the
+            ``message`` when there's no meter to train, the
             weekly cap is hit, the learner can't afford the AP, or the session
             would complete a meter for a technique the learner already knows
             (a stale meter left open after the technique arrived by another
@@ -111,13 +131,7 @@ class TrainTechniqueAction(Action):
             resolve_training_check,
         )
 
-        if ap_to_invest is None:
-            ap_to_invest = _DEFAULT_AP_TO_INVEST
-        elif ap_to_invest <= 0:
-            return ActionResult(
-                success=False,
-                message="You must invest a positive amount of AP.",
-            )
+        ap_to_invest = _DEFAULT_AP_TO_INVEST if ap is None else ap
 
         learner = actor.sheet_data
 
@@ -207,3 +221,34 @@ class TrainTechniqueAction(Action):
                 "self_study": teacher is None and not is_academy_instructed(progress),
             },
         )
+
+
+@dataclass
+class ListTechniqueMetersAction(Action):
+    """List your in-progress technique meters, with the teacher of each. A listing."""
+
+    key: str = "list_technique_meters"
+    name: str = "Technique Meters"
+    icon: str = "book"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        from world.magic.models import TechniqueProgress  # noqa: PLC0415
+
+        meters = TechniqueProgress.objects.filter(character_sheet=actor.sheet_data).select_related(
+            "technique", "teacher_tenure"
+        )
+        if not meters:
+            return ActionResult(success=True, message="You aren't training any techniques.")
+        lines = ["Your in-progress technique meters:"]
+        for meter in meters:
+            tenure = meter.teacher_tenure
+            teacher_name = tenure.display_name if tenure is not None else "-"
+            lines.append(
+                f"  {meter.technique.name}: {meter.points_accumulated}/"
+                f"{meter.total_required} (teacher: {teacher_name})"
+            )
+        return ActionResult(success=True, message="\n".join(lines))
