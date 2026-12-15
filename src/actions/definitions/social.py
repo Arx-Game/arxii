@@ -21,13 +21,12 @@ from django.db import transaction
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
-from actions.definitions.magic_shapes import ScenePersona
+from actions.definitions.magic_shapes import AnyResonance, ScenePersona
 from actions.definitions.maneuver_inputs import AnyFighter, fighter_wire
 from actions.inputs.kinds import IdUnder, InputKind, Record, Target, Tool
-from actions.inputs.shapes import KnownTechnique, NamedRow
+from actions.inputs.shapes import KnownTechnique
 from actions.target_resolution import character_in_front_of
 from actions.types import ActionResult, TargetFilters, TargetType
-from world.magic.models import Resonance
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -41,13 +40,6 @@ if TYPE_CHECKING:
     from world.magic.types import SoulfrayWarning
     from world.scenes.models import Interaction, Persona, Scene
     from world.scenes.types import CastResult
-
-
-def _claimed_resonances(
-    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as a shape's scope takes it
-) -> Any:
-    """The resonances the actor has claimed: what an entry flourish may declare."""
-    return Resonance.objects.filter(character_resonances__character_sheet=actor.character_sheet)
 
 
 def _maybe_fire_decisive_for_direct_action(
@@ -1292,12 +1284,10 @@ class ResolveFlourishOfferAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
-    # What ``entry flourish <resonance>`` types: a resonance she has claimed, by name or number.
+    # What ``entry flourish <resonance>`` types: any resonance, by name or number. One she has
+    # not claimed yet is earned by the flourish (#5308).
     inputs: ClassVar[dict[str, InputKind]] = {
-        "resonance": Record(
-            NamedRow(Resonance, _claimed_resonances),
-            kwarg_for_web="resonance_id",
-        )
+        "resonance": Record(AnyResonance(), kwarg_for_web="resonance_id")
     }
 
     def execute(

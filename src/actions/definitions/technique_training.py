@@ -16,7 +16,7 @@ offer's bonus and lifts the self-study penalty, wherever the learner is.
 AP handling: the seam (``resolve_training_check`` → ``contribute_to_technique_progress``)
 spends AP in full itself and raises cleanly on pool/cap overruns
 (``WeeklyTrainingCapExceeded`` / insufficient-AP). This action does not
-pre-bound ``ap_to_invest`` beyond defaulting it when omitted and rejecting a
+pre-bound the AP to invest beyond defaulting it when omitted and rejecting a
 non-positive value — pre-bounding here would duplicate (and could contradict)
 the seam's "AP is always spent in full" contract.
 """
@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.inputs.kinds import IdUnder, InputKind, Number, Record
+from actions.inputs.kinds import IdUnder, InputKind, Number, Record, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
 from world.magic.models import Technique
@@ -84,8 +84,9 @@ class TrainTechniqueAction(Action):
         technique: the ``Technique`` being trained (required), found among the techniques
             the learner holds a ``TechniqueProgress`` meter for, by name or number; the web
             sends its number as ``technique_id``. A technique with no meter is not found.
-        ap: AP to invest this session. Omitted defaults to ``_DEFAULT_AP_TO_INVEST``; a
-            value under 1 is refused as the shared whole-number line. The seam itself
+        ap: AP to invest this session (the web sends it as ``ap_to_invest``). Omitted defaults
+            to ``_DEFAULT_AP_TO_INVEST``; a value under 1 is refused as the shared
+            whole-number line. The seam itself
             spends this AP in full and raises on pool/cap overruns, and this action maps
             those raises to failure results rather than pre-bounding.
     """
@@ -100,7 +101,8 @@ class TrainTechniqueAction(Action):
         "technique": Record(
             TECHNIQUE_IN_TRAINING, kwarg_for_web="technique_id", wire=IdUnder("technique_id")
         ),
-        "ap": Number(minimum=1, optional=True),
+        # The web sends it as ``ap_to_invest`` (the train endpoint and the panel).
+        "ap": sent_as("ap_to_invest", Number(minimum=1, optional=True)),
     }
 
     def execute(
