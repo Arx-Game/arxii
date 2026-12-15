@@ -1106,6 +1106,25 @@ def _language_render_for(
     read before any delivery; the speaker's band stays on trained fluency.
     """
     language = interaction.language if interaction.language_id else None
+    return _speech_render_for(
+        content=interaction.content,
+        mode=interaction.mode,
+        language=language,
+        persona=persona,
+        listeners=listeners,
+    )
+
+
+def _speech_render_for(
+    *,
+    content: str,
+    mode: str,
+    language: Language | None,
+    persona: Persona,
+    listeners: Iterable[ObjectDB],
+) -> Callable[[ObjectDB], str] | None:
+    """The renderer behind ``_language_render_for``, for a line with or without a stored row
+    (an ephemeral scene writes none, #5373)."""
     tagged = language is not None and not language.is_universal
 
     from world.species.language_constants import Fluency, fluency_band  # noqa: PLC0415
@@ -1123,7 +1142,7 @@ def _language_render_for(
     # How well each listener follows speech at all (hearing, or a way of following it, #5350):
     # one batched read for the whole audience, empty when nobody's hearing can be lowered.
     # Only what is said is followed by ear: a pose or an emit is read, not heard.
-    bands = speech_bands(listener_pks) if interaction.mode == InteractionMode.SAY else {}
+    bands = speech_bands(listener_pks) if mode == InteractionMode.SAY else {}
     if not tagged and all(band == Fluency.FLUENT for band in bands.values()):
         return None
 
@@ -1136,7 +1155,7 @@ def _language_render_for(
 
     def _render_for(obj: ObjectDB) -> str:
         if obj.pk == writer_char.pk:
-            return interaction.content
+            return content
         # obj.account is a plain nullable attribute on every ObjectDB (never
         # raises); obj.sheet_data is the reverse OneToOne from
         # CharacterSheet.character and raises ObjectDoesNotExist — not
@@ -1145,13 +1164,13 @@ def _language_render_for(
         # personas_for_characters).
         account = obj.account
         if account is not None and account.is_staff:
-            return interaction.content
+            return content
         try:
             sheet = obj.sheet_data
         except ObjectDoesNotExist:
-            return interaction.content
+            return content
         return render_speech(
-            interaction.content,
+            content,
             language=language,
             speaker_band=speaker_band,
             listener_value=listener_values.get(sheet.pk, 0),
@@ -1503,6 +1522,7 @@ def push_ephemeral_interaction(  # noqa: PLR0913 - ephemeral payload mirrors per
     receiver_persona_ids: list[int] | None = None,
     target_persona_ids: list[int] | None = None,
     attributed_companion: Companion | None = None,
+    render_for: Callable[[ObjectDB], str] | None = None,
 ) -> None:
     """Push an ephemeral interaction payload — real-time delivery without persistence.
 
@@ -1525,6 +1545,8 @@ def push_ephemeral_interaction(  # noqa: PLR0913 - ephemeral payload mirrors per
         receiver_persona_ids: IDs of receiver personas.
         target_persona_ids: IDs of target personas.
         attributed_companion: Cosmetic pose attribution (#3294) — see ``record_interaction``.
+        render_for: Per-object content for a broadcast, as ``_speech_render_for`` builds it
+            (what each listener follows of a say, #5350); None sends one line to everyone.
     """
     now = timezone.now()
 
@@ -1550,7 +1572,7 @@ def push_ephemeral_interaction(  # noqa: PLR0913 - ephemeral payload mirrors per
         location = persona.character_sheet.character.location
         if location is None:
             return
-        _broadcast_to_location(location, payload)
+        _broadcast_to_location(location, payload, render_for=render_for)
 
 
 def _is_receiver_scoped(interaction: Interaction) -> bool:
@@ -2070,18 +2092,32 @@ def _record_ephemeral_interaction(  # noqa: PLR0913
     attributed_companion: Companion | None,
     reply_to: ReplyTarget | None,
     on_before_push: Callable[[Interaction | None], None] | None,
+    language: Language | None = None,
 ) -> None:
     """Push an ephemeral interaction without creating a database row."""
     if reply_to is not None:
         raise InteractionThreadError
     if on_before_push is not None:
         on_before_push(None)
+    location = persona.character_sheet.character.location
+    render_for = (
+        _speech_render_for(
+            content=content,
+            mode=mode,
+            language=language,
+            persona=persona,
+            listeners=location.contents,
+        )
+        if location is not None
+        else None
+    )
     push_ephemeral_interaction(
         persona=persona,
         content=content,
         mode=mode,
         scene=scene,
         attributed_companion=attributed_companion,
+        render_for=render_for,
     )
 
 
@@ -2158,6 +2194,7 @@ def record_interaction(  # noqa: PLR0913 - all fields needed for interaction cre
             attributed_companion=attributed_companion,
             reply_to=reply_to,
             on_before_push=on_before_push,
+            language=language,
         )
         return None
 

@@ -401,8 +401,8 @@ def _say_audience(actor: ObjectDB, location: ObjectDB) -> _SayAudience:
 
     excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)}
     contents = list(location.contents)
-    # CharacterSheet shares ObjectDB's pk: every listener's way of following speech in one
-    # batched read, never one per listener inside the delivery loop.
+    # CharacterSheet shares ObjectDB's pk: every listener's way of following speech is read
+    # once here for the room, before the delivery loop, never inside it.
     bands = speech_bands(
         obj.pk for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids
     )

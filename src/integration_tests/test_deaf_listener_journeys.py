@@ -15,6 +15,7 @@ from typing import Any
 from django.test import override_settings
 from evennia.objects.models import ObjectDB
 
+from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.conditions.constants import DurationType, FoundationalCapability
 from world.conditions.factories import (
@@ -26,7 +27,8 @@ from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
 from world.mechanics.constants import WayOfPerceiving
 from world.mechanics.models import Application
-from world.scenes.models import Scene
+from world.scenes.constants import ScenePrivacyMode
+from world.scenes.models import Interaction, Scene
 from world.species.factories import LanguageFactory
 from world.species.language_constants import Fluency
 from world.species.models import SpeechFollowingBand
@@ -171,3 +173,28 @@ class DeafListenerHearsNoWords(JourneyCase):
         self.assertTold(self.dorran, "nods toward the vault door.")
         poses = [row for row in self.feed_of(self.dorran) if row["mode"] == "pose"]
         self.assertTrue(any("nods toward the vault door." in row["content"] for row in poses))
+
+    def test_the_live_frame_the_browser_is_pushed_reads_as_the_telnet_line_does(self) -> None:
+        self.telnet(self.ysmay, "scene start")
+
+        self.telnet(self.ysmay, f"say {TEXT}")
+
+        self.assertShownRow(self.hobb, TEXT)
+        self.assertNotShownRow(self.dorran, "vault")
+        self.assertShownRow(self.dorran, "...")
+        self.assertNotShownRow(self.wren, TEXT)
+        self.assertShownRow(self.wren, "...")
+
+    def test_an_ephemeral_scene_grades_the_pushed_say_the_same_way(self) -> None:
+        RoomProfileFactory(objectdb=self.hall, is_public=False)
+        self.telnet(self.ysmay, "scene start")
+        scene = Scene.objects.get()
+        scene.privacy_mode = ScenePrivacyMode.EPHEMERAL
+        scene.save(update_fields=["privacy_mode"])
+
+        self.telnet(self.ysmay, f"say {TEXT}")
+
+        self.assertShownRow(self.hobb, TEXT)
+        self.assertNotShownRow(self.dorran, "vault")
+        self.assertShownRow(self.dorran, "...")
+        self.assertEqual(list(Interaction.objects.values_list("content", flat=True)), [])

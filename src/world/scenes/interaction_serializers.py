@@ -640,20 +640,27 @@ class InteractionListSerializer(serializers.ModelSerializer):
         )
 
     def _speech_band_for_viewer(self, participant_sheet_ids: set[int]) -> "Fluency | None":
-        """How well this viewer follows speech at all, by her best sheet that took part (#5350).
+        """How well this viewer follows speech at all (#5350).
 
-        The sheets of hers that took part in the scene, or all of hers when none did (she only
-        listened). Read once for the page, in one batch, and kept on the shared context; empty
-        when nobody's hearing can be lowered, which is a full reading for every sheet.
+        By the character she is playing (``viewer_sheet``, the account's durable selection),
+        so a hearing character of hers never gives a deaf one the words. With no such
+        character, by her best sheet that took part in the scene, or all of hers when none
+        did. Read once for the page, in one batch, and kept on the shared context; empty when
+        nobody's hearing can be lowered, which is a full reading for every sheet.
         """
         from world.species.language_constants import Fluency  # noqa: PLC0415
         from world.species.language_services import highest_band, speech_bands  # noqa: PLC0415
 
         viewer_sheet_ids: set[int] = set(self.context.get("viewer_sheet_ids", set()))
+        playing = self.context.get("viewer_sheet")
         if "_speech_bands_cache" not in self.context:
-            self.context["_speech_bands_cache"] = speech_bands(viewer_sheet_ids)
+            known = viewer_sheet_ids | ({playing.pk} if playing is not None else set())
+            self.context["_speech_bands_cache"] = speech_bands(known)
         bands: dict[int, Fluency | None] = self.context["_speech_bands_cache"]
-        heard_as = participant_sheet_ids & viewer_sheet_ids or viewer_sheet_ids
+        if playing is not None:
+            heard_as = {playing.pk}
+        else:
+            heard_as = participant_sheet_ids & viewer_sheet_ids or viewer_sheet_ids
         if not heard_as:
             return Fluency.FLUENT
         return highest_band(bands.get(sheet_id, Fluency.FLUENT) for sheet_id in heard_as)
