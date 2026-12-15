@@ -96,11 +96,11 @@ class SettingTheStage(JourneyCase):
         self.assertIn(f"  {self.lone_dais.pk}: Lone Dais", told)
         self.assertIn(f"  {self.tight_alley.pk}: Tight Alley", told)
         self.assertIn(
-            "Set the stage with which blueprint? (stage positions list to see them.)",
-            self.telnet(self.hobb, "stage positions replace"),
+            "stage positions[/replace] <blueprint>",
+            self.telnet(self.hobb, "stage positions/replace"),
         )
         self.assertIn(
-            "No such blueprint. (stage positions list to see them.)",
+            "'Grand Hall' not found.",
             self.telnet(self.hobb, "stage positions Grand Hall"),
         )
         self.assertIn("GM trust required.", self.telnet(self.ysmay, "stage positions Lone Dais"))
@@ -118,13 +118,13 @@ class SettingTheStage(JourneyCase):
         self.assertIn("Positions here:", told)
         self.assertIn("  Center", told)
 
-        # A second staging needs the word; a staged room is not silently doubled.
+        # A second staging needs the switch; a staged room is not silently doubled.
         self.assertIn(
             "This room is already staged.", self.telnet(self.hobb, "stage positions Tight Alley")
         )
         self.assertIn(
             "You set the stage with Tight Alley: Alley.",
-            self.telnet(self.hobb, "stage positions Tight Alley replace"),
+            self.telnet(self.hobb, "stage positions/replace Tight Alley"),
         )
         self.assertEqual(
             list(Position.objects.filter(room=self.solar).values_list("name", flat=True)),
