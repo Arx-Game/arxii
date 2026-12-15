@@ -28,6 +28,7 @@ from world.locations.services import (
     effective_owners_for_rooms,
     effective_value,
     effective_values_for_rooms,
+    stat_bounds,
     tenancies_for_rooms,
 )
 from world.magic.factories import ResonanceFactory
@@ -179,6 +180,9 @@ class EffectiveStatsForRoomsTests(TestCase):
         rooms = [p.objectdb for p in profiles]
         LocationValueOverrideFactory(area=ward, stat_key=StatKey.CRIME, value=20)
         LocationValueModifierFactory(area=ward, stat_key=StatKey.NOISE, value=10)
+
+        # The stat bounds are served from memory once read, so the first read is not the budget.
+        stat_bounds(StatKey.CRIME)
 
         with self.assertNumQueries(4):
             effective_values_for_rooms(rooms, stat_keys=[StatKey.CRIME, StatKey.NOISE])
