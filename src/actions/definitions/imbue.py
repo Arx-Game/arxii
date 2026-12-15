@@ -12,9 +12,11 @@ old level did not (#4458).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.magic_shapes import HeldResonance, OwnThread
+from actions.inputs.kinds import InputKind, Number, Record
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -39,6 +41,15 @@ class ImbueAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
+    # ``thread`` is one of her live threads, by its own name, its anchor's name or its number
+    # (the web sends ``thread_id``). ``resonance`` is the resonance that pays, one she holds;
+    # left out, the thread's leading resonance pays (#5123). The web sends ``resonance_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "thread": Record(OwnThread()),
+        "amount": Number(minimum=1),
+        "resonance": Record(HeldResonance(), optional=True, kwarg_for_web="resonance_id"),
+    }
+
     def get_prerequisites(self) -> list:
         from actions.prerequisites import PendingRitualEffectPrerequisite  # noqa: PLC0415
 
@@ -59,26 +70,16 @@ class ImbueAction(Action):
             LevelCapExceeded,
             MagicError,
             ProtagonismLockedError,
-            UnknownResonance,
         )
         from world.magic.models import PendingRitualEffect  # noqa: PLC0415
         from world.magic.services.perks import perk_lines_after_imbue  # noqa: PLC0415
         from world.magic.services.resonance import spend_resonance_for_imbuing  # noqa: PLC0415
-        from world.magic.services.thread_resonance import (  # noqa: PLC0415
-            resolve_target_resonance,
-        )
 
         sheet = actor.sheet_data
         thread = kwargs["thread"]
         amount = kwargs["amount"]
         # The resonance that pays; the thread's leading one when none is named (#5123).
-        resonance_id = kwargs.get("resonance_id")
-        resonance = thread.resonance
-        if resonance_id is not None:
-            try:
-                resonance = resolve_target_resonance(resonance_id)
-            except UnknownResonance as exc:
-                return ActionResult(success=False, message=exc.user_message)
+        resonance = kwargs.get("resonance") or thread.resonance
 
         try:
             with transaction.atomic():
