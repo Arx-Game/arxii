@@ -14,6 +14,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
 from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -36,6 +37,13 @@ def _prompted_hazard_instance(actor: ObjectDB) -> ConditionInstance | None:
         )
         .select_related("condition", "current_stage")
         .first()
+    )
+
+
+def _cannot_now(reason: RefusalReason) -> ActionResult:
+    """The shared line for an act that cannot be done now, with the reason it cannot."""
+    return ActionResult(
+        success=False, message=InputRefused(TARGET_UNAVAILABLE_MESSAGE, reason).user_message
     )
 
 
@@ -83,7 +91,7 @@ class HazardEndureAction(Action):
 
         instance = _prompted_hazard_instance(actor)
         if instance is None:
-            return ActionResult(success=False, message="No hazard is pressing you right now.")
+            return _cannot_now(RefusalReason.NO_HAZARD)
         mark_endured(instance, until=_endure_deadline())
         return ActionResult(
             success=True,
@@ -113,11 +121,8 @@ class HazardRetreatAction(Action):
 
         instance = _prompted_hazard_instance(actor)
         if instance is None:
-            return ActionResult(success=False, message="No hazard is pressing you right now.")
+            return _cannot_now(RefusalReason.NO_HAZARD)
         if not flee_to_sun_refuge(actor):
-            return ActionResult(
-                success=False,
-                message="There is no reachable shelter nearby; you must make do here.",
-            )
+            return _cannot_now(RefusalReason.NO_SHELTER)
         mark_responded(instance)
         return ActionResult(success=True, message="You retreat to cover.")
