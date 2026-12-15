@@ -969,17 +969,17 @@ class MoveToPositionTests(TestCase):
         Sets up a CapabilityType named MOVEMENT (FoundationalCapability.MOVEMENT),
         then zeroes it via a condition capability effect that applies -100.
         """
-        # Ensure the MOVEMENT CapabilityType exists with innate_baseline=1
+        # Ensure the MOVEMENT CapabilityType exists with innate_level_tenths=10
         cap, _ = CapabilityType.objects.get_or_create(
             name=FoundationalCapability.MOVEMENT,
-            defaults={"innate_baseline": 1, "description": "Locomotion capability"},
+            defaults={"innate_level_tenths": 10, "description": "Locomotion capability"},
         )
         # Create a CharacterSheet for self.char (needed by conditions system)
         CharacterSheetFactory(character=self.char)
 
         # Condition that zeroes MOVEMENT
         template = ConditionTemplateFactory(name="immobilized_test")
-        ConditionCapabilityEffectFactory(condition=template, capability=cap, value=-100)
+        ConditionCapabilityEffectFactory(condition=template, capability=cap, level_tenths=-100)
         apply_condition(target=self.char, condition=template)
 
         with self.assertRaises(PositionTransitionError) as ctx:

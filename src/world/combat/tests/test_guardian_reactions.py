@@ -178,7 +178,9 @@ class InterposeBestOfCheckRealPathTest(TestCase):
         # can't rely on the dead name-match).
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name=f"TelekineticGuardian-{guardian.id}")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(guardian, grant_template)
 
         # Stat the guardian per this branch.

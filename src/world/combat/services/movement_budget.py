@@ -7,9 +7,10 @@ next declaration phase opens.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
-from world.combat.constants import MAX_HOPS_PER_ROUND, MOVEMENT_PER_HOP, ParticipantStatus
+from world.combat.constants import MAX_HOPS_PER_ROUND, ParticipantStatus
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -50,22 +51,22 @@ def active_combat_participant(objectdb: ObjectDB) -> CombatParticipant | None:
 def hops_for(sheet: CharacterSheet) -> int:
     """How many hops the character may take each round.
 
-    A movement value of 0 or less (rooted) gives none. Above that, one hop per
-    ``MOVEMENT_PER_HOP`` points, never fewer than one and never more than
-    ``MAX_HOPS_PER_ROUND``. With no movement capability authored, everyone gets one.
+    A movement level of 0 (rooted) gives none. Above that, one hop per whole level of
+    movement, never fewer than one and never more than ``MAX_HOPS_PER_ROUND`` (#5350). With
+    no movement capability authored, everyone gets one.
     """
     from world.conditions.constants import FoundationalCapability  # noqa: PLC0415
     from world.conditions.models import CapabilityType  # noqa: PLC0415
-    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+    from world.conditions.services import get_effective_capability_level  # noqa: PLC0415
 
     try:
         movement = CapabilityType.objects.get(name=FoundationalCapability.MOVEMENT)
     except CapabilityType.DoesNotExist:
         return 1
-    value = get_effective_capability_value(sheet, movement)
-    if value <= 0:
+    level = get_effective_capability_level(sheet, movement)
+    if level <= 0:
         return 0
-    return max(1, min(MAX_HOPS_PER_ROUND, value // MOVEMENT_PER_HOP))
+    return max(1, min(MAX_HOPS_PER_ROUND, math.floor(level)))
 
 
 def hops_left(participant: CombatParticipant) -> int:

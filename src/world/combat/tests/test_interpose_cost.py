@@ -181,7 +181,9 @@ class InterposeFiredChargesFatigueTest(TestCase):
 
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TKGuardFatigue")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.guardian, grant_template)
 
         _make_vitals(self.ally_participant, health=100, max_health=100)
@@ -345,7 +347,9 @@ class DefendAndInterposeBothReduceDamageTest(TestCase):
         # Grant guardian telekinesis for the interpose capability.
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TKGuardCompose")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.guardian, grant_template)
 
         # Ally vitals.

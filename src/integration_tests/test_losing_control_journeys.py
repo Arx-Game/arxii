@@ -173,11 +173,11 @@ def rolled(check: str, who: str, outcome: str) -> str:
 
 def knock_out_condition():
     """Unconscious, which zeroes awareness so its bearer cannot act (``can_act`` False)."""
-    awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+    awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_level_tenths=10)
     unconscious = ConditionTemplateFactory(
         name=UNCONSCIOUS_CONDITION_NAME, default_duration_type=DurationType.UNTIL_CURED
     )
-    ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, value=-100)
+    ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, level_tenths=-100)
     return unconscious
 
 
@@ -1382,7 +1382,7 @@ class _SteadyingAllies(_CompelledMira):
 
     def setUp(self) -> None:
         super().setUp()
-        self.steadying = CapabilityTypeFactory(name="steadying", innate_baseline=0)
+        self.steadying = CapabilityTypeFactory(name="steadying", innate_level_tenths=0)
         MovementConfig.objects.all().delete()
         MovementConfig.objects.create(
             pk=1,

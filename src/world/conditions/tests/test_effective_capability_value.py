@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.classes.factories import CharacterClassLevelFactory
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -16,8 +17,11 @@ from world.conditions.factories import (
 from world.conditions.models import CapabilityType
 from world.conditions.services import (
     apply_condition,
+    capability_points_for_tenths,
     get_all_capability_values,
     get_capability_status,
+    get_capability_value,
+    get_effective_capability_level,
     get_effective_capability_value,
 )
 from world.conditions.views import _aggregate_capability_effects, _build_effect_lookups
@@ -37,21 +41,25 @@ from world.mechanics.factories import ModifierCategoryFactory
 from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
 
 
-class CapabilityInnateBaselineTests(TestCase):
-    def test_innate_baseline_defaults_zero(self) -> None:
+class CapabilityInnateLevelTests(TestCase):
+    def test_innate_level_defaults_zero(self) -> None:
         cap = CapabilityTypeFactory(name="force")
-        self.assertEqual(cap.innate_baseline, 0)
+        self.assertEqual(cap.innate_level_tenths, 0)
 
-    def test_innate_baseline_settable(self) -> None:
-        cap = CapabilityTypeFactory(name="awareness", innate_baseline=1)
-        self.assertEqual(cap.innate_baseline, 1)
+    def test_innate_level_settable(self) -> None:
+        cap = CapabilityTypeFactory(name="awareness", innate_level_tenths=10)
+        self.assertEqual(cap.innate_level_tenths, 10)
 
 
 class GetEffectiveCapabilityValueTests(TestCase):
-    """Tests for get_effective_capability_value: baseline + modifiers + conditions."""
+    """Tests for get_effective_capability_value: innate level + modifiers + conditions.
+
+    Values are worked by hand on the doubling ladder (10, 30, 70, 150 points at levels 1 to 4).
+    """
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
 
@@ -75,48 +83,62 @@ class GetEffectiveCapabilityValueTests(TestCase):
         )
 
     def test_baseline_only_no_conditions_no_modifiers(self) -> None:
-        """Awareness innate_baseline=1, no conditions/modifiers → effective 1."""
-        cap = CapabilityTypeFactory(name="awareness_eff", innate_baseline=1)
+        """Awareness at one level (10 tenths), no conditions/modifiers: level 1, 10 points."""
+        cap = CapabilityTypeFactory(name="awareness_eff", innate_level_tenths=10)
         result = get_effective_capability_value(self.character.sheet_data, cap)
-        self.assertEqual(result, 1)
+        self.assertEqual(result, 10)
 
     def test_condition_impairment_floors_at_zero(self) -> None:
-        """Unconscious applies awareness −100 → effective value floors at 0."""
-        cap = CapabilityTypeFactory(name="awareness_imp", innate_baseline=1)
+        """Unconscious takes 20 levels off awareness: 1 - 20 floors at level 0."""
+        cap = CapabilityTypeFactory(name="awareness_imp", innate_level_tenths=10)
         condition = ConditionTemplateFactory(name="unconscious_test")
-        ConditionCapabilityEffectFactory(condition=condition, capability=cap, value=-100)
+        ConditionCapabilityEffectFactory(condition=condition, capability=cap, level_tenths=-200)
         apply_condition(target=self.character, condition=condition)
 
         result = get_effective_capability_value(self.character.sheet_data, cap)
         self.assertEqual(result, 0)
 
     def test_character_modifier_enhances(self) -> None:
-        """CharacterModifier +3 on movement (baseline 1) → effective 4."""
-        cap = CapabilityTypeFactory(name="movement_enh", innate_baseline=1)
+        """+3 points on movement at level 1: 3 points are 0.3 of the first step (width 10), so
+        level 1.3, and 0.3 of the level 1 to 2 step (20) above 10 points is 16."""
+        cap = CapabilityTypeFactory(name="movement_enh", innate_level_tenths=10)
         self._make_character_modifier(cap, value=3)
 
         result = get_effective_capability_value(self.character.sheet_data, cap)
-        self.assertEqual(result, 4)
+        self.assertEqual(result, 16)
 
     def test_negative_modifier_reduces_to_floor(self) -> None:
-        """CharacterModifier −1 on movement (baseline 1) → effective 0."""
-        cap = CapabilityTypeFactory(name="movement_neg", innate_baseline=1)
-        self._make_character_modifier(cap, value=-1)
+        """-10 points are a whole level off level 1: effective level 0 and value 0."""
+        cap = CapabilityTypeFactory(name="movement_neg", innate_level_tenths=10)
+        self._make_character_modifier(cap, value=-10)
 
         result = get_effective_capability_value(self.character.sheet_data, cap)
         self.assertEqual(result, 0)
 
+    def test_a_small_negative_modifier_is_a_fraction_of_a_level(self) -> None:
+        """-1 point is -0.1 of the first step: level 0.9, 9 points."""
+        cap = CapabilityTypeFactory(name="movement_dip", innate_level_tenths=10)
+        self._make_character_modifier(cap, value=-1)
+
+        sheet = self.character.sheet_data
+        self.assertEqual(get_effective_capability_level(sheet, cap), Decimal("0.9"))
+        self.assertEqual(get_effective_capability_value(sheet, cap), 9)
+
 
 class ThreadCapabilityGrantValueTests(TestCase):
-    """CharacterThreadHandler.passive_capability_grants magnitude curve (#2708).
+    """CharacterThreadHandler.passive_capability_grants magnitude curve (#2708, #5350).
 
     A tier-0 CAPABILITY_GRANT ThreadPullEffect used to contribute a hardcoded +1
     regardless of thread level or power. It now curves via
-    ``apply_capability_curve``, scaled by ``thread_level_multiplier(thread.level)``
+    ``grant_points_from_power``, scaled by ``thread_level_multiplier(thread.level)``
     and the character's ``context_free_power`` — EXCEPT the #2022
     ``CovenantRole.granted_capabilities`` M2M source, which has no thread, no
     level, and no ``capability_grant_value``, and must stay flat at 1.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
 
     def _trait_capability_grant(
         self,
@@ -157,7 +179,7 @@ class ThreadCapabilityGrantValueTests(TestCase):
 
     def test_level_10_thread_beats_level_1_thread(self) -> None:
         """The defect this fixes: today these are identical."""
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         LevelPowerConfig.objects.create(pk=1, character_level_bonus=10, technique_level_bonus=0)
 
         low_sheet = CharacterSheetFactory()
@@ -189,14 +211,16 @@ class ThreadCapabilityGrantValueTests(TestCase):
         them apart. Asserting the two oracles equal each other (not a hardcoded
         number) keeps this guard valid if the curve is retuned later.
         """
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         LevelPowerConfig.objects.create(pk=1, character_level_bonus=10, technique_level_bonus=0)
 
         sheet = CharacterSheetFactory()
         CharacterClassLevelFactory(character=sheet, level=1)
-        cap = CapabilityTypeFactory(innate_baseline=0)
+        cap = CapabilityTypeFactory(innate_level_tenths=0)
         self._trait_capability_grant(sheet=sheet, level=10, capability=cap)
 
+        # With no innate level the grant's points read as the level they reach and back, so
+        # the agency oracle returns the same points the availability oracle sums.
         curved_value = sheet.character.threads.passive_capability_grants()[cap.pk]
         # Confirm the curve is actually engaged for this setup, not incidentally 1.
         self.assertGreater(curved_value, 1)
@@ -221,7 +245,7 @@ class ThreadCapabilityGrantValueTests(TestCase):
 
     def test_covenant_role_m2m_capabilities_stay_flat_at_one(self) -> None:
         """#2022 role-granted capabilities have no thread and no level — never curved."""
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         LevelPowerConfig.objects.create(pk=1, character_level_bonus=50, technique_level_bonus=0)
 
         sheet = CharacterSheetFactory()
@@ -301,7 +325,7 @@ class ThreadCapabilityGrantQueryCountTests(TestCase):
         )
 
     def test_query_count_does_not_scale_with_thread_or_capability_count(self) -> None:
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         sheet = CharacterSheetFactory()
         handler = sheet.character.threads
 
@@ -342,24 +366,24 @@ class CapabilityEffectSeverityScalingTests(TestCase):
         cap = CapabilityTypeFactory(name="sev_scale_off")
         condition = ConditionTemplateFactory(name="sev_scale_off_condition")
         ConditionCapabilityEffectFactory(
-            condition=condition, capability=cap, value=5, scales_with_severity=False
+            condition=condition, capability=cap, level_tenths=5, scales_with_severity=False
         )
         apply_condition(target=self.character, condition=condition, severity=3)
 
         status = get_capability_status(self.sheet, cap)
-        self.assertEqual(status.value, 5)
+        self.assertEqual(status.level_tenths, 5)
 
     def test_flag_true_scales_by_effective_severity(self) -> None:
-        """A severity-3 instance of a +5 effect contributes +15."""
+        """A severity-3 instance of a +5 tenths effect contributes +15 tenths."""
         cap = CapabilityTypeFactory(name="sev_scale_on")
         condition = ConditionTemplateFactory(name="sev_scale_on_condition")
         ConditionCapabilityEffectFactory(
-            condition=condition, capability=cap, value=5, scales_with_severity=True
+            condition=condition, capability=cap, level_tenths=5, scales_with_severity=True
         )
         apply_condition(target=self.character, condition=condition, severity=3)
 
         status = get_capability_status(self.sheet, cap)
-        self.assertEqual(status.value, 15)
+        self.assertEqual(status.level_tenths, 15)
 
     def test_stage_multiplier_precedence_matches_sibling(self) -> None:
         """Same precedence as get_condition_modifier_total:1758-1761 — the
@@ -375,7 +399,7 @@ class CapabilityEffectSeverityScalingTests(TestCase):
             condition=progressive, stage_order=2, severity_multiplier=Decimal("2.0")
         )
         ConditionCapabilityEffectFactory(
-            condition=progressive, capability=cap, value=10, scales_with_severity=True
+            condition=progressive, capability=cap, level_tenths=10, scales_with_severity=True
         )
         instance = ConditionInstanceFactory(
             target=self.character, condition=progressive, current_stage=stage, severity=3
@@ -386,7 +410,7 @@ class CapabilityEffectSeverityScalingTests(TestCase):
         status = get_capability_status(self.sheet, cap)
         # Correct precedence: 10 * 6 = 60. A double-count bug (also applying
         # the stage multiplier on top) would instead produce 10 * 6 * 2 = 120.
-        self.assertEqual(status.value, 60)
+        self.assertEqual(status.level_tenths, 60)
 
 
 class CapabilityEffectSeverityScalingCrossReaderTests(TestCase):
@@ -407,6 +431,7 @@ class CapabilityEffectSeverityScalingCrossReaderTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
 
@@ -416,14 +441,17 @@ class CapabilityEffectSeverityScalingCrossReaderTests(TestCase):
         cap = CapabilityTypeFactory(name="sev_scale_availability")
         condition = ConditionTemplateFactory(name="sev_scale_availability_condition")
         ConditionCapabilityEffectFactory(
-            condition=condition, capability=cap, value=5, scales_with_severity=True
+            condition=condition, capability=cap, level_tenths=5, scales_with_severity=True
         )
         apply_condition(target=self.character, condition=condition, severity=4)
 
-        agency_value = get_capability_status(self.sheet, cap).value
+        # 5 tenths times severity 4 is 20 tenths: 2 levels, 30 points on the doubling ladder.
+        agency_tenths = get_capability_status(self.sheet, cap).level_tenths
+        self.assertEqual(agency_tenths, 20)
         availability_value = get_all_capability_values(self.sheet)[cap.pk]
 
-        self.assertEqual(availability_value, agency_value)
+        self.assertEqual(availability_value, capability_points_for_tenths(agency_tenths))
+        self.assertEqual(availability_value, 30)
 
     def test_views_aggregation_matches_agency_oracle_for_severity_scaled_effect(
         self,
@@ -431,12 +459,13 @@ class CapabilityEffectSeverityScalingCrossReaderTests(TestCase):
         cap = CapabilityTypeFactory(name="sev_scale_views")
         condition = ConditionTemplateFactory(name="sev_scale_views_condition")
         ConditionCapabilityEffectFactory(
-            condition=condition, capability=cap, value=5, scales_with_severity=True
+            condition=condition, capability=cap, level_tenths=5, scales_with_severity=True
         )
         result = apply_condition(target=self.character, condition=condition, severity=4)
         assert result.instance is not None
 
-        agency_value = get_capability_status(self.sheet, cap).value
+        agency_value = get_capability_value(self.sheet, cap)
+        self.assertEqual(agency_value, 30)
 
         lookups = _build_effect_lookups([result.instance])
         summary = _aggregate_capability_effects(lookups)
@@ -446,6 +475,10 @@ class CapabilityEffectSeverityScalingCrossReaderTests(TestCase):
 
 class ActivePullCapabilityGrantTests(TestCase):
     """Tests that paid combat pulls fold into get_effective_capability_value (#2730)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
 
     def test_pull_value_adds_to_effective_capability(self) -> None:
         """A committed combat pull granting a capability raises the oracle value."""
@@ -457,7 +490,7 @@ class ActivePullCapabilityGrantTests(TestCase):
         )
 
         sheet = CharacterSheetFactory()
-        cap = CapabilityTypeFactory(innate_baseline=1)
+        cap = CapabilityTypeFactory(innate_level_tenths=10)
         thread = ThreadFactory(owner=sheet)
         encounter = CombatEncounterFactory(round_number=1)
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
@@ -474,13 +507,13 @@ class ActivePullCapabilityGrantTests(TestCase):
         )
 
         result = get_effective_capability_value(sheet, cap)
-        # baseline (1) + pull_value (8) = 9
-        self.assertEqual(result, 9)
+        # Level 1 plus 8 points (0.8 of the first step) is level 1.8: 10 + 0.8 * 20 = 26.
+        self.assertEqual(result, 26)
 
     def test_no_pull_returns_baseline(self) -> None:
         """Without a pull, the oracle returns the baseline (no pull term)."""
         sheet = CharacterSheetFactory()
-        cap = CapabilityTypeFactory(innate_baseline=1)
+        cap = CapabilityTypeFactory(innate_level_tenths=10)
 
         result = get_effective_capability_value(sheet, cap)
-        self.assertEqual(result, 1)
+        self.assertEqual(result, 10)

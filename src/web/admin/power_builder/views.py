@@ -134,7 +134,7 @@ def _other_forms(page: live.PowerPage, data: QueryDict | None, forms: _Forms) ->
                 prefix=f"c{source.pk}",
                 candidates=row.template_candidates if row.template is not None else None,
                 initial={
-                    "value": source.value,
+                    "level_tenths": source.level_tenths,
                     "scales_with_severity": source.scales_with_severity,
                     "properties": sorted(row.template_property_ids),
                 },
@@ -279,7 +279,7 @@ def _other_form_data(row: live.OtherRow, forms: _Forms) -> tuple[dict, tuple[str
     if row.kind == SourceKind.TRAINED:
         return forms.traits[pk].cleaned_data, ("base_value", "trait_multiplier")
     if row.kind == SourceKind.CONDITION:
-        return forms.conditions[pk].cleaned_data, ("value", "scales_with_severity")
+        return forms.conditions[pk].cleaned_data, ("level_tenths", "scales_with_severity")
     return forms.distinctions[pk].cleaned_data, ("value_per_rank",)
 
 

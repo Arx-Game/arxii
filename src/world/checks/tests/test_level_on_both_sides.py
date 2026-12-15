@@ -139,7 +139,7 @@ class PlayerCharacterAsObstacleTests(TestCase):
     def test_a_capability_deviation_counts_once(self) -> None:
         # Baseline 5, effective 10 after her +5 modifier, weight 2.0: +10, counted by the
         # rating and left out of the gathered modifiers, so 49 + 10 and not 49 + 20.
-        capability = CapabilityTypeFactory(name="ObstacleFireControl", innate_baseline=5)
+        capability = CapabilityTypeFactory(name="ObstacleFireControl", innate_level_tenths=10)
         target = ModifierTargetFactory(target_capability=capability)
         CharacterModifierFactory(character=self.sheet, target=target, value=5)
         CheckTypeCapabilityModifierFactory(

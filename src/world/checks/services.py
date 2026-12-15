@@ -1683,12 +1683,13 @@ def _capability_point_allocation(
     per-row in the provenance path, which could diverge from the roll path's
     single truncation — see #2505 review fix).
 
-    1. Raw per-row products: ``weight * (effective_value - innate_baseline)`` (Decimal).
-       Scoring DEVIATION from the innate baseline (#2704, D3) rather than the raw
-       value means an unimpaired character contributes exactly 0, so authoring a
-       capability onto many check types inflates none of them; impairment goes
-       negative and superhuman capacity goes positive. For a capability with
-       ``innate_baseline == 0`` this is arithmetically identical to the raw value.
+    1. Raw per-row products: ``weight * capability_points_from_innate`` (Decimal), where
+       the points are ``levels_to_points(level - innate_level, holder_level=<the
+       character's level>)`` (#5350). Scoring DEVIATION from the innate level (#2704, D3)
+       rather than the raw value means an unimpaired character contributes exactly 0, so
+       authoring a capability onto many check types inflates none of them; impairment goes
+       negative and superhuman capacity goes positive, each walking the authored CHECK rows
+       (a one-level penalty is one step down the curve, not a flat number of points).
     2. ``truncated_total = int(sum(raw_products))`` — truncated toward zero ONCE,
        matching ``CheckTypeCapabilityModifier.weight``'s help_text.
     3. The truncated total is allocated back across rows by **largest remainder**:
@@ -1715,7 +1716,7 @@ def _capability_point_allocation(
         AFTER allocation (not before — a row can be nonzero pre-allocation and
         land on zero, or vice versa).
     """
-    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+    from world.conditions.services import capability_points_from_innate  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext  # noqa: PLC0415
 
     trait_ids = [row.trait_id for row in check_type.cached_trait_rows]
@@ -1724,10 +1725,7 @@ def _capability_point_allocation(
 
     raw_products: list[Decimal] = [
         row.weight
-        * (
-            get_effective_capability_value(character_sheet, row.capability, action_ctx=action_ctx)
-            - row.capability.innate_baseline
-        )
+        * capability_points_from_innate(character_sheet, row.capability, action_ctx=action_ctx)
         for row in capability_modifiers
     ]
     truncated_total = int(sum(raw_products)) if raw_products else 0
@@ -1762,12 +1760,11 @@ def _calculate_capability_points(
     on a check_type with no authored row for it. When there are no authored rows this
     returns 0 without ever calling the capability oracle (no pointless queries).
 
-    Per row: weight x (get_effective_capability_value(sheet, capability) -
-    capability.innate_baseline) — scoring deviation from the innate baseline
-    (#2704, D3), not the raw agency-oracle value (innate baseline + CharacterModifier
-    + condition contributions + passive grants), so an unimpaired character
-    contributes exactly 0. Summed across rows, then truncated toward zero ONCE via
-    ``_capability_point_allocation`` (matches CheckTypeCapabilityModifier.weight's
+    Per row: weight x ``capability_points_from_innate(sheet, capability)`` — the levels the
+    capability stands above or below its innate level, as check points from the
+    character's own level (#2704, D3; #5350), not the raw agency-oracle value, so an
+    unimpaired character contributes exactly 0. Summed across rows, then truncated toward zero
+    ONCE via ``_capability_point_allocation`` (matches CheckTypeCapabilityModifier.weight's
     help_text), analogous to how trait/aspect points truncate.
 
     A character with no CharacterSheet (``sheet_data``) contributes 0 and never raises —

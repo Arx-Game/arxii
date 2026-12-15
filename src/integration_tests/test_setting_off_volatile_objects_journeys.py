@@ -213,7 +213,7 @@ class _OilOnTheLanding(JourneyCase):
         self.volatile = PropertyFactory(name="Spilled lamp oil property")
         PropertyDetonationFactory(property=self.volatile, consequence_pool=pool)
 
-        self.force = CapabilityTypeFactory(name="force", innate_baseline=0)
+        self.force = CapabilityTypeFactory(name="force", innate_level_tenths=0)
         self.set_off_check = CheckTypeFactory()
         CheckTypeTraitFactory(
             check_type=self.set_off_check, trait=StatTraitFactory(name="Wits for the oil"), weight=1
@@ -1533,7 +1533,7 @@ class AConjuredBarrierInAFight(_OilOnTheLanding):
 
     def setUp(self) -> None:
         super().setUp()
-        climb = CapabilityTypeFactory(name="climb", innate_baseline=0)
+        climb = CapabilityTypeFactory(name="climb", innate_level_tenths=0)
         spider_climb = TechniqueFactory(
             name="Spider Climb", gift=GiftFactory(name="Spider gift"), damage_profile=False
         )

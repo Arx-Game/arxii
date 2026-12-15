@@ -8,6 +8,7 @@ from django.db import IntegrityError
 from django.test import TestCase, override_settings
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
@@ -839,6 +840,7 @@ class NonCombatCapabilityGrantPullTest(TestCase):
     """Non-combat pulls with CAPABILITY_GRANT create condition + sidecar (#2840)."""
 
     def setUp(self) -> None:
+        seed_doubling_ladder()
         from world.conditions.factories import CapabilityTypeFactory
 
         self.sheet = CharacterSheetFactory()

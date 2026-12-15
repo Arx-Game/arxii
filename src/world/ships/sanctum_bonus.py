@@ -23,8 +23,8 @@ from __future__ import annotations
 from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
 from world.magic.models import SanctumDetails, Thread, ThreadPullEffect
 from world.magic.services.capability_curve import (
-    apply_capability_curve,
     get_capability_power_config,
+    grant_points_from_power,
 )
 from world.magic.services.threads import thread_level_multiplier
 from world.ships.models import ShipDetails
@@ -168,8 +168,8 @@ def ship_sanctum_capability_grants(ship: ShipDetails) -> list[ShipCapabilityGran
     authored ``min_thread_level`` is the gate, which is the whole point of moving this
     onto the catalog. Content authors 30 for the first unlock.
 
-    **Magnitude.** ``apply_capability_curve(base, power=…, sensitivity=…)`` is
-    geometric in ``power`` and inert when ``power <= 0`` — so ``sensitivity`` alone
+    **Magnitude.** ``grant_points_from_power(base, power=…, sensitivity=…)`` is
+    additive in levels of ``power`` and inert when ``power <= 0`` — so ``sensitivity`` alone
     does nothing, and a ship needs a power figure of its own. It uses the **sanctum's
     installed level**: that is the shrine's own strength (it is already the basis of
     the anchor cap, ``feature_instance.level x 10``) and it belongs to the vessel
@@ -213,7 +213,7 @@ def ship_sanctum_capability_grants(ship: ShipDetails) -> list[ShipCapabilityGran
 
     granted: dict[int, ShipCapabilityGrant] = {}
     for resonance_id, row in best_row.items():
-        value = apply_capability_curve(
+        value = grant_points_from_power(
             row.capability_grant_value,
             power=power,
             sensitivity=thread_level_multiplier(level_by_resonance[resonance_id]),

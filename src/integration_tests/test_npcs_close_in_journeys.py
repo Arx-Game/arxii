@@ -21,7 +21,7 @@ and how it crosses the map.
   it at one extra hop. A flier goes over a hard seal, unless the wall also blocks flight.
 - Hobb cannot step up into the air above the Gate: "You cannot fly."
 
-Expected values are the rows built here and the spec (#4576 slice 2): a mortal (movement 5)
+Expected values are the rows built here and the spec (#4576 slice 2): a mortal (movement level 1)
 has 1 hop a round; MELEE reaches the same or an adjacent position over an open edge and
 MISSILE reaches anywhere in the room; a climber pays 2 hops for a wall with a way past it;
 the bite does 10; the copy strings "{name} moves to {position}.", "{name} cannot reach
@@ -455,11 +455,11 @@ class HobbMovesOneHopARound(_TheCauseway):
 
 
 class HobbMovesTwoHops(_TheCauseway):
-    """A mortal's movement is 5; a cast of Sprint adds 5 more for the fight, two hops a round.
+    """A mortal's movement is level 1; a cast of Sprint adds a level, two hops a round.
 
     Knowing Sprint gives nothing (#5503): its movement comes from the condition its cast
-    leaves on him, carrying movement 5. The cast's condition lands through the seam every
-    cast applies its conditions by (``apply_technique_conditions``).
+    leaves on him, carrying one level of movement (10 tenths). The cast's condition lands
+    through the seam every cast applies its conditions by (``apply_technique_conditions``).
     """
 
     def setUp(self) -> None:
@@ -471,7 +471,9 @@ class HobbMovesTwoHops(_TheCauseway):
         movement = CapabilityType.objects.get(name="movement")
         TechniqueCapabilityGrantFactory(technique=self.sprint, capability=movement, base_value=5)
         self.sprinting = ConditionTemplateFactory(name="Sprinting")
-        ConditionCapabilityEffectFactory(condition=self.sprinting, capability=movement, value=5)
+        ConditionCapabilityEffectFactory(
+            condition=self.sprinting, capability=movement, level_tenths=10
+        )
         TechniqueAppliedConditionFactory(
             technique=self.sprint,
             condition=self.sprinting,

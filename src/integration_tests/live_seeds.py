@@ -5867,7 +5867,9 @@ def _perk_condition(  # noqa: PLR0913 - one condition: its name and each effect 
         )
     if capability_name:
         ConditionCapabilityEffectFactory(
-            condition=template, capability=CapabilityTypeFactory(name=capability_name), value=1
+            condition=template,
+            capability=CapabilityTypeFactory(name=capability_name),
+            level_tenths=10,
         )
     if damage_type_name:
         ConditionResistanceModifierFactory(
@@ -6318,7 +6320,7 @@ def _levels_dodge_capability(sheet: CharacterSheet) -> None:
         ModifierTarget,
     )
 
-    traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+    traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
     MovementApplicationFactory(name="Tumble", capability=traversal, dodges=True)
     target, _ = ModifierTarget.objects.get_or_create(
         name=f"capability_{traversal.pk}",
@@ -6359,7 +6361,7 @@ def _levels_magic_defense(sheet: CharacterSheet) -> None:
 
     if CharacterTechnique.objects.filter(character=sheet, technique__name="Blink Step").exists():
         return
-    traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+    traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
     teleport = PropertyFactory(name="teleport")
     MovementApplicationFactory(
         name="Evade",
@@ -7736,7 +7738,7 @@ def _study_spec_world(mira: CharacterSheet, sable: CharacterSheet) -> None:
     ResultChart.clear_cache()
 
     for name in SIGHT_CAPABILITY_NAMES:
-        CapabilityType.objects.get_or_create(name=name, defaults={"innate_baseline": 0})
+        CapabilityType.objects.get_or_create(name=name, defaults={"innate_level_tenths": 0})
     if not CheckType.objects.filter(name=PERCEPTION_CHECK_TYPE_NAME).exists():
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
 

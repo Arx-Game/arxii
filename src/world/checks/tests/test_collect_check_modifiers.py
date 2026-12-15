@@ -258,7 +258,9 @@ class CapabilitySourceTests(TestCase):
         self.target = ObjectDBFactory(db_key="CapabilitySourceTarget")
         self.sheet = CharacterSheetFactory(character=self.target)
         self.check_type = CheckTypeFactory(name="capability-source-collect")
-        self.capability = CapabilityTypeFactory(name="capability-source-fire", innate_baseline=5)
+        self.capability = CapabilityTypeFactory(
+            name="capability-source-fire", innate_level_tenths=10
+        )
 
     def test_authored_row_emits_capability_contribution(self) -> None:
         """An authored row emits one CAPABILITY contribution with the correct value."""
@@ -308,8 +310,8 @@ class CapabilitySourceTests(TestCase):
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
         # baseline 0 -> deviation equals the raw value (1 either way).
-        capability_a = CapabilityTypeFactory(name="capability-alloc-aaa", innate_baseline=0)
-        capability_b = CapabilityTypeFactory(name="capability-alloc-zzz", innate_baseline=0)
+        capability_a = CapabilityTypeFactory(name="capability-alloc-aaa", innate_level_tenths=0)
+        capability_b = CapabilityTypeFactory(name="capability-alloc-zzz", innate_level_tenths=0)
         target_a = ModifierTargetFactory(target_capability=capability_a)
         target_b = ModifierTargetFactory(target_capability=capability_b)
         CharacterModifierFactory(character=self.sheet, target=target_a, value=1)
@@ -343,9 +345,9 @@ class CapabilitySourceTests(TestCase):
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
         # baseline 0 -> deviation equals the raw value (1 either way).
-        capability_a = CapabilityTypeFactory(name="capability-alloc3-a", innate_baseline=0)
-        capability_b = CapabilityTypeFactory(name="capability-alloc3-b", innate_baseline=0)
-        capability_c = CapabilityTypeFactory(name="capability-alloc3-c", innate_baseline=0)
+        capability_a = CapabilityTypeFactory(name="capability-alloc3-a", innate_level_tenths=0)
+        capability_b = CapabilityTypeFactory(name="capability-alloc3-b", innate_level_tenths=0)
+        capability_c = CapabilityTypeFactory(name="capability-alloc3-c", innate_level_tenths=0)
         target_a = ModifierTargetFactory(target_capability=capability_a)
         target_b = ModifierTargetFactory(target_capability=capability_b)
         target_c = ModifierTargetFactory(target_capability=capability_c)

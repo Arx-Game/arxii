@@ -98,11 +98,11 @@ class _TheHedgedYard(JourneyCase):
         with override_settings(SEED_SAMPLE_CONTENT=True):  # the movement capability
             ensure_foundational_capabilities()
         AerialPropertyFactory()
-        self.climbing = CapabilityTypeFactory(name="climbing", innate_baseline=0)
+        self.climbing = CapabilityTypeFactory(name="climbing", innate_level_tenths=0)
         MovementApplicationFactory(
             name="Climb", capability=self.climbing, way_of_moving=CreatureTraversal.CLIMBS
         )
-        self.flight = CapabilityTypeFactory(name="winged flight", innate_baseline=0)
+        self.flight = CapabilityTypeFactory(name="winged flight", innate_level_tenths=0)
         MovementApplicationFactory(
             name="Fly", capability=self.flight, way_of_moving=CreatureTraversal.FLIES
         )
@@ -295,7 +295,7 @@ class TheMoveList(_TheHedgedYard):
 class PhasingThroughAWall(_TheHedgedYard):
     def setUp(self) -> None:
         super().setUp()
-        self.phasing = CapabilityTypeFactory(name="phasing", innate_baseline=0)
+        self.phasing = CapabilityTypeFactory(name="phasing", innate_level_tenths=0)
         incorporeal = PropertyFactory(name="incorporeal")
         MovementApplicationFactory(
             name="Phase Through",

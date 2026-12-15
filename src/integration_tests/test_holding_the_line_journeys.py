@@ -107,6 +107,7 @@ from world.magic.factories import (
 from world.magic.models.anima import CharacterAnima
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -515,10 +516,11 @@ class _TheGuardedYard(_TheYard):
             )
 
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
+        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
-            value=10,
+            level_tenths=10,
         )
         apply_condition(self.brenna, telekinetic)
         sheet = self.brenna.sheet_data

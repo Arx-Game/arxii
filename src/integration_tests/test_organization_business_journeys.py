@@ -133,7 +133,7 @@ class WorkingForTheGuild(JourneyCase):
             persona=friend.sheet_data.primary_persona, organization=guild, value=300
         )
 
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=PER_DOUBLING)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=PER_DOUBLING)
         technique = TechniqueFactory(intensity=INTENSITY, damage_profile=False)
         TechniqueCapabilityGrantFactory(
             technique=technique,

@@ -2293,7 +2293,8 @@ class CapabilityPowerConfigAdmin(admin.ModelAdmin):
     rather than by deploying. That is the state production is in today.
     """
 
-    list_display = ("pk", "power_per_doubling")
+    list_display = ("pk", "power_per_level")
+    exclude = ("power_per_doubling",)
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
         return not CapabilityPowerConfig.objects.cached_exists()

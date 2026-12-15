@@ -17,6 +17,7 @@ Tiering:
 from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -49,8 +50,8 @@ from world.vitals.services import can_act
 
 
 def _awareness_capability():
-    """Get-or-create the foundational AWARENESS capability with innate_baseline=1."""
-    return CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+    """Get-or-create the foundational AWARENESS capability with innate_level_tenths=10."""
+    return CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_level_tenths=10)
 
 
 def _make_unconscious_condition():
@@ -60,7 +61,7 @@ def _make_unconscious_condition():
     ConditionCapabilityEffectFactory(
         condition=condition,
         capability=awareness,
-        value=-100,
+        level_tenths=-100,
     )
     return condition
 
@@ -85,6 +86,7 @@ class CanActTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
         cls.vitals = CharacterVitals.objects.create(
@@ -123,6 +125,7 @@ class DeclareActionCapabilityGatingTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.effect_type_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 

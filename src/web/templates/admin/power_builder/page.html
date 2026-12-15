@@ -133,7 +133,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
                     {{ row.form.base_value.errors }}{{ row.form.trait_multiplier.errors }}
                     base {{ row.form.base_value }} + {{ row.form.trait_multiplier }} per point
                   {% elif row.kind == "condition" %}
-                    {{ row.form.value.errors }}{{ row.form.value }}
+                    {{ row.form.level_tenths.errors }}{{ row.form.level_tenths }}
                     <label class="pb-box" for="{{ row.form.scales_with_severity.id_for_label }}">{{ row.form.scales_with_severity }} scales with severity</label>
                   {% else %}
                     {{ row.form.value_per_rank.errors }}{{ row.form.value_per_rank }} per rank

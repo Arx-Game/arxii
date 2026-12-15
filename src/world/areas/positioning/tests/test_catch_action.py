@@ -107,7 +107,7 @@ class CatchActionTests(TestCase):
         self.telekinesis = CapabilityType.objects.get(name=TELEKINESIS_CAPABILITY_NAME)
         grant_template = ConditionTemplateFactory(name="Telekinetic")
         ConditionCapabilityEffectFactory(
-            condition=grant_template, capability=self.telekinesis, value=10
+            condition=grant_template, capability=self.telekinesis, level_tenths=10
         )
         apply_condition(self.catcher, grant_template)
 

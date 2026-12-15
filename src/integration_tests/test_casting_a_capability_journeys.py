@@ -96,10 +96,16 @@ from world.species.services import provision_species_gifts
 from world.traits.models import CheckOutcome, ResultChart
 from world.vitals.models import CharacterVitals
 
-GILLS = 5
+# A condition's capability effect is tenths of a level (#5350), and the value a character reads
+# is that level on the seeded CHECK ladder (level 1 is 18 points, so a tenth of the first step
+# is 1.8). Hand-worked: one level reads 18, half a level reads 9.
+GILLS_TENTHS = 10
+GILLS = 18
 WATERLUNG = 5
-UNDERTOW = 3
-MAGE_SIGHT = 5
+UNDERTOW_TENTHS = 5
+UNDERTOW = 9
+MAGE_SIGHT_TENTHS = 10
+MAGE_SIGHT = 18
 CAST_COST = 2
 ANIMA = 20
 
@@ -136,12 +142,16 @@ class _TheRiverbank(JourneyCase):
         undertow = ConditionTemplateFactory(
             name="<Undertow>", default_duration_type=DurationType.SCENE
         )
-        ConditionCapabilityEffectFactory(condition=undertow, capability=swimming, value=UNDERTOW)
+        ConditionCapabilityEffectFactory(
+            condition=undertow, capability=swimming, level_tenths=UNDERTOW_TENTHS
+        )
         surge = cls._technique("<Undertow Surge>", condition=undertow)
         grant_technique(nerissa.sheet_data.primary_persona, surge)
 
         sight = ConditionTemplateFactory(name="<Sight>", default_duration_type=DurationType.SCENE)
-        ConditionCapabilityEffectFactory(condition=sight, capability=mage_sight, value=MAGE_SIGHT)
+        ConditionCapabilityEffectFactory(
+            condition=sight, capability=mage_sight, level_tenths=MAGE_SIGHT_TENTHS
+        )
         sight_technique = cls._technique("<Mage Sight>", condition=sight)
         grant_technique(ilse.sheet_data.primary_persona, sight_technique)
 
@@ -189,7 +199,9 @@ class _TheRiverbank(JourneyCase):
         gills = ConditionTemplateFactory(
             name="<Gills>", default_duration_type=DurationType.PERMANENT
         )
-        ConditionCapabilityEffectFactory(condition=gills, capability=breathes_water, value=GILLS)
+        ConditionCapabilityEffectFactory(
+            condition=gills, capability=breathes_water, level_tenths=GILLS_TENTHS
+        )
         resonance = ResonanceFactory()
         gift = GiftFactory(name="<Sireni Gift>", kind=GiftKind.MINOR)
         gift.resonances.add(resonance)

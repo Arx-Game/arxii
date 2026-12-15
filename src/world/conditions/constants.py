@@ -5,6 +5,8 @@ TextChoices are defined here rather than in models.py to avoid circular
 import issues when serializers need to reference them.
 """
 
+from decimal import Decimal
+
 from django.db import models
 
 
@@ -87,9 +89,9 @@ TARGET_EFFECT_WOUND: str = "wound"
 # Foundational capability name constants.
 # These are plain string constants (not Django choices) because they are
 # capability identifiers, not an enumerated selection set.
-# Each has innate_baseline = 5 on its CapabilityType row (the capability ladder's
-# unimpaired-mortal anchor, ADR-0164), meaning every character possesses them by
-# default before any condition modifier is applied.
+# Each has innate_level_tenths = 10 on its CapabilityType row (one level on the check
+# curve, the unimpaired mortal), meaning every character possesses them by default before
+# any condition modifier is applied.
 # Condition name constants for the core incapacitation conditions.
 # These are plain strings (not TextChoices) — they are identity keys,
 # not an enumerated selection set. Factories use them to seed the
@@ -163,17 +165,19 @@ class Allegiance(models.TextChoices):
     TURNED = "turned", "Turns on its own side"
 
 
+#: A capability level is stored in tenths of a level (10 = one level on the check curve), so
+#: a condition can move it by a fraction of a step. A unit, not a tuning number.
+TENTHS_PER_LEVEL = Decimal(10)
+
+
 class FoundationalCapability:
     """String constants for capabilities every character has innately.
 
-    The default value (baseline) each character has for these capabilities
-    lives on CapabilityType.innate_baseline, on the capability ladder (ADR-0164):
-    5 = an unimpaired mortal. Conditions that zero out these capabilities (e.g.,
-    unconscious zeroes AWARENESS, rooted zeroes MOVEMENT) use a block sized to
-    the tier it must beat: a mundane block (-20) stops mortal and gifted but
-    lets a greater supernatural through; a potent block (-100) beats everything
-    below mythic; an absolute block (-1000) is reserved for mythic-defeating
-    effects.
+    The level each character starts with for these capabilities lives on
+    CapabilityType.innate_level_tenths, in tenths of a level on the check curve: 10 = an
+    unimpaired mortal. Conditions that zero out these capabilities (e.g., unconscious
+    zeroes AWARENESS, rooted zeroes MOVEMENT) carry a negative ``level_tenths`` large
+    enough to bring the total to 0, and a level below 0 floors at 0.
     """
 
     AWARENESS = "awareness"  # required by ~all techniques; unconscious zeroes it
@@ -185,9 +189,9 @@ class SightCapability:
     """The capabilities a magical sense reads, and the one that hides from it (#5423).
 
     Seeing a special thing is a capability with many sources (a technique's cast, a worn
-    item's condition, a species benefit condition), held at a value on the capability
-    ladder (ADR-0164). A higher value reads more and beats more concealment; 0 reads
-    nothing of its kind. ``AURA_VEIL`` opposes ``AURA_SIGHT``. The rows are content
+    item's condition, a species benefit condition), held at a level on the check curve.
+    Each whole level adds one success level to a reading and beats more concealment; 0
+    reads nothing of its kind. ``AURA_VEIL`` opposes ``AURA_SIGHT``. The rows are content
     (#2698): code finds them by these names, and a name staff have not authored reads 0.
     """
 
@@ -206,11 +210,6 @@ SIGHT_CAPABILITY_NAMES: tuple[str, ...] = (
     SightCapability.TRUE_SIGHT,
     SightCapability.AURA_VEIL,
 )
-
-#: Points on the capability ladder that make one success level of reading (#5423). An
-#: ordinary mortal sits at 5 (ADR-0164), so a mortal-strength sight adds one level.
-#: PLACEHOLDER for tuning.
-SIGHT_POINTS_PER_LEVEL = 5
 
 
 class CompulsionWant(models.TextChoices):

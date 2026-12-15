@@ -476,18 +476,18 @@ def dodge_cost_line(participant: CombatParticipant, source: DodgeSource) -> str:
 
 
 def steady_capability_value(participant: CombatParticipant) -> int:
-    """How far above its baseline she holds the steadying capability; 0 when she holds none.
+    """How far above its innate level she holds the steadying capability, in check points.
 
-    0 as well when staff have set no steadying capability, so nobody steadies.
+    0 when she holds none, and 0 as well when staff have set no steadying capability, so
+    nobody steadies.
     """
-    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+    from world.conditions.services import capability_points_from_innate  # noqa: PLC0415
 
     config = MovementConfig.objects.cached_singleton()
     capability = config.steadying_capability if config is not None else None
     if capability is None:
         return 0
-    above = get_effective_capability_value(participant.character_sheet, capability)
-    return max(0, above - capability.innate_baseline)
+    return max(0, capability_points_from_innate(participant.character_sheet, capability))
 
 
 def steadiers_for(participant: CombatParticipant) -> list[Steadier]:

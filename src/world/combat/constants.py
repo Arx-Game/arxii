@@ -259,10 +259,9 @@ LANCE_UNMOUNTED_PENALTY: int = -10
 # Movement on the battle map (#4607, slice 2 of #4576)
 # ---------------------------------------------------------------------------
 
-# A PC's hops per round are its effective movement capability divided by this,
-# clamped to [1, MAX_HOPS_PER_ROUND] when the capability is above 0 (an
-# unimpaired mortal's 5 gives 1 hop; a rooted 0 gives none).
-MOVEMENT_PER_HOP: int = 5
+# A PC's hops per round are the whole levels of its effective movement capability,
+# clamped to [1, MAX_HOPS_PER_ROUND] when the capability is above 0 (an unimpaired mortal's
+# level 1 gives 1 hop; a rooted 0 gives none).
 
 # Most hops anyone (PC or NPC) may take in one round. Same cap as a CHARGE.
 MAX_HOPS_PER_ROUND: int = 5

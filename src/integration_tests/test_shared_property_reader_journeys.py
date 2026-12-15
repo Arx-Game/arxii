@@ -60,6 +60,7 @@ from world.scenes.admin import PersonaAdmin
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.models import Persona
+from world.seeds.modifier_values import seed_check_level_baselines
 
 PRY = "Pry the gate"
 FIRE_BONUS = 10
@@ -77,7 +78,7 @@ class _OnePropertyReaderScenes:
         cls.stuck = PropertyFactory(name="Stuck shut")
         cls.flammable = PropertyFactory(name="flammable")
 
-        hauling = CapabilityTypeFactory(name="Hauling", innate_baseline=0)
+        hauling = CapabilityTypeFactory(name="Hauling", innate_level_tenths=0)
         hauling.prerequisite = PrerequisiteFactory(
             name="Only the noble",
             property=cls.noble,
@@ -86,7 +87,8 @@ class _OnePropertyReaderScenes:
         )
         hauling.save()
         mighty = ConditionTemplateFactory(name="Mighty")
-        ConditionCapabilityEffectFactory(condition=mighty, capability=hauling, value=5)
+        seed_check_level_baselines()
+        ConditionCapabilityEffectFactory(condition=mighty, capability=hauling, level_tenths=5)
         apply_condition(cls.ysmay, mighty)
 
         cls.gate_template = ChallengeTemplateFactory(name="Stuck gate", severity_level=0)

@@ -29,6 +29,7 @@ from world.checks.levels import LevelTerm, levels_to_points
 from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
 from world.checks.services import difficulty_points, load_difficulty_tables
 from world.conditions.services import (
+    capability_points_for_tenths,
     condition_capability_contributions,
     thread_passive_capability_grants,
 )
@@ -1958,24 +1959,28 @@ def _get_condition_sources(
         # object don't materialize as CharacterModifier rows.
         return [], {}
     contributions = condition_capability_contributions(sheet)
-    debuffs: dict[int, int] = {}
+    debuff_tenths: dict[int, int] = {}
     for contribution in contributions:
-        if contribution.value < 0:
-            debuffs[contribution.capability_id] = (
-                debuffs.get(contribution.capability_id, 0) + contribution.value
+        if contribution.level_tenths < 0:
+            debuff_tenths[contribution.capability_id] = (
+                debuff_tenths.get(contribution.capability_id, 0) + contribution.level_tenths
             )
+    # A source's value is in check points, so a condition's tenths of a level are read on the
+    # CHECK curve here, once, and the sources of other kinds are weakened by the same points.
+    debuffs = {cap_id: capability_points_for_tenths(t) for cap_id, t in debuff_tenths.items()}
     sources = [
         CapabilitySource(
             capability_name="",  # Not needed for PK-based matching
             capability_id=contribution.capability_id,
-            value=contribution.value + debuffs.get(contribution.capability_id, 0),
+            value=capability_points_for_tenths(contribution.level_tenths)
+            + debuffs.get(contribution.capability_id, 0),
             source_type=CapabilitySourceType.CONDITION,
             source_name=contribution.condition_name,
             source_id=contribution.instance_id,
             effect_property_ids=sorted(contribution.property_ids),
         )
         for contribution in contributions
-        if contribution.value > 0
+        if contribution.level_tenths > 0
     ]
     sources.extend(
         CapabilitySource(

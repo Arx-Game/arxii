@@ -25,6 +25,7 @@ from django.test import TestCase
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     UNCONSCIOUS_CONDITION_NAME,
@@ -133,6 +134,7 @@ class DangerRoundAfkSafetyTest(TestCase):
     """AFK-safety is inherited from presence-gating."""
 
     def setUp(self):
+        seed_doubling_ladder()
         self.room = _make_room()
 
     def test_lone_afk_victim_does_not_advance(self):
@@ -168,13 +170,15 @@ class DangerRoundAfkSafetyTest(TestCase):
         bystander = _char_in_room(self.room)
         bleed = _give_bleed_out(victim, rounds_remaining=1)
         # Seed AWARENESS; an Unconscious condition zeroes it -> can_act(victim) is False.
-        awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        awareness = CapabilityTypeFactory(
+            name=FoundationalCapability.AWARENESS, innate_level_tenths=10
+        )
         unconscious_template = ConditionTemplateFactory(
             name=UNCONSCIOUS_CONDITION_NAME,
             default_duration_type=DurationType.UNTIL_CURED,
         )
         ConditionCapabilityEffectFactory(
-            condition=unconscious_template, capability=awareness, value=-100
+            condition=unconscious_template, capability=awareness, level_tenths=-100
         )
         ConditionInstanceFactory(target=victim.character, condition=unconscious_template)
 

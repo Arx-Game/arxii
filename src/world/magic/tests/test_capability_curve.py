@@ -1,94 +1,113 @@
-"""Tests for the geometric capability magnitude curve (#2708)."""
+"""Tests for the capability power curve, which adds levels (#2708, #5350).
+
+Expected values are worked by hand on the doubling ladder (level 1 is 10 points, level 2 is
+30, level 3 is 70, level 4 is 150), never from the code's own output.
+"""
 
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
+from world.checks.test_helpers import seed_doubling_ladder
 from world.magic.models import CapabilityPowerConfig
-from world.magic.services.capability_curve import apply_capability_curve
+from world.magic.services.capability_curve import (
+    capability_levels_from_power,
+    grant_points_from_power,
+)
 
 
 class CapabilityCurveDisabledTests(TestCase):
-    """With no config row the curve is inert and returns base unchanged."""
+    """With no config row the curve is inert and returns the base unchanged."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
 
     def test_no_config_row_returns_base(self) -> None:
-        self.assertEqual(apply_capability_curve(5, power=50, sensitivity=Decimal("1.0")), 5)
+        self.assertEqual(grant_points_from_power(10, power=50, sensitivity=Decimal("1.0")), 10)
 
     def test_no_config_row_ignores_sensitivity(self) -> None:
-        self.assertEqual(apply_capability_curve(9, power=30, sensitivity=Decimal("2.5")), 9)
+        self.assertEqual(grant_points_from_power(30, power=30, sensitivity=Decimal("2.5")), 30)
 
 
-class CapabilityCurveZeroPowerPerDoublingTests(TestCase):
-    """A legal-but-degenerate power_per_doubling=0 row must degrade to disabled.
+class CapabilityCurveZeroPowerPerLevelTests(TestCase):
+    """A legal-but-degenerate power_per_level=0 row must degrade to disabled.
 
-    ``PositiveIntegerField`` only rejects negatives, so a row bypassing
-    ``full_clean()`` (or written before the validator existed) can still carry a
-    0. The helper's guard is the second line of defense against
-    ``decimal.DivisionByZero``.
+    ``PositiveIntegerField`` only rejects negatives, so a row bypassing ``full_clean()`` can
+    still carry a 0. The guard is the second line of defense against ``DivisionByZero``.
     """
 
     @classmethod
     def setUpTestData(cls) -> None:
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=0)
+        seed_doubling_ladder()
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=0)
 
-    def test_zero_power_per_doubling_returns_base(self) -> None:
-        self.assertEqual(apply_capability_curve(5, power=50, sensitivity=Decimal("1.0")), 5)
+    def test_zero_power_per_level_returns_base(self) -> None:
+        self.assertEqual(grant_points_from_power(10, power=50, sensitivity=Decimal("1.0")), 10)
+        self.assertEqual(
+            capability_levels_from_power(Decimal(1), power=50, sensitivity=Decimal("1.0")),
+            Decimal(1),
+        )
 
 
 class CapabilityPowerConfigValidationTests(TestCase):
-    """full_clean() rejects power_per_doubling=0 before it ever reaches the curve."""
+    """full_clean() rejects power_per_level=0 before it ever reaches the curve."""
 
-    def test_full_clean_rejects_zero_power_per_doubling(self) -> None:
-        config = CapabilityPowerConfig(pk=1, power_per_doubling=0)
+    def test_full_clean_rejects_zero_power_per_level(self) -> None:
+        config = CapabilityPowerConfig(pk=1, power_per_level=0)
         with self.assertRaises(ValidationError):
             config.full_clean()
 
 
 class CapabilityCurveTests(TestCase):
-    """With a config row the curve doubles every power_per_doubling points."""
+    """With a config row of 10 power per level, power adds levels to a grant."""
 
     @classmethod
     def setUpTestData(cls) -> None:
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        seed_doubling_ladder()
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
+
+    def points(self, base: int, power: int, sensitivity: str) -> int:
+        return grant_points_from_power(base, power=power, sensitivity=Decimal(sensitivity))
 
     def test_zero_sensitivity_is_identity(self) -> None:
-        self.assertEqual(apply_capability_curve(5, power=50, sensitivity=Decimal(0)), 5)
+        self.assertEqual(self.points(10, 50, "0"), 10)
 
     def test_zero_power_is_identity(self) -> None:
-        self.assertEqual(apply_capability_curve(5, power=0, sensitivity=Decimal("1.0")), 5)
+        self.assertEqual(self.points(10, 0, "1.0"), 10)
 
-    def test_exactly_one_doubling(self) -> None:
-        self.assertEqual(apply_capability_curve(5, power=10, sensitivity=Decimal("1.0")), 10)
+    def test_ten_power_adds_one_level(self) -> None:
+        """10 points is level 1; one more level is level 2, 30 points."""
+        self.assertEqual(self.points(10, 10, "1.0"), 30)
 
-    def test_two_doublings(self) -> None:
-        self.assertEqual(apply_capability_curve(5, power=20, sensitivity=Decimal("1.0")), 20)
+    def test_twenty_power_adds_two_levels(self) -> None:
+        self.assertEqual(self.points(10, 20, "1.0"), 70)
 
-    def test_ladder_calibration_reaches_mythic(self) -> None:
-        """base 5 at power 50 lands at 160 — the ADR-0164 mythic band."""
-        self.assertEqual(apply_capability_curve(5, power=50, sensitivity=Decimal("1.0")), 160)
-
-    def test_sensitivity_scales_the_exponent(self) -> None:
-        """sensitivity 2 doubles twice as fast: power 10 -> two doublings."""
-        self.assertEqual(apply_capability_curve(5, power=10, sensitivity=Decimal("2.0")), 20)
+    def test_sensitivity_scales_the_levels(self) -> None:
+        """Sensitivity 2 at power 10 adds two levels: level 3, 70 points."""
+        self.assertEqual(self.points(10, 10, "2.0"), 70)
 
     def test_fractional_sensitivity(self) -> None:
-        """sensitivity 0.1 at power 10 is one tenth of a doubling: 5 * 2**0.1 ~= 5.36 -> 5."""
-        self.assertEqual(apply_capability_curve(5, power=10, sensitivity=Decimal("0.1")), 5)
+        """0.1 of a level above level 1 is a tenth of the 10 to 30 step: 10 + 2 = 12."""
+        self.assertEqual(self.points(10, 10, "0.1"), 12)
+
+    def test_a_grant_between_levels_keeps_its_place(self) -> None:
+        """20 points is half way from level 1 to level 2; one more level is half way from
+        level 2 to level 3: 30 + 0.5 * 40 = 50."""
+        self.assertEqual(self.points(20, 10, "1.0"), 50)
 
     def test_monotonic_in_power(self) -> None:
-        values = [apply_capability_curve(5, power=p, sensitivity=Decimal("1.0")) for p in range(40)]
+        values = [self.points(10, p, "1.0") for p in range(40)]
         self.assertEqual(values, sorted(values))
 
     def test_never_below_base(self) -> None:
         for power in (0, 1, 7, 33):
-            self.assertGreaterEqual(
-                apply_capability_curve(5, power=power, sensitivity=Decimal("1.0")), 5
-            )
+            self.assertGreaterEqual(self.points(10, power, "1.0"), 10)
 
     def test_zero_base_stays_zero(self) -> None:
-        self.assertEqual(apply_capability_curve(0, power=50, sensitivity=Decimal("1.0")), 0)
+        self.assertEqual(self.points(0, 50, "1.0"), 0)
 
     def test_negative_power_clamps_to_base(self) -> None:
         """A negative aggregate must never shrink a capability below its authored base."""
-        self.assertEqual(apply_capability_curve(5, power=-30, sensitivity=Decimal("1.0")), 5)
+        self.assertEqual(self.points(10, -30, "1.0"), 10)

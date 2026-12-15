@@ -62,13 +62,17 @@ from world.mechanics.factories import (
 )
 from world.mechanics.models import ObjectProperty
 from world.mechanics.services import get_capability_sources_for_character, item_capability_values
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.models import CharacterTraitValue
 
 TORCH_FIRE = 6
 CROWBAR_FORCE = 6
 FINE_CROWBAR_FORCE = 9  # 6 x 1.5
 FINE_TORCH_FIRE = 9  # 6 x Fine's 1.5
-SOAKED = 2  # a condition that lowers Fire by 2
+# A condition that lowers Fire by two tenths of a level: 0.2 of the seeded ladder's first step
+# (18 points) is 3.6, which reads 4 points, so the torch's 6 points read 2.
+SOAKED_TENTHS = 2
+SOAKED_TORCH_FIRE = 2
 PRY = "Pry the gate"
 
 
@@ -81,7 +85,7 @@ class _ATorchInHerPack(_OilOnTheLanding):
         CharacterTraitValue.objects.filter(
             character=self.ysmay.sheet_data, trait=self.strength
         ).delete()
-        self.fire = CapabilityTypeFactory(name="Fire", innate_baseline=0)
+        self.fire = CapabilityTypeFactory(name="Fire", innate_level_tenths=0)
         self.fire_mark = PropertyFactory(name="fire")
         self.application.capability = self.fire
         self.application.required_effect_property = self.fire_mark
@@ -208,14 +212,17 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
 
     def test_a_soaking_lowers_her_torch_in_both_oracles(self) -> None:
         soaked = ConditionTemplateFactory(name="Soaked to the bone")
-        ConditionCapabilityEffectFactory(condition=soaked, capability=self.fire, value=-SOAKED)
+        seed_check_level_baselines()
+        ConditionCapabilityEffectFactory(
+            condition=soaked, capability=self.fire, level_tenths=-SOAKED_TENTHS
+        )
         apply_condition(self.ysmay, soaked)
 
         (source,) = self.item_sources(self.ysmay)
 
-        self.assertEqual(source.value, TORCH_FIRE - SOAKED)
+        self.assertEqual(source.value, SOAKED_TORCH_FIRE)
         self.assertEqual(
-            get_effective_capability_value(self.ysmay.sheet_data, self.fire), TORCH_FIRE - SOAKED
+            get_effective_capability_value(self.ysmay.sheet_data, self.fire), SOAKED_TORCH_FIRE
         )
 
     def test_a_gm_puppet_with_no_sheet_still_has_an_action_list(self) -> None:
@@ -300,7 +307,8 @@ class AStaffMemberGivesTheCrowbarForce(_ATorchInHerPack):
         """A capability a condition gives is the condition's: gear may give such a
         condition, and the grant on the item is a different thing (#4445)."""
         mighty = ConditionTemplateFactory(name="Mighty")
-        ConditionCapabilityEffectFactory(condition=mighty, capability=self.force, value=3)
+        seed_check_level_baselines()
+        ConditionCapabilityEffectFactory(condition=mighty, capability=self.force, level_tenths=3)
         url = reverse("admin:arxii_iteminstance_change", args=[self.crowbar.pk])
 
         saved = self.post_a_row(url, ItemWornCondition, {"condition": str(mighty.pk)})

@@ -157,7 +157,9 @@ class SuccorCombatE2ETests(TestCase):
         # The ally can shelter allies via telekinesis (a seeded Succor capability).
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TelekineticSuccorer")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.ally, grant_template)
 
         # Real player-facing path: "combat succor <vampire>" via the shared

@@ -91,7 +91,7 @@ def ensure_nightmares_condition() -> ConditionTemplate:
             condition=template,
             stage=None,
             capability=awareness,
-            defaults={"value": -20},
+            defaults={"level_tenths": -40},
         )
 
     # Apply a mental check penalty
@@ -149,9 +149,9 @@ def ensure_madness_condition() -> ConditionTemplate:
     # CapabilityType is content-repo-owned (#2698) — a real deploy without a
     # row authored degrades by skipping that effect, same as the rest of the
     # capability system does when unseeded (see ensure_foundational_capabilities).
-    for cap_name, value in (
-        (FoundationalCapability.AWARENESS, -50),
-        (FoundationalCapability.MOVEMENT, -10),
+    for cap_name, level_tenths in (
+        (FoundationalCapability.AWARENESS, -100),
+        (FoundationalCapability.MOVEMENT, -20),
     ):
         capability = CapabilityType.objects.filter(name=cap_name).first()
         if capability is None:
@@ -160,7 +160,7 @@ def ensure_madness_condition() -> ConditionTemplate:
             condition=template,
             stage=None,
             capability=capability,
-            defaults={"value": value},
+            defaults={"level_tenths": level_tenths},
         )
 
     # Apply a severe mental check penalty

@@ -176,7 +176,7 @@ class ConditionRowForm(forms.Form):
 
     def __init__(self, *args: object, candidates: list[Property] | None, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["value"] = _model_field(ConditionCapabilityEffect, "value")
+        self.fields["level_tenths"] = _model_field(ConditionCapabilityEffect, "level_tenths")
         self.fields["scales_with_severity"] = forms.BooleanField(
             required=False, label="scales with severity"
         )

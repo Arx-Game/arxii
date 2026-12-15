@@ -69,9 +69,10 @@ class CapabilityTypeAdmin(admin.ModelAdmin):
     ``military``, ``missions``, ``mechanics`` and ``conditions`` itself — see
     ``get_connections`` (#3679)."""
 
-    list_display = ["name", "innate_baseline"]
+    list_display = ["name", "innate_level_tenths"]
     search_fields = ["name"]
     readonly_fields = ["get_connections"]
+    exclude = ["innate_baseline"]
 
     @admin.display(description="Connections")
     def get_connections(self, obj):
@@ -122,6 +123,7 @@ class ConditionCapabilityEffectInline(admin.TabularInline):
     model = ConditionCapabilityEffect
     extra = 0
     autocomplete_fields = ["capability", "stage"]
+    fields = ["capability", "stage", "level_tenths", "scales_with_severity"]
 
 
 class ConditionModifierEffectInline(admin.TabularInline):

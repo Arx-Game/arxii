@@ -127,8 +127,12 @@ from world.vitals.seeds import ensure_foundational_capabilities
 SHADOWED = "Shadowed"
 CLOAK = "Shadowed Cloak"
 CLOAK_ANIMA = 3
-BLINK_VALUE = 10
-EXTRA_MOVEMENT = 5  # baseline 5 + 5 = 10 movement = 2 hops a round
+# The cloak's effect is one level (10 tenths); level 1 reads 18 points on the seeded ladder.
+BLINK_TENTHS = 10
+BLINK_VALUE = 18
+# Movement is level 1 and these 18 points are one more level (level 1 to level 2 is 18 points on
+# the seeded ladder, whose first step is 18 wide): level 2 = 2 hops a round.
+EXTRA_MOVEMENT = 18
 BLINK_TO_STAGE = f"Blink to Stage ({CLOAK_ANIMA} anima)"
 MANTLE_LEVELS_TO_THREAD_LEVEL = 10
 
@@ -177,11 +181,11 @@ class _TheCloakRoom(JourneyCase):
         self.room = self.make_room("The Wardrobe")
         self.ysmay = self.make_player("Ysmay", room=self.room)
         self.hobb = self.make_player("Hobb", room=self.room)
-        self.traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        self.traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         self.teleport = PropertyFactory(name="teleport")
         self.shadowed = gear_condition(SHADOWED, reactive_anima_cost=CLOAK_ANIMA)
         ConditionCapabilityEffectFactory(
-            condition=self.shadowed, capability=self.traversal, value=BLINK_VALUE
+            condition=self.shadowed, capability=self.traversal, level_tenths=BLINK_TENTHS
         )
         self.shadowed.properties.add(self.teleport)
         self.cloak = wearable(self.ysmay, CLOAK)
@@ -560,16 +564,16 @@ class AGearConditionMayRaiseACapability(_TheCloakRoom):
             for name, field_value in untouched_fields(formset.empty_form).items():
                 data[name.replace("__prefix__", str(index))] = field_value
             data[f"{formset.prefix}-{index}-capability"] = str(capability.pk)
-            data[f"{formset.prefix}-{index}-value"] = str(value)
+            data[f"{formset.prefix}-{index}-level_tenths"] = str(value)
         return self.client.post(url, data)
 
     def test_a_raising_row_on_a_gear_condition_is_saved(self) -> None:
         self.sign_in_staff()
 
-        glow = CapabilityTypeFactory(name="glow", innate_baseline=0)
+        glow = CapabilityTypeFactory(name="glow", innate_level_tenths=0)
 
-        saved = self.add_capability_row(glow, BLINK_VALUE)
+        saved = self.add_capability_row(glow, BLINK_TENTHS)
 
         self.assertEqual(saved.status_code, 302, saved.content[:800])
         row = ConditionCapabilityEffect.objects.get(condition=self.shadowed, capability=glow)
-        self.assertEqual(row.value, BLINK_VALUE)
+        self.assertEqual(row.level_tenths, BLINK_TENTHS)

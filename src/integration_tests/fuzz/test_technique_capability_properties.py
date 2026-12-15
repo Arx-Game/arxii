@@ -20,6 +20,8 @@ Each example runs in its own transaction.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -28,13 +30,17 @@ from actions.player_interface import dispatch_player_action, get_player_actions
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionCapabilityEffectFactory,
     ConditionTemplateFactory,
 )
-from world.conditions.services import get_effective_capability_value, remove_condition
+from world.conditions.services import (
+    get_effective_capability_level,
+    get_effective_capability_value,
+    remove_condition,
+)
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -77,12 +83,15 @@ def _character_in(room):
 class NoTechniqueIsEntirelyPassive(HypothesisTestCase):
     """Knowing techniques that grant a capability adds nothing to the agency value."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_doubling_ladder()
+
     @settings(deadline=None, max_examples=30)
-    @given(baseline=st.integers(min_value=0, max_value=3), grants=st.lists(_GRANT, max_size=4))
-    def test_known_grants_add_nothing(
-        self, baseline: int, grants: list[tuple[int, int, int]]
-    ) -> None:
-        capability = CapabilityTypeFactory(innate_baseline=baseline)
+    @given(level=st.integers(min_value=0, max_value=3), grants=st.lists(_GRANT, max_size=4))
+    def test_known_grants_add_nothing(self, level: int, grants: list[tuple[int, int, int]]) -> None:
+        capability = CapabilityTypeFactory(innate_level_tenths=level * 10)
         sheet, _character = _character_in(ObjectDBFactory())
         unknowing, _ = _character_in(ObjectDBFactory())
         for base, multiplier, intensity in grants:
@@ -107,7 +116,14 @@ class ACastGrantsForAWhile(HypothesisTestCase):
     The severity is the formula ``TechniqueAppliedCondition.compute_severity``'s docstring
     states (base, plus a share of power, plus a step per success level above the minimum),
     and the spec of #5503: "Its severity scales with the cast's power and success level".
+    The condition's effect is tenths of a level, so the level rises by that many tenths
+    (#5350) and the value read from it rises with it.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_doubling_ladder()
 
     @settings(deadline=None, max_examples=30)
     @given(
@@ -120,11 +136,11 @@ class ACastGrantsForAWhile(HypothesisTestCase):
     def test_value_rises_while_it_lasts(
         self, value: int, base_severity: int, success_level: int, per_level: int, scales: bool
     ) -> None:
-        capability = CapabilityTypeFactory(innate_baseline=0)
+        capability = CapabilityTypeFactory(innate_level_tenths=0)
         sheet, character = _character_in(ObjectDBFactory())
         sight = ConditionTemplateFactory()
         ConditionCapabilityEffectFactory(
-            condition=sight, capability=capability, value=value, scales_with_severity=scales
+            condition=sight, capability=capability, level_tenths=value, scales_with_severity=scales
         )
         technique = TechniqueFactory()
         TechniqueAppliedConditionFactory(
@@ -135,7 +151,8 @@ class ACastGrantsForAWhile(HypothesisTestCase):
             severity_per_extra_sl=per_level,
         )
         CharacterTechniqueFactory(character=sheet, technique=technique)
-        before = get_effective_capability_value(sheet, capability)
+        before = get_effective_capability_level(sheet, capability)
+        value_before = get_effective_capability_value(sheet, capability)
 
         apply_technique_conditions(
             technique=technique,
@@ -146,10 +163,14 @@ class ACastGrantsForAWhile(HypothesisTestCase):
         )
         severity = base_severity + per_level * (success_level - 1)
         scaled = value * severity if scales else value
-        self.assertEqual(get_effective_capability_value(sheet, capability), before + scaled)
+        self.assertEqual(
+            get_effective_capability_level(sheet, capability), before + Decimal(scaled) / 10
+        )
+        self.assertGreater(get_effective_capability_value(sheet, capability), value_before)
 
         remove_condition(character, sight)
-        self.assertEqual(get_effective_capability_value(sheet, capability), before)
+        self.assertEqual(get_effective_capability_level(sheet, capability), before)
+        self.assertEqual(get_effective_capability_value(sheet, capability), value_before)
 
 
 class LackOfAnimaNeverGreysItOut(HypothesisTestCase):
@@ -166,7 +187,7 @@ class LackOfAnimaNeverGreysItOut(HypothesisTestCase):
         room = ObjectDBFactory()
         sheet, character = _character_in(room)
         CharacterAnimaFactory(character=sheet, current=anima, maximum=10)
-        capability = CapabilityTypeFactory(innate_baseline=0)
+        capability = CapabilityTypeFactory(innate_level_tenths=0)
         technique = TechniqueFactory(intensity=1, control=1, anima_cost=4)
         TechniqueCapabilityGrantFactory(technique=technique, capability=capability, base_value=3)
         CharacterTechniqueFactory(character=sheet, technique=technique)

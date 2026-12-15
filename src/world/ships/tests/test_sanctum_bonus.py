@@ -173,7 +173,7 @@ class ShipSanctumCapabilityGrantTests(TestCase):
         Needs a ``CapabilityPowerConfig`` row and a sanctum level above 0 —
         ``apply_capability_curve`` is inert without both, by design.
         """
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         resonance = ResonanceFactory()
         capability = CapabilityTypeFactory()
         _author_capability_row(resonance, capability, base=4)

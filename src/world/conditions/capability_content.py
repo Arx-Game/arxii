@@ -19,6 +19,6 @@ def ensure_at_will_shifting_capability() -> None:
                 "Grants the ability to shift into an owned alternate self at will, "
                 "without a technique or trigger forcing the change."
             ),
-            "innate_baseline": 0,
+            "innate_level_tenths": 0,
         },
     )

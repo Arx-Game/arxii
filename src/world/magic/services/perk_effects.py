@@ -72,9 +72,9 @@ def _capability_lines(template_ids: set[int]) -> list[tuple[int, str]]:
     )
     found = []
     for row in rows:
-        if row.value < 0:
-            found.append((row.condition_id, _flat_line(row.capability.name, row.value)))
-        elif row.value > 0:
+        if row.level_tenths < 0:
+            found.append((row.condition_id, f"{row.capability.name} {row.level_tenths / 10:+.1f}"))
+        elif row.level_tenths > 0:
             found.append((row.condition_id, row.capability.name))
     return found
 

@@ -10,6 +10,7 @@ which is why ``StyleCapabilityRequirement`` is not a duplicate of
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.classes.factories import PathFactory
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -34,7 +35,8 @@ class StyleGatedCastingTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.speech = CapabilityTypeFactory(name="speech", innate_baseline=1)
+        seed_doubling_ladder()
+        cls.speech = CapabilityTypeFactory(name="speech", innate_level_tenths=10)
 
         cls.incantation = TechniqueStyleFactory(name="Incantation")
         StyleCapabilityRequirementFactory(style=cls.incantation, capability=cls.speech)
@@ -58,7 +60,9 @@ class StyleGatedCastingTests(TestCase):
         # django_get_or_create on name, so building it per call would collide on the
         # ConditionCapabilityEffect (condition, capability) unique constraint.
         cls.gag = ConditionTemplateFactory(name="Silenced")
-        ConditionCapabilityEffectFactory(condition=cls.gag, capability=cls.speech, value=-100)
+        ConditionCapabilityEffectFactory(
+            condition=cls.gag, capability=cls.speech, level_tenths=-100
+        )
 
     def _silence(self, character) -> None:
         apply_condition(character, self.gag)

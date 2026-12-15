@@ -100,7 +100,7 @@ def _true_aura(
 
 def _grant_at_will_shifting(sheet) -> None:
     """The at-will shifting capability, so ``form shift`` needs no other grant."""
-    capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_baseline=0)
+    capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
     target = ModifierTarget.objects.get_or_create(
         name=f"capability_{capability.pk}",
         defaults={

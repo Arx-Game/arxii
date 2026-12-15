@@ -208,7 +208,7 @@ class StagingAProp(JourneyCase):
 
     def test_a_staged_torch_offers_ignite_to_the_one_who_can(self) -> None:
         seed_check_resolution_tables()
-        capability = CapabilityTypeFactory(name="generation", innate_baseline=0)
+        capability = CapabilityTypeFactory(name="generation", innate_level_tenths=0)
         technique = TechniqueFactory(intensity=1)
         TechniqueCapabilityGrantFactory(
             technique=technique, capability=capability, base_value=5, intensity_multiplier=0

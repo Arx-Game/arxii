@@ -663,7 +663,7 @@ class AnAlternateSelfsPortrait(DisguiseFaceCase):
         )
         self.bare = AlternateSelfFactory(character=self.sheet, display_name="Hollow Form")
         # Shifting at will is a capability she holds, as in the form-shifting journey.
-        capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_baseline=0)
+        capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
         target = ModifierTarget.objects.create(
             name=f"capability_{capability.pk}",
             category=ModifierCategoryFactory(name="capability"),

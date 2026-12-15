@@ -87,12 +87,10 @@ _DREAM_ROOM_DESC = (
 def ensure_foundational_capabilities() -> None:
     """Ensure the foundational CapabilityType rows exist.
 
-    A newly created row is seeded at the capability ladder's unimpaired-mortal
-    anchor (5, ADR-0164). This does NOT guarantee every row sits at 5: a
-    pre-existing row is only ever raised, and only when it is below 1 (to 1,
-    not to 5) — a row seeded before this change, sitting anywhere in 1-4, is
-    left untouched. The guard is a safety net against a zero baseline
-    incapacitating everyone, not a normalizer to the ladder anchor.
+    A newly created row is seeded at one level (10 tenths, #5350): the unimpaired mortal of
+    the CHECK curve. This does NOT guarantee every row sits there: a pre-existing row is only
+    ever raised, and only when it is below one level (to one level, not higher). The guard is a
+    safety net against a zero level incapacitating everyone, not a normalizer.
 
     ``can_act`` treats a missing awareness CapabilityType as "capability
     system unseeded" and returns True for everyone — so this row is what
@@ -116,24 +114,24 @@ def ensure_foundational_capabilities() -> None:
     for name, description in specs:
         capability = authored_or_sample(
             CapabilityType,
-            # 5 = the capability ladder's unimpaired-mortal anchor (ADR-0164).
-            {"innate_baseline": 5, "description": description},
+            # 10 tenths = one level on the check curve, the unimpaired mortal.
+            {"innate_level_tenths": 10, "description": description},
             name=name,
         )
-        if capability is not None and capability.innate_baseline < 1:
-            # Foundational rows are code-owned: a zero baseline here means every
+        if capability is not None and capability.innate_level_tenths < 1:
+            # Foundational rows are code-owned: a zero level here means every
             # character is permanently incapacitated, so correct it on re-seed.
-            # This guard only ever raises a too-low baseline, so it never fights
-            # authored content that legitimately sets a value above 1.
-            capability.innate_baseline = 1
-            capability.save(update_fields=["innate_baseline"])
+            # This guard only ever raises a too-low level, so it never fights
+            # authored content that legitimately sets one above it.
+            capability.innate_level_tenths = 10
+            capability.save(update_fields=["innate_level_tenths"])
 
 
 def ensure_sight_capabilities() -> None:
-    """Ensure the sight capability rows exist at baseline 0 (#5423).
+    """Ensure the sight capability rows exist at level 0 (#5423).
 
-    Nobody has a sight until a condition grants one, so the baseline is 0, not the ladder's
-    mortal anchor. Content-repo-owned like the foundational rows: looked up, and created only
+    Nobody has a sight until a condition grants one, so the innate level is 0, not the
+    mortal's one level. Content-repo-owned like the foundational rows: looked up, and created only
     with ``SEED_SAMPLE_CONTENT`` on. A missing row reads as a sight at 0 everywhere.
     """
     from world.conditions.constants import SightCapability  # noqa: PLC0415
@@ -149,7 +147,7 @@ def ensure_sight_capabilities() -> None:
     ]
     for name, description in specs:
         authored_or_sample(
-            CapabilityType, {"innate_baseline": 0, "description": description}, name=name
+            CapabilityType, {"innate_level_tenths": 0, "description": description}, name=name
         )
 
 
@@ -201,7 +199,7 @@ def ensure_unconscious_condition() -> ConditionTemplate | None:
             continue
         authored_or_sample(
             ConditionCapabilityEffect,
-            {"value": -100},
+            {"level_tenths": -200},
             condition=template,
             stage=None,
             capability=capability,
@@ -263,7 +261,7 @@ def ensure_sleeping_condition() -> ConditionTemplate | None:
             continue
         authored_or_sample(
             ConditionCapabilityEffect,
-            {"value": -100},
+            {"level_tenths": -200},
             condition=template,
             stage=None,
             capability=capability,
@@ -446,7 +444,7 @@ def ensure_wound_conditions() -> tuple[
         if limb_use is not None:
             authored_or_sample(
                 ConditionCapabilityEffect,
-                {"value": -15},
+                {"level_tenths": -30},
                 condition=crippling_wound,
                 stage=None,
                 capability=limb_use,

@@ -104,7 +104,7 @@ class _AStranger(HypothesisTestCase):
         flush_test_caches()
         ensure_level_ladder()
         for name in SIGHT_CAPABILITY_NAMES:
-            CapabilityTypeFactory(name=name, innate_baseline=0)
+            CapabilityTypeFactory(name=name, innate_level_tenths=0)
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         self.outcomes = {
             level: CheckOutcomeFactory(name=f"<study {level}>", success_level=level)

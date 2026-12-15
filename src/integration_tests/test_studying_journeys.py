@@ -138,7 +138,7 @@ class StudyingScenario(JourneyCase):
         CheckSystemSetupFactory.create()
         ensure_level_ladder()
         for name in SIGHT_CAPABILITY_NAMES:
-            CapabilityTypeFactory(name=name, innate_baseline=0)
+            CapabilityTypeFactory(name=name, innate_level_tenths=0)
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         aura_sight = CapabilityType.objects.get(name=SightCapability.AURA_SIGHT)
 
@@ -413,7 +413,7 @@ class StudyingAPerson(StudyingScenario):
         ConditionCapabilityEffectFactory(
             condition=veil,
             capability=CapabilityType.objects.get(name=SightCapability.AURA_VEIL),
-            value=50,
+            level_tenths=50,
         )
         CharacterAuraFactory(
             character=self.hobb.sheet_data,

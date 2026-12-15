@@ -77,7 +77,7 @@ class _AWorld(HypothesisTestCase):
         self.character = CharacterFactory(db_key="Ysmay", location=self.room)
         CharacterSheetFactory(character=self.character)
         self.capabilities = [
-            CapabilityTypeFactory(name=f"<capability {n}>", innate_baseline=0) for n in range(2)
+            CapabilityTypeFactory(name=f"<capability {n}>", innate_level_tenths=0) for n in range(2)
         ]
         self.kinds = []
         for index, grants in enumerate(KIND_GRANTS):

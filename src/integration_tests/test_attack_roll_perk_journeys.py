@@ -292,7 +292,7 @@ class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
     def test_a_dodge_that_round_takes_no_attack_bonus(self) -> None:
         """Hobb can dodge: the blade's swing is answered by a dodge, which is not an attack on
         an opponent, so "Attack rolls" leaves the defense roll at +0 while the bolt takes it."""
-        traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         MovementApplicationFactory(name="Tumble", capability=traversal, dodges=True)
         target, _ = ModifierTarget.objects.get_or_create(
             name=f"capability_{traversal.pk}",

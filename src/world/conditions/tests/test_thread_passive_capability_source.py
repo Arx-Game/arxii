@@ -16,6 +16,7 @@ A passive grant means the capability is POSSESSED → it contributes a value flo
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.conditions.services import (
     get_all_capability_values,
@@ -36,6 +37,10 @@ from world.magic.factories import (
 
 class ThreadPassiveCapabilitySourceTests(TestCase):
     """Engaged tier-0 CAPABILITY_GRANT role threads surface in the capability read."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
 
     def _build(self, *, engaged: bool):
         """Build a character + engaged/unengaged tier-0 role CAPABILITY_GRANT.
@@ -89,5 +94,5 @@ class ThreadPassiveCapabilitySourceTests(TestCase):
 
     def test_no_grant_without_engagement(self) -> None:
         sheet, cap = self._build(engaged=False)
-        self.assertEqual(get_effective_capability_value(sheet, cap), cap.innate_baseline)
+        self.assertEqual(get_effective_capability_value(sheet, cap), 0)
         self.assertNotIn(cap.pk, get_all_capability_values(sheet))

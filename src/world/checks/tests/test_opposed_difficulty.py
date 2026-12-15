@@ -120,7 +120,7 @@ class OpposedDifficultyTests(TestCase):
             value=10,
         )
 
-        capability = CapabilityTypeFactory(name="OpposedTestCapability", innate_baseline=3)
+        capability = CapabilityTypeFactory(name="OpposedTestCapability", innate_level_tenths=6)
         CheckTypeCapabilityModifierFactory(
             check_type=cls.composure_check_type,
             capability=capability,

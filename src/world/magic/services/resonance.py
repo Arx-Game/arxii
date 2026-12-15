@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.checks.constants import step_up
+from world.checks.levels import points_to_level
+from world.checks.types import round_half_up
+from world.conditions.constants import TENTHS_PER_LEVEL
 from world.magic.constants import (
     ACCELERATED_GAIN_SOURCES,
     AFFINITY_RATE_EXEMPT_SOURCES,
@@ -1124,7 +1127,7 @@ def _compute_capability_grant_value(
 
     Returns ``None`` for non-CAPABILITY_GRANT kinds. For inactive (non-combat)
     rows, returns 0 (cost still paid). For active rows with a config, curves
-    via ``apply_capability_curve``. Without a config, returns the authored
+    via ``grant_points_from_power``. Without a config, returns the authored
     base unchanged (inert invariant, ADR-0169 D2).
     """
     if row.effect_kind != EffectKind.CAPABILITY_GRANT:
@@ -1133,9 +1136,9 @@ def _compute_capability_grant_value(
         return 0
     if power_config is None:
         return row.capability_grant_value
-    from world.magic.services.capability_curve import apply_capability_curve  # noqa: PLC0415
+    from world.magic.services.capability_curve import grant_points_from_power  # noqa: PLC0415
 
-    return apply_capability_curve(
+    return grant_points_from_power(
         row.capability_grant_value,
         power=context_free_power,
         sensitivity=multiplier,
@@ -1349,7 +1352,7 @@ def _resolve_one_pull_effect(  # noqa: PLR0913 - mirrors resolve_pull_effects' i
 
     inactive = row.effect_kind in _COMBAT_ONLY_KINDS and not in_combat
     # #2730: the frozen curved magnitude for CAPABILITY_GRANT, using the same
-    # apply_capability_curve formula as the passive path
+    # grant_points_from_power formula as the passive path
     # (handlers.py:_passive_capability_grants_cache), with context_free_power as the
     # power figure (ADR-0169 D6).
     capability_grant_value = _compute_capability_grant_value(
@@ -1571,11 +1574,11 @@ def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; 
     """
 
     # #2730: CAPABILITY_GRANT rows are curved at resolve time using the same
-    # apply_capability_curve formula the passive path uses. The power figure
+    # grant_points_from_power formula the passive path uses. The power figure
     # is context_free_power (ADR-0169 D6 — capability standing must not
     # flicker based on whether combat is running). Fetched once per sweep.
     # #2730: CAPABILITY_GRANT rows are curved at resolve time using the same
-    # apply_capability_curve formula the passive path uses. The power figure is
+    # grant_points_from_power formula the passive path uses. The power figure is
     # context_free_power (ADR-0169 D6 — capability standing must not flicker based
     # on whether combat is running). Fetched once per sweep.
     power_config, context_free_power = _derive_pull_power(character_sheet)
@@ -2540,8 +2543,8 @@ def spend_resonance_for_pull(  # noqa: PLR0913
     # #2840: non-combat CAPABILITY_GRANT effects are persisted via a Thread
     # Surge condition (SCENE duration) using the standard condition capability
     # path. The frozen curved value is carried as the condition's severity;
-    # ConditionCapabilityEffect(value=1, scales_with_severity=True) on the
-    # template means the oracle computes int(1 * severity) = the frozen value.
+    # ConditionCapabilityEffect(level_tenths=1, scales_with_severity=True) on the
+    # template means the oracle computes int(1 * severity) = the frozen value in tenths.
     if not in_combat:
         _apply_non_combat_capability_grants(character_sheet, resolved)
 
@@ -2564,10 +2567,11 @@ def _apply_non_combat_capability_grants(
     """Apply a Thread Surge condition for non-combat CAPABILITY_GRANT effects (#2840).
 
     Uses the standard condition capability path: the Thread Surge template carries
-    ``ConditionCapabilityEffect(value=1, scales_with_severity=True)`` rows, and the
-    condition is applied with ``severity = MAX frozen curved value`` across the
-    pull's CAPABILITY_GRANT effects. The oracle computes
-    ``int(1 * effective_severity)`` = the frozen value via ``get_capability_status``.
+    ``ConditionCapabilityEffect(level_tenths=1, scales_with_severity=True)`` rows, and the
+    condition is applied with ``severity = MAX frozen curved value`` across the pull's
+    CAPABILITY_GRANT effects, read as tenths of a level (the grant's check points as the
+    level they reach on the CHECK curve). The oracle computes
+    ``int(1 * effective_severity)`` = those tenths via ``get_capability_status``.
 
     All capabilities from one pull share the same severity (the MAX across the
     pull's effects). This is a known limitation when a single pull grants multiple
@@ -2598,15 +2602,22 @@ def _apply_non_combat_capability_grants(
     # effect row persists on the template but only fires when an instance
     # is active with scales_with_severity=True.
     for eff in cap_effects:
-        ConditionCapabilityEffect.objects.get_or_create(
+        # update_or_create: the row's meaning (one tenth per unit of severity) is this
+        # code's, so a row the #5350 copy migration doubled is put back.
+        ConditionCapabilityEffect.objects.update_or_create(
             condition=template,
             capability=eff.granted_capability,
-            defaults={"value": 1, "scales_with_severity": True},
+            defaults={"level_tenths": 1, "scales_with_severity": True},
         )
 
-    # Apply with severity = MAX frozen value across all CAPABILITY_GRANT effects.
-    severity = max(eff.capability_grant_value for eff in cap_effects)
+    # Apply with severity = MAX frozen value across all CAPABILITY_GRANT effects, as tenths
+    # of a level so the effect's one tenth per unit of severity adds exactly that level.
     character = character_sheet.character
+    severity = round_half_up(
+        points_to_level(max(eff.capability_grant_value for eff in cap_effects)) * TENTHS_PER_LEVEL
+    )
+    if severity <= 0:
+        return
     apply_condition(
         character,
         template,

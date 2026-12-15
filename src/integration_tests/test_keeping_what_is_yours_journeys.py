@@ -485,7 +485,7 @@ class TakingAnotherShape(JourneyCase):
             character=self.sheet, form=self.beast_form, display_name="the Beast"
         )
         self.owl = AlternateSelfFactory(character=self.sheet, display_name="the Owl")
-        capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_baseline=0)
+        capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
         target = ModifierTarget.objects.create(
             name=f"capability_{capability.pk}",
             category=ModifierCategoryFactory(name="capability"),

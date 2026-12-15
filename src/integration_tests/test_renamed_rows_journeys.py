@@ -74,6 +74,7 @@ from world.relationships.factories import (
 )
 from world.scenes.constants import RoundStatus
 from world.scenes.round_services import ensure_round_for_acute_condition
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import DERIVED_STATUS_DYING
@@ -265,11 +266,16 @@ class ARenamedBleedingOutStillHolds(_StaffRenameRows, JourneyCase):
         )
         designate_unset_peril_conditions(bleed_out=self.bleed_out)
         # Unconscious: awareness zeroed, so Tomas cannot act and never declares.
-        awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        awareness = CapabilityTypeFactory(
+            name=FoundationalCapability.AWARENESS, innate_level_tenths=10
+        )
         unconscious = ConditionTemplateFactory(
             name=UNCONSCIOUS_CONDITION_NAME, default_duration_type=DurationType.UNTIL_CURED
         )
-        ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, value=-100)
+        seed_check_level_baselines()
+        ConditionCapabilityEffectFactory(
+            condition=unconscious, capability=awareness, level_tenths=-100
+        )
         ConditionInstanceFactory(target=self.tomas, condition=unconscious)
 
     def test_the_renamed_peril_holds_when_no_hostile_drives(self) -> None:

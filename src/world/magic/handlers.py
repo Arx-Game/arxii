@@ -353,7 +353,7 @@ class CharacterThreadHandler:
         ``ThreadPullEffect`` CAPABILITY_GRANT rows are thread-sourced: they carry a
         level (via the granting thread) and a ``capability_grant_value`` base, so
         each qualifying thread's contribution is run through
-        ``apply_capability_curve(row.capability_grant_value, power=context_free_power,
+        ``grant_points_from_power(row.capability_grant_value, power=context_free_power,
         sensitivity=thread_level_multiplier(thread.level))`` — a level-10 thread now
         outweighs a level-1 thread granting the same capability, where before both
         contributed an identical flat +1. ``CovenantRole.granted_capabilities`` (#2022,
@@ -363,7 +363,7 @@ class CharacterThreadHandler:
         source that has none. ``power`` is ``context_free_power`` (Task 2): a passive
         grant is not tied to any one cast, so the context-free power baseline is the
         only power figure available here. ``CapabilityPowerConfig`` is fetched ONCE for
-        the whole cache build and threaded through every ``apply_capability_curve``
+        the whole cache build and threaded through every ``grant_points_from_power``
         call — never once per grant (the N+1 shape #2708 review already caught twice
         elsewhere in this file). Multiple sources granting the same capability fold via
         MAX, not sum (ADR-0034 individuation), matching ``_get_technique_sources``.
@@ -465,10 +465,10 @@ class CharacterThreadHandler:
         Extracted from ``_passive_capability_grants_cache`` to keep that method below
         the complexity ceiling. Preserves the pre-#2708 gates unchanged (``min_thread_level``
         and the COVENANT_ROLE engagement check) — only the magnitude, via
-        ``apply_capability_curve``, is new. Multiple qualifying threads for the same row
+        ``grant_points_from_power``, is new. Multiple qualifying threads for the same row
         fold via MAX (ADR-0034 individuation).
         """
-        from world.magic.services.capability_curve import apply_capability_curve  # noqa: PLC0415
+        from world.magic.services.capability_curve import grant_points_from_power  # noqa: PLC0415
 
         granted: dict[int, int] = {}
         for row in non_gift_effects:
@@ -481,7 +481,7 @@ class CharacterThreadHandler:
                     and t.target_covenant_role_id not in engaged_role_ids
                 ):
                     continue
-                value = apply_capability_curve(
+                value = grant_points_from_power(
                     row.capability_grant_value,
                     power=power,
                     sensitivity=thread_level_multiplier(t.level),
@@ -801,7 +801,7 @@ class CharacterThreadHandler:
         the ``CapabilityPowerConfig`` already fetched once by the caller — never
         re-fetched per gift thread.
         """
-        from world.magic.services.capability_curve import apply_capability_curve  # noqa: PLC0415
+        from world.magic.services.capability_curve import grant_points_from_power  # noqa: PLC0415
 
         granted: dict[int, int] = {}
         for t in gift_threads:
@@ -815,7 +815,7 @@ class CharacterThreadHandler:
                 if row.min_thread_level > t.level:
                     continue
                 if row.capability_grant_id is not None:
-                    value = apply_capability_curve(
+                    value = grant_points_from_power(
                         row.capability_grant_value,
                         power=self.context_free_power,
                         sensitivity=thread_level_multiplier(t.level),

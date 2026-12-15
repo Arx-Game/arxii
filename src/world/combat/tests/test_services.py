@@ -320,9 +320,13 @@ class DeclareActionTest(TestCase):
         )
         from world.conditions.services import apply_condition
 
-        awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        awareness = CapabilityTypeFactory(
+            name=FoundationalCapability.AWARENESS, innate_level_tenths=10
+        )
         condition = UnconsciousConditionFactory()
-        ConditionCapabilityEffectFactory(condition=condition, capability=awareness, value=-100)
+        ConditionCapabilityEffectFactory(
+            condition=condition, capability=awareness, level_tenths=-100
+        )
         apply_condition(target=self.participant.character_sheet.character, condition=condition)
         with self.assertRaisesRegex(ValueError, "dead or incapacitated"):
             declare_action(

@@ -434,7 +434,7 @@ class CharacterSheetCapabilityPropertyProtocolTests(TestCase):
 
     def test_effective_capability_matches_get_effective_capability_value(self) -> None:
         sheet = CharacterSheetFactory()
-        capability = CapabilityTypeFactory(innate_baseline=3)
+        capability = CapabilityTypeFactory(innate_level_tenths=6)
         self.assertEqual(
             sheet.effective_capability(capability),
             get_effective_capability_value(sheet, capability),

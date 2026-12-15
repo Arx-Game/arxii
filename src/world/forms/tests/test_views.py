@@ -46,7 +46,7 @@ def _selected_account(sheet):
 
 
 def _grant_at_will_shifting(sheet):
-    capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_baseline=0)
+    capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
     category = ModifierCategoryFactory(name="capability")
     target = ModifierTarget.objects.create(
         name=f"capability_{capability.pk}",

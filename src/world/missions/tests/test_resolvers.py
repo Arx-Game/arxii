@@ -20,6 +20,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.achievements.factories import AchievementFactory, CharacterAchievementFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.factories import (
@@ -107,6 +108,7 @@ class ConditionCapabilityResolverTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
         cls.sheet = CharacterSheetFactory(character=cls.character)
@@ -119,7 +121,7 @@ class ConditionCapabilityResolverTests(TestCase):
         ConditionCapabilityEffectFactory(
             condition=cls.cap_condition,
             capability=cls.capability,
-            value=10,
+            level_tenths=10,
         )
         ConditionInstanceFactory(target=cls.character, condition=cls.cap_condition)
 
@@ -157,7 +159,7 @@ class ConditionCapabilityResolverTests(TestCase):
         """#1010: a capability possessed via a non-condition source (here an
         innate baseline; also covers distinction/equipment/role-passive grants)
         satisfies has_capability via the effective read, not just conditions."""
-        CapabilityTypeFactory(name="winged", innate_baseline=1)
+        CapabilityTypeFactory(name="winged", innate_level_tenths=10)
         self.assertTrue(self.ctx.has_leaf("has_capability", name="winged"))
 
 

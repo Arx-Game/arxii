@@ -30,7 +30,7 @@ class ShiftFormCapabilityGateTests(TestCase):
         cls.alt_self = AlternateSelfFactory(
             character=cls.sheet, form=cls.alt_form, display_name="the Beast"
         )
-        cls.capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_baseline=0)
+        cls.capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
 
     def _grant_capability(self):
         category = ModifierCategoryFactory(name="capability")

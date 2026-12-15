@@ -114,7 +114,7 @@ class DefenseVariations(BossFightScenarioCase):
         it. Returns the primary key of the check its cast rolls."""
         with override_settings(SEED_SAMPLE_CONTENT=True):
             ensure_foundational_capabilities()
-        traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         teleport = PropertyFactory(name="teleport")
         MovementApplicationFactory(
             name="Evade",

@@ -59,6 +59,7 @@ from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuv
 from world.mechanics.models import ModifierCategory
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -187,10 +188,11 @@ class InterposeReadsTheCatalog(JourneyCase):
         # Mara can interpose through telekinesis, a seeded Interpose capability, and is built
         # for Reflexes.
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
+        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
-            value=10,
+            level_tenths=10,
         )
         apply_condition(self.mara, telekinetic)
         for name, value in (("wits", 30), ("agility", 1), ("Melee Combat", 1)):

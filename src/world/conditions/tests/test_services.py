@@ -9,6 +9,7 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.constants import (
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
@@ -574,21 +575,21 @@ class GetCapabilityStatusTest(TestCase):
         ConditionCapabilityEffectFactory(
             condition=cls.paralyzed,
             capability=cls.movement,
-            value=-100,
+            level_tenths=-200,
         )
 
         # Slowed: reduces movement
         ConditionCapabilityEffectFactory(
             condition=cls.slowed,
             capability=cls.movement,
-            value=-5,
+            level_tenths=-5,
         )
 
         # Hasted: enhances movement
         ConditionCapabilityEffectFactory(
             condition=cls.hasted,
             capability=cls.movement,
-            value=10,
+            level_tenths=20,
         )
 
     def test_capability_effectively_blocked(self):
@@ -597,7 +598,7 @@ class GetCapabilityStatusTest(TestCase):
 
         status = get_capability_status(self.target.sheet_data, self.movement)
 
-        assert status.value == 0
+        assert status.level_tenths == 0
         assert len(status.condition_contributions) == 1
 
     def test_capability_reduced(self):
@@ -607,7 +608,7 @@ class GetCapabilityStatusTest(TestCase):
         status = get_capability_status(self.target.sheet_data, self.movement)
 
         # -5 floors to 0 since there's no base value
-        assert status.value == 0
+        assert status.level_tenths == 0
         assert len(status.condition_contributions) == 1
         # The raw contribution is -5
         assert status.condition_contributions[0][1] == -5
@@ -618,7 +619,7 @@ class GetCapabilityStatusTest(TestCase):
 
         status = get_capability_status(self.target.sheet_data, self.movement)
 
-        assert status.value == 10
+        assert status.level_tenths == 20
         assert len(status.condition_contributions) == 1
 
     def test_capability_stacking(self):
@@ -628,15 +629,15 @@ class GetCapabilityStatusTest(TestCase):
 
         status = get_capability_status(self.target.sheet_data, self.movement)
 
-        # 10 + (-5) = 5
-        assert status.value == 5
+        # 20 + (-5) = 15
+        assert status.level_tenths == 15
         assert len(status.condition_contributions) == 2
 
     def test_no_conditions_returns_zero(self):
         """No conditions means capability value is 0."""
         status = get_capability_status(self.target.sheet_data, self.movement)
 
-        assert status.value == 0
+        assert status.level_tenths == 0
         assert len(status.condition_contributions) == 0
 
     def test_unrelated_capability_unaffected(self):
@@ -645,7 +646,7 @@ class GetCapabilityStatusTest(TestCase):
 
         status = get_capability_status(self.target.sheet_data, self.speech)
 
-        assert status.value == 0
+        assert status.level_tenths == 0
         assert len(status.condition_contributions) == 0
 
     def test_floor_at_zero(self):
@@ -655,8 +656,8 @@ class GetCapabilityStatusTest(TestCase):
 
         status = get_capability_status(self.target.sheet_data, self.movement)
 
-        # -100 + (-5) = -105, floored to 0
-        assert status.value == 0
+        # -200 + (-5) = -205, floored to 0
+        assert status.level_tenths == 0
 
 
 class GetCapabilityValueTest(TestCase):
@@ -667,19 +668,20 @@ class GetCapabilityValueTest(TestCase):
         cls.target = ObjectDBFactory(db_key="TestTarget")
 
         CharacterSheetFactory(character=cls.target)
+        seed_doubling_ladder()
         cls.flight = CapabilityTypeFactory(name="flight")
         cls.buffed = ConditionTemplateFactory(name="wings")
 
         ConditionCapabilityEffectFactory(
             condition=cls.buffed,
             capability=cls.flight,
-            value=15,
+            level_tenths=20,
         )
 
     def test_returns_value(self):
-        """get_capability_value returns just the integer."""
+        """Two levels (20 tenths) read as 30 points on the doubling ladder."""
         ConditionInstanceFactory(target=self.target, condition=self.buffed)
-        assert get_capability_value(self.target.sheet_data, self.flight) == 15
+        assert get_capability_value(self.target.sheet_data, self.flight) == 30
 
     def test_no_conditions_returns_zero(self):
         """No conditions means 0."""
@@ -693,6 +695,7 @@ class GetAllCapabilityValuesTest(TestCase):
     def setUpTestData(cls):
         cls.target = ObjectDBFactory(db_key="TestTarget")
 
+        seed_doubling_ladder()
         CharacterSheetFactory(character=cls.target)
         cls.movement = CapabilityTypeFactory(name="movement")
         cls.flight = CapabilityTypeFactory(name="flight")
@@ -704,17 +707,17 @@ class GetAllCapabilityValuesTest(TestCase):
         ConditionCapabilityEffectFactory(
             condition=cls.hasted,
             capability=cls.movement,
-            value=10,
+            level_tenths=10,
         )
         ConditionCapabilityEffectFactory(
             condition=cls.winged,
             capability=cls.flight,
-            value=20,
+            level_tenths=20,
         )
         ConditionCapabilityEffectFactory(
             condition=cls.slowed,
             capability=cls.movement,
-            value=-3,
+            level_tenths=-3,
         )
 
     def test_empty_when_no_conditions(self):
@@ -726,21 +729,21 @@ class GetAllCapabilityValuesTest(TestCase):
         """Returns single capability from one condition."""
         ConditionInstanceFactory(target=self.target, condition=self.winged)
         result = get_all_capability_values(self.target.sheet_data)
-        assert result == {self.flight.id: 20}
+        assert result == {self.flight.id: 30}
 
     def test_multiple_capabilities(self):
         """Returns all affected capabilities."""
         ConditionInstanceFactory(target=self.target, condition=self.hasted)
         ConditionInstanceFactory(target=self.target, condition=self.winged)
         result = get_all_capability_values(self.target.sheet_data)
-        assert result == {self.movement.id: 10, self.flight.id: 20}
+        assert result == {self.movement.id: 10, self.flight.id: 30}
 
     def test_stacking_same_capability(self):
         """Multiple conditions on same capability stack additively."""
         ConditionInstanceFactory(target=self.target, condition=self.hasted)
         ConditionInstanceFactory(target=self.target, condition=self.slowed)
         result = get_all_capability_values(self.target.sheet_data)
-        # 10 + (-3) = 7
+        # 10 + (-3) = 7 tenths of a level: 0.7 of the first step (10 points) is 7 points
         assert result == {self.movement.id: 7}
 
     def test_floor_at_zero(self):
@@ -1217,7 +1220,7 @@ class StageSpecificEffectsTest(TestCase):
             condition=None,
             stage=cls.stage1,
             capability=cls.movement,
-            value=-25,
+            level_tenths=-25,
         )
 
         # Stage 2: -50 movement (stage-specific, condition=None)
@@ -1225,7 +1228,7 @@ class StageSpecificEffectsTest(TestCase):
             condition=None,
             stage=cls.stage2,
             capability=cls.movement,
-            value=-50,
+            level_tenths=-50,
         )
 
         # Stage 3: -100 movement (effectively blocked)
@@ -1233,7 +1236,7 @@ class StageSpecificEffectsTest(TestCase):
             condition=None,
             stage=cls.stage3,
             capability=cls.movement,
-            value=-100,
+            level_tenths=-200,
         )
 
     def test_stage_1_effect(self):
@@ -1247,7 +1250,7 @@ class StageSpecificEffectsTest(TestCase):
         status = get_capability_status(self.target.sheet_data, self.movement)
 
         # -25 * 1.0 severity = -25, floored to 0
-        assert status.value == 0
+        assert status.level_tenths == 0
         assert status.condition_contributions[0][1] == -25
 
     def test_stage_2_effect(self):
@@ -1261,7 +1264,7 @@ class StageSpecificEffectsTest(TestCase):
         status = get_capability_status(self.target.sheet_data, self.movement)
 
         # -50 * 1.5 severity = -75, floored to 0
-        assert status.value == 0
+        assert status.level_tenths == 0
         assert status.condition_contributions[0][1] == -75
 
     def test_stage_3_effect(self):
@@ -1275,7 +1278,7 @@ class StageSpecificEffectsTest(TestCase):
         status = get_capability_status(self.target.sheet_data, self.movement)
 
         # -100 * 2.0 severity = -200, floored to 0
-        assert status.value == 0
+        assert status.level_tenths == 0
 
 
 class ConditionPercentageModifiersTest(TestCase):

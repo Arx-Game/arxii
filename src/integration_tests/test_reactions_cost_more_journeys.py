@@ -269,7 +269,7 @@ class EachInterposeCostsMore(_TheYard):
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
-            value=10,
+            level_tenths=10,
         )
         apply_condition(self.brenna, telekinetic)
         for name, value in (("wits", 30), ("agility", 1), ("Melee Combat", 1)):

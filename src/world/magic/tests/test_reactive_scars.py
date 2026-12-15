@@ -23,6 +23,7 @@ from flows.consts import FlowActionChoices
 from flows.emit import emit_event
 from flows.events.payloads import DamagePreApplyPayload, DamageSource
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory, ReactiveConditionFactory
 from world.magic.factories import TechniqueFactory
 from world.mechanics.factories import AerialPropertyFactory, ObjectPropertyFactory, PropertyFactory
@@ -393,18 +394,19 @@ class HasPropertyReadsObjectPropertyTest(TestCase):
 class HasCapabilityCharacterMethodTest(TestCase):
     """Character.has_capability reads get_effective_capability_value."""
 
-    def test_true_when_innate_baseline_positive(self) -> None:
+    def test_true_when_innate_level_positive(self) -> None:
         from world.character_sheets.factories import CharacterSheetFactory
 
+        seed_doubling_ladder()
         sheet = CharacterSheetFactory()
-        CapabilityTypeFactory(name="flight-htest", innate_baseline=1)
+        CapabilityTypeFactory(name="flight-htest", innate_level_tenths=10)
         self.assertTrue(sheet.character.has_capability("flight-htest"))
 
-    def test_false_when_innate_baseline_zero(self) -> None:
+    def test_false_when_innate_level_zero(self) -> None:
         from world.character_sheets.factories import CharacterSheetFactory
 
         sheet = CharacterSheetFactory()
-        CapabilityTypeFactory(name="flight-htest-2", innate_baseline=0)
+        CapabilityTypeFactory(name="flight-htest-2", innate_level_tenths=0)
         self.assertFalse(sheet.character.has_capability("flight-htest-2"))
 
     def test_false_when_capability_type_unknown(self) -> None:
@@ -523,6 +525,7 @@ class TargetCapabilityNegatesEffectTest(TestCase):
     """
 
     def setUp(self):
+        seed_doubling_ladder()
         from world.character_sheets.factories import CharacterSheetFactory
 
         self.room = _create_room("CapabilityTrapRoom")
@@ -552,11 +555,11 @@ class TargetCapabilityNegatesEffectTest(TestCase):
         return emit_event(EventName.DAMAGE_PRE_APPLY, payload, location=self.room)
 
     def test_flying_target_cancels_the_trap(self) -> None:
-        CapabilityTypeFactory(name="flight-rtest", innate_baseline=1)
+        CapabilityTypeFactory(name="flight-rtest", innate_level_tenths=10)
         stack = self._emit()
         self.assertTrue(stack.was_cancelled())
 
     def test_grounded_target_does_not_cancel(self) -> None:
-        CapabilityTypeFactory(name="flight-rtest", innate_baseline=0)
+        CapabilityTypeFactory(name="flight-rtest", innate_level_tenths=0)
         stack = self._emit()
         self.assertFalse(stack.was_cancelled())

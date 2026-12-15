@@ -260,7 +260,9 @@ class InterposeReducesAllyDamageTest(TestCase):
         # Grant Guardian telekinesis via a condition.
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TelekineticGuardian")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.guardian, grant_template)
 
         # Ally's vitals: 100 HP.

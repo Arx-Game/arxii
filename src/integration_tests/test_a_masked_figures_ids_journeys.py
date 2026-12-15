@@ -463,7 +463,7 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         CheckSystemSetupFactory.create()
         oiled = PropertyFactory(name="<oiled>")
         ObjectProperty.objects.create(object=self.alice, property=oiled)
-        force = CapabilityTypeFactory(name="<force>", innate_baseline=0)
+        force = CapabilityTypeFactory(name="<force>", innate_level_tenths=0)
         template = ChallengeTemplateFactory(name="<set alight>", severity_level=0)
         application = ApplicationFactory(
             capability=force, target_property=oiled, default_template=template
@@ -895,7 +895,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         tinder = PropertyFactory(name="<tinder>")
         PropertyDetonationFactory(property=tinder, consequence_pool=ConsequencePoolFactory())
         ObjectProperty.objects.create(object=her, property=tinder)
-        heat = CapabilityTypeFactory(name="<heat>", innate_baseline=0)
+        heat = CapabilityTypeFactory(name="<heat>", innate_level_tenths=0)
         ApplicationFactory(
             capability=heat,
             target_property=tinder,

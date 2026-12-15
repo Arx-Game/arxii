@@ -30,6 +30,7 @@ from world.battles.factories import (
 )
 from world.battles.resolution import resolve_battle_round
 from world.battles.services import begin_battle_round, declare_battle_action
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import CapabilityTypeFactory
 from world.covenants.constants import CommandTier, CovenantType
@@ -213,12 +214,14 @@ class MoveResolutionTests(TestCase):
             character=self.participant.character_sheet, technique=self.technique
         )
         CharacterAnimaFactory(character=self.participant.character_sheet, current=30, maximum=30)
+        # Level 1 of movement reads 10 on the doubling ladder: a distance-5 move fits.
+        seed_doubling_ladder()
         self.movement = CapabilityTypeFactory(
-            name=FoundationalCapability.MOVEMENT, innate_baseline=10
+            name=FoundationalCapability.MOVEMENT, innate_level_tenths=10
         )
 
     def test_self_move_arrives_in_one_round_when_within_capability(self) -> None:
-        # Origin (0,0) -> Destination (3,4): distance 5, well within baseline 10.
+        # Origin (0,0) -> Destination (3,4): distance 5, well within movement's 10.
         battle_round = begin_battle_round(battle=self.battle)
         declare_battle_action(
             participant=self.participant,
@@ -236,9 +239,10 @@ class MoveResolutionTests(TestCase):
         self.assertIsNone(self.participant.transit_target_place)
 
     def test_self_move_spans_multiple_rounds_when_capability_bounded(self) -> None:
-        # Shrink MOVEMENT so a distance-5 move can't complete in one round.
-        self.movement.innate_baseline = 2
-        self.movement.save(update_fields=["innate_baseline"])
+        # Shrink MOVEMENT to 0.3 of a level (3 points) so a distance-5 move can't complete in
+        # one round.
+        self.movement.innate_level_tenths = 3
+        self.movement.save(update_fields=["innate_level_tenths"])
 
         battle_round = begin_battle_round(battle=self.battle)
         declare_battle_action(

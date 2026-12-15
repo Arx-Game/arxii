@@ -99,7 +99,7 @@ BRUTE_SWING = 12
 # points, which rebounds as 1, so one point of integrity is what a single botch is sure to drain.
 CLASH_RAMPART_INTEGRITY = 1
 WALL_RUNNER = 4  # traversal from the Wall-Runner distinction at rank 1
-SURE_GRIP = 2  # traversal from the Sure Grip condition
+SURE_GRIP = 1  # tenths of a level of traversal from the Sure Grip condition: 1.8 -> 2 points
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 BLOCKED = "The way is blocked."
 GATED = f"Crossing that requires getting past {CONJURED_BARRIER_CHALLENGE_NAME}."
@@ -284,12 +284,12 @@ class ADistinctionClimbsTheBarricade(ClimbingABarricade):
         self.assertEqual(offered[0].ref.challenge_instance_id, gate.pk)
 
     def test_two_ways_to_climb_offer_one_climb_rolled_with_the_stronger(self) -> None:
-        """A Sure Grip condition (+2 traversal) beside Wall-Runner (+4): one entry, rolls 4."""
+        """Sure Grip (2 points of traversal) beside Wall-Runner (+4): one entry, rolls 4."""
         sure_grip = ConditionTemplateFactory(name="Sure Grip")
         ConditionCapabilityEffectFactory(
             condition=sure_grip,
             capability=CapabilityType.objects.get(name="traversal"),
-            value=SURE_GRIP,
+            level_tenths=SURE_GRIP,
         )
         apply_condition(self.hobb, sure_grip)
         self.raise_the_barricade()

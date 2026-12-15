@@ -154,7 +154,7 @@ class _TheCellar(JourneyCase):
             status=RoundStatus.DECLARING, round_number=1, room=self.room
         )
         self.defense = CheckTypeFactory(name="Evade")
-        self.traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        self.traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         self.teleport = PropertyFactory(name="teleport")
         MovementApplicationFactory(
             name="Evade",

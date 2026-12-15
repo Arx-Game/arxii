@@ -36,6 +36,7 @@ from flows.events.payloads import (
 from flows.models.triggers import Trigger
 from world.achievements.constants import ConditionEventType
 from world.checks.constants import ModifierLane, ModifierSourceKind
+from world.checks.levels import levels_to_points, points_to_level, value_at_level
 from world.checks.models import CheckType
 from world.checks.modifier_values import ValueTable, load_taper_rules, load_value_table
 from world.checks.services import (
@@ -45,7 +46,7 @@ from world.checks.services import (
     level_opposition,
     perform_check_with_modifiers,
 )
-from world.checks.types import ModifierBreakdown, ModifierContribution
+from world.checks.types import ModifierBreakdown, ModifierContribution, round_half_up
 from world.conditions import severity_meters
 from world.conditions.constants import (
     BREAK_FREE_WORDS,
@@ -56,6 +57,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
     TARGET_EFFECT_WOUND,
+    TENTHS_PER_LEVEL,
     BreakFreeMode,
     BreakFreeOutcome,
     ConditionInteractionOutcome,
@@ -2589,6 +2591,27 @@ def _active_pull_capability_grants(character_sheet: "CharacterSheet") -> dict[in
     return handler.active_pull_capability_grants()
 
 
+def scaled_capability_effect_tenths(
+    effect: ConditionCapabilityEffect, instance: ConditionInstance
+) -> int:
+    """One capability effect's tenths of a level on one active instance (#5350).
+
+    The one scaling rule every capability read shares. An effect with ``scales_with_severity``
+    set has its ``level_tenths`` multiplied by the condition instance's ``effective_severity``
+    (#2708); otherwise a staged condition's is multiplied by the current stage's
+    ``severity_multiplier``. This precedence (severity branch wins; stage multiplier is the
+    elif, never both) mirrors ``get_condition_modifier_total`` exactly: ``effective_severity``
+    already folds the stage multiplier in, so applying both would double-count. Do not "fix"
+    the elif into an if.
+    """
+    modifier = effect.level_tenths
+    if effect.scales_with_severity:
+        return int(modifier * instance.effective_severity)
+    if instance.current_stage:
+        return int(modifier * instance.current_stage.severity_multiplier)
+    return modifier
+
+
 def get_capability_status(
     character_sheet: "CharacterSheet",
     capability: CapabilityType,
@@ -2596,23 +2619,16 @@ def get_capability_status(
     """
     Get the status of a capability for a target based on active conditions.
 
-    Collects additive values from all active ConditionCapabilityEffect rows
-    that target this capability. Floor at 0.
-
-    An effect with ``scales_with_severity`` set has its value multiplied by the
-    condition instance's ``effective_severity`` (#2708); otherwise a staged
-    condition's value is multiplied by the current stage's ``severity_multiplier``.
-    This precedence (severity branch wins; stage multiplier is the elif, never
-    both) mirrors ``get_condition_modifier_total`` exactly — ``effective_severity``
-    already folds the stage multiplier in, so applying both would double-count.
-    Do not "fix" the elif into an if.
+    Collects additive tenths of a level from all active ConditionCapabilityEffect rows
+    that target this capability (``scaled_capability_effect_tenths`` scales each). Floor
+    at 0.
 
     Args:
-        target: The ObjectDB instance
+        character_sheet: The character's CharacterSheet
         capability: CapabilityType instance
 
     Returns:
-        CapabilityStatus with total value and per-condition breakdown
+        CapabilityStatus with total ``level_tenths`` and per-condition breakdown
     """
     target = character_sheet.character
     result = CapabilityStatus()
@@ -2626,16 +2642,12 @@ def get_capability_status(
         effects = ConditionCapabilityEffect.objects.filter(query, capability=capability)
 
         for effect in effects:
-            modifier = effect.value
-            if effect.scales_with_severity:
-                modifier = int(modifier * instance.effective_severity)
-            elif instance.current_stage:
-                modifier = int(modifier * instance.current_stage.severity_multiplier)
-            result.value += modifier
+            modifier = scaled_capability_effect_tenths(effect, instance)
+            result.level_tenths += modifier
             result.condition_contributions.append((instance, modifier))
 
     # Floor at 0
-    result.value = max(0, result.value)
+    result.level_tenths = max(0, result.level_tenths)
 
     return result
 
@@ -3056,61 +3068,89 @@ def priced_percent_severity(*, effective_power: int, target: "ObjectDB") -> int:
     return max(1, min(TEAM_BUFF_LANE_CAP_PERCENT, round(raw)))
 
 
+def capability_value_at_level(level: Decimal) -> int:
+    """A capability level read as check points on the CHECK curve (#5350).
+
+    ``round_half_up(value_at_level(level, CHECK))``, so "above 0" still means "can attempt".
+    A level of 0 or less is 0 without reading the table. Raises ``ModifierConfigError`` when
+    the level needs a row the CHECK lane does not have.
+    """
+    if level <= 0:
+        return 0
+    return round_half_up(value_at_level(level, ModifierLane.CHECK))
+
+
+def capability_points_for_tenths(tenths: int) -> int:
+    """Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.
+
+    A condition's effect of -10 tenths is one level down, so it reads as the negative of one
+    level's value. 0 reads 0 without touching the table. Where an effect has to meet a
+    quantity already in check points (the availability oracle's item and modifier sources),
+    this is the one conversion.
+    """
+    if tenths == 0:
+        return 0
+    magnitude = capability_value_at_level(Decimal(abs(tenths)) / TENTHS_PER_LEVEL)
+    return magnitude if tenths > 0 else -magnitude
+
+
 def get_capability_value(
     character_sheet: "CharacterSheet",
     capability: CapabilityType,
 ) -> int:
     """
-    Get the total value of a capability for a character.
+    Get the value of a capability from a character's conditions alone, as check points.
 
-    Convenience wrapper around get_capability_status that returns just the value.
-    Floor at 0.
+    Convenience wrapper around get_capability_status: the conditions' total level
+    (``level_tenths / 10``) read on the CHECK curve. Floor at 0.
 
     Args:
-        target: The ObjectDB instance
+        character_sheet: The character's CharacterSheet
         capability: CapabilityType instance
 
     Returns:
-        Integer capability value (0 = effectively blocked / not possessed)
+        Integer value (0 = effectively blocked / not possessed)
     """
-    return get_capability_status(character_sheet, capability).value
+    status = get_capability_status(character_sheet, capability)
+    return capability_value_at_level(Decimal(status.level_tenths) / TENTHS_PER_LEVEL)
 
 
-def get_effective_capability_value(
+def get_effective_capability_level(
     character_sheet: "CharacterSheet",
     capability: CapabilityType,
     *,
     action_ctx: "PullActionContext | None" = None,  # noqa: ARG001 - see docstring
-) -> int:
-    """Effective capability value = innate baseline + CharacterModifier contributions
-    (distinctions, species gifts and alternate forms via ModifierTarget.target_capability)
-    + raw condition contributions + thread grants + the best (max) carried-item grant,
-    floored at 0.
+) -> Decimal:
+    """Effective capability level = the innate level, plus every active condition effect's
+    ``level_tenths / 10``, plus the point sources read as a share of a level, floored at 0
+    (#5350).
+
+    The point sources keep their own columns and are read as check points: a
+    CharacterModifier (distinctions, species gifts and alternate forms via
+    ModifierTarget.target_capability), a thread grant, a combat pull and the best
+    carried-item grant. They are summed, then read once as the level those points reach on
+    the CHECK curve (``points_to_level``: below level 1 a fraction of the first step, and a
+    negative sum a negative level). So a one-level penalty from a condition is one step down
+    the curve, and a capability with no innate level and 12 points of grant reads as the level
+    12 points are, and its value is those 12 points again.
 
     **Items (#4445):** the item term is the best value among the ``ITEM`` sources the
     availability oracle reads (``world.mechanics.services.item_capability_values``), so both
     oracles agree. The best, never the sum: two torches, or a torch and a lantern, count
     once at the stronger.
 
-    Distinct from get_capability_value (condition-only): this is the agency/requirement
-    value — intrinsic capacity (identity) impaired by transient state.
-
     **No technique term (#5503, ADR-5503):** knowing a technique gives none of its
     capabilities. A technique's ``TechniqueCapabilityGrant`` is what one cast of it can
     do; it counts here only through a condition its cast left on her
     (``TechniqueAppliedCondition`` carrying ``ConditionCapabilityEffect`` rows), while
-    that condition lasts. The availability oracle (``get_capability_sources_for_character``,
-    world.mechanics.services) still offers each action a known technique could be cast
-    for, and taking that action casts it. ``TraitCapabilityDerivation`` deliberately does
-    NOT fold in here either (ruled availability-only).
+    that condition lasts. ``TraitCapabilityDerivation`` deliberately does NOT fold in here
+    either (ruled availability-only).
 
-    A species-wide baseline is the species grant's benefit condition (applied at
-    finalize), so it reaches this value through the condition term.
+    A species-wide level is the species grant's benefit condition (applied at finalize), so
+    it reaches this value through the condition term.
 
-    **``action_ctx`` (#2708 Task 8):** the caller's real action context. Two callers
-    pass one (``CapabilityPrerequisite`` and check-roll capability points, which name
-    the check's traits). Since #5503 no term reads it: it fed only the technique fold's
-    power figure. It stays on the signature for the thread grant terms, the place
+    **``action_ctx`` (#2708 Task 8):** the caller's real action context. Since #5503 no term
+    reads it. It stays on the signature for the thread grant terms, the place
     ``_passive_capability_grants``'s docstring names for gating a grant on what the
     character is doing, so those callers keep describing their action.
 
@@ -3120,26 +3160,22 @@ def get_effective_capability_value(
         action_ctx: Optional real action context (keyword-only); currently unread.
 
     Returns:
-        Integer effective capability value (0 = effectively blocked / not possessed)
+        The level on the check curve (0 = effectively blocked / not possessed).
     """
-    baseline = capability.innate_baseline
     modifier_total = sum(
         m.value
         for m in CharacterModifier.objects.active().filter(
             character=character_sheet, target__target_capability=capability
         )
     )
-    # get_capability_status still operates on ObjectDB; walk back at the
-    # boundary. Refactoring its signature is Phase 2 follow-up.
     status = get_capability_status(character_sheet, capability)
-    condition_total = sum(modifier for _instance, modifier in status.condition_contributions)
+    condition_tenths = sum(modifier for _instance, modifier in status.condition_contributions)
     # Thread-passive grants (#751 B2): an engaged tier-0 role CAPABILITY_GRANT
-    # means the capability is POSSESSED → contribute an additive floor
-    # (intrinsic capacity, not a condition). Folded here rather than in
+    # means the capability is POSSESSED. Folded here rather than in
     # get_capability_status because that chokepoint is shared with
     # get_capability_value, whose condition-only semantics must stay intact.
-    # #2708: the floor is no longer always 1 — thread-sourced grants are curved by
-    # thread level and power; see CharacterThreadHandler._passive_capability_grants_cache.
+    # #2708: thread-sourced grants are curved by thread level and power; see
+    # CharacterThreadHandler._passive_capability_grants_cache.
     granted = _passive_capability_grants(character_sheet)
     grant_floor = granted.get(capability.pk, 0)
     pull_value = _active_pull_capability_grants(character_sheet).get(capability.pk, 0)
@@ -3147,10 +3183,55 @@ def get_effective_capability_value(
     from world.mechanics.services import item_capability_values  # noqa: PLC0415
 
     item_value = item_capability_values(character_sheet.character).get(capability.pk, 0)
-    return max(
-        0,
-        baseline + modifier_total + condition_total + grant_floor + pull_value + item_value,
+    points = modifier_total + grant_floor + pull_value + item_value
+    level = Decimal(capability.innate_level_tenths + condition_tenths) / TENTHS_PER_LEVEL
+    if points:
+        level += points_to_level(points)
+    return max(Decimal(0), level)
+
+
+def get_effective_capability_value(
+    character_sheet: "CharacterSheet",
+    capability: CapabilityType,
+    *,
+    action_ctx: "PullActionContext | None" = None,
+) -> int:
+    """Effective capability value: the effective level read as check points (#5350).
+
+    ``capability_value_at_level(get_effective_capability_level(...))``, so "above 0" still
+    means "can attempt" and ``HasCapability(name, minimum=1)`` needs no change. See
+    ``get_effective_capability_level`` for what the level adds up.
+
+    Returns:
+        Integer effective capability value (0 = effectively blocked / not possessed)
+    """
+    return capability_value_at_level(
+        get_effective_capability_level(character_sheet, capability, action_ctx=action_ctx)
     )
+
+
+def capability_points_from_innate(
+    character_sheet: "CharacterSheet",
+    capability: CapabilityType,
+    *,
+    action_ctx: "PullActionContext | None" = None,
+) -> int:
+    """How many check points the capability stands above (or below) its innate level (#5350).
+
+    ``levels_to_points(level - innate_level, holder_level=<the character's level>)``: an
+    unimpaired character contributes exactly 0 (#2704, D3), impairment is negative and
+    superhuman capacity positive, each walking the authored CHECK rows from the character's
+    own level. Raises ``ModifierConfigError`` when the walk needs a row the lane lacks.
+    """
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+
+    level = get_effective_capability_level(character_sheet, capability, action_ctx=action_ctx)
+    gap = level - Decimal(capability.innate_level_tenths) / TENTHS_PER_LEVEL
+    if gap == 0:
+        return 0
+    return levels_to_points(gap, holder_level=get_character_path_level(character_sheet.character))
 
 
 def condition_capability_contributions(
@@ -3158,8 +3239,8 @@ def condition_capability_contributions(
 ) -> list[ConditionCapabilityContribution]:
     """What each active condition adds to each capability, with its marks (#5066).
 
-    One entry per (condition instance, capability), its effects summed and scaled by
-    severity or stage as ``get_capability_status`` does, carrying the template's and
+    One entry per (condition instance, capability), its effects summed in tenths of a level
+    and scaled by severity or stage as ``get_capability_status`` does, carrying the template's and
     current stage's properties. The availability oracle turns each into its own
     ``CapabilitySource`` so a condition reaches an application by what it carries.
     Batched: one query for the effects, one for each properties table.
@@ -3187,17 +3268,8 @@ def condition_capability_contributions(
         )
         if not instance:
             continue
-        modifier = effect.value
-        # effective_severity already folds in the stage multiplier, so scaling
-        # by severity and by the stage are mutually exclusive — if/elif, not two
-        # ifs, mirroring get_capability_status (#2708). Two ifs would double-apply
-        # the stage multiplier for a staged, severity-scaled effect.
-        if effect.scales_with_severity:
-            modifier = int(modifier * instance.effective_severity)
-        elif instance.current_stage:
-            modifier = int(modifier * instance.current_stage.severity_multiplier)
         key = (instance.pk, effect.capability_id)
-        values[key] = values.get(key, 0) + modifier
+        values[key] = values.get(key, 0) + scaled_capability_effect_tenths(effect, instance)
     if not values:
         return []
     marks = _condition_marks(active_instances)
@@ -3207,10 +3279,10 @@ def condition_capability_contributions(
             instance_id=instance_pk,
             condition_name=by_pk[instance_pk].condition.name,
             capability_id=capability_id,
-            value=value,
+            level_tenths=level_tenths,
             property_ids=marks.get(instance_pk, frozenset()),
         )
-        for (instance_pk, capability_id), value in values.items()
+        for (instance_pk, capability_id), level_tenths in values.items()
     ]
 
 
@@ -3238,7 +3310,7 @@ def _condition_marks(instances: list[ConditionInstance]) -> dict[int, frozenset[
 
 def get_all_capability_values(character_sheet: "CharacterSheet") -> dict[int, int]:
     """
-    Get all capability values for a character from conditions and thread grants.
+    Get all capability values for a character from conditions and thread grants, in check points.
 
     The per-capability total of ``condition_capability_contributions`` plus the
     thread-passive grants. The availability oracle now reads conditions per instance
@@ -3253,11 +3325,12 @@ def get_all_capability_values(character_sheet: "CharacterSheet") -> dict[int, in
     Returns:
         Dict mapping capability PK to total values (floor 0)
     """
-    totals: dict[int, int] = {}
+    tenths: dict[int, int] = {}
     for contribution in condition_capability_contributions(character_sheet):
-        totals[contribution.capability_id] = (
-            totals.get(contribution.capability_id, 0) + contribution.value
+        tenths[contribution.capability_id] = (
+            tenths.get(contribution.capability_id, 0) + contribution.level_tenths
         )
+    totals = {cap_id: capability_points_for_tenths(total) for cap_id, total in tenths.items()}
     for cap_id, value in thread_passive_capability_grants(character_sheet).items():
         totals[cap_id] = totals.get(cap_id, 0) + value
     return {cap_id: max(0, val) for cap_id, val in totals.items()}

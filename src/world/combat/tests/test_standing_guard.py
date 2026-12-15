@@ -20,6 +20,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from flows.events.payloads import DamagePreApplyPayload, DamageSource
+from world.checks.test_helpers import seed_doubling_ladder
 from world.combat.constants import (
     ABSORPTION_CAP_PER_MOMENT,
     INTERPOSE_BASE_FATIGUE_COST,
@@ -67,6 +68,7 @@ class StandingGuardTests(TestCase):
     """A guardian's standing guard is tried between named and guard-anyone declarations."""
 
     def setUp(self) -> None:
+        seed_doubling_ladder()
         self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
         self.ward = CombatParticipantFactory(encounter=self.encounter)
         self.guard_a = CombatParticipantFactory(encounter=self.encounter)
@@ -233,9 +235,13 @@ class StandingGuardTests(TestCase):
 
     def _knock_out(self, participant) -> None:
         """Zero the participant's awareness: she stays ACTIVE but cannot act."""
-        awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        awareness = CapabilityTypeFactory(
+            name=FoundationalCapability.AWARENESS, innate_level_tenths=10
+        )
         unconscious = UnconsciousConditionFactory()
-        ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, value=-100)
+        ConditionCapabilityEffectFactory(
+            condition=unconscious, capability=awareness, level_tenths=-100
+        )
         apply_condition(target=participant.character_sheet.character, condition=unconscious)
 
     @patch("world.combat.services.dispatch_interpose")

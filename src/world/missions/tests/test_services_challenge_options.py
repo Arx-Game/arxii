@@ -48,12 +48,14 @@ class ChallengeOptionsForCharacterTests(TestCase):
         cls.cap_climb = CapabilityTypeFactory(name="co-climbing")
         climb_condition = ConditionTemplateFactory(name="co-Wall Crawler")
         ConditionCapabilityEffectFactory(
-            condition=climb_condition, capability=cls.cap_climb, value=10
+            condition=climb_condition, capability=cls.cap_climb, level_tenths=10
         )
         ConditionInstanceFactory(target=cls.char_with, condition=climb_condition)
         cls.cap_fly = CapabilityTypeFactory(name="co-flight")
         fly_condition = ConditionTemplateFactory(name="co-Winged")
-        ConditionCapabilityEffectFactory(condition=fly_condition, capability=cls.cap_fly, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=fly_condition, capability=cls.cap_fly, level_tenths=10
+        )
         ConditionInstanceFactory(target=cls.char_with, condition=fly_condition)
 
         cls.char_without = CharacterFactory()
@@ -94,7 +96,7 @@ class ChallengeOptionsForCharacterTests(TestCase):
         capability possessed via a non-condition source (here an innate
         baseline; also covers distinction/equipment/role-passive grants)
         qualifies an approach — not only condition-granted capabilities."""
-        cap_swim = CapabilityTypeFactory(name="co-swim", innate_baseline=1)
+        cap_swim = CapabilityTypeFactory(name="co-swim", innate_level_tenths=10)
         approach_swim = ChallengeApproachFactory(
             challenge_template=self.challenge,
             application=ApplicationFactory(name="co-app-swim", capability=cap_swim),
@@ -171,7 +173,7 @@ class ChallengeOptionsTechniqueGrantTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.challenge = ChallengeTemplateFactory(name="tf-The Vault")
-        cls.cap = CapabilityTypeFactory(name="tf-lockpicking", innate_baseline=0)
+        cls.cap = CapabilityTypeFactory(name="tf-lockpicking", innate_level_tenths=0)
         cls.technique = TechniqueFactory(name="tf-Arcane Unlock", intensity=1)
         cls.grant = TechniqueCapabilityGrantFactory(
             technique=cls.technique, capability=cls.cap, base_value=5, intensity_multiplier=0
