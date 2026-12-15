@@ -436,7 +436,7 @@ class _HasPropertyThroughTheReaderScenes:
 
     Ysmay may anoint a thing that is noble at level 3. Expected lines come from the spec
     (#5350, "Properties" and "Shared refusal lines"): a target with no source reads "is not
-    noble", one that shows some below the need reads "is not noble enough; 3 is needed", and
+    noble", one that shows some below the need reads "is not noble enough", and
     one whose only source is hidden is listed as any other and refused in the shared
     "not a valid target" line with no reason.
     """
@@ -470,7 +470,7 @@ class _HasPropertyThroughTheReaderScenes:
         self.assertFalse(rows["Plain"].available)
         self.assertEqual(["Plain is not noble."], rows["Plain"].reasons)
         self.assertFalse(rows["Low"].available)
-        self.assertEqual(["Low is not noble enough; 3 is needed."], rows["Low"].reasons)
+        self.assertEqual(["Low is not noble enough."], rows["Low"].reasons)
         self.assertTrue(rows["High"].available)
 
     def test_a_target_whose_only_source_is_hidden_is_listed_plain_and_refused_plain(self) -> None:
@@ -485,7 +485,7 @@ class _HasPropertyThroughTheReaderScenes:
         )
 
     def test_the_refusal_names_the_same_reason_on_both_clients(self) -> None:
-        line = f"{NOT_VALID} Low is not noble enough; 3 is needed."
+        line = f"{NOT_VALID} Low is not noble enough."
         self.assertEqual(line, self.telnet(self.ysmay, "anoint Low").strip())  # ty: ignore[unresolved-attribute]
         self.assertEqual(
             line,
@@ -502,7 +502,7 @@ class _HasPropertyThroughTheReaderScenes:
         )
         evaluated = need.evaluate(self.ysmay, self.low, self.room)
         self.assertFalse(evaluated.met)
-        self.assertEqual("Low is not noble enough; 3 is needed.", evaluated.reason)
+        self.assertEqual("Low is not noble enough.", evaluated.reason)
         self.assertEqual(
             "Plain is not noble.", need.evaluate(self.ysmay, self.plain, self.room).reason
         )

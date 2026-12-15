@@ -107,7 +107,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_VAULT: "There is no vault here.",
     RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
     RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
-    RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough; {minimum} is needed.",
+    RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough.",
     RefusalReason.NEEDS_AWARENESS: "Doing that needs awareness.",
     RefusalReason.NEEDS_MOVEMENT: "Moving needs mobility.",
     RefusalReason.NEEDS_HANDS: "Handling things needs working hands.",
