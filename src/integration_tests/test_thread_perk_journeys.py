@@ -184,7 +184,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
         ).detail
 
         self.assertFalse(refused.success)
-        self.assertEqual(refused.message, "This perk does not fit this thread.")
+        self.assertEqual(refused.message, f"'{self.thread.pk}' not found.")
         self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
 
 
@@ -203,14 +203,14 @@ class BuyRenameAndRefundOnTelnetTests(ThreadPerkJourneyCase):
         self.assertNotIn("<perk high>", before)
         self.assertNotIn("<perk foreign>", before)
 
-        bought = self.telnet(self.ysmay, "threads perk buy Strand = <perk one>/<her name>")
+        bought = self.telnet(self.ysmay, "threads perk buy Strand = <perk one> name=<her name>")
         self.assertIn("Bought <her name>.", bought)
         after_buy = self.telnet(self.ysmay, "threads perks Strand")
         self.assertIn("8 perk points free", after_buy)
         self.assertIn("<her name> (<perk one>)", after_buy)
 
         renamed = self.telnet(
-            self.ysmay, "threads perk rename Strand = <perk one>/<her second name>"
+            self.ysmay, "threads perk rename Strand = <perk one> name=<her second name>"
         )
         self.assertIn("Saved <her second name>.", renamed)
         self.assertEqual(self.holding_of(self.perk_one).custom_name, "<her second name>")
@@ -224,7 +224,7 @@ class BuyRenameAndRefundOnTelnetTests(ThreadPerkJourneyCase):
 
         told = self.telnet(self.ysmay, "threads perk buy Strand = <perk high>")
 
-        self.assertIn("No perk open to this thread answers to '<perk high>'.", told)
+        self.assertIn("'<perk high>' not found.", told)
         self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
 
 
@@ -449,7 +449,7 @@ class TheListForALevelTwentyTwoThreadTests(ThreadPerkJourneyCase):
         self.assertEqual(long_name.status_code, 400)
         self.assertEqual(set(long_name.json()), {"custom_name"})
         self.assertEqual(hidden.status_code, 400)
-        self.assertEqual(hidden.json(), {"detail": "This perk does not fit this thread."})
+        self.assertEqual(hidden.json(), {"detail": f"'{self.perk_high.pk}' not found."})
         self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
 
     def test_the_list_of_a_thread_that_is_not_hers_is_not_found(self) -> None:

@@ -81,7 +81,7 @@ if TYPE_CHECKING:
 LIST_URL = "/api/magic/thread-perks/"
 BUY_URL = "/api/magic/thread-perks/buy/"
 POINTS_AT_LEVEL_TEN = 12
-HIDDEN_PERK_LINE = "This perk does not fit this thread."
+HIDDEN_PERK_LINE = "'{}' not found."
 
 
 def write_perk_points() -> None:
@@ -150,7 +150,7 @@ class AnAchievementPerkIsHiddenUntilSheHoldsTheAchievementTests(JourneyCase):
             HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
         )
         self.assertEqual(refused.status_code, 400)
-        self.assertEqual(refused.json(), {"detail": HIDDEN_PERK_LINE})
+        self.assertEqual(refused.json(), {"detail": HIDDEN_PERK_LINE.format(self.gated_perk.pk)})
         self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
 
         grant_achievement(self.achievement, [self.sheet])

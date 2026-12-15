@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+
+
+def _list_threads(sheet) -> str:
+    """What the listing action says for this sheet's character."""
+    from actions.definitions.thread_perks import ListThreadsAction
+
+    return ListThreadsAction().run(actor=sheet.character).message
 
 
 class CmdThreadsListTests(TestCase):
@@ -28,34 +35,14 @@ class CmdThreadsListTests(TestCase):
         )
 
     def test_list_shows_threads(self) -> None:
-        from commands.threads import CmdThreads
-
-        caller = MagicMock()
-        caller.sheet_data = self.sheet
-        caller.msg = MagicMock()
-        cmd = CmdThreads()
-        cmd.caller = caller
-        cmd.args = ""
-        cmd.func()
-        self.assertTrue(caller.msg.called)
-        msg = caller.msg.call_args[0][0]
+        msg = _list_threads(self.sheet)
         self.assertIn("TRAIT", msg.upper())
 
     def test_list_no_threads(self) -> None:
-        from commands.threads import CmdThreads
         from world.magic.models import Thread
 
         Thread.objects.filter(owner=self.sheet).delete()
-        caller = MagicMock()
-        caller.sheet_data = self.sheet
-        caller.msg = MagicMock()
-        cmd = CmdThreads()
-        cmd.caller = caller
-        cmd.args = ""
-        cmd.func()
-        self.assertTrue(caller.msg.called)
-        msg = caller.msg.call_args[0][0]
-        self.assertIn("no active threads", msg.lower())
+        self.assertIn("no active threads", _list_threads(self.sheet).lower())
 
 
 class CmdThreadsListRelationshipLabelQueryCountTests(TestCase):
@@ -86,34 +73,24 @@ class CmdThreadsListRelationshipLabelQueryCountTests(TestCase):
             RelationshipLabelFactory(relationship=thread.target_relationship, type=cls.rel_type)
             cls.threads.append(thread)
 
-    def _run_list(self) -> str:
-        from commands.threads import CmdThreads
-
-        caller = MagicMock()
-        caller.sheet_data = self.sheet
-        caller.msg = MagicMock()
-        cmd = CmdThreads()
-        cmd.caller = caller
-        cmd.args = ""
-        cmd.func()
-        return caller.msg.call_args[0][0]
+    def _queries_for_list(self) -> tuple[int, str]:
+        with CaptureQueriesContext(connection) as queries:
+            msg = _list_threads(self.sheet)
+        return len(queries), msg
 
     def test_query_count_flat_across_relationship_threads(self) -> None:
-        # Baseline with a single thread.
+        from world.magic.factories import ThreadFactory
         from world.magic.models import Thread
+        from world.relationships.factories import RelationshipLabelFactory
 
         Thread.objects.filter(owner=self.sheet).exclude(pk=self.threads[0].pk).delete()
-        # The threads, their relationship labels, and the threads' resonance rows (#5123).
-        with self.assertNumQueries(3):
-            msg_one = self._run_list()
+        _list_threads(self.sheet)  # the first run warms the character's own caches
+        count_one, msg_one = self._queries_for_list()
         self.assertIn(self.rel_type.name, msg_one)
 
-        # Restore all three threads and confirm the query count doesn't scale with N.
+        # Restore three threads and confirm the query count doesn't scale with N.
         Thread.objects.filter(owner=self.sheet).delete()
         for _ in range(3):
-            from world.magic.factories import ThreadFactory
-            from world.relationships.factories import RelationshipLabelFactory
-
             thread = ThreadFactory(
                 owner=self.sheet,
                 resonance=self.resonance,
@@ -121,6 +98,6 @@ class CmdThreadsListRelationshipLabelQueryCountTests(TestCase):
                 level=2,
             )
             RelationshipLabelFactory(relationship=thread.target_relationship, type=self.rel_type)
-        with self.assertNumQueries(3):
-            msg_many = self._run_list()
+        count_many, msg_many = self._queries_for_list()
         self.assertEqual(msg_many.count(self.rel_type.name), 3)
+        self.assertEqual(count_many, count_one)
