@@ -8,13 +8,20 @@ answer.
 """
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action, ActionResult
+from actions.errors import not_found
+from actions.inputs.kinds import InputKind, Record, Target, Tool
+from actions.inputs.shapes import FaceScope, ItemSeen, KnownFace, NamedRow, Shape
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import Prerequisite
 from actions.types import ActionContext, TargetType
+from world.ceremonies.constants import CeremonyTypeKey
+from world.societies.houses.models import Title
+from world.worship.models import WorshippedBeing, WorshipRite
 
 _ERR_WHICH_OFFER = "Which offer? Provide an offer id."
 _ERR_NO_ACCOUNT = "No account to answer for."
@@ -136,79 +143,84 @@ def _resolve_face_by_name(actor: ObjectDB, name: str, *, type_key: str):
     return next(named, None) or worn_persona_of_sheet(sheet)
 
 
-def _resolve_open_honorees(actor: ObjectDB, honoree_names: list[str], *, type_key: str):
-    """(faces, error) — resolves each honoree name or fails on the first miss."""
-    honoree_faces = []
-    for name in honoree_names:
-        face = _resolve_face_by_name(actor, name, type_key=type_key)
-        if face is None:
-            return None, ActionResult(success=False, message=f"No character '{name}' found.")
-        honoree_faces.append(face)
-    return honoree_faces, None
+@dataclass(frozen=True)
+class CeremonyHonoree(Shape):
+    """A face a ceremony honors, by the name it is called (#5403).
+
+    A name finds whom the actor's own game-wide search finds, else a listed face, and the
+    face is the one called so, else the face worn. A rite for the dead also reaches a character
+    by their own face's name when no one is seen by it: the dead may lie masked. ``type_key``
+    is the rite's type; None reads the type of the ceremony open where the actor stands, for a
+    speech that names an honoree. The value is the ``Persona``.
+    """
+
+    type_key: str | None = None
+    web_suffixes: ClassVar[tuple[str, ...]] = ("persona_id",)
+
+    def _type(self, actor: ObjectDB) -> str:
+        if self.type_key is not None:
+            return self.type_key
+        ceremony = _open_ceremony_here(actor)
+        return "" if ceremony is None else ceremony.ceremony_type.key
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+        from world.scenes.models import Persona  # noqa: PLC0415
+
+        return isinstance(value, Persona) and known_persona(value.pk) is not None
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        if not text.strip():
+            return []
+        face = _resolve_face_by_name(actor, text.strip(), type_key=self._type(actor))
+        return [] if face is None else [face]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+        return known_persona(id_kwarg(raw_id))
 
 
-def _resolve_open_being(being_name: str | None):
-    """(being, error) — a named being must resolve; no name means "use your worship"."""
-    from world.worship.models import WorshippedBeing  # noqa: PLC0415
-
-    if not being_name:
-        return None, None
-    being = WorshippedBeing.objects.filter(name__iexact=being_name, is_active=True).first()
-    if being is None:
-        return None, ActionResult(
-            success=False, message=f"No worshipped being '{being_name}' is known."
-        )
-    return being, None
+def _active_beings(_actor: ObjectDB) -> Any:
+    return WorshippedBeing.objects.filter(is_active=True)
 
 
-def _resolve_open_title(type_key: str, title_name: str | None):
-    """(title, error) — CORONATION requires a resolvable title; other types ignore it."""
-    from world.ceremonies.constants import CeremonyTypeKey  # noqa: PLC0415
-    from world.societies.houses.models import Title  # noqa: PLC0415
-
-    if type_key != CeremonyTypeKey.CORONATION:
-        return None, None
-    if not title_name:
-        return None, ActionResult(
-            success=False, message="Name the title being solemnized (=<title>)."
-        )
-    title = Title.objects.filter(name__iexact=title_name).first()
-    if title is None:
-        return None, ActionResult(success=False, message=f"No title '{title_name}' is known.")
-    return title, None
+def _active_rites(_actor: ObjectDB) -> Any:
+    return WorshipRite.objects.filter(is_active=True)
 
 
-def _resolve_open_rite(type_key: str, rite_name: str | None, being_name: str | None):
-    """(rite, error): a RITE ceremony names a tier 3 rite; other types ignore it."""
-    from world.ceremonies.constants import CeremonyTypeKey  # noqa: PLC0415
-    from world.worship.models import WorshipRite  # noqa: PLC0415
+def _all_titles(_actor: ObjectDB) -> Any:
+    return Title.objects.all()
 
-    if type_key != CeremonyTypeKey.RITE:
-        return None, None
-    if not rite_name:
-        return None, ActionResult(success=False, message="Name the rite this ceremony performs.")
-    rites = WorshipRite.objects.filter(name__iexact=rite_name, is_active=True)
-    if being_name:
-        rites = rites.filter(being__name__iexact=being_name)
-    rites = list(rites.select_related("being", "kind")[:2])
-    if not rites:
-        return None, ActionResult(success=False, message=f"No rite '{rite_name}' is known.")
-    if len(rites) > 1:
-        return None, ActionResult(
-            success=False, message="More than one being has a rite by that name; name the being."
-        )
-    return rites[0], None
+
+def _being_input() -> Record:
+    """``=<being>``: whom the rite is performed in the name of, else the public worship."""
+    return Record(NamedRow(WorshippedBeing, _active_beings), optional=True)
+
+
+def _honoree_inputs(type_key: str, *, optional: bool = True) -> dict[str, InputKind]:
+    """The honorees a rite of ``type_key`` names, and the being it is performed for."""
+    return {
+        "honorees": Target(CeremonyHonoree(type_key), optional=optional, many=True),
+        "being": _being_input(),
+    }
 
 
 @dataclass
 class OpenCeremonyAction(Action):
-    """Open a ceremony recognizing honorees (``ceremony/<type> names[=<being>]``)."""
+    """Open a ceremony recognizing honorees (``ceremony/<type> names[=<being>]``).
+
+    Kwargs: ``type_key`` (the rite's type, which each per-type subclass sets), ``honorees``
+    (the faces honored), ``being`` (the being it is performed for, else the public worship),
+    ``title`` (a coronation's title) and ``rite`` (a tier 3 rite's row).
+    """
 
     key: str = "ceremony_open"
     name: str = "Open Ceremony"
     icon: str = "candle"
     category: str = "ceremonies"
     target_type: TargetType = TargetType.SELF
+    type_key: str = ""
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
@@ -220,32 +232,18 @@ class OpenCeremonyAction(Action):
         if error is not None:
             return error
 
-        type_key = kwargs.get("type_key", "")
-        honoree_faces, error = _resolve_open_honorees(
-            actor, kwargs.get("honoree_names") or [], type_key=type_key
-        )
-        if error is not None:
-            return error
-        being, error = _resolve_open_being(kwargs.get("being_name"))
-        if error is not None:
-            return error
-        title, error = _resolve_open_title(type_key, kwargs.get("title_name"))
-        if error is not None:
-            return error
-        rite, error = _resolve_open_rite(
-            type_key, kwargs.get("rite_name"), kwargs.get("being_name")
-        )
-        if error is not None:
-            return error
-
+        being = kwargs.get("being")
+        rite = kwargs.get("rite")
+        if rite is not None and being is not None and rite.being_id != being.pk:
+            return ActionResult(success=False, message=not_found(rite.name))
         try:
             ceremony = open_ceremony(
                 officiant_persona=persona,
-                type_key=type_key,
-                honoree_faces=honoree_faces,
+                type_key=kwargs.get("type_key") or self.type_key,
+                honoree_faces=list(kwargs.get("honorees") or []),
                 location_profile=profile,
                 being=being,
-                title=title,
+                title=kwargs.get("title"),
                 is_staff_fiat=is_staff_observer(actor),
                 worship_rite=rite,
             )
@@ -263,6 +261,82 @@ class OpenCeremonyAction(Action):
 
 
 @dataclass
+class OpenFuneralAction(OpenCeremonyAction):
+    """Open a funeral for the dead (``ceremony/funeral``)."""
+
+    key: str = "ceremony_funeral"
+    name: str = "Open Funeral"
+    type_key: str = CeremonyTypeKey.FUNERAL
+    inputs: ClassVar[dict[str, InputKind]] = _honoree_inputs(CeremonyTypeKey.FUNERAL)
+
+
+@dataclass
+class OpenBlessingAction(OpenCeremonyAction):
+    """Open a blessing (``ceremony/blessing``)."""
+
+    key: str = "ceremony_blessing"
+    name: str = "Open Blessing"
+    type_key: str = CeremonyTypeKey.BLESSING
+    inputs: ClassVar[dict[str, InputKind]] = _honoree_inputs(CeremonyTypeKey.BLESSING)
+
+
+@dataclass
+class OpenSermonAction(OpenCeremonyAction):
+    """Open a sermon (``ceremony/sermon``)."""
+
+    key: str = "ceremony_sermon"
+    name: str = "Open Sermon"
+    type_key: str = CeremonyTypeKey.SERMON
+    inputs: ClassVar[dict[str, InputKind]] = _honoree_inputs(CeremonyTypeKey.SERMON)
+
+
+@dataclass
+class OpenWeddingAction(OpenCeremonyAction):
+    """Open a wedding: both spouses must consent (``ceremony/wedding``)."""
+
+    key: str = "ceremony_wedding"
+    name: str = "Open Wedding"
+    type_key: str = CeremonyTypeKey.WEDDING
+    inputs: ClassVar[dict[str, InputKind]] = _honoree_inputs(CeremonyTypeKey.WEDDING)
+
+
+@dataclass
+class OpenConversionAction(OpenCeremonyAction):
+    """Open a conversion rite: the convert must accept (``ceremony/conversion``)."""
+
+    key: str = "ceremony_conversion"
+    name: str = "Open Conversion"
+    type_key: str = CeremonyTypeKey.CONVERSION
+    inputs: ClassVar[dict[str, InputKind]] = _honoree_inputs(CeremonyTypeKey.CONVERSION)
+
+
+@dataclass
+class OpenCoronationAction(OpenCeremonyAction):
+    """Solemnize an already-held title (``ceremony/coronation``). The ``=`` names the title."""
+
+    key: str = "ceremony_coronation"
+    name: str = "Open Coronation"
+    type_key: str = CeremonyTypeKey.CORONATION
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "honorees": Target(CeremonyHonoree(CeremonyTypeKey.CORONATION), many=True),
+        "title": Record(NamedRow(Title, _all_titles)),
+    }
+
+
+@dataclass
+class OpenRiteAction(OpenCeremonyAction):
+    """Hold a tier 3 worship rite (``ceremony/rite``). Its name comes first, then honorees."""
+
+    key: str = "ceremony_rite"
+    name: str = "Open Rite"
+    type_key: str = CeremonyTypeKey.RITE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "rite": Record(NamedRow(WorshipRite, _active_rites)),
+        **_honoree_inputs(CeremonyTypeKey.RITE),
+    }
+
+
+@dataclass
 class CeremonyOfferingAction(Action):
     """Sacrifice items to the rite (``ceremony/offering <item>[,…]``)."""
 
@@ -272,31 +346,19 @@ class CeremonyOfferingAction(Action):
     category: str = "ceremonies"
     target_type: TargetType = TargetType.SELF
 
+    # What the officiant gives up: items in her hands or on the ground, by name or number.
+    inputs: ClassVar[dict[str, InputKind]] = {"items": Tool(ItemSeen(), many=True)}
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from world.ceremonies.services import CeremonyError, record_offering  # noqa: PLC0415
-        from world.items.models import ItemInstance  # noqa: PLC0415
 
         ceremony, error = _require_officiant(actor)
         if error is not None:
             return error
-
-        item_names: list[str] = kwargs.get("item_names") or []
-        if not item_names:
-            return ActionResult(success=False, message="Offer what?")
-        instances = []
-        for name in item_names:
-            found = actor.search(name, quiet=True)  # ground or inventory
-            obj = found[0] if found else None
-            instance = (
-                ItemInstance.objects.filter(game_object=obj).first() if obj is not None else None
-            )
-            if instance is None:
-                return ActionResult(success=False, message=f"No offering '{name}' is within reach.")
-            instances.append(instance)
         try:
-            offerings = record_offering(ceremony=ceremony, item_instances=instances)
+            offerings = record_offering(ceremony=ceremony, item_instances=kwargs["items"])
         except CeremonyError as exc:
             return ActionResult(success=False, message=exc.user_message)
         names = ", ".join(o.item_name for o in offerings)
@@ -313,6 +375,12 @@ class CeremonySpeechAction(Action):
     category: str = "ceremonies"
     target_type: TargetType = TargetType.SELF
 
+    # The speaker, wherever she is, and optionally the honoree the speech is for.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "speaker": Target(KnownFace(FaceScope.ANYWHERE)),
+        "honoree": Target(CeremonyHonoree(), optional=True),
+    }
+
     @staticmethod
     def _resolve_speech_parts(actor: ObjectDB, ceremony, kwargs: dict):
         """Resolve (speaker_persona, target_honoree, error) for the speech."""
@@ -323,40 +391,28 @@ class CeremonySpeechAction(Action):
             faces_known_as,
         )
 
-        speaker_name = kwargs.get("speaker_name", "")
-        if not speaker_name:
-            return None, None, ActionResult(success=False, message="Recognize whom?")
-        speaker_sheet = _resolve_sheet_by_name(actor, speaker_name)
-        if speaker_sheet is None:
-            return (
-                None,
-                None,
-                ActionResult(success=False, message=f"No character '{speaker_name}' found."),
-            )
         try:
-            speaker_persona = active_persona_for_sheet(speaker_sheet)
-        except ObjectDoesNotExist:
+            speaker_persona = active_persona_for_sheet(kwargs["speaker"].character.sheet_data)
+        except (AttributeError, ObjectDoesNotExist):
             return (
                 None,
                 None,
                 ActionResult(success=False, message="They have no persona to speak as."),
             )
         target_honoree = None
-        honoree_name = kwargs.get("honoree_name")
-        if honoree_name:
-            face = _resolve_face_by_name(actor, honoree_name, type_key=ceremony.ceremony_type.key)
-            if face is not None:
-                # By face (#5403), or one the officiant has linked to it.
-                target_honoree = ceremony.honorees.filter(
-                    honoree_persona_id__in=faces_known_as(_actor_sheet(actor), face)
-                ).first()
+        face = kwargs.get("honoree")
+        if face is not None:
+            # By face (#5403), or one the officiant has linked to it.
+            target_honoree = ceremony.honorees.filter(
+                honoree_persona_id__in=faces_known_as(_actor_sheet(actor), face)
+            ).first()
             if target_honoree is None:
                 return (
                     None,
                     None,
                     ActionResult(
                         success=False,
-                        message=f"'{honoree_name}' is not honored by this rite.",
+                        message=f"'{face.name}' is not honored by this rite.",
                     ),
                 )
         return speaker_persona, target_honoree, None
@@ -459,6 +515,38 @@ class AbandonCeremonyAction(Action):
         except CeremonyError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(success=True, message="The rite is left unfinished.")
+
+
+@dataclass
+class ShowCeremonyAction(Action):
+    """Show the rite underway here (``ceremony``): its type, being, officiant and tallies."""
+
+    key: str = "ceremony_show"
+    name: str = "Show Ceremony"
+    icon: str = "candle"
+    category: str = "ceremonies"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        ceremony = _open_ceremony_here(actor)
+        if ceremony is None:
+            return ActionResult(success=True, message="No ceremony is underway here.")
+        # Names, never ``str()``: a sheet reads "Sheet for Hobb" and a persona
+        # "Ysmay (Primary)" (#3657 tranche 16).
+        honorees = ", ".join(
+            h.shown_name for h in ceremony.honorees.select_related("honoree_persona")
+        )
+        lines = [
+            f"{ceremony.ceremony_type.name} — in the name of {ceremony.presented_being.name}",
+            f"Officiant: {ceremony.officiant.name}",
+        ]
+        if honorees:
+            lines.append(f"Honoring: {honorees}")
+        lines.append(f"Offerings: {ceremony.offerings.count()}")
+        lines.append(f"Speeches: {ceremony.speeches.count()}")
+        return ActionResult(success=True, message="\n".join(lines))
 
 
 @dataclass

@@ -11,7 +11,7 @@ _ACCEPT_KEY = "accept conversion"
 _DECLINE_KEY = "decline conversion"
 
 
-class CmdConversion(ArxCommand):
+class CmdConversion(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it answers a conversion offer for the account, so there is no acting character
     """Answer a pending public-conversion offer.
 
     Usage:

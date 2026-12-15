@@ -11,7 +11,7 @@ _ACCEPT_KEY = "accept wedding"
 _DECLINE_KEY = "decline wedding"
 
 
-class CmdWedding(ArxCommand):
+class CmdWedding(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it answers a wedding offer for the account, so there is no acting character
     """Answer a pending wedding's consent prompt.
 
     Usage:

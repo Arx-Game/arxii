@@ -132,13 +132,10 @@ class ConductingACeremony(JourneyCase):
     def test_a_blessing_with_an_offering_and_a_speech_is_concluded(self) -> None:
         self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony"))
         self.assertIn(
-            "Usage: ceremony/<funeral | blessing | sermon | conversion | rite | offering | "
-            "speech | finish | abandon>",
+            "ceremony funeral <honorees> [=<being>]",
             self.telnet(self.ysmay, "ceremony banquet"),
         )
-        self.assertIn(
-            "No ceremony is underway here.", self.telnet(self.ysmay, "ceremony/offering chalice")
-        )
+        self.assertIn("'chalice' not found.", self.telnet(self.ysmay, "ceremony/offering chalice"))
         self.assertIn(
             "Hobb still lives; the rite of passing is not theirs.",
             self.telnet(self.ysmay, "ceremony/funeral Hobb"),
@@ -147,11 +144,9 @@ class ConductingACeremony(JourneyCase):
             "A funeral needs at least one deceased to honor.",
             self.telnet(self.ysmay, "ceremony/funeral"),
         )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "ceremony/blessing Nobody"))
         self.assertIn(
-            "No character 'Nobody' found.", self.telnet(self.ysmay, "ceremony/blessing Nobody")
-        )
-        self.assertIn(
-            "No worshipped being 'The Void' is known.",
+            "'The Void' not found.",
             self.telnet(self.ysmay, "ceremony/blessing Hobb=The Void"),
         )
         # Marrow worships nobody publicly, so a rite of his must name its being.
@@ -194,9 +189,9 @@ class ConductingACeremony(JourneyCase):
         # The offering: an item in her hands is consumed and feeds the being's pool.
         chalice = carried(self.ysmay, "golden chalice")
         pool_before = pool_of(self.shepherd)
-        self.assertIn("Offer what?", self.telnet(self.ysmay, "ceremony/offering"))
+        self.assertIn("ceremony offering <items>", self.telnet(self.ysmay, "ceremony/offering"))
         self.assertIn(
-            "No offering 'candle' is within reach.",
+            "'candle' not found.",
             self.telnet(self.ysmay, "ceremony/offering candle"),
         )
         self.assertIn(
@@ -208,10 +203,10 @@ class ConductingACeremony(JourneyCase):
         self.assertEqual(ceremony.offerings.count(), 1)
 
         # The speech.
-        self.assertIn("Recognize whom?", self.telnet(self.ysmay, "ceremony/speech"))
         self.assertIn(
-            "No character 'Nobody' found.", self.telnet(self.ysmay, "ceremony/speech Nobody")
+            "ceremony speech <speaker> [=<honoree>]", self.telnet(self.ysmay, "ceremony/speech")
         )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "ceremony/speech Nobody"))
         self.assertIn(
             "'Ysmay' is not honored by this rite.",
             self.telnet(self.ysmay, "ceremony/speech Marrow=Ysmay"),
@@ -266,11 +261,9 @@ class ConductingACeremony(JourneyCase):
 
         # A tier 3 rite is a ceremony; a lesser rite and another being's are refused.
         self.assertIn(
-            "Name the rite this ceremony performs.", self.telnet(self.ysmay, "ceremony/rite")
+            "ceremony rite <rite>[,<honorees>] [=<being>]", self.telnet(self.ysmay, "ceremony/rite")
         )
-        self.assertIn(
-            "No rite 'Nothing' is known.", self.telnet(self.ysmay, "ceremony/rite Nothing")
-        )
+        self.assertIn("'Nothing' not found.", self.telnet(self.ysmay, "ceremony/rite Nothing"))
         self.assertIn(
             "That rite is a scene act, not a ceremony; perform it where you stand.",
             self.telnet(self.ysmay, "ceremony/rite The Morning Vigil"),
@@ -280,7 +273,7 @@ class ConductingACeremony(JourneyCase):
             self.telnet(self.ysmay, "ceremony/rite The Tide Hymn"),
         )
         self.assertIn(
-            "No rite 'The Walk of Ash' is known.",
+            "'The Walk of Ash' not found.",
             self.telnet(self.ysmay, "ceremony/rite The Walk of Ash=The Tide"),
         )
         self.assertIn(
