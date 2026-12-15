@@ -4591,16 +4591,31 @@ def _declarations() -> tuple[ContentDependency, ...]:
         # --- CapabilityType --------------------------------------------------------------
         ContentDependency(
             key="movement-capability-type",
-            label="Movement capability type",
+            label="Movement, limb use, speech, sight and hearing capability types",
             tier=DependencyTier.REQUIRED,
-            consumer="world/areas/positioning/services.py:783 _can_move()",
+            consumer=(
+                "world/areas/positioning/services.py:783 _can_move(); "
+                "actions/definitions/communication.py, movement.py, currency.py, "
+                "perception.py needs=(HasCapability(...),)"
+            ),
             consequence=(
                 "Checking whether a character can move raises "
                 "CapabilityType.DoesNotExist and crashes movement resolution - "
                 "documented in the call site itself as a fatal configuration error "
-                "by design."
+                "by design. Without the speech, limb use, sight and hearing rows no "
+                "condition can lower them, so a gag, a bound hand, blindness and "
+                "deafness have no effect."
             ),
-            probe=NamedRowsProbe(label="CapabilityType", names=(FoundationalCapability.MOVEMENT,)),
+            probe=NamedRowsProbe(
+                label="CapabilityType",
+                names=(
+                    FoundationalCapability.MOVEMENT,
+                    FoundationalCapability.LIMB_USE,
+                    FoundationalCapability.SPEECH,
+                    FoundationalCapability.SIGHT,
+                    FoundationalCapability.HEARING,
+                ),
+            ),
         ),
         ContentDependency(
             key="sight-capability-types",

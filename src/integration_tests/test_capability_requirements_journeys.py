@@ -1,0 +1,147 @@
+"""A character who cannot speak, use her hands, walk or see is refused the act (#5350, Task 39).
+
+Journey row: "Requirements refuse the act" in ``docs/testing/journeys.md``. Each act declares the
+capability it needs (``Action.needs``) and the one shared refusal answers a miss on the web and
+on telnet alike. Capability is the gate, so a character whose speech is lowered by half a level
+still speaks; one whose speech is 0 does not. Acts that need nothing (``pose``, ``emit``) go on,
+and so does everything a dead character may do in the ghost window.
+"""
+
+from __future__ import annotations
+
+from django.test import override_settings
+from django.utils import timezone
+from evennia.objects.models import ObjectDB
+from evennia.utils import create as evennia_create
+
+from actions.errors import NOT_ABLE_MESSAGE
+from evennia_extensions.factories import ObjectDBFactory
+from integration_tests.harness import JourneyCase
+from world.conditions.constants import DurationType, FoundationalCapability
+from world.conditions.factories import (
+    ConditionCapabilityEffectFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import CapabilityType
+from world.conditions.services import apply_condition
+from world.currency.services import get_or_create_purse, transfer
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.traits.factories import ensure_level_ladder
+from world.vitals.constants import CharacterLifeState
+from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.seeds import ensure_foundational_capabilities
+
+
+def lower(character: ObjectDB, capability: str, tenths: int) -> None:
+    """Take ``tenths`` of a level off ``capability`` for ``character``, by a condition."""
+    template = ConditionTemplateFactory(
+        name=f"Lowered {capability} {tenths}",
+        default_duration_type=DurationType.UNTIL_CURED,
+        default_duration_value=0,
+    )
+    ConditionCapabilityEffectFactory(
+        condition=template,
+        capability=CapabilityType.objects.get(name=capability),
+        level_tenths=-tenths,
+    )
+    apply_condition(character, template)
+
+
+class RequirementsRefuseTheAct(JourneyCase):
+    """Ysmay is a speaker with hands, legs and eyes until a condition takes one away."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ensure_level_ladder()
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            ensure_foundational_capabilities()
+        self.hall = self.make_room("The Hall")
+        self.yard = self.make_room("The Yard")
+        self.ysmay = self.make_player("Ysmay", room=self.hall)
+        self.hobb = self.make_player("Hobb", room=self.hall)
+        evennia_create.create_object(
+            "typeclasses.exits.Exit", key="north", location=self.hall, destination=self.yard
+        )
+        self.lantern = ObjectDBFactory(db_key="Brass Lantern", location=self.hall)
+        self.lantern_item = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Brass Lantern"), game_object=self.lantern
+        )
+        self.watch(self.hobb)
+
+    def assertRefused(self, told: str) -> None:  # noqa: N802 - unittest style
+        self.assertTrue(told.startswith(NOT_ABLE_MESSAGE), told)
+
+    def assertRefusedOnWeb(self, result) -> None:  # noqa: N802 - unittest style
+        self.assertFalse(result.detail.success, result.detail.message)
+        self.assertTrue(result.detail.message.startswith(NOT_ABLE_MESSAGE), result.detail.message)
+
+    def test_a_character_with_no_speech_is_refused_say_whisper_and_mutter(self) -> None:
+        lower(self.ysmay, FoundationalCapability.SPEECH, 10)
+
+        self.assertRefused(self.telnet(self.ysmay, "say hello"))
+        self.assertRefused(self.telnet(self.ysmay, "whisper Hobb=hello"))
+        self.assertRefused(self.telnet(self.ysmay, "mutter Hobb=hello"))
+        self.assertRefusedOnWeb(self.web(self.ysmay, "say", text="hello"))
+        self.assertRefusedOnWeb(self.web(self.ysmay, "whisper", target=self.hobb, text="hello"))
+        self.assertRefusedOnWeb(self.web(self.ysmay, "mutter", receivers=[self.hobb], text="hi"))
+        self.assertNotIn("hello", self.said(self.hobb))
+
+        # Acts that name no capability go on: a gesture and a description need no voice.
+        self.assertIn("waves", self.telnet(self.ysmay, "pose waves"))
+        self.assertTrue(self.web(self.ysmay, "pose", text="waves").detail.success)
+        self.assertTrue(self.web(self.ysmay, "emit", text="A bell rings.").detail.success)
+        self.assertTold(self.hobb, "A bell rings.")
+
+    def test_half_a_level_of_speech_is_still_speech(self) -> None:
+        lower(self.ysmay, FoundationalCapability.SPEECH, 5)
+
+        self.assertIn('You say "hello"', self.telnet(self.ysmay, "say hello"))
+        self.assertTrue(self.web(self.ysmay, "say", text="hello again").detail.success)
+        self.assertTold(self.hobb, "hello again")
+
+    def test_a_character_with_no_limb_use_cannot_give_or_get(self) -> None:
+        lower(self.ysmay, FoundationalCapability.LIMB_USE, 10)
+        transfer(
+            amount=100,
+            reason="journey seed",
+            to_purse=get_or_create_purse(self.ysmay.sheet_data),
+        )
+
+        self.assertRefused(self.telnet(self.ysmay, "get Brass Lantern"))
+        self.assertRefused(self.telnet(self.ysmay, "give 5c to Hobb"))
+        self.assertRefusedOnWeb(
+            self.web(
+                self.ysmay,
+                "get",
+                menu_target={"kind": "items", "target_id": self.lantern_item.pk},
+            )
+        )
+        self.assertRefusedOnWeb(self.web(self.ysmay, "give_coins", recipient=self.hobb, amount=5))
+        self.assertEqual(self.lantern.location, self.hall)
+
+    def test_a_character_with_no_movement_cannot_walk_an_exit(self) -> None:
+        lower(self.ysmay, FoundationalCapability.MOVEMENT, 10)
+        north = ObjectDB.objects.get(db_key="north", db_location=self.hall)
+
+        self.assertRefused(self.telnet(self.ysmay, "north"))
+        self.assertRefusedOnWeb(self.web(self.ysmay, "traverse_exit", target=north))
+        self.assertEqual(self.ysmay.location, self.hall)
+
+    def test_a_character_with_no_sight_cannot_look(self) -> None:
+        lower(self.ysmay, FoundationalCapability.SIGHT, 10)
+
+        self.assertRefused(self.telnet(self.ysmay, "look"))
+        self.assertRefusedOnWeb(self.web(self.ysmay, "look"))
+
+    def test_the_dead_in_the_ghost_window_still_look_and_pose(self) -> None:
+        CharacterVitalsFactory(
+            character_sheet=self.ysmay.sheet_data,
+            life_state=CharacterLifeState.DEAD,
+            died_at=timezone.now(),
+        )
+
+        self.assertTrue(self.web(self.ysmay, "look").detail.success)
+        self.assertTrue(self.web(self.ysmay, "pose", text="drifts past.").detail.success)
+        self.assertEqual(
+            "The dead cannot do that.", self.web(self.ysmay, "say", text="x").detail.message
+        )

@@ -70,7 +70,10 @@ class HasCapability(Requirement):
     """The actor's capability is at or above ``minimum``.
 
     Reads ``world.conditions.services.get_effective_capability_value``, as
-    ``HoldsCapabilityPrerequisite`` does. A capability no row names is a value of 0.
+    ``HoldsCapabilityPrerequisite`` does. A capability no row names is a value of 0, except a
+    foundational one (``FoundationalCapability``: awareness, movement, limb use, speech, sight,
+    hearing): those are every character's innate level, and with no row nothing can lower them,
+    so the act is not refused. ``can_act`` reads a missing awareness row the same way.
     """
 
     name: str
@@ -82,11 +85,16 @@ class HasCapability(Requirement):
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
         value: object,
     ) -> Miss | None:
+        from world.conditions.constants import (  # noqa: PLC0415
+            FOUNDATIONAL_CAPABILITY_NAMES,
+        )
         from world.conditions.models import CapabilityType  # noqa: PLC0415
         from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
 
         sheet = actor.character_sheet
         capability = CapabilityType.objects.filter(name=self.name).first()
+        if capability is None and self.name in FOUNDATIONAL_CAPABILITY_NAMES:
+            return None
         held = (
             0
             if sheet is None or capability is None

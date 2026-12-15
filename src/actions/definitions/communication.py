@@ -21,6 +21,7 @@ from actions.definitions.pose_inputs import (
 )
 from actions.definitions.sineating import run_pose_sineating
 from actions.inputs.kinds import Choice, InputKind, Number, Pair, Record, Target, Text
+from actions.inputs.requirements import HasCapability, Requirement
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import (
     GhostWindowPrerequisite,
@@ -30,6 +31,7 @@ from actions.prerequisites import (
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
+from world.conditions.constants import FoundationalCapability
 from world.gm.constants import GMLevel
 from world.magic.constants import ReflectionChoice
 from world.scenes.constants import InteractionMode
@@ -596,6 +598,7 @@ class SayAction(Action):
 
     # The words are the rest of the line as typed. Left out, the action asks "Say what?".
     inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
 
     key: str = "say"
     name: str = "Say"
@@ -1224,6 +1227,7 @@ class MutterAction(Action):
         "receivers": Target(PersonSeen(), many=True),
         "text": Text(optional=True),
     }
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
 
     key: str = "mutter"
     name: str = "Mutter"
@@ -1403,6 +1407,7 @@ class WhisperAction(Action):
     target_filters: TargetFilters | None = _WHISPER_TARGET_FILTERS
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(PersonSeen()),
         "text": Text(optional=True),

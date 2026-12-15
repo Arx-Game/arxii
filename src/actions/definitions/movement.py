@@ -33,7 +33,7 @@ from actions.errors import (
 )
 from actions.inputs.binding import offered_rows
 from actions.inputs.kinds import InputKind, Target
-from actions.inputs.requirements import IsItem, Open
+from actions.inputs.requirements import HasCapability, IsItem, Open, Requirement
 from actions.inputs.shapes import (
     Carried,
     ContainerInReach,
@@ -65,6 +65,7 @@ from flows.service_functions.inventory import (
 from flows.service_functions.movement import check_exit_traversal, move_object, traverse_exit
 from server.reactor_timers import cancel, delay
 from world.areas.positioning.travel import find_route
+from world.conditions.constants import FoundationalCapability
 from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
 from world.items.models import ItemInstance
@@ -138,6 +139,7 @@ class GetAction(_ItemMovementAction):
 
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.LIMB_USE),)
     # The owner and the container come first: the item is read from what it is in or on
     # (``ItemSeen``), and a typed menu's wire carries both.
     inputs: ClassVar[dict[str, InputKind]] = {
@@ -380,6 +382,7 @@ class GiveAction(Action):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.LIMB_USE),)
 
     # The item is named on the web by the item menu's typed wire, the recipient by the face
     # the picker showed (``recipient_persona_id``).
@@ -548,6 +551,7 @@ class TraverseExitAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset({MenuTargetKind.EXITS})
 
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
@@ -666,6 +670,7 @@ class TravelAction(Action):
     # code). Without this, a web dispatch's kwargs={"target": <room_id>}
     # would arrive at execute() as a bare int, not a Room ObjectDB.
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
 
     # Seconds paused between each hop of the auto-walk.
     hop_delay_seconds: ClassVar[float] = 1.5

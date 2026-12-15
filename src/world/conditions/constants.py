@@ -183,6 +183,21 @@ class FoundationalCapability:
     AWARENESS = "awareness"  # required by ~all techniques; unconscious zeroes it
     MOVEMENT = "movement"  # locomotion; immobilized/rooted zeroes it
     LIMB_USE = "limb_use"  # using arms/hands; bound reduces it
+    SPEECH = "speech"  # speaking aloud; a gag or a silenced throat reduces it
+    SIGHT = "sight"  # seeing the room and what is in it; blindness reduces it
+    HEARING = "hearing"  # following speech by ear; deafness reduces it, by degrees
+
+
+#: Every foundational capability name. A character holds each at its innate level whether or
+#: not a row names it, because nothing can lower a capability no row names.
+FOUNDATIONAL_CAPABILITY_NAMES: tuple[str, ...] = (
+    FoundationalCapability.AWARENESS,
+    FoundationalCapability.MOVEMENT,
+    FoundationalCapability.LIMB_USE,
+    FoundationalCapability.SPEECH,
+    FoundationalCapability.SIGHT,
+    FoundationalCapability.HEARING,
+)
 
 
 class SightCapability:

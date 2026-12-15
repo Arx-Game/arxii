@@ -110,6 +110,9 @@ def ensure_foundational_capabilities() -> None:
         (FoundationalCapability.AWARENESS, "Basic consciousness; unconscious zeroes it."),
         (FoundationalCapability.MOVEMENT, "Locomotion; immobilized/rooted zeroes it."),
         (FoundationalCapability.LIMB_USE, "Using arms and hands; bound reduces it."),
+        (FoundationalCapability.SPEECH, "Speaking aloud; a gag or a silenced throat reduces it."),
+        (FoundationalCapability.SIGHT, "Seeing the room and what is in it; blindness reduces it."),
+        (FoundationalCapability.HEARING, "Hearing speech; deafness reduces it, by degrees."),
     ]
     for name, description in specs:
         capability = authored_or_sample(

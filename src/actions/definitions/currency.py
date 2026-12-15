@@ -22,12 +22,13 @@ from actions.definitions.item_helpers import (
 )
 from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Target
-from actions.inputs.requirements import IsItem
+from actions.inputs.requirements import HasCapability, IsItem, Requirement
 from actions.inputs.shapes import Carried, PersonSeen
 from actions.prerequisites import resolve_actor_sheet
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
+from world.conditions.constants import FoundationalCapability
 from world.currency.constants import format_coppers, parse_coppers
 from world.currency.services import (
     get_or_create_purse,
@@ -177,6 +178,7 @@ class GiveCoinsAction(Action):
         "amount": Number(minimum=1, reader=parse_coppers),
         "recipient": Target(PersonSeen(not_self=True)),
     }
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.LIMB_USE),)
 
     def execute(
         self,
