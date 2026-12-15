@@ -138,9 +138,9 @@ class TypedSwitchTests(TestCase):
 
         replies = _typed(self.speaker, "mute lift/x Linden")
 
-        # Said once, by the command's own error (#3657 tranche 8: Evennia's search used
-        # to say it too, and this set hid the repeat).
-        assert replies == ["Could not find '/x Linden'."]
+        # Said once, by the command's own usage line: the switch is unknown to its forms, so
+        # nothing runs (#3657 tranche 8: Evennia's search used to say it too).
+        assert replies == [("mute lift <muted>", {"type": "error"}), None]
 
     def test_an_unmatched_line_keeps_its_slash(self) -> None:
         """``CMD_NOMATCH`` is handed the whole typed line as its arguments."""
@@ -242,5 +242,5 @@ class EveryCommandThatReadsSwitchesParsesThemTests(TestCase):
             if "/probe" in cmd.args:
                 unparsed.append(command_class.__name__)
 
-        assert {"CmdMarket", "CmdEmit", "CmdMute", "CmdSheet"} <= set(checked)
+        assert {"CmdMarket", "CmdEmit", "CmdSheet"} <= set(checked)
         assert unparsed == []

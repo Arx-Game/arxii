@@ -177,7 +177,7 @@ class KeepingSomeoneOut(JourneyCase):
 
     def test_a_block_stops_his_pages_and_hides_his_poses(self) -> None:
         self.assertIn(
-            "Usage: block <character>=<reason>  (a reason is required).",
+            "block[/persona] <target>= <reason>",
             self.telnet(self.ysmay, "block Hobb"),
         )
         self.assertIn(
@@ -215,7 +215,7 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertIn(
             "Hobb (all my characters) - lifting", strip_ansi(self.telnet(self.ysmay, "block list"))
         )
-        self.assertIn("You have not blocked Bram.", self.telnet(self.ysmay, "block lift Bram"))
+        self.assertIn("'Bram' not found.", self.telnet(self.ysmay, "block lift Bram"))
 
         # The grace holds until the cron's own task runs an hour on; then his page lands.
         self.telnet(self.hobb, "page Ysmay=Still there?")
@@ -290,7 +290,7 @@ class KeepingSomeoneOut(JourneyCase):
             "All of your characters now block Hobb.", self.telnet(self.ysmay, "block share Hobb")
         )
         self.assertIn("Hobb (all my characters)", strip_ansi(self.telnet(self.ysmay, "block list")))
-        self.assertIn("You have not blocked Bram.", self.telnet(self.ysmay, "block share Bram"))
+        self.assertIn("'Bram' not found.", self.telnet(self.ysmay, "block share Bram"))
 
 
 class TurningDownTheNoise(JourneyCase):
@@ -312,7 +312,7 @@ class TurningDownTheNoise(JourneyCase):
         return sorted((row["persona"]["name"], row["is_muted"]) for row in rows)
 
     def test_a_mute_quiets_him_for_her_alone(self) -> None:
-        self.assertIn("Usage: mute <character>[=ic|ooc|both]", self.telnet(self.ysmay, "mute"))
+        self.assertIn("mute[/persona] <target> [=<ic|ooc|both>]", self.telnet(self.ysmay, "mute"))
         self.assertIn("Muted Hobb (IC/OOC, account).", self.telnet(self.ysmay, "mute Hobb"))
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, True, True))
@@ -348,7 +348,7 @@ class TurningDownTheNoise(JourneyCase):
         )
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, False, False))
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "mute Nobody"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "mute Nobody"))
 
 
 class TakingTheFloor(JourneyCase):
@@ -479,7 +479,7 @@ class KeepingAFriendsList(JourneyCase):
 
     def test_a_friend_is_added_listed_and_removed(self) -> None:
         self.assertIn(
-            "Usage: friend <character>  (or friend/all <character>).",
+            "+friend[/all] <target>",
             self.telnet(self.ysmay, "friend"),
         )
         self.assertIn(
@@ -502,8 +502,8 @@ class KeepingAFriendsList(JourneyCase):
             self.telnet(self.ysmay, "+unfriend Hobb"),
         )
         self.assertEqual(self.friends_of(self.ysmay), 0)
-        self.assertIn("Usage: unfriend <character>.", self.telnet(self.ysmay, "unfriend"))
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "friend Nobody"))
+        self.assertIn("+unfriend <friend>", self.telnet(self.ysmay, "unfriend"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "friend Nobody"))
         self.assertIn(
             "All your characters now count Hobb as a friend.",
             self.telnet(self.ysmay, "friend/all Hobb"),

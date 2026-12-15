@@ -212,3 +212,12 @@ class PlayedByRole(models.TextChoices):
     GM = "gm", "GM"
     GUIDE = "guide", "Guide"
     STAFF = "staff", "Staff"
+
+
+class MuteScope(models.TextChoices):
+    """What a mute filters out of the muter's feed (#1278): in-character, out-of-character, or
+    both."""
+
+    IC = "ic", "IC"
+    OOC = "ooc", "OOC"
+    BOTH = "both", "Both"
