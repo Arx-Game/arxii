@@ -364,6 +364,7 @@ class PositionEdge(PositionEdgeBase):
     )
     flight_ward_level = models.PositiveSmallIntegerField(
         default=0,
+        db_default=0,
         help_text=(
             "How strong an anti-air ward on this edge is, in levels (#5350). A flier whose "
             "flying level is at or below it cannot bypass the edge; 0 is no ward."

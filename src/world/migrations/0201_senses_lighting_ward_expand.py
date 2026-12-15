@@ -92,6 +92,7 @@ class Migration(migrations.Migration):
             field=models.CharField(
                 blank=True,
                 choices=[("sees", "Sees"), ("follows_speech", "Follows speech")],
+                db_default="",
                 default="",
                 help_text="How a source matching this perceives (#5350). Sees: it sees the room, so it satisfies look as sight does. Follows speech: it stands in for hearing, so a listener who cannot hear still follows what is said (lip reading, mind reading). Blank: not about perceiving.",
                 max_length=20,
@@ -101,6 +102,7 @@ class Migration(migrations.Migration):
             model_name="positionedge",
             name="flight_ward_level",
             field=models.PositiveSmallIntegerField(
+                db_default=0,
                 default=0,
                 help_text="How strong an anti-air ward on this edge is, in levels (#5350). A flier whose flying level is at or below it cannot bypass the edge; 0 is no ward.",
             ),

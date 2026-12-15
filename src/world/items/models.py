@@ -651,6 +651,7 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     toughness_size = models.PositiveSmallIntegerField(
         choices=ModifierSize.choices,
         default=ModifierSize.MODERATE,
+        db_default=ModifierSize.MODERATE,
         help_text=(
             "The share of a level this armor adds to its wearer's toughness, read at the "
             "wearer's level. A placeholder size staff tune."

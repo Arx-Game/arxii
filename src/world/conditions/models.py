@@ -196,6 +196,7 @@ class CapabilityType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     )
     innate_level_tenths = models.PositiveSmallIntegerField(
         default=0,
+        db_default=0,
         help_text=(
             "The level every character has in this capability before modifiers and "
             "conditions, in tenths of a level on the check curve (10 = level 1, the "
@@ -1337,6 +1338,7 @@ class ConditionCapabilityEffect(NaturalKeyMixin, RelatedCacheClearingMixin, Cond
     )
     level_tenths = models.SmallIntegerField(
         default=0,
+        db_default=0,
         help_text=(
             "Levels this effect adds to the capability, in tenths of a level on the "
             "check curve. Negative reduces, positive enhances (-10 is one level down, "

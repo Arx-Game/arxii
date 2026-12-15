@@ -3577,6 +3577,7 @@ class OpponentTierTemplate(TableCachedModel, SharedMemoryModel):
         max_digits=4,
         decimal_places=2,
         default=0,
+        db_default=0,
         help_text=(
             "Levels this tier adds to an opponent's toughness: a boss is extremely hard to "
             "damage outside a vulnerability window, though no harder to hit (#5424). A "
@@ -5787,6 +5788,7 @@ class ResistanceProfile(NaturalKeyMixin, SharedMemoryModel):
         max_digits=4,
         decimal_places=2,
         default=0,
+        db_default=0,
         help_text=(
             "Levels added to the toughness level against an area strike. "
             "A negative value is a weakness to area attacks."

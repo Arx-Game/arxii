@@ -14,6 +14,7 @@ class Migration(migrations.Migration):
             model_name="capabilitypowerconfig",
             name="power_per_level",
             field=models.PositiveIntegerField(
+                db_default=10,
                 default=10,
                 help_text="Power required to add one level to a capability. Lower = steeper curve. At 10, a character at power 30 sits three levels up. Must be at least 1 (0 would divide by zero).",
                 validators=[django.core.validators.MinValueValidator(1)],
@@ -23,6 +24,7 @@ class Migration(migrations.Migration):
             model_name="capabilitytype",
             name="innate_level_tenths",
             field=models.PositiveSmallIntegerField(
+                db_default=0,
                 default=0,
                 help_text="The level every character has in this capability before modifiers and conditions, in tenths of a level on the check curve (10 = level 1, the unimpaired mortal). Foundational capacities and the senses are 10; granted or specialty capabilities leave it 0.",
             ),
@@ -31,6 +33,7 @@ class Migration(migrations.Migration):
             model_name="conditioncapabilityeffect",
             name="level_tenths",
             field=models.SmallIntegerField(
+                db_default=0,
                 default=0,
                 help_text="Levels this effect adds to the capability, in tenths of a level on the check curve. Negative reduces, positive enhances (-10 is one level down, +5 is half a level up); a block is a negative large enough to take the capability to level 0.",
             ),

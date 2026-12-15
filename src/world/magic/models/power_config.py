@@ -183,6 +183,7 @@ class CapabilityPowerConfig(SharedMemoryModel):
     )
     power_per_level = models.PositiveIntegerField(
         default=10,
+        db_default=10,
         validators=[MinValueValidator(1)],
         help_text=(
             "Power required to add one level to a capability. Lower = steeper curve. "

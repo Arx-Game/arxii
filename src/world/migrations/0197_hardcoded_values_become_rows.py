@@ -72,6 +72,7 @@ class Migration(migrations.Migration):
                     (300, "Massive"),
                 ],
                 default=25,
+                db_default=25,
                 help_text="The share of a level this armor adds to its wearer's toughness, read at the wearer's level. A placeholder size staff tune.",
             ),
         ),
@@ -80,6 +81,7 @@ class Migration(migrations.Migration):
             name="toughness_levels",
             field=models.DecimalField(
                 decimal_places=2,
+                db_default=0,
                 default=0,
                 help_text="Levels this tier adds to an opponent's toughness: a boss is extremely hard to damage outside a vulnerability window, though no harder to hit (#5424). A placeholder staff tune; 0 adds nothing.",
                 max_digits=4,

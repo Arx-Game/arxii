@@ -35,6 +35,7 @@ class Migration(migrations.Migration):
             model_name="resistanceprofile",
             name="area_extra_levels",
             field=models.DecimalField(
+                db_default=0,
                 decimal_places=2,
                 default=0,
                 help_text="Levels added to the toughness level against an area strike. A negative value is a weakness to area attacks.",

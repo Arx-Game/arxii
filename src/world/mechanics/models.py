@@ -1712,6 +1712,7 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         choices=WayOfPerceiving.choices,
         blank=True,
         default="",
+        db_default="",
         help_text=(
             "How a source matching this perceives (#5350). Sees: it sees the room, so it "
             "satisfies look as sight does. Follows speech: it stands in for hearing, so a "
