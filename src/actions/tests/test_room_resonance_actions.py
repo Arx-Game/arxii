@@ -91,7 +91,7 @@ class TagRoomResonanceActionTests(TestCase):
         result = self.action_cls().run(actor=self.character, resonance_id=999999)
 
         self.assertFalse(result.success)
-        self.assertIn("No such resonance", result.message)
+        self.assertEqual("'999999' not found.", result.message)
 
 
 class SetPrimaryHomeActionOwnerStandingTests(TestCase):
