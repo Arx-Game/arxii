@@ -500,12 +500,6 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         self.assertEqual(by_face.status_code, 200, by_face.content)
         self.assertNotEqual(by_face.json()["message"], CANNOT_SEE_THEM_MESSAGE)
 
-    def test_a_number_for_a_teacher_who_must_be_here_is_read_as_one_nobody_has(self) -> None:
-        nobody = self.said_to_bob("train_language", teacher_id=self.alice.pk + 999, language_id=1)
-        self.assertEqual(
-            self.said_to_bob("train_language", teacher_id=self.alice.pk, language_id=1), nobody
-        )
-
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
         self.assertEqual(

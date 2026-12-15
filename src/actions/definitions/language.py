@@ -16,33 +16,60 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.errors import TARGET_INVALID_MESSAGE
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.requirements import Miss, Requirement
+from actions.inputs.shapes import NamedRow, PersonSeen
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, PersonInput, TargetType, character_of
+from world.species.models import Language
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
-    from world.species.models import Language
 
 
-def _co_present_fluent_teacher(
-    actor: ObjectDB, language: Language, teacher_id: int | None
-) -> ObjectDB | None:
-    """Resolve ``teacher_id`` to a co-present character FLUENT in ``language``.
+def _all_languages(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    return Language.objects.all()
 
-    Silent fallback to ``None`` (self-study rates) whenever the teacher is
-    unset, doesn't exist, isn't co-present, or isn't fluent -- never a hard
-    block (mirrors ``_co_present_teacher``, `technique_training.py:44`).
+
+# A language, by its name (any case, else the start of one) or its number.
+ANY_LANGUAGE = NamedRow(Language, _all_languages)
+
+
+@dataclass(frozen=True)
+class KnownTongue(Requirement):
+    """The actor already knows the language (fluency 1 or more): speaking switches a sticky
+    default and never teaches."""
+
+    line: ClassVar[str] = TARGET_INVALID_MESSAGE
+
+    def check(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        value: object,
+    ) -> Miss | None:
+        from world.species.language_services import fluency_value  # noqa: PLC0415
+
+        sheet = actor.character_sheet
+        if sheet is not None and isinstance(value, Language) and fluency_value(sheet, value) >= 1:
+            return None
+        return (None, {})
+
+
+def _fluent_teacher(language: Language, teacher: PersonInput | ObjectDB | None) -> ObjectDB | None:
+    """The bound ``teacher`` when they are FLUENT in ``language``.
+
+    Silent fallback to ``None`` (self-study rates) whenever the teacher is left out or isn't
+    fluent -- never a hard block (mirrors ``_co_present_teacher``,
+    `technique_training.py:44`). That the teacher is here and seen is the input's shape.
     """
-    if teacher_id is None:
+    teacher = character_of(teacher)
+    if teacher is None:
         return None
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-    from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
-    teacher = ObjectDB.objects.filter(pk=teacher_id).first()
-    if teacher is None or teacher.location != actor.location:
-        return None
     try:
         teacher_sheet = teacher.sheet_data
     except ObjectDoesNotExist:
@@ -60,11 +87,10 @@ def _co_present_fluent_teacher(
 class SetLanguageAction(Action):
     """Set (or reset) the actor's sticky spoken language.
 
-    kwargs:
-        language_id: pk of the ``Language`` to speak going forward, or
-            ``None``/omitted to reset to the universal default. Requires the
-            actor already knows the language (fluency >= 1) -- this action
-            switches the sticky default, it never teaches.
+    inputs:
+        language: the ``Language`` to speak going forward, or left out to reset to the
+            universal default. The actor must already know it (fluency >= 1) -- this action
+            switches the sticky default, it never teaches. The web sends ``language_id``.
     """
 
     key: str = "set_language"
@@ -72,6 +98,10 @@ class SetLanguageAction(Action):
     icon: str = "chat"
     category: str = "communication"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "language": Record(ANY_LANGUAGE, optional=True, needs=(KnownTongue(),)),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -81,22 +111,15 @@ class SetLanguageAction(Action):
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
-        language_id: int | None = None,
+        language: Language | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         sheet = actor.sheet_data
 
-        if language_id is None:
+        if language is None:
             sheet.current_language = None
             sheet.save(update_fields=["current_language"])
             return ActionResult(success=True, message="You will now speak the universal tongue.")
-
-        from world.species.language_services import fluency_value  # noqa: PLC0415
-        from world.species.models import Language  # noqa: PLC0415
-
-        language = Language.objects.filter(pk=language_id).first()
-        if language is None or fluency_value(sheet, language) < 1:
-            return ActionResult(success=False, message="You don't know that tongue.")
 
         sheet.current_language = language
         sheet.save(update_fields=["current_language"])
@@ -107,20 +130,24 @@ class SetLanguageAction(Action):
 class TrainLanguageAction(Action):
     """Run one weekly language-training session.
 
-    kwargs:
-        language_id: pk of the ``Language`` to train (required).
-        teacher_id: optional pk of a co-located character whose sheet is
-            FLUENT in the language. Absent/not co-present/not fluent silently
-            falls back to self-study rates -- never a hard block (mirrors
-            ``TrainTechniqueAction``'s teacher resolution).
+    inputs:
+        language: the ``Language`` to train (required; the web sends ``language_id``).
+        teacher: optional person here whose sheet is FLUENT in the language. A teacher who
+            is not fluent silently falls back to self-study rates -- never a hard block
+            (mirrors ``TrainTechniqueAction``'s teacher resolution). The web sends
+            ``teacher_persona_id``.
     """
 
-    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"teacher_id"})
     key: str = "train_language"
     name: str = "Train Language"
     icon: str = "book"
     category: str = "communication"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "language": Record(ANY_LANGUAGE),
+        "teacher": Target(PersonSeen(not_self=True), optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -130,8 +157,8 @@ class TrainLanguageAction(Action):
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
-        language_id: int,
-        teacher_id: int | None = None,
+        language: Language,
+        teacher: PersonInput | ObjectDB | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
@@ -140,11 +167,7 @@ class TrainLanguageAction(Action):
             DevelopmentTransaction,
         )
         from world.progression.types import DevelopmentSource, ProgressionReason  # noqa: PLC0415
-        from world.species.models import Language  # noqa: PLC0415
 
-        language = Language.objects.filter(pk=language_id).first()
-        if language is None:
-            return ActionResult(success=False, message="There is no such language.")
         if language.trait_id is None:
             return ActionResult(
                 success=False,
@@ -166,7 +189,7 @@ class TrainLanguageAction(Action):
                 message=f"You've already studied {language.name} this week.",
             )
 
-        teacher = _co_present_fluent_teacher(actor, language, teacher_id)
+        teacher = _fluent_teacher(language, teacher)
 
         from world.species.language_services import fluency_value  # noqa: PLC0415
 

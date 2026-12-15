@@ -163,7 +163,7 @@ class ConditionDoesNotTrainOrTeachTests(TestCase):
         ConditionInstanceFactory(target=teacher, condition=condition, severity=4)
         self.assertEqual(comprehension_value(teacher_sheet, language), 80)
 
-        result = TrainLanguageAction().run(student, language_id=language.pk, teacher_id=teacher.pk)
+        result = TrainLanguageAction().run(student, language_id=language.pk, teacher=teacher)
 
         self.assertTrue(result.success, result.message)
         self.assertTrue(result.data["self_study"])

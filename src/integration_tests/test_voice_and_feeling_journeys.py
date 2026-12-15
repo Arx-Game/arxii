@@ -10,6 +10,7 @@ hold.
 from __future__ import annotations
 
 from actions.definitions.communication import OOC_USAGE
+from actions.errors import TARGET_INVALID_MESSAGE
 from evennia_extensions.factories import CharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
@@ -50,7 +51,6 @@ from world.species.models import LanguageTrainingConfig
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait, TraitCategory, TraitType
 
 NO_SUCH_MOOD = "There is no mood called '{}'."
-NO_SUCH_TONGUE = "There is no language called '{}'."
 UNKNOWN_TONGUE = "You don't know that tongue."
 
 
@@ -369,18 +369,21 @@ class SpeakingATongue(JourneyCase):
         self.ysmay.sheet_data.refresh_from_db()
         self.assertIsNone(self.ysmay.sheet_data.current_language_id)
 
-        self.assertIn(NO_SUCH_TONGUE.format("Nope"), self.telnet(self.ysmay, "speak Nope"))
-        self.assertIn(UNKNOWN_TONGUE, self.telnet(self.bram, "speak Khatic"))
+        self.assertIn("'Nope' not found.", self.telnet(self.ysmay, "speak Nope"))
+        self.assertIn(TARGET_INVALID_MESSAGE, self.telnet(self.bram, "speak Khatic"))
         self.bram.sheet_data.refresh_from_db()
         self.assertIsNone(self.bram.sheet_data.current_language_id)
 
     def test_the_web_sets_the_tongue_by_id(self) -> None:
         result = self.web(self.ysmay, "set_language", language_id=self.khatic.pk)
         self.assertEqual(result.detail.message, "You will now speak Khatic.")
-        for who, language_id in ((self.bram, self.khatic.pk), (self.ysmay, 999999)):
+        for who, language_id, line in (
+            (self.bram, self.khatic.pk, TARGET_INVALID_MESSAGE),
+            (self.ysmay, 999999, "'999999' not found."),
+        ):
             refused = self.web(who, "set_language", language_id=language_id)
             self.assertFalse(refused.detail.success)
-            self.assertEqual(refused.detail.message, UNKNOWN_TONGUE)
+            self.assertEqual(refused.detail.message, line)
 
     def test_a_universal_tongue_is_the_untagged_say(self) -> None:
         universal_trait = Trait.objects.create(
@@ -561,23 +564,22 @@ class StudyingATongue(JourneyCase):
         elsewhere = self.make_room("The Cellar")
         self.hobb.location = elsewhere
         self.hobb.save()
-        self.assertIn(
-            "Could not find 'Hobb'.", self.telnet(self.ysmay, "train language Khatic=Hobb")
-        )
-        # Sent by id, a teacher who has left the room is quietly not a teacher.
+        self.assertIn("'Hobb' not found.", self.telnet(self.ysmay, "train language Khatic=Hobb"))
+        # Sent by face, a teacher who has left the room is not found either.
+        face = self.hobb.sheet_data.primary_persona.pk
         result = self.web(
-            self.ysmay, "train_language", language_id=self.khatic.pk, teacher_id=self.hobb.pk
+            self.ysmay, "train_language", language_id=self.khatic.pk, teacher_persona_id=face
         )
-        self.assertTrue(result.detail.data["self_study"])
+        self.assertEqual(result.detail.message, f"'{face}' not found.")
 
     def test_usage_and_an_unknown_tongue_are_named_back(self) -> None:
         self.assertIn(
-            "Usage: train language <language>[=<teacher>].",
+            "train language <language> [=<teacher>]",
             self.telnet(self.ysmay, "train language"),
         )
-        self.assertIn(NO_SUCH_TONGUE.format("Nope"), self.telnet(self.ysmay, "train language Nope"))
+        self.assertIn("'Nope' not found.", self.telnet(self.ysmay, "train language Nope"))
         refused = self.web(self.ysmay, "train_language", language_id=999999)
-        self.assertEqual(refused.detail.message, "There is no such language.")
+        self.assertEqual(refused.detail.message, "'999999' not found.")
 
     def test_the_admin_edited_rates_are_the_rates(self) -> None:
         LanguageTrainingConfig.objects.create(
