@@ -918,19 +918,19 @@ class PerformCheckDevelopmentAwardTests(TestCase):
         assert dev.total_earned == expected_dp
 
     def test_threading_effort_level_matches_pre_3066_manual_fold(self):
-        """Regression (#3066): production callers used to fold EFFORT_CHECK_MODIFIER
+        """Regression (#3066): production callers used to fold the effort check modifier
         into extra_modifiers themselves and always pass effort_level=None. #3066
         moved every one of those call sites to pass effort_level directly instead
         (so DP actually accrues) and delete the manual fold. This pins that the two
         calling conventions produce byte-identical total_points -- i.e. the roll
         math is unchanged, only DP accrual differs."""
-        from world.fatigue.constants import EFFORT_CHECK_MODIFIER
+        from world.fatigue.services import effort_check_modifier
 
         pre_3066_style = perform_check(
             self.character,
             self.check_type,
             target_difficulty=0,
-            extra_modifiers=EFFORT_CHECK_MODIFIER[EffortLevel.HIGH],
+            extra_modifiers=effort_check_modifier(EffortLevel.HIGH),
             effort_level=None,
         )
         post_3066_style = perform_check(

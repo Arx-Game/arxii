@@ -40,7 +40,8 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.fatigue.constants import EFFORT_CHECK_MODIFIER
+from world.fatigue.constants import EffortLevel
+from world.fatigue.services import effort_check_modifier
 from world.progression.factories import CharacterPathHistoryFactory
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.traits.factories import StatTraitFactory, ensure_level_ladder
@@ -241,7 +242,7 @@ class OpposedDifficultyTests(TestCase):
         """
         active = compute_resist_increment(self.plain_defender, "medium")
         rating = compute_check_rating(self.plain_defender, self.composure_check_type)
-        self.assertEqual(active, max(0, rating + EFFORT_CHECK_MODIFIER["medium"]))
+        self.assertEqual(active, max(0, rating + effort_check_modifier(EffortLevel.MEDIUM)))
 
     def test_level_override_none_is_byte_identical_to_omitting_it(self):
         """Whole-branch-review finding 4: level_override=None must change nothing.
@@ -391,7 +392,7 @@ class ResistCountsComposureModifiersTests(TestCase):
             rating = compute_check_rating(character, self.composure)
             self.assertEqual(
                 compute_resist_increment(character, "medium"),
-                max(0, rating + EFFORT_CHECK_MODIFIER["medium"] + gathered),
+                max(0, rating + effort_check_modifier(EffortLevel.MEDIUM) + gathered),
             )
 
     def test_a_once_only_condition_counts_and_is_not_used_up(self):
@@ -460,5 +461,5 @@ class ResistCountsComposureModifiersTests(TestCase):
         rating = compute_check_rating(bare, self.composure)
         self.assertEqual(
             compute_resist_increment(bare, "medium"),
-            max(0, rating + EFFORT_CHECK_MODIFIER["medium"]),
+            max(0, rating + effort_check_modifier(EffortLevel.MEDIUM)),
         )
