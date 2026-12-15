@@ -21,7 +21,16 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
+from integration_tests.test_conditions_journeys import ROLL_WELL, fresh_check_system, severity_of
 from server.conf.inputfuncs import execute_action
+from world.checks.factories import CheckTypeFactory
+from world.conditions.constants import BreakFreeMode
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionTemplate
 from world.consent.constants import ConsentMode
 from world.consent.services import (
     add_social_consent_whitelist,
@@ -292,6 +301,32 @@ class WebPayloadContract:
         placed = ChallengeInstance.objects.get(template=gate)
         self.assertEqual(placed.target_object.db_key, "the far gate")
         self.assertEqual(placed.adjustment_reason, "they braced it")
+
+    def test_break_free_sends_the_name_of_the_condition_clicked(self) -> None:
+        """ConditionRow.tsx breakFree: ``break_free`` with ``{condition_name}``. The row
+        clicked is the one fought, not the most severe condition she carries."""
+        fresh_check_system()
+        charm = ConditionCategoryFactory(name="Charm", alters_behavior=True)
+        resolve = CheckTypeFactory(name="Resolve")
+
+        def template(name: str) -> ConditionTemplate:
+            return ConditionTemplateFactory(
+                name=name,
+                category=charm,
+                break_free_mode=BreakFreeMode.SELF_INITIATED,
+                break_free_check_type=resolve,
+                break_free_difficulty_tenths=20,
+            )
+
+        honeyed = ConditionInstanceFactory(
+            target=self.ysmay, condition=template("Honeyed Words"), severity=3
+        )
+        gloom = ConditionInstanceFactory(target=self.ysmay, condition=template("Gloom"), severity=2)
+        with ROLL_WELL:
+            reply = rest_dispatch(self.ysmay, "break_free", condition_name="Gloom")
+        self.assertTrue(reply["success"], reply["message"])
+        self.assertEqual(severity_of(gloom), 1)
+        self.assertEqual(severity_of(honeyed), 3)
 
 
 class WebPayloadContractJourneys(WebPayloadContract, JourneyCase):

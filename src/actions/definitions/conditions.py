@@ -339,6 +339,11 @@ class BreakFreeAction(Action):
         chosen = kwargs.get("condition")
         if chosen is not None:
             instances = instances.filter(pk=chosen.pk)
+        # The page's row sends the name of the condition clicked, and every one of that name
+        # on her is in the fight, the worst of them first.
+        clicked = str(kwargs.get("condition_name") or "").strip()
+        if chosen is None and clicked:
+            instances = instances.filter(condition__name__iexact=clicked)
 
         if not instances.exists():
             return ActionResult(
