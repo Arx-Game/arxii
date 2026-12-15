@@ -480,8 +480,9 @@ class ItemSeen(Shape):
     uses. With an owner bound under ``owner_input`` it is a worn piece of that person (the face
     worn now, the wearer here and perceived, the item equipped, not concealed and not under a
     layer). With a container bound under ``container_input`` it is inside that container, which
-    must be open. With neither it is an item the actor carries or one on the floor. A web client
-    sends the typed menu's items wire, or a bare id.
+    must be open; staff, and a GM acting as one, reach what an open container holds wherever it
+    is. With neither it is an item the actor carries or one on the floor. A web client sends the
+    typed menu's items wire, or a bare id.
     """
 
     owner_input: str = "owner"
@@ -516,11 +517,25 @@ class ItemSeen(Shape):
             container_item_id=None if container is None else container.pk,
         )
 
+    def _inside(self, value: ItemInstance, bound: dict[str, Any]) -> bool:
+        """Whether ``value`` is inside the container bound, which is open."""
+        container = self._container(bound)
+        return (
+            container is not None
+            and value.destroyed_at is None
+            and value.contained_in_id == container.pk
+            and container.template.is_container
+            and (not container.template.supports_open_close or container.is_open)
+        )
+
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         from actions.target_resolution import resolve_menu_target  # noqa: PLC0415
 
         if not isinstance(value, ItemInstance):
             return False
+        if finds_by_real_name(actor) and self._inside(value, bound):
+            # Staff and a GM acting as one reach what a container holds wherever it is.
+            return True
         request = self._request(value, bound)
         return request is not None and resolve_menu_target(actor, request) is not None
 
@@ -553,7 +568,8 @@ class ContainerInReach(Shape):
     """A container the actor holds or sees here: an item whose template holds other items.
 
     The value is the container's ``ItemInstance``. The web names it by its item number under
-    ``<name>_item_id``, as the typed menu's ``container_item_id``.
+    ``<name>_item_id``, as the typed menu's ``container_item_id``. Staff, and a GM acting as
+    one (``finds_by_real_name``), are admitted any container in play, wherever it is.
     """
 
     web_suffixes: ClassVar[tuple[str, ...]] = ("item_id",)
@@ -566,7 +582,13 @@ class ContainerInReach(Shape):
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         row = _item_of(value)
-        return row is not None and any(row.pk == each.pk for each in self._reachable(actor))
+        if row is None:
+            return False
+        if finds_by_real_name(actor):
+            # Staff, and a GM acting as one, reach a container wherever it is, as they find a
+            # concealed character; a typed name still lists only what is near.
+            return row.template.is_container and row.destroyed_at is None
+        return any(row.pk == each.pk for each in self._reachable(actor))
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         return best_named(text, self._reachable(actor), lambda each: [each.display_name])

@@ -27,6 +27,7 @@ from enum import StrEnum
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import assume, given, settings, strategies as st
@@ -36,6 +37,7 @@ from actions.base import Action
 from actions.constants import ActionBackend
 from actions.definitions.currency import GiveCoinsAction
 from actions.definitions.movement import GiveAction
+from actions.definitions.perception import LookAtItemAction
 from actions.definitions.study import StudyAction, StudyItemAction
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
@@ -201,6 +203,28 @@ class InputShapeProperties(HypothesisTestCase):
                 template=ItemTemplateFactory(name=coin_name),
                 game_object=ObjectDBFactory(db_key=coin_name, location=bag.game_object),
                 contained_in=bag,
+            )
+        # Two chests in another room, one open and one shut, for the staff reach.
+        cellar = ObjectDBFactory(db_key="The Cellar", db_typeclass_path="typeclasses.rooms.Room")
+        for chest_name, is_open, coin_name in (
+            ("Open Chest", True, "Gold Coin"),
+            ("Locked Chest", False, "Silver Coin"),
+        ):
+            chest = ItemInstanceFactory(
+                template=ItemTemplateFactory(
+                    name=chest_name,
+                    is_container=True,
+                    supports_open_close=True,
+                    container_capacity=2,
+                    container_max_item_size=5,
+                ),
+                game_object=ObjectDBFactory(db_key=chest_name, location=cellar),
+                is_open=is_open,
+            )
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=coin_name),
+                game_object=ObjectDBFactory(db_key=coin_name, location=chest.game_object),
+                contained_in=chest,
             )
         ObjectDBFactory(db_key="Pebble", location=people["Ysmay"].character)
         ObjectDBFactory(db_key="Wall", location=room)
@@ -1042,3 +1066,27 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(
             caught.exception.user_message, "'stack' must be a whole number of 1 or more."
         )
+
+    @tag("regression")
+    @given(flips=st.lists(st.booleans(), min_size=1, max_size=5))
+    @settings(max_examples=15, deadline=None)
+    def test_staff_look_inside_a_container_in_another_room_and_a_player_does_not(
+        self, flips: list[bool]
+    ) -> None:
+        """Regression for #5350. Staff, and a GM acting as one, reach a container the way they
+        find a concealed character (``finds_by_real_name``), so a look inside a container in
+        another room works for them. A player is told it is not found, and a shut container
+        is shut for staff too."""
+        coin = self._flip("gold coin", flips)
+        chest, locked = self.item("Open Chest"), self.item("Locked Chest")
+        looked = LookAtItemAction().run(self.staff(), container=chest, item=coin)
+        self.assertTrue(looked.success, looked.message)
+        self.assertIn("Gold Coin", looked.message or "")
+        refused = LookAtItemAction().run(self.actor(), container=chest, item=coin)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "'Open Chest' not found.")
+        shut = LookAtItemAction().run(self.staff(), container=locked, item="silver coin")
+        self.assertFalse(shut.success)
+        self.assertEqual(shut.message, "That cannot be done now. Locked Chest is closed.")
+        self.assertTrue(ContainerInReach().admits(self.staff(), chest, {}))
+        self.assertFalse(ContainerInReach().admits(self.actor(), chest, {}))
