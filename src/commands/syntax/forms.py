@@ -530,12 +530,12 @@ def parse_line(
 
     text = (args or "").strip()
     last: _Read | None = None
-    unread: Form | None = None
+    unread: list[Form] = []
     for form in command.forms:
         outcome = _read_form(actor, form, text, switches)
         if outcome is None:
-            if unread is None and form.sub_verb and _split_switches(form, switches, text):
-                unread = form
+            if form.sub_verb and _split_switches(form, switches, text):
+                unread.append(form)
             continue
         read, taken = outcome
         if taken:
@@ -546,12 +546,13 @@ def parse_line(
             # A form named by a sub-verb the line began with outranks a plain form that read
             # the same line whole, so the refusal names the part the sub-verb was given.
             last = read
-    if last is None or (unread is not None and last.form.sub_verb is None):
-        # A line that began with a sub-verb but gave it nothing to read is shown that form's
-        # usage, not read whole by a plain form after it.
+    if last is None or (unread and last.form.sub_verb is None):
+        # A line that began with a sub-verb but gave it nothing to read is shown the usage of
+        # every form under that sub-verb, not read whole by a plain form after it.
+        shown = [form for form in unread if form.sub_verb == unread[0].sub_verb]
         raise InputRefused(
-            usage_line(type(command), unread)
-            if unread is not None
+            "\n".join(usage_line(type(command), form) for form in shown)
+            if shown
             else "\n".join(usage_lines(type(command)))
         )
     _bind(actor, last)

@@ -358,6 +358,7 @@ class ASubVerbFormOwnsTheRefusalOfItsLine(unittest.TestCase):
 
     PLACE = fake_action("place", {"template": Target(called("Gate")), "target": Text()})
     SET = fake_action("set", {"situation": Target(called("Tide"))})
+    PLACE2 = fake_action("place2", {"template": Target(called("Gate"))})
     COMMAND = fake_command(
         Form("<template>=<target>", PLACE, sub_verb="challenge"),
         Form("<situation>", SET),
@@ -374,6 +375,15 @@ class ASubVerbFormOwnsTheRefusalOfItsLine(unittest.TestCase):
         self.assertEqual(
             refusal_of(self.COMMAND, "challenge Gate="), "stage challenge <template>= <target>"
         )
+
+    def test_every_form_under_the_sub_verb_is_shown(self) -> None:
+        command = fake_command(
+            Form("clear", self.SET, sub_verb="intent"),
+            Form("<template>", self.PLACE2, sub_verb="intent"),
+            key="durance",
+        )
+        shown = refusal_of(command, "intent").split("\n")
+        self.assertEqual(sorted(shown), ["durance intent <template>", "durance intent clear"])
 
     def test_a_plain_line_is_refused_by_the_plain_form(self) -> None:
         self.assertEqual(refusal_of(self.COMMAND, "Low Tide"), "'Low Tide' not found.")
