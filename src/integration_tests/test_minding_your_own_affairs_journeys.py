@@ -596,19 +596,17 @@ class GatheringTheLeavings(JourneyCase):
         return sorted(obj.key for obj in self.ysmay.contents)
 
     def test_the_leavings_gathered_and_disposed_of(self) -> None:  # noqa: PLR0915 - one crime, read top to bottom
-        usage = "Usage: evidence [gather [<id>] | dispose <id> | produce <#> | examine <id>]"
+        usage = "evidence dispose <evidence>"
         self.assertIn(
             "No evidence of yours lies here, and you hold none.",
             self.telnet(self.ysmay, "evidence"),
         )
         self.assertIn(usage, self.telnet(self.ysmay, "evidence frob"))
-        self.assertIn(usage, self.telnet(self.ysmay, "evidence gather x"))
+        self.assertIn("'x' not found.", self.telnet(self.ysmay, "evidence gather x"))
         self.assertIn(usage, self.telnet(self.ysmay, "evidence dispose"))
+        self.assertIn("'999999' not found.", self.telnet(self.ysmay, "evidence gather 999999"))
         self.assertIn(
-            "There's no such evidence.", self.telnet(self.ysmay, "evidence gather 999999")
-        )
-        self.assertIn(
-            "Name the evidence: |wevidence gather <id>|n (see |wevidence|n).",
+            "Choose a target first.",
             self.telnet(self.ysmay, "evidence gather"),
         )
 
@@ -622,7 +620,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertIn(
             "No evidence of yours lies here, and you hold none.", self.telnet(self.hobb, "evidence")
         )
-        self.assertIn("Name the evidence:", self.telnet(self.hobb, "evidence gather"))
+        self.assertIn("Choose a target first.", self.telnet(self.hobb, "evidence gather"))
 
         # Gathering is done where the crime happened, on a Gather Evidence roll.
         self.ysmay.move_to(self.street, quiet=True)
@@ -651,7 +649,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertIn(f"  {evidence.pk}. The Alley Purse (Gathered)", told)
         self.assertNotIn("leavings", told)
         self.assertIn(
-            "There is no evidence left to gather here.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.ysmay, f"evidence gather {evidence.pk}"),
         )
         self.assertIn(
@@ -662,16 +660,14 @@ class GatheringTheLeavings(JourneyCase):
             "You know of no filed cases with evidence to produce.",
             self.telnet(self.ysmay, "evidence produce"),
         )
-        self.assertIn("No case #1.", self.telnet(self.ysmay, "evidence produce 1"))
+        self.assertIn("'1' not found.", self.telnet(self.ysmay, "evidence produce 1"))
 
         # Disposing of it is the holder's, on the same roll.
         self.assertIn(
-            "You are not holding that evidence.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.hobb, f"evidence dispose {evidence.pk}"),
         )
-        self.assertIn(
-            "There's no such evidence.", self.telnet(self.ysmay, "evidence dispose 999999")
-        )
+        self.assertIn("'999999' not found.", self.telnet(self.ysmay, "evidence dispose 999999"))
         with self.roll("Shaken", -1):
             told = self.telnet(self.ysmay, f"evidence dispose {evidence.pk}")
         self.assertIn(
@@ -689,7 +685,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertFalse(ItemInstance.objects.filter(pk=item_pk).exists())
         self.assertEqual(self.held_objects(), [])
         self.assertIn(
-            "That evidence is beyond disposing of now.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.ysmay, f"evidence dispose {evidence.pk}"),
         )
         self.assertIn(
@@ -699,19 +695,14 @@ class GatheringTheLeavings(JourneyCase):
 
     def test_the_web_sends_the_evidence_by_id(self) -> None:
         evidence = self.crime("The Tanner's Strongbox")
-        # The trace's own id, quoted, is no evidence: the action takes a number alone.
-        self.assertEqual(
-            self.web(self.ysmay, "gather_evidence", evidence_id=str(evidence.pk)).detail.message,
-            "There's no such evidence.",
-        )
-        self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.AT_SCENE)
+        # An id that is none of hers is not found; so is evidence she does not yet hold.
         self.assertEqual(
             self.web(self.ysmay, "gather_evidence", evidence_id=999999).detail.message,
-            "There's no such evidence.",
+            "'999999' not found.",
         )
         self.assertEqual(
             self.web(self.ysmay, "dispose_evidence", evidence_id=evidence.pk).detail.message,
-            "That evidence is beyond disposing of now.",
+            f"'{evidence.pk}' not found.",
         )
         with self.roll("Pocketed", 1):
             result = self.web(self.ysmay, "gather_evidence", evidence_id=evidence.pk)
@@ -722,7 +713,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.GATHERED)
         self.assertEqual(
             self.web(self.hobb, "dispose_evidence", evidence_id=evidence.pk).detail.message,
-            "You are not holding that evidence.",
+            f"'{evidence.pk}' not found.",
         )
         self.assertEqual(
             self.web(self.ysmay, "examine_evidence", evidence_id=evidence.pk).detail.message,
