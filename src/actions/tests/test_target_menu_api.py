@@ -641,7 +641,7 @@ class TargetMenuAPITests(TestCase):
         assert candidate_ids == [option.pk for option in options]
 
     def authored_fixture(self):
-        capability = CapabilityTypeFactory(innate_baseline=0)
+        capability = CapabilityTypeFactory(innate_level_tenths=0)
         technique = TechniqueFactory(intensity=2)
         TechniqueCapabilityGrantFactory(
             technique=technique, capability=capability, base_value=5, intensity_multiplier=1
