@@ -69,18 +69,16 @@ class KeepingATable(JourneyCase):
         staff(self, self.marrow)
 
     def test_a_table_is_opened_seated_cleared_and_handed_on(self) -> None:
-        self.assertIn("Only GMs may manage tables.", self.telnet(self.ysmay, "gm table"))
+        self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "gm table"))
         self.assertIn(
             "You own no tables. Create one with: gm table create <name>",
             self.telnet(self.hobb, "gm table"),
         )
-        self.assertIn("Usage:", self.telnet(self.hobb, "gm table frobnicate"))
-        self.assertIn("Usage:", self.telnet(self.hobb, "gm table create"))
-        self.assertIn(
-            "You need a GM profile to own a table.", self.telnet(self.marrow, "gm table list")
-        )
+        self.assertIn("gm table create <name>", self.telnet(self.hobb, "gm table frobnicate"))
+        self.assertIn("gm table create <name>", self.telnet(self.hobb, "gm table create"))
+        self.assertIn("You are not able to do that.", self.telnet(self.marrow, "gm table list"))
 
-        told = self.telnet(self.hobb, "gm table create Round Table=Weekly romp")
+        told = self.telnet(self.hobb, "gm table create Round Table description=Weekly romp")
         table = GMTable.objects.get(name="Round Table")
         self.assertIn(f"Created table #{table.pk}: Round Table", told)
         self.assertEqual(table.gm_id, self.hobb_gm.pk)
@@ -110,23 +108,24 @@ class KeepingATable(JourneyCase):
             self.telnet(self.hobb, f"gm table invite {table.pk}=Masked One"),
         )
         self.assertIn(
-            "No persona 'Nobody'.", self.telnet(self.hobb, f"gm table invite {table.pk}=Nobody")
+            "'Nobody' not found.", self.telnet(self.hobb, f"gm table invite {table.pk}=Nobody")
         )
+        self.assertIn("'abc' not found.", self.telnet(self.hobb, "gm table invite abc=Ysmay"))
         self.assertIn(
-            "Table id must be a number.", self.telnet(self.hobb, "gm table invite abc=Ysmay")
+            "gm table invite <table>= <persona>",
+            self.telnet(self.hobb, f"gm table invite {table.pk}"),
         )
-        self.assertIn("Usage:", self.telnet(self.hobb, f"gm table invite {table.pk}"))
         self.assertEqual(GMTableMembership.objects.filter(table=table).count(), 1)
 
         # Another GM's hands are kept off it.
         self.assertIn(
-            "That is not your table.", self.telnet(self.bram, f"gm table invite {table.pk}=Bram")
+            f"'{table.pk}' not found.", self.telnet(self.bram, f"gm table invite {table.pk}=Bram")
         )
         self.assertIn(
-            "That is not your table.", self.telnet(self.bram, f"gm table members {table.pk}")
+            f"'{table.pk}' not found.", self.telnet(self.bram, f"gm table members {table.pk}")
         )
         self.assertIn(
-            "That membership is not at your table.",
+            f"'{membership.pk}' not found.",
             self.telnet(self.bram, f"gm table kick {membership.pk}"),
         )
         membership.refresh_from_db()
@@ -140,26 +139,23 @@ class KeepingATable(JourneyCase):
         membership.refresh_from_db()
         self.assertIsNotNone(membership.left_at)
         self.assertIn(
-            "That member has already left.",
+            f"'{membership.pk}' not found.",
             self.telnet(self.hobb, f"gm table kick {membership.pk}"),
         )
-        self.assertIn("No such membership.", self.telnet(self.hobb, "gm table kick 999999"))
+        self.assertIn("'999999' not found.", self.telnet(self.hobb, "gm table kick 999999"))
 
         # Archive and transfer are staff's.
+        self.assertIn("Staff only.", self.telnet(self.hobb, f"gm table archive {table.pk}"))
+        bram_name = self.account_of(self.bram).username
         self.assertIn(
-            "Archiving a table is staff-only.",
-            self.telnet(self.hobb, f"gm table archive {table.pk}"),
+            f"'{bram_name}' not found.",
+            self.telnet(self.hobb, f"gm table transfer {table.pk}={bram_name}"),
         )
+        self.assertIn("'999999' not found.", self.telnet(self.marrow, "gm table archive 999999"))
         self.assertIn(
-            "Transferring a table is staff-only.",
-            self.telnet(self.hobb, f"gm table transfer {table.pk}=Bram"),
-        )
-        self.assertIn("No such table.", self.telnet(self.marrow, "gm table archive 999999"))
-        self.assertIn(
-            "No GM with account 'nobody'.",
+            "'nobody' not found.",
             self.telnet(self.marrow, f"gm table transfer {table.pk}=nobody"),
         )
-        bram_name = self.account_of(self.bram).username
         self.assertIn(
             f"Transferred #{table.pk} (Round Table) to {bram_name}.",
             self.telnet(self.marrow, f"gm table transfer {table.pk}={bram_name}"),
@@ -190,36 +186,42 @@ class TrustingAGM(JourneyCase):
         self.ysmay_name = self.account_of(self.ysmay).username
 
     def test_standing_is_read_and_changed_with_a_reason(self) -> None:
-        self.assertIn("You are not a GM.", self.telnet(self.ysmay, "gm trust show"))
-        self.assertIn("Usage: gm trust", self.telnet(self.hobb, "gm trust frobnicate"))
+        self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "gm trust show"))
+        self.assertIn("gm trust evidence <gm>", self.telnet(self.hobb, "gm trust frobnicate"))
         shown = self.telnet(self.hobb, "gm trust show")
         self.assertIn(f"{self.hobb_name}: Junior GM", shown)
         self.assertIn("Max beat risk: Moderate", shown)
         self.assertIn("Custom stakes allowed: False", shown)
 
         # Looking at anyone else, the evidence and the ladder are staff's.
-        staff_only = "Only staff may do that."
-        self.assertIn(staff_only, self.telnet(self.hobb, f"gm trust show {self.ysmay_name}"))
-        self.assertIn(staff_only, self.telnet(self.hobb, f"gm trust evidence {self.hobb_name}"))
+        # An account name is only found by staff, so another GM's name is "not found".
         self.assertIn(
-            staff_only, self.telnet(self.hobb, f"gm trust promote {self.hobb_name}=gm reason=me")
+            f"'{self.ysmay_name}' not found.",
+            self.telnet(self.hobb, f"gm trust show {self.ysmay_name}"),
+        )
+        self.assertIn(
+            f"'{self.hobb_name}' not found.",
+            self.telnet(self.hobb, f"gm trust evidence {self.hobb_name}"),
+        )
+        self.assertIn(
+            f"'{self.hobb_name}' not found.",
+            self.telnet(self.hobb, f"gm trust promote {self.hobb_name}=gm reason=me"),
         )
         self.hobb_gm.refresh_from_db()
         self.assertEqual(self.hobb_gm.level, GMLevel.JUNIOR)
 
         self.assertIn("Junior GM", self.telnet(self.marrow, f"gm trust show {self.hobb_name}"))
         self.assertIn(
-            "No account named 'nobody-here'.", self.telnet(self.marrow, "gm trust show nobody-here")
+            "'nobody-here' not found.", self.telnet(self.marrow, "gm trust show nobody-here")
         )
+        # An account with no GM profile is not one staff can name here.
         self.assertIn(
-            "That account has no GM profile.",
+            f"'{self.ysmay_name}' not found.",
             self.telnet(self.marrow, f"gm trust show {self.ysmay_name}"),
         )
+        self.assertIn("gm trust evidence <gm>", self.telnet(self.marrow, "gm trust evidence"))
         self.assertIn(
-            "Usage: gm trust evidence <account>.", self.telnet(self.marrow, "gm trust evidence")
-        )
-        self.assertIn(
-            "That account has no GM profile.",
+            f"'{self.ysmay_name}' not found.",
             self.telnet(self.marrow, f"gm trust evidence {self.ysmay_name}"),
         )
         evidence = self.telnet(self.marrow, f"gm trust evidence {self.hobb_name}")
@@ -227,19 +229,18 @@ class TrustingAGM(JourneyCase):
         self.assertIn("Stories running: 0", evidence)
         self.assertIn("Recent level changes: none", evidence)
 
-        usage = "Usage: gm trust promote <account>=<level> reason=<why>."
+        usage = "gm trust promote <gm>= <starting|junior|gm|experienced|senior> reason=<reason>"
         self.assertIn(usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm"))
         self.assertIn(
             usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm reason=")
         )
         self.assertIn(usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}"))
         self.assertIn(
-            "Unknown GM level 'nonsense'. Valid levels: Starting GM, Junior GM, GM, "
-            "Experienced GM, Senior GM.",
+            "'level' must be one of: starting, junior, gm, experienced, senior.",
             self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=nonsense reason=whatever"),
         )
         self.assertIn(
-            "That account has no GM profile.",
+            f"'{self.ysmay_name}' not found.",
             self.telnet(self.marrow, f"gm trust promote {self.ysmay_name}=junior reason=a story"),
         )
         self.assertFalse(GMLevelChange.objects.exists())
