@@ -521,6 +521,7 @@ class DuranceErrorTelnetTests(TestCase):
         # No _CHECK patch needed: tier-boundary check fires before check_requirements_for_unlock.
         cmd = _run(CmdDurance, self.inductee, "convene")
         cmd.func()
-        output = self.inductee.msg.call_args[0][0]
+        # The command sends a refusal typed ``error``: the line and its type, as a tuple.
+        output = self.inductee.msg.call_args[0][0][0]
         # TierBoundaryRequiresCrossing.user_message contains "Audere Majora" and "Crossing".
         self.assertIn("Audere Majora", output)

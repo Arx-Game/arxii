@@ -119,13 +119,12 @@ class CovenantMembershipRankStanddownTests(TestCase):
         self.assertIn("engage", officer.msg.call_args[0][0].lower())
 
     def test_rank_assignment(self) -> None:
-        """covenant rank <member> Veteran → member's rank updated to veteran_rank."""
+        """covenant rank <member>=Veteran → member's rank updated to veteran_rank."""
         officer = self.officer_sheet.character
         member = self.member_sheet.character
-        member_key = member.db_key
+        _meet(officer, member)
 
-        cmd = _run(CmdCovenant, officer, f"rank {member_key} Veteran")
-        cmd.caller.search = MagicMock(return_value=member)
+        cmd = _run(CmdCovenant, officer, f"rank {member.db_key}=Veteran")
         cmd.func()
 
         self.member_membership.refresh_from_db()
