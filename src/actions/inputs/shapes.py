@@ -42,6 +42,7 @@ from world.scenes.name_search import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+    from actions.errors import RefusalReason
     from world.magic.models import Technique
 
 
@@ -148,6 +149,20 @@ class Shape(ABC):
         bound: dict[str, Any],
     ) -> list[Any] | None:
         """The web picker's list, or None for a shape with no local list."""
+        return None
+
+    def empty_reason(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        bound: dict[str, Any],
+    ) -> RefusalReason | None:
+        """Why a default shape offers nothing, when the state of things is the cause.
+
+        A left-out input reads its default shape's first offer. With no offer, a shape whose
+        emptiness is a state (no vote is open, she runs no domain) names it here, and the act is
+        refused as "cannot be done now" with that reason, never as a target left out. None
+        for a shape whose emptiness is a choice she did not make.
+        """
         return None
 
     def as_value(self, raw: object) -> Any:

@@ -21,6 +21,7 @@ from actions.errors import (
     REASON_TEMPLATES,
     TARGET_INVALID_MESSAGE,
     TARGET_MISSING_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
     InputRefused,
     not_found,
 )
@@ -644,6 +645,10 @@ def _default_or_missing(
         return offered[0]
     if kind.optional:
         return _ABSENT
+    reason = default.empty_reason(actor, bound) if default is not None else None
+    if reason is not None:
+        # The state of things left nothing to read (no vote is open): not a target left out.
+        raise InputRefused(TARGET_UNAVAILABLE_MESSAGE, reason)
     raise InputRefused(TARGET_MISSING_MESSAGE)
 
 

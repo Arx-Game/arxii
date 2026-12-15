@@ -65,6 +65,9 @@ class RefusalReason(StrEnum):
     NOT_ON_VOYAGE = "not_on_voyage"
     NO_TRAVEL_METHOD = "no_travel_method"
     PROPERTY_BELOW = "property_below"
+    NO_CITY = "no_city"
+    NO_CROWN_VOTE = "no_crown_vote"
+    NO_DOMAIN = "no_domain"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -99,6 +102,9 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
     RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
     RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough; {minimum} is needed.",
+    RefusalReason.NO_CITY: "No city claims this ground.",
+    RefusalReason.NO_CROWN_VOTE: "No vote is open.",
+    RefusalReason.NO_DOMAIN: "You don't run any domains.",
 }
 
 
