@@ -177,7 +177,7 @@ class ShipSanctumCapabilityGrantTests(TestCase):
         """The curve is wired: level 60 beats level 30 off ONE row.
 
         Needs a ``CapabilityPowerConfig`` row and a sanctum level above 0 —
-        ``apply_capability_curve`` is inert without both, by design.
+        ``grant_points_from_power`` is inert without both, by design.
         """
         CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         resonance = ResonanceFactory()
