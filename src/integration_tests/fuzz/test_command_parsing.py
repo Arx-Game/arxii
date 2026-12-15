@@ -417,6 +417,31 @@ class TheDecidingInputIsTheFirstTheActionDeclares(unittest.TestCase):
             Form("<item> [on <owner>]", action)
 
 
+class ATextInputIsNeverAClause(unittest.TestCase):
+    """A ``Text`` input takes the rest of the line, which a clause word cuts short: so it may
+    only be the last input of the head, and a form that places one has no clauses."""
+
+    ACTION = fake_action("tell", {"target": Target(called("a")), "text": Text()})
+
+    def test_text_in_a_clause_is_refused_when_the_form_is_built(self) -> None:
+        with self.assertRaises(ValueError):
+            Form("<target> [for <text>]", self.ACTION)
+
+    def test_text_before_another_input_is_refused_when_the_form_is_built(self) -> None:
+        with self.assertRaises(ValueError):
+            Form("<text> to <target>", self.ACTION)
+
+    def test_a_form_that_places_text_has_no_clauses(self) -> None:
+        action = fake_action(
+            "tell", {"target": Target(called("a")), "text": Text(), "sight": Tool(called("b"))}
+        )
+        with self.assertRaises(ValueError):
+            Form("<target> to <text> [with <sight>]", action)
+
+    def test_text_last_in_the_head_is_fine(self) -> None:
+        self.assertEqual(Form("<target> to <text>", self.ACTION).placed, ("target", "text"))
+
+
 class TheOneRuleThatPicksAForm(unittest.TestCase):
     """Spec, "The one rule that picks a form": a form is taken once its words match and its
     first input resolves, and its refusals are final from then on."""

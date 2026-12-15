@@ -146,6 +146,7 @@ class Form:
             if kind is None or isinstance(kind, Flag):
                 msg = f"Form {self.pattern!r}: {name!r} is not an input a line can place."
                 raise ValueError(msg)
+        self._validate_text()
         clause_names = {clause.name for clause in self.clauses}
         for part in self.head:
             if not isinstance(part, Slot):
@@ -165,6 +166,19 @@ class Form:
         for before, after in zip(self.head, self.head[1:], strict=False):
             if isinstance(before, Slot) and isinstance(after, Slot):
                 msg = f"Form {self.pattern!r}: two inputs need a word between them."
+                raise ValueError(msg)
+
+    def _validate_text(self) -> None:
+        """A ``Text`` input takes the rest of the line, which a clause word would cut short: it
+        is the last input of the head, and a form that places one has no clauses."""
+        for index, part in enumerate(self.head):
+            is_text = isinstance(part, Slot) and isinstance(self.action.inputs[part.name], Text)
+            if is_text and (index != len(self.head) - 1 or self.clauses):
+                msg = f"Form {self.pattern!r}: text takes the rest of the line, so it comes last."
+                raise ValueError(msg)
+        for clause in self.clauses:
+            if isinstance(self.action.inputs[clause.name], Text):
+                msg = f"Form {self.pattern!r}: {clause.name!r} is text and may not be a clause."
                 raise ValueError(msg)
 
     @property

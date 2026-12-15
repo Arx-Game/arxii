@@ -24,6 +24,8 @@ until the round resolves it, so both still take one round (owner ruling, PR #550
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
+import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
@@ -36,14 +38,15 @@ from actions.definitions.item_helpers import (
     resolve_typed_item,
 )
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
-from actions.inputs.kinds import Flag, InputKind, Target, Text, Tool
-from actions.inputs.shapes import ItemSeen, KnownTechnique, OpponentInFight, PersonSeen
+from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Tool
+from actions.inputs.shapes import ItemSeen, KnownTechnique, OpponentInFight, PersonSeen, Shape
 from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.prerequisites import CANNOT_SEE_MESSAGE, Prerequisite, resolve_actor_sheet
 from actions.target_menu_types import MENU_TARGET_KEY
 from actions.target_resolution import persona_answers_for, resolve_persona_pk_to_character
 from actions.types import ActionResult, PersonInput, TargetFilters, TargetType, character_of
 from world.forms.constants import StudyKind
+from world.forms.services.study import PERSON_PURPOSES
 from world.forms.studies_after_cast import StudyAfterCast
 from world.items.models import ItemInstance
 
@@ -67,10 +70,15 @@ def _study_target(kwargs: dict[str, Any]) -> ObjectDB | None:
 
 
 def _purpose(kwargs: dict[str, Any]) -> str:
-    """What the study asks for; an opponent named for its threat is that question."""
+    """What the study asks for, as the study service reads it; an opponent named for its
+    threat is that question. A bound purpose is a named question, a number, a handle, or the
+    worn piece a finding is on, which the service reads by its name."""
     if kwargs.get("opponent") is not None:
         return str(StudyKind.THREAT)
-    return str(kwargs.get("purpose") or "").strip()
+    purpose = kwargs.get("purpose")
+    if isinstance(purpose, ItemInstance):
+        return purpose.display_name
+    return str(purpose or "").strip()
 
 
 def _unseen(actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]) -> bool:
@@ -83,6 +91,79 @@ def _unseen(actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]) -> bool:
         return True
     persona_id = kwargs.get("target_persona_id") or kwargs.get("target")
     return by_persona and not persona_answers_for(actor, persona_id)
+
+
+# A finding's handle: ``world.forms.services.study.handle_for``, sixteen hex digits.
+_HANDLE = re.compile(r"[0-9a-f]{16}")
+
+
+class ItemStudyQuestion(StrEnum):
+    """The two questions a thing is studied for."""
+
+    CREDITS = StudyKind.CREDITS.value
+    ENCHANTMENT = StudyKind.ENCHANTMENT.value
+
+
+@dataclass(frozen=True)
+class StudyQuestion(Shape):
+    """What a study of a person is for: something the game showed the actor that they may ask
+    about.
+
+    A named question (``identity``, ``mood``, ``threat``), the number of a finding in the
+    list a study printed, a finding's handle (the web), or a worn piece of the person bound
+    under ``target_input`` that the actor can see. Whether a number or a handle names a
+    finding that the roll read is the study's answer and not this rule's: a number past the
+    end of the list and a finding the roll did not read are told alike, which keeps a hidden
+    enchantment hidden. The value is a ``StudyKind``, a number, a handle or an ``ItemInstance``.
+    """
+
+    target_input: str = "target"
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return (self.target_input,)
+
+    def _pieces(self) -> ItemSeen:
+        return ItemSeen(self.target_input, None)
+
+    def _worn(self, actor: ObjectDB, bound: dict[str, Any]) -> list[ItemInstance]:
+        if bound.get(self.target_input) is None:
+            return []
+        return list(self._pieces().offered(actor, bound) or [])
+
+    @staticmethod
+    def _question(text: str) -> StudyKind | None:
+        wanted = text.strip().lower()
+        return next((kind for kind in PERSON_PURPOSES if kind.value == wanted), None)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if isinstance(value, StudyKind):
+            return value in PERSON_PURPOSES
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, int):
+            return value >= 1
+        if isinstance(value, str):
+            return _HANDLE.fullmatch(value) is not None
+        return isinstance(value, ItemInstance) and any(
+            value.pk == each.pk for each in self._worn(actor, bound)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip()
+        question = self._question(typed)
+        if question is not None:
+            return [question]
+        if typed.isascii() and typed.isdigit():
+            return [int(typed)] if int(typed) >= 1 else []
+        if _HANDLE.fullmatch(typed):
+            return [typed]
+        wanted = typed.lower()
+        return [each for each in self._worn(actor, bound) if wanted in each.display_name.lower()]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        text = str(raw_id).strip()
+        return self._question(text) or (text if _HANDLE.fullmatch(text) else None)
 
 
 @dataclass
@@ -229,7 +310,7 @@ class StudyAction(Action):
         "target": Target(PersonSeen(), optional=True),
         "opponent": Target(OpponentInFight(), optional=True),
         "sight": Tool(KnownTechnique(sight_only=True), optional=True, kwarg_for_web="technique_id"),
-        "purpose": Text(optional=True),
+        "purpose": Record(StudyQuestion("target"), optional=True),
         "discreet": Flag(),
         "tell": Flag(),
     }
@@ -359,7 +440,7 @@ class StudyItemAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "owner": Target(PersonSeen(), optional=True),
         "item": Target(ItemSeen("owner", None), kwarg_for_web=MENU_TARGET_KEY),
-        "purpose": Text(optional=True),
+        "purpose": Choice(ItemStudyQuestion, optional=True),
         "discreet": Flag(),
     }
 

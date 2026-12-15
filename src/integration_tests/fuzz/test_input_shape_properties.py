@@ -29,12 +29,13 @@ from unittest.mock import MagicMock, patch
 
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import given, settings, strategies as st
+from hypothesis import assume, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.base import Action
 from actions.constants import ActionBackend
 from actions.definitions.currency import GiveCoinsAction
+from actions.definitions.study import StudyAction, StudyItemAction
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     InputRefused,
@@ -69,6 +70,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.currency.constants import parse_coppers
+from world.forms.services.study import PERSON_PURPOSES
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
 from world.items.models import ItemInstance
@@ -599,6 +601,79 @@ class InputShapeProperties(HypothesisTestCase):
         _ref, kwargs, refusal = _web_dispatch_kwargs(self.actor(), ref, {})
         self.assertIsNone(refusal)
         self.assertEqual(kwargs["target_persona_id"], self.persona_pk("Charlie"))
+
+    PURPOSE = {"target": Target(PersonSeen()), "purpose": StudyAction.inputs["purpose"]}
+
+    @given(
+        text=st.text(alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGH 0123'", min_size=1, max_size=12)
+    )
+    @settings(max_examples=80, deadline=None)
+    def test_a_purpose_that_is_no_question_number_or_piece_is_not_found(self, text: str) -> None:
+        """What follows ``for`` is a named question, the number of a finding, a handle or a worn
+        piece the actor can see. Anything else is "not found", quoting what was typed."""
+        typed = text.strip().lower()
+        assume(typed)
+        assume(typed not in {kind.value for kind in PERSON_PURPOSES})
+        assume(not (typed.isdigit() and int(typed) >= 1))
+        assume(typed not in "linen shirt")
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(probe(self.PURPOSE), self.actor(), {"target": "Charlie", "purpose": text})
+        self.assertEqual(caught.exception.user_message, f"'{text}' not found.")
+
+    @given(number=st.integers(1, 10**6), sent_as_number=st.booleans())
+    @settings(max_examples=30, deadline=None)
+    def test_a_number_of_a_finding_passes_and_the_roll_decides(
+        self, number: int, sent_as_number: bool
+    ) -> None:
+        """A number past the end of the list reads like one the roll did not find, so the shape
+        does not look it up."""
+        sent = number if sent_as_number else str(number)
+        bound = bind_inputs(
+            probe(self.PURPOSE), self.actor(), {"target": "Charlie", "purpose": sent}
+        )
+        self.assertEqual(bound["purpose"], number)
+
+    @given(
+        question=st.sampled_from(sorted(kind.value for kind in PERSON_PURPOSES)),
+        shout=st.booleans(),
+    )
+    @settings(max_examples=10, deadline=None)
+    def test_a_named_question_a_handle_and_a_worn_piece_are_found(
+        self, question: str, shout: bool
+    ) -> None:
+        actor = self.actor()
+        bound = bind_inputs(
+            probe(self.PURPOSE),
+            actor,
+            {"target": "Charlie", "purpose": question.upper() if shout else question},
+        )
+        self.assertEqual(bound["purpose"], question)
+        handle = "0123456789abcdef"
+        bound = bind_inputs(probe(self.PURPOSE), actor, {"target": "Charlie", "purpose": handle})
+        self.assertEqual(bound["purpose"], handle)
+        bound = bind_inputs(probe(self.PURPOSE), actor, {"target": "Charlie", "purpose": "shirt"})
+        self.assertEqual(bound["purpose"].display_name, "Linen Shirt")
+        with self.assertRaises(InputRefused):
+            bind_inputs(probe(self.PURPOSE), actor, {"target": "Bob 1", "purpose": "shirt"})
+
+    @given(question=st.text(max_size=10))
+    @settings(max_examples=40, deadline=None)
+    def test_a_thing_is_studied_for_credits_or_enchantment_and_nothing_else(
+        self, question: str
+    ) -> None:
+        action = probe({"purpose": StudyItemAction.inputs["purpose"]})
+        typed = question.strip().lower()
+        assume(typed)
+        if typed in ("credits", "enchantment"):
+            self.assertEqual(
+                bind_inputs(action, self.actor(), {"purpose": question})["purpose"], typed
+            )
+            return
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, self.actor(), {"purpose": question})
+        self.assertEqual(
+            caught.exception.user_message, "'purpose' must be one of: credits, enchantment."
+        )
 
     @given(amount=st.integers(1, 10**9))
     @settings(max_examples=40, deadline=None)
