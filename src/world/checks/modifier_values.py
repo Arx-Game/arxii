@@ -10,16 +10,17 @@ derived number.
 
 The baselines are the check ladder and the unit of every bonus (#5093): rank N starts at
 the level-N baseline total, and ``level_width`` is one level's worth of points. The
-baseline rows are dense (one per level); a level above the top row reuses the top row.
+baseline rows are dense (one per level) and read exactly: a level with no row raises, and
+nothing fills it in. Level 0 is 0 points, and a level below 0 mirrors its positive twin.
 
 A ``LevelTier`` row adds a jump of ``bonus_points`` to every level from its start level up
 (``tier_bonus``). It is added in full wherever a level's strength is read, and it does not
-change ``level_width``.
+change ``level_width``. Below level 0 a tier bonus is negated, like the baseline.
 """
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -45,35 +46,34 @@ class BaselineTable:
     levels: tuple[int, ...] = ()
     baselines: tuple[int, ...] = ()
 
-    def _index(self, level: int) -> int:
-        """The position of the row at ``level``, or of the highest row below it."""
-        index = bisect_right(self.levels, level) - 1
-        if index < 0:
-            msg = f"No {self.lane} level baseline at or below level {level}."
-            raise ModifierConfigError(msg)
-        return index
-
     def baseline(self, level: int) -> int:
-        """The typical total at ``level``: its row, else the highest row below it.
+        """The typical total at ``level``, read from the row authored at exactly that level.
 
-        Raises ``ModifierConfigError`` when no row sits at or below ``level``.
+        Level 0 is 0 points by definition. A level below 0 mirrors its positive twin: level
+        ``-n`` is ``-baseline(n)``. Raises ``ModifierConfigError`` when a positive level has
+        no row of its own; nothing fills it in.
         """
-        return self.baselines[self._index(level)]
+        if level == 0:
+            return 0
+        if level < 0:
+            return -self.baseline(-level)
+        index = bisect_left(self.levels, level)
+        if index == len(self.levels) or self.levels[index] != level:
+            msg = f"The {self.lane} lane has no level baseline row at level {level}."
+            raise ModifierConfigError(msg)
+        return self.baselines[index]
 
     def width(self, level: int) -> int:
         """One level's width at ``level``: the next level's baseline minus this one's.
 
-        At or above the top authored level, the top row's width: its baseline minus the
-        row below it. Raises ``ModifierConfigError`` when no row sits at or below
-        ``level``, or when the lane has a single row and so no width to read.
+        The width at ``-n`` equals the width at ``n``: the step read below zero is the one
+        leading away from zero. The top authored level has no width, because the step up from
+        it needs the next row; so does a level whose own row is missing. Raises
+        ``ModifierConfigError`` in both cases.
         """
-        index = self._index(level)
-        if index + 1 < len(self.levels):
-            return self.baseline(level + 1) - self.baselines[index]
-        if index == 0:
-            msg = f"The {self.lane} lane needs two level baseline rows to have a level width."
-            raise ModifierConfigError(msg)
-        return self.baselines[index] - self.baselines[index - 1]
+        if level < 0:
+            return self.width(-level)
+        return self.baseline(level + 1) - self.baseline(level)
 
 
 @dataclass(frozen=True)
@@ -90,8 +90,11 @@ class TierTable:
     def bonus(self, level: int) -> int:
         """The sum of ``bonus_points`` over every tier starting at or below ``level``.
 
-        0 when no tier starts at or below ``level`` (and so on a database with no tiers).
+        0 when no tier starts at or below ``level`` (and so on a database with no tiers). A
+        level below 0 mirrors its positive twin: ``bonus(-n) == -bonus(n)``.
         """
+        if level < 0:
+            return -self.bonus(-level)
         index = bisect_right(self.starts, level)
         return self.totals[index - 1] if index else 0
 

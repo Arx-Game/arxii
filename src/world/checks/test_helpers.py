@@ -236,6 +236,30 @@ class SeededLevelLadderMixin:
         ensure_level_ladder()
 
 
+DOUBLING_LADDER = (10, 30, 70, 150, 310, 630, 1270, 2550, 5110, 10230)
+
+
+def seed_doubling_ladder() -> None:
+    """Replace the CHECK lane's baseline rows with a ladder whose steps double (#5350).
+
+    Level N (1 to 10) is ``DOUBLING_LADDER[N - 1]`` points: 10, 30, 70, 150, ... 10230, so the
+    width at level n is ``10 * 2**n``. An evenly spaced ladder cannot tell a walked table from
+    one width multiplied out; this one can. Also writes the matching ``CheckRank`` rows 0 to 10.
+    No ``LevelTier`` rows are written.
+    """
+    from world.checks.constants import ModifierLane
+    from world.checks.modifier_models import ModifierLevelBaseline
+    from world.traits.models import CheckRank
+
+    ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
+    for level, baseline in enumerate(DOUBLING_LADDER, start=1):
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.CHECK, level=level, baseline=baseline
+        )
+    for rank in range(11):
+        CheckRank.objects.get_or_create(rank=rank, defaults={"name": f"Rank {rank}"})
+
+
 def set_size_worths() -> None:
     """Make a modifier worth 5, 10 or 15 points read as Minor, Moderate or Large at level 1.
 
