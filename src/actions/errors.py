@@ -1,3 +1,5 @@
+from enum import StrEnum
+
 from world.magic.exceptions import (
     ResonanceBurnInvalid,
     ResonanceBurnNeedsPull,
@@ -15,8 +17,62 @@ TARGET_NOT_HERE_MESSAGE = "They aren't here."
 TARGET_MISSING_MESSAGE = "Choose a target first."
 # An unknown id, an out-of-range number, or a part that is not the aimed-at target's.
 TARGET_INVALID_MESSAGE = "That is not a valid target."
-# The target exists and is the actor's to aim at, but cannot be used now.
+# The target exists and is the actor's to aim at, but cannot be used now, or an act tried again
+# too soon.
 TARGET_UNAVAILABLE_MESSAGE = "That cannot be done now."
+# A typed name or web id that finds nothing the rule for that target or tool allows (#5350).
+# ``{typed}`` is what the player typed, or on the web the label the picker showed, never a name
+# the server looked up.
+NOT_FOUND_TEMPLATE = "'{typed}' not found."
+# The actor lacks a capability the act needs, or has it below the level needed.
+NOT_ABLE_MESSAGE = "You are not able to do that."
+# The actor is not in a room.
+NOT_IN_ROOM_MESSAGE = "You must be in a room to do that."
+
+
+class RefusalReason(StrEnum):
+    """A reason a refusal may add after its shared line. A new reason is a new member here
+    and its template in ``REASON_TEMPLATES``, never a line written at the raise site."""
+
+    COOLDOWN = "cooldown"
+    NEEDS_CAPABILITY = "needs_capability"
+    LACKS_PROPERTY = "lacks_property"
+
+
+REASON_TEMPLATES: dict[RefusalReason, str] = {
+    RefusalReason.COOLDOWN: "{name} is still on cooldown for {seconds} seconds.",
+    RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability} {level}.",
+    RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
+}
+
+
+class InputRefused(Exception):
+    """A refusal of a typed or sent input: one shared line, and optionally a reason.
+
+    ``values`` fill the reason's template and hold only what the actor can see.
+    """
+
+    def __init__(
+        self,
+        line: str,
+        reason: RefusalReason | None = None,
+        values: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(line)
+        self.line = line
+        self.reason = reason
+        self.values = values if values is not None else {}
+
+    @property
+    def user_message(self) -> str:
+        if self.reason is None:
+            return self.line
+        return f"{self.line} {REASON_TEMPLATES[self.reason].format(**self.values)}"
+
+
+def not_found(typed: str) -> InputRefused:
+    """The not-found refusal. It quotes only what was typed and never carries a reason."""
+    return InputRefused(NOT_FOUND_TEMPLATE.format(typed=typed))
 
 
 class ActionDispatchError(Exception):
