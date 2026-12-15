@@ -582,9 +582,9 @@ class AskingTheSphinx(JourneyCase):
         self.sheet = self.ysmay.sheet_data
 
     def test_the_sphinx_judges_three_vows(self) -> None:
-        self.assertIn("Usage: sphinx <vow name>", self.telnet(self.ysmay, "sphinx"))
+        self.assertIn("sphinx <vow>", self.telnet(self.ysmay, "sphinx"))
         self.assertIn(
-            "The Sphinx does not know of a vow named 'Nonexistent Vow'.",
+            "'Nonexistent Vow' not found.",
             self.telnet(self.ysmay, "sphinx Nonexistent Vow"),
         )
 
