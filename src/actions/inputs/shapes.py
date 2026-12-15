@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
@@ -711,3 +712,180 @@ class KnownTechnique(Shape):
 
         technique_id = id_kwarg(raw_id)
         return None if technique_id is None else Technique.objects.filter(pk=technique_id).first()
+
+
+class FaceScope(StrEnum):
+    """Which known-face service a ``KnownFace`` reads (ADR-5403-C, ``world.scenes.known_faces``).
+
+    ``RECORD`` is any face called so, for a record about a person (``faces_named``).
+    ``CONTACT`` is a face that can be contacted now (``contact_faces_named``).
+    ``LISTED`` is a primary or established face a list or a letter may reach
+    (``listed_faces_named``). ``ANYWHERE`` is whom the actor's own game-wide search finds, and
+    then a listed face, for a command that goes to somebody wherever they are
+    (``person_named_anywhere``).
+    """
+
+    RECORD = "record"
+    CONTACT = "contact"
+    LISTED = "listed"
+    ANYWHERE = "anywhere"
+
+
+def _person_of_face(persona: Any) -> PersonInput:
+    """The person a face names: the character behind it, and the face."""
+    return PersonInput(character=persona.character_sheet.character, persona=persona)
+
+
+@dataclass(frozen=True)
+class KnownFace(Shape):
+    """A face the actor knows, wherever its wearer is.
+
+    Wraps ``world.scenes.known_faces`` and never filters by name itself. The value is a
+    ``PersonInput`` naming exactly the face typed: a command that acts on a face never says
+    what its character shows now. The web sends a face by ``<name>_persona_id``.
+    """
+
+    scope: FaceScope = FaceScope.RECORD
+    web_suffixes: ClassVar[tuple[str, ...]] = (PERSONA_ID_SUFFIX,)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.scenes.known_faces import contact_face, is_listed_face  # noqa: PLC0415
+
+        if not isinstance(value, PersonInput) or value.persona.pk is None:
+            return False
+        persona = value.persona
+        if persona.character_sheet_id != value.character.pk:
+            return False
+        if self.scope is FaceScope.CONTACT:
+            return contact_face(persona.pk) is not None
+        if self.scope is FaceScope.LISTED:
+            return is_listed_face(persona)
+        if self.scope is FaceScope.ANYWHERE:
+            return is_listed_face(persona) or persona == worn_persona(value.character)
+        return True
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.scenes.known_faces import (  # noqa: PLC0415
+            contact_faces_named,
+            faces_named,
+            listed_faces_named,
+        )
+
+        if not text.strip():
+            return []
+        if self.scope is FaceScope.ANYWHERE:
+            found = actor.search(text, global_search=True, quiet=True)
+            people = [person for each in found if (person := _as_person(each)) is not None]
+            if not people:
+                people = [_person_of_face(face) for face in listed_faces_named(text)]
+            return [each for each in people if self.admits(actor, each, bound)]
+        service = {
+            FaceScope.RECORD: faces_named,
+            FaceScope.CONTACT: contact_faces_named,
+            FaceScope.LISTED: listed_faces_named,
+        }[self.scope]
+        persons = [_person_of_face(face) for face in service(text)]
+        return [each for each in persons if self.admits(actor, each, bound)]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return _person_by_persona(raw_id)
+
+
+@dataclass(frozen=True)
+class RealPerson(Shape):
+    """The character behind a name, for a GM tool whose standing the actor holds.
+
+    Wraps ``world.scenes.real_person.find_for_gm_tool`` (ADR-5403-C). Inputs are bound before
+    the action's own gate runs, so the shape checks the standing itself: an actor below
+    ``minimum_level`` (staff pass) is answered as any player's search is, and the real name of
+    a masked character stays unfound. The value is a ``PersonInput`` of the character and the
+    face worn now; the web sends the face by ``<name>_persona_id``.
+    """
+
+    minimum_level: str
+    web_suffixes: ClassVar[tuple[str, ...]] = (PERSONA_ID_SUFFIX,)
+
+    def _standing(self, actor: ObjectDB) -> bool:
+        from actions.prerequisites import MinimumGMLevelPrerequisite  # noqa: PLC0415
+
+        return MinimumGMLevelPrerequisite(self.minimum_level).is_met(actor)[0]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return (
+            isinstance(value, PersonInput)
+            and value.persona.pk is not None
+            and value.persona.character_sheet_id == value.character.pk
+            and self._standing(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
+
+        if not text.strip():
+            return []
+        found = find_for_gm_tool(
+            actor, text, gate_passed=self._standing(actor), global_search=True, quiet=True
+        )
+        people = [person for each in found if (person := _as_person(each)) is not None]
+        return [each for each in people if self.admits(actor, each, bound)]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return _person_by_persona(raw_id)
+
+
+@dataclass(frozen=True)
+class ItemOrRoomObject(ItemSeen):
+    """``ItemSeen`` that also reads the typed menu's objects wire (``kind: objects``): an
+    item-backed object in the actor's room, as ``get`` and ``steal`` take it."""
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from actions.target_resolution import resolve_menu_target  # noqa: PLC0415
+
+        if isinstance(raw_id, dict) and raw_id.get("kind") == MenuTargetKind.OBJECTS.value:
+            request = MenuTargetRequest(MenuTargetKind.OBJECTS, raw_id.get("target_id"))
+            resolved = resolve_menu_target(actor, request)
+            return None if resolved is None else resolved.item
+        return super().lookup_id(actor, raw_id, suffix)
+
+
+@dataclass(frozen=True)
+class NamedRow(Shape):
+    """A row of one model, found by its name (any case, else the start of one) or its number.
+
+    ``scope`` reads the rows this actor may name (a queryset, so a name never reaches a row the
+    actor has no claim on): the catalog for a facet or a style, the actor's own rows for an
+    outfit. The value is the row. The web sends its number under ``<name>_id``. Several rows
+    with one name are the pick rule's numbered list.
+    """
+
+    model: type[Any]
+    scope: Callable[[ObjectDB], Any]
+    name_field: str = "name"
+
+    def _names(self, row: Any) -> list[str]:
+        return [str(getattr(row, self.name_field))]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return (
+            isinstance(value, self.model)
+            and value.pk is not None
+            and self.scope(actor).filter(pk=value.pk).exists()
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip().lstrip("#")
+        if not typed:
+            return []
+        rows = list(self.scope(actor))
+        if typed.isascii() and typed.isdigit():
+            by_number = [row for row in rows if row.pk == int(typed)]
+            if by_number:
+                return by_number
+        return best_named(text, rows, self._names)
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return list(self.scope(actor))
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        row_id = id_kwarg(raw_id)
+        return None if row_id is None else self.scope(actor).filter(pk=row_id).first()
