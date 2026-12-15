@@ -273,7 +273,7 @@ def _destroy_wall_prop(challenge: ChallengeInstance) -> None:
     if challenge.template.name != CONJURED_BARRIER_CHALLENGE_NAME:
         return
     prop = challenge.target_object
-    if prop.pk == challenge.location_id or prop.location_id is not None:
+    if prop.pk == challenge.location_id or prop.db_location_id is not None:
         return
     prop.delete()
 
