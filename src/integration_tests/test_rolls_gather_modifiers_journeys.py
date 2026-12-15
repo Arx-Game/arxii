@@ -234,7 +234,7 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
         self.gear_up()
 
         with rolls_seen() as rolls:
-            told = self.telnet(self.ravenna, "gm check Ysmay Climbing=trivial")
+            told = self.telnet(self.ravenna, "gm check Ysmay for Climbing=trivial")
 
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
@@ -246,7 +246,7 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
 
         with rolls_seen() as rolls:
             told = self.telnet(
-                self.ravenna, "gm check Ysmay Climbing=easy edge=a rope is already rigged"
+                self.ravenna, "gm check Ysmay for Climbing=easy edge=a rope is already rigged"
             )
 
         (roll,) = rolls

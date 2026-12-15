@@ -1401,8 +1401,8 @@ SENIOR-tier GM trust). JUNIOR/STARTING player GMs are funneled to
 `SetSituationAction` (`stage situation`) and `PlaceChallengeAction` (below), where
 checks emerge from authored content with pre-set outcomes. The ad-hoc check is a
 staff/senior stopgap for impromptu moments no authored challenge covers — it
-returns a bare graded result with no consequences. Telnet: `gm check [find
-<term>]` / `gm check <character> <check-type>=<band> [edge=<reason>|setback=<reason>]`
+returns a bare graded result with no consequences. Telnet: `gm check find
+<term>` / `gm check <character> for <check>=<band> [edge=<reason>] [setback=<reason>]`
 (`commands/gm_ops.py`). Sibling actions `GMAwardAction` (`gm_award_progression`) and
 `GMApplyConditionAction` (`gm_apply_condition`) round out the GM adjudication toolkit — see
 `docs/systems/INDEX.md` and `docs/roadmap/gm-system.md`.

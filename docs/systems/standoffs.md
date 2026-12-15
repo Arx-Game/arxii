@@ -397,14 +397,14 @@ names, glosses) is authored in admin.
   `ADDRESSED_PROMPT_KINDS` drives visibility. Web: `POST /api/gm/prompts/<id>/confirm/`
   (branches on kind), `.../hold/`, `.../override/` (`{reason}`), with `standoff_group_name`,
   `standoff_cause_label`, `standoff_reason` and `resolution_note` on the row. Telnet:
-  `gm prompt confirm|hold <id>`, `gm prompt override <id> <reason>`; `gm prompts` lists the
+  `gm prompt confirm|hold <id>`, `gm prompt override <id>=<reason>`; `gm prompts` lists the
   proposal summary. Scene end closes open decision prompts.
 - **GM morale control** (`services/gm_morale.py`, `shift_group_morale`): SHAKE or STEADY moves
   every active member one morale state (to exactly the next threshold going down, one past it
   going up), records a `StandoffMoraleRuling`, clears any override, tests causes, and the room
   gets "<group> falters." / "breaks." / "steadies." (system strings). Refused without a reason,
   outside a standoff, or when no member's tier has morale. Web:
-  `POST /api/combat/<id>/standoff-morale/`; telnet `gm standoff shake|steady <group> <reason>`.
+  `POST /api/combat/<id>/standoff-morale/`; telnet `gm standoff shake|steady <group>=<reason>`.
 - **GM view** (`services/gm_view.py`, `build_gm_standoff_view`): every group with cause and
   whether it fires now (read without lapsing an override), drives with strengths and whether
   read, faction rules with a staff-facing label (`faction_rule_label`), the participants each

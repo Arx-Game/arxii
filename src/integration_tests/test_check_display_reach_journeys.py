@@ -228,7 +228,7 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
         """Regression for #5373. The edge note printed the picker's own label for the band."""
         with patch("world.checks.services.random.randint", return_value=95):
             told = self.telnet(
-                self.ravenna, "gm check Ysmay Tracking=daunting edge=a rope is rigged"
+                self.ravenna, "gm check Ysmay for Tracking=daunting edge=a rope is rigged"
             )
         self.assertIn(" [Edge makes it Tough: a rope is rigged]", told)
 

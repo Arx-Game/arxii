@@ -75,7 +75,8 @@ class GMStandoffTelnetTests(TestCase):
         cmd.raw_string = f"{cmd_cls.key} {args}"
         cmd.msg = mock.Mock()
         cmd.func()
-        return "\n".join(str(c.args[0]) for c in cmd.msg.call_args_list)
+        told = [c.args[0] for c in cmd.msg.call_args_list if c.args]
+        return "\n".join(str(each[0] if isinstance(each, tuple) else each) for each in told)
 
     def _propose(self) -> GMPrompt:
         with mock.patch(CHECK, return_value=forced(-2)):
@@ -99,8 +100,8 @@ class GMStandoffTelnetTests(TestCase):
 
         prompt = self._second_proposal(steps=1)
         text = self._run(CmdGMDashboard, f"prompt override {prompt.pk}")
-        self.assertIn("Give a reason", text)
-        self._run(CmdGMDashboard, f"prompt override {prompt.pk} PLACEHOLDER reason")
+        self.assertIn("gm prompt override <prompt_id>= <reason>", text)
+        self._run(CmdGMDashboard, f"prompt override {prompt.pk}=PLACEHOLDER reason")
         prompt.refresh_from_db()
         self.assertEqual(prompt.resolution_note, "Overridden: PLACEHOLDER reason")
 
@@ -118,7 +119,7 @@ class GMStandoffTelnetTests(TestCase):
 
     def test_gm_standoff_shake_by_name(self) -> None:
         with mock.patch("actions.definitions.gm_standoff._announce"):
-            text = self._run(CmdGMDashboard, f"standoff shake {GROUP} PLACEHOLDER reason")
+            text = self._run(CmdGMDashboard, f"standoff shake {GROUP}=PLACEHOLDER reason")
         self.assertEqual(text, f"{GROUP} falters.")
         for member in self.members:
             member.refresh_from_db()
@@ -126,14 +127,14 @@ class GMStandoffTelnetTests(TestCase):
 
     def test_gm_standoff_needs_a_reason(self) -> None:
         text = self._run(CmdGMDashboard, "standoff shake")
-        self.assertIn("Usage: gm standoff", text)
+        self.assertIn("gm standoff shake <group>= <reason>", text)
 
     def test_standoff_shows_the_gm_view_to_the_gm(self) -> None:
         text = self._run(CmdStandoff, "")
         self.assertIn("(GM)", text)
         self.assertIn("Cause: Orders (holds)", text)
         # "|" starts a telnet colour code, so the GM hint carries none.
-        self.assertIn("gm standoff shake <group id> <reason> (or steady)", text)
+        self.assertIn("gm standoff shake <group>=<reason> (or steady)", text)
 
     def test_standoff_shows_the_public_summary_to_an_onlooker(self) -> None:
         onlooker = CharacterSheetFactory().character

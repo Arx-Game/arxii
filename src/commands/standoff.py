@@ -529,7 +529,7 @@ def _render_gm_view(view: GMStandoffView) -> list[str]:
     for group in view.groups:
         lines.extend(_render_gm_group(group))
     # No pipe characters: on telnet "|" starts a colour code.
-    lines.append("GM: gm standoff shake <group id> <reason> (or steady)")
+    lines.append("GM: gm standoff shake <group>=<reason> (or steady)")
     return lines
 
 

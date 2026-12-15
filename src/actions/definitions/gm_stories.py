@@ -17,7 +17,7 @@ from django.db.models import Model
 
 from actions.base import Action
 from actions.definitions.covenant_inputs import OwnCovenant, acting_membership
-from actions.inputs.kinds import InputKind, Record, Text
+from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
 from world.gm.models import GMProfile
@@ -637,6 +637,8 @@ class ClaimGroupStoryRequestAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {"request_id": Number(minimum=1)}
 
     def execute(
         self,

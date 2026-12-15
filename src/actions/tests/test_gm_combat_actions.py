@@ -18,6 +18,7 @@ from actions.definitions.gm_combat import (
     SpawnCreatureAction,
     UpdateEncounterSettingsAction,
 )
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.registry import get_action
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -796,7 +797,7 @@ class GMTriggerDramaticBeatActionTests(GMCombatActionTestBase):
     def test_missing_reason_is_refused(self) -> None:
         result = GMTriggerDramaticBeatAction().run(self.senior_actor, target=self.player_actor)
         self.assertFalse(result.success)
-        self.assertIn("reason", result.message.lower())
+        self.assertEqual(result.message, TARGET_MISSING_MESSAGE)
 
     def test_missing_target_is_refused(self) -> None:
         result = GMTriggerDramaticBeatAction().run(self.senior_actor, reason="no target given")

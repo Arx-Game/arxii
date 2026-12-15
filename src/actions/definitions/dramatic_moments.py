@@ -185,6 +185,8 @@ class DismissGMPromptAction(_DramaticMomentSuggestionActionBase):
     name: str = "Dismiss GM Prompt"
     icon: str = "x"
 
+    inputs: ClassVar[dict[str, InputKind]] = {"prompt_id": Number(minimum=1)}
+
     def execute(self, actor, context=None, **kwargs: Any) -> ActionResult:
         from core_management.permissions import is_staff_observer  # noqa: PLC0415
         from world.gm.exceptions import GMPromptError  # noqa: PLC0415
@@ -201,7 +203,11 @@ class DismissGMPromptAction(_DramaticMomentSuggestionActionBase):
             dismiss_gm_prompt(prompt, resolver=account)
         except GMPromptError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, data={"prompt_id": prompt.pk})
+        return ActionResult(
+            success=True,
+            message="Dismissed; the authored text goes out on its own.",
+            data={"prompt_id": prompt.pk},
+        )
 
 
 def _active_scene_here(actor: ObjectDB | None) -> Scene | None:  # noqa: OBJECTDB_PARAM - the actor

@@ -106,7 +106,7 @@ is playable immediately, with no Functionary placement in the chain:
   NPC shelf (`RosterType.NPC`) + an active `RosterTenure` binding it to the
   GM's own account. `description`, when given, writes
   `CharacterSheet.additional_desc` via `set_physical_description`. Telnet:
-  `gm npc <name>[=<description>]` (`CmdGMDashboard`, `commands/gm_ops.py`);
+  `gm npc name=<name> [description=<text>]` (`CmdGMDashboard`, `commands/gm_ops.py`);
   Action: `mint_story_npc` (`actions/definitions/gm_npcs.py`).
 - **Heavyweight claim** — `finalize_gm_character(draft, claim_as_npc=True)`
   (`world/character_creation/services.py`) is the full-CG sibling: a GM runs
@@ -164,10 +164,8 @@ carries, a skill's rating included).
   NPCStatlinePreset | None = None`; `MintStoryNPCAction` gains an optional
   `preset` kwarg, resolved by natural key inside the Action (an unknown name
   refuses the whole mint — no partial mint with a silently-dropped preset).
-  Telnet: `gm npc <name>[=<description>] [preset=<name>]` (`CmdGMDashboard`,
-  `commands/gm_ops.py`) — `preset=` is pulled off the tail before the
-  existing `<name>[=<description>]` split runs, so it composes with a
-  description.
+  Telnet: `gm npc name=<name> [description=<text>] [preset=<name>]`
+  (`CmdGMDashboard`, `commands/gm_ops.py`); the three clauses are read in any order.
 - **API:** `NPCStatlinePresetViewSet` (`/api/roster/npc-presets/`,
   read-only, `IsGMOrStaff`, `SearchFilter` on `name`, standard pagination)
   feeds a preset `Select` in the #3426 mint dialog (`GMDashboardPage`).

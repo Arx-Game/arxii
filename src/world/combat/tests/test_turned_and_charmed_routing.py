@@ -343,6 +343,7 @@ class CmdGMConditionRoutingTelnetTests(TestCase):
         cmd = CmdGMDashboard()
         cmd.caller = self.gm_actor
         cmd.args = args
+        cmd.switches = []
         cmd.raw_string = f"gm {args}".strip()
         cmd.func()
         return [str(c.args[0]) for c in self.gm_actor.msg.call_args_list if c.args]

@@ -19,10 +19,11 @@ a player-safe message rather than silently minting with no statline.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.inputs.kinds import InputKind, Text
 from actions.kwarg_parsing import truthy_kwarg
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
@@ -49,6 +50,12 @@ class MintStoryNPCAction(Action):
     category: str = "gm"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "name": Text(),
+        "description": Text(optional=True),
+        "preset": Text(optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]

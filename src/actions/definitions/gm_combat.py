@@ -19,9 +19,10 @@ from actions.definitions.encounter_inputs import (
     EncounterParticipant,
     NamedNpc,
 )
+from actions.definitions.gm_inputs import as_target
 from actions.definitions.magic_shapes import PositionHere
 from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Target, Text
-from actions.inputs.shapes import NamedRow
+from actions.inputs.shapes import NamedRow, RealPerson
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
@@ -1130,6 +1131,12 @@ class GMTriggerDramaticBeatAction(Action):
     icon: str = "sparkles"
     category: str = "combat"
     target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(
+            RealPerson(GMLevel.SENIOR, anywhere=False), optional=True, wire=as_target
+        ),
+        "reason": Text(),
+    }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 

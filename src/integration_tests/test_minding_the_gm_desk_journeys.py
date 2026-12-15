@@ -17,6 +17,7 @@ from evennia.utils.ansi import strip_ansi
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.gm.constants import GMLevel, GMPromptGroup, GMPromptKind, GMPromptStatus, GMTableStatus
 from world.gm.factories import (
     GMLevelCapFactory,
@@ -33,6 +34,7 @@ from world.magic.factories import (
 from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.narrative.constants import GemitReach
 from world.narrative.models import Gemit, NarrativeMessageDelivery
+from world.room_features.factories import TrapFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import (
     PersonaFactory,
@@ -321,9 +323,12 @@ class AnsweringAPrompt(JourneyCase):
         self.assertNotIn(f"gm prompt dismiss {moment.pk}", listed)
         self.assertIn("Narration prompts waiting: 1", self.telnet(self.hobb, "gm dashboard"))
 
-        usage = "Usage: gm prompt send <id> | gm prompt dismiss <id> | gm prompt done <id>"
+        usage = "gm prompt send <prompt_id>\ngm prompt dismiss <prompt_id>"
         self.assertIn(usage, self.telnet(self.hobb, "gm prompt frobnicate 1"))
-        self.assertIn(usage, self.telnet(self.hobb, "gm prompt send abc"))
+        self.assertIn(
+            "'prompt_id' must be a whole number of 1 or more.",
+            self.telnet(self.hobb, "gm prompt send abc"),
+        )
 
         with self.captureOnCommitCallbacks(execute=True):
             self.assertIn("Sent and closed.", self.telnet(self.hobb, f"gm prompt send {prompt.pk}"))
@@ -698,3 +703,65 @@ class ProclaimingToTheRealm(JourneyCase):
             self.telnet(self.marrow, "gemit/society = Hello."),
         )
         self.assertEqual(Gemit.objects.count(), 3)
+
+
+class RunningTheTraps(JourneyCase):
+    """Hobb runs the scene in the Trapped Hall and arms and disarms its trap by number."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.hall = self.make_room("The Trapped Hall")
+        self.profile = RoomProfileFactory(objectdb=self.hall)
+        self.hobb = self.make_player("Hobb", room=self.hall)
+        self.ysmay = self.make_player("Ysmay", room=self.hall)
+        GMProfileFactory(account=self.account_of(self.hobb), level=GMLevel.JUNIOR)
+        scene = SceneFactory(location=self.profile, is_active=True)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.hobb), is_gm=True)
+        self.trap = TrapFactory(room_profile=self.profile, name="Spike Pit", is_armed=True)
+
+    def test_the_gm_lists_disarms_and_rearms_a_trap_by_its_number(self) -> None:
+        listed = self.telnet(self.hobb, "gm trap list")
+        self.assertIn(f"[{self.trap.pk}] Spike Pit - armed", listed)
+        self.assertIn(
+            "You disarm Spike Pit.", self.telnet(self.hobb, f"gm trap disarm {self.trap.pk}")
+        )
+        self.trap.refresh_from_db()
+        self.assertFalse(self.trap.is_armed)
+        self.assertIn("You arm Spike Pit.", self.telnet(self.hobb, f"gm trap arm {self.trap.pk}"))
+        self.trap.refresh_from_db()
+        self.assertTrue(self.trap.is_armed)
+
+    def test_what_the_line_refuses(self) -> None:
+        for line in ("gm trap arm", "gm trap frobnicate"):
+            self.assertIn("gm trap arm <trap_id>", self.telnet(self.hobb, line), line)
+        self.assertIn(
+            "'trap_id' must be a whole number of 1 or more.",
+            self.telnet(self.hobb, "gm trap arm banana"),
+        )
+        self.assertIn("There is no such trap here.", self.telnet(self.hobb, "gm trap arm 999999"))
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "gm trap list"))
+
+
+class MintingAStoryNpc(JourneyCase):
+    """Hobb mints a Story NPC from the line; a player without GM standing cannot."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lantern = self.make_room("The Lantern")
+        self.hobb = self.make_player("Hobb", room=self.lantern)
+        self.ysmay = self.make_player("Ysmay", room=self.lantern)
+        GMProfileFactory(account=self.account_of(self.hobb), level=GMLevel.JUNIOR)
+        GMLevelCapFactory(level=GMLevel.JUNIOR, max_story_npcs=2)
+
+    def test_the_name_and_the_description_are_written_as_clauses(self) -> None:
+        told = self.telnet(self.hobb, "gm npc name=Old Tom description=A grim watchman.")
+        self.assertIn("Old Tom minted as a Story NPC", told)
+        self.assertTrue(CharacterSheet.objects.filter(character__db_key="Old Tom").exists())
+
+    def test_what_the_line_refuses(self) -> None:
+        self.assertIn("gm npc name=<name>", self.telnet(self.hobb, "gm npc"))
+        self.assertIn(
+            "No statline preset named 'Nobody'.",
+            self.telnet(self.hobb, "gm npc name=Old Tom preset=Nobody"),
+        )
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "gm npc name=Old Tom"))

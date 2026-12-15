@@ -689,27 +689,36 @@ read it when working on a specific command. The traps that apply to every comman
   to a *reach*: `gemit <msg>` (game-wide), `gemit/society <a>,<b> = <msg>`, or `gemit/org <a>,<b> =
   <msg>` (members of those societies/orgs, by active persona). No body is ever generated. Player/
   covenant-targeted story emits are a separate, non-public tool — not this command.
-- **`gm_ops.py`**: `CmdGMDashboard` (`gm`, alias `gmdashboard`) — `gm dashboard` (#2004, the
-  GM's queue/tables/evidence read-out) plus the GM adjudication toolkit subverbs (#2118),
-  thin `parse_kv_and_flags` parsing + `action.run()` over the three Actions in
-  `actions/definitions/gm_adjudication.py`: `gm check [find <term>]` / `gm check <character>
-  <check-type>=<band> [edge=<reason>|setback=<reason>]` (`InvokeCatalogCheckAction` — a
-  multi-word check-type name must be referenced by pk, since the check-type name IS the
-  key token and can't be pre-registered as a multiword key), `gm award <character>
-  xp=<amount>|dev=<trait> amount=<n>|hare=<organization> reason=<text>` (`GMAwardAction`
-  — `hare=` mints a Golden Hare from the named org via `mint_favor_token`, #2428; org name
-  resolves by pk-or-name, and `reason=` is required — it becomes the token's
-  `provenance_note`), `gm condition
-  <character> condition=<name> [severity=<n>] [duration=<n>] [note=<text>]`
-  (`GMApplyConditionAction`). Every player path of `gm check`, `gm award` and `gm condition`
-  (with `remove`) is typed through the handler in
-  `integration_tests/test_refereeing_the_table_journeys.py` (#3657 tranche 7); the
-  hand-built `tests/test_gm_ops_adjudication.py` keeps only `gm dramatic` for the combat
-  group, and a new `gm` subverb gets its lines in that journey module. `gm prompts` (#4101)
+- **`gm_ops.py`**: `CmdGMDashboard` (`gm`, alias `gmdashboard`) reads every sub-verb through a
+  form (#5350) and reaches a thin action: `gm`/`gm dashboard` (`GMDashboardAction`, #2004, the
+  GM's queue/tables/evidence read-out), `gm claim <request_id>`, and the GM adjudication
+  toolkit (#2118). A character is one in the GM's own room, found as a GM tool finds one (a
+  masked character also by real name, for a GM who holds the action's standing); the web GM
+  panel still sends the character's number as `target`. `gm check find <term>` and bare `gm
+  check` list the catalog (`FindCatalogChecksAction`); `gm check <character> for
+  <check>=<difficulty> [edge=<reason>] [setback=<reason>]` rolls one (`InvokeCatalogCheckAction`;
+  the check is a catalog row found by name or number, the difficulty a word); `gm award
+  <character> xp=<n> | dev=<trait> amount=<n> | hare=<organization> | stat=<trait> |
+  technique=<name>` with `[reason=<text>]` (`GMAwardAction`; `hare=` mints a Golden Hare via
+  `mint_favor_token`, #2428, and its `reason=` becomes the token's `provenance_note`); `gm
+  condition <character> condition=<name> [severity=<n>] [duration=<n>] [note=<text>]`
+  (`GMApplyConditionAction`) and `gm condition remove <character> condition=<name>
+  reason=<text>` (`GMRemoveConditionAction`); `gm dramatic <character> reason=<text>`
+  (`GMTriggerDramaticBeatAction`); `gm suggest <kind>=<text>`
+  (`SubmitCatalogSuggestionAction`); `gm trap list|arm <id>|disarm <id>`; `gm summon
+  <character>` (`SummonPlayerAction`, the one tool that reaches a player anywhere); `gm npc
+  name=<name> [description=<text>] [preset=<name>]` (`MintStoryNPCAction`). Every player path of
+  `gm check`, `gm award` and `gm condition` (with `remove`) is typed through the handler in
+  `integration_tests/test_refereeing_the_table_journeys.py` (#3657 tranche 7); `gm trap` and
+  `gm npc` are in `test_minding_the_gm_desk_journeys.py`; the hand-built
+  `tests/test_gm_ops_adjudication.py` keeps only `gm dramatic` for the combat group. `gm idle`
+  stays its own command (staff only); the command refuses `gm idle` from anyone else as an
+  unknown command before it reads any form. `gm prompts` (#4101, `ListGMPromptsAction`)
   lists the caller's PENDING/NARRATED
   GM prompts for the scene active where they stand, via `visible_prompts_for_location`,
   the one visibility source the REST queue also reads, so a muted GM or one standing
-  outside any scene sees the same thing on both faces. `gm prompt send <id>` narrates
+  outside any scene sees the same thing on both faces. `gm prompt send <id>`
+  (`SendGMPromptDefaultsAction`) narrates
   whichever of a prompt's two authored defaults (room, private) isn't already covered
   through the linked `EmitAction`/`PemitAction`, then closes the prompt: a GM never
   needs a separate `done` for a prompt sent this way. `gm prompt dismiss <id>` /
@@ -717,9 +726,10 @@ read it when working on a specific command. The traps that apply to every comman
   closing one that has already been narrated, same backend close, `DismissGMPromptAction`).
   `gm prompts` labels each row with the verbs that resolve it: a dramatic-moment row names
   `moment confirm|dismiss <id>`, since `gm prompt` closes narration kinds only. A standoff
-  proposal row (#4354) names `gm prompt confirm|hold <id>` and `gm prompt override <id>
-  <reason>` (`gm_standoff_confirm`/`_hold`/`_override`), and `gm standoff shake|steady
-  <group id or name> <reason>` is the GM morale control (`gm_standoff_morale`). A being answer
+  proposal row (#4354) names `gm prompt confirm|hold <id>` and `gm prompt override <id>=<reason>`
+  (`gm_standoff_confirm`/`_hold`/`_override`), and `gm standoff shake|steady
+  <group id or name>=<reason>` is the GM morale control (`gm_standoff_shake`/`_steady`, thin
+  subclasses of `gm_standoff_morale`). A being answer
   row (#4333 slice 4, a stewarded being's closed pledge) names `gm prompt answer <id>`: bare, it
   lists the being's answers at or below the tier (`answer=<id>`), whether the GM's own text is
   allowed (`text=<words> [clue=<id>]`, Success and above) and the catalogue clues;

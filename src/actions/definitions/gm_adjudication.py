@@ -21,13 +21,19 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.db import transaction
 
 from actions.base import Action
+from actions.definitions.gm_inputs import as_target
 from actions.definitions.gm_shift import resolve_band_shift
 from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Target, Text
+from actions.inputs.shapes import NamedRow, RealPerson
 from actions.prerequisites import IsSceneGMPrerequisite, MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.utils.gm_resolution import resolve_model_by_pk_or_name
+from world.checks.catalog_invocation import catalog_queryset
+from world.checks.models import CheckType
 from world.gm.constants import GMLevel
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import InteractionMode
 
 if TYPE_CHECKING:
@@ -56,6 +62,16 @@ _AWARD_TYPES = (
 # target character — extracted to satisfy the duplicated-literal SonarCloud
 # smell (python:S1192).
 MSG_TARGET_REQUIRED = "A target character is required."
+
+
+def _catalog_checks(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return catalog_queryset()
+
+
+def _character_here(level: str) -> Target:
+    """A GM tool's character: one in the actor's room when the actor holds ``level``. The web
+    GM panel sends the character's number as ``target``, which passes through untouched."""
+    return Target(RealPerson(level, anywhere=False), optional=True, wire=as_target)
 
 
 def _resolve_gm_profile(actor: ObjectDB) -> Any | None:
@@ -148,6 +164,16 @@ class InvokeCatalogCheckAction(Action):
     icon: str = "dice"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.SENIOR),
+        "check": Record(
+            NamedRow(CheckType, _catalog_checks), optional=True, wire=IdUnder("check_type_ref")
+        ),
+        "difficulty": Choice(DifficultyChoice, optional=True),
+        "edge_reason": Text(optional=True),
+        "setback_reason": Text(optional=True),
+        "query": Text(optional=True),
+    }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
@@ -249,6 +275,29 @@ class InvokeCatalogCheckAction(Action):
 
 
 @dataclass
+class FindCatalogChecksAction(InvokeCatalogCheckAction):
+    """``gm check find <term>``: search the check catalog by name, stat+skill trait or
+    description snippet; no term lists the head of the catalog (#2118, Decision 4).
+
+    The find mode of ``InvokeCatalogCheckAction`` as an action of its own, so the typed line
+    has nothing to invoke: no character, no check, no band.
+    """
+
+    key: str = "gm_find_checks"
+    name: str = "Find Catalog Checks"
+    icon: str = "search"
+    inputs: ClassVar[dict[str, InputKind]] = {"query": Text(optional=True)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return self._find(kwargs)
+
+
+@dataclass
 class GMAwardAction(Action):
     """JUNIOR-tier GM action: award XP or development points to a participant (#2118).
 
@@ -296,6 +345,18 @@ class GMAwardAction(Action):
     icon: str = "star"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
+    # Typed, the kind of award is the option given (``xp=5``, ``dev=Strength amount=2``); the
+    # web sends ``award_type`` with ``amount``, ``trait_ref``, ``org_ref`` or ``technique_ref``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.JUNIOR),
+        "xp": Number(minimum=1, optional=True),
+        "amount": Number(minimum=1, optional=True),
+        "dev": Text(optional=True),
+        "hare": Text(optional=True),
+        "stat": Text(optional=True),
+        "technique": Text(optional=True),
+        "reason": Text(optional=True),
+    }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
@@ -312,8 +373,11 @@ class GMAwardAction(Action):
         if target is None:
             return ActionResult(success=False, message=MSG_TARGET_REQUIRED)
 
+        kwargs = _typed_award(kwargs)
         award_type = str(kwargs.get("award_type") or "").strip().lower()
         description = str(kwargs.get("description") or "").strip()
+        if not award_type:
+            return ActionResult(success=False, message=_SAY_WHAT_TO_AWARD)
 
         if award_type == _AWARD_TYPE_XP:
             return self._award_xp(actor, target, kwargs.get("amount"), description)
@@ -596,6 +660,36 @@ def _resolve_granting_tenure(actor: ObjectDB) -> Any:
     return entry.current_tenure
 
 
+_SAY_WHAT_TO_AWARD = (
+    "Say what to award: xp=<amount>, dev=<trait> amount=<n>, hare=<organization>,"
+    " stat=<trait> or technique=<name>."
+)
+
+# The option typed for each kind of award, and the key the body reads its value under.
+_TYPED_AWARDS = (
+    ("xp", _AWARD_TYPE_XP, "amount"),
+    ("dev", _AWARD_TYPE_DEVELOPMENT, "trait_ref"),
+    ("hare", _AWARD_TYPE_FAVOR_TOKEN, "org_ref"),
+    ("stat", _AWARD_TYPE_STAT, "trait_ref"),
+    ("technique", _AWARD_TYPE_TECHNIQUE, "technique_ref"),
+)
+
+
+def _typed_award(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with the award a typed line names written as the web writes it."""
+    read = dict(kwargs)
+    if not read.get("description") and read.get("reason"):
+        read["description"] = read["reason"]
+    if read.get("award_type"):
+        return read
+    for option, award_type, key in _TYPED_AWARDS:
+        if read.get(option) is not None:
+            read["award_type"] = award_type
+            read[key] = read[option]
+            break
+    return read
+
+
 def _coerce_positive_int(value: Any) -> int | None:
     """Return ``value`` as a positive int, or ``None`` if it isn't one.
 
@@ -650,7 +744,7 @@ def _resolve_condition_bounds(kwargs: dict[str, Any]) -> tuple[int, int | None] 
         severity = coerced
 
     duration_rounds = None
-    duration_raw = kwargs.get("duration_rounds")
+    duration_raw = kwargs.get("duration_rounds", kwargs.get("duration"))
     if duration_raw is not None:
         coerced = _coerce_positive_int(duration_raw)
         if coerced is None:
@@ -753,6 +847,13 @@ class GMApplyConditionAction(Action):
     icon: str = "sparkles"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.JUNIOR),
+        "condition_ref": Text(),
+        "severity": Number(minimum=1, optional=True),
+        "duration": Number(minimum=1, optional=True),
+        "note": Text(optional=True),
+    }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
@@ -861,6 +962,11 @@ class GMRemoveConditionAction(Action):
     icon: str = "sparkles"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.JUNIOR),
+        "condition": Text(),
+        "reason": Text(),
+    }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 
@@ -984,6 +1090,10 @@ class SummonPlayerAction(Action):
     icon: str = "compass"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
+    # The one GM tool that reaches a player who is not here: that is the point of a summon.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(RealPerson(GMLevel.JUNIOR), optional=True, wire=as_target),
+    }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     gm_gated_targets: ClassVar[bool] = True
 

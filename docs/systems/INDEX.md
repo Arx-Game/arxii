@@ -4389,8 +4389,8 @@ GM at a given level may author (#2000, ADR-0097).
   `magic.learn_technique` seam, passing `origin=AcquisitionOrigin.GM_GRANT` and
   `source=AccessChangeSource.GM_AWARD` with `ap_cost=0` for an immediate mint),
   `GMApplyConditionAction` (key `gm_apply_condition` — `apply_condition` against an
-  authored `ConditionTemplate` via `get_by_name`, same JUNIOR floor). Telnet: `gm check [find
-  <term>]` / `gm check <char> <check-type>=<band> [edge=<reason>|setback=<reason>]`, `gm award
+  authored `ConditionTemplate` via `get_by_name`, same JUNIOR floor). Telnet: `gm check find
+  <term>` / `gm check <char> for <check>=<band> [edge=<reason>] [setback=<reason>]`, `gm award
   <char> xp=<amount>|dev=<trait> amount=<n>|hare=<organization> reason=<text>|stat=<trait>|
   technique=<name>`, `gm condition <char>
   condition=<name> [severity=<n>] [duration=<n>] [note=<text>]` (`commands/gm_ops.py`'s
@@ -4697,7 +4697,7 @@ GM at a given level may author (#2000, ADR-0097).
   character on the NPC shelf with the same tenure hand-off instead of tenure-less
   on Available, gated by the same `check_story_npc_cap`. **Action + telnet:**
   `MintStoryNPCAction` (key `mint_story_npc`, `actions/definitions/gm_npcs.py`,
-  `MinimumGMLevelPrerequisite(JUNIOR)`); `gm npc <name>[=<description>]`
+  `MinimumGMLevelPrerequisite(JUNIOR)`); `gm npc name=<name> [description=<text>]`
   (`CmdGMDashboard`, `commands/gm_ops.py`). **API:**
   `CharacterDraftViewSet.finalize_gm`'s `claim_as_npc` body flag;
   `FinalizeForTableDialog`'s matching checkbox. **Leak fix:** `RosterEntryViewSet`

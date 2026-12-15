@@ -683,7 +683,13 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   (`gm_open_standoff`, kwarg `encounter_id`) opens a standoff before round one. The last two
   are gated to the encounter scene's GM or staff. Web: `GMPromptViewSet` confirm/hold/override
   and `CombatEncounterViewSet` `standoff-morale`/`open-standoff`; telnet `gm prompt
-  confirm|hold|override` and `gm standoff shake|steady`.
+  confirm|hold|override` and `gm standoff shake|steady`, which reach `GMStandoffShakeAction` and
+  `GMStandoffSteadyAction` (`gm_standoff_shake`, `gm_standoff_steady`), thin subclasses of
+  `GMStandoffMoraleAction` that fix the direction. `actions/definitions/gm_dashboard.py` holds the
+  `gm` reads: `GMDashboardAction` (`gm_dashboard`), `ListGMPromptsAction` (`list_gm_prompts`)
+  and `SendGMPromptDefaultsAction` (`send_gm_prompt_defaults`); `gm_inputs.py` holds the
+  `GMStandoffGroup` shape and `as_target`, which writes a found character under `target` for the
+  GM actions that still read it (the web GM panel sends it there).
 
   **Battle-front composition (#2225):** `_execute_technique_entrance` calls
   `_resolve_battle_context(actor_sheet, scene)` before dispatching. When the

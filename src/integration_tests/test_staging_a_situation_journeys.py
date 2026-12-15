@@ -171,7 +171,7 @@ class StagingASituation(JourneyCase):
         self.assertEqual(suggestion.proposal_kind, CatalogSuggestionProposalKind.NEW_SITUATION)
         self.assertEqual(suggestion.proposal_text, "A dockside smuggling scene.")
         self.assertIn(
-            "Usage: gm suggest <kind>=<text>",
+            "gm suggest <new_situation|check_fit|difficulty_guide|pool_guide|other>=",
             self.telnet(self.hobb, "gm suggest not a valid grammar"),
         )
         self.assertIn(

@@ -30,7 +30,8 @@ class GMBeingAnswerTelnetTests(StewardTestBase):
         cmd.raw_string = f"gm {args}"
         cmd.msg = mock.Mock()
         cmd.func()
-        return "\n".join(str(c.args[0]) for c in cmd.msg.call_args_list)
+        told = [c.args[0] for c in cmd.msg.call_args_list if c.args]
+        return "\n".join(str(each[0] if isinstance(each, tuple) else each) for each in told)
 
     def test_listing_then_sending_an_authored_answer(self) -> None:
         answer = self._full_answer("Success")

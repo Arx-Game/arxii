@@ -393,8 +393,10 @@ class GMPromptApiTest(TestCase):
         present = CharacterSheetFactory()
         present.character.location = room
         present.character.save()
+        narrator = self._gm_character()
+        narrator.location = room
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=self._gm_character()),
+            mock.patch("world.gm.views.character_for_request", return_value=narrator),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=scene),
         ):
             resp = self._client(self.gm).post(

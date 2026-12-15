@@ -504,7 +504,7 @@ def prompt_telnet_commands(prompt: GMPrompt) -> str:
     if prompt.kind == GMPromptKind.STANDOFF_CAUSE:
         return (
             f"gm prompt confirm {prompt.pk} | gm prompt hold {prompt.pk}"
-            f" | gm prompt override {prompt.pk} <reason>"
+            f" | gm prompt override {prompt.pk}=<reason>"
         )
     if prompt.kind == GMPromptKind.BEING_ANSWER:
         return f"gm prompt answer {prompt.pk} | gm prompt dismiss {prompt.pk}"

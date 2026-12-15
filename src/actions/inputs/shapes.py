@@ -827,7 +827,13 @@ class RealPerson(Shape):
     """
 
     minimum_level: str
+    # False finds only a character in the actor's own room (a GM tool aimed at who is here).
+    anywhere: bool = True
     web_suffixes: ClassVar[tuple[str, ...]] = (PERSONA_ID_SUFFIX,)
+
+    @property
+    def needs_room(self) -> bool:  # type: ignore[override]
+        return not self.anywhere
 
     def _standing(self, actor: ObjectDB) -> bool:
         from actions.prerequisites import MinimumGMLevelPrerequisite  # noqa: PLC0415
@@ -848,7 +854,7 @@ class RealPerson(Shape):
             return []
         standing = self._standing(actor)
         found = find_for_gm_tool(
-            actor, text, gate_passed=standing, global_search=standing, quiet=True
+            actor, text, gate_passed=standing, global_search=standing and self.anywhere, quiet=True
         )
         people = [person for each in found if (person := _as_person(each)) is not None]
         return [each for each in people if self.admits(actor, each, bound)]

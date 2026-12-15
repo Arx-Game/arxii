@@ -402,6 +402,9 @@ class PrayAction(Action):
         )
 
 
+_NO_BEING_PROMPT = "There is no such being answer prompt."
+
+
 def _optional_row(model, kwargs: dict[str, Any], key: str):
     """The row for ``kwargs[key]`` (an instance or a pk), None when absent, or an error."""
     value = kwargs.get(key)
@@ -491,6 +494,80 @@ def _broadcast_rite_line(sheet, rite, actor: ObjectDB) -> None:
 
     persona = active_persona_for_sheet(sheet)
     broadcast_room_line(persona, f"{persona.name} performs {rite.name}.", location=actor.location)
+
+
+def _web_answer_keys(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with a typed ``answer=``, ``miracle=`` or ``clue=`` also under the key the web
+    sends it (``answer_id``)."""
+    read = dict(kwargs)
+    for typed, sent in (("answer", "answer_id"), ("miracle", "miracle_id"), ("clue", "clue_id")):
+        if read.get(sent) is None and read.get(typed) is not None:
+            read[sent] = read[typed]
+    return read
+
+
+def _answer_options(prompt, account) -> ActionResult:
+    """What the steward can send for a prompt: the being's answers at or below the tier,
+    whether their own text is allowed, and the clues they may attach (#4333 slice 4)."""
+    from world.gm.constants import GMPromptKind  # noqa: PLC0415
+    from world.worship.steward_services import (  # noqa: PLC0415
+        answer_options,
+        answer_window_ends,
+        catalogue_clues,
+        may_write_free_text,
+        prompt_summary,
+    )
+
+    if prompt.kind != GMPromptKind.BEING_ANSWER:
+        return ActionResult(success=False, message=_NO_BEING_PROMPT)
+    if prompt.rite_performance_id is not None:
+        return ActionResult(success=True, message=_live_answer_options(prompt, account))
+    if prompt.pledge is None:
+        return ActionResult(success=False, message=_NO_BEING_PROMPT)
+    details = prompt.pledge
+    lines = [prompt_summary(prompt), f"  Pledge: {details.pledge.name}."]
+    if details.prayer is not None:
+        lines.append(f"  Prayer: {details.prayer.text}")
+    for answer in answer_options(details):
+        first = (answer.answer_text or answer.delay_text).strip().splitlines()[0][:80]
+        lines.append(f"  answer={answer.pk} ({answer.outcome_tier.name}) {first}")
+    if may_write_free_text(details):
+        clues = catalogue_clues(details.pledge.being)
+        clue_text = ", ".join(f"clue={c.pk} {c.name}" for c in clues) or "none linked"
+        lines.append(f"  text=<your words> is allowed. Clues you may attach: {clue_text}.")
+    else:
+        lines.append("  Your own text is allowed on Success and Critical Success only.")
+    ends = answer_window_ends(prompt)
+    lines.append(
+        f"  Dismissed or unanswered by {ends:%Y-%m-%d %H:%M}, an authored answer is drawn."
+    )
+    return ActionResult(success=True, message="\n".join(lines))
+
+
+def _live_answer_options(prompt, account) -> str:
+    """What a scene GM can send for a rite performed in their scene (#4333 slice 5)."""
+    from world.worship.live_services import live_panel  # noqa: PLC0415
+    from world.worship.steward_services import prompt_summary  # noqa: PLC0415
+
+    panel = live_panel(prompt, account=account)
+    lines = [prompt_summary(prompt)]
+    if panel.limit_reason:
+        lines.append(f"  {panel.limit_reason} Nothing more can be sent this week.")
+    for option in panel.answers:
+        answer = option.answer
+        first = (answer.answer_text or answer.delay_text).strip().splitlines()[0][:80]
+        lines.append(
+            f"  answer={answer.pk} ({answer.outcome_tier.name}, sent {option.used_count} times)"
+            f" {first}"
+        )
+    for miracle_option in panel.miracles:
+        miracle = miracle_option.miracle
+        state = miracle_option.reason or "may be performed"
+        lines.append(f"  miracle={miracle.pk} {miracle.name}: {state}")
+    if panel.may_adapt:
+        lines.append("  Add text=<words> to answer=<id> to edit the answer's main text.")
+    lines.append("  gm prompt dismiss sends nothing.")
+    return "\n".join(lines)
 
 
 def _answer_live_rite(prompt, account, answer, kwargs: dict[str, Any]) -> ActionResult:
@@ -888,6 +965,17 @@ class AnswerBeingPromptAction(Action):
     category: str = "worship"
     target_type: TargetType = TargetType.SELF
 
+    # Typed, the answer, the miracle and the clue are numbers (``answer=3``); the web sends them
+    # as ``answer_id``, ``miracle_id`` and ``clue_id``. A line that sends none of them and no
+    # words lists what the steward can send.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "prompt_id": Number(minimum=1),
+        "answer": Number(minimum=1, optional=True),
+        "miracle": Number(minimum=1, optional=True),
+        "clue": Number(minimum=1, optional=True),
+        "text": Text(optional=True),
+    }
+
     def execute(
         self, actor: ObjectDB | None, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -898,7 +986,7 @@ class AnswerBeingPromptAction(Action):
         from world.worship.models import Answer  # noqa: PLC0415
         from world.worship.steward_services import send_steward_answer  # noqa: PLC0415
 
-        account = kwargs.get("account")
+        account = acting_account(actor, kwargs)
         if account is None and actor is not None:
             from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
 
@@ -909,6 +997,9 @@ class AnswerBeingPromptAction(Action):
             return ActionResult(success=False, message=not_yours)
         if not is_staff_observer(account) and prompt.addressed_to_id != account.pk:
             return ActionResult(success=False, message=not_yours)
+        kwargs = _web_answer_keys(kwargs)
+        if not any(kwargs.get(key) for key in ("answer_id", "miracle_id", "clue_id", "text")):
+            return _answer_options(prompt, account)
         answer, error = _optional_row(Answer, {"answer": kwargs.get("answer_id")}, "answer")
         if error is not None:
             return error
