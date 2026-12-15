@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from core.table_cache import cached_table_rows
-from world.checks.constants import ModifierLane, step_up
+from world.checks.constants import LANES_READ_FROM_LEVEL_ZERO, ModifierLane, step_up
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_models import (
     LevelTier,
@@ -49,11 +49,13 @@ class BaselineTable:
     def baseline(self, level: int) -> int:
         """The typical total at ``level``, read from the row authored at exactly that level.
 
-        Level 0 is 0 points by definition. A level below 0 mirrors its positive twin: level
-        ``-n`` is ``-baseline(n)``. Raises ``ModifierConfigError`` when a positive level has
-        no row of its own; nothing fills it in.
+        Level 0 is 0 points by definition, except on a lane staff author from level 0
+        (``LANES_READ_FROM_LEVEL_ZERO``: a thread starts at level 0 and earns perk points
+        there), which reads its row at 0. A level below 0 mirrors its positive twin: level
+        ``-n`` is ``-baseline(n)``. Raises ``ModifierConfigError`` when a level that is read
+        from a row has none of its own; nothing fills it in.
         """
-        if level == 0:
+        if level == 0 and self.lane not in LANES_READ_FROM_LEVEL_ZERO:
             return 0
         if level < 0:
             return -self.baseline(-level)

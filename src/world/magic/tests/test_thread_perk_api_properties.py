@@ -216,7 +216,8 @@ class NewPerksOpenTests(HypothesisTestCase):
         self, per_ten: int, old: int, new: int
     ) -> None:
         """The demo's imbue result reads "10 perk points earned." for a climb that earned 10."""
-        _write_baselines((0, 0), (10, per_ten), (20, 2 * per_ten), (30, 3 * per_ten))
+        # One row per thread level: nothing fills in a level between two rows.
+        _write_baselines(*((level, level // 10 * per_ten) for level in range(31)))
         thread = ThreadFactory(level=new)
 
         gained = max(0, (new // 10 - old // 10) * per_ten)
