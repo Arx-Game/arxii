@@ -43,6 +43,9 @@ class RefusalReason(StrEnum):
     NO_SHELTER = "no_shelter"
     NO_SCENE = "no_scene"
     NO_FUNCTIONARY = "no_functionary"
+    NO_INTERACTION = "no_interaction"
+    INTERACTION_ENDED = "interaction_ended"
+    ALREADY_IN_INTERACTION = "already_in_interaction"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -55,6 +58,9 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_SHELTER: "There is no shelter you can reach.",
     RefusalReason.NO_SCENE: "No scene is running here.",
     RefusalReason.NO_FUNCTIONARY: "No {role} functionary is here.",
+    RefusalReason.NO_INTERACTION: "You are not speaking with anyone.",
+    RefusalReason.INTERACTION_ENDED: "That conversation has ended.",
+    RefusalReason.ALREADY_IN_INTERACTION: "You are already speaking with someone; end that first.",
 }
 
 
