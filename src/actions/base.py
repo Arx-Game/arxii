@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from actions.errors import InputRefused
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
 from actions.inputs.binding import bind_inputs
 from actions.prerequisites import Prerequisite
 from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType, character_of
+from world.checks.exceptions import ModifierConfigError
 from world.scenes.reachability import UnreachableError
 from world.scenes.thread_services import InteractionThreadError
 
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from actions.models import ActionEnhancement, ActionTemplate
     from actions.types import TargetFilters
     from flows.scene_data_manager import SceneDataManager
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -443,6 +447,36 @@ class Action:
         context.kwargs.update(bound)
         return None
 
+    def _execute_or_refuse(self, actor: ObjectDB | None, context: ActionContext) -> ActionResult:
+        """``execute()``, where a refusal it raises reads as a failed result, not a traceback."""
+        try:
+            result = self.execute(actor, context=context, **context.kwargs)
+        except (InteractionThreadError, UnreachableError) as error:
+            # UnreachableError (#3787 Task 4) is the telnet sibling of the REST
+            # submit_pose 400: create_interaction/record_interaction refuse a
+            # tagged persona who cannot receive the row before anything is
+            # written. str(error) is the player-facing detail; venue_hint is
+            # the actionable half (spec decision 4) -- the REST refusal ships
+            # it as a separate `hint` field, so append it here to give telnet
+            # the same direction (#3787 Task 8). Guarded against duplication:
+            # a caller that omits `message` gets venue_hint back as str(error)
+            # too, so only append when the two actually differ.
+            message = str(error)
+            hint = error.venue_hint
+            if hint and hint != message:
+                message = f"{message} {hint}"
+            result = ActionResult(success=False, message=message)
+        except ModifierConfigError:
+            # An authored row the act reads is missing or lies past the level ladder (#5350).
+            # Staff read why in the log; the player is told, in the shared line, that it
+            # cannot be done now. Nothing leaves the action as a traceback.
+            logger.exception(
+                "%s needs an authored row that is missing, running for %s", self.key, actor
+            )
+            refusal = InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NOT_SET_UP)
+            result = ActionResult(success=False, message=refusal.user_message)
+        return result
+
     def run(
         self,
         actor: ObjectDB | None,
@@ -531,23 +565,7 @@ class Action:
                 return self._emit_result(actor, context, cost_failure)
 
         # Execute with potentially modified kwargs
-        try:
-            context.result = self.execute(actor, context=context, **context.kwargs)
-        except (InteractionThreadError, UnreachableError) as error:
-            # UnreachableError (#3787 Task 4) is the telnet sibling of the REST
-            # submit_pose 400: create_interaction/record_interaction refuse a
-            # tagged persona who cannot receive the row before anything is
-            # written. str(error) is the player-facing detail; venue_hint is
-            # the actionable half (spec decision 4) -- the REST refusal ships
-            # it as a separate `hint` field, so append it here to give telnet
-            # the same direction (#3787 Task 8). Guarded against duplication:
-            # a caller that omits `message` gets venue_hint back as str(error)
-            # too, so only append when the two actually differ.
-            message = str(error)
-            hint = error.venue_hint
-            if hint and hint != message:
-                message = f"{message} {hint}"
-            context.result = ActionResult(success=False, message=message)
+        context.result = self._execute_or_refuse(actor, context)
 
         # Run post-effects
         for effect in context.post_effects:

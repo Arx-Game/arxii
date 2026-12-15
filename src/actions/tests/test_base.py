@@ -2,13 +2,14 @@
 
 from dataclasses import dataclass
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.base import Action
 from actions.prerequisites import Prerequisite
 from actions.registry import ACTIONS_BY_KEY, get_action, get_actions_for_target_type
 from actions.types import ActionContext, ActionResult, TargetType
 from evennia_extensions.factories import ObjectDBFactory
+from world.checks.exceptions import ModifierConfigError
 
 
 @dataclass
@@ -72,7 +73,38 @@ class GatedTestAction(Action):
         return ActionResult(success=True, message="unlocked")
 
 
+@dataclass
+class MissingRowTestAction(Action):
+    key: str = "missing_row"
+    name: str = "Missing row"
+    icon: str = "test"
+    category: str = "test"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: object,
+        context: ActionContext | None = None,
+        **kwargs: object,
+    ) -> ActionResult:
+        msg = "The check lane has no level baseline rows."
+        raise ModifierConfigError(msg)
+
+
 class ActionBaseTests(TestCase):
+    @tag("regression")
+    def test_a_missing_authored_row_is_logged_and_refused_in_the_shared_line(self):
+        """Regression for #5350. A level with no row raised out of ``execute()`` as a traceback
+        to the player. It is a logged configuration error, and the player reads the shared
+        line."""
+        actor = ObjectDBFactory(db_key="Alice")
+
+        with self.assertLogs("actions.base", level="ERROR"):
+            result = MissingRowTestAction().run(actor)
+
+        assert result.success is False
+        assert result.message == "That cannot be done now. Staff have not finished setting this up."
+
     def test_action_run_calls_execute(self):
         action = SimpleTestAction()
         actor = ObjectDBFactory(db_key="Alice")

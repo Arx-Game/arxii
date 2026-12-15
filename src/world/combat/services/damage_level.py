@@ -738,7 +738,10 @@ def resistance_levels(
     threads. ``shift_points`` is what this hit takes off. The net points turn into a signed
     share of a level at ``holder_level`` (``points_to_level_share``), so the same number counts
     for less against a higher level.
-    Untyped damage is Physical. 0 with no resistance, no Physical row, or no level ladder.
+    Untyped damage is Physical. 0 with no resistance or no Physical row. Raises
+    ``ModifierConfigError`` when the ladder cannot place the points: the CHECK lane has no
+    baseline rows, or the resistance reaches past the top authored level. An undefined level is
+    an error, never a silent 0 (#5350): the action seam logs it and refuses in the shared line.
     """
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
 
@@ -753,10 +756,7 @@ def resistance_levels(
     points -= shift_points
     if not points:
         return Decimal(0)
-    try:
-        return points_to_level_share(points, holder_level=holder_level)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level_share(points, holder_level=holder_level)
 
 
 def _sheet_toughness(
