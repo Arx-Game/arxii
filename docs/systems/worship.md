@@ -326,12 +326,16 @@ three independent, stackable conditions make one count.
   push never precedes a record that could roll back. A revealed source appends
   "You know whose vision this is: <being>." to the delivered prose; the stored `body`
   stays the GM's words.
-- Actions (`actions/definitions/worship.py`): `PrayAction` (`pray`: `being` /
-  `being_name`, `text`), `SendVisionAction` (`vision_send`, staff only: `recipient` /
-  `recipient_name`, `being` / `being_name`, `body`, `reveal_source`, `prayer`, `clue`,
-  `episode` ids). Telnet (`commands/worship.py`): `pray[/ap <n>][/for <character>]
-  <being>=<words>` (`/ap` spends AP praying at a holy site; `/for` prays for a character present, named by the
-  face they present), `vision[/reveal] <character>/<being>=<prose>`, `vision/prayer <id> ...` (Admin).
+- Actions (`actions/definitions/worship.py`): `PrayAction` (`pray`: inputs `being`,
+  `on_behalf_of`, `ap`, `text`; the web sends `being_id`, `on_behalf_of_persona_id`),
+  `SendVisionAction` (`vision_send`, staff only: inputs `recipient` (found as a GM tool finds a
+  real name), `being`, `prayer`, `reveal` and `body`; `clue` and `episode` ids ride along from
+  the web dialog). The being, pledge and carried-item inputs are in `worship_inputs.py`
+  (`ACTIVE_BEING`, `OfferedPledge`) and the three listings (`invocation_options`,
+  `pledge_own`, `pledge_offers`) in `worship_listings.py`. Telnet (`commands/worship.py`, all
+  on forms): `pray [ap=<n>] <being>=<words>` (`ap=` spends AP praying at a holy site),
+  `pray [ap=<n>] for <character> to <being>=<words>` (a character present, named by the face
+  they present), `vision[/reveal] [prayer=<id>] <character> from <being>=<prose>` (Admin).
 - Delivery presentation: a VISIONS message is the one narrative category with its own
   tag and colour, `|G[VISION]|n` on telnet (Arx 1's green), and the frame carries
   `category` so the web feed files it as its own `vision` kind; see the narrative doc.
@@ -704,8 +708,8 @@ means to the one giving it up:
   dashboard row read the same signals. The room hears "<name> sacrifices <item> at
   <being>'s shrine." for each item, then, since #4530, the giver's own line verbatim when
   they wrote one (`sacrifice_items(..., player_line=)`, at most 200 characters, kept on each
-  offering as `CeremonyOffering.player_line`; web dialog field, telnet `sacrifice <item> ;
-  <line>`).
+  offering as `CeremonyOffering.player_line`; web dialog field `line`, telnet `sacrifice <item>
+  line=<line>`).
 - `record_offering` (ceremonies) uses the same reading: the officiant's devotion is
   `effective points x CeremonyConfig.devotion_per_offering_point` and is not rolled (the
   rite's own roll is the check); it shares the weekly limit. `finish_ceremony` prestige drops
@@ -762,8 +766,10 @@ finding the item is the errand.
 - Web: the sheet's Worship section (Pray, Sacrifice, Pledge yourself; the pledge card in three
   labelled parts with each credit's calculation and Close once ready); the room panel's
   holy-site line (`HolySiteBlock`).
-- Telnet: `pledge`, `pledge <being>`, `pledge <being>/<pledge>[=<prayer>]`, `pledge/close`,
-  `sacrifice <item>[,<item>...][=<being>][ ; <your own line>]`.
+- Telnet: `pledge`, `pledge <being>`, `pledge <pledge> to <being>[=<prayer>]`,
+  `pledge/close[=<item>,...]` (`/accept` accepts the pact), `sacrifice <item>[,<item>...]
+  [=<being>] [line=<your own line>]`; the web sends `being_id`, `pledge_id`, `item_ids`, `line`
+  and `accept`.
 - Admin: the **Being Service builder** (`/admin/_being_service/<being>/`,
   `web/admin/being_service/`): favored resonances (with deed favor and the last 30 days'
   grants to the being's worshippers by source), favored facets, every pledge type (with how
@@ -1089,7 +1095,7 @@ miracles whose own threshold is above the gate, beings with miracles and no pool
 
 **API**: `GET /api/worship/miracles/` — staff-facing catalog browser
 (`IsAdminUser`). The player calls on a being through the `pray` action (web dialog, telnet
-`pray`, `pray/ap`, `pray/for`); `GET /api/worship/owed-favor/` shows what they owe.
+`pray`, `pray ap=`, `pray for`); `GET /api/worship/owed-favor/` shows what they owe.
 
 **GM narration (#4101):** `perform_divine_intervention` calls `_route_miracle` instead of
 broadcasting `miracle.narrative_text` directly: `route_narratable_event(NarratableEvent(

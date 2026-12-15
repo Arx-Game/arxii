@@ -218,7 +218,8 @@ class KeepingWhatMatters(JourneyCase):
         with force_check_outcome(self.success):
             self.telnet(
                 self.wenna,
-                "sacrifice frayed climbing rope ; The wind keeps what it is given. [player line]",
+                "sacrifice frayed climbing rope"
+                " line=The wind keeps what it is given. [player line]",
             )
 
         heard = list(
@@ -410,7 +411,7 @@ class WhatTheBeingAsksFor(JourneyCase):
         self,
     ) -> None:
         request = self._staff_writes_the_request()
-        self.telnet(self.ysmay, "pledge Ombrin/Keep the lamp")
+        self.telnet(self.ysmay, "pledge Keep the lamp to Ombrin")
         card = self.telnet(self.ysmay, "pledge")
         self.assertIn("Ombrin asks for:", card)
         self.assertIn(
@@ -437,7 +438,7 @@ class WhatTheBeingAsksFor(JourneyCase):
         self.assertIn("weathervane pin: 1 of 1 given", after)
 
     def test_the_same_pin_when_nothing_asked_for_it_is_given_up_for_nothing(self) -> None:
-        self.telnet(self.ysmay, "pledge Ombrin/Keep the lamp")
+        self.telnet(self.ysmay, "pledge Keep the lamp to Ombrin")
         pin = _carry(self.ysmay, "weathervane pin", days=1, value=2)
 
         with force_check_outcome(self.success) as capture:

@@ -935,11 +935,13 @@ class WebDispatchTests(PledgeTestBase):
         from actions.definitions.worship import PrayAction, SacrificeAction, TakePledgeAction
 
         character = self.sheet.character
-        prayed = PrayAction().run(actor=character, being=self.being.pk, text="[prayer]")
-        taken = TakePledgeAction().run(actor=character, pledge=self.pledge.pk, prayer="")
+        prayed = PrayAction().run(actor=character, being_id=self.being.pk, text="[prayer]")
+        taken = TakePledgeAction().run(actor=character, pledge_id=self.pledge.pk, prayer="")
         item = self._carried_item(20, facet=self.silk)
         with force_check_outcome(self.outcomes["Success"]):
-            given = SacrificeAction().run(actor=character, item_ids=[item.pk], being=self.being.pk)
+            given = SacrificeAction().run(
+                actor=character, item_ids=[item.pk], being_id=self.being.pk
+            )
 
         self.assertTrue(prayed.success, prayed.message)
         self.assertTrue(taken.success, taken.message)

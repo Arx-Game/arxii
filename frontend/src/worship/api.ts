@@ -63,14 +63,14 @@ export interface PrayOptions {
   onBehalfOfPersonaId?: number;
 }
 
-/** Dispatch `pray` as `characterId`: `{ being: id, text, ap?, on_behalf_of_persona_id? }`. */
+/** Dispatch `pray` as `characterId`: `{ being_id, text, ap?, on_behalf_of_persona_id? }`. */
 export function pray(
   characterId: number,
   being: number,
   text: string,
   options: PrayOptions = {}
 ): Promise<DispatchResult> {
-  const payload: Record<string, unknown> = { being, text };
+  const payload: Record<string, unknown> = { being_id: being, text };
   if (options.ap) payload.ap = options.ap;
   if (options.onBehalfOfPersonaId != null) {
     payload.on_behalf_of_persona_id = options.onBehalfOfPersonaId;
@@ -150,13 +150,13 @@ export function renouncePact(characterId: number, beingId: number): Promise<Disp
   return dispatchCanvasAction(characterId, 'pact_renounce', { being_id: beingId });
 }
 
-/** Dispatch `pledge_take` as `characterId`: `{ pledge: id, prayer }`. */
+/** Dispatch `pledge_take` as `characterId`: `{ pledge_id, prayer }`. */
 export function takePledge(
   characterId: number,
   pledge: number,
   prayer: string
 ): Promise<DispatchResult> {
-  return dispatchCanvasAction(characterId, 'pledge_take', { pledge, prayer });
+  return dispatchCanvasAction(characterId, 'pledge_take', { pledge_id: pledge, prayer });
 }
 
 /** Dispatch `pledge_close` as `characterId`: perform the open pledge's closing rite, giving
@@ -168,11 +168,11 @@ export function closePledge(
 ): Promise<DispatchResult> {
   return dispatchCanvasAction(characterId, 'pledge_close', {
     ...(itemIds.length > 0 ? { item_ids: itemIds } : {}),
-    ...(acceptPact ? { accept_pact: true } : {}),
+    ...(acceptPact ? { accept: true } : {}),
   });
 }
 
-/** Dispatch `sacrifice` as `characterId`: `{ item_ids, being?, player_line? }`. The optional
+/** Dispatch `sacrifice` as `characterId`: `{ item_ids, being_id?, line? }`. The optional
  * line is the giver's own, heard in the room after the system line (#4530). */
 export function sacrifice(
   characterId: number,
@@ -182,7 +182,7 @@ export function sacrifice(
 ): Promise<DispatchResult> {
   return dispatchCanvasAction(characterId, 'sacrifice', {
     item_ids: itemIds,
-    ...(being != null ? { being } : {}),
-    ...(playerLine ? { player_line: playerLine } : {}),
+    ...(being != null ? { being_id: being } : {}),
+    ...(playerLine ? { line: playerLine } : {}),
   });
 }

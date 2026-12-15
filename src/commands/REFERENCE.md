@@ -320,12 +320,13 @@ read it when working on a specific command. The traps that apply to every comman
   lip-service choice is the web dialog's). Typed in `AnsweringAConversion`, with the rite
   opened by `ceremony/conversion` and concluded by `ceremony/finish`, the convert's worship
   read back (the hand-built `tests/test_conversion_command.py` is gone).
-- **`worship.py`**: `CmdPray` (`pray[/ap <n>][/for <character>] <being>=<words>`, `PrayAction`: AP spent
-  praying at a holy site earns favor up to a weekly limit; in dire straits it is one graded roll,
-  for oneself or, with `/for`, for a character present, #4349), `CmdVision` (`vision[/reveal] <character>/<being>=<prose>`,
-  `vision/prayer <id> ...`, `cmd:perm(Admin)`, `SendVisionAction` spending the being's pool
+- **`worship.py`**: `CmdPray` (`pray [ap=<n>] <being>=<words>` and `pray [ap=<n>] for <character> to
+  <being>=<words>`, `PrayAction`: AP spent praying at a holy site earns favor up to a weekly
+  limit; in dire straits it is one graded roll, for oneself or, with `for`, for a character
+  present, #4349), `CmdVision` (`vision[/reveal] [prayer=<id>] <character> from <being>=<prose>`,
+  `cmd:perm(Admin)`, `SendVisionAction` spending the being's pool
   and delivering the prose as a VISIONS narrative message), `CmdInvoke`, `CmdPledge` and
-  `CmdSacrifice` (#3779, #4333). `pray` and `vision` are typed in `PrayingAndTheVision` and `CallingOnTheGodsInDanger`
+  `CmdSacrifice` (#3779, #4333), all on forms (#5350): `invoke [<being>]` is `InvocationOptionsAction`, bare `pledge` is `OwnPledgeAction`, `pledge <being>` is `PledgeOffersAction`, `pledge <pledge> to <being>[=<prayer>]` is `TakePledgeAction`, `pledge/close[=<item>,...]` is `ClosePledgeAction` and `sacrifice <item>,...[=<being>] [line=<words>]` is `SacrificeAction`. `pray` and `vision` are typed in `PrayingAndTheVision` and `CallingOnTheGodsInDanger`
   (#3657 tranche 16; the hand-built `tests/test_worship_commands.py`, which mocked the
   actions, is gone); `pledge` and `sacrifice` in `integration_tests/pipeline/
   test_pledge_telnet_e2e.py` and `test_item_that_fed_resonance_journeys.py`.

@@ -224,7 +224,7 @@ class FavorInvocationTelnetTests(TestCase):
         ActionTemplateFactory(name="Persuade", check_type=CheckTypeFactory(name="Persuasion"))
         if hasattr(self.room, "_active_scene_cache"):
             del self.room._active_scene_cache
-        _run(CmdPersuade, self.ysmay, "Hobb /invoke Ombrin=[player line]")
+        _run(CmdPersuade, self.ysmay, "Hobb invoke=Ombrin line=[player line]")
 
         request = SceneActionRequest.objects.get()
         self.assertEqual(

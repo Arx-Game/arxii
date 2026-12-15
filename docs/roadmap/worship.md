@@ -70,7 +70,7 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
   and a pledge's closing rite easing its roll (`rite_ease_per_point`); keepsakes of the being
   she carries and its Relic (`Relic.invocation_points`) easing the call within the meaning
   cap, in the picker, `invoke` and the staff invocation page; the giver's own line on a
-  sacrifice (`CeremonyOffering.player_line`, telnet `sacrifice ... ; <line>`, the dialog's
+  sacrifice (`CeremonyOffering.player_line`, telnet `sacrifice ... line=<line>`, the dialog's
   field), heard in the room verbatim after the system line. **#4462 is complete.** Not built,
   by design: a replica made from a kept design (a later feature).
   Keepsakes stay as ruled by the owner (removable later if they turn out redundant); a

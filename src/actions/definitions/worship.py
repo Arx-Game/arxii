@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action, ActionResult
+from actions.definitions.worship_inputs import ACTIVE_BEING, OfferedPledge
+from actions.inputs.kinds import Flag, InputKind, Number, Record, Target, Text
+from actions.inputs.requirements import IsItem
+from actions.inputs.shapes import Carried, PersonSeen, RealPerson
 from actions.types import ActionContext, TargetType
+from world.gm.constants import GMLevel
 
 if TYPE_CHECKING:
     from world.worship.types import ClosingOutcome
@@ -320,13 +325,13 @@ def _sheet_of(actor: ObjectDB):
 class PrayAction(Action):
     """Pray to a being in your own words (#3779).
 
-    kwargs:
-        being / being_name: whom the prayer is to.
+    Inputs:
+        being: whom the prayer is to.
         text: the words.
         ap: at a shrine or temple of the being, the action points to spend praying (#4349);
             favor is earned by the points, up to the weekly limit.
-        on_behalf_of_persona_id (web) / on_behalf_of_name (telnet): a character here in dire
-            straits to pray for. The roll and its cost are yours; the help lands on them.
+        on_behalf_of: a character here in dire straits to pray for. The roll and its cost are
+            yours; the help lands on them.
     """
 
     key: str = "pray"
@@ -335,27 +340,32 @@ class PrayAction(Action):
     category: str = "worship"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "being": Record(ACTIVE_BEING),
+        "on_behalf_of": Target(PersonSeen(not_self=True), optional=True),
+        "ap": Number(minimum=1, optional=True),
+        "text": Text(),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from world.worship.exceptions import PrayerError  # noqa: PLC0415
         from world.worship.prayer_services import pray  # noqa: PLC0415
 
-        being, error = _resolve_being(kwargs)
-        if error is not None:
-            return error
+        being = kwargs["being"]
         sheet = _sheet_of(actor)
         if sheet is None:
             return ActionResult(success=False, message="You have no character sheet to pray with.")
-        ap, error = _prayer_ap(kwargs)
-        if error is not None:
-            return error
-        for_sheet, error = _prayed_for(actor, kwargs)
-        if error is not None:
-            return error
+        prayed_for = kwargs.get("on_behalf_of")
+        for_sheet = None if prayed_for is None else _sheet_of(prayed_for.character)
         try:
             outcome = pray(
-                sheet, being, str(kwargs.get("text") or ""), on_behalf_of=for_sheet, ap=ap
+                sheet,
+                being,
+                str(kwargs["text"]),
+                on_behalf_of=for_sheet,
+                ap=kwargs.get("ap") or 0,
             )
         except PrayerError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -391,74 +401,6 @@ class PrayAction(Action):
         )
 
 
-def _prayer_ap(kwargs: dict[str, Any]):
-    """(action points to spend praying, error): telnet sends a string, the web a number."""
-    raw = kwargs.get("ap")
-    if raw in (None, ""):
-        return 0, None
-    try:
-        ap = int(raw)
-    except (TypeError, ValueError):
-        return 0, ActionResult(success=False, message="Spend a whole number of action points.")
-    if ap < 0:
-        return 0, ActionResult(success=False, message="Spend a whole number of action points.")
-    return ap, None
-
-
-_NO_ONE_TO_PRAY_FOR = "There is no one here you can pray for."
-
-
-def _prayed_for(actor: ObjectDB, kwargs: dict[str, Any]):
-    """(the character prayed for, error): None when the prayer is for oneself.
-
-    The target is found only among the characters here, by the face each presents now: a
-    persona pk (the web) must be that face, a typed name (telnet) is matched against it. The
-    service then checks that the actor can see them and that they are in danger; every miss
-    is the same refusal.
-    """
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    persona_id = kwargs.get("on_behalf_of_persona_id")
-    name = (kwargs.get("on_behalf_of_name") or "").strip().lower()
-    if persona_id in (None, "") and not name:
-        return None, None
-    refusal = ActionResult(success=False, message=_NO_ONE_TO_PRAY_FOR)
-    location = actor.location
-    if location is None:
-        return None, refusal
-    for occupant in location.contents:
-        sheet = _sheet_of(occupant)
-        if sheet is None:
-            continue
-        try:
-            face = active_persona_for_sheet(sheet)
-        except Persona.DoesNotExist:
-            continue
-        if persona_id not in (None, ""):
-            if str(face.pk) == str(persona_id):
-                return sheet, None
-        elif matches_typed_name(actor, occupant, name):
-            return sheet, None
-    return None, refusal
-
-
-def _resolve_recipient(kwargs: dict[str, Any]):
-    from world.scenes.real_person import sheets_by_real_name  # noqa: PLC0415
-
-    recipient = kwargs.get("recipient")
-    if recipient is not None:
-        return recipient, None
-    name = (kwargs.get("recipient_name") or "").strip()
-    if not name:
-        return None, ActionResult(success=False, message="Name the recipient.")
-    sheet = sheets_by_real_name(name).first()
-    if sheet is None:
-        return None, ActionResult(success=False, message=f"No character '{name}' is known.")
-    return sheet, None
-
-
 def _optional_row(model, kwargs: dict[str, Any], key: str):
     """The row for ``kwargs[key]`` (an instance or a pk), None when absent, or an error."""
     value = kwargs.get(key)
@@ -476,9 +418,9 @@ def _optional_row(model, kwargs: dict[str, Any], key: str):
 class SendVisionAction(Action):
     """A GM sends a character a vision from a being (#3779). Staff only.
 
-    kwargs:
-        recipient / recipient_name, being / being_name, body,
-        reveal_source (bool), prayer (id), clue (id), episode (id).
+    Inputs: ``recipient`` (the character, by the real name a GM tool finds), ``being``,
+    ``body``, ``reveal`` (tell the recipient which being sent it) and ``prayer`` (the prayer
+    this answers). A Codex ``clue`` or an ``episode`` is attached by the web dialog.
     """
 
     key: str = "vision_send"
@@ -486,6 +428,14 @@ class SendVisionAction(Action):
     icon: str = "eye"
     category: str = "worship"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "recipient": Target(RealPerson(GMLevel.SENIOR)),
+        "being": Record(ACTIVE_BEING),
+        "prayer": Number(minimum=1, optional=True),
+        "reveal": Flag(),
+        "body": Text(),
+    }
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
@@ -503,12 +453,8 @@ class SendVisionAction(Action):
         account = actor.account if actor is not None else kwargs.get("account")
         if not isinstance(account, AccountDB) or not account.is_staff:
             return ActionResult(success=False, message="Only staff send visions.")
-        recipient, error = _resolve_recipient(kwargs)
-        if error is not None:
-            return error
-        being, error = _resolve_being(kwargs)
-        if error is not None:
-            return error
+        recipient = kwargs["recipient"].character.sheet_data
+        being = kwargs["being"]
         prayer, error = _optional_row(Prayer, kwargs, "prayer")
         if error is not None:
             return error
@@ -522,9 +468,9 @@ class SendVisionAction(Action):
             vision = send_vision(
                 recipient=recipient,
                 being=being,
-                body=str(kwargs.get("body") or ""),
+                body=str(kwargs["body"]),
                 sent_by=account,
-                reveal_source=bool(kwargs.get("reveal_source", False)),
+                reveal_source=bool(kwargs.get("reveal")),
                 prayer=prayer,
                 clue=clue,
                 episode=episode,
@@ -614,41 +560,12 @@ def _broadcast_onlooker_line(sheet, delivery, actor: ObjectDB) -> None:
     broadcast_room_line(active_persona_for_sheet(sheet), line, location=actor.location)
 
 
-def _resolve_pledge(kwargs: dict[str, Any]):
-    """(pledge, error): a ``pledge`` object or pk wins; else ``pledge_name`` + ``being_name``."""
-    from world.worship.models import Pledge  # noqa: PLC0415
-
-    pledge = kwargs.get("pledge")
-    if isinstance(pledge, Pledge):
-        return pledge, None
-    if pledge not in (None, ""):
-        row = Pledge.objects.filter(pk=pledge).select_related("being").first()
-        if row is None:
-            return None, ActionResult(success=False, message="No such pledge.")
-        return row, None
-    name = (kwargs.get("pledge_name") or "").strip()
-    being_name = (kwargs.get("being_name") or "").strip()
-    if not name or not being_name:
-        return None, ActionResult(success=False, message="Name the being and the pledge.")
-    row = (
-        Pledge.objects.filter(name__iexact=name, being__name__iexact=being_name, is_active=True)
-        .select_related("being")
-        .first()
-    )
-    if row is None:
-        return None, ActionResult(
-            success=False, message=f"{being_name} offers no pledge called '{name}'."
-        )
-    return row, None
-
-
 @dataclass
 class TakePledgeAction(Action):
     """Pledge yourself to a being (#4333 slice 2).
 
-    kwargs:
-        pledge: a ``Pledge`` or its pk; or ``pledge_name`` with ``being_name``.
-        prayer: optional words to the being, logged as a Prayer.
+    Inputs: ``pledge`` (one the ``being`` offers; the web sends its number alone) and
+    ``prayer`` (optional words to the being, logged as a Prayer).
     """
 
     key: str = "pledge_take"
@@ -656,6 +573,12 @@ class TakePledgeAction(Action):
     icon: str = "hand-heart"
     category: str = "worship"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "being": Record(ACTIVE_BEING, optional=True),
+        "pledge": Record(OfferedPledge()),
+        "prayer": Text(optional=True),
+    }
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
@@ -666,9 +589,7 @@ class TakePledgeAction(Action):
             take_pledge,
         )
 
-        pledge, error = _resolve_pledge(kwargs)
-        if error is not None:
-            return error
+        pledge = kwargs["pledge"]
         sheet = _sheet_of(actor)
         if sheet is None:
             return ActionResult(success=False, message="You have no character sheet.")
@@ -702,9 +623,9 @@ class ClosePledgeAction(Action):
     """Close your open pledge with its closing rite (#4333 slice 2, design 3).
 
     Needs the favor target reached. Performed in the live scene where you stand;
-    one is started if none runs. No shrine is required. ``accept_pact`` (True or
-    "true") accepts the pledge's pact offer, signed if the rite resolves it at
-    Success or better (#4341).
+    one is started if none runs. No shrine is required. ``accept`` accepts the pledge's pact
+    offer, signed if the rite resolves it at Success or better (#4341). ``items`` are given up
+    during the rite: their meaning eases its roll (#4530).
     """
 
     key: str = "pledge_close"
@@ -712,6 +633,13 @@ class ClosePledgeAction(Action):
     icon: str = "flame"
     category: str = "worship"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "items": Target(
+            Carried(), optional=True, many=True, kwarg_for_web="item_ids", needs=(IsItem(),)
+        ),
+        "accept": Flag(),
+    }
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
@@ -736,15 +664,12 @@ class ClosePledgeAction(Action):
         scene, error = _scene_to_close_in(actor, sheet)
         if error is not None:
             return error
-        items, error = _offered_items(actor, kwargs)
-        if error is not None:
-            return error
         try:
             outcome = close_pledge(
                 sheet,
                 scene=scene,
-                offered_items=items,
-                accept_pact=kwargs.get("accept_pact") in _TRUE_VALUES,
+                offered_items=kwargs.get("items") or [],
+                accept_pact=bool(kwargs.get("accept")),
             )
         except (PledgeError, WorshipRiteError) as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -809,7 +734,6 @@ def _closing_message(outcome: ClosingOutcome, being: str, *, awaiting: bool) -> 
 
 #: Spellings of a true boolean flag in an action's kwargs (web dispatch sends JSON
 #: true; a telnet or form caller may send the string).
-_TRUE_VALUES = (True, "true", "True", "1", 1)
 
 
 def _scene_to_close_in(actor: ObjectDB, sheet):
@@ -834,10 +758,9 @@ def _scene_to_close_in(actor: ObjectDB, sheet):
 class SacrificeAction(Action):
     """Sacrifice items you carry at a being's shrine or temple (#4333 slice 2).
 
-    kwargs:
-        item_ids: ItemInstance pks (web), or item_names to search your inventory (telnet).
-        being / being_name: optional, when the place is holy to two beings.
-        player_line: optional, your own line, heard in the room after the system line (#4530).
+    Inputs: ``items`` (what you carry), ``being`` (optional, when the place is holy to two
+    beings) and ``line`` (optional, your own line, heard in the room after the system line,
+    #4530).
     """
 
     key: str = "sacrifice"
@@ -845,6 +768,12 @@ class SacrificeAction(Action):
     icon: str = "flame"
     category: str = "worship"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "items": Target(Carried(), many=True, kwarg_for_web="item_ids", needs=(IsItem(),)),
+        "being": Record(ACTIVE_BEING, optional=True),
+        "line": Text(optional=True),
+    }
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
@@ -855,17 +784,12 @@ class SacrificeAction(Action):
         sheet = _sheet_of(actor)
         if sheet is None:
             return ActionResult(success=False, message="You have no character sheet.")
-        being = None
-        if kwargs.get("being") or kwargs.get("being_name"):
-            being, error = _resolve_being(kwargs)
-            if error is not None:
-                return error
-        items, error = _carried_items(actor, kwargs)
-        if error is not None:
-            return error
         try:
             outcome = sacrifice_items(
-                sheet, items, being=being, player_line=str(kwargs.get("player_line") or "")
+                sheet,
+                kwargs["items"],
+                being=kwargs.get("being"),
+                player_line=str(kwargs.get("line") or ""),
             )
         except PledgeError as exc:
             return ActionResult(success=False, message=exc.user_message)

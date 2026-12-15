@@ -131,7 +131,7 @@ class ReadingTheOfferTests(AcceptAtCloseBase):
 
 class AcceptingThePactTests(AcceptAtCloseBase):
     def test_accepting_at_success_signs_the_pact(self) -> None:
-        result = self._close_by_web("Success", accept_pact=True)
+        result = self._close_by_web("Success", accept=True)
 
         self.assertTrue(result.success, result.message)
         self.assertTrue(result.data["pact_signed"])
@@ -142,7 +142,7 @@ class AcceptingThePactTests(AcceptAtCloseBase):
         self.assertEqual(self._status(), ProjectStatus.COMPLETED)
 
     def test_accepting_at_partial_success_tells_her_no_pact_was_signed(self) -> None:
-        result = self._close_by_web("Partial Success", accept_pact=True)
+        result = self._close_by_web("Partial Success", accept=True)
 
         self.assertTrue(result.success, result.message)
         self.assertFalse(result.data["pact_signed"])

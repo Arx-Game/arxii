@@ -140,14 +140,14 @@ class PledgeTelnetTests(TestCase):
         self.assertIn("Your earning rate: 200%", out)
         self.assertIn("items with the Silk facet count x2", out)
 
-        _run(CmdPledge, self.ysmay, "Ombrin/The Silk Watch=[player prayer]")
+        _run(CmdPledge, self.ysmay, "The Silk Watch to Ombrin=[player prayer]")
         out = _said(self.ysmay)
         self.assertIn("You pledge yourself to Ombrin: The Silk Watch.", out)
         self.assertIn("Your earning rate with Ombrin: 200% (100% + 100% Chosen).", out)
         details = PledgeDetails.objects.get()
         # The pledge's own prayer spends no AP, so it earns nothing (#4349); 5 AP spent praying
         # at the shrine is 1 base favor, 2 at the Chosen's 200%, and counts toward the pledge.
-        _run(CmdPray, self.ysmay, "5 Ombrin=[a vigil at the shrine]", ["ap"])
+        _run(CmdPray, self.ysmay, "ap=5 Ombrin=[a vigil at the shrine]")
         self.assertIn("You spend 5 AP in prayer: +2 favor with Ombrin.", _said(self.ysmay))
 
         obj = ObjectDBFactory(db_key="silk scarf", db_typeclass_path="typeclasses.objects.Object")
@@ -193,7 +193,7 @@ class PledgeTelnetTests(TestCase):
         self.assertIsNotNone(PledgeDetails.objects.get(pk=details.pk).closing_performance)
 
     def test_close_before_the_target_is_refused(self) -> None:
-        _run(CmdPledge, self.ysmay, "Ombrin/The Silk Watch")
+        _run(CmdPledge, self.ysmay, "The Silk Watch to Ombrin")
         _run(CmdPledge, self.ysmay, "", switches=["close"])
         self.assertIn("has not reached its favor target", _said(self.ysmay))
 
@@ -226,7 +226,7 @@ class PledgeTelnetTests(TestCase):
         AnswerSacrificeLineFactory(
             answer=answer, facet=self.silk, text="[staff-authored sacrifice line: Silk facet]"
         )
-        _run(CmdPledge, self.ysmay, "Ombrin/The Silk Watch")
+        _run(CmdPledge, self.ysmay, "The Silk Watch to Ombrin")
         bump_devotion(self.ysmay.sheet_data, self.ombrin, 10)  # +20: at the target
 
         heard = self._onlooker_hears(CmdPledge, "", switches=["close"])
