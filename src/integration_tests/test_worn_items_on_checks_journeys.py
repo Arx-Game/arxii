@@ -102,13 +102,15 @@ class WornItemsOnChecks(JourneyCase):
     def carried(self, template: ItemTemplate, tier: QualityTier, key: str = "") -> ItemInstance:
         """A piece of ``template`` at ``tier``, in Ysmay's hands."""
         obj = ObjectDBFactory(db_key=key or template.name, location=self.ysmay)
-        return ItemInstanceFactory(
+        item = ItemInstanceFactory(
             template=template,
             game_object=obj,
             holder_character_sheet=self.ysmay.sheet_data,
             quality_tier=tier,
             custom_name=key,
         )
+        self.ysmay.carried_items.invalidate()  # a factory put it in her hands
+        return item
 
     def wear(self, name: str) -> None:
         self.assertIn(f"You equip {name}.", self.telnet(self.ysmay, f"wear {name}"))

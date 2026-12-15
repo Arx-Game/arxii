@@ -72,13 +72,16 @@ class CoinsInHand(JourneyCase):
 
     def test_the_purse_and_the_coin_are_checked(self) -> None:
         give_coppers(self.ysmay, 10)
-        usage = "Usage: withdraw coins <amount> (e.g. 'withdraw coins 3s 5c')"
+        usage = "withdraw coins <amount>"
         self.assertIn(usage, self.telnet(self.ysmay, "withdraw coins"))
-        self.assertIn(usage, self.telnet(self.ysmay, "withdraw coins 0c"))
+        self.assertIn(
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "withdraw coins 0c"),
+        )
         self.assertIn("Insufficient funds", self.telnet(self.ysmay, "withdraw coins 9g"))
         self.assertEqual(purse_balance(self.ysmay), 10)
 
-        self.assertIn("Deposit what?", self.telnet(self.ysmay, "deposit"))
+        self.assertIn("deposit <target>", self.telnet(self.ysmay, "deposit"))
         held_item(self.ysmay, "Rock")
         self.assertIn("That isn't your coin.", self.telnet(self.ysmay, "deposit Rock"))
         self.assertEqual(purse_balance(self.ysmay), 10)
@@ -135,15 +138,16 @@ class CoinsInHand(JourneyCase):
         told = self.telnet(self.ysmay, "steal Leather Purse")
         self.assertIn("You can't bring yourself to take that.", told)
         self.assertEqual(holder_of(purse), sheet_of(self.hobb).pk)
-        self.assertIn("Steal what?", self.telnet(self.ysmay, "steal"))
+        self.assertIn("steal <target> from <container>", self.telnet(self.ysmay, "steal"))
 
     def test_she_decides_who_may_open_her_chest(self) -> None:
         chest = held_item(self.ysmay, "Chest", is_container=True)
-        usage = "Usage: secure <container>=<open|friends|owner_only>"
+        usage = "secure <target>= <open|friends|owner_only>"
         self.assertIn(usage, self.telnet(self.ysmay, "secure"))
         self.assertIn(usage, self.telnet(self.ysmay, "secure Chest"))
         self.assertIn(
-            "That's not a valid access policy.", self.telnet(self.ysmay, "secure Chest=bogus")
+            "'policy' must be one of: open, friends, owner_only.",
+            self.telnet(self.ysmay, "secure Chest=bogus"),
         )
 
         told = self.telnet(self.ysmay, "secure Chest=owner_only")
@@ -157,7 +161,7 @@ class CoinsInHand(JourneyCase):
             self.hobb, "set_container_policy", target=chest.game_object, policy="open"
         )
         self.assertFalse(result.detail.success)
-        self.assertIn("You are not carrying that.", result.detail.message)
+        self.assertIn("'Chest' not found.", result.detail.message)
         chest.refresh_from_db()
         self.assertEqual(chest.access_policy, ContainerAccessPolicy.OWNER_ONLY)
 

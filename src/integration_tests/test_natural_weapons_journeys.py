@@ -301,11 +301,14 @@ class TheClawsNeverComeOff(_ClawedField):
         # Worn gear on a standing character is never on a thief's menu, so Wren is told
         # the claws are not there to take; the natural weapon refusal sits behind that.
         result = self.web(
-            self.wren, "steal", menu_target={"kind": "items", "target_id": self.claws.pk}
+            self.wren,
+            "steal",
+            menu_target={"kind": "items", "target_id": self.claws.pk},
+            labels={"menu_target": "claws"},
         )
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, "That isn't available.")
+        self.assertEqual(result.detail.message, "'claws' not found.")
         self.assert_still_clawed()
 
     def test_they_cannot_go_on_the_trade_table(self) -> None:

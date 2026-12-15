@@ -139,7 +139,7 @@ class AScarfThatHasFedItsWearer(JourneyCase):
         self.assertEqual(self.scarf.item_facets.filter(removed_at__isnull=True).count(), 0)
 
         with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=2)):
-            self.telnet(self.ysmay, f"craft facet Silk item={self.scarf_object.pk}")
+            self.telnet(self.ysmay, f"craft facet Silk on #{self.scarf.pk}")
 
         attached = list(self.scarf.item_facets.filter(removed_at__isnull=True))
         self.assertEqual([row.facet_id for row in attached], [self.silk.pk])

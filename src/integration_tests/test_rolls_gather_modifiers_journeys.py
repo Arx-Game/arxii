@@ -131,6 +131,7 @@ class _TheOldQuarry(JourneyCase):
         ItemInstanceFactory(
             template=template, game_object=obj, holder_character_sheet=self.ysmay.sheet_data
         )
+        self.ysmay.carried_items.invalidate()  # a factory put it in her hands
         self.assertIn("You equip Chalked Gloves.", self.telnet(self.ysmay, "wear Chalked Gloves"))
 
     def buff(self) -> None:
