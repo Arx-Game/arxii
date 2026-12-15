@@ -94,6 +94,14 @@ from actions.definitions.battles import (
     SpawnBattleUnitsAction,
     StageBattleMapAction,
 )
+from actions.definitions.blocking import (
+    BlockAction,
+    LiftBlockAction,
+    LiftMuteAction,
+    ListBlocksAction,
+    MuteAction,
+    ShareBlockAction,
+)
 from actions.definitions.boards import (
     EditBoardPostAction,
     ListBoardAction,
@@ -160,6 +168,10 @@ from actions.definitions.combat_maneuvers import (
     SuccorAction,
     UpgradeComboAction,
     UseItemManeuverAction,
+)
+from actions.definitions.combat_selections import (
+    ListPendingSelectionsAction,
+    SelectOptionAction,
 )
 from actions.definitions.combat_status import CombatCombosAction, CombatStatusAction
 from actions.definitions.comfort import ComfortAction
@@ -310,6 +322,8 @@ from actions.definitions.evidence import (
     DisposeEvidenceAction,
     ExamineEvidenceAction,
     GatherEvidenceAction,
+    ListCaseEvidenceAction,
+    ListEvidenceAction,
     ListFrameEvidenceAction,
     ProduceCaseEvidenceAction,
     StartFrameJobAction,
@@ -327,6 +341,7 @@ from actions.definitions.forms import (
     RevertFormAction,
     ShiftFormAction,
 )
+from actions.definitions.friends import AddFriendAction, ListFriendsAction, RemoveFriendAction
 from actions.definitions.functionaries import (
     ListFunctionariesAction,
     PlaceFunctionaryAction,
@@ -444,6 +459,7 @@ from actions.definitions.gossip import (
     SeekGossipAction,
     SuppressGossipAction,
 )
+from actions.definitions.grievances import ListGrievancesAction, RegisterGrievanceAction
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
 from actions.definitions.imbue import ImbueAction
 from actions.definitions.investigation import (
@@ -672,9 +688,23 @@ from actions.definitions.presence import (
 )
 from actions.definitions.primum import HarvestPrimumAction, ListPrimumOffersAction
 from actions.definitions.progression import (
+    AcceptMentoringAction,
+    AddSkillTrainingAction,
+    AddSpecializationTrainingAction,
     AnswerMentoringAction,
+    DeclineMentoringAction,
+    ListMentoringRequestsAction,
+    ListTrainingAction,
+    ListUnlocksAction,
     ManageTrainingAction,
+    PurchaseClassUnlockAction,
+    PurchaseLanguageBreakthroughAction,
+    PurchaseSkillBreakthroughAction,
+    PurchaseThreadUnlockAction,
     PurchaseUnlockAction,
+    RemoveTrainingAction,
+    StopMentoringAction,
+    UpdateTrainingAction,
 )
 from actions.definitions.progression_rewards import (
     ClaimKudosAction,
@@ -695,24 +725,40 @@ from actions.definitions.projects import (
     CheckContributeAction,
     DonateToProjectAction,
     LaunchPropagandaCampaignAction,
+    ListCampaignScalesAction,
+    ProjectStatusAction,
     StoryContributeAction,
 )
 from actions.definitions.quirks import (
+    QUIRK_VERB_ACTIONS,
     AnnotateTaggedCheckAction,
     CreateQuirkAction,
     DeleteQuirkAction,
     UpdateQuirkAction,
 )
+from actions.definitions.reflections import ListReflectablesAction
 from actions.definitions.relationships import (
     AdvanceLabelAwarenessAction,
     AdvanceRelationshipTierAction,
+    AdvanceTieAction,
+    BumpTieMinusAction,
+    BumpTiePlusAction,
     DeclareLabelAction,
+    DeclareTieAction,
     EndLabelAction,
+    EndTieAction,
+    ListTiesAction,
     RelationshipBumpAction,
+    RevealTieAction,
     SetTieAllocationAction,
+    SetTieApAction,
+    SetTieNoteAction,
     SetTieSummaryAction,
     ShiftLabelAction,
+    ShiftTieAction,
+    ShowTieAction,
 )
+from actions.definitions.resonance import ListResonancesAction, ResonanceHistoryAction
 from actions.definitions.ritual import PerformRitualAction
 from actions.definitions.room_features import (
     FundRoomWardAction,
@@ -729,39 +775,70 @@ from actions.definitions.round_pull import PullForTheRoundAction
 from actions.definitions.rounds import (
     EndRoundAction,
     ForceResolveRoundAction,
+    InterposeForAllyAction,
     InterposeSceneAction,
     JoinRoundAction,
     LeaveRoundAction,
     PassRoundAction,
     SetRoundModeAction,
+    SetSceneRoundAction,
     StartRoundAction,
+    SuccorAllyAction,
     SuccorSceneAction,
 )
 from actions.definitions.sanctum import (
+    ListSanctumsAction,
     SanctumAbsorbAction,
+    SanctumAbsorbHereAction,
     SanctumDissolveAction,
+    SanctumDissolveHereAction,
     SanctumHomecomingAction,
+    SanctumHomecomingHereAction,
     SanctumInstallAction,
+    SanctumInstallHereAction,
     SanctumPurgingAction,
+    SanctumPurgingHereAction,
     SanctumSeverAction,
+    SanctumSeverHereAction,
     SanctumWeaveAction,
+    SanctumWeaveHereAction,
 )
 from actions.definitions.scene_checks import (
+    AnswerCallAction,
     AnswerCheckCallAction,
+    CallCatalogCheckAction,
     CallForCheckAction,
+    DeclineCallAction,
     DeclineCheckCallAction,
+    ListCatalogChecksAction,
+    ProposeCatalogCheckAction,
     ProposeCheckAction,
+    RollCatalogCheckAction,
     SceneSelfCheckAction,
 )
 from actions.definitions.scene_reactions import (
+    EmojiPoseAction,
+    FavoritePoseAction,
+    ListReactionWindowsAction,
+    ReactEntranceAction,
+    ReactKudosAction,
+    ReactSpreadAssistAction,
     ReactToWindowAction,
+    ReactWitnessAction,
     ToggleFavoriteAction,
     ToggleReactionAction,
 )
 from actions.definitions.scenes import (
+    CancelDecisiveAction,
+    DecisiveStatusAction,
+    DropPrecapturedAction,
     FinishSceneAction,
     GrantSceneGMAction,
+    GrantSceneGMByNameAction,
+    ListPrecapturedAction,
+    MarkDecisiveBeatAction,
     MarkDecisiveCheckAction,
+    SceneStatusAction,
     StartSceneAction,
     TruncatePrecaptureAction,
 )
@@ -809,26 +886,45 @@ from actions.definitions.social_requests import (
     SettleRequestAction,
     TauntRequestAction,
 )
+from actions.definitions.soul_tether import (
+    BearTetherAction,
+    BraceStageAdvanceAction,
+    BurdenTetherAction,
+    DissolveTetherAction,
+    ListPleasAction,
+    RescueSinnerAction,
+)
 from actions.definitions.speaker_queue import (
     AdvanceSpeakerQueueAction,
     CloseSpeakerQueueAction,
     JoinSpeakerQueueAction,
     LeaveSpeakerQueueAction,
     OpenSpeakerQueueAction,
+    ShowSpeakerQueueAction,
     SkipSpeakerAction,
 )
 from actions.definitions.species_gm import ApplyShadeUndeathAction
+from actions.definitions.sphinx import (
+    SphinxVerdictAction,
+)
 from actions.definitions.standing_declarations import (
     DisfavorMemberAction,
     FavorMemberAction,
     declare_standing_action,
 )
 from actions.definitions.standoff import (
+    StandoffCauseAction,
+    StandoffDriveAction,
+    StandoffDropDriveAction,
     StandoffFightAction,
+    StandoffOptInAction,
+    StandoffOptOutAction,
     StandoffPressAction,
     StandoffProfileAction,
+    StandoffProfileShowAction,
     StandoffReadAction,
     StandoffShareAngleAction,
+    StandoffSummaryAction,
     StandoffTermsAction,
 )
 from actions.definitions.stealth import RevealToAction, SneakAction, UnsneakAction
@@ -839,6 +935,7 @@ from actions.definitions.story_builder import (
     GrantStoryRoomAccessAction,
     JoinStoryRoomAction,
     LeaveStoryRoomAction,
+    ListStoryRoomGrantsAction,
     RemoveStoryAreaAction,
     RevokeStoryRoomAccessAction,
     SpinUpSceneRoomAction,
@@ -868,16 +965,23 @@ from actions.definitions.tavern_games import (
     LeaveGameAction,
     OpenGameAction,
     RollGameAction,
+    ShowGameAction,
 )
 from actions.definitions.technique_authoring import AuthorTechniqueAction
-from actions.definitions.technique_training import TrainTechniqueAction
+from actions.definitions.technique_training import (
+    ListTechniqueMetersAction,
+    TrainTechniqueAction,
+)
 from actions.definitions.thread_perks import (
     BuyThreadPerkAction,
+    ListThreadsAction,
     RefundThreadPerkAction,
     RenameThreadPerkAction,
     ShowThreadPerkAction,
+    ThreadPerkListingAction,
 )
 from actions.definitions.threads import WeaveThreadAction
+from actions.definitions.tidings import LocalTidingsAction, TidingsAction
 from actions.definitions.trade import (
     AcceptTradeAction,
     CancelTradeAction,
@@ -893,7 +997,10 @@ from actions.definitions.traps import (
     GmDisarmTrapAction,
     ListRoomTrapsAction,
 )
-from actions.definitions.turf import StartGangTurfAction
+from actions.definitions.turf import (
+    ListTurfAction,
+    StartGangTurfAction,
+)
 from actions.definitions.vault import (
     VaultAccessAddAction,
     VaultAccessListAction,
@@ -1689,6 +1796,27 @@ _ALL_ACTIONS: list[Action] = [
     StartFrameJobAction(),
     ProduceCaseEvidenceAction(),
     ExamineEvidenceAction(),
+    # #1825 — the evidence namespace's two listings.
+    ListEvidenceAction(),
+    ListCaseEvidenceAction(),
+    # #1278 — block and mute: the controls a player keeps over who reaches her.
+    BlockAction(),
+    LiftBlockAction(),
+    ShareBlockAction(),
+    MuteAction(),
+    LiftMuteAction(),
+    ListBlocksAction(),
+    # #1727 — the OOC friends list.
+    AddFriendAction(),
+    RemoveFriendAction(),
+    ListFriendsAction(),
+    # #1343 — the Soul Tether bond: forming, dissolving, and the Sineater's answers.
+    BurdenTetherAction(),
+    BearTetherAction(),
+    DissolveTetherAction(),
+    ListPleasAction(),
+    BraceStageAdvanceAction(),
+    RescueSinnerAction(),
     # #2219 — inter-domain food transfer.
     TransferFoodAction(),
     # #2356 — speaker queue: room-scoped turn-order utility.
@@ -1698,6 +1826,16 @@ _ALL_ACTIONS: list[Action] = [
     LeaveSpeakerQueueAction(),
     AdvanceSpeakerQueueAction(),
     SkipSpeakerAction(),
+    ShowSpeakerQueueAction(),
+    # #2665 — pending selections: the telnet face of a deferred combat choice.
+    ListPendingSelectionsAction(),
+    SelectOptionAction(),
+    # #1450 — tidings: the public-reaction feed, pulled by a player.
+    TidingsAction(),
+    LocalTidingsAction(),
+    # #1429 — a secret's victim answers the wrong with a grievance.
+    ListGrievancesAction(),
+    RegisterGrievanceAction(),
     # #2449 — staff world-builder canvas: create/edit area, dig/link/place/edit/
     # remove world rooms, promote to AUTHORED.
     CreateAreaAction(),
@@ -1868,6 +2006,77 @@ _ALL_ACTIONS: list[Action] = [
     # batch 9 - market browse
     ListMarketAction(),
     ListPactsAction(),
+    # batch 11 - resonance listings
+    # batch 11 - the verbs of quirk, like and struggle
+    *QUIRK_VERB_ACTIONS,
+    # batch 11 - the verbs of relationship
+    DeclareTieAction(),
+    ShiftTieAction(),
+    EndTieAction(),
+    RevealTieAction(),
+    SetTieApAction(),
+    AdvanceTieAction(),
+    SetTieNoteAction(),
+    BumpTiePlusAction(),
+    BumpTieMinusAction(),
+    ListTiesAction(),
+    ShowTieAction(),
+    # batch 11 - the verbs of sanctum
+    ListSanctumsAction(),
+    SanctumAbsorbHereAction(),
+    SanctumDissolveHereAction(),
+    SanctumHomecomingHereAction(),
+    SanctumInstallHereAction(),
+    SanctumPurgingHereAction(),
+    SanctumSeverHereAction(),
+    SanctumWeaveHereAction(),
+    # batch 11 - the verbs of scene
+    InterposeForAllyAction(),
+    SetSceneRoundAction(),
+    SuccorAllyAction(),
+    CancelDecisiveAction(),
+    DecisiveStatusAction(),
+    DropPrecapturedAction(),
+    GrantSceneGMByNameAction(),
+    ListPrecapturedAction(),
+    MarkDecisiveBeatAction(),
+    SceneStatusAction(),
+    # batch 11 - the verbs of check
+    AnswerCallAction(),
+    CallCatalogCheckAction(),
+    DeclineCallAction(),
+    ListCatalogChecksAction(),
+    ProposeCatalogCheckAction(),
+    RollCatalogCheckAction(),
+    # batch 11 - react verbs
+    FavoritePoseAction(),
+    EmojiPoseAction(),
+    ReactEntranceAction(),
+    ReactKudosAction(),
+    ReactSpreadAssistAction(),
+    ReactWitnessAction(),
+    ListReactionWindowsAction(),
+    # batch 11 - project status and campaign scales
+    ProjectStatusAction(),
+    ListCampaignScalesAction(),
+    # batch 11 - training, mentoring and unlock verbs
+    AddSkillTrainingAction(),
+    AddSpecializationTrainingAction(),
+    UpdateTrainingAction(),
+    RemoveTrainingAction(),
+    ListTrainingAction(),
+    ListMentoringRequestsAction(),
+    AcceptMentoringAction(),
+    DeclineMentoringAction(),
+    StopMentoringAction(),
+    ListUnlocksAction(),
+    PurchaseClassUnlockAction(),
+    PurchaseThreadUnlockAction(),
+    PurchaseSkillBreakthroughAction(),
+    PurchaseLanguageBreakthroughAction(),
+    ListResonancesAction(),
+    ListReflectablesAction(),
+    ResonanceHistoryAction(),
     ProposeOrgPactAction(),
     RatifyOrgPactAction(),
     DissolveOrgPactAction(),
@@ -1884,6 +2093,27 @@ _ALL_ACTIONS: list[Action] = [
     RenameRoomAction(),
     DescribeRoomAction(),
     ListMissivesAction(),
+    # batch 13 - the Sphinx's verdict
+    SphinxVerdictAction(),
+    # batch 13 - technique meter listing
+    ListTechniqueMetersAction(),
+    # batch 13 - tavern game listing
+    ShowGameAction(),
+    # batch 13 - turf listing
+    ListTurfAction(),
+    # batch 13 - story room listing
+    ListStoryRoomGrantsAction(),
+    # batch 13 - thread perks
+    ListThreadsAction(),
+    ThreadPerkListingAction(),
+    # batch 13 - standoff
+    StandoffSummaryAction(),
+    StandoffProfileShowAction(),
+    StandoffOptInAction(),
+    StandoffOptOutAction(),
+    StandoffCauseAction(),
+    StandoffDriveAction(),
+    StandoffDropDriveAction(),
 ]
 
 # Lookup by key
