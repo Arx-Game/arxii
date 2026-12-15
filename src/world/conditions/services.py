@@ -262,15 +262,39 @@ def take_breath(target: "ObjectDB") -> list[ConditionTemplate]:  # noqa: OBJECTD
     return ended
 
 
+def breathes_it(target: "ObjectDB", template: ConditionTemplate) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether *target* breathes what a held-breath condition holds out (#5350).
+
+    The template names the capability that breathes it (``breathed_with``, water breathing for
+    being underwater), and the target's level in it is above 0. A template naming none is
+    breathed by nobody, so a smoke form still costs every bearer her breath. A water breather
+    gets no countdown: no breath roll when the condition lands, and nothing runs out.
+    """
+    if template.breathed_with_id is None:
+        return False
+    sheet = _sheet_or_none(target)
+    if sheet is None:
+        return False
+    return get_effective_capability_level(sheet, template.breathed_with) > 0
+
+
 def _breath_ran_out(target: "ObjectDB", template: ConditionTemplate) -> None:  # noqa: OBJECTDB_PARAM
-    """A held breath expired on its own: apply what running out means (#4741)."""
+    """A held breath expired on its own: apply what running out means (#4741).
+
+    Nothing runs out for a bearer who breathes what the condition holds out (#5350).
+    """
+    if breathes_it(target, template):
+        return
     if template.holds_breath and template.breath_runs_out_condition_id is not None:
         apply_condition(target, template.breath_runs_out_condition)
 
 
 def _rounds_for_application(template: ConditionTemplate, params: "_ApplyConditionParams") -> int:
-    """Rounds for a new or refreshed instance: the breath roll for a held breath."""
-    if template.holds_breath:
+    """Rounds for a new or refreshed instance: the breath roll for a held breath.
+
+    A bearer who breathes it rolls no breath check (#5350): the condition keeps its own rounds.
+    """
+    if template.holds_breath and not breathes_it(params.target, template):
         rounds = breath_hold_rounds(params.target)
         if rounds is not None:
             return rounds

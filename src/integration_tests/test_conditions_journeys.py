@@ -19,15 +19,22 @@ from world.combat.factories import LethalDuelFactory, ThreatPoolEntryFactory, Th
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import acknowledge_encounter_risk, resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.constants import BreakFreeMode, TreatmentTargetKind
+from world.conditions.constants import BreakFreeMode, DurationType, TreatmentTargetKind
 from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
     ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
-from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition, has_condition
+from world.conditions.models import BreathHoldDurationAward, ConditionInstance
+from world.conditions.services import (
+    apply_condition,
+    get_breath_hold_config,
+    has_condition,
+    process_round_end,
+)
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.magic.factories import (
@@ -69,6 +76,10 @@ def feed_of(scene: Scene) -> list[str]:
 def fresh_check_system() -> None:
     """Outcomes and charts for the roll (the chart cache is emptied between tests)."""
     CheckSystemSetupFactory.create()
+
+
+#: The rounds a Success on the breath roll buys, and the condition's own default.
+ROUNDS_HELD = 2
 
 
 class ShakingOffACharm(JourneyCase):
@@ -694,3 +705,83 @@ class TakingABreath(JourneyCase):
 
     def test_with_no_breath_held_he_is_told_so(self) -> None:
         self.assertIn("You aren't holding your breath.", self.telnet(self.hobb, "breathe"))
+
+
+class BreathingUnderwater(SeededLevelLadderMixin, JourneyCase):
+    """Ysmay holds her breath underwater and Hobb, with gills, does not have to (#5350).
+
+    "Underwater" holds a breath for the rounds the breath roll buys (two on a Success) and
+    drowns the bearer when they run out; it names water breathing as the capability that
+    breathes it. Hobb's gills are a benefit condition giving a level of water breathing. "Choking
+    Smoke" names no capability, so it costs both of them their breath.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Flooded Cellar")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.success = CheckOutcome.objects.get_or_create(
+            name="Success", defaults={"success_level": 1}
+        )[0]
+        BreathHoldDurationAward.objects.create(outcome_tier=self.success, rounds=ROUNDS_HELD)
+        config = get_breath_hold_config()
+        config.check_type = CheckTypeFactory(name="Holding breath")
+        config.target_difficulty_level = 1
+        config.save()
+        self.drowning = ConditionTemplateFactory(name="Drowning")
+        water_breathing = CapabilityTypeFactory(name="Water Breathing", innate_level_tenths=0)
+        self.underwater = ConditionTemplateFactory(
+            name="Underwater",
+            holds_breath=True,
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=ROUNDS_HELD,
+            breath_runs_out_condition=self.drowning,
+            breathed_with=water_breathing,
+        )
+        self.smoke = ConditionTemplateFactory(
+            name="Choking Smoke",
+            holds_breath=True,
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=ROUNDS_HELD,
+            breath_runs_out_condition=self.drowning,
+        )
+        gills = ConditionTemplateFactory(name="Gills")
+        ConditionCapabilityEffectFactory(
+            condition=gills, capability=water_breathing, level_tenths=10
+        )
+        apply_condition(self.hobb, gills)
+
+    def hold(self, character, template) -> int:
+        """Put ``template`` on ``character``; the number of breath rolls it took."""
+        with force_check_outcome(self.success) as rolled:
+            apply_condition(character, template)
+        return len(rolled.calls)
+
+    def run_out_the_rounds(self, character) -> None:
+        for _round in range(ROUNDS_HELD + 1):
+            process_round_end(character)
+
+    def test_a_water_breather_rolls_no_breath_and_never_drowns(self) -> None:
+        self.assertEqual(self.hold(self.hobb, self.underwater), 0)
+
+        self.run_out_the_rounds(self.hobb)
+
+        self.assertFalse(has_condition(self.hobb, self.drowning))
+
+    def test_without_water_breathing_the_roll_is_made_and_she_drowns(self) -> None:
+        self.assertEqual(self.hold(self.ysmay, self.underwater), 1)
+
+        self.run_out_the_rounds(self.ysmay)
+
+        self.assertTrue(has_condition(self.ysmay, self.drowning))
+
+    def test_a_condition_naming_no_capability_costs_everyone_their_breath(self) -> None:
+        self.assertEqual(self.hold(self.hobb, self.smoke), 1)
+        self.assertEqual(self.hold(self.ysmay, self.smoke), 1)
+
+        self.run_out_the_rounds(self.hobb)
+        self.run_out_the_rounds(self.ysmay)
+
+        self.assertTrue(has_condition(self.hobb, self.drowning))
+        self.assertTrue(has_condition(self.ysmay, self.drowning))
