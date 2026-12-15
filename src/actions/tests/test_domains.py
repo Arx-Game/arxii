@@ -50,7 +50,7 @@ class DomainManagementActionTests(TestCase):
         result = AddDomainHoldingAction().run(
             actor=self.leader,
             domain_id=self.domain.pk,
-            holding_kind_id=self.kind.pk,
+            kind_id=self.kind.pk,
             name="South Fields",
         )
         self.assertTrue(result.success, result.message)
@@ -62,14 +62,14 @@ class DomainManagementActionTests(TestCase):
         result = AddDomainHoldingAction().run(
             actor=self.outsider,
             domain_id=self.domain.pk,
-            holding_kind_id=self.kind.pk,
+            kind_id=self.kind.pk,
         )
         self.assertFalse(result.success)
         self.assertFalse(DomainHolding.objects.filter(domain=self.domain).exists())
 
     def test_add_holding_unknown_domain(self) -> None:
         result = AddDomainHoldingAction().run(
-            actor=self.leader, domain_id=999999, holding_kind_id=self.kind.pk
+            actor=self.leader, domain_id=999999, kind_id=self.kind.pk
         )
         self.assertFalse(result.success)
 
@@ -78,7 +78,7 @@ class DomainManagementActionTests(TestCase):
             actor=self.leader,
             domain_id=self.domain.pk,
             cost=500,
-            prosperity_increase=5,
+            prosperity=5,
         )
         self.assertTrue(result.success, result.message)
         project = Project.objects.get(pk=result.data["project_id"])
@@ -108,7 +108,7 @@ class DomainManagementActionTests(TestCase):
         steward_result = AddDomainHoldingAction().run(
             actor=steward_sheet.character,
             domain_id=self.domain.pk,
-            holding_kind_id=self.kind.pk,
+            kind_id=self.kind.pk,
         )
         self.assertTrue(steward_result.success, steward_result.message)
 

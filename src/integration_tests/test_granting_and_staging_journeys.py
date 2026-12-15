@@ -496,32 +496,32 @@ class RunningADomain(JourneyCase):
         told = self.telnet(self.ysmay, "domain")
         self.assertIn("Domains you run:", told)
         self.assertIn("  Westrock Vale  [prosperity", told)
-        self.assertIn(
-            # Spaced separators: a bare "|h" or "|i" is an Evennia colour code on telnet.
-            "Usage: domain [list | offices | holding | improve |",
-            self.telnet(self.ysmay, "domain plough"),
-        )
+        usage = self.telnet(self.ysmay, "domain plough")
+        for line in (
+            "domain offices <domain>",
+            "domain holding <domain> kind=<kind> [name=<name>]",
+            "domain appoint <domain> to <holder> [title=<title>] [check=<check>]",
+            "domain transfer <source> to <destination> amount=<number>",
+        ):
+            self.assertIn(line, usage)
 
         # A holding.
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "domain holding"))
         self.assertIn(
-            "Usage: domain holding <domain> <holding-kind> [name=<text>]",
-            self.telnet(self.ysmay, "domain holding"),
+            "'Vineyard' not found.",
+            self.telnet(self.ysmay, "domain holding Westrock Vale kind=Vineyard"),
         )
         self.assertIn(
-            "No holding kind called 'Vineyard'.",
-            self.telnet(self.ysmay, "domain holding Westrock Vale Vineyard"),
+            "'Eastmarch' not found.",
+            self.telnet(self.ysmay, "domain holding Eastmarch kind=Farmland"),
         )
         self.assertIn(
-            "You don't run a domain named 'Eastmarch'.",
-            self.telnet(self.ysmay, "domain holding Eastmarch Farmland"),
-        )
-        self.assertIn(
-            "You don't run any domains.",
-            self.telnet(self.hobb, "domain holding Westrock Vale Farmland"),
+            "'Westrock Vale' not found.",
+            self.telnet(self.hobb, "domain holding Westrock Vale kind=Farmland"),
         )
         self.assertIn(
             "Westrock Vale gains a new holding: South Fields.",
-            self.telnet(self.ysmay, "domain holding Westrock Vale Farmland name=South Fields"),
+            self.telnet(self.ysmay, "domain holding Westrock Vale kind=Farmland name=South Fields"),
         )
         south_fields = DomainHolding.objects.get(domain=self.vale, name="South Fields")
         self.assertEqual(south_fields.kind, self.farmland)
@@ -529,28 +529,28 @@ class RunningADomain(JourneyCase):
         # telnet (recorded on #3657).
         self.assertIn(
             "This holding needs ground to stand on.",
-            self.telnet(self.ysmay, "domain holding Orchard"),
+            self.telnet(self.ysmay, "domain holding kind=Orchard"),
         )
         self.assertEqual(DomainHolding.objects.filter(domain=self.vale).count(), 1)
 
         # The steward's office.
         self.assertIn("House Westrock has no offices.", self.telnet(self.ysmay, "domain offices"))
         self.assertIn(
-            "Usage: domain appoint <domain> <char> [title=<text>] [check=<trait>]",
+            "domain appoint <domain> to <holder> [title=<title>] [check=<check>]",
             self.telnet(self.ysmay, "domain appoint Hobb"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
-            self.telnet(self.ysmay, "domain appoint Westrock Vale Nobody"),
+            "'Nobody' not found.",
+            self.telnet(self.ysmay, "domain appoint Westrock Vale to Nobody"),
         )
         self.assertIn(
-            "No trait called 'Bookkeeping'.",
-            self.telnet(self.ysmay, "domain appoint Westrock Vale Hobb check=Bookkeeping"),
+            "'Bookkeeping' not found.",
+            self.telnet(self.ysmay, "domain appoint Westrock Vale to Hobb check=Bookkeeping"),
         )
         self.assertIn(
             "Hobb is appointed Minister of the Domains.",
             self.telnet(
-                self.ysmay, "domain appoint Westrock Vale Hobb title=Minister of the Domains"
+                self.ysmay, "domain appoint Westrock Vale to Hobb title=Minister of the Domains"
             ),
         )
         office = OrganizationOffice.objects.get(organization=self.westrock, slug="domain-steward")
@@ -563,11 +563,11 @@ class RunningADomain(JourneyCase):
         self.assertIn("  Westrock Vale  [prosperity", self.telnet(self.hobb, "domain"))
         self.assertIn(
             "Westrock Vale gains a new holding: North Fields.",
-            self.telnet(self.hobb, "domain holding Farmland name=North Fields"),
+            self.telnet(self.hobb, "domain holding kind=Farmland name=North Fields"),
         )
         self.assertIn(
             "Only a house leader may appoint or vacate an office.",
-            self.telnet(self.hobb, "domain appoint Westrock Vale Maud"),
+            self.telnet(self.hobb, "domain appoint Westrock Vale to Maud"),
         )
         self.assertIn(
             "Only a house leader may appoint or vacate an office.",
@@ -589,10 +589,10 @@ class RunningADomain(JourneyCase):
 
     def test_improvements_transfers_and_the_stature_panel(self) -> None:
         self.assertIn(
-            "Usage: domain improve <domain> cost=<n>", self.telnet(self.ysmay, "domain improve")
+            "'cost' must be a whole number of 0 or more.", self.telnet(self.ysmay, "domain improve")
         )
         self.assertIn(
-            "Usage: domain improve <domain> cost=<n>",
+            "'cost' must be a whole number of 0 or more.",
             self.telnet(self.ysmay, "domain improve cost=lots"),
         )
         self.assertIn(
@@ -607,7 +607,7 @@ class RunningADomain(JourneyCase):
         project = Project.objects.get(kind=ProjectKind.DOMAIN_IMPROVEMENT)
         self.assertEqual(project.threshold_target, 5)
         self.assertEqual(project.owner_persona, self.ysmay.sheet_data.primary_persona)
-        self.telnet(self.ysmay, "domain holding Farmland name=South Fields")
+        self.telnet(self.ysmay, "domain holding kind=Farmland name=South Fields")
         holding = DomainHolding.objects.get(domain=self.vale)
         self.assertIn(
             "An improvement project for Westrock Vale begins.",
@@ -617,20 +617,20 @@ class RunningADomain(JourneyCase):
 
         # Food moves between granaries; the vale has none yet.
         self.assertIn(
-            "Usage: domain transfer <source-domain> <target-domain> amount=<n>",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Eastmarch"),
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Eastmarch"),
         )
         self.assertIn(
-            "Amount must be a positive number.",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Eastmarch amount=some"),
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Eastmarch amount=some"),
         )
         self.assertIn(
-            "No domain named 'Nowhere'.",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Nowhere amount=5"),
+            "'Nowhere' not found.",
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Nowhere amount=5"),
         )
         self.assertIn(
             "Westrock Vale has no food stockpile.",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Eastmarch amount=5"),
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Eastmarch amount=5"),
         )
 
         # The stature panel, before and after the house is reckoned.
@@ -664,15 +664,12 @@ class RunningADomain(JourneyCase):
         self.assertIn("Renown 5000 / military 2000 / economy 500 / allies 1500", told)
         self.assertIn("Open troubles drag them by 250.", told)
         self.assertIn("Ranked 2 of 7 polities of the realm.", told)
-        self.assertIn("You don't run any domains.", self.telnet(self.maud, "domain stature"))
+        self.assertIn("Choose a target first.", self.telnet(self.maud, "domain stature"))
 
         # Two domains need naming.
         create_domain(area=AreaFactory(), name="Westrock Mill", owner_org=self.westrock)
-        told = self.telnet(self.ysmay, "domain vacate")
-        self.assertIn("Which domain? You run:", told)
-        self.assertIn("Westrock Vale", told)
-        self.assertIn("Westrock Mill", told)
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "domain vacate"))
         self.assertIn(
-            "You don't run a domain named 'Nowhere'.",
+            "'Nowhere' not found.",
             self.telnet(self.ysmay, "domain offices Nowhere"),
         )
