@@ -19,7 +19,7 @@ export async function runHarvest(
   try {
     const result = await dispatch({
       ref: { backend: 'registry', registry_key: 'harvest_primum' },
-      kwargs: { substance: offer.substance_id, opponent_id: offer.opponent_id },
+      kwargs: { substance_id: offer.substance_id, opponent_id: offer.opponent_id },
     });
     const data = (result.data ?? {}) as { remaining_line?: string };
     return {

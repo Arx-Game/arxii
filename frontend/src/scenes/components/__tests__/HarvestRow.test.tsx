@@ -49,7 +49,7 @@ describe('HarvestRow', () => {
 
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'harvest_primum' },
-      kwargs: { substance: 3, opponent_id: 41 },
+      kwargs: { substance_id: 3, opponent_id: 41 },
     });
     expect(onAnswer).toHaveBeenCalledWith({
       success: true,

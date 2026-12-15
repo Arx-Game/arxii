@@ -273,7 +273,7 @@ class WhatIsOffered(_Lair):
         unperceived = self.extract(stranger, "extract fire")
         in_forge = self.extract(self.mira, "extract fire")
 
-        self.assertIn(NOTHING_LEFT, unperceived)
+        self.assertIn("'fire' not found.", unperceived)
         self.assertIn(NOTHING_LEFT, in_forge)
         self.assertEqual(
             self.telnet(self.mira, "extract"), "There is nothing here for you to extract."
@@ -285,10 +285,10 @@ class WhatIsOffered(_Lair):
         ice = SubstanceFactory(name="ice")
         PlacePrimumFactory(room_profile=self.profile, substance=ice, capacity=20, stored_amount=20)
 
-        result = self.web(self.mira, "harvest_primum", substance=ice.pk)
+        result = self.web(self.mira, "harvest_primum", substance_id=ice.pk)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, NOTHING_LEFT)
+        self.assertEqual(result.detail.message, f"'{ice.pk}' not found.")
         self.assertNotIn("ice", str(result.detail.data).lower())
 
 
