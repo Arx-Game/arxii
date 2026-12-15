@@ -35,7 +35,7 @@ from actions.definitions.ritual_inputs import (
     HonoredFace,
 )
 from actions.definitions.row_inputs import RowByNumber
-from actions.inputs.kinds import InputKind, Number, Record, Text
+from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -340,14 +340,13 @@ _HONORS_NEITHER_GIVEN_MSG = (
     "(to establish a new one)."
 )
 _HONORS_DEED_TITLE_WITHOUT_EVENT_MSG = (
-    "deed_title=<text> only makes sense together with event=<event> (establishing)."
+    "name=<text> only makes sense together with event=<event> (establishing)."
 )
 _HONORS_AMPLIFY_USAGE = (
     "Usage: ritual Rite of Honors honoree=<name> deed=<deed> title=<text> body=<text>"
 )
 _HONORS_ESTABLISH_USAGE = (
-    "Usage: ritual Rite of Honors honoree=<name> event=<event> deed_title=<text> "
-    "title=<text> body=<text>"
+    "Usage: ritual Rite of Honors honoree=<name> event=<event> name=<text> title=<text> body=<text>"
 )
 
 
@@ -362,7 +361,7 @@ def _honors_inputs() -> dict[str, InputKind]:
         "event": Record(
             RowByNumber(LegendEvent, lambda _actor: LegendEvent.objects.all()), optional=True
         ),
-        "deed_title": Text(optional=True, label="deed"),
+        "name": sent_as("deed_title", Text(optional=True)),
         "title": Text(optional=True),
         "body": Text(optional=True),
     }
@@ -425,7 +424,7 @@ class PerformNamedRitualAction(PerformRitualAction):
             return ActionResult(success=False, message=_HONORS_BOTH_GIVEN_MSG)
         if deed is None and event is None:
             return ActionResult(success=False, message=_HONORS_NEITHER_GIVEN_MSG)
-        deed_title = (kwargs.get("deed_title") or "").strip()
+        deed_title = (kwargs.get("name") or "").strip()
         if deed_title and event is None:
             return ActionResult(success=False, message=_HONORS_DEED_TITLE_WITHOUT_EVENT_MSG)
         establishing = event is not None

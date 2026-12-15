@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.magic.models.sessions import RitualSession
 
-_SETUP_WORDS = ("role", "resonance", "sineater_resonance", "covenant", "organization")
+_SETUP_WORDS = ("role", "resonance", "channel", "covenant", "organization")
 _JOIN_WORDS = ("role", "testament", "path")
 
 
@@ -105,7 +105,7 @@ class DraftRitualSessionAction(_SessionAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "ritual": Record(SESSION_RITUAL),
         "invite": Target(PersonSeen(), many=True),
-        **{name: Text(optional=True, label=name.replace("_", " ")) for name in _SETUP_WORDS},
+        **{name: Text(optional=True) for name in _SETUP_WORDS},
     }
 
     def execute(

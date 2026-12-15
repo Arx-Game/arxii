@@ -30,7 +30,7 @@ from actions.definitions.soul_tether import (
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
-_FORM_RESONANCES = "<partner> [resonance=<resonance>] [sineater_resonance=<sineater_resonance>]"
+_FORM_RESONANCES = "<partner> [resonance=<resonance>] [channel=<channel>]"
 
 
 class CmdTether(ArxCommand):

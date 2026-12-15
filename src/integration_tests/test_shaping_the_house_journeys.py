@@ -302,17 +302,15 @@ class ShapingTheHouse(HouseCase):
         self.assertIn("room addexit <to>", self.telnet(self.ysmay, "room/addexit"))
         self.assertIn(
             "room addexit <to>",
-            self.telnet(self.ysmay, "room/addexit Loft name_there=up the ladder"),
+            self.telnet(self.ysmay, "room/addexit Loft there=up the ladder"),
         )
         self.assertIn(
             "'Nowhere' not found.",
-            self.telnet(self.ysmay, "room/addexit Nowhere name_there=there name_back=back"),
+            self.telnet(self.ysmay, "room/addexit Nowhere there=there back=back"),
         )
         self.assertIn(
             "Linked to Loft.",
-            self.telnet(
-                self.ysmay, "room/addexit Loft name_there=up the ladder name_back=down the ladder"
-            ),
+            self.telnet(self.ysmay, "room/addexit Loft there=up the ladder back=down the ladder"),
         )
         self.assertEqual(exits_named(self.entry), ["north", "up the ladder"])
         self.assertEqual(exits_named(loft), ["down", "down the ladder"])
@@ -331,9 +329,7 @@ class ShapingTheHouse(HouseCase):
         self.assertEqual(exits_named(loft), ["down"])
         self.assertIn(
             "Linked to Loft.",
-            self.telnet(
-                self.ysmay, "room/addexit Loft name_there=the ladder name_back=down the ladder"
-            ),
+            self.telnet(self.ysmay, "room/addexit Loft there=the ladder back=down the ladder"),
         )
 
         self.telnet(self.ysmay, "north")
@@ -731,14 +727,12 @@ class KeepingTheHouseUp(HouseCase):
         self.assertIn(f"Extension project #{extension.pk} opened (+50 units on completion).", told)
         self.assertEqual(extension.owner_persona, self.owner)
 
-        self.assertIn(
-            "room[/target_room] decorate <template>", self.telnet(self.ysmay, "room/decorate")
-        )
+        self.assertIn("room[/here] decorate <template>", self.telnet(self.ysmay, "room/decorate"))
         self.assertIn(
             "'Nothing' not found.",
             self.telnet(self.ysmay, "room/decorate Nothing"),
         )
-        told = self.telnet(self.ysmay, "room/decorate/target_room Gilded Hall")
+        told = self.telnet(self.ysmay, "room/decorate/here Gilded Hall")
         design = InteriorDesignDetails.objects.get(room=self.entry_profile)
         self.assertIn(f"'Gilded Hall' commissioned (project #{design.project_id}).", told)
         told = self.telnet(self.ysmay, "room/decorate Gilded Hall")

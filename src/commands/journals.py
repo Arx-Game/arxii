@@ -34,7 +34,7 @@ class CmdJournal(ArxCommand):
     succumbing to it. Only you see the reflection.
 
     `title=`, `body=` and `tags=` are free text: their values run to the next clause word.
-    `about=` names the character an entry is about (#3941); `/clear_about` on `edit` clears
+    `about=` names the character an entry is about (#3941); `/noabout` on `edit` clears
     it. `disposition` controls what happens to your private entries after death (#3287):
     `journal disposition <reveal|seal>` sets your character's overall default, and
     `journal disposition <entry>=<inherit|reveal|seal>` overrides a single entry. `consent`

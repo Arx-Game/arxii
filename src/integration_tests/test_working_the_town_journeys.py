@@ -167,13 +167,11 @@ class HiringAnNPC(JourneyCase):
         self.telnet(self.ysmay, "hire Old Marta")
         told = self.telnet(self.ysmay, f"hire offer {marsh.pk}")
         self.assertIn("This job is dangerous (risk tier 3). At stake:", told)
-        self.assertIn(
-            "Accept again with the /acknowledge_risk switch to take the job anyway.", told
-        )
+        self.assertIn("Accept again with the /confirm switch to take the job anyway.", told)
         self.assertFalse(MissionInstance.objects.filter(source_offer=marsh).exists())
         self.assertIn(
             "Mission 'Cross the marsh' accepted.",
-            self.telnet(self.ysmay, f"hire/acknowledge_risk offer {marsh.pk}"),
+            self.telnet(self.ysmay, f"hire/confirm offer {marsh.pk}"),
         )
         self.assertTrue(MissionInstance.objects.filter(source_offer=marsh).exists())
 

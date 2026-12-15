@@ -112,7 +112,7 @@ class _InviteToTetherAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "partner": Target(PersonSeen(not_self=True)),
         "resonance": Record(_resonance_rows()),
-        "sineater_resonance": Record(_resonance_rows(), optional=True, label="sineater resonance"),
+        "channel": Record(_resonance_rows(), optional=True),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -140,8 +140,8 @@ class _InviteToTetherAction(Action):
         if ritual is None:
             return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
         session_kwargs: dict[str, Any] = {_RESONANCE_KEY: kwargs["resonance"].pk}
-        if kwargs.get("sineater_resonance") is not None:
-            session_kwargs[_SINEATER_RESONANCE_KEY] = kwargs["sineater_resonance"].pk
+        if kwargs.get("channel") is not None:
+            session_kwargs[_SINEATER_RESONANCE_KEY] = kwargs["channel"].pk
         try:
             session = draft_session(
                 ritual=ritual,

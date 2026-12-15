@@ -26,7 +26,7 @@ class CmdHire(ArxCommand):
 
     `hire` shows the current interaction and its offers. `hire <role> [as <npc>]` starts an
     interaction with that NPC role. `hire offer <offer>` resolves an available offer, and a
-    risky job needs `hire/acknowledge_risk offer <offer>`. `hire end` ends the interaction.
+    risky job needs `hire/confirm offer <offer>`. `hire end` ends the interaction.
     `hire accept <summons>` and `hire decline <summons>` answer a summons directed at you; a
     risky one is accepted with `hire/confirm accept <summons>`.
 

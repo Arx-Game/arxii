@@ -19,10 +19,10 @@ from commands.syntax.forms import Form
 class CmdShip(ArxCommand):
     """Commission, upgrade, repair, or check a ship.
 
-    Typed alone it reports the ship you stand aboard. ``ship_type=``, ``covenant=`` and
-    ``name=`` may hold spaces: each runs to the next ``name=`` word, in any order. ``ship=``
-    names a ship you or your covenant own by its name or its number, and may be left out
-    aboard it.
+    Typed alone it reports the ship you stand aboard. ``ship=``, ``covenant=`` and
+    ``name=`` may hold spaces: each runs to the next ``name=`` word, in any order. On
+    ``commission`` ``ship=`` names the kind of ship to build; on the other verbs it names a ship
+    you or your covenant own by its name or its number, and may be left out aboard it.
     """
 
     key = "ship"
@@ -31,7 +31,7 @@ class CmdShip(ArxCommand):
         Form("", ShipStatusAction),
         Form("[ship=<ship>]", ShipStatusAction, sub_verb="status"),
         Form(
-            "[ship_type=<ship_type>] [covenant=<covenant>] [name=<name>]",
+            "ship=<ship> [covenant=<covenant>] name=<name>",
             CommissionShipAction,
             sub_verb="commission",
         ),

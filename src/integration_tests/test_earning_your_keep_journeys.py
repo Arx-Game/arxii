@@ -152,7 +152,7 @@ class KeepingAJournal(JourneyCase):
         entry.refresh_from_db()
         self.assertEqual(entry.title, "A Courtly Remark")
         self.assertIsNotNone(entry.edited_at)
-        self.assertIn("journal[/clear_about] edit <entry>", self.telnet(self.ysmay, "journal edit"))
+        self.assertIn("journal[/noabout] edit <entry>", self.telnet(self.ysmay, "journal edit"))
 
         # Praise is open to anyone; a retort needs her leave or a rivalry.
         self.assertIn(
@@ -543,15 +543,15 @@ class ClaimingRewards(JourneyCase):
             self.telnet(self.ysmay, f"nominate remove pose={pose.pk}"),
         )
         self.assertIn(
-            "'target_type' must be one of: pose, journal, interaction.",
+            "'piece' must be one of: pose, journal, interaction.",
             self.telnet(self.ysmay, "nominate banana=5"),
         )
         self.assertIn(
-            "'target_id' must be a whole number of 1 or more.",
+            "'entry' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "nominate pose=x"),
         )
         self.assertIn(
-            "nominate <pose|journal|interaction>= <target_id>",
+            "nominate <pose|journal|interaction>=<entry>",
             self.telnet(self.ysmay, "nominate pose"),
         )
 
@@ -723,7 +723,7 @@ class TrainingAndUnlocking(JourneyCase):
         )
         self.assertIn(
             "Training allocation updated.",
-            self.telnet(self.ysmay, f"train skill/clear_mentor update {skill_row.pk} ap=30"),
+            self.telnet(self.ysmay, f"train skill/nomentor update {skill_row.pk} ap=30"),
         )
         skill_row.refresh_from_db()
         self.assertEqual((skill_row.ap_amount, skill_row.mentor_id), (30, None))
@@ -756,7 +756,7 @@ class TrainingAndUnlocking(JourneyCase):
             ("train skill add ap=10", "train skill add <skill> [mentor=<mentor>] ap=<number>"),
             ("train skill add Swords ap=abc", "'ap' must be a whole number of 1 or more."),
             ("train skill add Swords ap=0", "'ap' must be a whole number of 1 or more."),
-            ("train skill update ap=10", "train skill[/clear_mentor] update <allocation>"),
+            ("train skill update ap=10", "train skill[/nomentor] update <allocation>"),
             ("train skill add Swords", "'ap' must be a whole number of 1 or more."),
             ("train skill frobnicate", "train skill requests"),
         ):
@@ -972,7 +972,7 @@ class TrainingAMagicSkill(JourneyCase):
         # Taking the mentor off an allocation is the same request as having none.
         self.assertIn(
             TEACHER_LINE.format(skill="Villainy"),
-            self.telnet(self.ysmay, f"train skill/clear_mentor update {row.pk}"),
+            self.telnet(self.ysmay, f"train skill/nomentor update {row.pk}"),
         )
         row.refresh_from_db()
         self.assertEqual(row.mentor_id, self.persona_of(self.corvin))

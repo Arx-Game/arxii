@@ -51,8 +51,8 @@ CAST_INPUTS: dict[str, InputKind] = {
     ),
     "variant": Record(AnyResonance(), optional=True),
     "position": Target(PositionHere(), optional=True),
-    "position_a": Target(PositionHere(), optional=True, label="first position"),
-    "position_b": Target(PositionHere(), optional=True, label="second position"),
+    "first": Target(PositionHere(), optional=True, id_keys=("position_a_id",)),
+    "second": Target(PositionHere(), optional=True, id_keys=("position_b_id",)),
     "effort": Choice(EffortLevel, optional=True),
     "wound": Number(minimum=1, optional=True),
     "secondary": Flag(),
@@ -102,7 +102,7 @@ def _wound_id(aim: Any, number: int) -> int:
 
 def _place_kwargs(kwargs: dict[str, Any]) -> dict[str, Any] | None:
     """The ``position_params`` the typed positions make: one destination, or a pair."""
-    first, second, only = kwargs.get("position_a"), kwargs.get("position_b"), kwargs.get("position")
+    first, second, only = kwargs.get("first"), kwargs.get("second"), kwargs.get("position")
     if first is not None or second is not None:
         if first is None or second is None:
             raise ActionDispatchError(ActionDispatchError.TARGET_MISSING)

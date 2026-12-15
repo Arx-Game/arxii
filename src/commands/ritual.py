@@ -31,11 +31,11 @@ from commands.syntax.forms import Form
 _PERFORM_LINE = (
     "<ritual> [thread=<thread>] [tradition=<tradition>] [affinity=<affinity>] "
     "[resonance=<resonance>] [from=<from>] [honoree=<honoree>] [deed=<deed>] [event=<event>] "
-    "[deed_title=<deed_title>] [title=<title>] [body=<body>]"
+    "[name=<name>] [title=<title>] [body=<body>]"
 )
 _DRAFT_LINE = (
     "<ritual> [invite=<invite>] [role=<role>] [resonance=<resonance>] "
-    "[sineater_resonance=<sineater_resonance>] [covenant=<covenant>] "
+    "[channel=<channel>] [covenant=<covenant>] "
     "[organization=<organization>]"
 )
 
@@ -48,7 +48,7 @@ class CmdRitual(ArxCommand):
     `from=<resonance>` and `amount=<n>`. A retune names the resonance it moves a thread to, and
     leaving `resonance=` out lists where the thread can go. The Rite of Honors takes
     `honoree=<name>`, then either `deed=<deed>` to amplify one or `event=<event>` with
-    `deed_title=<text>` to establish a new one, and `title=<text>` and `body=<text>`.
+    `name=<text>` to establish a new one, and `title=<text>` and `body=<text>`.
 
     `ritual anima <partner>` asks someone in the scene to take part in your personal anima
     ritual, which is never done alone. `ritual attune primal=<name or none> outward=<name or

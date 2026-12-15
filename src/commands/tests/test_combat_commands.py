@@ -91,12 +91,12 @@ class CastEngineKwargsTests(TestCase):
             {"position_params": {"destination_position_id": 10}},
         )
         self.assertEqual(
-            cast_engine_kwargs({"position_a": gate, "position_b": well})[0],
+            cast_engine_kwargs({"first": gate, "second": well})[0],
             {"position_params": {"position_a_id": 10, "position_b_id": 11}},
         )
 
     def test_the_first_of_a_position_pair_alone_is_refused(self) -> None:
-        _, refusal = cast_engine_kwargs({"position_a": MagicMock(pk=10)})
+        _, refusal = cast_engine_kwargs({"first": MagicMock(pk=10)})
         self.assertFalse(refusal.success)
 
     def test_every_declared_input_is_dropped_from_the_engine_kwargs(self) -> None:

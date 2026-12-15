@@ -193,7 +193,7 @@ class ClimbingABarricade(_TheYard):
         CharacterTechniqueFactory(character=self.hobb.sheet_data, technique=climbing)
 
     def raise_the_barricade(self) -> None:
-        told = self.telnet(self.maren, "cast Barricade position_a=West position_b=Middle")
+        told = self.telnet(self.maren, "cast Barricade first=West second=Middle")
         self.assertNotIn("Could not", told)
         resolve_round(self.encounter, offense_check_fn=_clean_cast)
 

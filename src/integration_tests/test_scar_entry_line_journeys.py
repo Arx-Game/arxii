@@ -347,7 +347,7 @@ class ScarTelnetJourneys(ScarEntryLineScenario):
                 self.rook,
                 f"scar resolve {self.pending_pk} name=Candle Ward "
                 f"player={'warm wax ' * 6}observer={'guttering flame ' * 4}"
-                "weakness=fire weak_mag=1 res_mag=1 social_mag=0 visible=yes spot=left arm",
+                "weakness=fire weaksize=1 bonus=1 reactivity=0 visible=yes spot=left arm",
             ),
         )
         self.assertIn("You have no pending Mage Scars.", self.telnet(self.rook, "scar"))

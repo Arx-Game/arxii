@@ -27,7 +27,7 @@ class CmdReact(ArxCommand):
 
     `react favorite <face> [pose=<n>]` toggles a favorite, and `react emoji <face> [pose=<n>]
     emoji=<emoji>` toggles an emoji. `react kudos <face>` and `react entrance <face>
-    choice=<resonance>` react to a moment on a pose, as do `spread_assist` and `witness`.
+    choice=<resonance>` react to a moment on a pose, as do `spread` and `witness`.
     Use `endorse poses <face>` to see the pose numbers. Bare `react` shows the open
     reactable events in the current scene.
     """
@@ -40,6 +40,6 @@ class CmdReact(ArxCommand):
         Form("<face> [emoji=<emoji>]", EmojiPoseAction, sub_verb="emoji"),
         Form("<face> [choice=<choice>]", ReactEntranceAction, sub_verb="entrance"),
         Form("<face> [choice=<choice>]", ReactKudosAction, sub_verb="kudos"),
-        Form("<face> [choice=<choice>]", ReactSpreadAssistAction, sub_verb="spread_assist"),
+        Form("<face> [choice=<choice>]", ReactSpreadAssistAction, sub_verb="spread"),
         Form("<face> [choice=<choice>]", ReactWitnessAction, sub_verb="witness"),
     )

@@ -149,8 +149,8 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         Form("", ListCastableAction),
         Form(
             "<technique> [at <aim>] [pull=<pull>] [burn=<burn>] [givein=<givein>]"
-            " [variant=<variant>] [position=<position>] [position_a=<position_a>]"
-            " [position_b=<position_b>]",
+            " [variant=<variant>] [position=<position>] [first=<first>]"
+            " [second=<second>]",
             CastTechniqueAction,
         ),
     )

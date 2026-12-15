@@ -325,9 +325,9 @@ read it when working on a specific command. The traps that apply to every comman
     special case:
     - `ritual Rite of Honors honoree=<name> deed=<id> title=<text> body=<text>` (#3466)
       — amplify a witnessed deed — OR
-      `ritual Rite of Honors honoree=<name> event=<id> deed_title=<text> title=<text> body=<text>`
+      `ritual Rite of Honors honoree=<name> event=<id> name=<text> title=<text> body=<text>`
       — establish a new one; exactly one of `deed=`/`event=` must be given (both or
-      neither is refused, by name; `deed_title=` without `event=` is refused too).
+      neither is refused, by name; `name=` without `event=` is refused too).
       The one single-actor ritual with free-text kwargs (a persona name, a title, a
       journal body). `resolve_action_args` looks the ritual up by name first, then
       branches to `_resolve_honors_args` (built on the shared `parse_key_values`
@@ -352,8 +352,8 @@ read it when working on a specific command. The traps that apply to every comman
   - `ritual sessions` — list pending sessions
   - `ritual draft <name> invite=<char>[,<char>] [<extra k=v ...>]`
     — draft a session; extra kwargs are adapter-specific (see `ritual_adapters.py`):
-    - soul-tether BILATERAL: `role=sinner|sineater resonance=<name> [sineater_resonance=<name>]`
-      (`sineater_resonance` names the resonance the Sineater's own thread channels, #5177; blank uses
+    - soul-tether BILATERAL: `role=sinner|sineater resonance=<name> [channel=<name>]`
+      (`channel` names the resonance the Sineater's own thread channels, #5177; blank uses
       the Sineater's strongest resonance of their main affinity)
     - covenant induction: `covenant=<name>` (the covenant to induct into)
     - banner-call rise: `covenant=<name>` (the dormant STANDING covenant to rise)
@@ -423,7 +423,7 @@ read it when working on a specific command. The traps that apply to every comman
   character_sheet`, raising `RelationshipBondNotOwned`) — protects the web path too, since
   both routes converge on the same service call. Proves the direct-viewset→Action telnet
   pattern (#1337)
-- **`alterations.py`**: `CmdMageScar` (`scar`) — telnet face of `ResolveAlterationAction` (#1490); lists (`ListPendingAlterationsAction`) and resolves pending Mage Scars by library template or scratch-authored fields, all on forms (#5350). `scar` / `scar list`, and `scar resolve <pending> [scratch] [template=<library scar>] [name=] [player=] [observer=] [weakness=<damage type>] [weak_mag=] [res_mag=] [social_mag=] [visible=yes|no] [parent=<scar>] [spot=<body spot>] [entry=] [ownentry=]`. Each `word=` value runs to the next such word, so a description keeps its spaces. The pending scar is found by number or its resonance's name, a library or parent scar by number or name, a damage type by name; a name that finds none is the shared "'<typed>' not found." The web view sends `pending_id`, `library_template_id`, `weakness_damage_type`, `parent_template` and `is_visible_at_rest` as "yes" or "no".
+- **`alterations.py`**: `CmdMageScar` (`scar`) — telnet face of `ResolveAlterationAction` (#1490); lists (`ListPendingAlterationsAction`) and resolves pending Mage Scars by library template or scratch-authored fields, all on forms (#5350). `scar` / `scar list`, and `scar resolve <pending> [scratch] [template=<library scar>] [name=] [player=] [observer=] [weakness=<damage type>] [weaksize=] [bonus=] [reactivity=] [visible=yes|no] [parent=<scar>] [spot=<body spot>] [entry=] [ownentry=]`. Each `word=` value runs to the next such word, so a description keeps its spaces. The pending scar is found by number or its resonance's name, a library or parent scar by number or name, a damage type by name; a name that finds none is the shared "'<typed>' not found." The web view sends `pending_id`, `library_template_id`, `weakness_damage_type`, `parent_template` and `is_visible_at_rest` as "yes" or "no".
 - **`imbue.py`**: `CmdImbue` (`thread imbue`) — finisher for the Rite of Imbuing CEREMONY;
   reads `thread imbue [thread=<name|id>] [resonance=<name>] amount=<n>` through a form (#5350).
   `ImbueAction.inputs` is `thread` (one of the caller's own threads), `amount` (a whole number,
@@ -791,8 +791,8 @@ read it when working on a specific command. The traps that apply to every comman
   `RoomEditAction` narrowed to one required field; the web keeps sending `edit_room`);
   `room/dig <direction>=<name> [like=<room>] [size=<size>]` → `DigRoomAction`; `room/size
   <size>` → `ResizeRoomAction`; `room/drop` shows what dropping does and `room/drop/confirm`
-  → `DropRoomAction` over `RemoveRoomAction`; `room/addexit <room> name_there=<name>
-  name_back=<name>` → `LinkRoomsAction`; `room/removeexit <exit>` / `room/renameexit
+  → `DropRoomAction` over `RemoveRoomAction`; `room/addexit <room> there=<name>
+  back=<name>` → `LinkRoomsAction`; `room/removeexit <exit>` / `room/renameexit
   <exit>=<name>` → the exit actions; `room/home` → `SetPrimaryHomeAction` (owner-or-tenant
   standing, #2036); `room/aura <resonance>` / `room/aura clear <resonance>` →
   `TagRoomResonanceAction`/`UntagRoomResonanceAction` (#2036; tagging requires the caller has
@@ -800,7 +800,7 @@ read it when working on a specific command. The traps that apply to every comman
   → `AssignRoomTenantAction`, `AssignRoomKeyAction`, `AssignRoomTrusteeAction` (the three
   rungs, #3902); `room/evict <char>` → `EvictFromRoomAction` (takes the strongest grant the
   person holds here and ends it through `EndRoomTenancyAction`); `room/extend <units>` →
-  `StartExtensionAction`; `room/decorate[/target_room] <template>` →
+  `StartExtensionAction`; `room/decorate[/here] <template>` →
   `CommissionDecorationAction`; `room/style <name>` → `SetBuildingStyleAction` (#1469,
   knowledge-gated throwback tier); `room/fixture <kind>` / `room/removefixture <kind>` → the
   #1514 comfort-fixture actions; `room/renovate <kind name or id>` →
@@ -1148,7 +1148,7 @@ read it when working on a specific command. The traps that apply to every comman
 - **`ships.py`**: `CmdShip` (`ship`, #1832) — the ship namespace, a `DispatchCommand`
   routing `commission` / `upgrade` / `repair` / `status` to the Actions in
   `actions/definitions/ships.py`; bare `ship` is the hub for the ship whose deck the
-  caller stands on. `ship commission ship_type=<name> [covenant=<name>] name=<ship name>`
+  caller stands on. `ship commission ship=<name> [covenant=<name>] name=<ship name>`
   resolves the type and covenant here (the action takes instances); the three values go
   through the shared `parse_key_values` tokenizer and each runs to the next `key=`
   (#3657 tranche 17: only `name=` had, so `covenant=The Tide` was the covenant "The").
@@ -1212,7 +1212,7 @@ read it when working on a specific command. The traps that apply to every comman
   <role> [as <persona>]` → `start_npc_interaction`, `hire offer <offer>` →
   `resolve_npc_offer`, `hire end` → `end_npc_interaction`, `hire accept|decline <summons>` →
   `AcceptSummonsAction` / `DeclineSummonsAction`. A risky offer is taken with the
-  `/acknowledge_risk` switch (`hire/acknowledge_risk offer 12`) and a summons that carries
+  `/confirm` switch (`hire/confirm offer 12`) and a summons that carries
   risk with `/confirm`. The telnet conversation is the **character's** `ndb.npc_interaction`
   (#3657 tranche 14: it had read `caller.session.ndb`, and an Evennia character has no
   `session` attribute); a web call (it sends `session` or `role_id`) never reads or writes
@@ -1403,7 +1403,7 @@ read it when working on a specific command. The traps that apply to every comman
   title=<text> body=<text> [about=<face>] [tags=a,b,c]` → `CreateJournalEntryAction` (add the
   `/public` switch to publish); `journal respond <entry>=praise|retort title=<text>
   body=<text>` → `RespondToJournalAction`; `journal edit <entry> [title=] [body=] [about=]`
-  → `EditJournalEntryAction` (`/clear_about` drops the face); `journal/reflect on=<target>
+  → `EditJournalEntryAction` (`/noabout` drops the face); `journal/reflect on=<target>
   choice=<choice> title=<text> body=<text>` → `ReflectInJournalAction`; `journal disposition
   seal|reveal` (the sheet default) → `SetJournalDispositionAction` and `journal disposition
   <entry>=seal|reveal` → `SetEntryDispositionAction`; `journal consent rivals|anyone` →

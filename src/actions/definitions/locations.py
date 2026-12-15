@@ -27,7 +27,17 @@ from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.magic_shapes import AnyResonance
 from actions.errors import NOT_IN_ROOM_MESSAGE
-from actions.inputs.kinds import Choice, Flag, IdUnder, InputKind, Number, Record, Target, Text
+from actions.inputs.kinds import (
+    Choice,
+    Flag,
+    IdUnder,
+    InputKind,
+    Number,
+    Record,
+    Target,
+    Text,
+    sent_as,
+)
 from actions.inputs.shapes import FaceScope, KnownFace, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import (
@@ -563,8 +573,8 @@ class RemoveRoomAction(_RoomBuilderAction):
 class LinkRoomsAction(_RoomBuilderAction):
     """Create a named exit pair between the current room and another room here.
 
-    Kwargs: ``to`` (room name), ``name_there`` (exit name from here),
-    ``name_back`` (exit name from there).
+    Kwargs: ``to`` (room name), ``there`` (exit name from here), ``back`` (exit name from
+    there). The web sends them as ``name_there`` and ``name_back``.
     """
 
     key: str = "link_rooms"
@@ -574,8 +584,8 @@ class LinkRoomsAction(_RoomBuilderAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "room": Record(AnchorRoom(), optional=True),
         "to": Record(RoomInBuilding(), kwarg_for_web="to_room_id"),
-        "name_there": Text(label="there"),
-        "name_back": Text(label="back"),
+        "there": sent_as("name_there", Text()),
+        "back": sent_as("name_back", Text()),
     }
 
     def execute(
@@ -595,8 +605,8 @@ class LinkRoomsAction(_RoomBuilderAction):
                 persona=_persona_for(actor),
                 room_a=room,
                 room_b=other,
-                name_ab=kwargs.get("name_there") or "",
-                name_ba=kwargs.get("name_back") or "",
+                name_ab=kwargs.get("there") or "",
+                name_ba=kwargs.get("back") or "",
             )
         except RoomBuildError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -1001,10 +1011,10 @@ class UntagRoomResonanceAction(Action):
 
 @dataclass
 class CommissionDecorationAction(_RoomBuilderAction):
-    """Commission a decoration ProjectTemplate. Kwargs: ``template_id``, ``target_room`` (bool).
+    """Commission a decoration ProjectTemplate. Kwargs: ``template_id``, ``here`` (bool).
 
-    ``target_room=True`` decorates the room you're standing in; otherwise the
-    whole building.
+    ``here=True`` (the web sends ``target_room``) decorates the room you're standing in;
+    otherwise the whole building.
     """
 
     key: str = "commission_decoration"
@@ -1013,7 +1023,7 @@ class CommissionDecorationAction(_RoomBuilderAction):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "template": Record(DecorationTemplate(), wire=IdUnder("template_id")),
-        "target_room": Flag(),
+        "here": sent_as("target_room", Flag()),
     }
 
     def execute(
@@ -1043,7 +1053,7 @@ class CommissionDecorationAction(_RoomBuilderAction):
                 persona=_persona_for(actor),
                 building=building,
                 template=template,
-                room=room if kwargs.get("target_room") else None,
+                room=room if kwargs.get("here") else None,
             )
         except RoomBuildError as exc:
             return ActionResult(success=False, message=exc.user_message)

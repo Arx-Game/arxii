@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.db import transaction
 
 from actions.base import Action
-from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Text
+from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Text, sent_as
 from actions.inputs.shapes import FaceScope, KnownFace, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
@@ -402,7 +402,7 @@ class EditJournalEntryAction(_BaseJournalAction):
         "title": Text(optional=True),
         "body": Text(optional=True),
         "about": Target(KnownFace(FaceScope.RECORD), optional=True),
-        "clear_about": Flag(),
+        "noabout": sent_as("clear_about", Flag()),
     }
 
     def execute(
@@ -448,7 +448,7 @@ class EditJournalEntryAction(_BaseJournalAction):
                 body=kwargs.get("body"),
                 posthumous_override=posthumous_override,
                 about=about,
-                clear_about=bool(kwargs.get("clear_about", False)),
+                clear_about=bool(kwargs.get("noabout", False)),
             )
         except JournalError as exc:
             return ActionResult(success=False, message=exc.user_message)

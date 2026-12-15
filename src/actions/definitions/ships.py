@@ -88,8 +88,8 @@ def _resolve_ship(actor: ObjectDB, kwargs: dict[str, Any]) -> ShipDetails | None
 class CommissionShipAction(Action):
     """Commission a new ship: opens a ``SHIP_CONSTRUCTION`` Project.
 
-    Kwargs: ``ship_type`` (a ``ShipType``), ``name``, optional ``covenant``
-    (the eventual deed-holder — see ``world.ships.services.start_ship_construction``).
+    Kwargs: ``ship`` (a ``ShipType``; the web sends ``ship_type_id``), ``name``, optional
+    ``covenant`` (the eventual deed-holder — see ``world.ships.services.start_ship_construction``).
     """
 
     key: str = "commission_ship"
@@ -100,7 +100,7 @@ class CommissionShipAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "ship_type": Record(SHIP_TYPE, label="type"),
+        "ship": Record(SHIP_TYPE, id_keys=("ship_type_id",)),
         "covenant": Record(SHIP_COVENANT, optional=True),
         "name": Text(),
     }
@@ -117,7 +117,7 @@ class CommissionShipAction(Action):
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
         from world.ships.services import start_ship_construction  # noqa: PLC0415
 
-        ship_type = kwargs["ship_type"]
+        ship_type = kwargs["ship"]
         name = kwargs["name"].strip()
         persona = active_persona_for_sheet(actor.sheet_data)
         project = start_ship_construction(

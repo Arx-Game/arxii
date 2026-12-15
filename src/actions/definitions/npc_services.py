@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
-from actions.inputs.kinds import Flag, InputKind, Record, Target
+from actions.inputs.kinds import Flag, InputKind, Record, Target, sent_as
 from actions.inputs.shapes import Shape, best_named
 from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.types import ActionResult, TargetType, character_of
@@ -217,7 +217,7 @@ def _risk_prompt_message(exc: MissionRiskUnacknowledgedError) -> str:
             f"This job is dangerous (risk tier {exc.risk_tier}). At stake:",
             "  - The usual hazards of work at this tier.",
         ]
-    lines.append("Accept again with the /acknowledge_risk switch to take the job anyway.")
+    lines.append("Accept again with the /confirm switch to take the job anyway.")
     return "\n".join(lines)
 
 
@@ -308,7 +308,7 @@ class ResolveNPCOfferAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "offer": Record(OfferListed(), kwarg_for_web="offer_id"),
-        "acknowledge_risk": Flag(),
+        "confirm": sent_as("acknowledge_risk", Flag()),
     }
 
     def execute(
@@ -335,11 +335,11 @@ class ResolveNPCOfferAction(Action):
         # first resolve attempt mints NOTHING — the risk gate sits behind
         # resolve_offer's session/role/eligibility validation, so reaching
         # MissionRiskUnacknowledgedError proves the offer was currently
-        # resolvable. Only then, and only with acknowledge_risk passed, is
+        # resolvable. Only then, and only with confirm passed, is
         # the idempotent ack row written and the resolve retried; without
         # the kwarg the gate error becomes the informed-consent prompt. An
         # ineligible offer can therefore never mint an ack row.
-        acknowledge = truthy_kwarg(kwargs.get("acknowledge_risk"))
+        acknowledge = truthy_kwarg(kwargs.get("confirm"))
         try:
             result = resolve_offer(session, offer)
         except MissionRiskUnacknowledgedError as exc:

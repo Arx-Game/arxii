@@ -50,7 +50,6 @@ from actions.errors import (
 from actions.inputs.binding import bind_inputs, offered_rows
 from actions.inputs.kinds import (
     Choice,
-    Flag,
     InputKind,
     Number,
     Pair,
@@ -84,10 +83,12 @@ from actions.prerequisites import Prerequisite
 from actions.registry import ACTIONS_BY_KEY
 from actions.target_menu_types import MENU_TARGET_KEY
 from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
+from commands.command import ArxCommand
+from commands.default_cmdsets import CharacterCmdSet
 from commands.evennia_overrides.movement import CmdGive
 from commands.evennia_overrides.perception import CmdLook
 from commands.study import CmdStudy
-from commands.syntax.forms import parse_line
+from commands.syntax.forms import Word, parse_line
 from commands.utils.thread_lookup import anchor_labels, thread_label
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -1468,13 +1469,9 @@ class InputWordProperties(HypothesisTestCase):
         """A player types the word an input is named, so no input is named for a column, a
         number or a type: nothing ends in ``_id`` or ``_amount``, and ``target_type``,
         ``body_region`` and ``equipment_layer`` are not words anyone types. A name with an
-        underscore (``risk_level``, ``pace_mode``) is a structured name, never a word, except a
-        flag: it is typed as the switch ``/clear_about``, so its name is what the player types.
-        An input that must keep such a name carries a ``label``, which is the word the refusal
-        quotes."""
-
-        def is_switch(kind: object) -> bool:
-            return isinstance(kind, Flag)
+        underscore (``risk_level``, ``pace_mode``) is a structured name, never a word. An input
+        that must keep such a name carries a ``label``, which is the word the refusal quotes. A
+        flag has no label: it is typed as a switch, so its name is what the player types."""
 
         internal = ("_id", "_ids", "_amount")
         columns = {"target_type", "body_region", "equipment_layer"}
@@ -1482,12 +1479,36 @@ class InputWordProperties(HypothesisTestCase):
             f"{key}: {name}"
             for key, action in ACTIONS_BY_KEY.items()
             for name, kind in action.inputs.items()
-            if kind.label is None
-            and (
-                name.endswith(internal) or name in columns or ("_" in name and not is_switch(kind))
-            )
+            if kind.label is None and (name.endswith(internal) or name in columns or "_" in name)
         ]
         self.assertEqual(offenders, [])
+
+    def test_no_typed_word_of_any_command_has_an_underscore(self) -> None:
+        """A player types plain words: no switch, clause word, option, sub-verb, joining word
+        or the word a usage line calls an input holds an underscore (``name_there=``,
+        ``/clear_about``). The web keeps whatever key it sends; that is ``kwarg_for_web``, never
+        the typed word."""
+        offenders: list[str] = []
+        commands = {
+            type(each)
+            for each in CharacterCmdSet().commands
+            if isinstance(each, ArxCommand) and each.forms
+        }
+        for command in sorted(commands, key=lambda each: each.__name__):
+            for form in command.forms:
+                typed = [f"/{flag}" for flag in form.flags]
+                typed += [clause.word for clause in form.clauses]
+                typed += [f"{name}=" for name in form.options]
+                typed += [form.sub_verb or ""]
+                typed += [part.text for part in form.head if isinstance(part, Word)]
+                typed += [
+                    form.action.inputs[name].typed_word(name)
+                    for name in (*form.placed, *form.options, *form.flags)
+                ]
+                offenders += [
+                    f"{command.__name__} {form.pattern}: {word}" for word in typed if "_" in word
+                ]
+        self.assertEqual(sorted(set(offenders)), [])
 
     def test_a_bare_renovate_reaches_the_action_that_lists_the_kinds(self) -> None:
         """``room/renovate`` with no kind is the action's own listing of the kinds a building

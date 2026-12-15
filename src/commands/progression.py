@@ -34,7 +34,7 @@ class CmdTraining(ArxCommand):
     `train skill` lists your allocations and what is left of your action points. `ap=<n>` is
     the action points to reserve. A skill or a specialization is named or numbered. Naming a
     mentor with `mentor=<name>` only asks her: the training counts as unmentored until she
-    agrees. On `update`, leaving `mentor=` out keeps the mentor and the `/clear_mentor` switch
+    agrees. On `update`, leaving `mentor=` out keeps the mentor and the `/nomentor` switch
     takes it away. `requests` lists who asked you to teach and who you teach, `accept` and
     `decline` answer request number <n> of that list, and `stop` ends teaching a student, named
     as `<name>` or `<name>/<skill>`.

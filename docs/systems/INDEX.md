@@ -7191,7 +7191,7 @@ the hull stat IS `Building.fortification_level`, reused not duplicated. Full det
   `breached` as `needs_repair`, gating further investment until a `SHIP_REPAIR`
   Project clears it. `battles` imports nothing from `ships` (ADR-0010).
 - **Telnet:** `CmdShip` (`ship`, `src/commands/ships.py`) — `ship [status]`,
-  `ship commission ship_type=<name> [covenant=<name>] name=<ship name>`,
+  `ship commission ship=<name> [covenant=<name>] name=<ship name>`,
   `ship upgrade stat=<handling | armament | hull> level=<n>`, `ship repair`; the three
   commission values each run to the next `key=`, and a ship reads as its area name
   (`Sloop 'Wavecutter'`; #3657 tranche 17).
@@ -9997,7 +9997,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     shape-aware `position_params` dispatch kwargs, state lifted to `CombatRail` (#2197: renders
     in-scene on `/scenes/:id`, formerly the now-deleted `CombatScenePage`'s own route), and
     map-click picking via `TacticalMap.onPickPosition` (`frontend/src/areas/components/`).
-  - **Telnet needed zero changes** — #2019's `position=`/`position_a=,position_b=` command
+  - **Telnet needed zero changes** — #2019's `position=`/`first= second=` command
     grammar (`commands/combat.py`) already produced a `position_params` kwarg; #2206 is what
     makes that kwarg actually reach validation and persistence in the combat round.
   - Proven at the round seam by `world/combat/tests/test_cast_position_declaration.py`

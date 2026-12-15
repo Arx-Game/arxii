@@ -669,24 +669,22 @@ class CommissioningAShip(JourneyCase):
         no_ship = "That cannot be done now. There is no ship here."
         self.assertIn(no_ship, self.telnet(self.ysmay, "ship"))
         self.assertIn(no_ship, self.telnet(self.ysmay, "ship status"))
-        usage = "ship commission ship_type=<type> [covenant=<covenant>] name=<name>"
+        usage = "ship commission ship=<ship> [covenant=<covenant>] name=<name>"
         self.assertIn(usage, self.telnet(self.ysmay, "ship frobnicate"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission"))
-        self.assertIn(usage, self.telnet(self.ysmay, "ship commission ship_type=Sloop"))
+        self.assertIn(usage, self.telnet(self.ysmay, "ship commission ship=Sloop"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission name=Wavecutter"))
         self.assertIn(
             "'Galleon' not found.",
-            self.telnet(self.ysmay, "ship commission ship_type=Galleon name=Leviathan"),
+            self.telnet(self.ysmay, "ship commission ship=Galleon name=Leviathan"),
         )
         self.assertIn(
             "'Nobody' not found.",
-            self.telnet(
-                self.ysmay, "ship commission ship_type=Sloop covenant=Nobody name=Tidesong"
-            ),
+            self.telnet(self.ysmay, "ship commission ship=Sloop covenant=Nobody name=Tidesong"),
         )
         self.assertFalse(Project.objects.exists())
 
-        told = self.telnet(self.ysmay, "ship commission ship_type=sloop name=The Black Pearl")
+        told = self.telnet(self.ysmay, "ship commission ship=sloop name=The Black Pearl")
         project = Project.objects.get(kind=ProjectKind.SHIP_CONSTRUCTION)
         self.assertIn(
             f"Construction of 'The Black Pearl' commissioned (project #{project.pk}).", told
@@ -697,18 +695,18 @@ class CommissioningAShip(JourneyCase):
         self.assertEqual(details.ship_type_id, self.sloop.pk)
         self.assertIsNone(details.owner_covenant)
 
-        self.telnet(self.ysmay, "ship commission ship_type=Sloop covenant=the tide name=Tidesong")
+        self.telnet(self.ysmay, "ship commission ship=Sloop covenant=the tide name=Tidesong")
         self.assertEqual(
             ShipConstructionDetails.objects.get(name="Tidesong").owner_covenant_id, self.tide.pk
         )
         # The dispatch with the type resolved and no name, or a name and no type, is refused
         # by the action itself (the usage is the command's).
         self.assertEqual(
-            self.web(self.ysmay, "commission_ship", ship_type=None, name="Nameless").detail.message,
+            self.web(self.ysmay, "commission_ship", ship=None, name="Nameless").detail.message,
             "Choose a target first.",
         )
         self.assertEqual(
-            self.web(self.ysmay, "commission_ship", ship_type=self.sloop, name="  ").detail.message,
+            self.web(self.ysmay, "commission_ship", ship=self.sloop, name="  ").detail.message,
             "Choose a target first.",
         )
         self.assertEqual(ShipConstructionDetails.objects.count(), 2)

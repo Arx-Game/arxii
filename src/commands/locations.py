@@ -70,7 +70,7 @@ class CmdRoom(ArxCommand):
         Form("<size>", ResizeRoomAction, sub_verb="size"),
         Form("", DropRoomAction, sub_verb="drop"),
         Form(
-            "<to> [name_there=<name_there>] [name_back=<name_back>]",
+            "<to> [there=<there>] [back=<back>]",
             LinkRoomsAction,
             sub_verb="addexit",
         ),

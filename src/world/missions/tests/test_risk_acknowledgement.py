@@ -126,7 +126,7 @@ class NpcResolveTwoPhaseTests(TestCase):
         self.assertFalse(result.success)
         self.assertTrue(result.data["requires_risk_acknowledgement"])
         self.assertEqual(result.data["risk_tier"], MISSION_RISK_ACK_TIER)
-        self.assertIn("/acknowledge_risk", result.message)
+        self.assertIn("/confirm", result.message)
         self.assertFalse(MissionInstance.objects.exists())
 
     def test_resolve_with_acknowledge_kwarg_writes_ack_and_issues(self):

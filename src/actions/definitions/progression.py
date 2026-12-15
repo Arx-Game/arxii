@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions.row_inputs import RowByNumber
-from actions.inputs.kinds import Flag, InputKind, Number, Record, Target
+from actions.inputs.kinds import Flag, InputKind, Number, Record, Target, sent_as
 from actions.inputs.shapes import FaceScope, KnownFace, NamedRow, Shape
 from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
@@ -761,7 +761,7 @@ class AddSpecializationTrainingAction(_TrainingVerb):
 @dataclass
 class UpdateTrainingAction(_TrainingVerb):
     """Change the action points or the mentor of one of your training allocations. Leaving the
-    mentor out keeps it; ``clear_mentor`` takes it away."""
+    mentor out keeps it; ``nomentor`` takes it away."""
 
     key: str = "update_training"
     name: str = "Update Training"
@@ -771,14 +771,14 @@ class UpdateTrainingAction(_TrainingVerb):
         "allocation": Record(OWN_ALLOCATION),
         "mentor": Target(MENTOR, optional=True, kwarg_for_web="mentor_persona_id"),
         "ap": Number(minimum=1, optional=True),
-        "clear_mentor": Flag(),
+        "nomentor": sent_as("clear_mentor", Flag()),
     }
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         changes: dict[str, Any] = _mentor_kwargs(kwargs)
-        if kwargs.get("clear_mentor"):
+        if kwargs.get("nomentor"):
             changes[_KWARG_MENTOR_PERSONA_ID] = None
         if kwargs.get("ap") is not None:
             changes[_KWARG_AP_AMOUNT] = kwargs["ap"]

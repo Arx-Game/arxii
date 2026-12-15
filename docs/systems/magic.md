@@ -5838,7 +5838,7 @@ condition-handler wiring, including the shared-conditions root-cause fix
 (`_stamp_cast_positions` stamps the FKs onto the `ConditionInstance` before
 `CONDITION_APPLIED` fires, replacing the old post-hoc `_apply_position_params_to_instances`
 helper and also fixing the non-combat live path). **Non-combat web casting still has no
-position picker** — telnet's `position=`/`position_a=,position_b=` grammar (#2019,
+position picker** — telnet's `position=`/`first= second=` grammar (#2019,
 `commands/combat.py`) is the only non-combat-web-adjacent entry point today, and that
 grammar is what #2206 made actually reach validation/persistence in combat.
 
