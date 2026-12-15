@@ -439,9 +439,9 @@ class WebPayloadContract:
 
     # -- REST views that call an action for the page ---------------------------------------
 
-    def _owner_of_the_room(self) -> RoomProfile:
-        """Ysmay holds standing over the room she stands in."""
-        profile, _ = RoomProfile.objects.get_or_create(objectdb=self.room)
+    def _owner_of_the_room(self, room: ObjectDB | None = None) -> RoomProfile:
+        """Ysmay holds standing over the room she stands in, or over ``room``."""
+        profile, _ = RoomProfile.objects.get_or_create(objectdb=room or self.room)
         LocationOwnershipFactory(
             on_room=True,
             room_profile=profile,
@@ -476,6 +476,46 @@ class WebPayloadContract:
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["durability"], 15)
         self.assertEqual(LabStationDetails.objects.get(pk=station.pk).durability, 15)
+
+    def test_lab_repair_works_from_another_room_where_she_has_standing(self) -> None:
+        """The lab view repairs the station of the room it names, wherever she stands, as it
+        did before the action read its room as an input; a room she holds no standing over
+        is refused as before."""
+        far = JourneyCase.make_room("The Far Workshop")
+        other = JourneyCase.make_room("Someone Else's Workshop")
+        stations = {}
+        for room, own in ((far, True), (other, False)):
+            if own:
+                profile = self._owner_of_the_room(room)
+            else:
+                profile, _ = RoomProfile.objects.get_or_create(objectdb=room)
+            kind = RoomFeatureKindFactory(service_strategy=RoomFeatureServiceStrategy.LAB)
+            instance = RoomFeatureInstanceFactory(room_profile=profile, feature_kind=kind, level=2)
+            LabStationDetails.objects.create(
+                feature_instance=instance, durability=10, max_durability=40
+            )
+            stations[own] = instance
+        transfer(
+            amount=10_000,
+            reason="journey seed",
+            to_purse=get_or_create_purse(self.ysmay.sheet_data),
+        )
+        mine = self._rest_post(
+            self.ysmay,
+            f"/api/items/lab-stations/{stations[True].pk}/repair/",
+            {"restore_points": 5},
+        )
+        self.assertEqual(mine.status_code, 200, mine.data)
+        self.assertEqual(mine.data["durability"], 15)
+        theirs = self._rest_post(
+            self.ysmay,
+            f"/api/items/lab-stations/{stations[False].pk}/repair/",
+            {"restore_points": 5},
+        )
+        self.assertEqual(theirs.status_code, 400, theirs.data)
+        self.assertEqual(
+            LabStationDetails.objects.get(feature_instance=stations[False]).durability, 10
+        )
 
     def test_defense_install_sends_the_kind_level_and_ward_reaction(self) -> None:
         """``POST /api/room-features/defenses/install/`` with ``{defense_kind, target_level,

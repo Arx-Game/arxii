@@ -19,7 +19,7 @@ from actions.base import Action
 from actions.definitions.doors import ExitHere
 from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import Choice, InputKind, Number, Record, Target
-from actions.inputs.shapes import Here, NamedRow
+from actions.inputs.shapes import Here, NamedRow, Shape, best_named
 from actions.types import ActionResult, TargetType
 from evennia_extensions.models import ExitProfile, RoomProfile
 from world.conditions.models import ConditionTemplate
@@ -77,6 +77,52 @@ DEFENSE_WORDS = {kind: word for word, kind in _DEFENSE_KINDS.items()}
 
 #: The room the actor stands in, which a station or a defense belongs to: left out, it is hers.
 _ROOM_INPUT: dict[str, InputKind] = {"room": Target(Here(), default=Here())}
+
+
+@dataclass(frozen=True)
+class RoomOfHers(Shape):
+    """The room she stands in, or any room she has standing to build in (#5350).
+
+    The lab view repairs the station of the room it names, wherever she stands, so a room she
+    holds standing over is found by its number as it was before the action read its room as an
+    input. A room she has no standing over is no room of hers, and reads like a number nobody
+    has. Typed, only her own room is named (``here`` or its name). The value is the room.
+    """
+
+    needs_room: ClassVar[bool] = False
+
+    def _has_standing(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room, as the standing check takes it
+    ) -> bool:
+        from world.room_features.services import can_modify_room_features  # noqa: PLC0415
+
+        persona = _resolve_active_persona(actor)
+        return persona is not None and can_modify_room_features(persona, room)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        if not isinstance(value, ObjectDB):
+            return False
+        here = actor.location
+        return (here is not None and value.pk == here.pk) or self._has_standing(actor, value)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        here = actor.location
+        if here is None:
+            return []
+        return best_named(text, [here], lambda each: ["here", each.key])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        here = actor.location
+        return [] if here is None else [here]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
+        return character_for_web_ref(actor, object_id=raw_id)
 
 
 def _room_profile_of(room: ObjectDB) -> RoomProfile:
@@ -294,7 +340,11 @@ class RepairLabStationAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
-    inputs: ClassVar[dict[str, InputKind]] = {**_ROOM_INPUT, "points": Number(minimum=1)}
+    # The station's room is the one the web names; typed, it is the room she stands in.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "room": Target(RoomOfHers(), default=Here()),
+        "points": Number(minimum=1),
+    }
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
