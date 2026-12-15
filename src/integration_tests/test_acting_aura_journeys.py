@@ -78,7 +78,7 @@ from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
-from world.traits.factories import CheckSystemSetupFactory
+from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.vitals.models import CharacterVitals
 
 ALIGNMENT_BONUS = 100
@@ -99,7 +99,11 @@ def _true_aura(
 
 
 def _grant_at_will_shifting(sheet) -> None:
-    """The at-will shifting capability, so ``form shift`` needs no other grant."""
+    """The at-will shifting capability, so ``form shift`` needs no other grant.
+
+    The grant's points are read as a level on the check ladder, so the ladder is written too.
+    """
+    ensure_level_ladder()
     capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
     target = ModifierTarget.objects.get_or_create(
         name=f"capability_{capability.pk}",
