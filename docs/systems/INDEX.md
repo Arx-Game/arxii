@@ -7975,6 +7975,13 @@ Unified modifier system — categories, types, sources, and per-character modifi
   in a fight round (`declare_strike_thing`). A blow at a target that cannot defend itself lands
   as a critical hit (`world.combat.services.defenselessness`). See `mechanics.md` "Things take
   damage".
+- **Repair is a project (#5350):** `StructureRepairDetails` in `world/room_features/models.py`,
+  `start_structure_repair` / `complete_structure_repair` in `world/room_features/services.py`,
+  `StartStructureRepairAction` (`repair <thing>`), the `STRUCTURE_REPAIR` project kind, and
+  `PropertyDurability.repair_threshold` / `repair_days`. See `mechanics.md` "Repair is a project".
+- **Locks carry a level (#5350):** `ExitProfile.is_locked` and `lock_level`, read through
+  `is_locked` / `set_locked` in `evennia_extensions/services/exits.py`. See `mechanics.md` "Locks
+  carry a level".
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the

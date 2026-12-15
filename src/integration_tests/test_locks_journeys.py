@@ -1,0 +1,107 @@
+"""Journeys through a lock's level (#5350, step 14): ``lock``, ``unlock`` and ``door pick``.
+
+A lock is two columns on the exit's profile, ``is_locked`` and ``lock_level``. Hobb is a tenant
+of the Lantern and locks its gate; Ysmay is a guest who tries to pick it. Picking rolls against
+the difficulty of the lock's level, read from the CHECK lane's rows, which these journeys author
+with the doubling ladder (level 1 is 10 points, level 3 is 70).
+"""
+
+from __future__ import annotations
+
+from evennia_extensions.factories import RoomProfileFactory
+from evennia_extensions.models import ExitProfile
+from evennia_extensions.services.exits import is_locked
+from integration_tests.harness import JourneyCase
+from integration_tests.test_keeping_a_house_journeys import exit_between
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
+from world.locations.constants import LocationRole
+from world.locations.factories import LocationTenancyFactory
+from world.traits.factories import CheckOutcomeFactory
+
+
+class ALockHasALevel(JourneyCase):
+    """The gate's lock is a row on its profile, and the roll to pick it follows its level."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_doubling_ladder()
+        self.lantern = self.make_room("The Lantern")
+        self.yard = self.make_room("The Yard")
+        self.profile = RoomProfileFactory(objectdb=self.lantern)
+        self.gate = exit_between("gate", self.lantern, self.yard)
+        exit_between("back", self.yard, self.lantern)
+        self.hobb = self.make_player("Hobb", room=self.lantern)
+        self.ysmay = self.make_player("Ysmay", room=self.lantern)
+        LocationTenancyFactory(
+            room_profile=self.profile,
+            tenant_persona=self.hobb.sheet_data.primary_persona,
+            kind=LocationRole.TENANT,
+        )
+        CheckTypeFactory(name="Lockpicking")
+        self.fumble = CheckOutcomeFactory(name="Fumbled", success_level=-1)
+
+    def set_level(self, level: int) -> None:
+        profile = ExitProfile.get_or_create_for_exit(self.gate)
+        profile.lock_level = level
+        profile.save(update_fields=["lock_level"])
+
+    def level(self) -> int:
+        return ExitProfile.objects.get(objectdb=self.gate).lock_level
+
+    def points_rolled_to_pick(self) -> int | None:
+        with force_check_outcome(self.fumble) as roll:
+            self.telnet(self.ysmay, "door pick gate")
+        return roll.target_difficulty
+
+    def test_a_locked_gate_keeps_a_stranger_out_and_holds_no_attribute(self) -> None:
+        self.assertIn("You lock gate.", self.telnet(self.hobb, "lock gate"))
+
+        self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
+        self.assertEqual(self.ysmay.location, self.lantern)
+        self.telnet(self.hobb, "gate")
+        self.assertEqual(self.hobb.location, self.yard)
+        self.telnet(self.hobb, "back")
+        # The lock is a column; the exit holds no Evennia Attribute named "locked".
+        self.assertTrue(ExitProfile.objects.get(objectdb=self.gate).is_locked)
+        self.assertFalse(self.gate.attributes.has("locked"))
+
+        self.assertIn("You unlock gate.", self.telnet(self.hobb, "unlock gate"))
+        self.assertFalse(is_locked(self.gate))
+        self.assertFalse(self.gate.attributes.has("locked"))
+
+    def test_picking_rolls_against_the_difficulty_of_the_locks_level(self) -> None:
+        self.telnet(self.hobb, "lock gate")
+
+        self.set_level(3)
+        self.assertEqual(self.points_rolled_to_pick(), 70)
+        self.set_level(1)
+        self.assertEqual(self.points_rolled_to_pick(), 10)
+        self.assertTrue(is_locked(self.gate))
+
+    def test_unlocking_leaves_the_level_as_it_was(self) -> None:
+        self.telnet(self.hobb, "lock gate")
+        self.set_level(3)
+
+        self.telnet(self.hobb, "unlock gate")
+        self.assertEqual(self.level(), 3)
+        self.telnet(self.hobb, "lock gate")
+        self.assertEqual(self.level(), 3)
+        self.assertEqual(self.points_rolled_to_pick(), 70)
+
+    def test_the_web_locks_and_unlocks_the_same_columns(self) -> None:
+        refused = self.web(self.ysmay, "lock_exit", exit_id=self.gate.pk)
+        self.assertFalse(refused.detail.success)
+        self.assertFalse(is_locked(self.gate))
+
+        self.assertTrue(self.web(self.hobb, "lock_exit", exit_id=self.gate.pk).detail.success)
+        self.assertTrue(is_locked(self.gate))
+        self.assertFalse(self.gate.attributes.has("locked"))
+        self.set_level(3)
+        with force_check_outcome(self.fumble) as roll:
+            told = self.web(self.ysmay, "pick_lock", exit_id=self.gate.pk).detail.message
+        self.assertEqual(roll.target_difficulty, 70)
+        self.assertEqual(told, "You fail to pick the lock on gate.")
+        self.assertTrue(self.web(self.hobb, "unlock_exit", exit_id=self.gate.pk).detail.success)
+        self.assertFalse(is_locked(self.gate))
+        self.assertEqual(self.level(), 3)

@@ -30,6 +30,7 @@ from behaviors.traversal_inspection import INSPECTION_UNAVAILABLE
 from evennia_extensions.constants import ExitKind
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ExitProfile, ObjectDisplayData
+from evennia_extensions.services.exits import set_locked
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.emit import emit_event
@@ -320,10 +321,10 @@ class PlaceExitMenuActionTests(TestCase):
 
     def test_locked_dangling_hidden_and_real_go(self):
         values = self.wire("exits", self.exit)
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
         assert self.go.is_applicable(self.actor, kwargs=values)
         self.deny_current(self.go, self.go.key, values, "You cannot go that way.")
-        self.exit.db.locked = False
+        set_locked(self.exit, False)
         self.exit.destination = None
         self.deny_current(self.go, self.go.key, values, "That exit doesn't lead anywhere.")
         self.exit.destination = self.remote
@@ -509,7 +510,7 @@ class PlaceExitMenuActionTests(TestCase):
         second = ObjectDBFactory(
             db_typeclass_path="typeclasses.exits.Exit", location=self.room, destination=self.remote
         )
-        second.db.locked = True
+        set_locked(second, True)
         for service in (False, True):
             trigger = self.target_change(self.go.key, second, service=service)
             assert self.post(self.go.key, values)["message"] == "You cannot go that way."

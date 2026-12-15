@@ -47,7 +47,7 @@ def _standing_gate_refuses(
     """Retain lock-before-bars evaluation and each gate's current room lookup."""
     from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
 
-    if exit_obj.db.locked:
+    if profile is not None and profile.is_locked:
         room = exit_obj.location
         if room is not None and _actor_lacks_room_standing(actor_obj, room):
             return True

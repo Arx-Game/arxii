@@ -36,6 +36,19 @@ def set_window_open(exit_obj: ObjectDB, is_open: bool) -> None:
     profile.save(update_fields=["is_open"])
 
 
+def is_locked(exit_obj: ObjectDB) -> bool:
+    """Whether the exit is locked (#5350): the lock is a column on its profile."""
+    profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
+    return profile is not None and profile.is_locked
+
+
+def set_locked(exit_obj: ObjectDB, locked: bool) -> None:
+    """Lock or unlock the exit. Its lock's level is left as it was."""
+    profile = ExitProfile.get_or_create_for_exit(exit_obj)
+    profile.is_locked = locked
+    profile.save(update_fields=["is_locked"])
+
+
 def effective_enclosure_for_room(room_obj: ObjectDB) -> RoomEnclosure:
     """Return the room's effective enclosure, treating open windows as a breach.
 

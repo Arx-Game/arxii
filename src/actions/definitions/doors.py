@@ -1,8 +1,8 @@
 """Door lock/unlock Actions (#1866) and pick/break Actions (#2176).
 
-Lock state is a plain Evennia attribute on the Exit object (``db.locked``)
-— no new Django model, no migration. Room-owner/tenant gated, not
-key-item gated (user decision, spec #1866): the simplest option reusing the
+Lock state is two columns on the exit's ``ExitProfile``: ``is_locked`` and ``lock_level``
+(#5350). Locking and unlocking flip ``is_locked`` and leave the level as it was. Room-owner/tenant
+gated, not key-item gated (user decision, spec #1866): the simplest option reusing the
 existing room-ownership substrate.
 
 ``PickLockAction`` and ``BreakExitAction`` (#2176) are the intruder path past
@@ -29,6 +29,8 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType
+from evennia_extensions.models import ExitProfile
+from evennia_extensions.services.exits import is_locked, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 
@@ -103,7 +105,7 @@ class LockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        exit_obj.db.locked = True
+        set_locked(exit_obj, True)
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
 
@@ -129,7 +131,7 @@ class UnlockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
-        exit_obj.db.locked = False
+        set_locked(exit_obj, False)
         return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
 
 
@@ -211,7 +213,8 @@ def _record_breakin_deed(
 class PickLockAction(Action):
     """Pick a locked exit — quiet, check-gated (Wits + Skulduggery).
 
-    On success, unlocks the exit (``db.locked = False``). Either way,
+    The roll is against the difficulty of the lock's level (``ExitProfile.lock_level``). On
+    success, unlocks the exit. Either way,
     creates a concealed Legend deed tagged with the ``burglary`` CrimeKind
     so the justice/heat system tracks the attempt.
     """
@@ -235,23 +238,26 @@ class PickLockAction(Action):
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
 
-        if not exit_obj.db.locked:
+        if not is_locked(exit_obj):
             return _not_locked(actor, exit_obj)
 
         from world.checks.models import CheckType  # noqa: PLC0415
-        from world.checks.services import perform_check  # noqa: PLC0415
+        from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
 
         check_type = CheckType.objects.filter(name="Lockpicking", is_active=True).first()
         if check_type is None:
             return ActionResult(success=False, message="Lockpicking isn't available right now.")
 
-        check_result = perform_check(actor, check_type, target_difficulty=0)
+        lock_level = ExitProfile.get_or_create_for_exit(exit_obj).lock_level
+        check_result = perform_check(
+            actor, check_type, target_difficulty=difficulty_points(lock_level)
+        )
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
 
         if check_result.outcome and check_result.outcome.success_level > 0:
-            exit_obj.db.locked = False
+            set_locked(exit_obj, False)
             message_location(
                 actor_state,
                 "$You() $conj(pick) the lock on {target}.",
@@ -282,7 +288,7 @@ class BreakExitAction(Action):
     A strike is a blow to the exit's pool (``strike_thing``). While bars stand their level is
     the exit's toughness; when the blows empty the pool the bars dissolve and the pool starts
     over, so the next strike works on the door behind. With no bars the door's durability
-    property is its toughness, and an emptied pool breaks the lock (``db.locked`` cleared). An
+    property is its toughness, and an emptied pool breaks the lock (``is_locked`` cleared). An
     exit that holds neither bars nor a durability property cannot be broken down. Every strike
     echoes loud through the room. When one breaks something (the bars or the lock) it also
     damages the building's condition tier by 1 (floored at DECAYED) and creates a
@@ -308,7 +314,6 @@ class BreakExitAction(Action):
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
 
-        from evennia_extensions.models import ExitProfile  # noqa: PLC0415
         from world.combat.services.declarations.strike import (  # noqa: PLC0415
             strike_weapon_options,
         )
@@ -326,7 +331,7 @@ class BreakExitAction(Action):
             if exit_profile is not None
             else None
         )
-        was_locked = bool(exit_obj.db.locked)
+        was_locked = is_locked(exit_obj)
         if not was_locked and bars is None:
             return _not_locked(actor, exit_obj)
 
@@ -353,7 +358,7 @@ class BreakExitAction(Action):
                 bars.dissolved_at = _tz.now()
                 bars.save(update_fields=["dissolved_at"])
             else:
-                exit_obj.db.locked = False
+                set_locked(exit_obj, False)
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)

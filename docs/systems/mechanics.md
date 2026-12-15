@@ -826,6 +826,29 @@ Where it is used:
 - A pull declared in a scene (`SceneActionPullDeclaration.charged_flat_bonus`) reaches damage and
   toughness outside a fight (`scene_pull_level_terms`), never a roll.
 
+### Repair is a project (#5350, step 13)
+
+`repair <thing>` (`StartStructureRepairAction`, key `start_structure_repair`, web `thing_id`)
+opens a `STRUCTURE_REPAIR` project (`world.room_features.services.start_structure_repair`) for a
+thing in the room that holds a durability property and has taken damage. The owner or a tenant
+of the room opens it; anyone else is refused with "You are not able to do that.". What the
+project is funded to and how long it has are columns on the thing's `PropertyDurability` row,
+`repair_threshold` and `repair_days`, so staff author them with the toughness. `StructureRepairDetails`
+(one per project, `damage` FK to the `ObjectDamage` pool, `applied_at` claim) mirrors
+`ShipRepairDetails`; `complete_structure_repair` is registered `success_only` and empties
+`damage_taken` and `broken_at` exactly once, so a repair that lapses unfunded changes nothing.
+Funding is the ordinary `project/donate`. Destroyed bars are rebuilt through the defense
+installation project, never this kind. `PropertyDurability.default_level` is the toughness of a
+thing that holds no durable property of its own (set on the one default property).
+
+### Locks carry a level (#5350, step 14)
+
+An exit's lock is two columns on `ExitProfile`: `is_locked` and `lock_level` (default 1). Read and
+write them through `evennia_extensions.services.exits.is_locked` / `set_locked`; the Evennia
+Attribute `locked` is no longer read (migration 0206 copied it onto the columns). `PickLockAction`
+rolls against `difficulty_points(lock_level)`; unlocking leaves the level as it was, and a break
+that empties the pool clears `is_locked` only.
+
 A blow that skips the attack roll lands as a critical hit: a target that cannot defend itself
 (`cannot_defend`: awareness 0, or movement and limb use both 0) and a ranged blow from the
 target's own position (`needs_no_attack_roll`, `world.combat.services.defenselessness`).

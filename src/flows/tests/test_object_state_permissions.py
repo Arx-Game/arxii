@@ -7,6 +7,7 @@ from evennia_extensions.factories import (
     StaffCharacterFactory,
 )
 from evennia_extensions.models import ExitProfile, RoomProfile
+from evennia_extensions.services.exits import set_locked
 from flows.factories import SceneDataManagerFactory
 from flows.object_states.character_state import CharacterState
 from flows.object_states.exit_state import ExitState
@@ -78,8 +79,7 @@ class ObjectStatePermissionTests(TestCase):
     def test_unlocked_exit_allows_traversal(self):
         """Baseline: an unlocked exit is unaffected by the #1866 lock gate.
 
-        Confirms the new lock-checking branch is a no-op when ``db.locked``
-        is falsy/unset.
+        Confirms the new lock-checking branch is a no-op when the exit is not locked.
         """
         exit_state: ExitState = self.context.get_state_by_pk(self.exit.pk)
         actor_state = self.context.get_state_by_pk(self.char.pk)
@@ -90,7 +90,7 @@ class ObjectStatePermissionTests(TestCase):
 
         Exercises the real ``is_owner``/``is_tenant`` gate end-to-end, no mocking.
         """
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
         sheet = CharacterSheetFactory(character=self.char)
         persona = PersonaFactory(character_sheet=sheet)
         sheet.active_persona = persona
@@ -107,7 +107,7 @@ class ObjectStatePermissionTests(TestCase):
         lock, the guest held and the tenant let through are the lock journey's
         (``integration_tests/test_keeping_a_house_journeys.py``).
         """
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
         sheet = CharacterSheetFactory(character=self.char)
         persona = PersonaFactory(character_sheet=sheet)
         sheet.active_persona = persona
@@ -129,7 +129,7 @@ class ObjectStatePermissionTests(TestCase):
         ``test_locked_exit_allows_room_owner``'s ownership-transfer pattern, but
         for the tenant branch of the ``is_owner(...) or is_tenant(...)`` gate).
         """
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
         sheet = CharacterSheetFactory(character=self.char)
         persona = PersonaFactory(character_sheet=sheet)
         sheet.active_persona = persona
@@ -151,7 +151,7 @@ class ObjectStatePermissionTests(TestCase):
         ``ExitState.can_traverse`` — distinct from the "has a sheet but isn't
         owner/tenant" case covered by ``test_locked_exit_blocks_non_owner_non_tenant``.
         """
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
 
         # self.item is a plain ObjectDB with no attached CharacterSheet.
         actor_state = self.context.get_state_by_pk(self.item.pk)
@@ -180,8 +180,8 @@ class ObjectStatePermissionTests(TestCase):
         assert exit_state.can_traverse(actor_state)
 
     def test_open_window_respects_lock(self):
-        """An open window still respects db.locked for non-owner/non-tenant (#2175)."""
-        self.exit.db.locked = True
+        """An open window still respects the lock for non-owner/non-tenant (#2175)."""
+        set_locked(self.exit, True)
         profile = ExitProfile.get_or_create_for_exit(self.exit)
         profile.exit_kind = ExitKind.WINDOW
         profile.is_open = True

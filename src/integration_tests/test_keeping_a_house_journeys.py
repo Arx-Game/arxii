@@ -14,6 +14,7 @@ from evennia.utils.create import create_object
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ExitProfile, ObjectDisplayData
+from evennia_extensions.services.exits import is_locked
 from flows.factories import SceneDataManagerFactory
 from integration_tests.harness import JourneyCase
 from typeclasses.companions import CompanionObject
@@ -124,9 +125,9 @@ class LockingTheDoor(JourneyCase):
 
     def test_a_tenant_locks_the_gate_and_a_guest_is_kept_out(self) -> None:
         self.assertIn("You don't have standing in that room.", self.telnet(self.ysmay, "lock gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertIn("You lock gate.", self.telnet(self.hobb, "lock gate"))
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
 
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
@@ -139,7 +140,7 @@ class LockingTheDoor(JourneyCase):
             "You don't have standing in that room.", self.telnet(self.ysmay, "unlock gate")
         )
         self.assertIn("You unlock gate.", self.telnet(self.hobb, "unlock gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
 
@@ -181,14 +182,14 @@ class LockingTheDoor(JourneyCase):
         self.assertIn(
             "Lockpicking isn't available right now.", self.telnet(self.ysmay, "door pick gate")
         )
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
         CheckTypeFactory(name="Lockpicking")
         told = self.telnet(self.ysmay, "door pick gate")
         self.assertTrue(
             "You pick the lock on gate." in told or "You fail to pick the lock on gate." in told,
             told,
         )
-        picked = not self.gate.db.locked
+        picked = not is_locked(self.gate)
         self.assertEqual("You pick the lock on gate." in told, picked)
         if picked:
             self.assertTold(self.hobb, "Ysmay picks the lock on gate.")
@@ -203,18 +204,18 @@ class LockingTheDoor(JourneyCase):
             told = self.telnet(self.ysmay, "door pick gate")
         self.assertEqual(roll.check_type.name, "Lockpicking")
         self.assertIn("You fail to pick the lock on gate.", told)
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
         self.assertTold(self.hobb, "Ysmay fumbles with the lock on gate.")
         with force_check_outcome(CheckOutcomeFactory(name="Picked", success_level=1)):
             told = self.telnet(self.ysmay, "door pick gate")
         self.assertIn("You pick the lock on gate.", told)
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertTold(self.hobb, "Ysmay picks the lock on gate.")
         self.assertEqual(LegendEntry.objects.filter(title="Lockpicking at gate").count(), 3)
 
         self.telnet(self.hobb, "lock gate")
         strikes = self.break_through()
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         if strikes > 1:
             self.assertTold(self.hobb, "Ysmay batters gate and it holds.")
         self.assertTold(
@@ -235,7 +236,7 @@ class LockingTheDoor(JourneyCase):
 
         # Unlocked but barred: a guest is held at the gate and not at the side door; the
         # tenant passes; a lock pick finds nothing to pick.
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
         self.telnet(self.ysmay, "side door")
@@ -254,7 +255,7 @@ class LockingTheDoor(JourneyCase):
         CheckTypeFactory(name="Lockpicking")
         with force_check_outcome(CheckOutcomeFactory(name="Picked", success_level=1)):
             self.assertIn("You pick the lock on gate.", self.telnet(self.ysmay, "door pick gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
         bars.refresh_from_db()
@@ -268,20 +269,20 @@ class LockingTheDoor(JourneyCase):
         bars.refresh_from_db()
         self.assertEqual((bars.level, bars.dissolved_at), (3, None))
         self.assertGreater(ObjectDamage.objects.get(objectdb=self.gate).damage_taken, 0)
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
         self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 0)
         self.break_through()
         bars.refresh_from_db()
         self.assertIsNotNone(bars.dissolved_at)
         self.assertEqual(ObjectDamage.objects.get(objectdb=self.gate).damage_taken, 0)
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.GOOD)
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
 
         # The next strikes work on the door behind, and breaking its lock lets her through.
         self.break_through()
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.FINE)
         self.telnet(self.ysmay, "gate")
@@ -307,7 +308,7 @@ class LockingTheDoor(JourneyCase):
         self.assertIn(
             "postern cannot be broken down.", self.telnet(self.ysmay, "door break postern")
         )
-        self.assertTrue(plain.db.locked)
+        self.assertTrue(is_locked(plain))
 
 
 class DescribingTheHouse(JourneyCase):

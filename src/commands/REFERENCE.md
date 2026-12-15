@@ -183,8 +183,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`door.py`**: `CmdLock`/`CmdUnlock` (`lock`/`unlock`, #1866) — real
   implementation (replacing the former stubs) dispatching to `LockAction`/
   `UnlockAction` (`actions/definitions/doors.py`). Room-owner/tenant gated via the
-  Actions' prerequisite, not in the command; no key-item system — lock state is a
-  plain `db.locked` Evennia attribute on the Exit, checked by
+  Actions' prerequisite, not in the command; no key-item system — lock state is
+  `ExitProfile.is_locked` (and `lock_level`), checked by
   `ExitState.can_traverse`. `CmdPick`/`CmdBreak` (`door pick`/`door break`, #2176) —
   the intruder path: `door pick` dispatches `PickLockAction` (key `"pick_lock"`,
   check-gated Wits + Larceny, concealed deed); `door break` dispatches
