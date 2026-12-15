@@ -12,6 +12,7 @@ have no verb or button yet, so their dispatch seam is sent here directly
 from __future__ import annotations
 
 from evennia.objects.models import ObjectDB
+from evennia.utils.ansi import strip_ansi
 
 from actions.constants import ActionBackend
 from actions.player_interface import get_player_actions
@@ -360,7 +361,9 @@ class ShapingTheHouse(HouseCase):
         self.assertIn("room desc <description>", self.telnet(self.ysmay, "room/desc"))
         self.assertIn("Room updated.", self.telnet(self.ysmay, "room/desc Warm light, worn rugs."))
         self.assertIn("Warm light, worn rugs.", self.telnet(self.ysmay, "look"))
-        self.assertIn("room public <public|private>", self.telnet(self.ysmay, "room/public"))
+        self.assertIn(
+            "room public <public|private>", strip_ansi(self.telnet(self.ysmay, "room/public"))
+        )
         self.assertIn("Room updated.", self.telnet(self.ysmay, "room/public public"))
         self.assertTrue(RoomProfile.objects.get(pk=self.entry_profile.pk).is_public)
         self.assertIn("Room updated.", self.telnet(self.ysmay, "build/public private"))

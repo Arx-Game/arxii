@@ -272,7 +272,7 @@ class ThrowingTheDagger(_ThrowingField):
         self.connect_telnet(self.hobb)
 
         said = self.telnet(
-            self.hobb, "strike Bandit archer with parrying dagger thrown using wreathe the blade"
+            self.hobb, "strike/thrown Bandit archer with parrying dagger using wreathe the blade"
         )
 
         self.assertIn("You ready a throw at Bandit archer", said)

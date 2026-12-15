@@ -76,12 +76,12 @@ class TauntingByName(JourneyCase):
         self.assertIn("'Nobody' not found.", out)
         self.assertIsNone(self._taunt_action())
 
-    def test_taunt_with_no_name_asks_for_one_target(self) -> None:
-        """Typed or sent, a taunt that names nobody is the action's own line: its target is
-        optional because the web names it by either of two id keys."""
+    def test_a_typed_taunt_with_no_name_shows_the_usage(self) -> None:
+        """A typed taunt that names nobody is shown the usage line, as a bare line is: its
+        target is optional only because the web names it by either of two id keys."""
         out = self.telnet(self.mira, "combat taunt")
 
-        self.assertIn("Name one target to taunt: an opponent or an ally.", out)
+        self.assertIn("combat taunt <who>", out)
         self.assertIsNone(self._taunt_action())
 
     def test_taunting_yourself_is_refused_in_plain_words(self) -> None:

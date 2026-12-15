@@ -144,7 +144,7 @@ class HostingAGathering(JourneyCase):
         # Grandeur comes out of the host's own purse; an empty purse buys none.
         self.assertIn(
             "'category' must be one of: venue, entertainment, favors, decor.",
-            self.telnet(self.ysmay, "event grandeur"),
+            self.telnet(self.ysmay, f"event grandeur {self.gala.pk} category=bogus amount=1"),
         )
         self.assertIn(
             "You cannot afford that much grandeur investment.",

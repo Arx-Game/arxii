@@ -727,11 +727,11 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.assertIn("Major wound", self.telnet(self.healer(self.cade_pk), "wounds Garrick"))
         # Mallory stands in another room, so she cannot even find Garrick to look at.
         self.assertIn("'Garrick' not found.", self.telnet(mallory, "wounds Garrick"))
-        self.assertIn("Usage: wounds <name>", self.telnet(self.healer(self.cade_pk), "wounds"))
-        # The ogre is in the room but is not a character, so it has no wounds to list.
+        self.assertIn("wounds <target>", self.telnet(self.healer(self.cade_pk), "wounds"))
+        # The ogre is in the room but is not a person, so the shared not-found line answers.
         self.assertEqual(
             self.telnet(self.healer(self.cade_pk), "wounds Ogre"),
-            "Ogre has no character identity.",
+            "'Ogre' not found.",
         )
 
     def test_a_character_with_no_wound_a_heal_can_reach_says_so(self) -> None:

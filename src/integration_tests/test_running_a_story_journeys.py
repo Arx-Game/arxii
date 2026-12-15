@@ -7,6 +7,7 @@ the GM were told."""
 from __future__ import annotations
 
 from django.test import tag
+from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
@@ -152,8 +153,8 @@ class RunningAStory(_StoryTable):
             self.telnet(self.ravenna, f"story mark {self.beat.pk}=maybe"),
         )
         self.assertIn(
-            "story mark <beat_id>=<unsatisfied|success|failure|expired>",
-            self.telnet(self.ravenna, "story mark"),
+            "story mark <beat>=<unsatisfied|success|failure|expired>",
+            strip_ansi(self.telnet(self.ravenna, "story mark")),
         )
 
         self.assertIn(
@@ -204,7 +205,7 @@ class RunningAStory(_StoryTable):
         )
         self.assertIn(
             "story promote <episode>=<pitch|outline|plot>",
-            self.telnet(self.ravenna, f"story promote {draft.pk}"),
+            strip_ansi(self.telnet(self.ravenna, f"story promote {draft.pk}")),
         )
         self.assertIn(
             "Only the story's Lead GM or staff may do that.",

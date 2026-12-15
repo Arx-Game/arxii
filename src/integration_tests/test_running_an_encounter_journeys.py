@@ -19,6 +19,7 @@ Orla runs the fight; Kit is a player in it. The Hall has a position called Gate.
 from __future__ import annotations
 
 from django.test import tag
+from evennia.utils.ansi import strip_ansi
 
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.factories import PositionFactory
@@ -118,10 +119,13 @@ class RunningAnEncounter(_TheHall):
         self.assertEqual(self.encounter_now().outcome, EncounterOutcome.ABANDONED)
 
     def test_every_setting_is_read_from_its_word(self) -> None:
-        self.assertIn("encounter create <timed|ready|manual>", self.telnet(self.orla, "encounter"))
+        self.assertIn(
+            "encounter create <timed|ready|manual>",
+            strip_ansi(self.telnet(self.orla, "encounter")),
+        )
         self.assertIn(
             "encounter stakes <local|regional|national|continental|world>",
-            self.telnet(self.orla, "encounter stakes"),
+            strip_ansi(self.telnet(self.orla, "encounter stakes")),
         )
         self.assertIn(
             "'stakes' must be one of: local, regional, national, continental, world.",

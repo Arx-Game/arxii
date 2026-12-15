@@ -66,6 +66,7 @@ def _carry(item: ItemInstance, holder) -> None:
     obj.save(update_fields=["db_location"])
     item.game_object = obj
     item.save(update_fields=["game_object"])
+    holder.carried_items.invalidate()  # a factory put it in her hands
 
 
 class WearingWhatTheWindFavors(JourneyCase):
@@ -143,8 +144,8 @@ class WearingWhatTheWindFavors(JourneyCase):
         with force_check_outcome(self.ok):
             self.telnet(
                 self.linnet,
-                f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
-                ";Highwind Coat;Grey wool, cut for riding.",
+                f"market/commission {self.offer.pk}=Craftable Dagger target={self.kestrel.pk}"
+                " name=Highwind Coat description=Grey wool, cut for riding.",
             )
         coat.refresh_from_db()
         # Five months on.

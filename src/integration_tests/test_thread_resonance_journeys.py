@@ -641,7 +641,7 @@ class TheFallConvertsAThreadsRows(JourneyCase):
         grant_resonance(self.sheet, self.praedari, 80, source=GainSource.STAFF_GRANT)
 
     def fall(self) -> str:
-        return self.telnet(self.ysmay, f"ritual Ritual of Falling target_affinity={self.primal.pk}")
+        return self.telnet(self.ysmay, f"ritual Ritual of Falling affinity={self.primal.pk}")
 
     def test_the_fall_converts_her_thread_and_leaves_a_retired_one_alone(self) -> None:
         live = ThreadFactory(owner=self.sheet, resonance=self.bene, developed_points=10)
