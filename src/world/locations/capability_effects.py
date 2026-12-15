@@ -8,7 +8,7 @@ rows; a capability or a lighting with no row is not moved.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from world.locations.constants import StatKey
 from world.locations.models import LightingCapabilityEffect
@@ -16,6 +16,7 @@ from world.locations.services import felt_exposure
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
+    from evennia.objects.objects import DefaultObject
 
     from world.conditions.models import CapabilityType
 
@@ -35,5 +36,6 @@ def lighting_level_tenths(room: ObjectDB | None, capability: CapabilityType) -> 
     ]
     if not rows:
         return 0
-    lighting = felt_exposure(room, stat_key=StatKey.LIGHTING)
+    # A location is always a typeclassed room at run time; its annotation is the db model.
+    lighting = felt_exposure(cast("DefaultObject", room), stat_key=StatKey.LIGHTING)
     return sum(row.level_tenths for row in rows if row.lighting == lighting)

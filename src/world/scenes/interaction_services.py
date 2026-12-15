@@ -1147,7 +1147,7 @@ def _speech_render_for(
     if not tagged and all(band == Fluency.FLUENT for band in bands.values()):
         return None
 
-    if tagged:
+    if tagged and language is not None:
         speaker_band = fluency_band(fluency_value(speaker_sheet, language))
         listener_values = comprehension_values(listener_pks, language)
     else:

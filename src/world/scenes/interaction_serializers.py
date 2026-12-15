@@ -632,7 +632,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
             if followed_by_ear
             else Fluency.FLUENT
         )
-        if not tagged:
+        if not tagged or language is None:
             return render_speech(
                 obj.content,
                 language=language,

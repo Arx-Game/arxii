@@ -471,9 +471,14 @@ def _missing_text(read: _Read) -> str | None:
 
 
 @functools.cache
-def _only(action: type[Action], name: str) -> type[Action]:
+def _only(action: type[Action], name: str) -> type[Any]:
     """``action`` declaring just the one input ``name``: what resolving that input binds."""
     return type(action.__name__, (action,), {"inputs": {name: action.inputs[name]}, "needs": ()})
+
+
+def _instance(action: type[Any]) -> Action:
+    """An instance of a registered action class; each one declares its own field defaults."""
+    return action()
 
 
 def _resolves(
@@ -491,7 +496,7 @@ def _resolves(
     if isinstance(kind, Text):
         return True
     try:
-        bind_inputs(_only(form.action, name)(), actor, {name: typed}, labels={name: typed})
+        bind_inputs(_instance(_only(form.action, name)), actor, {name: typed}, labels={name: typed})
     except InputRefused as refused:
         if isinstance(kind, Pair) or kind.many:
             # An entry or half is quoted alone, so any not-found line is a name not found.
@@ -544,7 +549,7 @@ def _bind(
     by a shape that did not produce it.
     """
     labels = {name: typed for name, typed in read.typed.items() if isinstance(typed, str)}
-    bound = bind_inputs(read.form.action(), actor, dict(read.typed), labels=labels)
+    bound = bind_inputs(_instance(read.form.action), actor, dict(read.typed), labels=labels)
     return {name: bound[name] for name in read.typed if name in bound}
 
 
@@ -591,4 +596,4 @@ def parse_line(
         )
     _bind(actor, last)
     first = last.form.deciding_input
-    raise not_found(str(last.typed.get(first, text)))
+    raise not_found(str(last.typed.get(first or "", text)))
