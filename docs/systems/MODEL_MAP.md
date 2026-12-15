@@ -8267,6 +8267,8 @@
 ### ObjectDamage
 **Foreign Keys:**
   - objectdb -> evennia.ObjectDB [OneToOne]
+**Pointed to by:**
+  - repair_details <- room_features.StructureRepairDetails
 
 ### ObjectProperty
 **Foreign Keys:**
@@ -9676,6 +9678,7 @@
   - resonance_grants <- magic.ResonanceGrant
   - room_feature_progression_details <- room_features.RoomFeatureProgressionDetails
   - defense_progression_details <- room_features.DefenseProgressionDetails
+  - structure_repair_details <- room_features.StructureRepairDetails
   - item_refinement_details <- items.ItemRefinementDetails
   - frame_job_details <- justice.FrameJobDetails
   - pledge_details <- worship.PledgeDetails
@@ -10055,6 +10058,11 @@
   - resonance -> magic.Resonance [FK]
   - reaction_condition -> conditions.ConditionTemplate [FK] (nullable)
 
+### StructureRepairDetails
+**Foreign Keys:**
+  - project -> projects.Project [OneToOne]
+  - damage -> mechanics.ObjectDamage [FK]
+
 ### Trap
 **Foreign Keys:**
   - room_profile -> evennia_extensions.RoomProfile [FK]
@@ -10089,6 +10097,7 @@
 - `can_modify_room_features(persona: 'Persona', room: 'DefaultObject') -> 'bool' - Standing required to install or upgrade a feature in this room.`
 - `complete_defense_installation(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Handle resolution of a ROOM_DEFENSE_INSTALLATION project (#2177).`
 - `complete_room_feature_progression(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Handle resolution of a ROOM_FEATURE_PROGRESSION project.`
+- `complete_structure_repair(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Kind handler: empty the repaired thing's damage and clear its broken stamp, once.`
 - `handle_bank_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - BANK strategy (#2540 Layer 4): row-only install.`
 - `handle_captains_quarters_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - CAPTAINS_QUARTERS strategy (#675): row-only install.`
 - `handle_command_center_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - COMMAND_CENTER strategy (#930): install or level the feature instance.`
@@ -10105,6 +10114,7 @@
 - `room_ward_upkeep_tick() -> 'None' - Drain each active ward's resonance_reserve; lapse it if depleted (#2177).`
 - `staff_dissolve_feature(room_profile: 'RoomProfile') -> 'str | None' - Dissolve the room's active feature by staff fiat (#3269 Phase B).`
 - `staff_install_feature(room_profile: 'RoomProfile', feature_kind, *, owner_persona: 'Persona', target_level: 'int' = 1) -> 'str | None' - Install/level a room feature by staff fiat (#3269 Phase B).`
+- `start_structure_repair(*, persona: 'Persona', thing: 'ObjectDB') -> 'Project' - Open a ``STRUCTURE_REPAIR`` project that empties the damage ``thing`` has taken.`
 - `sync_social_hub_traffic(room_profile: 'RoomProfile') -> 'None' - Reconcile the room's crowd-draw TRAFFIC modifier to its hub's current level.`
 
 
