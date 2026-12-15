@@ -86,6 +86,7 @@ class EffectType(models.TextChoices):
     TECHNIQUE_TRAINING = "technique_training", "Technique Training"
     REVEAL_PRIMUM = "reveal_primum", "Reveal Primum and place charge"
     INFECT_FROM_SURPLUS = "infect_from_surplus", "Infection from surplus"
+    WEAR_ITEM = "wear_item", "Wear the item used"
 
 
 class PositionDestination(models.TextChoices):

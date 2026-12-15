@@ -1948,6 +1948,24 @@ class ChallengeTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="challenge_templates",
         blank=True,
     )
+    once_per_scene = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "A character may attempt this challenge once a scene: a second attempt in the same "
+            "scene is refused, and the next scene allows one again. Set it where a second try "
+            "would let a player fish for what the roll reveals or changes. The limit is each "
+            "character's own, never shared, and is kept in memory like a cooldown."
+        ),
+    )
+    once_ever = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "A character may attempt this challenge once: any later attempt by the same "
+            "character is refused. The limit is each character's own, never shared."
+        ),
+    )
 
     objects = NaturalKeyManager()
 
@@ -2486,14 +2504,6 @@ class CharacterChallengeRecord(SharedMemoryModel):
         related_name="challenge_records",
     )
     resolved_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["character", "challenge_instance"],
-                name="character_challenge_record_unique",
-            ),
-        ]
 
     def __str__(self) -> str:
         return f"{self.character.db_key} resolved {self.challenge_instance}"
