@@ -82,7 +82,7 @@ _REST_SUBCMDS = frozenset({"draft", "set", "restrict", "grant", "damage", "condi
 _NO_ARG_SUBCMDS = frozenset({"show", "price", "author", "discard"})
 
 
-class CmdTechnique(ArxCommand):
+class CmdTechnique(ArxCommand):  # noqa: COMMAND_FORMS - no action yet: 10 draft sub-verbs call draft services directly
     """Staff/GM technique authoring workbench.
 
     Routes a leading subcommand (``draft``, ``show``, ``set``, ``restrict``,
