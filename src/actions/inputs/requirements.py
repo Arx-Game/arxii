@@ -16,6 +16,7 @@ from django.db.models import Q
 from actions.errors import (
     NOT_ABLE_MESSAGE,
     TARGET_INVALID_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
     RefusalReason,
 )
 from actions.inputs.shapes import label_of
@@ -119,6 +120,28 @@ class HasProperty(Requirement):
             "target": label_of(value),
             "property": self.name,
         }
+
+
+@dataclass(frozen=True)
+class Open(Requirement):
+    """The container is open: one that cannot be closed is always open, and a closed one is
+    named as closed, never searched. The typed menu's ``resolve_menu_target`` is the same
+    rule where it lists what a container holds."""
+
+    line: ClassVar[str] = TARGET_UNAVAILABLE_MESSAGE
+
+    def check(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
+        value: object,
+    ) -> Miss | None:
+        from world.items.models import ItemInstance  # noqa: PLC0415
+
+        if not isinstance(value, ItemInstance):
+            return None
+        if not value.template.supports_open_close or value.is_open:
+            return None
+        return RefusalReason.CLOSED, {"target": label_of(value)}
 
 
 def _holder_of(value: object) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - a prop or a person

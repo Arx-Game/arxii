@@ -37,12 +37,14 @@ class RefusalReason(StrEnum):
     COOLDOWN = "cooldown"
     NEEDS_CAPABILITY = "needs_capability"
     LACKS_PROPERTY = "lacks_property"
+    CLOSED = "closed"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.COOLDOWN: "{name} is still on cooldown for {seconds} seconds.",
     RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability} {level}.",
     RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
+    RefusalReason.CLOSED: "{target} is closed.",
 }
 
 

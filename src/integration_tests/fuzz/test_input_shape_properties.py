@@ -62,6 +62,8 @@ from actions.player_interface import (
 from actions.prerequisites import Prerequisite
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
+from commands.evennia_overrides.perception import CmdLook
+from commands.syntax.forms import parse_line
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import (
@@ -674,6 +676,28 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(
             caught.exception.user_message, "'purpose' must be one of: credits, enchantment."
         )
+
+    @given(typed=st.text(alphabet="abcdefghijklmnopqrstuvwxyz ABC", min_size=1, max_size=12))
+    @settings(max_examples=40, deadline=None)
+    def test_a_closed_container_reads_the_same_whatever_it_holds(self, typed: str) -> None:
+        """``look <thing> in <container>`` names a closed container as closed and never what
+        is or is not inside it; an open one is asked for the thing, and a thing that is not
+        inside is not found."""
+        assume(typed.strip() and typed.strip() == typed)
+        assume(not {" in ", " on "} & {typed[i : i + 4] for i in range(len(typed))})
+        assume(not "brass coin".startswith(typed.lower()))
+        actor = self.actor()
+        for thing in (typed, "Tin Coin", "Brass Coin"):
+            with self.assertRaises(InputRefused) as closed:
+                parse_line(actor, CmdLook(), f"{thing} in Sealed Bag", [])
+            self.assertEqual(
+                closed.exception.user_message, "That cannot be done now. Sealed Bag is closed."
+            )
+        with self.assertRaises(InputRefused) as open_bag:
+            parse_line(actor, CmdLook(), f"{typed} in Canvas Bag", [])
+        self.assertEqual(open_bag.exception.user_message, f"'{typed}' not found.")
+        found = parse_line(actor, CmdLook(), "Brass Coin in Canvas Bag", [])
+        self.assertEqual(found.kwargs["item"].display_name, "Brass Coin")
 
     @given(amount=st.integers(1, 10**9))
     @settings(max_examples=40, deadline=None)

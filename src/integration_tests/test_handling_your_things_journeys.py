@@ -61,7 +61,7 @@ from world.magic.factories import (
 from world.magic.models import CharacterGift, CharacterTechnique, TechniqueGrant, Thread
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.progression.models import TechniqueKnownRequirement
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
+from world.seeds.modifier_values import seed_check_level_baselines, seed_pool_and_cap_lanes
 
 NOT_HERE = "Could not find '{}'."
 NOT_FOUND = "'{}' not found."
@@ -747,16 +747,18 @@ class LookingAtThings(JourneyCase):
             "Brass Coin\nA Brass Coin.", self.telnet(self.ysmay, "look Brass Coin in Canvas Bag")
         )
         self.assertIn(
-            NOT_FOUND.format("Ruby in Canvas Bag"),
+            NOT_FOUND.format("Ruby"),
             self.telnet(self.ysmay, "look Ruby in Canvas Bag"),
         )
         self.bag.is_open = False
         self.bag.save(update_fields=["is_open"])
-        # A closed container's contents are not named, so it reads as nothing found.
-        self.assertIn(
-            NOT_FOUND.format("Brass Coin in Canvas Bag"),
-            self.telnet(self.ysmay, "look Brass Coin in Canvas Bag"),
-        )
+        # A closed container is named as closed whatever it holds, so what is inside is never
+        # told: the same line for a thing that is there and one that is not.
+        for thing in ("Brass Coin", "Ruby"):
+            self.assertIn(
+                "That cannot be done now. Canvas Bag is closed.",
+                self.telnet(self.ysmay, f"look {thing} in Canvas Bag"),
+            )
         ObjectDBFactory(db_key="Pebble", location=self.ysmay)
         self.assertIn(
             NOT_FOUND.format("Brass Coin in Pebble"),
@@ -972,6 +974,11 @@ class OneSyntaxForGive(JourneyCase):
         self.assertEqual(purse_balance(self.ysmay), 970)
         self.assertEqual(purse_balance(self.bob), 30)
 
+    def test_a_bare_number_is_no_coin_so_it_is_an_item_that_is_not_there(self) -> None:
+        self.assertEqual(NOT_FOUND.format("3"), self.telnet(self.ysmay, "give 3 to Bob").strip())
+        self.assertEqual(purse_balance(self.ysmay), 1000)
+        self.assertEqual(purse_balance(self.bob), 0)
+
     def test_a_thing_moves_on_the_item_form(self) -> None:
         self.assertIn("You give Cape to Bob.", self.telnet(self.ysmay, "give cape to Bob"))
         self.assertEqual(holder_of(self.cape), sheet_of(self.bob).pk)
@@ -1070,9 +1077,10 @@ class LiftingThingsThatMustBeMovable(JourneyCase):
         self.ysmay.cmdset.add(_LiftCmdSet)
 
     def _strong(self) -> None:
-        force = CapabilityTypeFactory(name="force", innate_baseline=0)
+        force = CapabilityTypeFactory(name="force", innate_level_tenths=0)
         grip = ConditionTemplateFactory(name="<grip>")
-        ConditionCapabilityEffectFactory(condition=grip, capability=force, value=3)
+        seed_check_level_baselines()
+        ConditionCapabilityEffectFactory(condition=grip, capability=force, level_tenths=3)
         apply_condition(self.ysmay, grip)
 
     def test_a_wall_that_is_not_movable_is_refused_with_its_reason_on_both(self) -> None:

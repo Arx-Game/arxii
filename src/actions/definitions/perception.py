@@ -21,6 +21,7 @@ from actions.definitions.room_target_helpers import (
 )
 from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Target
+from actions.inputs.requirements import Open
 from actions.inputs.shapes import ContainerInReach, ItemSeen, PersonSeen, Present
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
@@ -502,7 +503,7 @@ class LookAtItemAction(Action):
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
         "owner": Target(PersonSeen(), optional=True),
-        "container": Target(ContainerInReach(), optional=True),
+        "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
         "item": Target(ItemSeen("owner", "container"), kwarg_for_web=_ITEM_LOOK_MENU_TARGET_KEY),
     }
 
