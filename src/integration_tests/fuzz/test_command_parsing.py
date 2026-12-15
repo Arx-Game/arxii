@@ -255,6 +255,21 @@ class ATextInputTakesTheRestOfTheLine(unittest.TestCase):
             parse(command, line).kwargs, {"target": name, "text": f"{rest} to {rest}".strip()}
         )
 
+    @given(
+        rest=st.text(alphabet=st.characters(blacklist_characters="\r\n"), min_size=1, max_size=20),
+        gap_before=st.sampled_from(["", " "]),
+        gap_after=st.sampled_from(["", " "]),
+    )
+    def test_equals_splits_with_or_without_spaces(
+        self, rest: str, gap_before: str, gap_after: str
+    ) -> None:
+        """``whisper Bob=hello`` (#5350): ``=`` splits whatever space stands beside it."""
+        assume(rest.strip())
+        action = fake_action("whisper", {"target": Target(called("Bob")), "text": Text()})
+        command = fake_command(Form("<target>=<text>", action))
+        line = f"Bob{gap_before}={gap_after}{rest}"
+        self.assertEqual(parse(command, line).kwargs, {"target": "Bob", "text": rest.strip()})
+
 
 class ClausesComeInAnyOrder(unittest.TestCase):
     """Spec: "Clauses. Each is a word and an input, and they come in any order." """

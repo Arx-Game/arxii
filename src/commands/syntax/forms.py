@@ -81,6 +81,10 @@ class Word:
 
     def marker(self) -> re.Pattern[str]:
         word = re.escape(self.text)
+        if self.text == "=":
+            # ``whisper Bob=hello``: ``=`` splits with or without space on either side, and
+            # the first one from the left is tried first (a Text after it keeps the rest).
+            return re.compile("=")
         if self.glued:
             return re.compile(rf"(?<=\S){word}(?=\s|$)", re.IGNORECASE)
         return re.compile(rf"(?<!\S){word}(?!\S)", re.IGNORECASE)
