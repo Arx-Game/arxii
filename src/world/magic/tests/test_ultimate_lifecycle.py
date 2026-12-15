@@ -7,8 +7,10 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper import models as idmapper_models
 
 from actions.constants import ActionBackend
+from actions.definitions.cast import CastTechniqueAction
+from actions.errors import InputRefused
+from actions.inputs.binding import bind_inputs
 from actions.player_interface import get_player_actions
-from commands.combat import CmdDeclareTechnique
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.conditions.factories import ConditionInstanceFactory
@@ -29,14 +31,10 @@ from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
 
-def _make_cmd(caller: ObjectDB, args: str) -> CmdDeclareTechnique:
-    """Build a CmdDeclareTechnique instance wired to *caller* with *args*."""
-    cmd = CmdDeclareTechnique()
-    cmd.caller = caller
-    cmd.args = args
-    cmd.raw_string = f"cast {args}"
-    cmd.cmdname = "cast"
-    return cmd
+def _bound_technique(caller: ObjectDB, typed: str) -> object:
+    """What ``cast <typed>`` reads the technique as: the cast action's own input binding, the
+    one place a typed name becomes a technique (the command's form hands it exactly this)."""
+    return bind_inputs(CastTechniqueAction(), caller, {"technique": typed})["technique"]
 
 
 class ReadiedLifecycleTests(TestCase):
@@ -111,23 +109,17 @@ class CombatCastPathTests(TestCase):
         self.encounter.save(update_fields=["status"])
         self.assertNotIn(self.ultimate.pk, self._combat_ids())
 
-    def test_telnet_cast_resolves_readied_ultimate_by_name(self) -> None:
+    def test_cast_reads_a_readied_ultimate_by_name(self) -> None:
         ConditionInstanceFactory(target=self.character, condition=self.audere)
         KnownUltimateFactory(character=self.sheet, technique=self.ultimate, readied=True)
-        cmd = _make_cmd(self.character, self.ultimate.name)
-        cmd._technique_name = self.ultimate.name
-        self.assertEqual(cmd._resolve_technique(), self.ultimate)
+        self.assertEqual(_bound_technique(self.character, self.ultimate.name), self.ultimate)
 
-    def test_telnet_cast_does_not_resolve_ultimate_outside_combat_declaration(self) -> None:
+    def test_cast_does_not_read_an_ultimate_outside_combat_declaration(self) -> None:
         """Controller ruling: the scene cast (no active DECLARING participant) must
         not resolve an ultimate by name, even while it is readied."""
-        from commands.exceptions import CommandError
-
         ConditionInstanceFactory(target=self.character, condition=self.audere)
         KnownUltimateFactory(character=self.sheet, technique=self.ultimate, readied=True)
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        cmd = _make_cmd(self.character, self.ultimate.name)
-        cmd._technique_name = self.ultimate.name
-        with self.assertRaises(CommandError):
-            cmd._resolve_technique()
+        with self.assertRaises(InputRefused):
+            _bound_technique(self.character, self.ultimate.name)

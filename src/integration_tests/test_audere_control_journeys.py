@@ -147,7 +147,7 @@ class _AFightWithAFrayedSoul(JourneyCase):
         )
 
     def cast_in_the_round(self, technique: Technique) -> str:
-        told = self.telnet(self.ysmay, f"cast {technique.name} at {self.hound.name} soulfray")
+        told = self.telnet(self.ysmay, f"cast/soulfray {technique.name} at {self.hound.name}")
         self.assertNotIn("Could not", told)
         resolve_round(self.encounter, offense_check_fn=_clean_cast)
         return told

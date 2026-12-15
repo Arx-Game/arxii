@@ -63,7 +63,6 @@ if TYPE_CHECKING:
     from world.combat.models import CombatOpponent
     from world.magic.models import Technique
 
-NOT_IN_ROUND = "You are not in an active combat round."
 VOW_ANSWERS = "vow answers the mark!"
 
 
@@ -223,7 +222,7 @@ class MarkingATarget(JourneyCase):
         result = self.web(self.mira, "combat_mark", opponent_id=self.captain.pk)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, NOT_IN_ROUND)
+        self.assertEqual(result.detail.message, f"'{self.captain.pk}' not found.")
         self.assertFalse(CombatMark.objects.exists())
 
     def test_marking_a_fled_bandit_is_refused(self) -> None:
@@ -232,14 +231,14 @@ class MarkingATarget(JourneyCase):
 
         out = self.telnet(self.mira, "combat mark Bandit Captain")
 
-        self.assertIn("No active opponent named 'Bandit Captain'", out)
+        self.assertIn("'Bandit Captain' not found.", out)
         self.assertFalse(CombatMark.objects.exists())
 
     def test_someone_outside_the_fight_cannot_mark(self) -> None:
         result = self.web(self.stranger, "combat_mark", opponent_id=self.captain.pk)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, NOT_IN_ROUND)
+        self.assertEqual(result.detail.message, f"'{self.captain.pk}' not found.")
         self.assertFalse(CombatMark.objects.exists())
 
 

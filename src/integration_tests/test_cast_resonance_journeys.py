@@ -739,7 +739,7 @@ class ACastStoppedAtTheSoulfrayWarning(_AYsmayWithATwoResonanceGift):
         anima_before = CharacterAnima.objects.get(character=sheet).current
         self.assertEqual(anima_before, 50)
 
-        told = self.type_line("cast Quiet Flame variant=Ruin base openly pull=Strand:Warmth")
+        told = self.type_line("cast/base/openly Quiet Flame variant=Ruin pull=Strand:Warmth")
 
         # She is told what the warning says and how to go on, and nothing was charged or cast.
         self.assertIn(SOULFRAY_WARNING, told)

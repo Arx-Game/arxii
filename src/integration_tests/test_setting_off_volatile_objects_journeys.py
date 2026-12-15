@@ -851,7 +851,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
     def test_a_name_that_is_nothing_is_refused_as_before(self) -> None:
         told = self.telnet(self.ysmay, "cast Fireball at Plain crate")
 
-        self.assertIn("No active opponent named 'Plain crate'", told)
+        self.assertIn("'Plain crate' not found.", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
     def test_a_self_technique_never_falls_back_to_the_oil(self) -> None:
@@ -870,7 +870,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "cast Glow at Spilled lamp oil")
 
-        self.assertIn("No active ally named 'Spilled lamp oil'", told)
+        self.assertIn("'Spilled lamp oil' not found.", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
     def test_apply_echoes_the_name_the_player_typed(self) -> None:
@@ -1008,7 +1008,7 @@ class AnAmbiguousNameIsStillReported(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "cast Fireball at Hunter")
 
-        self.assertIn("More than one opponent named 'Hunter'", told)
+        self.assertIn("More than one match for 'Hunter'", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
 
