@@ -9,12 +9,14 @@ task is the exception: its mark need not be present, so it may name a face not w
 
 from django.test import tag
 
+from actions.constants import CANNOT_SEE_THEM_MESSAGE as NOT_VISIBLE_LINE
 from actions.factories import ActionTemplateFactory
-from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase
+from integration_tests.test_look_and_glance_journeys import DESCRIPTION, _LookCase
 from world.societies.factories import OrganizationFactory
 
 # challenge and rally have their own line for somebody elsewhere, and read as
-# that (``OldFaceReadsAsElsewhereJourneyTests``). Study answers with the look's line.
+# that (``OldFaceReadsAsElsewhereJourneyTests``). Persuade answers with the line for a face that
+# is not here; a look, a glance and a study name what was sent, as every input does.
 FOX_ACTIONS = ("persuade", "study")
 
 
@@ -25,11 +27,12 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
         super().setUp()
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
 
-    def test_every_action_aimed_at_the_mask_gets_the_look_refusal(self) -> None:
+    def test_every_action_aimed_at_the_mask_refuses_as_for_a_face_that_is_not_here(self) -> None:
         for key in ("look", *FOX_ACTIONS):
             result = self.web(self.wren, key, target_persona_id=self.mask.pk).detail
             self.assertFalse(result.success, key)
-            self.assertEqual(result.message, NOT_VISIBLE_LINE, key)
+            found = f"'{self.mask.pk}' not found."
+            self.assertEqual(result.message, NOT_VISIBLE_LINE if key == "persuade" else found, key)
             self.assertFalse(result.data, key)
 
     def test_an_invitation_to_an_organization_reads_the_mask_as_somebody_elsewhere(self) -> None:
@@ -94,11 +97,8 @@ class RealNameJourneyTests(_LookCase):
     def test_a_real_name_finds_nobody_and_the_name_of_the_mask_finds_him(self) -> None:
         for line in ("look rook", "look roo", "glance rook"):
             typed = line.split(maxsplit=1)[1]
-            # A look answers in the shared line; a glance keeps its own.
-            found = (
-                f"'{typed}' not found." if line.startswith("look") else f"Could not find '{typed}'."
-            )
-            self.assertEqual(self.told(line), found, line)
+            # A look and a glance answer in the shared line.
+            self.assertEqual(self.told(line), f"'{typed}' not found.", line)
         self.assertIn(DESCRIPTION, self.told("look stag mask"))
 
     def test_taking_the_mask_off_swaps_which_name_answers(self) -> None:
