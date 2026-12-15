@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from django.db.models import Q
 
 from actions.base import Action
+from actions.inputs.kinds import InputKind, Record
+from actions.inputs.shapes import NamedRow
 from actions.prerequisites import (
     IsSceneGMPrerequisite,
     MinimumGMLevelPrerequisite,
@@ -17,11 +21,30 @@ from world.checks.consequence_resolution import apply_resolution, resolve_pool_c
 from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
 from world.gm.constants import GMLevel
+from world.room_features.models import Trap
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+
+
+def visible_traps(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as ``Action.run`` takes it
+) -> Any:
+    """Every armed trap ``actor`` can currently see in their own room.
+
+    Mirrors ``RoomTrapViewSet``'s leak table: not-hidden, or already recorded in the actor's own
+    ``detected_by``. An actor with no location or no character sheet sees none.
+    """
+    sheet = actor.character_sheet
+    if actor.location is None or sheet is None:
+        return Trap.objects.none()
+    return (
+        Trap.objects.filter(room_profile_id=actor.location.pk, is_armed=True)
+        .filter(Q(is_hidden=False) | Q(detected_by=sheet))
+        .distinct()
+    )
 
 
 @dataclass
@@ -33,6 +56,9 @@ class DisarmTrapAction(Action):
     tier), while a failure-tier roll fires the authored damage on the would-be
     disarmer — failing to disarm sets the trap off.
     """
+
+    # A trap the actor sees here, by its name or its number (``trap_id`` on the web).
+    inputs: ClassVar[dict[str, InputKind]] = {"trap": Record(NamedRow(Trap, visible_traps))}
 
     key: str = "disarm_trap"
     name: str = "Disarm Trap"
@@ -46,17 +72,8 @@ class DisarmTrapAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.room_features.models import Trap  # noqa: PLC0415
-
-        trap_id = kwargs.get("trap_id")
-        if trap_id is None:
-            return ActionResult(success=False, message="Disarm which trap?")
-
-        trap = Trap.objects.filter(pk=trap_id, is_armed=True).first()
-        if trap is None:
-            return ActionResult(success=False, message="There is no such armed trap here.")
-        if trap.room_profile.objectdb != actor.location:
-            return ActionResult(success=False, message="That trap is not here.")
+        # ``bind_inputs`` found the trap among those the actor sees here, armed.
+        trap = kwargs["trap"]
 
         consequences = resolve_pool_consequences(trap.consequence_pool)
         # Everyone in the room reads the roll: its row and wheel reach the room, and outside a
@@ -141,7 +158,6 @@ def _room_traps(actor: ObjectDB):
     (``evennia_extensions/models.py:549``), so ``room_profile_id`` is the room's
     own pk and this needs no join.
     """
-    from world.room_features.models import Trap  # noqa: PLC0415
 
     if actor.location is None:
         return Trap.objects.none()

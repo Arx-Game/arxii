@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from actions.definitions.traps import DisarmTrapAction
 from actions.types import ActionResult
-from commands.exceptions import CommandError
 from commands.tests.message_capture import message_text
 from commands.traps import CmdDisarm
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
@@ -40,7 +40,7 @@ class CmdDisarmTests(TestCase):
         cmd = _make_cmd(self.caller, args)
         cmd.func()
 
-    def test_disarm_dispatches_the_resolved_trap_id(self) -> None:
+    def test_disarm_hands_the_found_trap_to_the_action(self) -> None:
         trap = TrapFactory(room_profile__objectdb=self.room, name="Obvious Snare", is_hidden=False)
 
         with patch.object(
@@ -51,59 +51,63 @@ class CmdDisarmTests(TestCase):
             self._run("Obvious Snare")
 
         mocked.assert_called_once()
-        kwargs = mocked.call_args.kwargs
-        assert kwargs["trap_id"] == trap.pk
+        assert mocked.call_args.kwargs["trap"] == trap
         assert self.messages == ["You disarm Obvious Snare."]
 
-    def test_disarm_is_case_insensitive(self) -> None:
+    def test_disarm_with_no_name_is_refused_and_dispatches_nothing(self) -> None:
+        with patch.object(CmdDisarm.action.__class__, "run") as mocked:
+            self._run("")
+
+        mocked.assert_not_called()
+        assert self.messages
+
+
+class DisarmTrapInputTests(TestCase):
+    """The trap input finds a trap by name or number among those the actor can see."""
+
+    def setUp(self) -> None:
+        self.room = ObjectDBFactory(
+            db_key="DisarmInputRoom", db_typeclass_path="typeclasses.rooms.Room"
+        )
+        self.caller = CharacterFactory(db_key="DisarmInputBob", location=self.room)
+        self.sheet = CharacterSheetFactory(character=self.caller)
+
+    def _bound(self, **kwargs) -> dict[str, object]:
+        seen: dict[str, object] = {}
+
+        def capture(_self, _actor, _context=None, **kw):
+            seen.update(kw)
+            return ActionResult(success=True, message="ok")
+
+        with patch.object(DisarmTrapAction, "execute", capture):
+            result = DisarmTrapAction().run(self.caller, **kwargs)
+        seen["_result"] = result
+        return seen
+
+    def test_a_visible_trap_is_found_by_name_in_any_case(self) -> None:
         trap = TrapFactory(room_profile__objectdb=self.room, name="Obvious Snare", is_hidden=False)
+        assert self._bound(trap="obvious snare")["trap"] == trap
 
-        with patch.object(
-            CmdDisarm.action.__class__,
-            "run",
-            return_value=ActionResult(success=True, message="ok"),
-        ) as mocked:
-            self._run("obvious snare")
+    def test_a_visible_trap_is_found_by_the_web_id(self) -> None:
+        trap = TrapFactory(room_profile__objectdb=self.room, name="Obvious Snare", is_hidden=False)
+        assert self._bound(trap_id=trap.pk)["trap"] == trap
 
-        mocked.assert_called_once()
-        assert mocked.call_args.kwargs["trap_id"] == trap.pk
+    def test_an_unknown_name_is_refused_in_the_shared_line(self) -> None:
+        result = self._bound(trap="Nonexistent Trap")["_result"]
+        assert result.success is False
+        assert result.message == "'Nonexistent Trap' not found."
 
-    def test_disarm_unknown_name_raises_command_error_and_dispatches_nothing(self) -> None:
-        with patch.object(CmdDisarm.action.__class__, "run") as mocked:
-            self._run("Nonexistent Trap")
-
-        mocked.assert_not_called()
-        assert any("no such trap" in m.lower() for m in self.messages)
-
-    def test_disarm_hidden_undetected_trap_is_not_resolvable_by_name(self) -> None:
-        """The command's visibility rule mirrors ``RoomTrapViewSet``'s leak table:
-        a hidden trap this caller hasn't detected can't be named."""
+    def test_a_hidden_trap_this_caller_has_not_detected_cannot_be_named(self) -> None:
+        """The visibility rule mirrors ``RoomTrapViewSet``'s leak table."""
         TrapFactory(room_profile__objectdb=self.room, name="Hidden Pit", is_hidden=True)
+        result = self._bound(trap="Hidden Pit")["_result"]
+        assert result.success is False
+        assert result.message == "'Hidden Pit' not found."
 
-        with patch.object(CmdDisarm.action.__class__, "run") as mocked:
-            self._run("Hidden Pit")
-
-        mocked.assert_not_called()
-        assert any("no such trap" in m.lower() for m in self.messages)
-
-    def test_disarm_hidden_trap_resolvable_once_this_caller_detected_it(self) -> None:
+    def test_a_hidden_trap_can_be_named_once_this_caller_detected_it(self) -> None:
         trap = TrapFactory(room_profile__objectdb=self.room, name="Hidden Pit", is_hidden=True)
         trap.detected_by.add(self.sheet)
-
-        with patch.object(
-            CmdDisarm.action.__class__,
-            "run",
-            return_value=ActionResult(success=True, message="ok"),
-        ) as mocked:
-            self._run("Hidden Pit")
-
-        mocked.assert_called_once()
-        assert mocked.call_args.kwargs["trap_id"] == trap.pk
-
-    def test_disarm_with_no_args_raises_command_error(self) -> None:
-        cmd = _make_cmd(self.caller, "")
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
+        assert self._bound(trap="Hidden Pit")["trap"] == trap
 
 
 class CmdDisarmCmdsetRegistrationTests(TestCase):
