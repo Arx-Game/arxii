@@ -70,6 +70,18 @@ class ALockHasALevel(JourneyCase):
         self.assertFalse(is_locked(self.gate))
         self.assertFalse(self.gate.attributes.has("locked"))
 
+    def test_a_stale_locked_attribute_is_ignored(self) -> None:
+        """The old release's Attribute is still on an exit until a later migration deletes it;
+        nothing reads it, so it neither keeps a stranger out nor counts as a lock to pick."""
+        self.gate.db.locked = True
+
+        self.telnet(self.ysmay, "gate")
+        self.assertEqual(self.ysmay.location, self.yard)
+        self.assertIn(
+            "That is not a valid target. The gate is not locked.",
+            self.telnet(self.hobb, "door pick gate"),
+        )
+
     def test_picking_rolls_against_the_difficulty_of_the_locks_level(self) -> None:
         self.telnet(self.hobb, "lock gate")
 
