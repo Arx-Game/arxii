@@ -159,7 +159,7 @@ from commands.primum import CmdExtract
 from commands.progression import CmdProgressionUnlock, CmdTraining
 from commands.progression_rewards import CmdKudos, CmdNominate, CmdRandomScene
 from commands.projects import CmdProject
-from commands.quirks import CmdQuirk  # #5381: likes and struggles.
+from commands.quirks import CmdLike, CmdQuirk, CmdStruggle  # #5381: likes and struggles.
 from commands.react import CmdReact
 from commands.reflection import CmdReflect  # #5124
 from commands.relationships import CmdRelationship
@@ -544,6 +544,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdGoal,
             # #5381: likes and struggles (``quirk``, ``like``, ``struggle``).
             CmdQuirk,
+            CmdLike,
+            CmdStruggle,
             # #1485 — relationship-building namespace: impression/develop/capstone/
             # redistribute write verbs + list/show read surfaces.
             CmdRelationship,
