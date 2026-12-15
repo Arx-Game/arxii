@@ -50,15 +50,6 @@ ZONE_PENALTIES = {
     FatigueZone.EXHAUSTED: -4,
 }
 
-# Effort check modifiers (added to check result)
-EFFORT_CHECK_MODIFIER = {
-    EffortLevel.VERY_LOW: -3,
-    EffortLevel.LOW: -1,
-    EffortLevel.MEDIUM: 0,
-    EffortLevel.HIGH: 2,
-    EffortLevel.EXTREME: 4,
-}
-
 # Effort fatigue cost multipliers (applied to base action cost)
 EFFORT_COST_MULTIPLIER = {
     EffortLevel.VERY_LOW: 0.1,  # Virtually free (1 fatigue minimum)

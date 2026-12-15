@@ -20,9 +20,10 @@ from django.db.models import F, Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from world.checks.exceptions import ModifierConfigError
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
-from world.locations.constants import STAT_CLAMPS, STAT_DEFAULTS, StatKey
+from world.locations.constants import STAT_DEFAULTS, StatKey
 from world.magic.constants import SubstanceDirection, SubstanceRelationKind
 
 _SUBSTANCE_MODEL = "arxii.Substance"
@@ -107,8 +108,14 @@ class Substance(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 "Set the room condition and which way it grows together, or leave both blank."
             )
         elif self.stat_key and self.direction == SubstanceDirection.FALLING:
-            low, _high = STAT_CLAMPS[StatKey(self.stat_key)]
-            if STAT_DEFAULTS[StatKey(self.stat_key)] - low <= 0:
+            from world.locations.services import stat_bounds  # noqa: PLC0415
+
+            try:
+                low, _high = stat_bounds(StatKey(self.stat_key))
+            except ModifierConfigError:
+                errors["stat_key"] = "This room condition has no bounds row yet."
+                low = None
+            if low is not None and STAT_DEFAULTS[StatKey(self.stat_key)] - low <= 0:
                 errors["direction"] = (
                     "This room condition cannot go below an ordinary room, so a substance "
                     "cannot be stronger when it is lower. Use Lighting for shadow, or pick "

@@ -29,9 +29,10 @@ from world.checks.constants import (
     ModifierSize,
     is_vow_only_size,
 )
+from world.checks.exceptions import ModifierConfigError
 from world.contributors.models import CreditedContent
 from world.covenants.constants import RoleArchetype
-from world.locations.constants import STAT_CLAMPS, StatKey
+from world.locations.constants import StatKey
 from world.magic.constants import (
     CREATION_PERSONALIZATION_MAX_LEVEL,
     CUSTOM_TECHNIQUE_NAME_MAX_LENGTH,
@@ -388,7 +389,12 @@ class Restriction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def _surroundings_bound_errors(self) -> dict[str, str]:
         """Each bound inside the room condition's range, and at least no higher than at most."""
-        low, high = STAT_CLAMPS[StatKey(self.surroundings_stat)]
+        from world.locations.services import stat_bounds  # noqa: PLC0415
+
+        try:
+            low, high = stat_bounds(StatKey(self.surroundings_stat))
+        except ModifierConfigError:
+            return {"surroundings_stat": "This room condition has no bounds row yet."}
         errors = {
             field: f"This room condition runs from {low} to {high}."
             for field, value in (

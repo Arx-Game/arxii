@@ -3553,7 +3553,7 @@ class EncounterOutcomeMapping(SharedMemoryModel):
 # =============================================================================
 
 
-class OpponentTierTemplate(SharedMemoryModel):
+class OpponentTierTemplate(TableCachedModel, SharedMemoryModel):
     """Authored baseline stats for each OpponentTier (#566).
 
     One row per tier (unique constraint). The scaling formula multiplies these

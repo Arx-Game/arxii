@@ -7,10 +7,12 @@ from typing import TYPE_CHECKING, NamedTuple
 from django.db import models, transaction
 from django.utils import timezone
 
+from core.table_cache import cached_table_rows
 from evennia_extensions.constants import RoomEnclosure
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
 from evennia_extensions.services.exits import effective_enclosure_for_room
 from world.areas.models import AreaClosure
+from world.checks.exceptions import ModifierConfigError
 from world.conditions.models import DamageType
 from world.locations.constants import (
     AP_REGEN_MULTIPLIER_PCT,
@@ -20,7 +22,6 @@ from world.locations.constants import (
     EXPOSURE_STAT_KEYS,
     LOCATION_ROLE_RANK,
     OWNER_RANK,
-    STAT_CLAMPS,
     STAT_DEFAULTS,
     WEATHER_EXPOSURE_AXES,
     HolderType,
@@ -31,6 +32,7 @@ from world.locations.constants import (
 )
 from world.locations.models import (
     LocationOwnership,
+    LocationStatBound,
     LocationTenancy,
     LocationValueModifier,
     LocationValueOverride,
@@ -179,11 +181,26 @@ def _validate_holder_kwargs(persona: Persona | None, organization: Organization 
         raise ValueError(msg)
 
 
+def stat_bounds(stat_key: StatKey) -> tuple[int, int]:
+    """The inclusive ``(minimum, maximum)`` a stat's final value is held to, from its row.
+
+    Read once and served from memory until a row is written. Raises ``ModifierConfigError``
+    when the stat has no ``LocationStatBound`` row: nothing fills in a stat's bounds.
+    """
+    rows = cached_table_rows(
+        LocationStatBound,
+        "all",
+        lambda: LocationStatBound.objects.values_list("stat_key", "minimum", "maximum"),
+    )
+    for row_key, minimum, maximum in rows:
+        if row_key == stat_key:
+            return minimum, maximum
+    msg = f"The location stat {str(stat_key)!r} has no LocationStatBound row."
+    raise ModifierConfigError(msg)
+
+
 def _clamp(value: int, stat_key: StatKey) -> int:
-    bounds = STAT_CLAMPS.get(stat_key)
-    if bounds is None:
-        return value
-    low, high = bounds
+    low, high = stat_bounds(stat_key)
     return max(low, min(high, value))
 
 
@@ -336,8 +353,8 @@ def effective_value(
 
     Exactly one of ``stat_key``, ``resonance``, or ``damage_type`` must be provided.
 
-    Stats are clamped to STAT_CLAMPS and start from STAT_DEFAULTS. Resonance and
-    damage-type values are not clamped and default to 0.
+    Stats are clamped to their ``LocationStatBound`` rows and start from STAT_DEFAULTS.
+    Resonance and damage-type values are not clamped and default to 0.
 
     Algorithm (2 queries per call: closure walk + override or modifier
     fetch; modifier ``current_value()`` is in-memory math):
@@ -987,7 +1004,7 @@ def effective_stats_for_rooms(
     Python.
 
     Rooms with no RoomProfile fall through to STAT_DEFAULTS[stat_key]
-    clamped to STAT_CLAMPS[stat_key] for each requested stat_key.
+    clamped to ``stat_bounds(stat_key)`` for each requested stat_key.
 
     Query budget: 4 total queries regardless of room count (profiles +
     closure + overrides + modifiers).

@@ -49,7 +49,6 @@ from world.checks.levels import (
 )
 from world.checks.modifier_values import load_baselines
 from world.checks.types import round_half_up
-from world.combat.constants import OpponentTier
 from world.mechanics.level_terms import (
     LevelTermContext,
     collect_level_terms,
@@ -71,20 +70,6 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import Technique
     from world.magic.models.techniques import AbstractDamageProfile
-
-#: Placeholder levels an opponent's tier adds to its toughness: a boss is extremely hard to
-#: damage outside a vulnerability window, though no harder to hit (#5424 ruling 48). Staff
-#: tune the real offsets.
-OPPONENT_TIER_TOUGHNESS_LEVELS: dict[str, Decimal] = {
-    OpponentTier.SWARM: Decimal(0),
-    OpponentTier.MOOK: Decimal(0),
-    OpponentTier.ELITE: Decimal(1),
-    OpponentTier.BOSS: Decimal(2),
-    OpponentTier.HERO_KILLER: Decimal(3),
-}
-
-#: The share of a level mundane armor adds to its wearer's toughness (a placeholder size).
-ARMOR_TOUGHNESS_SIZE: int = ModifierSize.MODERATE
 
 #: Where inside a damage range a hit lands when no roll sets it (an NPC's blow, a forced roll).
 MIDDLE_OF_RANGE = Decimal("0.5")
@@ -175,6 +160,28 @@ def unmitigated_ratio(unmitigated: int, mitigated: int) -> Decimal:
 # ---------------------------------------------------------------------------
 # Tables
 # ---------------------------------------------------------------------------
+
+
+def tier_toughness_levels(tier: str) -> Decimal:
+    """The levels an opponent of ``tier`` adds to its toughness, read from the tier's row.
+
+    A boss is extremely hard to damage outside a vulnerability window, though no harder to hit
+    (#5424). The offset is the ``toughness_levels`` of the tier's ``OpponentTierTemplate``,
+    read once and served from memory until a row is written. Raises ``ModifierConfigError``
+    when the tier has no template row: nothing fills in a tier's offset.
+    """
+    from world.combat.models import OpponentTierTemplate  # noqa: PLC0415
+
+    rows = cached_table_rows(
+        OpponentTierTemplate,
+        "toughness-levels",
+        lambda: OpponentTierTemplate.objects.values_list("tier", "toughness_levels"),
+    )
+    for row_tier, levels in rows:
+        if row_tier == tier:
+            return Decimal(levels)
+    msg = f"The opponent tier {tier!r} has no OpponentTierTemplate row."
+    raise ModifierConfigError(msg)
 
 
 def impact_share(success_level: int) -> Decimal:
@@ -790,7 +797,7 @@ def _armor_toughness_levels(
     for item in pieces:
         if item.template_id not in covering:
             continue
-        share = item_level_share(item, ARMOR_TOUGHNESS_SIZE, holder_level)
+        share = item_level_share(item, item.template.toughness_size, holder_level)
         if share is not None and share > best:
             best = share
     tenths = defense_style_for(sheet.character).armor_share_tenths
@@ -812,7 +819,7 @@ def _opponent_toughness(
         mirrored = opponent.mirrors_participant.character_sheet
         return _sheet_toughness(mirrored, damage_type, encounter, resistance_shift)
     level = max(1, opponent.level)
-    total = Decimal(level) + OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
+    total = Decimal(level) + tier_toughness_levels(opponent.tier)
     resolved = resolved_damage_type(damage_type)
     template = opponent.creature_template
     if template is not None and template.resistance_profile_id is not None and resolved is not None:

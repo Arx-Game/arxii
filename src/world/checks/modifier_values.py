@@ -170,17 +170,27 @@ class ValueTable:
     def vow_step(self, authored_value: int, level: int, size: int, tenths: int) -> int:
         """A vow's size step on a ``size`` modifier at the vow thread's ``level`` (#4747).
 
-        (fraction(step_up(size)) - fraction(size)) x width(level) x tenths / 10, rounded half
-        up and signed like the authored value, so a debuff's step is a further penalty. Read
-        from the fractions and the width alone, so an override row never changes it. 0 when
-        either size has no fraction, the size is the top anchor, or the authored value is 0.
+        The modifier moves ``tenths`` tenths of the way from its size's fraction to the next
+        size's, and the step is the points that move spans on the walked table: the baseline at
+        ``level`` plus the stepped fraction, minus the baseline at ``level`` plus the size's own
+        fraction. Rounded half up and signed like the authored value, so a debuff's step is a
+        further penalty. Read from the fractions and the baseline rows alone, so an override row
+        never changes it. 0 when either size has no fraction, the size is the top anchor, or the
+        authored value is 0. Raises ``ModifierConfigError`` when the walk needs a baseline row
+        the lane does not have.
         """
         next_size = step_up(size)
         stepped = self.fractions.get(next_size) if next_size is not None else None
         base = self.fractions.get(size)
         if stepped is None or base is None or authored_value == 0:
             return 0
-        step = round_half_up((stepped - base) * self.baselines.width(level) * tenths / 10)
+        from world.checks.levels import baseline_at_level  # noqa: PLC0415 - levels imports us
+
+        reached = base + (stepped - base) * Decimal(tenths) / Decimal(10)
+        rise = baseline_at_level(self.baselines, Decimal(level) + reached) - baseline_at_level(
+            self.baselines, Decimal(level) + base
+        )
+        step = round_half_up(rise)
         return step if authored_value > 0 else -step
 
 

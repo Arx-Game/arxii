@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
+from core.table_cache import cached_table_rows
 from world.action_points.models import ActionPointPool
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
+from world.checks.exceptions import ModifierConfigError
 from world.checks.gm_words import normal_plus_tenths
 from world.checks.models import CheckCategory, CheckType, CheckTypeTrait
 from world.checks.modifier_values import load_baselines
@@ -35,7 +37,7 @@ from world.fatigue.constants import (
     ActionCategory,
     FatigueZone,
 )
-from world.fatigue.models import FatigueConfig, FatiguePool
+from world.fatigue.models import EffortCheckModifier, FatigueConfig, FatiguePool
 from world.fatigue.types import FatigueCollapseResult, RestResult
 from world.mechanics.constants import (
     FATIGUE_CAPACITY_CATEGORY_NAME,
@@ -56,6 +58,24 @@ if TYPE_CHECKING:
 
     from world.conditions.models import DamageType
     from world.mechanics.models import ModifierTarget
+
+
+def effort_check_modifier(effort_level: str) -> int:
+    """The flat number a check at ``effort_level`` adds to its roll, from the level's row.
+
+    Read once and served from memory until a row is written. Raises ``ModifierConfigError``
+    when the effort level has no ``EffortCheckModifier`` row: nothing fills in a level's number.
+    """
+    rows = cached_table_rows(
+        EffortCheckModifier,
+        "all",
+        lambda: EffortCheckModifier.objects.values_list("effort_level", "modifier_value"),
+    )
+    for row_level, modifier_value in rows:
+        if row_level == effort_level:
+            return modifier_value
+    msg = f"The effort level {str(effort_level)!r} has no EffortCheckModifier row."
+    raise ModifierConfigError(msg)
 
 
 def get_or_create_fatigue_pool(character_sheet: CharacterSheet) -> FatiguePool:

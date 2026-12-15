@@ -339,7 +339,7 @@ def compute_opponent_stat_block(
         risk_mult = RiskScalingModifier for encounter.risk_level (falls back to 1.0)
         max_health  = round(tpl.base_health  * risk_mult * party_mult)
         soak_value  = 0 -- the tier's toughness is its level offset
-            (``OPPONENT_TIER_TOUGHNESS_LEVELS``), not a flat soak, so ``base_soak`` is not
+            (the tier template's ``toughness_levels``), not a flat soak, so ``base_soak`` is not
             stamped (#5424).
         probing_threshold = round(tpl.base_probing_threshold * risk_mult) if not None
         swarm_count = round(tpl.base_swarm_count * party_mult) if not None
@@ -409,7 +409,7 @@ def compute_opponent_stat_block(
     party_mult = compute_party_multiplier(resolved_party_size, resolved_avg_level)
 
     max_health = round(Decimal(tpl.base_health) * risk_mult * party_mult)
-    # A tier's toughness is its level offset (OPPONENT_TIER_TOUGHNESS_LEVELS), so the tier's
+    # A tier's toughness is its level offset (toughness_levels), so the tier's
     # base_soak is not stamped onto the opponent: it would count a second time (#5424). Only
     # a creature template's soak_override and an authored boss phase's soak_value do.
     soak_value = 0

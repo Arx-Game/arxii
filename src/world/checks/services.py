@@ -34,7 +34,6 @@ from world.checks.types import (
     round_half_up,
 )
 from world.classes.models import PathAspect
-from world.fatigue.constants import EFFORT_CHECK_MODIFIER
 from world.progression.models import CharacterPathHistory
 from world.progression.services.skill_development import (
     award_check_development,
@@ -738,7 +737,9 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         from world.magic.audere import audere_check_level_bonus  # noqa: PLC0415
 
         level = get_character_path_level(character) + audere_check_level_bonus(character)
-    effort_modifier = EFFORT_CHECK_MODIFIER.get(effort_level, 0) if effort_level else 0
+    from world.fatigue.services import effort_check_modifier  # noqa: PLC0415 - imports us
+
+    effort_modifier = effort_check_modifier(effort_level) if effort_level else 0
 
     trait_points = _calculate_trait_points(
         handler, check_type, stat_override=stat_override, extra_traits=extra_traits
@@ -2013,6 +2014,7 @@ def compute_resist_increment(
         Non-negative integer representing the difficulty increment from resistance.
     """
     from world.checks.models import CheckType  # noqa: PLC0415
+    from world.fatigue.services import effort_check_modifier  # noqa: PLC0415 - imports us
 
     composure_check_type = CheckType.objects.filter(name="Composure", is_active=True).first()
     if composure_check_type is None:
@@ -2024,7 +2026,7 @@ def compute_resist_increment(
     rating = compute_obstacle_rating(
         defender_character,
         composure_check_type,
-        extra_modifiers=EFFORT_CHECK_MODIFIER.get(resist_effort_level, 0),
+        extra_modifiers=effort_check_modifier(resist_effort_level),
         level_override=level_override,
         stat_override=stat_override,
     )

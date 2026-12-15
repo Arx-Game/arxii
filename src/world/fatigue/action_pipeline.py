@@ -20,9 +20,10 @@ from django.db import transaction
 
 from world.character_sheets.models import CharacterSheet
 from world.checks.types import CheckResult
-from world.fatigue.constants import EFFORT_CHECK_MODIFIER, EffortLevel
+from world.fatigue.constants import EffortLevel
 from world.fatigue.services import (
     apply_fatigue,
+    effort_check_modifier,
     get_fatigue_penalty,
     get_fatigue_zone,
     resolve_fatigue_collapse,
@@ -85,7 +86,7 @@ def _execute_action_with_fatigue(
     fatigue_penalty = get_fatigue_penalty(character_sheet, fatigue_category)
 
     # 2. Effort modifier for the check
-    effort_modifier = EFFORT_CHECK_MODIFIER.get(effort_level, 0)
+    effort_modifier = effort_check_modifier(effort_level)
 
     # 3. Apply fatigue cost
     fatigue_applied = apply_fatigue(

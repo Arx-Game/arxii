@@ -105,7 +105,9 @@ class LocationValueOverride(DiscriminatorMixin, SharedMemoryModel):
         related_name="cascade_overrides",
     )
     value = models.IntegerField(
-        help_text=("The absolute value asserted at this level. Final read clamps to STAT_CLAMPS."),
+        help_text=(
+            "The absolute value asserted at this level. Final read clamps to the stat's bounds row."
+        ),
     )
     last_updated = models.DateTimeField(auto_now=True)
 

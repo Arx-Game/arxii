@@ -472,6 +472,35 @@ def _probe_check_level_baselines() -> ProbeResult:
     return ProbeResult(present=not missing, missing=missing, detail=" ".join(parts))
 
 
+def _probe_rows_for_every_key(label: str, field: str, keys: Iterable[str]) -> ProbeResult:
+    """Every key in ``keys`` has a row on ``label`` (a table read once per key, #5350)."""
+    present = set(apps.get_model("arxii", label).objects.values_list(field, flat=True))
+    missing = tuple(key for key in keys if key not in present)
+    detail = f"No {label} row for: {', '.join(missing)}." if missing else ""
+    return ProbeResult(present=not missing, missing=missing, detail=detail)
+
+
+def _probe_tier_toughness_rows() -> ProbeResult:
+    """Each opponent tier has an ``OpponentTierTemplate`` row, which holds its toughness offset."""
+    from world.combat.constants import OpponentTier  # noqa: PLC0415
+
+    return _probe_rows_for_every_key("OpponentTierTemplate", "tier", OpponentTier.values)
+
+
+def _probe_effort_modifier_rows() -> ProbeResult:
+    """Each effort level has an ``EffortCheckModifier`` row, which holds its check modifier."""
+    from world.fatigue.constants import EffortLevel  # noqa: PLC0415
+
+    return _probe_rows_for_every_key("EffortCheckModifier", "effort_level", EffortLevel.values)
+
+
+def _probe_stat_bound_rows() -> ProbeResult:
+    """Each location stat has a ``LocationStatBound`` row, which holds its range."""
+    from world.locations.constants import StatKey  # noqa: PLC0415
+
+    return _probe_rows_for_every_key("LocationStatBound", "stat_key", StatKey.values)
+
+
 def _probe_pool_lane_baselines() -> ProbeResult:
     """Each pool and cap lane has a baseline row for every level up to its highest (#5093).
 
@@ -5676,6 +5705,54 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_pool_lane_baselines),
             admin_model="ModifierLevelBaseline",
+        ),
+        ContentDependency(
+            key="opponent-tier-toughness",
+            label="Opponent tier templates (toughness offsets)",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/combat/services/damage_level.py tier_toughness_levels(), read by an "
+                "opponent's toughness, world/combat/clash.py tier_difficulty_points() and "
+                "world/npc_services/allegiance_outcomes.py _tier_difficulty_points()"
+            ),
+            consequence=(
+                "A blow against an opponent of a tier with no template row raises a "
+                "configuration error instead of landing; so does a clash or an allegiance "
+                "break against it."
+            ),
+            probe=CustomProbe(fn=_probe_tier_toughness_rows),
+            admin_model="OpponentTierTemplate",
+        ),
+        ContentDependency(
+            key="effort-check-modifiers",
+            label="Effort check modifiers",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/fatigue/services.py effort_check_modifier(), read by "
+                "world/checks/services.py perform_check and compute_resist_increment() and by "
+                "world/fatigue/action_pipeline.py"
+            ),
+            consequence=(
+                "A check made at an effort level with no row raises a configuration error "
+                "instead of rolling."
+            ),
+            probe=CustomProbe(fn=_probe_effort_modifier_rows),
+            admin_model="EffortCheckModifier",
+        ),
+        ContentDependency(
+            key="location-stat-bounds",
+            label="Location stat bounds",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/locations/services.py stat_bounds(), read by every cascade-resolved "
+                "stat value, and by the substance and restriction forms' own checks"
+            ),
+            consequence=(
+                "Reading a room's stat (crime, lighting, comfort and the rest) with no bounds "
+                "row for that stat raises a configuration error instead of returning a value."
+            ),
+            probe=CustomProbe(fn=_probe_stat_bound_rows),
+            admin_model="LocationStatBound",
         ),
         ContentDependency(
             key="development-cost-config",
