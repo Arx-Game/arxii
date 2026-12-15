@@ -359,7 +359,7 @@ class AnOpposedSubstanceWorksAgainstHer(_IceField):
         )
         self.assertEqual([offer["label"] for offer in self.offers()], ["ice"])
         refused = self.telnet(self.mira, "conjure steam")
-        self.assertIn("Name the substance to conjure", refused)
+        self.assertIn("'steam' not found.", refused)
 
     def test_unperceived_opposed_substance_is_never_named(self) -> None:
         self.stock(self.fire, 30)  # Rich fire

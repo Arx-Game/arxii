@@ -18,24 +18,24 @@ asks for confirmation (``confirm_soulfray_risk``), as a cast does.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import transaction
 
 from actions.base import Action
-from actions.kwarg_parsing import truthy_kwarg
+from actions.inputs.kinds import Flag, InputKind, Record
+from actions.inputs.shapes import Shape, best_named
+from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.types import ActionResult, TargetType
-from world.magic.types.substance import SubstanceBlock
+from world.magic.types.substance import ConjureOffer, SubstanceBlock
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
     from world.combat.models import CombatParticipant
-    from world.magic.types.substance import ConjureOffer
 
 NO_GIFT_MESSAGE = "You hold no gift whose substance you can conjure."
-WHICH_GIFT_MESSAGE = "Name the substance to conjure, as in: conjure shadow"
 ALREADY_THIS_ROUND_MESSAGE = "You have already conjured this round."
 NOT_DECLARING_MESSAGE = "Wait for the next round to open before you conjure."
 
@@ -67,15 +67,37 @@ def fight_participant(actor: ObjectDB) -> CombatParticipant | None:  # noqa: OBJ
     )
 
 
-def _pick_offer(
-    offers: list[ConjureOffer], gift_id: int | None, substance: str
-) -> ConjureOffer | None:
-    if gift_id is not None:
-        return next((o for o in offers if o.gift_id == int(gift_id)), None)
-    if substance:
-        wanted = substance.strip().lower()
-        return next((o for o in offers if o.plan.label.lower() == wanted), None)
-    return offers[0] if len(offers) == 1 else None
+def _offers_for(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[ConjureOffer]:
+    """The gifts she can conjure the substance of, priced as her fight (if any) prices them."""
+    from world.magic.services.substance import conjure_offers  # noqa: PLC0415
+
+    participant = fight_participant(actor)
+    lethal = participant.encounter.is_lethal if participant is not None else True
+    return conjure_offers(actor, lethal=lethal)
+
+
+@dataclass(frozen=True)
+class ConjurableGift(Shape):
+    """A gift whose substance she can conjure with no technique, by the substance's label (any
+    case, else the start of one). The value is the priced ``ConjureOffer``; the web sends the
+    gift's number under ``<name>_id``."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, ConjureOffer) and any(
+            each.gift_id == value.gift_id for each in _offers_for(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, _offers_for(actor), lambda each: [each.plan.label])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return _offers_for(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        gift_id = id_kwarg(raw_id)
+        return next((each for each in _offers_for(actor) if each.gift_id == gift_id), None)
 
 
 def _mark_round(participant: CombatParticipant) -> str | None:
@@ -142,7 +164,12 @@ def _charge_and_apply(
 
 @dataclass
 class ConjureSubstanceAction(Action):
-    """Conjure her gift's substance with no technique: the place's Primum rises a step."""
+    """Conjure her gift's substance with no technique: the place's Primum rises a step.
+
+    ``gift`` is the gift to conjure from, found by the substance's label when typed and by the
+    gift's number from the web. ``confirm`` (the switch ``/confirm``) and the web's
+    ``confirm_soulfray_risk`` go ahead past the soulfray warning.
+    """
 
     key: str = "conjure_substance"
     name: str = "Conjure from your gift"
@@ -150,30 +177,27 @@ class ConjureSubstanceAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "gift": Record(ConjurableGift()),
+        "confirm": Flag(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
-        gift_id: int | None = None,
-        substance: str = "",
         confirm_soulfray_risk: object = False,
         **kwargs: Any,
     ) -> ActionResult:
         from world.magic.models import CharacterAnima  # noqa: PLC0415
         from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
-        from world.magic.services.substance import conjure_offers  # noqa: PLC0415
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
-        if _sheet(actor) is None:
+        offer = kwargs.get("gift")
+        if _sheet(actor) is None or offer is None:
             return ActionResult(success=False, message=NO_GIFT_MESSAGE)
         participant = fight_participant(actor)
         lethal = participant.encounter.is_lethal if participant is not None else True
-        offers = conjure_offers(actor, lethal=lethal)
-        if not offers:
-            return ActionResult(success=False, message=NO_GIFT_MESSAGE)
-        offer = _pick_offer(offers, gift_id, substance)
-        if offer is None:
-            return ActionResult(success=False, message=WHICH_GIFT_MESSAGE)
         label = offer.plan.label
         if offer.plan.blocked == SubstanceBlock.AT_TOP:
             return ActionResult(
@@ -193,7 +217,8 @@ class ConjureSubstanceAction(Action):
             if offer.cost_before_cap > 0
             else None
         )
-        if warning is not None and not truthy_kwarg(confirm_soulfray_risk):
+        confirmed = truthy_kwarg(kwargs.get("confirm")) or truthy_kwarg(confirm_soulfray_risk)
+        if warning is not None and not confirmed:
             return ActionResult(
                 success=False,
                 message=(
@@ -206,3 +231,31 @@ class ConjureSubstanceAction(Action):
                 data={"needs_soulfray_confirm": True, "cost": offer.effective_cost},
             )
         return _charge_and_apply(actor, offer, participant, lethal=lethal)
+
+
+@dataclass
+class ListConjureOffersAction(Action):
+    """List her gifts whose substance she can conjure, and what each would cost here."""
+
+    key: str = "list_conjure_offers"
+    name: str = "What you can conjure"
+    icon: str = "list"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        offers = _offers_for(actor)
+        if not offers:
+            return ActionResult(success=True, message=NO_GIFT_MESSAGE)
+        lines = [
+            f"Your gift: {each.plan.label} ({each.cost_line} here)"
+            if each.plan.conjures
+            else f"Your gift: {each.plan.label} ({each.cost_line})"
+            for each in offers
+        ]
+        return ActionResult(success=True, message="\n".join(lines))
