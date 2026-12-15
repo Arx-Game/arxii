@@ -122,7 +122,7 @@ class TableOwningGMAutoEnrollmentJourneyTest(TestCase):
         threat_pool = ThreatPoolFactory(name="soldiers")
         encounter = CombatEncounterFactory(room=self.room, scene=scene)
         # ``encounter begin`` requires at least one active opponent (mirrors
-        # test_encounter_gm_lifecycle_e2e's seeded Grunt).
+        # test_running_an_encounter_journeys's seeded Grunt).
         CombatOpponentFactory(encounter=encounter, name="Grunt", tier=OpponentTier.MOOK)
 
         from world.vitals.models import CharacterVitals

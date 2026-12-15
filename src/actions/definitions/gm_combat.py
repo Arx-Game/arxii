@@ -21,6 +21,7 @@ from actions.definitions.encounter_inputs import (
 )
 from actions.definitions.gm_inputs import as_target
 from actions.definitions.magic_shapes import PositionHere
+from actions.errors import NOT_FOUND_TEMPLATE
 from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Target, Text
 from actions.inputs.shapes import NamedRow, RealPerson
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
@@ -327,6 +328,13 @@ def _resolve_add_opponent_inputs(
     from world.combat.models import ThreatPool  # noqa: PLC0415
 
     name = kwargs.get("name") or default_name
+    if "=" in name:
+        # ``<position>=<name>`` found no position here, so the line fell through to the plain
+        # name form and the position word is in the name. No opponent is named with an ``=``.
+        return ActionResult(
+            success=False,
+            message=NOT_FOUND_TEMPLATE.format(typed=name.split("=", 1)[0].strip()),
+        )
     tier = kwargs.get("tier")
     threat_pool_id = kwargs.get("pool", kwargs.get("threat_pool_id"))
     description = kwargs.get("description", "")
