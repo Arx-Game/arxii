@@ -484,8 +484,8 @@ class SearchingTheRoom(JourneyCase):
         told = self.telnet(self.ysmay, "search start")
         self.assertIn("Leads you could research:", told)
         self.assertIn("  1. A ledger in a false drawer", told)
-        self.assertIn("Usage: search start [<#>]", self.telnet(self.ysmay, "search start first"))
-        self.assertIn("No lead #4.", self.telnet(self.ysmay, "search start 4"))
+        self.assertIn("'first' not found.", self.telnet(self.ysmay, "search start first"))
+        self.assertIn("'4' not found.", self.telnet(self.ysmay, "search start 4"))
         self.assertIn(
             "You need a research lab to run an investigation from.",
             self.telnet(self.ysmay, "search start 1"),

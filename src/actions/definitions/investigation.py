@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Record
+from actions.inputs.requirements import Miss, Requirement
+from actions.inputs.shapes import Shape, best_named
+from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
 from world.clues.constants import SEARCH_CHECK_TYPE_NAME
 
@@ -17,6 +22,7 @@ if TYPE_CHECKING:
 
     from actions.types import ActionContext
     from world.checks.models import CheckType
+    from world.clues.models import Clue
     from world.conditions.models import ConditionInstance
 
 # Placeholder cost magnitudes — tuned in a later author pass (#1143).
@@ -51,6 +57,79 @@ def _concealed_difficulty(
     if len(others) < len(instances):
         difficulties.append(compute_obstacle_rating(hider, search_check))
     return max(difficulties)
+
+
+def _held_clues(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[Clue]:
+    """The leads the actor holds, oldest first."""
+    from world.clues.models import CharacterClue  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    entry = None if sheet is None else sheet.roster_entry_or_none
+    if entry is None:
+        return []
+    held = CharacterClue.objects.filter(roster_entry=entry).select_related("clue").order_by("pk")
+    return [record.clue for record in held]
+
+
+def researchable_clues(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[Clue]:
+    """The held leads that want researching at a lab, in the order ``search start`` lists them."""
+    from world.clues.constants import ClueResolution  # noqa: PLC0415
+
+    return [clue for clue in _held_clues(actor) if clue.resolution_mode == ClueResolution.RESEARCH]
+
+
+@dataclass(frozen=True)
+class HeldLead(Shape):
+    """A lead the actor holds: by its place in the list ``search start`` prints (``1``), by its
+    name, or by its number on the web. The value is the ``Clue``."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.clues.models import Clue  # noqa: PLC0415
+
+        return isinstance(value, Clue) and any(clue.pk == value.pk for clue in _held_clues(actor))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip().lstrip("#")
+        if typed.isascii() and typed.isdigit():
+            listed = researchable_clues(actor)
+            return [listed[int(typed) - 1]] if 1 <= int(typed) <= len(listed) else []
+        return best_named(text, _held_clues(actor), lambda clue: [clue.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return researchable_clues(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.clues.models import Clue  # noqa: PLC0415
+
+        clue_id = id_kwarg(raw_id)
+        return None if clue_id is None else Clue.objects.filter(pk=clue_id).first()
+
+
+@dataclass(frozen=True)
+class WantsResearch(Requirement):
+    """The lead is one that is researched at a lab: a research-mode lead about a secret or a
+    codex entry. A lead the actor already has in full, or one a lab cannot work on, is a found
+    lead the act cannot use."""
+
+    line: ClassVar[str] = TARGET_INVALID_MESSAGE
+
+    def check(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the lead alone
+        value: object,
+    ) -> Miss | None:
+        from world.clues.constants import ClueResolution, ClueTargetKind  # noqa: PLC0415
+        from world.clues.models import Clue  # noqa: PLC0415
+
+        if not isinstance(value, Clue):
+            return (None, {})
+        researchable = value.resolution_mode == ClueResolution.RESEARCH
+        about = value.target_kind in (ClueTargetKind.SECRET, ClueTargetKind.CODEX)
+        return None if researchable and about else (None, {})
 
 
 @dataclass
@@ -154,6 +233,34 @@ class SearchAction(Action):
 
 
 @dataclass
+class ListResearchLeadsAction(Action):
+    """List the leads the actor holds that want researching at a lab (#1825).
+
+    A listing: it changes nothing. The numbers it prints are the ones ``search start <#>`` reads.
+    """
+
+    key: str = "list_research_leads"
+    name: str = "Research Leads"
+    icon: str = "list"
+    category: str = "investigation"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        clues = researchable_clues(actor)
+        if not clues:
+            return ActionResult(success=True, message="You hold no leads that want researching.")
+        lines = ["|wLeads you could research:|n"]
+        lines += [f"  {index}. {clue.name}" for index, clue in enumerate(clues, 1)]
+        lines.append("Use |wsearch start <lead>|n at a research lab to open the investigation.")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
 class StartInvestigationAction(Action):
     """Open a collaborative investigation project at a research lab (#1825).
 
@@ -171,6 +278,15 @@ class StartInvestigationAction(Action):
     category: str = "investigation"
     action_category: ActionCategory = ActionCategory.MENTAL
     target_type: TargetType = TargetType.SELF
+
+    # The lead is optional only because the web may name held physical evidence instead
+    # (``evidence_id``); with neither, the action asks for a target. The web sends the lead as
+    # ``clue_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "lead": Record(
+            HeldLead(), optional=True, needs=(WantsResearch(),), kwarg_for_web="clue_id"
+        ),
+    }
 
     ap_cost: int = _SEARCH_AP_COST
     fatigue_cost: int = _SEARCH_FATIGUE_COST
@@ -245,8 +361,6 @@ class StartInvestigationAction(Action):
         Returns the Clue, or a failure ActionResult (checked via isinstance by the
         caller — mirrors the guard-heavy action idiom).
         """
-        from world.clues.constants import ClueResolution, ClueTargetKind  # noqa: PLC0415
-        from world.clues.models import CharacterClue, Clue  # noqa: PLC0415
         from world.clues.services import acquire_clue  # noqa: PLC0415
 
         entry = sheet.roster_entry_or_none
@@ -261,21 +375,9 @@ class StartInvestigationAction(Action):
             acquire_clue(entry, clue_or_error)
             return clue_or_error
 
-        clue = (
-            Clue.objects.filter(pk=kwargs.get("clue_id")).first()
-            if isinstance(kwargs.get("clue_id"), int)
-            else None
-        )
+        clue = kwargs.get("lead")
         if clue is None:
-            return ActionResult(success=False, message="There's no such lead.")
-        if not CharacterClue.objects.filter(roster_entry=entry, clue=clue).exists():
-            return ActionResult(success=False, message="You don't hold that lead.")
-        if clue.resolution_mode != ClueResolution.RESEARCH:
-            return ActionResult(
-                success=False, message="That lead needs no research; you already have it."
-            )
-        if clue.target_kind not in (ClueTargetKind.SECRET, ClueTargetKind.CODEX):
-            return ActionResult(success=False, message="That lead can't be researched here.")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         return clue
 
     def _clue_from_evidence(self, sheet: Any, evidence_id: int) -> Any:
