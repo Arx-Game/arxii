@@ -17,7 +17,7 @@ SUBMIT_POSE = "/api/interactions/submit-pose/"
 ENDORSE = "/api/magic/pose-endorsements/"
 PROPOSED = (
     "Hobb proposed Hearth-warm on your pose #1. "
-    "Use endorse accept Hobb #1 or endorse decline Hobb #1."
+    "Use endorse accept Hobb pose=1 or endorse decline Hobb pose=1."
 )
 
 

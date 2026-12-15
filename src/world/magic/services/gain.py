@@ -327,7 +327,7 @@ def waiting_picks_from(
     ``(pose number, pick)`` pairs in pose order (#5327).
 
     The pose number is the one ``endorse poses`` gives the witness and the proposal line quotes, so
-    ``endorse accept <witness> #N`` names a pick by who proposed it and on which pose. A pick
+    ``endorse accept <witness> pose=N`` names a pick by who proposed it and on which pose. A pick
     the witness made under another face is not theirs to answer by this name (#5403).
     """
     rows = PoseEndorsement.objects.filter(
@@ -362,7 +362,7 @@ def _tell_poser_of_proposal(endorsement: PoseEndorsement) -> None:
         else:
             line = (
                 f"{name} proposed {resonance_name} on your pose #{number}. "
-                f"Use endorse accept {name} #{number} or endorse decline {name} #{number}."
+                f"Use endorse accept {name} pose={number} or endorse decline {name} pose={number}."
             )
         send_player_line(poser, line, ooc_note="A resonance proposed on your pose")
 

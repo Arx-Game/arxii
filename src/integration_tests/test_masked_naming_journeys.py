@@ -805,7 +805,7 @@ class OneFacesPosesJourneyTests(_StagCase):
         self.assertNotIn("Stag", listed)
 
         self.assertEqual(
-            self.told("endorse pose Rook #2 resonance=Sorrow"),
+            self.told("endorse pose Rook pose=2 resonance=Sorrow"),
             "No visible pose #2 from Rook. Available: #1",
         )
         self.assertEqual(
@@ -827,7 +827,7 @@ class OneFacesPosesJourneyTests(_StagCase):
         self.told("endorse pose Stag resonance=Sorrow")
         self.telnet(self.wren, "persona Wren")
 
-        answered = strip_ansi(self.telnet(self.rook, "endorse accept Wren #1"))
+        answered = strip_ansi(self.telnet(self.rook, "endorse accept Wren pose=1"))
 
         self.assertEqual(answered, "Wren has no proposal waiting on that pose of yours.")
         self.assertTrue(PoseEndorsement.objects.filter(awaiting_acceptance=True).exists())
