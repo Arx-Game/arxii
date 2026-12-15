@@ -10,15 +10,17 @@ the unresistable OOC soft gate for showing a disruptive character out.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.errors import TARGET_NOT_HERE_MESSAGE
+from actions.definitions.expulsion_inputs import BarHere
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import IsRoomOwnerPrerequisite, Prerequisite
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, TargetType, character_of
 
 if TYPE_CHECKING:
     from actions.types import ActionContext
@@ -110,8 +112,8 @@ class ExpelCharacterAction(Action):
     OOC soft gate — CANNOT be resisted: no check, no roll, no prerequisite
     bypass on the target, regardless of the target's character power.
 
-    Kwargs:
-        target: The ObjectDB character to expel (must be co-located).
+    Inputs:
+        target: The person to expel, who must be here (``PersonSeen``).
     """
 
     key: str = "expel_character"
@@ -120,6 +122,7 @@ class ExpelCharacterAction(Action):
     category: str = "npc_services"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
@@ -130,14 +133,7 @@ class ExpelCharacterAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        target = kwargs.get("target")
-        if target is None:
-            return ActionResult(success=False, message="Expel whom?")
-        if target == actor:
-            return ActionResult(success=False, message="You can't expel yourself.")
-        if actor.location is None or target.location != actor.location:
-            return ActionResult(success=False, message=TARGET_NOT_HERE_MESSAGE)
-
+        target = character_of(kwargs["target"])
         persona = _actor_persona_or_none(actor)
         if persona is None:
             return ActionResult(success=False, message="You have no active persona.")
@@ -152,8 +148,8 @@ class ExpelCharacterAction(Action):
 class LiftExpulsionBarAction(Action):
     """Lift an active expulsion bar in the actor's room (#2989).
 
-    Kwargs:
-        name: The barred character's name (case-insensitive).
+    Inputs:
+        bar: The bar to lift, named by the one it holds out (``BarHere``).
     """
 
     key: str = "lift_expulsion_bar"
@@ -162,6 +158,7 @@ class LiftExpulsionBarAction(Action):
     category: str = "npc_services"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    inputs: ClassVar[dict[str, InputKind]] = {"bar": Record(BarHere())}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
@@ -172,13 +169,7 @@ class LiftExpulsionBarAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        name = (kwargs.get("name") or "").strip()
-        if not name:
-            return ActionResult(success=False, message="Lift the bar on whom?")
-        if actor.location is None:
-            return ActionResult(success=False, message="You're not in a room.")
+        from world.npc_services.expulsion_services import lift_bar  # noqa: PLC0415
 
-        from world.npc_services.expulsion_services import lift_expulsion_bar  # noqa: PLC0415
-
-        success, message = lift_expulsion_bar(actor=actor, room=actor.location, name=name)
+        success, message = lift_bar(actor=actor, bar=kwargs["bar"].bar)
         return ActionResult(success=success, message=message)

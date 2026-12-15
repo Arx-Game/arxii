@@ -290,7 +290,7 @@ class ShowingTheMaskOutJourneyTests(_StagCase):
 
     def test_the_bar_is_lifted_by_the_face_and_not_by_the_real_name(self) -> None:
         self.told("expel Stag")
-        self.assertEqual(self.told("expel/lift Rook"), "No active bar on 'Rook' here.")
+        self.assertEqual(self.told("expel/lift Rook"), "'Rook' not found.")
         self.assertNamesOnlyTheMask(self.told("expel/lift Stag"), "expel/lift")
 
     def test_lifting_the_bar_of_someone_gone_offline_names_the_mask(self) -> None:
@@ -304,7 +304,7 @@ class ShowingTheMaskOutJourneyTests(_StagCase):
         self.told("expel Stag")
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
         # Wren has not seen through the Stag: the real name must not reach that bar.
-        self.assertEqual(self.told("expel/lift Rook"), "No active bar on 'Rook' here.")
+        self.assertEqual(self.told("expel/lift Rook"), "'Rook' not found.")
         self.assertEqual(self.told("expel/lift Stag"), "The bar on Stag has been lifted.")
 
     def test_a_bar_with_no_stored_face_reads_the_face_worn_now(self) -> None:
