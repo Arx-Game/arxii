@@ -1,6 +1,9 @@
+from typing import cast
+
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
+from django.db.models import UniqueConstraint
 
 from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
 from world.conditions.constants import BREAK_FREE_WORDS, ControlLossFiresOn
@@ -32,6 +35,7 @@ from world.conditions.models import (
     ConditionInstance,
     ConditionInstanceDetection,
     ConditionModifierEffect,
+    ConditionOrStageEffect,
     ConditionResistanceModifier,
     ConditionResonanceEffect,
     ConditionStage,
@@ -110,20 +114,74 @@ class GripStageFormSet(OneRowPerFormSet):
 
 
 class ConditionStageInline(admin.TabularInline):
+    """A condition's stages. The effects of one stage are entered on that stage's own
+    page, reached by the row's change link (#5555)."""
+
     model = ConditionStage
     formset = GripStageFormSet
     extra = 0
     ordering = ["stage_order"]
     autocomplete_fields = ["resist_check_type", "properties"]
+    show_change_link = True
 
 
-class ConditionCapabilityEffectInline(admin.TabularInline):
-    model = ConditionCapabilityEffect
+class EffectRowsFormSet(OneRowPerFormSet):
+    """Names a doubled effect row before the database refuses the page (#5555).
+
+    Every effect table allows one row per owner and target, as a partial unique rule
+    (``condition=Q(condition__isnull=False)`` and the like). The shared formset reads
+    only rules with no condition, and Django skips any rule that includes an inline's
+    parent, so two rows on one target passed validation and the save ended on an
+    ``IntegrityError`` page. The partial rules here only ask that their own fields are
+    set, and a row with one of them empty already sits out, so they are read as plain
+    rules.
+    """
+
+    def _row_rules(self) -> list[tuple[str, ...]]:
+        rule_sets = [
+            tuple(constraint.fields)
+            for constraint in self.model._meta.constraints  # noqa: SLF001
+            if isinstance(constraint, UniqueConstraint) and constraint.fields
+        ]
+        return [
+            tuple(name for name in fields if name != self.fk.name)
+            for fields in rule_sets
+            if self.fk.name in fields and len(fields) > 1
+        ]
+
+
+class ConditionEffectInline(admin.TabularInline):
+    """An effect table on the Condition template page: rows that hold at every stage.
+
+    An effect row belongs to a condition or to one stage, never both
+    (``ConditionOrStageEffect``'s ``exactly_one_target`` check). An inline always sets
+    its parent, so this page must not also offer "stage": a row that named one was
+    saved with both and the database refused the whole page (#5555). A stage's rows
+    are entered on the stage's page, through ``for_stage``.
+    """
+
+    formset = EffectRowsFormSet
+    fk_name = "condition"
+    exclude = ["stage"]
     extra = 0
-    autocomplete_fields = ["capability", "stage"]
 
 
-class ConditionModifierEffectInline(admin.TabularInline):
+def for_stage(inline: type[ConditionEffectInline]) -> type[ConditionEffectInline]:
+    """The same effect table for the Condition stage page, where its rows belong to the stage."""
+    on_stage_page = type(
+        f"Stage{inline.__name__}",
+        (inline,),
+        {"fk_name": "stage", "exclude": ["condition"], "__module__": __name__},
+    )
+    return cast("type[ConditionEffectInline]", on_stage_page)
+
+
+class ConditionCapabilityEffectInline(ConditionEffectInline):
+    model = ConditionCapabilityEffect
+    autocomplete_fields = ["capability"]
+
+
+class ConditionModifierEffectInline(ConditionEffectInline):
     """Stat-modifier channel for a condition (#3682).
 
     ``ConditionModifierEffect`` is the row every stat reader folds in
@@ -136,45 +194,62 @@ class ConditionModifierEffectInline(admin.TabularInline):
     """
 
     model = ConditionModifierEffect
-    extra = 0
-    autocomplete_fields = ["modifier_target", "stage"]
+    autocomplete_fields = ["modifier_target"]
     verbose_name = "Stat Modifier"
     verbose_name_plural = "Stat Modifiers"
 
 
-class ConditionCheckModifierInline(admin.TabularInline):
+class ConditionCheckModifierInline(ConditionEffectInline):
     model = ConditionCheckModifier
-    extra = 0
-    autocomplete_fields = ["check_type", "check_category", "stage"]
+    autocomplete_fields = ["check_type", "check_category"]
 
 
-class ConditionResistanceModifierInline(admin.TabularInline):
+class ConditionResistanceModifierInline(ConditionEffectInline):
     model = ConditionResistanceModifier
-    extra = 0
-    autocomplete_fields = ["damage_type", "stage"]
+    autocomplete_fields = ["damage_type"]
 
 
-class ConditionDamageDealtModifierInline(admin.TabularInline):
+class ConditionDamageDealtModifierInline(ConditionEffectInline):
     """The bearer's outgoing damage of one type, as a percent (#4742)."""
 
     model = ConditionDamageDealtModifier
-    extra = 0
-    autocomplete_fields = ["damage_type", "stage"]
+    autocomplete_fields = ["damage_type"]
 
 
-class ConditionDamageOverTimeInline(admin.TabularInline):
+class ConditionDamageOverTimeInline(ConditionEffectInline):
     model = ConditionDamageOverTime
-    extra = 0
-    autocomplete_fields = ["damage_type", "stage"]
+    autocomplete_fields = ["damage_type"]
 
 
-class ConditionResonanceEffectInline(admin.TabularInline):
+class ConditionResonanceEffectInline(ConditionEffectInline):
     """Resonance a condition (or one stage) pays once, after it has held (#5347)."""
 
     model = ConditionResonanceEffect
-    extra = 0
     verbose_name_plural = "Resonance effects"
-    autocomplete_fields = ["resonance", "stage"]
+    autocomplete_fields = ["resonance"]
+
+
+#: Every effect table, in the order both pages show them.
+EFFECT_INLINES = [
+    ConditionModifierEffectInline,
+    ConditionCapabilityEffectInline,
+    ConditionCheckModifierInline,
+    ConditionResistanceModifierInline,
+    ConditionDamageDealtModifierInline,
+    ConditionDamageOverTimeInline,
+    ConditionResonanceEffectInline,
+]
+STAGE_EFFECT_INLINES = [for_stage(inline) for inline in EFFECT_INLINES]
+
+
+def _effect_line(inline: type[ConditionEffectInline], row: ConditionOrStageEffect) -> str:
+    """One effect row in a few words: its table, what it touches and its number."""
+    table = inline.verbose_name or inline.model._meta.verbose_name  # noqa: SLF001
+    touched = str(row).partition(": ")[2]
+    # The other tables put their number in the row's own text.
+    has_bare_value = isinstance(row, ConditionModifierEffect | ConditionCapabilityEffect)
+    number = f" {row.value:+d}" if has_bare_value else ""
+    return f"{table}: {touched}{number}"
 
 
 class ConditionDamageInteractionInline(admin.TabularInline):
@@ -232,11 +307,95 @@ DISCOVERY_ACHIEVEMENT_HELP = (
 )
 
 
+#: Help lines the form shows in place of the model's (#5555). Each says what the field
+#: does and who reads it. They live here, and not on the model, so that changing a line
+#: never makes a migration.
+CONDITION_FIELD_HELP = {
+    "description": (
+        "A reference note for staff and GMs. A player reads it in one place: the effect "
+        "summary of a technique that applies this condition, and only while Player "
+        "description is empty."
+    ),
+    "player_description": (
+        "Read by the character who has the condition: in her list of conditions, in the "
+        "prompt when the condition is harming her, and in the effect summary of a "
+        "technique that applies it. Write whole sentences to 'you'. One text serves "
+        "every stage."
+    ),
+    "observer_description": (
+        "Read by other characters in the Status line of her look, which joins every "
+        "visible condition into one sentence after her name. Write a clause that starts "
+        "with a verb, in lower case, with no full stop: 'trembles with visible fear'. "
+        "Shown only while Is visible to others is ticked."
+    ),
+    "sight_text": (
+        "Read by a character with a magical sight whose Study finds this condition on a "
+        "person, or finds it as an item's enchantment. Empty reads the condition's "
+        "name. You can use {name}, {they}, {them} and {their}."
+    ),
+    "default_duration_type": (
+        "How the condition ends. Rounds counts down in a fight. In-Game Time ends after "
+        "a number of in-character hours. Permanent stays until something removes it; "
+        "give it a daily fade below for a condition that wears off by its severity."
+    ),
+    "default_duration_value": (
+        "The number of rounds for the Rounds type, or of in-character hours for the "
+        "In-Game Time type. No other type reads it."
+    ),
+    "passive_decay_per_day": (
+        "Points of severity taken off once every real day. At 0 points the condition "
+        "ends. 0 here means it never fades."
+    ),
+    "passive_decay_max_severity": (
+        "Above this many points of severity the daily fade stops. Empty means it fades "
+        "at any severity."
+    ),
+    "passive_decay_blocked_in_engagement": (
+        "A character who is in an engagement, such as a fight, when the daily fade runs "
+        "misses that day's fade."
+    ),
+    "has_progression": (
+        "The condition has stages. Add them in the Condition stages table below. A "
+        "stage is reached by severity (Severity threshold) or by time (Rounds to next)."
+    ),
+}
+
+
 class ConditionTemplateAdminForm(forms.ModelForm):
     """A condition, refusing a sight text with something in braces that cannot be filled.
 
     It has no ``Meta``: the admin builds the model form, and its fieldsets pick the columns.
     """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        for name, help_text in CONDITION_FIELD_HELP.items():
+            if name in self.fields:
+                self.fields[name].help_text = help_text
+        self._ask_for_retired_choices()
+
+    def _ask_for_retired_choices(self) -> None:
+        """Show a stored value that is no longer a choice, and ask for a choice (#5555).
+
+        A select box with no option for the stored value shows its first option, so
+        saving the page stored that option without the staff member choosing it. Ten
+        conditions held a duration type of ``hours`` that way, and one save would have
+        turned each into a condition that lasts a few rounds.
+        """
+        if not self.instance.pk:
+            return
+        for name, field in self.fields.items():
+            if not isinstance(field, forms.TypedChoiceField):
+                continue
+            stored = getattr(self.instance, name, "")
+            model_field = type(self.instance)._meta.get_field(name)  # noqa: SLF001
+            offered = list(model_field.flatchoices)
+            if stored in ("", None) or stored in {value for value, _ in offered}:
+                continue
+            ask = f"Choose one. This row holds '{stored}', which is no longer a choice."
+            field.choices = [("", ask), *offered]
+            field.required = True
+            self.initial[name] = ""
 
     def clean_sight_text(self) -> str:
         value = self.cleaned_data["sight_text"]
@@ -287,7 +446,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "properties",
         "discovery_achievement",
     ]
-    readonly_fields = ["get_mechanics_diagnostic"]
+    readonly_fields = ["get_mechanics_diagnostic", "get_stage_effects"]
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         """The discovery achievement's help line says what hiding a condition does."""
@@ -301,26 +460,29 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             kwargs["help_text"] = PROPERTIES_HELP
         return super().formfield_for_manytomany(db_field, request, **kwargs)
 
+    #: The boxes in the order a condition is filled in (#5555): what every condition
+    #: needs first and open, then one folded box per narrow mechanic, each saying what
+    #: kind of condition it is for.
     fieldsets = [
+        (None, {"fields": ["name", "category", "get_mechanics_diagnostic"]}),
         (
-            None,
-            {"fields": ["name", "category", "description", "get_mechanics_diagnostic"]},
-        ),
-        ("Properties", {"fields": ["properties"]}),
-        (
-            "Player Descriptions",
+            "What people read",
             {
-                "fields": ["player_description", "observer_description", "sight_text"],
-                "classes": ["collapse"],
+                "fields": [
+                    "description",
+                    "player_description",
+                    "observer_description",
+                    "sight_text",
+                ],
+                "description": "Each text has a different reader. The line under each says who.",
             },
         ),
         (
-            "Duration",
+            "How long it lasts",
             {
                 "fields": [
                     "default_duration_type",
                     "default_duration_value",
-                    "upkeep_anima_per_round",
                     "passive_decay_per_day",
                     "passive_decay_max_severity",
                     "passive_decay_blocked_in_engagement",
@@ -328,28 +490,19 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Resisting",
+            "Stages and stacking",
             {
-                "fields": ["resist_check_type", "resist_difficulty_level"],
-            },
-        ),
-        (
-            "Held Breath",
-            {
-                "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
-            },
-        ),
-        (
-            "Stacking",
-            {
-                "fields": ["is_stackable", "max_stacks", "stack_behavior"],
-            },
-        ),
-        (
-            "Progression",
-            {
-                "fields": ["has_progression"],
-                "description": "If enabled, add stages using the inline below.",
+                "fields": [
+                    "has_progression",
+                    "get_stage_effects",
+                    "is_stackable",
+                    "max_stacks",
+                    "stack_behavior",
+                ],
+                "description": (
+                    "A condition that grows by severity uses stages. A condition that "
+                    "counts applications uses stacks. Most use neither."
+                ),
             },
         ),
         (
@@ -363,28 +516,51 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Aftermath",
-            {
-                "fields": ["parent_condition"],
-            },
-        ),
-        ("Discovery", {"fields": ["discovery_achievement"]}),
-        (
-            "Break Free",
+            "Display",
             {
                 "fields": [
+                    "icon",
+                    "color_hex",
+                    "display_priority",
+                    "is_visible_to_others",
+                    "thumbnail",
+                ],
+            },
+        ),
+        ("Properties", {"fields": ["properties"]}),
+        (
+            "Resisting and breaking free",
+            {
+                "fields": [
+                    "resist_check_type",
+                    "resist_difficulty_level",
                     "break_free_mode",
                     "break_free_check_type",
                     "break_free_difficulty_tenths",
                     "break_free_tenths_per_severity",
+                    "subtlety_tenths",
                 ],
                 "description": (
+                    "For a condition its target can roll against. The resist check is "
+                    "rolled when the condition is applied. "
                     "'No break-free' means it cannot be shaken off and no nudge is felt. "
                     "The difficulties are authored in tenths of one level's width; the "
                     "second adds that much per point of severity, so a stronger hold is "
                     "harder to break. What each result does to severity is set on the "
                     "Break Free outcome rows, or on the Compulsion's bands."
                 ),
+                "classes": ["collapse"],
+            },
+        ),
+        (
+            "Held breath",
+            {
+                "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
+                "description": (
+                    "For a condition that lasts only while its bearer holds her breath, "
+                    "or one that makes her breathe."
+                ),
+                "classes": ["collapse"],
             },
         ),
         (
@@ -405,14 +581,25 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "meter_preset",
                     "is_clash_lock",
                     "clash_lock_strength",
+                    "barrier_refill_percent",
                 ],
+                "description": (
+                    "For a condition that changes a fight: turn order, who an opponent "
+                    "attacks, a guard, a strike-back, a hold two sides struggle over, or "
+                    "a barrier refill."
+                ),
                 "classes": ["collapse"],
             },
         ),
         (
-            "Barrier",
+            "Reactions and upkeep",
             {
-                "fields": ["barrier_refill_percent"],
+                "fields": ["reactive_triggers", "reactive_anima_cost", "upkeep_anima_per_round"],
+                "description": (
+                    "For a ward or other condition that reacts by itself. The reactive "
+                    "triggers are TriggerDefinitions installed as Trigger rows on the "
+                    "bearer when this condition is applied."
+                ),
                 "classes": ["collapse"],
             },
         ),
@@ -448,39 +635,21 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "Charm, turn and calm. Blank sets_allegiance means this condition "
                     "changes no one's side (#4091)."
                 ),
+                "classes": ["collapse"],
             },
         ),
         (
-            "Display",
+            "Corruption and aftermath",
             {
-                "fields": [
-                    "icon",
-                    "color_hex",
-                    "display_priority",
-                    "is_visible_to_others",
-                    "subtlety_tenths",
-                    "thumbnail",
-                ],
-            },
-        ),
-        (
-            "Reactive Behavior",
-            {
-                "fields": ["reactive_triggers", "reactive_anima_cost"],
+                "fields": ["corruption_resonance", "parent_condition"],
                 "description": (
-                    "TriggerDefinitions installed as Trigger rows on the bearer "
-                    "when this condition is applied."
+                    "For the corruption condition of one resonance, or a condition that "
+                    "is the aftermath of another."
                 ),
                 "classes": ["collapse"],
             },
         ),
-        (
-            "Corruption",
-            {
-                "fields": ["corruption_resonance"],
-                "classes": ["collapse"],
-            },
-        ),
+        ("Discovery", {"fields": ["discovery_achievement"], "classes": ["collapse"]}),
         CREDIT_FIELDSET,
     ]
 
@@ -500,16 +669,31 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             return "Save the condition before inspecting mechanics."
         return inspect_condition_template(obj).as_text()
 
+    @admin.display(description="Effects of each stage")
+    def get_stage_effects(self, obj: ConditionTemplate) -> str:
+        """List the effect rows that belong to one stage (#5555).
+
+        Those rows are entered on the stage's own page, so this page says what each
+        stage already holds. The admin turns the line breaks into ``<br>``.
+        """
+        if not obj.pk:
+            return "Save the condition with its stages, then open a stage to add its effects."
+        lines = sorted(
+            (row.stage.stage_order, f"{row.stage.name}: {_effect_line(inline, row)}")
+            for inline in EFFECT_INLINES
+            for row in inline.model.objects.filter(stage__condition=obj).select_related("stage")
+        )
+        if not lines:
+            return (
+                "No stage has an effect of its own. To add one, open the stage from the "
+                "Condition stages table below."
+            )
+        return "\n".join(text for _, text in lines)
+
     inlines = [
         CompulsionInline,
         ConditionStageInline,
-        ConditionModifierEffectInline,
-        ConditionCapabilityEffectInline,
-        ConditionCheckModifierInline,
-        ConditionResistanceModifierInline,
-        ConditionDamageDealtModifierInline,
-        ConditionDamageOverTimeInline,
-        ConditionResonanceEffectInline,
+        *EFFECT_INLINES,
         ConditionStruggleBandInline,
         ConditionDamageInteractionInline,
         ConditionConditionInteractionInline,
@@ -552,7 +736,8 @@ class ConditionStageAdmin(admin.ModelAdmin):
     list_filter = ["condition"]
     search_fields = ["name", "condition__name"]
     autocomplete_fields = ["condition", "resist_check_type", "properties"]
-    inlines = [ConditionResonanceEffectInline]
+    #: A stage's own effect rows are entered here, where the stage is their parent (#5555).
+    inlines = STAGE_EFFECT_INLINES
 
     @admin.display(boolean=True, description="Has Thumbnail")
     def has_thumbnail(self, obj):
