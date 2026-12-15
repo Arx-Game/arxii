@@ -563,16 +563,15 @@ def load_difficulty_tables() -> DifficultyTables:
 
 
 def _level_baseline_or_zero(level: int, table: BaselineTable | None = None) -> int:
-    """The CHECK lane's baseline at ``level``, or 0 where the ladder has nothing to give.
+    """The CHECK lane's baseline at ``level``, or 0 where the ladder has nothing to scale against.
 
-    A level below 1 (a level-0 or brand-new character) is below the first baseline row and
-    reads 0, as does a database with no CHECK baseline rows at all: nothing is authored, so
-    there is nothing to scale against (an empty ``PointConversionRange`` converts to 0 the
-    same way). Otherwise ``BaselineTable.baseline``: the level's own row, else the highest
-    row below it, so a level above the top row reads the top row.
+    ``BaselineTable.baseline``: level 0 is 0, a level below 0 mirrors its positive twin
+    (``-n`` reads ``-baseline(n)``), and a positive level reads the row authored at exactly that
+    level. A database with no CHECK baseline rows at all reads 0 for every level: nothing is
+    authored, so there is nothing to scale against (an empty ``PointConversionRange`` converts
+    to 0 the same way). Raises ``ModifierConfigError`` when the lane has rows and ``level`` has
+    none of its own, so a level past the top row is an error and nothing fills it in.
     """
-    if level < 1:
-        return 0
     if table is None:
         table = load_baselines()
     if not table.levels:
@@ -585,13 +584,13 @@ def level_strength(level: int, tables: DifficultyTables | None = None) -> int:
 
     What an NPC of ``level`` opposes with and what a staff-set difficulty level asks of the
     roller: ``_level_baseline_or_zero`` plus ``tier_bonus``, the bonus of every ``LevelTier``
-    the level has reached, added in full. 0 wherever the baseline is 0 (a level below 1, or no
+    the level has reached, added in full. A level below 0 mirrors the level above it:
+    ``level_strength(-n) == -level_strength(n)``. 0 wherever the baseline is 0 (level 0, or no
     baseline rows), so a "no difficulty" level never picks up a tier. The one place a baseline
     and its tier jump are added: read it, never add ``level_baseline`` and ``tier_bonus`` by
     hand. A loop passes one ``tables`` (``load_difficulty_tables``) so the rows load once.
+    Raises ``ModifierConfigError`` when a level past the authored rows is asked for.
     """
-    if level < 1:
-        return 0
     if tables is None:
         tables = load_difficulty_tables()
     baseline = _level_baseline_or_zero(level, tables.baselines)
@@ -606,10 +605,10 @@ def difficulty_points(level: int, tables: DifficultyTables | None = None) -> int
     Every authored base difficulty (a lock, a cure, a recipe, a mission move) is a level, and
     a level is where its rank starts: its CHECK baseline plus its tier jump (``tier_bonus``).
     Level 0 means "no difficulty" and reads 0 points, so a row authored at 0 still asks nothing
-    of the roller. A level above the top baseline reads the top baseline; a database with no
-    baseline rows reads 0 (see ``_level_baseline_or_zero``). Callers pass the result as
-    ``target_difficulty``. A loop over many levels passes one ``tables``
-    (``load_difficulty_tables``) so the rows load once; a level below 1 reads no table at all.
+    of the roller, and a level below 0 mirrors the level above it. A level past the top
+    baseline raises ``ModifierConfigError``; a database with no baseline rows reads 0 (see
+    ``_level_baseline_or_zero``). Callers pass the result as ``target_difficulty``. A loop over
+    many levels passes one ``tables`` (``load_difficulty_tables``) so the rows load once.
     """
     return level_strength(level, tables)
 
@@ -622,17 +621,20 @@ def difficulty_step_points(
     A per-step increment, or a difficulty added on top of another one, is a share of one
     level's width: ``tenths`` of ten make a whole level's width at ``at_level``. The caller
     names the level the increment sits on (the base difficulty's level, the opposing level,
-    the character's own level). A level below 1 uses level 1's width, so an increment on a
-    "no difficulty" base still means something; a database with no baseline rows reads 0.
-    Rounded half up, so 0 tenths is 0 points and any positive increment keeps its sign. A loop
-    passes one ``tables`` (``load_difficulty_tables``) so the baseline rows load once.
+    the character's own level). The width is read at exactly ``at_level``: level 0 reads the
+    step from 0 to level 1, and a level ``-n`` reads the same width as level ``n``, so an
+    increment on a "no difficulty" base still means something and one below 0 mirrors the one
+    above. A database with no baseline rows reads 0; a level with rows whose step is missing
+    raises ``ModifierConfigError``. Rounded half up, so 0 tenths is 0 points and any positive
+    increment keeps its sign. A loop passes one ``tables`` (``load_difficulty_tables``) so the
+    baseline rows load once.
     """
     if tenths == 0:
         return 0
     table = load_baselines() if tables is None else tables.baselines
-    if len(table.levels) < _MIN_BASELINE_ROWS_FOR_WIDTH:
+    if not table.levels:
         return 0
-    return round_half_up(Decimal(tenths) * table.width(max(at_level, 1)) / 10)
+    return round_half_up(Decimal(tenths) * table.width(at_level) / 10)
 
 
 def difficulty_level_for_points(points: int) -> int:
@@ -669,9 +671,10 @@ def level_points(
     share 0.5 and a level-11 baseline of 98 the share term is 49. Rounded half up. The tier
     jump (``tier_bonus``, #5093) is added in full and is not multiplied by the share, so
     crossing into a new tier is worth the row's whole bonus. 0 at level 0 and on a database
-    with no baseline rows (see ``_level_baseline_or_zero``). A caller valuing many levels (the
-    tuning dashboard's Scaling settings panel) passes one ``tables`` (``load_difficulty_tables``)
-    and the ``level_share`` it read, so nothing loads per level; by default both are read here.
+    with no baseline rows (see ``_level_baseline_or_zero``, which raises for a level past the
+    top row). A caller valuing many levels (the tuning dashboard's Scaling settings panel)
+    passes one ``tables`` (``load_difficulty_tables``) and the ``level_share`` it read, so
+    nothing loads per level; by default both are read here.
     """
     baseline = _level_baseline_or_zero(level, None if tables is None else tables.baselines)
     if baseline == 0:
