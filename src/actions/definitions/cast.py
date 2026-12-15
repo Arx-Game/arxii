@@ -20,16 +20,18 @@ pose-order, and soulfray-pending machinery is telnet-only today. The action:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.cast_inputs import CAST_INPUTS, cast_engine_kwargs
+from actions.inputs.kinds import InputKind
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
-    from world.magic.models import Resonance
+    from world.magic.models import Resonance, Technique
     from world.magic.types import SoulfrayWarning
     from world.magic.types.pull import CastPullDeclaration
     from world.scenes.models import Persona
@@ -138,7 +140,22 @@ class CastTechniqueAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
-    def execute(  # noqa: PLR0913
+    # What a cast takes: ``cast_inputs`` reads them into the engine's own kwargs.
+    inputs: ClassVar[dict[str, InputKind]] = CAST_INPUTS
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        """Resolve or gate the cast the bound inputs ask for (see ``_cast``)."""
+        engine, refusal = cast_engine_kwargs(kwargs)
+        if refusal is not None:
+            return refusal
+        return self._cast(actor, context, **engine)
+
+    def _cast(  # noqa: PLR0913
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
@@ -329,8 +346,6 @@ class CastTechniqueAction(Action):
     def round_declaration(
         self,
         ctx: Any,
-        *,
-        technique_id: int | None = None,
         **kwargs: Any,
     ) -> tuple[Any, dict[str, Any]] | ActionResult | None:
         """Declare into a COMBAT round when inside a CombatRoundContext, else None.
@@ -362,6 +377,10 @@ class CastTechniqueAction(Action):
         from actions.types import ActionRef, PlayerAction  # noqa: PLC0415
         from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
 
+        kwargs, refusal = cast_engine_kwargs(kwargs)
+        if refusal is not None:
+            return refusal
+        technique_id = kwargs.pop("technique_id", None)
         if not isinstance(ctx, CombatRoundContext) or technique_id is None:
             return None
 
@@ -575,3 +594,122 @@ class CastTechniqueAction(Action):
             ),
             resist_now=False,
         )
+
+
+# Below this many reachable forms, the bare-``cast`` listing says nothing about them (#2901):
+# naming a single option is no help, and the list is already dense.
+_MIN_FORMS_WORTH_LISTING = 2
+
+
+def _surroundings_lines(actor: ObjectDB, technique: Technique) -> list[str]:
+    """#5018: the cast's cost here and its surroundings lines, as the web card shows."""
+    from actions.player_interface import _cast_preview  # noqa: PLC0415
+    from world.magic.types.substance import SurroundingsKind  # noqa: PLC0415
+
+    preview = _cast_preview(actor, technique, lethal=True)
+    if not preview.surroundings:
+        return []
+    lines = [f"Cost here: {preview.effective_anima_cost} anima"]
+    for line in preview.surroundings:
+        if line.kind == SurroundingsKind.SOURCE:
+            amount = f" {line.amount}"
+        elif line.kind == SurroundingsKind.POWER:
+            amount = f" {line.amount:+d} power"
+        else:
+            amount = ""
+        detail = f": {line.detail}" if line.detail else ""
+        lines.append(f"{line.text}{detail}{amount}")
+    return lines
+
+
+def castable_listing(actor: ObjectDB) -> list[str]:
+    """Lines for the bare-``cast`` listing: every castable technique and what it does."""
+    from world.magic.services.substance import substance_gift_ids  # noqa: PLC0415
+    from world.magic.services.technique_forms import (  # noqa: PLC0415
+        available_technique_forms,
+    )
+    from world.magic.services.technique_personalization import (  # noqa: PLC0415
+        hold_display_name,
+    )
+    from world.scenes.cast_services import (  # noqa: PLC0415
+        castable_technique_links_for_sheet,
+    )
+
+    sheet = actor.sheet_data
+    # The links rather than the bare techniques: the form list needs them to
+    # spot a role-granted technique (#2901), and this way it is one fetch.
+    links = {ct.technique_id: ct for ct in castable_technique_links_for_sheet(sheet.pk)}
+    if not links:
+        return ["You know no techniques you can cast."]
+    lines = ["|wYou can cast:|n"]
+    # #5018: only her gift's techniques read the room; the rest cost nothing extra here.
+    substance_gifts = substance_gift_ids(actor)
+    for link in links.values():
+        technique = link.technique
+        # #4099: the player's own name, with the catalog name alongside it so
+        # the player always sees what to type — the catalog name stays the
+        # only lookup key.
+        shown = hold_display_name(link, fallback=technique.name)
+        label = shown if shown == technique.name else f"{shown} ({technique.name})"
+        lines.append(f"  |w{label}|n")
+        lines.append(f"    {technique.cached_effect_summary['summary']}")
+        if link.custom_description:
+            lines.append(f"    {link.custom_description}")
+        elif technique.description:
+            lines.append(f"    {technique.description}")
+        forms_line = _forms_line(
+            available_technique_forms(actor, technique, character_technique=link, sheet=sheet)
+        )
+        if forms_line:
+            lines.append(f"    {forms_line}")
+        if technique.gift_id in substance_gifts:
+            lines.extend(f"    {line}" for line in _surroundings_lines(actor, technique))
+    lines.append("")
+    lines.append("Use |wcast <technique> [at <target>]|n to work one.")
+    return lines
+
+
+def _forms_line(forms: list) -> str:
+    """One compact line naming the caster's alternate forms, or ``""`` (#2901).
+
+    The cast list is already dense, so this is an affordance rather than a
+    catalogue: enough to reveal that ``base`` and ``variant=<resonance>``
+    exist and what they are called. The sheet carries the full block,
+    including forms not yet unlocked.
+
+    Silent when only the base form is reachable, since naming one option is
+    no help.
+    """
+    unlocked = [form for form in forms if not form["is_locked"]]
+    if len(unlocked) < _MIN_FORMS_WORTH_LISTING:
+        return ""
+    parts = []
+    for form in unlocked:
+        label = "base" if form["variant_id"] is None else f"{form['resonance_name']}"
+        if form["variant_id"] is not None:
+            label = f"{label} ({form['name']})"
+        parts.append(f"{label} (default)" if form["is_default"] else label)
+    return "Forms: " + " | ".join(parts)
+
+
+@dataclass
+class ListCastableAction(Action):
+    """List everything the caster can cast, with what each one does.
+
+    The telnet face of the web castable-techniques list: both read
+    ``castable_technique_links_for_sheet``.
+    """
+
+    key: str = "cast_list"
+    name: str = "Castable Techniques"
+    icon: str = "sparkles"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return ActionResult(success=True, message="\n".join(castable_listing(actor)))
