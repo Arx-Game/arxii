@@ -47,6 +47,14 @@ class RefusalReason(StrEnum):
     INTERACTION_ENDED = "interaction_ended"
     ALREADY_IN_INTERACTION = "already_in_interaction"
     NO_FENCE = "no_fence"
+    NO_QUEUE = "no_queue"
+    NOT_IN_QUEUE = "not_in_queue"
+    NO_SERVANT = "no_servant"
+    NO_SHIP = "no_ship"
+    NO_CIVIC_HUB = "no_civic_hub"
+    NO_SOUL_TETHER = "no_soul_tether"
+    NO_PENDING_OFFER = "no_pending_offer"
+    NO_PENDING_SELECTION = "no_pending_selection"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -63,6 +71,14 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.INTERACTION_ENDED: "That conversation has ended.",
     RefusalReason.NO_FENCE: "No fence will see you.",
     RefusalReason.ALREADY_IN_INTERACTION: "You are already speaking with someone; end that first.",
+    RefusalReason.NO_QUEUE: "No speaker queue is open here.",
+    RefusalReason.NOT_IN_QUEUE: "You are not in the speaker queue.",
+    RefusalReason.NO_SERVANT: "No servant is here to ask.",
+    RefusalReason.NO_SHIP: "There is no ship here.",
+    RefusalReason.NO_CIVIC_HUB: "No notice board or town crier is here.",
+    RefusalReason.NO_SOUL_TETHER: "No Soul Tether binds you.",
+    RefusalReason.NO_PENDING_OFFER: "Nothing is waiting for your answer.",
+    RefusalReason.NO_PENDING_SELECTION: "You have no pending selection.",
 }
 
 
