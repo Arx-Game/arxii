@@ -80,6 +80,7 @@ from world.covenants.perks.constants import (
 )
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import get_or_create_fatigue_pool
+from world.magic.constants import TechniqueReach
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -245,6 +246,9 @@ class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
             damage_profile=False,
             action_category=ActionCategory.PHYSICAL,
             action_template=ActionTemplateFactory(check_type=self.bolt_check),
+            # A bolt that reaches anywhere, cast from the blade's own position, is a ranged blow
+            # at point blank, which needs no attack roll: this one is a melee reach.
+            reach=TechniqueReach.ADJACENT,
         )
         CharacterTechniqueFactory(character=self.sheet, technique=self.bolt)
         self.parry = CheckTypeFactory(name="Parry")
