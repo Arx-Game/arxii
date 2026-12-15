@@ -596,7 +596,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     model, each fired by `world.gm.prompt_services.route_narratable_event` from its own
     event source (`world.magic.audere`/`audere_majora`/`services.ultimates`,
     `world.worship.services`, `world.vitals.services`, `world.stories.services
-    .stake_resolution`). A GM narrates via `EmitAction`/`PemitAction` (`gm_prompt_id`
+    .stake_resolution`). A GM narrates via `EmitAction`/`PemitAction` (`prompt`
     kwarg) linked back by `GMPromptNarration`; the authored room/private defaults
     release only when the prompt's event CLOSES, never on narration alone. Per-GM
     opt-out via `GMPromptFilter` (`GMPromptGroup`). Full detail + the release/

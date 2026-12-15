@@ -870,7 +870,7 @@ class CmdGMDashboard(ArxCommand):  # noqa: COMMAND_FORMS - name=value text optio
             actor=self.caller,
             text=prompt.private_text,
             receivers=[subject_character],
-            gm_prompt_id=prompt.pk,
+            prompt=prompt.pk,
         )
         if not result.success:
             raise CommandError(result.message or "Action failed")
@@ -879,7 +879,7 @@ class CmdGMDashboard(ArxCommand):  # noqa: COMMAND_FORMS - name=value text optio
         """Send the prompt's authored room line."""
         from actions.definitions.communication import EmitAction  # noqa: PLC0415
 
-        result = EmitAction().run(actor=self.caller, text=prompt.room_text, gm_prompt_id=prompt.pk)
+        result = EmitAction().run(actor=self.caller, text=prompt.room_text, prompt=prompt.pk)
         if not result.success:
             raise CommandError(result.message or "Action failed")
 

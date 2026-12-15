@@ -55,6 +55,15 @@ class PromptNarrationTest(TestCase):
         # actions read actor.account (the puppeting account); bind it per test, since a
         # factory character puppets nobody.
         self.gm_char.account = self.gm_account
+        # A GM character is a story runner: a GM finds a character a prompt's scene named by
+        # real name, wherever that character is. A factory character is neither.
+        runner = mock.patch.object(type(self.gm_char), "is_story_runner", True)
+        runner.start()
+        self.addCleanup(runner.stop)
+        # A private narration is found among the people the GM stands with, so she is in a room.
+        self.gm_char.location = ObjectDBFactory(
+            db_key="Prompt Hall", db_typeclass_path="typeclasses.rooms.Room"
+        )
         # Factory characters have location=None and get_active_scene(None) is None,
         # so pin "the scene the GM stands in" at the seam narration_prompt_for reads.
         patcher = mock.patch("world.gm.prompt_services.get_active_scene", return_value=self.scene)
@@ -73,7 +82,7 @@ class PromptNarrationTest(TestCase):
 
     def test_public_narration_is_logged_and_linked(self):
         result = EmitAction().run(
-            actor=self.gm_char, text="The floor groans.", gm_prompt_id=self.prompt.pk
+            actor=self.gm_char, text="The floor groans.", prompt=self.prompt.pk
         )
         self.assertTrue(result.success, result.message)
         link = GMPromptNarration.objects.get(prompt=self.prompt)
@@ -86,7 +95,7 @@ class PromptNarrationTest(TestCase):
             actor=self.gm_char,
             text="vision",
             receivers=[self.crosser.character],
-            gm_prompt_id=self.prompt.pk,
+            prompt=self.prompt.pk,
         )
         self.assertTrue(result.success, result.message)
         interaction = GMPromptNarration.objects.get(prompt=self.prompt).interaction
@@ -96,26 +105,26 @@ class PromptNarrationTest(TestCase):
         )
 
     def test_both_sends_link_to_one_prompt(self):
-        EmitAction().run(actor=self.gm_char, text="room", gm_prompt_id=self.prompt.pk)
+        EmitAction().run(actor=self.gm_char, text="room", prompt=self.prompt.pk)
         PemitAction().run(
             actor=self.gm_char,
             text="private",
             receivers=[self.crosser.character],
-            gm_prompt_id=self.prompt.pk,
+            prompt=self.prompt.pk,
         )
         self.assertEqual(GMPromptNarration.objects.filter(prompt=self.prompt).count(), 2)
 
     def test_other_account_refused(self):
         intruder = CharacterFactory()
         intruder.account = AccountFactory()
-        result = EmitAction().run(actor=intruder, text="x", gm_prompt_id=self.prompt.pk)
+        result = EmitAction().run(actor=intruder, text="x", prompt=self.prompt.pk)
         self.assertFalse(result.success)
         self.assertFalse(GMPromptNarration.objects.exists())
 
     def test_dismissed_prompt_refused(self):
         self.prompt.status = GMPromptStatus.DISMISSED
         self.prompt.save()
-        result = EmitAction().run(actor=self.gm_char, text="x", gm_prompt_id=self.prompt.pk)
+        result = EmitAction().run(actor=self.gm_char, text="x", prompt=self.prompt.pk)
         self.assertFalse(result.success)
 
     def test_scene_bound_prompt_refused_from_another_room(self):
@@ -123,7 +132,7 @@ class PromptNarrationTest(TestCase):
         self.prompt.scene = other_scene
         self.prompt.save()
         before = Interaction.objects.count()
-        result = EmitAction().run(actor=self.gm_char, text="x", gm_prompt_id=self.prompt.pk)
+        result = EmitAction().run(actor=self.gm_char, text="x", prompt=self.prompt.pk)
         self.assertFalse(result.success)
         self.assertEqual(Interaction.objects.count(), before)
 
@@ -150,7 +159,7 @@ class PromptNarrationTest(TestCase):
         to link, so the narration is refused before anything is sent."""
         self._ephemeral_prompt()
         with mock.patch("actions.definitions.communication.message_location") as sent:
-            result = EmitAction().run(actor=self.gm_char, text="x", gm_prompt_id=self.prompt.pk)
+            result = EmitAction().run(actor=self.gm_char, text="x", prompt=self.prompt.pk)
         self._assert_refused_untouched(result, sent)
 
     def test_pemit_with_prompt_refused_in_ephemeral_scene(self):
@@ -160,7 +169,7 @@ class PromptNarrationTest(TestCase):
                 actor=self.gm_char,
                 text="vision",
                 receivers=[self.crosser.character],
-                gm_prompt_id=self.prompt.pk,
+                prompt=self.prompt.pk,
             )
         self._assert_refused_untouched(result, sent)
 
@@ -177,7 +186,7 @@ class PromptNarrationTest(TestCase):
         staff_char.save()
         staff_char.account = staff_account
         result = EmitAction().run(
-            actor=staff_char, text="Staff narrates it.", gm_prompt_id=self.prompt.pk
+            actor=staff_char, text="Staff narrates it.", prompt=self.prompt.pk
         )
         self.assertTrue(result.success, result.message)
         self.assertTrue(GMPromptNarration.objects.filter(prompt=self.prompt).exists())
@@ -202,12 +211,8 @@ class PromptNarrationTest(TestCase):
             room_text="manifestation",
         )
 
-        result_a = EmitAction().run(
-            actor=self.gm_char, text="A's line.", gm_prompt_id=self.prompt.pk
-        )
-        result_b = EmitAction().run(
-            actor=second_char, text="B's line.", gm_prompt_id=second_prompt.pk
-        )
+        result_a = EmitAction().run(actor=self.gm_char, text="A's line.", prompt=self.prompt.pk)
+        result_b = EmitAction().run(actor=second_char, text="B's line.", prompt=second_prompt.pk)
 
         self.assertTrue(result_a.success, result_a.message)
         self.assertTrue(result_b.success, result_b.message)
@@ -245,7 +250,7 @@ class PromptNarrationTest(TestCase):
             mock.patch.object(prompt_services, "narrate_privately") as narrate,
             self.captureOnCommitCallbacks(execute=True),
         ):
-            result = EmitAction().run(actor=self.gm_char, text=text, gm_prompt_id=self.prompt.pk)
+            result = EmitAction().run(actor=self.gm_char, text=text, prompt=self.prompt.pk)
         return result, push, narrate
 
     def test_narrate_a_prompt_scene_end_just_dismissed(self):
@@ -322,7 +327,7 @@ class NarratedPushPayloadTest(TestCase):
     def test_emit_narration_pushes_populated_narrates(self):
         with mock.patch.object(self.gm_char, "msg") as mock_msg:
             result = EmitAction().run(
-                actor=self.gm_char, text="The floor groans.", gm_prompt_id=self.prompt.pk
+                actor=self.gm_char, text="The floor groans.", prompt=self.prompt.pk
             )
         self.assertTrue(result.success, result.message)
         self._assert_narrates_matches_prompt(_narrates_from(mock_msg))
@@ -333,7 +338,7 @@ class NarratedPushPayloadTest(TestCase):
                 actor=self.gm_char,
                 text="vision",
                 receivers=[self.crosser.character],
-                gm_prompt_id=self.prompt.pk,
+                prompt=self.prompt.pk,
             )
         self.assertTrue(result.success, result.message)
         self._assert_narrates_matches_prompt(_narrates_from(mock_msg))

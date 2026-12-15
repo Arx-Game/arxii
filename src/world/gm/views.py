@@ -1222,13 +1222,13 @@ class GMPromptViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         body.is_valid(raise_exception=True)
         data = body.validated_data
         if data["audience"] == NarrateGMPromptSerializer.AUDIENCE_ROOM:
-            result = EmitAction().run(actor=actor, text=data["text"], gm_prompt_id=prompt.pk)
+            result = EmitAction().run(actor=actor, text=data["text"], prompt=prompt.pk)
         else:
             result = PemitAction().run(
                 actor=actor,
                 text=data["text"],
                 receivers=data["receivers"],
-                gm_prompt_id=prompt.pk,
+                prompt=prompt.pk,
             )
         return self._result(result, prompt)
 

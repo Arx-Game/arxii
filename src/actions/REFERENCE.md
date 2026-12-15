@@ -660,7 +660,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
 
   **GM prompt narration (#4101).** `communication.py`'s `EmitAction`/`PemitAction`
   (keys `"emit"`/`"pemit"`) accept an optional
-  `gm_prompt_id` kwarg (telnet `emit/prompt <id> <text>` / `pemit/prompt <id>
+  `prompt` kwarg (telnet `emit prompt=<id> <text>` / `pemit/prompt <id>
   <name>[,<name>...]=<text>`, the web `GMPromptViewSet.narrate` dispatch): when
   present, `NarratesOwnPromptPrerequisite` gates it to the prompt's addressed GM
   (or staff), and `execute()` links the created Interaction back to the prompt via

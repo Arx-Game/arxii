@@ -1242,7 +1242,7 @@ delivered unprompted.
 
 A GM narrates a prompt through an ordinary EMIT (room line) or PEMIT (private line, an
 explicit receiver list) `Interaction`, created by `EmitAction`/`PemitAction` with a
-`gm_prompt_id` kwarg (telnet `emit/prompt <id> <text>` / `pemit/prompt <id>
+`prompt` kwarg (telnet `emit prompt=<id> <text>` / `pemit/prompt <id>
 <name>[,<name>...]=<text>`, or the web composer's two send buttons:
 `NarrationComposer.tsx`, `POST /api/gm/prompts/{id}/narrate/`). A `GMPromptNarration` side
 row (`(prompt, interaction)`, never one-to-one: a GM may narrate one prompt any number of
@@ -1251,7 +1251,7 @@ times) links the Interaction back to the prompt via
 
 **Ephemeral scenes refuse prompt narration (ruling RF-1).** An ephemeral scene stores no
 Interaction, so a line could never be linked to its prompt and the close would release the
-default on top of it. `narration_prompt_for` refuses a `gm_prompt_id` narration whenever the
+default on top of it. `narration_prompt_for` refuses a `prompt` narration whenever the
 scene active where the GM stands is ephemeral, before anything is sent, and the prompt is left
 as it was; the GM marks it done (which releases the prepared text) or narrates without the
 prompt.

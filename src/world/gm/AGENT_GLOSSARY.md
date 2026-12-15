@@ -146,7 +146,7 @@ _Avoid_: subscription, notification setting.
 
 **Prompt Narration** (`GMPromptNarration`):
 The side row linking one narration `Interaction` (an EMIT or PEMIT a GM sent with a
-`gm_prompt_id`) back to the `GMPrompt` it narrates. A GM may narrate one prompt any
+`prompt`) back to the `GMPrompt` it narrates. A GM may narrate one prompt any
 number of times, no cap by design, so this is `(prompt, interaction)`, not a
 one-to-one. Release of a prompt's authored defaults is computed from these rows at
 close time, never from the prompt's own status alone.

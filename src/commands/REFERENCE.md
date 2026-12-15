@@ -41,10 +41,10 @@ read it when working on a specific command. The traps that apply to every comman
   staff bypass preserved), `CmdEmit` (`emit <text>`, `cmd:all()`, room-wide narration with no
   name prefix via `EmitAction`; a bare emit carries no GM-level gate). Both commands' own
   `get_prerequisites()` add `NarratesOwnPromptPrerequisite` (#4101), which no-ops unless a
-  `gm_prompt_id` kwarg is present, so the `/prompt <id>` switch below is the only path that
+  `prompt` kwarg is present, so the `prompt=<id>` option below is the only path that
   gates on the prompt's own addressed-GM-or-staff rule (`narration_prompt_for`). Both commands
-  gain that switch:
-  `emit/prompt <id> <text>` / `pemit/prompt <id> <name>[,<name>...]=<text>` pass `gm_prompt_id=<id>`
+  gain that option:
+  `emit prompt=<id> <text>` / `pemit prompt=<id> <name>[,<name>...]=<text>` pass `prompt=<id>`
   through to the action, linking the delivered line back to that GM prompt
   (`world.gm.prompt_services.link_prompt_narration`); the web composer's send buttons dispatch
   the same two actions with the same kwarg. `CmdSay` gains a per-utterance language switch (#2993): a leading

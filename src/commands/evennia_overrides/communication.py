@@ -499,7 +499,7 @@ class CmdPemit(ArxCommand):
     ``PemitAction``'s ``MinimumGMLevelPrerequisite`` (#2117). The command
     lock is ``cmd:all()``; real authorization lives entirely in the Action.
 
-    ``gm_prompt_id=<id>`` (#4101) links the delivered line to the named GM prompt
+    ``prompt=<id>`` (#4101) links the delivered line to the named GM prompt
     (``gm prompts``) as the narration that covers it -- see
     ``world.gm.prompt_services`` for the linking/closing rules.
     """
@@ -516,7 +516,7 @@ class CmdEmit(_ScenePrefixed):
     Classic MUSH emit: the text appears as-is. The interaction metadata
     still records who wrote it, but the content has no automatic prefix.
 
-    ``gm_prompt_id=<id>`` (#4101) links the delivered line to the named GM prompt
+    ``prompt=<id>`` (#4101) links the delivered line to the named GM prompt
     (``gm prompts``) as the narration that covers it -- see
     ``world.gm.prompt_services`` for the linking/closing rules.
     """
@@ -530,7 +530,7 @@ class CmdEmit(_ScenePrefixed):
         ref, kwargs = super(_ScenePrefixed, self).parse_forms()
         text = kwargs.get("text")
         # A line that narrates a prompt is raw text, never directed at a list.
-        if text and kwargs.get("gm_prompt_id") is None:
+        if text and kwargs.get("prompt") is None:
             remaining, targets = parse_targets_from_text(
                 text, self.caller.location, viewer=self.caller
             )

@@ -398,11 +398,11 @@ class AnsweringAPrompt(JourneyCase):
         prompt = self.prompt_for(self.orla.sheet_data, private="A vision.", room="A hush.")
         self.assertNotIn(
             "The floor groans.",
-            self.telnet(self.orla, f"emit/prompt {prompt.pk} The floor groans."),
+            self.telnet(self.orla, f"emit prompt={prompt.pk} The floor groans."),
         )
         self.assertEqual(GMPromptNarration.objects.filter(prompt=prompt).count(), 0)
 
-        self.telnet(self.hobb, f"emit/prompt {prompt.pk} The floor groans.")
+        self.telnet(self.hobb, f"emit prompt={prompt.pk} The floor groans.")
         self.assertTold(self.caddoc, "The floor groans.")
         link = GMPromptNarration.objects.get(prompt=prompt)
         self.assertEqual(link.interaction.content, "The floor groans.")
@@ -413,7 +413,7 @@ class AnsweringAPrompt(JourneyCase):
         )
         self.assertIn("Narration prompts waiting: 1", self.telnet(self.hobb, "gm dashboard"))
 
-        self.telnet(self.hobb, f"pemit/prompt {prompt.pk} Orla=A whisper only you hear.")
+        self.telnet(self.hobb, f"pemit prompt={prompt.pk} Orla=A whisper only you hear.")
         self.assertTold(self.orla, "A whisper only you hear.")
         self.assertNotTold(self.caddoc, "A whisper only you hear.")
         self.assertEqual(GMPromptNarration.objects.filter(prompt=prompt).count(), 2)

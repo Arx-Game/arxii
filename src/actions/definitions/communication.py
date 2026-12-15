@@ -61,7 +61,7 @@ if TYPE_CHECKING:
 def _narration_prompt(
     actor: ObjectDB, kwargs: dict[str, Any]
 ) -> tuple[GMPrompt | None, ActionResult | None]:
-    """Resolve the optional ``gm_prompt_id`` this emit/pemit narrates (#4101).
+    """Resolve the optional ``prompt`` this emit/pemit narrates (#4101).
 
     Runs before any message is sent (both ``EmitAction``/``PemitAction`` call this
     ahead of ``message_location``/``send_message``), so a refused narration delivers
@@ -69,7 +69,7 @@ def _narration_prompt(
     ``check_availability()`` -- this second call is needed because ``execute()``
     wants the actual resolved ``GMPrompt`` to link, not just a yes/no.
     """
-    prompt_id = kwargs.get("gm_prompt_id")
+    prompt_id = kwargs.get("prompt")
     if prompt_id is None:
         return None, None
     from world.gm.exceptions import GMPromptError  # noqa: PLC0415
@@ -121,7 +121,7 @@ def _prompt_linker(prompt: GMPrompt | None) -> _PromptLinker | None:
 
 @dataclass
 class NarratesOwnPromptPrerequisite(Prerequisite):
-    """Refuses an emit/pemit's optional ``gm_prompt_id`` kwarg the actor may not narrate (#4101).
+    """Refuses an emit/pemit's optional ``prompt`` kwarg the actor may not narrate (#4101).
 
     No-ops when the kwarg is absent, so plain emit/pemit stay unaffected. Delegates to
     ``narration_prompt_for`` -- the same seam ``_narration_prompt`` calls inside
@@ -135,7 +135,7 @@ class NarratesOwnPromptPrerequisite(Prerequisite):
         target: ObjectDB | None = None,
         context: dict | None = None,
     ) -> tuple[bool, str]:
-        prompt_id = (context or {}).get("kwargs", {}).get("gm_prompt_id")
+        prompt_id = (context or {}).get("kwargs", {}).get("prompt")
         if prompt_id is None:
             return True, ""
         from world.gm.exceptions import GMPromptError  # noqa: PLC0415
@@ -1119,13 +1119,13 @@ class EmitAction(Action):
     Classic MUSH emit: the text appears as-is in the scene feed. The interaction
     metadata still records who wrote it (persona, thumbnail, etc.), but the
     content itself has no automatic name prefix — the writer controls the
-    entire text. ``gm_prompt_id`` (#4101) links the row to the GM prompt it
+    entire text. ``prompt`` (#4101) links the row to the GM prompt it
     narrates.
     """
 
-    # Never gated, like ``pose``. ``gm_prompt_id`` links the line to the GM prompt it narrates.
+    # Never gated, like ``pose``. ``prompt`` links the line to the GM prompt it narrates.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "gm_prompt_id": Number(minimum=1, optional=True),
+        "prompt": Number(minimum=1, optional=True),
         "text": Text(optional=True),
     }
 
@@ -1260,12 +1260,12 @@ class PemitAction(Action):
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.STARTING)`` (#2117; staff
     bypass preserved) -- pure private narration, no state change beyond a
-    receiver-scoped Interaction row, same risk class as staging. ``gm_prompt_id``
+    receiver-scoped Interaction row, same risk class as staging. ``prompt``
     (#4101) links the row to the GM prompt it narrates.
     """
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "gm_prompt_id": Number(minimum=1, optional=True),
+        "prompt": Number(minimum=1, optional=True),
         "receivers": Target(_Narrated(), many=True),
         "text": Text(optional=True),
     }

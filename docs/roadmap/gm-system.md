@@ -657,7 +657,7 @@ Delivered:
   category (Audere, miracles, deaths, stake outcomes, dramatic moments) rather than every
   prompt one by one; no row means prompted.
 - **Narration is an ordinary EMIT/PEMIT.** A GM narrates through `EmitAction`/`PemitAction`'s
-  `gm_prompt_id` kwarg (telnet `emit/prompt`/`pemit/prompt`, the web composer's two send
+  `prompt` kwarg (telnet `emit prompt=<id>`/`pemit prompt=<id>`, the web composer's two send
   buttons); `GMPromptNarration` links the resulting `Interaction` back to the prompt. No cap
   on how many times a prompt may be narrated.
 - **Release-on-close, never on narration.** A prompt's authored room/private defaults go
