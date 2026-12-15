@@ -383,10 +383,10 @@ class CraftingAtTheBench(JourneyCase):
 
     def test_a_facet_is_worked_in_and_out(self) -> None:
         sword = f"#{self.sword.pk}"
-        self.assertIn("craft facet <facet> on <item_instance>", self.telnet(self.ysmay, "craft"))
+        self.assertIn("craft facet <facet> on <item>", self.telnet(self.ysmay, "craft"))
         for line, reply in (
-            ("craft bogus", "craft facet <facet> on <item_instance>"),
-            ("craft facet Glow", "craft facet <facet> on <item_instance>"),
+            ("craft bogus", "craft facet <facet> on <item>"),
+            ("craft facet Glow", "craft facet <facet> on <item>"),
             ("craft facet Glow on nonesuch", "'nonesuch' not found."),
             ("craft facet Glow on loose stone", "'loose stone' not found."),
             ("craft facet Glow on rock", "'rock' not found."),
@@ -428,7 +428,7 @@ class CraftingAtTheBench(JourneyCase):
         inherent.is_inherent = True
         inherent.save(update_fields=["is_inherent"])
         for line, reply in (
-            ("craft removefacet", "craft removefacet <item_facet>"),
+            ("craft removefacet", "craft removefacet <facet>"),
             ("craft removefacet 99999", "'99999' not found."),
             (
                 f"craft removefacet {inherent.pk}",

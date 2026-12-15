@@ -224,7 +224,7 @@ class AddOutfitSlotAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item_instance": Target(HELD_ITEM),
+        "item_instance": Target(HELD_ITEM, label="item"),
         "outfit": Target(OWN_OUTFIT),
         "region": sent_as("body_region", Choice(BodyRegion)),
         "layer": sent_as("equipment_layer", Choice(EquipmentLayer)),

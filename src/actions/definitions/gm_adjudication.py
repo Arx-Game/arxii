@@ -170,8 +170,8 @@ class InvokeCatalogCheckAction(Action):
             NamedRow(CheckType, _catalog_checks), optional=True, wire=IdUnder("check_type_ref")
         ),
         "difficulty": Choice(DifficultyChoice, optional=True),
-        "edge_reason": Text(optional=True),
-        "setback_reason": Text(optional=True),
+        "edge_reason": Text(optional=True, label="edge"),
+        "setback_reason": Text(optional=True, label="setback"),
         "query": Text(optional=True),
     }
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
@@ -849,7 +849,7 @@ class GMApplyConditionAction(Action):
     target_type: TargetType = TargetType.SINGLE
     inputs: ClassVar[dict[str, InputKind]] = {
         "character": _character_here(GMLevel.JUNIOR),
-        "condition_ref": Text(),
+        "condition_ref": Text(label="condition"),
         "severity": Number(minimum=1, optional=True),
         "duration": Number(minimum=1, optional=True),
         "note": Text(optional=True),

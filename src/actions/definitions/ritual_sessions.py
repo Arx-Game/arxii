@@ -105,7 +105,7 @@ class DraftRitualSessionAction(_SessionAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "ritual": Record(SESSION_RITUAL),
         "invite": Target(PersonSeen(), many=True),
-        **{name: Text(optional=True) for name in _SETUP_WORDS},
+        **{name: Text(optional=True, label=name.replace("_", " ")) for name in _SETUP_WORDS},
     }
 
     def execute(

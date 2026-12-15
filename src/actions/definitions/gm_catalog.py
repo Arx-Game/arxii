@@ -301,8 +301,8 @@ class SubmitCatalogSuggestionAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "proposal_kind": Choice(CatalogSuggestionProposalKind),
-        "proposal_text": Text(),
+        "proposal_kind": Choice(CatalogSuggestionProposalKind, label="kind"),
+        "proposal_text": Text(label="text"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

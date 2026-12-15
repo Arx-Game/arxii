@@ -50,6 +50,7 @@ from actions.errors import (
 from actions.inputs.binding import bind_inputs, offered_rows
 from actions.inputs.kinds import (
     Choice,
+    Flag,
     InputKind,
     Number,
     Pair,
@@ -870,7 +871,7 @@ class InputShapeProperties(HypothesisTestCase):
         with self.assertRaises(InputRefused) as caught:
             bind_inputs(action, self.actor(), {"item": "Crate"})
         self.assertEqual(
-            caught.exception.user_message, "You are not able to do that. Lift needs force 1."
+            caught.exception.user_message, "You are not able to do that. Lift needs force."
         )
 
     @given(
@@ -1323,6 +1324,40 @@ class RowLabelProperties(HypothesisTestCase):
             bound = bind_inputs(action, actor, {"role": f"{number}-{name}"})["role"]
             self.assertEqual(bound.pk, role.pk)
 
+    @given(
+        suffixes=st.lists(
+            st.sampled_from(["Dancer", "Keeper", "Wright", "Walker"]),
+            min_size=2,
+            max_size=4,
+            unique=True,
+        ),
+        shout=st.booleans(),
+    )
+    @settings(max_examples=15, deadline=None)
+    def test_the_numbers_run_one_to_n_over_every_match_and_bind_the_row_printed(
+        self, suffixes: list[str], shout: bool
+    ) -> None:
+        """Rows the typed name finds are numbered 1 to N in print order, whatever each is
+        called, and ``N-<typed>`` binds the Nth printed row (a thread named Flame and one
+        anchored on Flame print ``1-Flame`` and ``2-Flame (Loom Strand)``)."""
+        rows = [TraitFactory(name=f"Flame {suffix}") for suffix in suffixes]
+        typed = "FLAME" if shout else "flame"
+        shape = NamedRow(Trait, lambda _: Trait.objects.filter(name__startswith="Flame "))
+        action = probe({"trait": Record(shape)})
+        actor = self.actor()
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, actor, {"trait": typed})
+        printed = caught.exception.user_message.splitlines()[1:]
+        self.assertEqual(
+            [line.split("-", 1)[0].strip() for line in printed],
+            [str(number) for number in range(1, len(rows) + 1)],
+        )
+        by_label = {row.name: row for row in rows}
+        for number, line in enumerate(printed, start=1):
+            label = line.split("-", 1)[1]
+            bound = bind_inputs(action, actor, {"trait": f"{number}-{typed}"})["trait"]
+            self.assertEqual(bound.pk, by_label[label].pk)
+
     def test_a_row_is_labelled_by_its_name_not_its_internal_label(self) -> None:
         """Trait and Organization print ``Bravery (Stat)`` and ``Name (society)`` as text."""
         trait = TraitFactory(name="Bravery")
@@ -1432,15 +1467,25 @@ class InputWordProperties(HypothesisTestCase):
     def test_no_input_is_typed_by_an_internal_name(self) -> None:
         """A player types the word an input is named, so no input is named for a column, a
         number or a type: nothing ends in ``_id`` or ``_amount``, and ``target_type``,
-        ``body_region`` and ``equipment_layer`` are not words anyone types. An input that must
-        keep such a name carries a ``label``, which is the word the refusal quotes."""
+        ``body_region`` and ``equipment_layer`` are not words anyone types. A name with an
+        underscore (``risk_level``, ``pace_mode``) is a structured name, never a word, except a
+        flag: it is typed as the switch ``/clear_about``, so its name is what the player types.
+        An input that must keep such a name carries a ``label``, which is the word the refusal
+        quotes."""
+
+        def is_switch(kind: object) -> bool:
+            return isinstance(kind, Flag)
+
         internal = ("_id", "_ids", "_amount")
         columns = {"target_type", "body_region", "equipment_layer"}
         offenders = [
             f"{key}: {name}"
             for key, action in ACTIONS_BY_KEY.items()
             for name, kind in action.inputs.items()
-            if kind.label is None and (name.endswith(internal) or name in columns)
+            if kind.label is None
+            and (
+                name.endswith(internal) or name in columns or ("_" in name and not is_switch(kind))
+            )
         ]
         self.assertEqual(offenders, [])
 

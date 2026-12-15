@@ -106,7 +106,7 @@ class CharmAssetAction(Action):
     # ``target_persona_id`` and ``role_context``.
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(PersonSeen()),
-        "role_context": Choice(CharmRole),
+        "role_context": Choice(CharmRole, label="role"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

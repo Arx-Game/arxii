@@ -467,7 +467,7 @@ class SuggestingADramaticMoment(JourneyCase):
         )
 
     def test_a_suggestion_is_listed_for_the_gm_alone_and_confirmed_once(self) -> None:
-        usage = "moment tag <target>=<moment_type> [resonance=<resonance>]"
+        usage = "moment tag <target>=<moment> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment"))
         self.assertIn(usage, self.telnet(self.hobb, "moment frobnicate"))
         listed = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
@@ -566,7 +566,7 @@ class SuggestingADramaticMoment(JourneyCase):
         self.assertIn("Available dramatic-moment types:", types)
         self.assertIn("A Flourish of Steel", types)
         self.assertIn("Steel (15)", types)
-        usage = "moment tag <target>=<moment_type> [resonance=<resonance>]"
+        usage = "moment tag <target>=<moment> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment tag"))
         self.assertIn(usage, self.telnet(self.hobb, "moment tag Caddoc"))
         self.assertIn(

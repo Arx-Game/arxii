@@ -512,9 +512,9 @@ class TakingAnotherShape(JourneyCase):
         self.assertIn("You are in your true self.", hobbs_hub)
         self.assertIn("You have no alternate selves.", hobbs_hub)
         usage = self.telnet(self.ysmay, "form dance")
-        self.assertIn("form shift <alternate_self>", usage)
+        self.assertIn("form shift <form>", usage)
         self.assertIn("form revert", usage)
-        self.assertEqual(self.telnet(self.ysmay, "form shift"), "form shift <alternate_self>")
+        self.assertEqual(self.telnet(self.ysmay, "form shift"), "form shift <form>")
         self.assertEqual("'Nobody' not found.", self.telnet(self.ysmay, "form shift Nobody"))
         # Hobb owns no alternate self, so her pk means nothing to him.
         self.assertEqual(
@@ -524,7 +524,7 @@ class TakingAnotherShape(JourneyCase):
         hobbs_own = AlternateSelfFactory(character=self.hobb.sheet_data, display_name="the Hare")
         self.assertEqual(
             self.web(self.hobb, "shift_form", alternate_self_id=hobbs_own.pk).detail.message,
-            "You are not able to do that. Assume Form needs at_will_shifting 1.",
+            "You are not able to do that. Assume Form needs at will shifting.",
         )
         self.assertIn(
             "You have no alternate self to revert.", self.telnet(self.ysmay, "form revert")
@@ -565,8 +565,8 @@ class TakingAnotherShape(JourneyCase):
         AlternateSelfFactory(character=self.sheet, display_name="The Beast")
         told = self.telnet(self.ysmay, "form shift the beast")
         self.assertIn("More than one match for 'the beast' (please narrow target):", told)
-        self.assertIn("1-the Beast", told)
         self.assertIn("1-The Beast", told)
+        self.assertIn("2-the Beast", told)
         self.assertIsNone(self._active())
 
     def test_shapes_that_are_not_hers_and_a_shift_while_not_in_control(self) -> None:
@@ -669,7 +669,7 @@ class CommissioningAShip(JourneyCase):
         no_ship = "That cannot be done now. There is no ship here."
         self.assertIn(no_ship, self.telnet(self.ysmay, "ship"))
         self.assertIn(no_ship, self.telnet(self.ysmay, "ship status"))
-        usage = "ship commission ship_type=<ship_type> [covenant=<covenant>] name=<name>"
+        usage = "ship commission ship_type=<type> [covenant=<covenant>] name=<name>"
         self.assertIn(usage, self.telnet(self.ysmay, "ship frobnicate"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission ship_type=Sloop"))

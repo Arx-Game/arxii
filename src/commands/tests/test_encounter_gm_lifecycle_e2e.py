@@ -206,7 +206,7 @@ class EncounterGMLifecycleE2ETest(TestCase):
             told(self.gm_actor, "stakes"),
         )
         self.assertIn(
-            "'stakes_level' must be one of: local, regional, national, continental, world.",
+            "'stakes' must be one of: local, regional, national, continental, world.",
             told(self.gm_actor, "stakes bogus"),
         )
 

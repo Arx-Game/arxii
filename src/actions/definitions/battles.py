@@ -646,7 +646,7 @@ class CreateBattleAction(Action):
     # ``map`` is the blueprint to stage at creation; the web sends its id as ``blueprint_id``.
     inputs: ClassVar[dict[str, InputKind]] = {
         "name": Text(),
-        "risk_level": Choice(RiskLevel, optional=True),
+        "risk_level": Choice(RiskLevel, optional=True, label="risk"),
         "map": Record(
             battle_shapes.blueprint(),
             optional=True,

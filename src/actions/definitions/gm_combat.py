@@ -874,11 +874,11 @@ class UpdateEncounterSettingsAction(Action):
     costs_turn: bool = False
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "stakes_level": Choice(StakesLevel, optional=True),
-        "risk_level": Choice(RiskLevel, optional=True),
-        "pace_mode": Choice(PaceMode, optional=True),
-        "pace_timer_minutes": Number(minimum=1, optional=True),
-        "escalation_curve": Text(optional=True),
+        "stakes_level": Choice(StakesLevel, optional=True, label="stakes"),
+        "risk_level": Choice(RiskLevel, optional=True, label="risk"),
+        "pace_mode": Choice(PaceMode, optional=True, label="pace"),
+        "pace_timer_minutes": Number(minimum=1, optional=True, label="timer"),
+        "escalation_curve": Text(optional=True, label="curve"),
     }
 
     def execute(
@@ -912,7 +912,7 @@ class SetEncounterStakesAction(UpdateEncounterSettingsAction):
     key: str = "set_encounter_stakes"
     name: str = "Set Encounter Stakes"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"stakes_level": Choice(StakesLevel)}
+    inputs: ClassVar[dict[str, InputKind]] = {"stakes_level": Choice(StakesLevel, label="stakes")}
 
 
 @dataclass
@@ -922,7 +922,7 @@ class SetEncounterRiskAction(UpdateEncounterSettingsAction):
     key: str = "set_encounter_risk"
     name: str = "Set Encounter Risk"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"risk_level": Choice(RiskLevel)}
+    inputs: ClassVar[dict[str, InputKind]] = {"risk_level": Choice(RiskLevel, label="risk")}
 
 
 @dataclass
@@ -932,7 +932,7 @@ class SetEncounterPaceAction(UpdateEncounterSettingsAction):
     key: str = "set_encounter_pace"
     name: str = "Set Encounter Pace"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"pace_mode": Choice(PaceMode)}
+    inputs: ClassVar[dict[str, InputKind]] = {"pace_mode": Choice(PaceMode, label="pace")}
 
 
 @dataclass
@@ -942,7 +942,9 @@ class SetEncounterTimerAction(UpdateEncounterSettingsAction):
     key: str = "set_encounter_timer"
     name: str = "Set Encounter Timer"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"pace_timer_minutes": Number(minimum=1)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "pace_timer_minutes": Number(minimum=1, label="timer")
+    }
 
 
 @dataclass
@@ -952,7 +954,7 @@ class SetEncounterCurveAction(UpdateEncounterSettingsAction):
     key: str = "set_encounter_curve"
     name: str = "Set Encounter Curve"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"escalation_curve": Text()}
+    inputs: ClassVar[dict[str, InputKind]] = {"escalation_curve": Text(label="curve")}
 
 
 @dataclass
@@ -1210,7 +1212,9 @@ class CreateEncounterAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
-    inputs: ClassVar[dict[str, InputKind]] = {"pace_mode": Choice(PaceMode, optional=True)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "pace_mode": Choice(PaceMode, optional=True, label="pace")
+    }
 
     def execute(
         self,

@@ -255,7 +255,7 @@ class BuyThreadPerkAction(ThreadPerkAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "thread": Record(OwnThread()),
         "perk": Record(OFFERED_PERK),
-        "custom_name": Text(optional=True),
+        "custom_name": Text(optional=True, label="name"),
     }
 
     def get_prerequisites(self) -> list:
@@ -371,7 +371,7 @@ class RenameThreadPerkAction(ThreadPerkAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "thread": Record(OwnThread(), optional=True),
         "holding": Record(HELD_PERK),
-        "custom_name": Text(optional=True),
+        "custom_name": Text(optional=True, label="name"),
     }
 
     def get_prerequisites(self) -> list:

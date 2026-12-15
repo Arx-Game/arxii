@@ -135,14 +135,14 @@ class StagingAProp(JourneyCase):
         return ItemInstance.objects.get(template=self.torch).game_object
 
     def test_the_gm_conjures_a_torch_and_tags_the_room(self) -> None:
-        self.assertIn("stage prop <item_template>", self.telnet(self.ysmay, "stage"))
-        self.assertIn("stage prop <item_template>", self.telnet(self.ysmay, "stage frobnicate"))
+        self.assertIn("stage prop <prop>", self.telnet(self.ysmay, "stage"))
+        self.assertIn("stage prop <prop>", self.telnet(self.ysmay, "stage frobnicate"))
         self.assertIn(
             "You are not able to do that.", self.telnet(self.hobb, "stage prop Improv Torch")
         )
         self.assertFalse(ItemInstance.objects.filter(template=self.torch).exists())
 
-        self.assertIn("stage prop <item_template>", self.telnet(self.ysmay, "stage prop"))
+        self.assertIn("stage prop <prop>", self.telnet(self.ysmay, "stage prop"))
         self.assertIn("'Nothing' not found.", self.telnet(self.ysmay, "stage prop Nothing"))
         self.assertIn(
             "Created Improv Torch in this room.",
@@ -754,7 +754,7 @@ class KeepingTheHouseUp(HouseCase):
             self.telnet(self.ysmay, "room/style Antique Imperial"),
         )
 
-        self.assertIn("room renovate <target_kind>", self.telnet(self.ysmay, "room/renovate"))
+        self.assertIn("room renovate <kind>", self.telnet(self.ysmay, "room/renovate"))
         self.assertIn(
             "The building is already of that kind.",
             self.telnet(self.ysmay, "room/renovate Townhouse"),

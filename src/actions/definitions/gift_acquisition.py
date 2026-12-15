@@ -90,7 +90,7 @@ class PurchaseGiftUnlockAction(Action):
     target_type: TargetType = TargetType.SELF
     ap_cost: int = 0
 
-    inputs: ClassVar[dict[str, InputKind]] = {"gift_unlock": Record(_GIFT_UNLOCK)}
+    inputs: ClassVar[dict[str, InputKind]] = {"gift_unlock": Record(_GIFT_UNLOCK, label="gift")}
 
     def execute(
         self,

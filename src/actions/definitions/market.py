@@ -462,7 +462,9 @@ class FinishWareAction(_MarketAction):
     icon: str = "feather"
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "finishing_pass": Record(FinishingRight(), kwarg_for_web="finishing_pass_id"),
+        "finishing_pass": Record(
+            FinishingRight(), kwarg_for_web="finishing_pass_id", label="finish"
+        ),
         "name": Text(optional=True),
         "description": Text(optional=True),
     }
@@ -506,7 +508,7 @@ class SetServiceOfferAction(_MarketAction):
     icon: str = "hammer"
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "recipe_kind": Choice(CraftingRecipeKind),
+        "recipe_kind": Choice(CraftingRecipeKind, label="service"),
         "fee": Number(minimum=0),
     }
 
@@ -557,7 +559,10 @@ class ServiceCraftAction(_MarketAction):
         "name": Text(optional=True),
         "description": Text(optional=True),
         "made_for": Target(
-            KnownFace(FaceScope.RECORD), optional=True, kwarg_for_web="dedicate_to_id"
+            KnownFace(FaceScope.RECORD),
+            optional=True,
+            kwarg_for_web="dedicate_to_id",
+            label="person",
         ),
     }
 

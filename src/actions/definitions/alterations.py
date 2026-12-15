@@ -97,22 +97,26 @@ class ResolveAlterationAction(Action):
         "library_template": Record(
             NamedRow(MagicalAlterationTemplate, _library_entries, "condition_template.name"),
             optional=True,
+            label="template",
         ),
         "name": Text(optional=True),
-        "player_description": Text(optional=True),
-        "observer_description": Text(optional=True),
-        "weakness_damage_type": Record(NamedRow(DamageType, _damage_types), optional=True),
-        "weakness_magnitude": Number(minimum=0, optional=True),
-        "resonance_bonus_magnitude": Number(minimum=0, optional=True),
-        "social_reactivity_magnitude": Number(minimum=0, optional=True),
-        "is_visible_at_rest": Choice(ScarVisibility, optional=True),
+        "player_description": Text(optional=True, label="player"),
+        "observer_description": Text(optional=True, label="observer"),
+        "weakness_damage_type": Record(
+            NamedRow(DamageType, _damage_types), optional=True, label="weakness"
+        ),
+        "weakness_magnitude": Number(minimum=0, optional=True, label="weakness size"),
+        "resonance_bonus_magnitude": Number(minimum=0, optional=True, label="bonus size"),
+        "social_reactivity_magnitude": Number(minimum=0, optional=True, label="reactivity size"),
+        "is_visible_at_rest": Choice(ScarVisibility, optional=True, label="visible"),
         "parent_template": Record(
             NamedRow(MagicalAlterationTemplate, _any_template, "condition_template.name"),
             optional=True,
+            label="parent",
         ),
         "region": sent_as("body_region", Choice(BodyRegion, optional=True)),
-        "entry_line": Text(optional=True),
-        "own_entry_line": Text(optional=True),
+        "entry_line": Text(optional=True, label="entry"),
+        "own_entry_line": Text(optional=True, label="own entry"),
     }
 
     def _resolve_library(  # noqa: PLR0913 - the pick, its actor and the refused entry lines

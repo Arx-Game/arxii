@@ -112,7 +112,7 @@ class _InviteToTetherAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "partner": Target(PersonSeen(not_self=True)),
         "resonance": Record(_resonance_rows()),
-        "sineater_resonance": Record(_resonance_rows(), optional=True),
+        "sineater_resonance": Record(_resonance_rows(), optional=True, label="sineater resonance"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

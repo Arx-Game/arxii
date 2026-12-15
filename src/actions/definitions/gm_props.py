@@ -129,7 +129,7 @@ class StagePropAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item_template": Record(_ITEM_TEMPLATE),
+        "item_template": Record(_ITEM_TEMPLATE, label="prop"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

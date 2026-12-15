@@ -130,8 +130,8 @@ class PlaceChallengeAction(Action):
             NamedRow(ChallengeTemplate, _challenge_templates), id_keys=("challenge_template_id",)
         ),
         "target": Text(text_keys=("target_object_name",)),
-        "edge_reason": Text(optional=True),
-        "setback_reason": Text(optional=True),
+        "edge_reason": Text(optional=True, label="edge"),
+        "setback_reason": Text(optional=True, label="setback"),
     }
 
     def get_prerequisites(self) -> list:

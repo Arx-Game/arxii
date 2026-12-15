@@ -100,7 +100,7 @@ class CommissionShipAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "ship_type": Record(SHIP_TYPE),
+        "ship_type": Record(SHIP_TYPE, label="type"),
         "covenant": Record(SHIP_COVENANT, optional=True),
         "name": Text(),
     }

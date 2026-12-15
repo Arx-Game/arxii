@@ -95,7 +95,7 @@ class AttachFacetAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "facet": Record(ANY_FACET),
-        "item_instance": Target(HELD_ITEM),
+        "item_instance": Target(HELD_ITEM, label="item"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -159,7 +159,7 @@ class CraftQuoteAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "facet": Record(ANY_FACET, optional=True),
         "style": Record(ANY_STYLE, optional=True),
-        "item_instance": Target(HELD_ITEM),
+        "item_instance": Target(HELD_ITEM, label="item"),
     }
 
     def execute(
@@ -221,7 +221,7 @@ class CutGemAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
-    inputs: ClassVar[dict[str, InputKind]] = {"item_instance": Target(HELD_ITEM)}
+    inputs: ClassVar[dict[str, InputKind]] = {"item_instance": Target(HELD_ITEM, label="item")}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsItemInstancePrerequisite()]
@@ -269,7 +269,7 @@ class DetachFacetAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
-    inputs: ClassVar[dict[str, InputKind]] = {"item_facet": Target(ATTACHED_FACET)}
+    inputs: ClassVar[dict[str, InputKind]] = {"item_facet": Target(ATTACHED_FACET, label="facet")}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsItemInstancePrerequisite()]
@@ -312,7 +312,7 @@ class AttachStyleAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "style": Record(ANY_STYLE),
-        "item_instance": Target(HELD_ITEM),
+        "item_instance": Target(HELD_ITEM, label="item"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -373,11 +373,11 @@ class CreateItemAction(Action):
     # inputs; ``dedicate_to`` (a Persona) is what the web view resolves and sends, and stays
     # an undeclared kwarg the action reads second.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "output_template": Record(CRAFTABLE_TEMPLATE),
-        "custom_name": Text(optional=True),
-        "custom_description": Text(optional=True),
-        "made_for": Target(KnownFace(FaceScope.RECORD), optional=True),
-        "worked_from": Target(HELD_ITEM, optional=True),
+        "output_template": Record(CRAFTABLE_TEMPLATE, label="template"),
+        "custom_name": Text(optional=True, label="name"),
+        "custom_description": Text(optional=True, label="description"),
+        "made_for": Target(KnownFace(FaceScope.RECORD), optional=True, label="person"),
+        "worked_from": Target(HELD_ITEM, optional=True, label="source"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

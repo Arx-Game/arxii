@@ -1007,8 +1007,8 @@ read it when working on a specific command. The traps that apply to every comman
   next key. Pose/sdesc reflection of the presented persona is #1109's scope, not this command.
 - **`form.py`**: `CmdForm` (`form`, #1111 slice 4, #5350) — list, shift into, or revert your alternate
   selves, all on forms. Bare `form` and `form list` run `ListAlternateSelvesAction` (the active
-  alt-self, `true self` if none, and the available list); `form shift <alternate_self>` runs
-  `ShiftFormAction` (key `"shift_form"`), where `<alternate_self>` is a `NamedRow` of the actor's own
+  alt-self, `true self` if none, and the available list); `form shift <form>` runs
+  `ShiftFormAction` (key `"shift_form"`), where `<form>` is a `NamedRow` of the actor's own
   alternate selves, by name or number; `form revert` runs `RevertFormAction`. A name that finds none is
   the shared not-found line, several the numbered list. The capability a shift needs is the action's
   `needs`, read after the input is found. The hub, both shifts, the revert and the compulsion roll that can

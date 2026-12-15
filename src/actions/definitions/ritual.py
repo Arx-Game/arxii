@@ -362,7 +362,7 @@ def _honors_inputs() -> dict[str, InputKind]:
         "event": Record(
             RowByNumber(LegendEvent, lambda _actor: LegendEvent.objects.all()), optional=True
         ),
-        "deed_title": Text(optional=True),
+        "deed_title": Text(optional=True, label="deed"),
         "title": Text(optional=True),
         "body": Text(optional=True),
     }

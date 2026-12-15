@@ -426,7 +426,7 @@ class AnswerConditionConsentAction(Action):
     # The nudge by its condition's name, or the one held; the web sends its number as
     # ``condition_instance_id`` and the answer as ``accept``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "condition_instance": Target(HeldNudge(), default=OnlyNudge()),
+        "condition_instance": Target(HeldNudge(), default=OnlyNudge(), label="nudge"),
         "accept": Flag(),
     }
 
@@ -467,7 +467,7 @@ class AcceptNudgeAction(AnswerConditionConsentAction):
     """Accept a nudge: ``nudge accept``."""
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "condition_instance": Target(HeldNudge(), default=OnlyNudge())
+        "condition_instance": Target(HeldNudge(), default=OnlyNudge(), label="nudge")
     }
 
     key: str = "accept_nudge"
@@ -487,7 +487,7 @@ class DeclineNudgeAction(AnswerConditionConsentAction):
     """Decline a nudge: ``nudge decline``."""
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "condition_instance": Target(HeldNudge(), default=OnlyNudge())
+        "condition_instance": Target(HeldNudge(), default=OnlyNudge(), label="nudge")
     }
 
     key: str = "decline_nudge"

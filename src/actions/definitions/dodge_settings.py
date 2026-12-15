@@ -99,7 +99,9 @@ class DodgeSettingsAction(Action):
     # ``auto_pull`` and ``pull_tier`` directly.
     inputs: ClassVar[dict[str, InputKind]] = {
         "technique": Tool(DodgeTechnique(), optional=True, wire=dodge_technique_wire),
-        "default_technique": Tool(DodgeTechnique(), optional=True, wire=default_technique_wire),
+        "default_technique": Tool(
+            DodgeTechnique(), optional=True, wire=default_technique_wire, label="technique"
+        ),
         # ``autopull <tier>`` turns it on at that tier; the web sends ``pull_tier`` for it.
         TIER_INPUT: Number(
             minimum=1,

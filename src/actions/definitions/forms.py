@@ -64,7 +64,9 @@ class ShiftFormAction(Action):
     category: str = "forms"
     target_type: TargetType = TargetType.SELF
 
-    inputs: ClassVar[dict[str, InputKind]] = {"alternate_self": Record(ALTERNATE_SELF)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "alternate_self": Record(ALTERNATE_SELF, label="form")
+    }
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability("at_will_shifting", minimum=1),)
 
     def execute(

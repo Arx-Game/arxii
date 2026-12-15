@@ -351,7 +351,9 @@ class TagDramaticMomentAction(_DramaticMomentSuggestionActionBase):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(RealPerson(GMLevel.STARTING)),
-        "moment_type": Record(NamedRow(DramaticMomentType, _moment_types, name_field="label")),
+        "moment_type": Record(
+            NamedRow(DramaticMomentType, _moment_types, name_field="label"), label="moment"
+        ),
         "resonance": Record(NamedRow(Resonance, _resonances), optional=True),
     }
 

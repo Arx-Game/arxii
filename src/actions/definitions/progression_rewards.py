@@ -143,7 +143,7 @@ class ClaimKudosAction(Action):
     # An open claim category by name or number (``claim_category_id`` on the web), and how many
     # kudos to convert.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "claim_category": Record(_OPEN_CLAIM_CATEGORIES),
+        "claim_category": Record(_OPEN_CLAIM_CATEGORIES, label="category"),
         "amount": Number(minimum=1),
     }
 

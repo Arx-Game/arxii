@@ -574,8 +574,8 @@ class LinkRoomsAction(_RoomBuilderAction):
     inputs: ClassVar[dict[str, InputKind]] = {
         "room": Record(AnchorRoom(), optional=True),
         "to": Record(RoomInBuilding(), kwarg_for_web="to_room_id"),
-        "name_there": Text(),
-        "name_back": Text(),
+        "name_there": Text(label="there"),
+        "name_back": Text(label="back"),
     }
 
     def execute(
@@ -1235,7 +1235,9 @@ class StartBuildingRenovationAction(_RoomBuilderAction):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         # Left out, the action lists the kinds the building may become.
-        "target_kind": Record(CanonicalName(_building_kind_names, numbers=True), optional=True),
+        "target_kind": Record(
+            CanonicalName(_building_kind_names, numbers=True), optional=True, label="kind"
+        ),
     }
 
     def execute(

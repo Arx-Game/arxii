@@ -343,7 +343,7 @@ class PrayAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "being": Record(ACTIVE_BEING),
-        "on_behalf_of": Target(PersonSeen(not_self=True), optional=True),
+        "on_behalf_of": Target(PersonSeen(not_self=True), optional=True, label="person"),
         "ap": Number(minimum=1, optional=True),
         "text": Text(),
     }

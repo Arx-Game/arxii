@@ -76,7 +76,7 @@ ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
 
 CHECK_USAGE = "gm check <character> for <check>="
 AWARD_USAGE = "Say what to award: xp=<amount>, dev=<trait> amount=<n>"
-CONDITION_USAGE = "gm condition <character> condition=<condition_ref>"
+CONDITION_USAGE = "gm condition <character> condition=<condition>"
 REMOVE_USAGE = "gm condition remove <character> condition=<condition> reason=<reason>"
 NO_SUCH_CHECK = "'Flying' not found."
 PICK_A_BAND = "'difficulty' must be one of: trivial, easy, normal, hard, daunting, harrowing."
