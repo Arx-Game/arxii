@@ -241,7 +241,7 @@ class PlayingAtTheTable(JourneyCase):
     def test_a_hand_is_played_and_the_pot_paid(self) -> None:
         self.assertIn("There's no open game here.", self.telnet(self.ysmay, "wager"))
         self.assertIn(
-            "There's no open game here. Start one with 'wager open <name>=<ante>'.",
+            "That cannot be done now. No game is open here.",
             self.telnet(self.hobb, "wager roll"),
         )
         self.assertIn(
@@ -296,12 +296,12 @@ class PlayingAtTheTable(JourneyCase):
         self.assertEqual(balance_of(self.ysmay), 100)
 
         for line, reply in (
-            ("wager open Not A Real Game=10", "No such game: 'Not A Real Game'."),
-            (f"wager open {DICE_GAME_NAME}=ten", "The ante must be a whole number of coppers."),
-            (f"wager open {DICE_GAME_NAME}", "Usage: wager open <game name>=<ante>"),
-            ("wager frob", "Usage:\n  wager  |  wager open <game name>=<ante>"),
+            ("wager open Not A Real Game=10", "'Not A Real Game' not found."),
+            (f"wager open {DICE_GAME_NAME}=ten", "'ante' must be a whole number of 1 or more."),
+            (f"wager open {DICE_GAME_NAME}", "wager open <game>=<ante>"),
+            ("wager frob", "wager open <game>=<ante>"),
             (f"wager open {DICE_GAME_NAME}=900", "That ante is outside the game's allowed range."),
-            ("wager join", "There's no open game here."),
+            ("wager join", "That cannot be done now. No game is open here."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertEqual(GameSession.objects.count(), 1)
@@ -318,7 +318,9 @@ class PlayingAtTheTable(JourneyCase):
 
     def test_an_empty_purse_and_the_wrong_room(self) -> None:
         maud = self.make_player("Maud", room=self.tavern)
-        self.assertIn("You aren't at a place.", self.telnet(maud, "wager"))
+        self.assertIn(
+            "That cannot be done now. You are not at a place.", self.telnet(maud, "wager")
+        )
         self.telnet(maud, "places join The Rowdy Table")
         self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
         fund(maud, 5)
