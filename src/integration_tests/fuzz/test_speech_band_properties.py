@@ -1,4 +1,4 @@
-"""Fuzz: a listener's way of following speech only ever takes words away (#5350, Task 40).
+"""Fuzz: a listener's way of following speech only ever takes words away (#5350).
 
 Statement (owner ruling 2026-12-15): deafness has degrees. Partial hearing garbles speech and
 no hearing gives ``"..."``; the band a listener reads at is the lowest of the speaker's, her

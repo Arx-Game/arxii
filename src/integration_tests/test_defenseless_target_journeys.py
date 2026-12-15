@@ -1,4 +1,4 @@
-"""A blow at a target that cannot defend itself needs no attack roll (#5350, step 12).
+"""A blow at a target that cannot defend itself needs no attack roll (#5350).
 
 A blow that skips the attack roll lands as a critical hit: its grade is 2, which floors the
 impact roll at Success, the grade a plain Success attack never reaches by luck. The rules, from

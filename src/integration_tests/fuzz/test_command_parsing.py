@@ -105,7 +105,7 @@ class UnknownLinesAreAnsweredNeverRaised(HypothesisTestCase, JourneyCase):
         self.assertIn("is not available", told, f"{line!r} was not refused: {told!r}")
 
 
-# -- forms and the one parser (#5350, Task 4) ------------------------------------------------
+# -- forms and the one parser (#5350) ------------------------------------------------
 #
 # Test-only commands, actions and shapes. A ``Called`` shape admits exactly the names it was
 # given, so what a property asserts is the parser's rule, never a real shape's lookup.

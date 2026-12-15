@@ -1,4 +1,4 @@
-"""Things take damage into a pool (#5350, step 12).
+"""Things take damage into a pool (#5350).
 
 A thing is tough when it holds a property that has a ``PropertyDurability`` row; the property's
 value is its toughness level. Nothing is unbreakable: a thing that holds none is tough by the

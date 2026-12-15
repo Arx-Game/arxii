@@ -789,7 +789,7 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
   fight already in progress.
 
-## Things take damage (#5350, step 12) [BUILT & WIRED]
+## Things take damage (#5350) [BUILT & WIRED]
 
 A door, a wall or a conjured barrier is tough when it holds an `ObjectProperty` whose `Property`
 has a `PropertyDurability` row; the property's value is its toughness level, and the row's
@@ -827,7 +827,7 @@ Where it is used:
 - A pull declared in a scene (`SceneActionPullDeclaration.charged_flat_bonus`) reaches damage and
   toughness outside a fight (`scene_pull_level_terms`), never a roll.
 
-### Repair is a project (#5350, step 13)
+### Repair is a project (#5350)
 
 `repair <thing>` (`StartStructureRepairAction`, key `start_structure_repair`, web `thing_id`)
 opens a `STRUCTURE_REPAIR` project (`world.room_features.services.start_structure_repair`) for a
@@ -842,7 +842,7 @@ Funding is the ordinary `project/donate`. Destroyed bars are rebuilt through the
 installation project, never this kind. `PropertyDurability.default_level` is the toughness of a
 thing that holds no durable property of its own (set on the one default property, "Unreinforced Thing", `DEFAULT_DURABILITY_PROPERTY_NAME`). `default_durability()` in `thing_damage.py` reads it and raises when the row or its level is missing, and the Required content page lists it. `thing_durability`, `_durable_property` and `thing_toughness_level` fall back to it, so `things_to_strike` offers every object that is not a person and has not broken.
 
-### Locks carry a level (#5350, step 14)
+### Locks carry a level (#5350)
 
 An exit's lock is two columns on `ExitProfile`: `is_locked` and `lock_level` (default 1). Read and
 write them through `evennia_extensions.services.exits.is_locked` / `set_locked`; the Evennia

@@ -1,4 +1,4 @@
-"""A deaf listener hears speech with its words garbled away (#5350, Task 40).
+"""A deaf listener hears speech with its words garbled away (#5350).
 
 Journey row: "A deaf listener gets a say with its words garbled away" in
 ``docs/testing/journeys.md``. Deafness has degrees: a listener with no hearing is told

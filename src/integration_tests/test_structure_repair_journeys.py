@@ -1,4 +1,4 @@
-"""Journeys through repairing what was struck (#5350, step 13): ``repair``.
+"""Journeys through repairing what was struck (#5350): ``repair``.
 
 Hobb is a tenant of the Lantern, whose oak gate has taken damage; Ysmay is a guest. Repair is a
 project: it is opened with ``repair <thing>``, funded like any project with ``project/donate``,

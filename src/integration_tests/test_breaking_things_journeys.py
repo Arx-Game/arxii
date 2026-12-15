@@ -1,4 +1,4 @@
-"""Things take damage into a pool, and can be tough or weak to what strikes them (#5350, step 12).
+"""Things take damage into a pool, and can be tough or weak to what strikes them (#5350).
 
 A door, a wall or a vase is tough when it holds a property with a durability row, and the
 property's value is its toughness level. Its pool is that level's value on the HEALTH lane; every

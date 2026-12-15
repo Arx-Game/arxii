@@ -1,4 +1,4 @@
-"""Journeys through trying a challenge again (#5350, step 15).
+"""Journeys through trying a challenge again (#5350).
 
 Ysmay and Hobb climb the same face of the Old Quarry. A challenge may be attempted again unless
 staff flag its template: "once per scene" refuses a second attempt by the same character in

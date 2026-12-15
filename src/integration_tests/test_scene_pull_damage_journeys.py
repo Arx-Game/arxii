@@ -1,4 +1,4 @@
-"""A pull declared in a scene raises damage and toughness outside a fight (#5350, step 12).
+"""A pull declared in a scene raises damage and toughness outside a fight (#5350).
 
 A fight reads a character's committed pulls from its encounter. Outside one, the pull she
 declared and paid in the scene is what counts, so a strike at a door in a scene is stronger for

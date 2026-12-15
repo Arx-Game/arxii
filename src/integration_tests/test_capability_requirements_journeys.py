@@ -1,4 +1,4 @@
-"""A character who cannot speak, use her hands, walk or see is refused the act (#5350, Task 39).
+"""A character who cannot speak, use her hands, walk or see is refused the act (#5350).
 
 Journey row: "Requirements refuse the act" in ``docs/testing/journeys.md``. Each act declares the
 capability it needs (``Action.needs``) and the one shared refusal answers a miss on the web and

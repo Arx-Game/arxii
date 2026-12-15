@@ -1,4 +1,4 @@
-"""Journeys for a strike at a thing as a fight round's action (#5350, step 12).
+"""Journeys for a strike at a thing as a fight round's action (#5350).
 
 A conjured wall stands between two places in the Yard, embodied by a prop that holds the
 durability property. Hobb, in a fight, declares a strike at it (``combat_strike_thing`` on

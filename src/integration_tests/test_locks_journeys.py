@@ -1,4 +1,4 @@
-"""Journeys through a lock's level (#5350, step 14): ``lock``, ``unlock`` and ``door pick``.
+"""Journeys through a lock's level (#5350): ``lock``, ``unlock`` and ``door pick``.
 
 A lock is two columns on the exit's profile, ``is_locked`` and ``lock_level``. Hobb is a tenant
 of the Lantern and locks its gate; Ysmay is a guest who tries to pick it. Picking rolls against
