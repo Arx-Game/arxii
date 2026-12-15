@@ -38,11 +38,11 @@ Band-shift resolution + bounds live in `actions/definitions/gm_shift.py`, shared
 
 `LookAction` and `GlanceAction` (`perception.py`):
 
-Every refused target, absent, concealed or an unanswered persona, gets the one message `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`), which never names the target.
+Every refused target, absent, concealed or an unanswered persona, gets one message that never says why. `look` declares its target as an input, so it answers `'<what was typed, or the label the web showed>' not found.`; `glance` answers `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`).
 
   **An action does not reach a character through a face not worn now (#5403).** `Action.check_availability`
   asks `persona_answers_for` for every kwarg named in `Action.persona_target_kwargs` (default
-  `target_persona_id`; `challenge`, `study` and `rally` add an integer `target`,
+  `target_persona_id`; `challenge` and `rally` add an integer `target`,
   which the persona menu sends as a persona id) and, on a face not worn,
   refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
   availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips

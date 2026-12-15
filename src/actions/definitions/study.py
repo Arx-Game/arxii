@@ -302,8 +302,6 @@ def _threat(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | None:
 class StudyAction(Action):
     """Study a person for what is hidden on her, or ask a named question (#5423)."""
 
-    # The web persona menu sends the face as an integer ``target``.
-    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
     # A person by name or face, or an opponent of the fight for its threat. ``purpose`` is a
     # named question, or the number, handle or worn piece of a finding. A sight is cast first.
     inputs: ClassVar[dict[str, InputKind]] = {

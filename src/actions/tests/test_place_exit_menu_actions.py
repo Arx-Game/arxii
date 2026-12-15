@@ -429,7 +429,7 @@ class PlaceExitMenuActionTests(TestCase):
             {"values": {"description": "A carved stone."}},
         )
         typed = self.post("look", self.wire("objects", self.obj))
-        existing = self.post("look", {"target": self.obj.pk})
+        existing = self.post("look", {"target_id": self.obj.pk})
         assert typed["success"] and existing["success"]
         assert typed["message"] == existing["message"]
         assert "A carved stone." in typed["message"]

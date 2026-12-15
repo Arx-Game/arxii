@@ -27,6 +27,7 @@ from actions.inputs.kinds import Choice, Flag, InputKind, Number, ShapedInput, T
 from actions.inputs.requirements import Requirement
 from actions.inputs.shapes import PersonSeen, Shape, label_of
 from actions.kwarg_parsing import truthy_kwarg
+from actions.target_menu_types import INPUT_CONTAINER_ITEM, INPUT_OWNER_PERSONA, MENU_TARGET_KEY
 from actions.types import PersonInput
 from commands.exceptions import CommandError
 from commands.parsing import parse_choice, parse_whole_number
@@ -81,14 +82,52 @@ def bind_inputs(
         return dict(kwargs)
     bound: dict[str, Any] = {}
     result = dict(kwargs)
+    source, labels = _with_wire_context(action, kwargs, labels or {})
+    typed_menu = MENU_TARGET_KEY in kwargs
     for name, kind in declared.items():
-        value = _bind_one(action, actor, name, kind, kwargs, bound, labels or {})
-        if value is not _ABSENT:
-            bound[name] = value
+        value = _bind_one(action, actor, name, kind, source, bound, labels)
+        if value is _ABSENT:
+            continue
+        bound[name] = value
+        # A typed menu's item wire is read again by the item machinery after the intent event,
+        # so a flow that redirects the target is honoured; what it found here only checks the
+        # call, and is not put beside the wire as a second target.
+        if not (typed_menu and isinstance(kind, Target)):
             result[name] = value
     for requirement in needs:
         _require(action, actor, requirement, None)
     return result
+
+
+def _with_wire_context(
+    action: Action, kwargs: dict[str, Any], labels: Mapping[str, str]
+) -> tuple[dict[str, Any], Mapping[str, str]]:
+    """``kwargs`` and ``labels`` with the owner and the container an item wire carries inside
+    it also under the keys the action's inputs read them from.
+
+    The web names an item and where it is in one wire, and a typed line names them as two
+    inputs; this is the one place the wire is read as both, so each is found and refused by the
+    same shape and quoted as the item the client showed.
+    """
+    wire = kwargs.get(MENU_TARGET_KEY)
+    if not isinstance(wire, dict):
+        return kwargs, labels
+    read = {
+        key
+        for name, kind in action.inputs.items()
+        if isinstance(kind, ShapedInput)
+        for key in kind.web_keys(name)
+    }
+    lifted = {
+        key: wire[key]
+        for key in (INPUT_OWNER_PERSONA, INPUT_CONTAINER_ITEM)
+        if key in read and wire.get(key) is not None and kwargs.get(key) is None
+    }
+    if not lifted:
+        return kwargs, labels
+    shown = labels.get(MENU_TARGET_KEY)
+    named = {key: shown for key in lifted if shown is not None and key not in labels}
+    return {**kwargs, **lifted}, {**labels, **named}
 
 
 def _bind_one(  # noqa: PLR0913 - one input needs the actor, the action and what is bound

@@ -201,7 +201,8 @@ def _person_admitted(
 ) -> bool:
     """Whether ``actor`` may name ``person``: here, perceived, and the face reaches them."""
     character = person.character
-    if person.persona.character_sheet_id != character.pk:
+    # A face deleted since the cache last read it has no number any more.
+    if person.persona.pk is None or person.persona.character_sheet_id != character.pk:
         return False
     room = actor.location
     if room is None or character.location != room:
@@ -403,10 +404,28 @@ class PersonSeen(Shape):
 
 @dataclass(frozen=True)
 class Carried(Shape):
-    """An item the actor carries. The web names it by the typed menu's items wire."""
+    """An item the actor carries, or one inside an open container she carries.
+
+    Typed, it is named among what she holds. The web names it by the typed menu's items wire,
+    which may name a thing in a carried container.
+    """
+
+    @staticmethod
+    def _carried(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        item: ItemInstance,
+    ) -> bool:
+        if actor.carried_items.get(item.pk) is not None:
+            return True
+        container = item.contained_in
+        return (
+            container is not None
+            and actor.carried_items.get(container.pk) is not None
+            and (not container.template.supports_open_close or container.is_open)
+        )
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        return isinstance(value, ItemInstance) and actor.carried_items.get(value.pk) is not None
+        return isinstance(value, ItemInstance) and self._carried(actor, value)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         return best_named(text, actor.carried_items.all(), lambda each: [each.display_name])
@@ -416,7 +435,9 @@ class Carried(Shape):
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         item_id = wire_item_id(raw_id)
-        return None if item_id is None else actor.carried_items.get(item_id)
+        if item_id is None:
+            return None
+        return ItemInstance.objects.in_play().filter(pk=item_id).first()
 
 
 def _item_of(

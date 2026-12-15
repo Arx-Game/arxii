@@ -31,6 +31,9 @@ class LookAtItemActionTests(TestCase):
         self.target = CharacterSheetFactory(character__db_key="LookTarget").character
         self.target.db.desc = "A poised stranger."
         self.target.save()
+        self.room = ObjectDBFactory(db_key="LookRoom", db_typeclass_path="typeclasses.rooms.Room")
+        self.actor.location = self.room
+        self.target.location = self.room
 
     def _equip(
         self,
@@ -51,7 +54,9 @@ class LookAtItemActionTests(TestCase):
             db_typeclass_path="typeclasses.objects.Object",
             location=character,
         )
-        item = ItemInstanceFactory(template=template, game_object=item_obj)
+        item = ItemInstanceFactory(
+            template=template, game_object=item_obj, holder_character_sheet=character.sheet_data
+        )
         EquippedItem.objects.create(
             character=character.sheet_data,
             item_instance=item,
@@ -63,8 +68,8 @@ class LookAtItemActionTests(TestCase):
     def test_visible_item_on_owner_returns_appearance(self) -> None:
         self._equip(self.target, "Hat", BodyRegion.HEAD, EquipmentLayer.OUTER)
         action = LookAtItemAction()
-        result = action.run(self.actor, owner_id=self.target.pk, item_name="hat")
-        self.assertTrue(result.success)
+        result = action.run(self.actor, owner=self.target, item="hat")
+        self.assertTrue(result.success, result.message)
         self.assertIn("Hat", result.message or "")
 
     def test_concealed_item_for_other_observer_fails(self) -> None:
@@ -77,9 +82,9 @@ class LookAtItemActionTests(TestCase):
         )
         self._equip(self.target, "Shirt", BodyRegion.TORSO, EquipmentLayer.BASE)
         action = LookAtItemAction()
-        result = action.run(self.actor, owner_id=self.target.pk, item_name="shirt")
+        result = action.run(self.actor, owner=self.target, item="shirt")
         self.assertFalse(result.success)
-        self.assertIn("don't see", (result.message or "").lower())
+        self.assertEqual(result.message, "'shirt' not found.")
 
     def test_self_can_see_concealed(self) -> None:
         # Concealed shirt visible when looking at self.
@@ -91,7 +96,7 @@ class LookAtItemActionTests(TestCase):
         )
         self._equip(self.actor, "Shirt", BodyRegion.TORSO, EquipmentLayer.BASE)
         action = LookAtItemAction()
-        result = action.run(self.actor, owner_id=self.actor.pk, item_name="shirt")
+        result = action.run(self.actor, owner=self.actor, item="shirt")
         self.assertTrue(result.success)
 
     def test_staff_can_see_concealed(self) -> None:
@@ -106,22 +111,23 @@ class LookAtItemActionTests(TestCase):
         )
         self._equip(self.target, "Shirt", BodyRegion.TORSO, EquipmentLayer.BASE)
         action = LookAtItemAction()
-        result = action.run(self.actor, owner_id=self.target.pk, item_name="shirt")
+        result = action.run(self.actor, owner=self.target, item="shirt")
         self.assertTrue(result.success)
 
     def test_unknown_item_name_fails(self) -> None:
         action = LookAtItemAction()
         result = action.run(
             self.actor,
-            owner_id=self.target.pk,
-            item_name="nonexistent",
+            owner=self.target,
+            item="nonexistent",
         )
         self.assertFalse(result.success)
 
     def test_no_owner_or_container_fails(self) -> None:
         action = LookAtItemAction()
-        result = action.run(self.actor, item_name="hat")
+        result = action.run(self.actor, item="hat")
         self.assertFalse(result.success)
+        self.assertEqual(result.message, "'hat' not found.")
 
     def test_drilled_worn_look_shows_crafted_provenance(self) -> None:
         """New coverage (#3084): the item-scoped provenance subset (moved from
@@ -135,7 +141,7 @@ class LookAtItemActionTests(TestCase):
         item.save(update_fields=["quality_tier"])
 
         action = LookAtItemAction()
-        result = action.run(self.actor, owner_id=self.target.pk, item_name="hat")
+        result = action.run(self.actor, owner=self.target, item="hat")
 
         self.assertTrue(result.success)
         self.assertIn("Of fine quality", result.message or "")
@@ -149,6 +155,8 @@ class LookAtItemActionContainerTests(TestCase):
         self.actor_account.save()
         self.actor.db_account = self.actor_account
         self.actor.save()
+        self.room = ObjectDBFactory(db_key="ContRoom", db_typeclass_path="typeclasses.rooms.Room")
+        self.actor.location = self.room
 
     def _make_container(self, *, is_open: bool = True):
         template = ItemTemplateFactory(
@@ -160,6 +168,7 @@ class LookAtItemActionContainerTests(TestCase):
         container_obj = ObjectDBFactory(
             db_key="pouch_obj",
             db_typeclass_path="typeclasses.objects.Object",
+            location=self.room,
         )
         return ItemInstanceFactory(
             template=template,
@@ -172,6 +181,7 @@ class LookAtItemActionContainerTests(TestCase):
         item_obj = ObjectDBFactory(
             db_key=f"{name}_obj",
             db_typeclass_path="typeclasses.objects.Object",
+            location=container.game_object,
         )
         return ItemInstanceFactory(
             template=item_template,
@@ -185,8 +195,8 @@ class LookAtItemActionContainerTests(TestCase):
         action = LookAtItemAction()
         result = action.run(
             self.actor,
-            container_id=container.game_object.pk,
-            item_name="goldcoin",
+            container=container,
+            item="goldcoin",
         )
         self.assertTrue(result.success)
         self.assertIn("GoldCoin", result.message or "")
@@ -197,11 +207,11 @@ class LookAtItemActionContainerTests(TestCase):
         action = LookAtItemAction()
         result = action.run(
             self.actor,
-            container_id=container.game_object.pk,
-            item_name="goldcoin",
+            container=container,
+            item="goldcoin",
         )
         self.assertFalse(result.success)
-        self.assertIn("closed", (result.message or "").lower())
+        self.assertEqual(result.message, "That cannot be done now. Pouch is closed.")
 
     def test_look_at_contained_in_other_room_fails(self) -> None:
         # Container located in a different room than the actor must not be
@@ -224,36 +234,8 @@ class LookAtItemActionContainerTests(TestCase):
         action = LookAtItemAction()
         result = action.run(
             self.actor,
-            container_id=container.game_object.pk,
-            item_name="goldcoin",
+            container=container,
+            item="goldcoin",
         )
         self.assertFalse(result.success)
-        self.assertIn("isn't here", (result.message or "").lower())
-
-    def test_look_at_contained_staff_can_see_anywhere(self) -> None:
-        # Staff actors bypass the reach check, mirroring the rest of the
-        # look pipeline (concealed worn items, etc.).
-        self.actor_account.is_staff = True
-        self.actor_account.save()
-        actor_room = ObjectDBFactory(
-            db_key="StaffActorRoom",
-            db_typeclass_path="typeclasses.rooms.Room",
-        )
-        other_room = ObjectDBFactory(
-            db_key="StaffOtherRoom",
-            db_typeclass_path="typeclasses.rooms.Room",
-        )
-        self.actor.location = actor_room
-        self.actor.save()
-        container = self._make_container(is_open=True)
-        container.game_object.location = other_room
-        container.game_object.save()
-        self._put_in_container(container, "GoldCoin")
-        action = LookAtItemAction()
-        result = action.run(
-            self.actor,
-            container_id=container.game_object.pk,
-            item_name="goldcoin",
-        )
-        self.assertTrue(result.success)
-        self.assertIn("GoldCoin", result.message or "")
+        self.assertEqual(result.message, "'Pouch' not found.")

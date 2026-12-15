@@ -50,7 +50,6 @@ ANSWERED_AS_ELSEWHERE = {
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
 BY_TARGET = {
     "challenge": "You can only challenge someone in the same room.",
-    "study": LOOK_NOT_VISIBLE_MESSAGE,
     "rally": ANSWERED_AS_ELSEWHERE["rally"],
 }
 
@@ -81,7 +80,11 @@ class OldFaceAcrossActionsTests(TestCase):
         for key in BY_TARGET_PERSONA_ID:
             result = get_action(key).run(actor, target_persona_id=persona.pk)
             self.assertFalse(result.success, key)
-            self.assertEqual(result.message, LOOK_NOT_VISIBLE_MESSAGE, key)
+            # An action that declares its target as an input answers in the shared line and
+            # quotes the id it was given; the rest keep the one line that names nobody.
+            declares = bool(get_action(key).inputs)
+            said = f"'{persona.pk}' not found." if declares else LOOK_NOT_VISIBLE_MESSAGE
+            self.assertEqual(result.message, said, key)
             self.assertFalse(result.data, key)
         organization = OrganizationFactory()
         for key, said in ANSWERED_AS_ELSEWHERE.items():

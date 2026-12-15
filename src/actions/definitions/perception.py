@@ -10,7 +10,7 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
-from actions.definitions.item_helpers import resolve_typed_item
+from actions.definitions.item_helpers import emit_typed_item_intent, resolve_typed_item
 from actions.definitions.room_target_helpers import (
     MENU_TARGET_KEY,
     UNAVAILABLE,
@@ -513,6 +513,16 @@ class LookAtItemAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        if _ITEM_LOOK_MENU_TARGET_KEY in kwargs:
+            # The menu's wire is read again here, after the intent event, so a flow that
+            # redirected the target is honoured.
+            resolved = resolve_typed_item(actor, kwargs)
+            if resolved is None:
+                return ActionResult(success=False, message=ITEM_LOOK_UNAVAILABLE_MESSAGE)
+            if resolved.game_object is not None:
+                return _render_physical_look(actor, resolved.game_object, context)
+            assert resolved.item is not None  # noqa: S101
+            return ActionResult(success=True, message=self._render_item(resolved.item, actor))
         item = kwargs.get("item")
         if item is None:
             return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
@@ -522,6 +532,10 @@ class LookAtItemAction(Action):
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [*super().get_prerequisites(), _TypedItemLookPrerequisite()]
+
+    def _emit_intent(self, context: ActionContext, actor: ObjectDB | None) -> ActionResult | None:
+        """Adapt typed item intent while retaining the standard lifecycle."""
+        return emit_typed_item_intent(context, actor, super()._emit_intent)
 
     @staticmethod
     def _render_item(item: ItemInstance, actor: ObjectDB | None = None) -> str:

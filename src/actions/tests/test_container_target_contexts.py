@@ -220,8 +220,8 @@ class ContainerTargetContextTests(TestCase):
         before = ObjectDB.objects.count()
         result = LookAtItemAction().run(
             self.actor,
-            container_id=self.container.game_object.pk,
-            item_name=child.display_name,
+            container=self.container,
+            item=child.display_name,
         )
         assert result.success
         assert child.display_name in result.message

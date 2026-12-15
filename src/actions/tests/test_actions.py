@@ -15,7 +15,6 @@ from actions.definitions.movement import (
     TraverseExitAction,
 )
 from actions.definitions.perception import (
-    LOOK_NOT_VISIBLE_MESSAGE,
     InventoryAction,
     LookAction,
 )
@@ -58,8 +57,9 @@ from world.scenes.services import active_persona_for_sheet
 class LookActionTests(TestCase):
     def test_look_returns_description(self):
         action = LookAction()
-        actor = ObjectDBFactory(db_key="Alice")
-        target = ObjectDBFactory(db_key="Sword")
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        actor = ObjectDBFactory(db_key="Alice", location=room)
+        target = ObjectDBFactory(db_key="Sword", location=room)
         target.db.desc = "A shiny sword"
 
         result = action.run(actor, target=target)
@@ -77,17 +77,18 @@ class LookActionTests(TestCase):
 class LookActionRestDispatchTests(TestCase):
     """#3044 — the web room-objects panel's examine-on-click affordance dispatches
     `look` exactly as `dispatch_player_action` / `_dispatch_registry` would: raw
-    kwargs straight to `execute()`, so `target` arrives as a plain int, not a
-    pre-resolved ObjectDB (see `test_travel_resolves_int_target_like_a_rest_dispatch_would`
+    kwargs, so `target_id` arrives as a plain int, not a pre-resolved ObjectDB, and the
+    action's input finds it (see `test_travel_resolves_int_target_like_a_rest_dispatch_would`
     for the same regression shape on `TravelAction`)."""
 
     def test_run_resolves_int_target_like_a_rest_dispatch_would(self):
         action = LookAction()
-        actor = ObjectDBFactory(db_key="Alice")
-        target = ObjectDBFactory(db_key="Sword")
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        actor = ObjectDBFactory(db_key="Alice", location=room)
+        target = ObjectDBFactory(db_key="Sword", location=room)
         target.db.desc = "A shiny sword"
 
-        result = action.run(actor, target=target.pk)
+        result = action.run(actor, target_id=target.pk)
 
         assert result.success is True
         assert result.message is not None
@@ -97,7 +98,7 @@ class LookActionRestDispatchTests(TestCase):
         action = LookAction()
         actor = ObjectDBFactory(db_key="Alice")
 
-        result = action.run(actor, target=999999)
+        result = action.run(actor, target_id=999999)
 
         assert result.success is False
 
@@ -185,11 +186,10 @@ class LookActionConcealmentTests(TestCase):
 
     def test_direct_look_at_concealed_and_undetected_character_fails_generic(self):
         """Bypassing the room list by naming the target directly must still be
-        blocked (#1225 review gap) — with the one refusal that names nobody; telnet
-        rewrites it to the not-found line."""
+        blocked (#1225 review gap), in the shared not-found line."""
         result = LookAction().run(self.actor, target=self.concealed)
         assert result.success is False
-        assert result.message == LOOK_NOT_VISIBLE_MESSAGE
+        assert result.message == "'Shade' not found."
 
     def test_direct_look_at_detected_concealed_character_succeeds(self):
         register_detection(self.actor_sheet, self.concealed)
@@ -1079,7 +1079,7 @@ class GiveActionTests(TestCase):
 
         action = GiveAction()
         with patch.object(room, "msg_contents"), patch.object(recipient, "msg"):
-            result = action.run(giver, target=item_obj, recipient=recipient)
+            result = action.run(giver, item=item_instance, recipient=recipient)
 
         assert result.success is True
         item_obj.refresh_from_db()
@@ -1104,9 +1104,9 @@ class GiveActionTests(TestCase):
         bare_object = ObjectDBFactory(db_key="GiveBareObject", location=giver)
 
         action = GiveAction()
-        result = action.run(giver, target=bare_object, recipient=recipient)
+        result = action.run(giver, item=bare_object.key, recipient=recipient)
         assert result.success is False
-        assert result.message == "That can't be given."
+        assert result.message == "'GiveBareObject' not found."
 
 
 class TraverseExitActionTests(TestCase):
