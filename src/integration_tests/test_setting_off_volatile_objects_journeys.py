@@ -143,6 +143,7 @@ class _OilOnTheLanding(JourneyCase):
         super().setUp()
         CheckSystemSetupFactory.create()
         ensure_foundational_capabilities()  # the move panel asks how far each fighter can move
+        ensure_level_ladder()  # a capability is read as a level on the check ladder
         self.success = CheckOutcome.objects.get(name="Success")
         self.failure = CheckOutcome.objects.get(name="Failure")
         self.house = self.make_room("The Townhouse")
