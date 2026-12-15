@@ -26,7 +26,7 @@ _ALREADY_THERE = (
 )
 
 
-class CmdSetHelp(EvenniaCmdSetHelp):
+class CmdSetHelp(EvenniaCmdSetHelp):  # noqa: COMMAND_FORMS - Evennia's staff help-entry command with no Arx action
     """
     Add a new help entry.
 

@@ -131,7 +131,7 @@ def _open_desc_editor(caller: ObjectDB, obj: ObjectDB) -> None:
     )
 
 
-class CmdDesc(EvenniaCmdDesc):
+class CmdDesc(EvenniaCmdDesc):  # noqa: COMMAND_FORMS - Evennia's builder command, redirected to the Arx description services; it runs no Arx action and keeps Evennia's lhs/rhs and /edit grammar
     """
     describe an object or the current room.
 
@@ -189,7 +189,7 @@ class CmdDesc(EvenniaCmdDesc):
         return obj.access(self.caller, "control") or obj.access(self.caller, "edit")
 
 
-class CmdName(EvenniaCmdName):
+class CmdName(EvenniaCmdName):  # noqa: COMMAND_FORMS - Evennia's builder command, redirected to the Arx rename services; it runs no Arx action and keeps Evennia's lhs/rhs grammar
     """
     change the name and/or aliases of an object
 
@@ -240,7 +240,7 @@ class CmdName(EvenniaCmdName):
         return self.rhs or "", []
 
 
-class CmdSetHome(EvenniaCmdSetHome):
+class CmdSetHome(EvenniaCmdSetHome):  # noqa: COMMAND_FORMS - Evennia's builder command, redirected to the Arx primary-home service; it runs no Arx action and keeps Evennia's lhs/rhs grammar
     """
     set an object's home location
 
@@ -287,7 +287,7 @@ class CmdSetHome(EvenniaCmdSetHome):
         self.msg(f"{obj.key}'s home is now {room.key}, as {persona.name}.")
 
 
-class CmdSetAttribute(EvenniaCmdSetAttribute):
+class CmdSetAttribute(EvenniaCmdSetAttribute):  # noqa: COMMAND_FORMS - Evennia's builder command for attributes; it runs no Arx action and keeps Evennia's own attribute grammar
     """
     set attribute on an object or account
 
@@ -384,7 +384,7 @@ class CmdSetAttribute(EvenniaCmdSetAttribute):
         super().edit_handler(obj, attr, caller)
 
 
-class CmdDig(FrontendMetadataMixin, EvenniaCmdDig):
+class CmdDig(FrontendMetadataMixin, EvenniaCmdDig):  # noqa: COMMAND_FORMS - Evennia's builder command with no Arx action
     """Create a new room and optional connecting exits."""
 
     usage: ClassVar[list[UsageEntry]] = [
@@ -399,7 +399,7 @@ class CmdDig(FrontendMetadataMixin, EvenniaCmdDig):
     ]
 
 
-class CmdOpen(FrontendMetadataMixin, EvenniaCmdOpen):
+class CmdOpen(FrontendMetadataMixin, EvenniaCmdOpen):  # noqa: COMMAND_FORMS - Evennia's builder command with no Arx action
     """Create an exit from the current room."""
 
     usage: ClassVar[list[UsageEntry]] = [
@@ -413,7 +413,7 @@ class CmdOpen(FrontendMetadataMixin, EvenniaCmdOpen):
     ]
 
 
-class CmdLink(FrontendMetadataMixin, EvenniaCmdLink):
+class CmdLink(FrontendMetadataMixin, EvenniaCmdLink):  # noqa: COMMAND_FORMS - Evennia's builder command with no Arx action
     """Link an existing exit to a destination."""
 
     usage: ClassVar[list[UsageEntry]] = [
@@ -427,7 +427,7 @@ class CmdLink(FrontendMetadataMixin, EvenniaCmdLink):
     ]
 
 
-class CmdUnlink(FrontendMetadataMixin, EvenniaCmdUnlink):
+class CmdUnlink(FrontendMetadataMixin, EvenniaCmdUnlink):  # noqa: COMMAND_FORMS - Evennia's builder command with no Arx action
     """Remove the destination from an exit."""
 
     usage: ClassVar[list[UsageEntry]] = [
