@@ -10,9 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from actions.inputs.shapes import Present, Shape, best_named
+from actions.inputs.shapes import Present, Shape, best_named, label_of
 from actions.kwarg_parsing import id_kwarg
-from world.scenes.name_search import rows_named
+from world.scenes.name_search import rows_named, worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -127,6 +127,14 @@ class ActiveAlly(Shape):
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         return self._rows(actor)
+
+    def label(self, value: object) -> str:
+        """The face the ally wears, never ``str`` of the participant (which names the sheet)."""
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        if isinstance(value, CombatParticipant):
+            return worn_name(value.character_sheet)
+        return label_of(value)
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         from world.combat.models import CombatParticipant  # noqa: PLC0415

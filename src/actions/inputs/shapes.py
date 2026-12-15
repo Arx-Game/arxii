@@ -26,16 +26,19 @@ from evennia.objects.models import ObjectDB
 from actions.kwarg_parsing import id_kwarg, wire_item_id
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.types import PersonInput
+from world.character_sheets.models import CharacterSheet
 from world.conditions.services import can_perceive
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.known_faces import known_persona
+from world.scenes.models import Persona
 from world.scenes.name_search import (
     face_called,
     face_reaches,
     finds_by_real_name,
     matches_typed_name,
     shown_name,
+    worn_name,
     worn_persona,
 )
 
@@ -80,22 +83,51 @@ def perceives(
     return can_perceive(actor, target)
 
 
+def _face_of_row(row: Any) -> str | None:
+    """The face a row about a person is called by, or None for a row that is not about one.
+
+    A row holds the person as a sheet (a fight's participant), a character or a persona.
+    Each is read to the face worn now, the name everyone sees, never the real key.
+    """
+    if isinstance(row, CharacterSheet):
+        return worn_name(row)
+    for held in ("character_sheet", "character", "persona"):
+        person = getattr(row, held, None)
+        if isinstance(person, CharacterSheet):
+            return worn_name(person)
+        if isinstance(person, ObjectDB):
+            return shown_name(person)
+        if isinstance(person, Persona):
+            return person.name
+    return None
+
+
 def label_of(value: object) -> str:
-    """What the actor sees ``value`` called: the face worn, an item's name, a row's own name."""
+    """What the actor sees ``value`` called: the face worn, an item's name, a row's own name.
+
+    A row about a person (a sheet, a fight's participant) is called by the face worn, never by
+    its ``str``: a sheet prints as "Sheet for <real name>", which a masked person's viewer may
+    not read.
+    """
     if isinstance(value, PersonInput):
         return value.persona.name
     if isinstance(value, ObjectDB):
         return shown_name(value)
     if isinstance(value, ItemInstance):
         return value.display_name
+    if isinstance(value, CharacterSheet):
+        return worn_name(value)
     # A row with a name of its own is called by it, never by its ``str`` (a resonance prints
     # with its affinity, a trait with its kind), which is no name a player types.
     row: Any = value
     try:
         name = row.name
     except AttributeError:
-        return str(value)
-    return name if isinstance(name, str) and name.strip() else str(value)
+        name = None
+    if isinstance(name, str) and name.strip():
+        return name
+    face = _face_of_row(row)
+    return str(value) if face is None else face
 
 
 def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[str]]) -> list[T]:

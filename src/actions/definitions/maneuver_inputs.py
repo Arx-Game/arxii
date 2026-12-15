@@ -108,6 +108,10 @@ class AnyFighter(Shape):
             rows.extend(each.offered(actor, bound) or [])
         return rows
 
+    def label(self, value: object) -> str:
+        """An ally by the face worn, an opponent by its name."""
+        return ActiveAlly().label(value)
+
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         return None
 

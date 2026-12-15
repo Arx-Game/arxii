@@ -14,13 +14,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
-from actions.inputs.shapes import PersonSeen, Shape
+from actions.inputs.shapes import PersonSeen, Shape, label_of
 from actions.kwarg_parsing import id_kwarg
+from world.character_sheets.models import CharacterSheet
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
-
-    from world.character_sheets.models import CharacterSheet
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,10 @@ class SinnerWaiting(Shape):
         bound: dict[str, Any],
     ) -> list[Any] | None:
         return self.sinners(actor)
+
+    def label(self, value: object) -> str:
+        """The face the Sinner wears, never the sheet's own name."""
+        return worn_name(value) if isinstance(value, CharacterSheet) else label_of(value)
 
     def lookup_id(
         self,
