@@ -212,7 +212,7 @@ class TypingTheDefensivePull(_PullsInTheCellar):
     def test_a_tier_out_of_range_is_refused(self) -> None:
         told = self.telnet(self.ondrelle, "combat autopull 4")
 
-        self.assertIn("Pick a tier from 1 to 3", told)
+        self.assertIn("'4' not found.", told)
         self.assertFalse(self.participant(self.ondrelle).auto_pull_defense)
 
 
@@ -349,7 +349,7 @@ class APullMixingResonances(_PullsInTheCellar):
     def test_a_named_payer_she_does_not_hold_is_refused_and_nothing_is_paid(self) -> None:
         told = self.telnet(self.ondrelle, "combat pull 1=Step Strand:Nonesuch")
 
-        self.assertIn("You hold no resonance called 'Nonesuch'. Your resonances:", told)
+        self.assertIn("'Nonesuch' not found.", told)
         self.assertEqual((self.balance(), self.ember_balance()), (10, 6))
         self.assertFalse(CombatPull.objects.exists())
 

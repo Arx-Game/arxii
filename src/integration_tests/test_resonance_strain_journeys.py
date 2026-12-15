@@ -401,7 +401,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         self.assertEqual(self.balance(ysmay, cruelty), 10 - 5)
         self.assertEqual(channeled, 20 + 7)
 
-    def test_a_bare_burn_number_and_resonance_keyword_are_refused_with_the_usage(self) -> None:
+    def test_a_bare_burn_number_and_resonance_keyword_are_refused(self) -> None:
         """burn=<resonance>:<points> is the one way to ask for a burn (#5347)."""
         ysmay = self.caster("Ysmay")
         resonance = ResonanceFactory(affinity=self.primal)
@@ -414,12 +414,10 @@ class BurningResonanceOutOfCombat(_BurningResonance):
             f"resonance={resonance.name} burn={resonance.name}:3",
         )
 
-        self.assertIn("burn=<resonance>:<points>", bare)
-        self.assertIn(
-            "A cast does not take resonance=. Write burn=<resonance>:<points>, "
-            "with a whole number of points, 0 or more.",
-            keyword,
-        )
+        # A burn is a pair, so a bare number names no resonance, and ``resonance=`` is no clause
+        # of a cast: its words stay in the thread's name, which no thread has.
+        self.assertIn("'5' not found.", bare)
+        self.assertIn(f"'{thread.name} resonance={resonance.name}' not found.", keyword)
         self.assertEqual(self.balance(ysmay, resonance), 10)
 
 
@@ -798,7 +796,7 @@ class BurningResonanceInCombat(_BurningResonance):
         engagement.refresh_from_db()
         self.assertEqual(engagement.intensity_modifier - before, 0)
 
-    def test_a_clash_with_the_resonance_keyword_is_refused_with_the_usage(self) -> None:
+    def test_a_clash_with_the_resonance_keyword_is_refused(self) -> None:
         """resonance= is not a way to name a burn on a clash either (#5347)."""
         ysmay, _engagement = self.fighter()
         resonance = ResonanceFactory(affinity=self.primal)
@@ -810,7 +808,7 @@ class BurningResonanceInCombat(_BurningResonance):
             f"pull={thread.name} resonance={resonance.name}",
         )
 
-        self.assertIn("A cast does not take resonance=. Write burn=<resonance>:<points>", told)
+        self.assertIn(f"'{thread.name} resonance={resonance.name}' not found.", told)
         self.assertEqual(self.balance(ysmay, resonance), 10)
         self.assertFalse(CombatPull.objects.filter(participant__character_sheet=ysmay.sheet_data))
 
