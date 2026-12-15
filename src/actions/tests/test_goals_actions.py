@@ -71,14 +71,14 @@ class CompleteGoalActionTests(TestCase):
         first = CharacterGoalFactory(character=self.sheet)
         second = CharacterGoalFactory(character=self.sheet, title="Pay the debt")
 
-        result = CompleteGoalAction().execute(actor=self.actor, goal_id=first.pk)
+        result = CompleteGoalAction().run(actor=self.actor, goal_id=first.pk)
 
         assert result.success
         assert result.message == GOAL_COMPLETION_XP_MESSAGE.format(xp=10)
         assert result.message == "You completed a goal for the month. Hurray! 10 xp awarded."
         assert result.data == {"goal_id": first.pk, "xp_awarded": 10}
 
-        result = CompleteGoalAction().execute(actor=self.actor, goal_id=second.pk)
+        result = CompleteGoalAction().run(actor=self.actor, goal_id=second.pk)
 
         assert result.success
         assert result.message == "You complete a goal: Pay the debt."
@@ -86,6 +86,7 @@ class CompleteGoalActionTests(TestCase):
 
     def test_another_characters_goal_is_refused(self) -> None:
         other = CharacterGoalFactory()
-        result = CompleteGoalAction().execute(actor=self.actor, goal_id=other.pk)
+        result = CompleteGoalAction().run(actor=self.actor, goal_id=other.pk)
         assert not result.success
+        assert result.message == f"'{other.pk}' not found."
         assert CharacterGoal.objects.get(pk=other.pk).status == GoalStatus.ACTIVE
