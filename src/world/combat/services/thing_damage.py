@@ -1,0 +1,232 @@
+"""Things take damage into a pool (#5350, step 12).
+
+A thing is tough when it holds a property that has a ``PropertyDurability`` row; the property's
+value is its toughness level. Its pool is that level's value on the HEALTH lane, and every blow
+adds to ``ObjectDamage.damage_taken`` until the pool is spent and the thing breaks. A strike at
+a thing makes no attack roll: a thing cannot defend itself, so the blow lands as a critical hit
+(``landed_as_critical``) and only the impact roll is made, against the thing's toughness.
+
+Striking something harder than the striker costs the striker. A bare hand strikes with the
+striker's own toughness and takes the recoil as damage to its health; a weapon strikes with its
+own level and takes the recoil as wear. Nothing is immune: a blow does at least 1.
+
+Every number is a row: the toughness level on the property, the pool on the HEALTH lane, the
+damage on the damage lanes, and a profile's extra levels per damage type and for area strikes.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from django.utils import timezone
+
+from world.checks.constants import ModifierLane
+from world.checks.levels import damage_range, value_at_level
+from world.checks.types import round_half_up
+from world.combat.services.damage_level import (
+    MIDDLE_OF_RANGE,
+    DamageGatherer,
+    ImpactRoll,
+    resolve_impact,
+    roll_impact,
+    toughness_level,
+)
+from world.combat.services.defenselessness import landed_as_critical
+from world.mechanics.level_terms import LevelTermContext
+from world.mechanics.models import ObjectDamage, PropertyDurability
+from world.mechanics.property_reader import read_properties
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import DamageType
+    from world.items.models import ItemInstance
+    from world.magic.models import Technique
+    from world.scenes.models import Scene
+
+
+class ThingNotTough(Exception):
+    """The thing holds no property with a durability row, so a blow does nothing to it."""
+
+
+class StrikeNotSetUp(Exception):
+    """The strike's check type is not authored, so its damage cannot be read."""
+
+
+@dataclass(frozen=True)
+class ThingStrike:
+    """What one strike at a thing came to.
+
+    ``damage`` went into the thing's pool and ``broken`` says this blow spent it. ``recoil`` is
+    the health the striker lost to a thing tougher than her bare hand, and ``weapon_wear`` the
+    durability the weapon lost to one tougher than it.
+    """
+
+    damage: int
+    broken: bool
+    recoil: int
+    weapon_wear: int
+
+
+def _durable_property(thing: ObjectDB) -> tuple[PropertyDurability, int] | None:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    """The durability row ``thing`` holds at its highest value, with that value, or None."""
+    readings = read_properties([thing])[thing.pk]
+    if not readings:
+        return None
+    best: tuple[PropertyDurability, int] | None = None
+    for row in PropertyDurability.objects.filter(property_id__in=list(readings)).select_related(
+        "resistance_profile"
+    ):
+        value = readings[row.property_id].value
+        if best is None or value > best[1]:
+            best = (row, value)
+    return best
+
+
+def thing_toughness_level(
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    *,
+    damage_type: DamageType | None,
+    is_area: bool = False,
+) -> Decimal | None:
+    """``thing``'s toughness against a blow of ``damage_type``, as a level, or None.
+
+    None when the thing holds no property with a durability row: it cannot be damaged this way.
+    Otherwise the property's value, plus the profile's extra levels for the damage type (a
+    negative value is a weakness) and its ``area_extra_levels`` when the blow is an area strike.
+    """
+    from world.combat.models import ResistanceProfileEntry  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+
+    found = _durable_property(thing)
+    if found is None:
+        return None
+    row, value = found
+    total = Decimal(value)
+    profile = row.resistance_profile
+    if profile is not None:
+        resolved = resolved_damage_type(damage_type)
+        if resolved is not None:
+            entry = ResistanceProfileEntry.objects.filter(
+                profile=profile, damage_type=resolved
+            ).first()
+            if entry is not None:
+                total += Decimal(entry.extra_levels)
+        if is_area:
+            total += Decimal(profile.area_extra_levels)
+    return max(Decimal(0), total)
+
+
+def thing_pool(thing: ObjectDB) -> int:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """The damage ``thing`` can take before it breaks: its level's value on the HEALTH lane.
+
+    Raises ``ThingNotTough`` for a thing with no durability, and ``ModifierConfigError`` when
+    the HEALTH lane has no row for its level (an undefined level is an error).
+    """
+    found = _durable_property(thing)
+    if found is None:
+        raise ThingNotTough
+    return round_half_up(value_at_level(Decimal(found[1]), ModifierLane.HEALTH))
+
+
+def damage_thing(thing: ObjectDB, amount: int) -> ObjectDamage:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """Add ``amount`` to ``thing``'s damage and mark it broken when the pool is spent."""
+    pool = thing_pool(thing)
+    row, _made = ObjectDamage.objects.get_or_create(objectdb=thing)
+    row.damage_taken += max(0, amount)
+    update_fields = ["damage_taken"]
+    if row.broken_at is None and row.damage_taken >= pool:
+        row.broken_at = timezone.now()
+        update_fields.append("broken_at")
+    row.save(update_fields=update_fields)
+    return row
+
+
+def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
+    """What a blow costs the one who struck it: 0 against something no tougher than she is,
+    else the middle of the damage range at the levels it is tougher by."""
+    gap = struck_toughness - striking_toughness
+    if gap <= 0:
+        return 0
+    low, high = damage_range(gap)
+    return round_half_up(Decimal(low) + Decimal(high - low) * MIDDLE_OF_RANGE)
+
+
+def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
+    sheet: CharacterSheet,
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    *,
+    weapon: ItemInstance | None,
+    technique: Technique | None,
+    scene: Scene | None,
+    damage_type: DamageType | None = None,
+    is_area: bool = False,
+) -> ThingStrike:
+    """One strike by ``sheet`` at ``thing``: its damage into the pool, and the recoil.
+
+    No attack roll is made (a thing cannot defend itself); the impact roll is, against the
+    thing's toughness, and the strike never does less than 1. A bare hand strikes with the
+    striker's own toughness level and a weapon with its own level.
+    """
+    from world.combat.services.declarations.strike import (  # noqa: PLC0415
+        bare_hands,
+        strike_check_type,
+        strike_weapon_for_item,
+    )
+    from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
+    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
+
+    toughness = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+    if toughness is None:
+        raise ThingNotTough
+    strike_weapon = (strike_weapon_for_item(weapon) if weapon is not None else None) or bare_hands()
+    check_type = strike_check_type(strike_weapon)
+    if check_type is None:
+        raise StrikeNotSetUp
+
+    profile = None
+    if technique is not None:
+        profile = next((p for p in technique.cached_damage_profiles if p.deals_damage), None)
+        if damage_type is None and profile is not None:
+            damage_type = profile.damage_type
+    gatherer = DamageGatherer.build(
+        sheet,
+        LevelTermContext(damage_type=damage_type, scene=scene),
+        check_type=check_type,
+    )
+    part = gatherer.part(technique=technique, profile=profile, weapon=weapon)
+    [level] = gatherer.levels([part])
+    impact = ImpactRoll.of(
+        roll_impact(
+            sheet,
+            check_type,
+            toughness=toughness,
+            attack=landed_as_critical(check_type),
+        )
+    )
+    damage = resolve_impact(level, impact=impact, toughness=toughness).damage
+
+    was_broken = ObjectDamage.objects.filter(objectdb=thing, broken_at__isnull=False).exists()
+    row = damage_thing(thing, damage)
+    broken = row.broken_at is not None and not was_broken
+
+    recoil = 0
+    weapon_wear = 0
+    if weapon is None:
+        recoil = recoil_damage(
+            striking_toughness=toughness_level(sheet, damage_type=damage_type),
+            struck_toughness=toughness,
+        )
+        if recoil:
+            recoil = apply_resolved_damage(sheet.character, recoil, damage_type, lethal=False)
+    else:
+        weapon_wear = recoil_damage(
+            striking_toughness=Decimal(weapon.template.item_level or 0),
+            struck_toughness=toughness,
+        )
+        if weapon_wear:
+            decrement_item_durability(item_instance=weapon, amount=weapon_wear)
+    return ThingStrike(damage=damage, broken=broken, recoil=recoil, weapon_wear=weapon_wear)

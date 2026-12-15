@@ -640,7 +640,7 @@ def npc_attack_amount(opponent: CombatOpponent, entry: ThreatPoolEntry) -> int:
 
 
 def toughness_level(
-    target: CharacterSheet | CombatOpponent,
+    target: CharacterSheet | CombatOpponent | ObjectDB,
     *,
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,
@@ -659,15 +659,36 @@ def toughness_level(
     (``resistance_levels``). ``resistance_shift`` is points a hit takes off that resistance, a
     technique's ``resistance_shift`` or what a form's roll did not soften. May be below 0.
     """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
     if isinstance(target, CombatOpponent):
         return _opponent_toughness(target, damage_type, encounter, resistance_shift)
+    if isinstance(target, ObjectDB):
+        return _thing_toughness(target, damage_type)
     return _sheet_toughness(target, damage_type, encounter, resistance_shift)
 
 
+def _thing_toughness(
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    damage_type: DamageType | None,
+) -> Decimal:
+    """The toughness level of a struck thing (``thing_toughness_level``). A thing with no
+    durability has no toughness to read, which is an error."""
+    from world.combat.services.thing_damage import (  # noqa: PLC0415
+        ThingNotTough,
+        thing_toughness_level,
+    )
+
+    level = thing_toughness_level(thing, damage_type=damage_type)
+    if level is None:
+        raise ThingNotTough
+    return level
+
+
 def hit_toughness(
-    target: CharacterSheet | CombatOpponent,
+    target: CharacterSheet | CombatOpponent | ObjectDB,
     parts: Sequence[tuple[DamageLevel, DamageType | None]],
     *,
     encounter: CombatEncounter | None = None,
@@ -999,7 +1020,7 @@ def _middle_of_range(level: Decimal) -> Decimal:
 
 def mitigate_flat_damage(  # noqa: PLR0913 - the amount, its target, and what shapes the mitigation
     amount: int,
-    target: CharacterSheet | CombatOpponent,
+    target: CharacterSheet | CombatOpponent | ObjectDB,
     *,
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,
