@@ -794,7 +794,7 @@ class OneFacesPosesJourneyTests(_StagCase):
             "You withdraw your Sorrow endorsement of Stag's pose #1.",
         )
         self.assertEqual(
-            self.told("react favorite Stag #2"), "No visible pose #2 from Stag. Available: #1"
+            self.told("react favorite Stag pose=2"), "No visible pose #2 from Stag. Available: #1"
         )
 
     def test_the_real_name_reaches_only_the_bare_faces_poses(self) -> None:

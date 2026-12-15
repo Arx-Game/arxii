@@ -120,7 +120,7 @@ class MaskedTieJourneyTests(_StagCase):
         self.assertStagAlone(row)
 
     def test_a_public_tie_the_stag_holds_never_shows_on_rooks_sheet(self) -> None:
-        said = self.telnet(self.rook, "relationship declare Wren=Friend,public")
+        said = self.telnet(self.rook, "relationship declare Wren=Friend awareness=public")
         self.assertIn("Friend declared toward Wren.", said)
         [card] = self.sheet_ties(self.rook, self.rook_sheet)
         self.assertEqual(card["other_name"], "Wren")

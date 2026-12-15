@@ -765,8 +765,8 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         for character in (her, bob):
             driver.telnet(character, "places join <corner table>")
         RelationshipTypeFactory(name="Friend")
-        driver.telnet(bob, "relationship declare Owl Mask=Friend,public")
-        driver.telnet(her, "relationship declare Bob=Friend,public")
+        driver.telnet(bob, "relationship declare Owl Mask=Friend awareness=public")
+        driver.telnet(her, "relationship declare Bob=Friend awareness=public")
         driver.telnet(bob, "friend Owl Mask")
         driver.telnet(her, "friend Bob")
         SocialConsentCategoryFactory(key="romantic")

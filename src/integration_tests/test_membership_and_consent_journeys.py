@@ -274,12 +274,12 @@ class KeepingHandsOffHerBody(JourneyCase):
         self.assertFalse(self.carry_allowed())
         self.assertIn(
             "Rival declared toward Hobb.",
-            self.telnet(self.ysmay, "relationship declare Hobb=Rival,public"),
+            self.telnet(self.ysmay, "relationship declare Hobb=Rival awareness=public"),
         )
         self.assertFalse(self.carry_allowed())
         self.assertIn(
             "Rival declared toward Ysmay.",
-            self.telnet(self.hobb, "relationship declare Ysmay=Rival,public"),
+            self.telnet(self.hobb, "relationship declare Ysmay=Rival awareness=public"),
         )
         self.assertTrue(self.carry_allowed())
 
