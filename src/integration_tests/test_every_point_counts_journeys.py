@@ -77,7 +77,7 @@ class EveryPointCounts(JourneyCase):
 
         # Rolled at the table, she is told the one text line and no standing line.
         self.telnet(self.ysmay, "scene start")
-        told = self.telnet(self.ysmay, "check Climbing at trivial")
+        told = self.telnet(self.ysmay, "check Climbing band=trivial")
         self.assertIn("[Climbing", told)
         self.assertIn("] Ysmay: ", told)
         self.assertNotIn("Your standing", told)

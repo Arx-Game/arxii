@@ -271,7 +271,7 @@ class RollingAtTheTable(JourneyCase):
         self.assertIn("Check catalog:", self.telnet(self.ysmay, "check"))
 
         with ROLL_WELL:
-            told = self.telnet(self.ysmay, "check Climbing at hard")
+            told = self.telnet(self.ysmay, "check Climbing band=hard")
         self.assertIn("[Climbing", told)
         self.assertIn("] Ysmay: ", told)
         mode, narration = feed_of(self.scene)[-1]
@@ -279,18 +279,17 @@ class RollingAtTheTable(JourneyCase):
         self.assertTrue(narration.startswith("[Climbing"), narration)
         self.assertIn("] Ysmay: ", narration)
 
+        self.assertIn("'Flying' not found.", self.telnet(self.ysmay, "check Flying"))
         self.assertIn(
-            "No such check -- try `check find <term>`.", self.telnet(self.ysmay, "check Flying")
-        )
-        self.assertIn(
-            "Pick a difficulty band:", self.telnet(self.ysmay, "check Climbing at impossible")
+            "'band' must be one of: trivial, easy, normal, hard, daunting, harrowing.",
+            self.telnet(self.ysmay, "check Climbing band=impossible"),
         )
 
     def test_the_gm_calls_for_a_check_and_the_targets_answer(self) -> None:
         self.assertIn("GM trust required.", self.telnet(self.ysmay, "check call Climbing=Hobb"))
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
-            "Usage: check call <name>=<target1>,<target2>,... [at <band>]",
+            "check call <check>= <targets>",
             self.telnet(self.ravenna, "check call Climbing"),
         )
 
@@ -300,7 +299,7 @@ class RollingAtTheTable(JourneyCase):
             "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
         )
         with on_telnet:
-            told = self.telnet(self.ravenna, "check call Climbing=Ysmay,Hobb at easy")
+            told = self.telnet(self.ravenna, "check call Climbing=Ysmay,Hobb band=easy")
         # The room's line names who was called and carries no difficulty word.
         room_line = "[Climbing] Ravenna calls for a check from Ysmay, Hobb."
         self.assertIn(room_line, told)
@@ -321,7 +320,7 @@ class RollingAtTheTable(JourneyCase):
             CheckCallTargetStatus.ANSWERED,
         )
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.ysmay, f"check answer {call.pk}"),
         )
 
@@ -331,7 +330,7 @@ class RollingAtTheTable(JourneyCase):
             CheckCallTargetStatus.DECLINED,
         )
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.ravenna, f"check answer {call.pk}"),
         )
 
@@ -343,7 +342,7 @@ class RollingAtTheTable(JourneyCase):
             "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
         )
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
-            self.telnet(self.ravenna, "check call Climbing=Ysmay at easy")
+            self.telnet(self.ravenna, "check call Climbing=Ysmay band=easy")
         call = CheckCall.objects.get(scene=self.scene)
         self.assertTold(self.hobb, "[Climbing] Ravenna calls for a check from Ysmay.")
         self.assertNotTold(self.hobb, f"check answer {call.pk}")
@@ -351,10 +350,10 @@ class RollingAtTheTable(JourneyCase):
 
     def test_she_proposes_a_check_the_catalog_lacks(self) -> None:
         told = self.telnet(
-            self.ysmay, "check propose Haggling=Talk a merchant down from their price"
+            self.ysmay, "check propose Haggling intent=Talk a merchant down from their price"
         )
         self.assertIn("Proposal for 'Haggling' sent to staff.", told)
-        self.assertIn("Usage: check", self.telnet(self.ysmay, "check propose Haggling"))
+        self.assertIn("check propose", self.telnet(self.ysmay, "check propose Haggling"))
 
     def test_the_web_rolls_the_same_check(self) -> None:
         with ROLL_WELL:
@@ -392,20 +391,20 @@ class RollingAtTheTable(JourneyCase):
         )
         CheckTypeFactory(name="Hobb's Signature Working", owner_sheet=self.hobb.sheet_data)
         with ROLL_WELL:
-            told = self.telnet(self.ysmay, "check Ysmay's Signature Working at normal")
+            told = self.telnet(self.ysmay, "check Ysmay's Signature Working band=normal")
         # The line is the one every reader of the roll sees, so it names the working by its
         # category (``public_name``), never by the name made for her.
         self.assertIn(f"[{working.category.name}", told)
         self.assertNotIn("Signature Working", told)
         self.assertIn("] Ysmay: ", told)
         self.assertIn(
-            "No such check -- try `check find <term>`.",
-            self.telnet(self.ysmay, "check Hobb's Signature Working at normal"),
+            "'Hobb's Signature Working' not found.",
+            self.telnet(self.ysmay, "check Hobb's Signature Working band=normal"),
         )
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
-            "No such check -- try `check find <term>`.",
-            self.telnet(self.ravenna, "check call Ysmay's Signature Working=Ysmay at normal"),
+            "'Ysmay's Signature Working' not found.",
+            self.telnet(self.ravenna, "check call Ysmay's Signature Working=Ysmay band=normal"),
         )
         self.assertFalse(CheckCall.objects.exists())
 
@@ -416,7 +415,7 @@ class RollingAtTheTable(JourneyCase):
         self.hobb.location = street
         self.assertIn(
             "You must be running an active scene to call for a check.",
-            self.telnet(self.ravenna, "check call Climbing=Hobb at normal"),
+            self.telnet(self.ravenna, "check call Climbing=Hobb band=normal"),
         )
         self.assertFalse(CheckCall.objects.exists())
         self.ravenna.location = self.lantern
@@ -435,11 +434,11 @@ class RollingAtTheTable(JourneyCase):
         self.assertEqual(CheckCallTarget.objects.filter(call=call).count(), 1)
         self.assertIn("You decline to roll.", self.telnet(self.hobb, f"check decline {call.pk}"))
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.hobb, f"check decline {call.pk}"),
         )
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.hobb, f"check answer {call.pk}"),
         )
         self.assertEqual(
@@ -456,7 +455,7 @@ class RollingAtTheTable(JourneyCase):
             result.detail.message,
         )
         told = self.telnet(
-            self.ysmay, "check propose Haggling=Talk a merchant down from their price"
+            self.ysmay, "check propose Haggling intent=Talk a merchant down from their price"
         )
         self.assertIn("Proposal for 'Haggling' sent to staff.", told)
         proposal = CheckProposal.objects.get(proposed_name="Haggling")

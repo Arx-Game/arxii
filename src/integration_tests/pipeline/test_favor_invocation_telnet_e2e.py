@@ -1,8 +1,8 @@
 """Telnet journey: calling on a being's favor (#4333 slice 1, walkthrough B).
 
 Drives the real commands: ``invoke`` (what a character can call on and how hard),
-``mission resolve <id> <n>/invoke <being>=<line>``, ``check <name> at <band>
-/invoke <being>`` and ``persuade <character> /invoke <being>``. Rolls are pinned at
+``mission resolve <id> <n>/invoke <being>=<line>``, ``check <name> band=<band>
+invoke=<being>`` and ``persuade <character> /invoke <being>``. Rolls are pinned at
 ``world.checks.services.perform_check`` / the mission option's own check; the
 rest is the service path the web uses. An onlooker's telnet session is checked
 for exactly the room lines.
@@ -206,7 +206,7 @@ class FavorInvocationTelnetTests(TestCase):
         ):
             cmd = CmdCheck()
             cmd.caller = self.ysmay
-            cmd.args = "Perception at hard /invoke Ombrin=[player line]"
+            cmd.args = "Perception band=hard invoke=Ombrin line=[player line]"
             cmd.switches = []
             cmd.raw_string = f"check {cmd.args}"
             self.ysmay.msg = MagicMock()

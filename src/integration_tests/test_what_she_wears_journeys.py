@@ -205,7 +205,7 @@ class WearingWhatTheWindFavors(JourneyCase):
         CheckTypeFactory(name="Perception")
 
         with force_check_outcome(self.success):
-            self.telnet(self.linnet, "check Perception at hard /invoke Highwind")
+            self.telnet(self.linnet, "check Perception band=hard invoke=Highwind")
 
         invocation = FavorInvocation.objects.get()
         self.assertGreater(invocation.worn_ease, 0)

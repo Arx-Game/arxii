@@ -186,7 +186,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
 
     def test_by_telnet_her_roll_counts_the_gloves_and_the_buff(self) -> None:
         with rolls_seen() as rolls:
-            told = self.telnet(self.ysmay, "check Climbing at trivial")
+            told = self.telnet(self.ysmay, "check Climbing band=trivial")
         (roll,) = rolls
         self.assertEqual(roll.total_points, OWN)
         self.assertIn(result_text(roll, who="Ysmay"), told)
@@ -194,7 +194,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
         self.gear_up()
 
         with rolls_seen() as rolls:
-            told = self.telnet(self.ysmay, "check Climbing at trivial")
+            told = self.telnet(self.ysmay, "check Climbing band=trivial")
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
         self.assertIn(result_text(roll, who="Ysmay"), told)
@@ -215,7 +215,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
     def test_answering_a_gms_call_counts_them(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.JUNIOR)
         self.gear_up()
-        self.telnet(self.ravenna, "check call Climbing=Ysmay at trivial")
+        self.telnet(self.ravenna, "check call Climbing=Ysmay band=trivial")
         call = CheckCall.objects.get(check_type=self.climbing)
 
         with rolls_seen() as rolls:
