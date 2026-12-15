@@ -219,6 +219,7 @@ from actions.definitions.covenants import (
     EngageCovenantMembershipAction,
     KickCovenantMemberAction,
     LeaveCovenantAction,
+    ListCovenantMembershipsAction,
     StandDownBattleCovenantAction,
     TransferTopRankAction,
     WithdrawCovenantFundsAction,
@@ -412,8 +413,16 @@ from actions.definitions.gm_tables import (
 )
 from actions.definitions.gm_trust import PromoteGMAction, ShowGMEvidenceAction, ShowGMTrustAction
 from actions.definitions.goals import (
+    AddGoalAction,
+    ChangeGoalAction,
     CompleteGoalAction,
+    DropGoalAction,
+    ListGoalRecordAction,
+    ListGoalsAction,
     LogGoalProgressAction,
+    MakeGoalPrivateAction,
+    MakeGoalRumorAction,
+    MakeGoalWellKnownAction,
     SetCharacterGoalsAction,
 )
 from actions.definitions.gossip import (
@@ -444,6 +453,9 @@ from actions.definitions.journals import (
     SetRetortConsentAction,
 )
 from actions.definitions.keepsakes import DeclareKeepsakeAction, ReleaseKeepsakeAction
+from actions.definitions.kindled_resonances import (
+    ShowKindledResonancesAction,
+)
 from actions.definitions.language import SetLanguageAction, TrainLanguageAction
 from actions.definitions.locations import (
     AssignRoomTenantAction,
@@ -1225,6 +1237,7 @@ _ALL_ACTIONS: list[Action] = [
     EngageCovenantMembershipAction(),
     DisengageCovenantMembershipAction(),
     LeaveCovenantAction(),
+    ListCovenantMembershipsAction(),
     KickCovenantMemberAction(),
     AssignCovenantRankAction(),
     TransferTopRankAction(),
@@ -1432,6 +1445,14 @@ _ALL_ACTIONS: list[Action] = [
     ShowGMTrustAction(),
     ShowGMEvidenceAction(),
     PromoteGMAction(),
+    ListGoalsAction(),
+    AddGoalAction(),
+    ChangeGoalAction(),
+    DropGoalAction(),
+    MakeGoalPrivateAction(),
+    MakeGoalRumorAction(),
+    MakeGoalWellKnownAction(),
+    ListGoalRecordAction(),
     AcceptTechniqueOfferAction(),
     AcceptThreadWeavingOfferAction(),
     # #2118 — GM adjudication toolkit: catalog check invocation, awards, conditions.
@@ -1739,6 +1760,8 @@ _ALL_ACTIONS: list[Action] = [
     SetChannelIdentityAction(),
     DeleteChannelMessageAction(),
     BanChannelAuthorAction(),
+    # batch 9 - kindled resonances listing
+    ShowKindledResonancesAction(),
 ]
 
 # Lookup by key

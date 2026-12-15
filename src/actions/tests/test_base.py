@@ -522,6 +522,7 @@ class ActionRegistryTests(TestCase):
             "engage_covenant_membership",
             "disengage_covenant_membership",
             "leave_covenant",
+            "list_covenant_memberships",
             "kick_covenant_member",
             "assign_covenant_rank",
             "transfer_covenant_top_rank",
@@ -625,6 +626,14 @@ class ActionRegistryTests(TestCase):
             "gm_trust_show",
             "gm_trust_evidence",
             "gm_trust_promote",
+            "list_goals",
+            "add_goal",
+            "change_goal",
+            "drop_goal",
+            "make_goal_private",
+            "make_goal_rumor",
+            "make_goal_well_known",
+            "list_goal_record",
             "accept_technique_offer",
             "accept_thread_weaving_offer",
             # #2119 — player-GM recruitment loop: GroupStoryRequest lifecycle.
@@ -964,6 +973,8 @@ class ActionRegistryTests(TestCase):
             "list_nudges",
             "offer_treatment",
             "show_wounds",
+            # batch 9 - kindled resonances listing
+            "show_kindled_resonances",
         }
         assert set(ACTIONS_BY_KEY.keys()) == expected_keys
 
