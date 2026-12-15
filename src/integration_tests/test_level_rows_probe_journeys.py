@@ -1,8 +1,10 @@
 """Journey: staff see a missing level row on the tuning dashboard before a roll reaches it (#5350).
 
 A level with no row is an error, so the dashboard's required-content panel is where staff
-find the gap. Its check level dependency lists each level the lane lacks a row for, and each
-GM difficulty word that has no rank at the highest authored level. Staff author rows past the
+find the gap. Its check level dependency lists each level the lane lacks a row for, up to the
+highest level a capability can be lifted to (a capability's innate level plus the largest
+effect a condition gives it), and each GM difficulty word that has no rank at the highest
+authored level. Staff author rows past the
 highest reachable level, and there is no setting that names that level, so the panel reads the
 authored rows alone.
 
@@ -24,6 +26,7 @@ from integration_tests.harness import JourneyCase
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.checks.test_helpers import seed_doubling_ladder
+from world.conditions.factories import CapabilityTypeFactory, ConditionCapabilityEffectFactory
 
 _DEPENDENCY = "Modifier level baselines (check lane)"
 
@@ -71,6 +74,28 @@ class _ProbeAssertions:
 
         assert "level 3" not in row, row
 
+    def case_a_level_a_capability_can_be_lifted_to_is_listed(self) -> None:
+        seed_doubling_ladder()
+        movement = CapabilityTypeFactory(name="movement", innate_level_tenths=10)
+        ConditionCapabilityEffectFactory(capability=movement, level_tenths=105)
+        ConditionCapabilityEffectFactory(capability=movement, level_tenths=-40)
+
+        row = self._check_level_row()
+
+        # 10 + 105 tenths is level 11.5: the walk from level 11 to 12 needs row 12.
+        assert "level 11" in row, row
+        assert "level 12" in row, row
+        assert "level 13" not in row, row
+
+    def case_a_capability_the_ladder_covers_lists_no_level(self) -> None:
+        seed_doubling_ladder()
+        movement = CapabilityTypeFactory(name="movement", innate_level_tenths=10)
+        ConditionCapabilityEffectFactory(capability=movement, level_tenths=90)
+
+        row = self._check_level_row()
+
+        assert "level 11" not in row, row
+
 
 class StaffSeeMissingLevelRows(_ProbeAssertions, JourneyCase):
     """On the tuning dashboard, as a superuser."""
@@ -87,6 +112,12 @@ class StaffSeeMissingLevelRows(_ProbeAssertions, JourneyCase):
 
     def test_a_full_ladder_lists_no_level(self) -> None:
         self.case_a_full_ladder_lists_no_level()
+
+    def test_a_level_a_capability_can_be_lifted_to_is_listed(self) -> None:
+        self.case_a_level_a_capability_can_be_lifted_to_is_listed()
+
+    def test_a_capability_the_ladder_covers_lists_no_level(self) -> None:
+        self.case_a_capability_the_ladder_covers_lists_no_level()
 
 
 class TheProbeOnTheFastTier(_ProbeAssertions, TestCase):
@@ -112,3 +143,9 @@ class TheProbeOnTheFastTier(_ProbeAssertions, TestCase):
 
     def test_a_full_ladder_lists_no_level(self) -> None:
         self.case_a_full_ladder_lists_no_level()
+
+    def test_a_level_a_capability_can_be_lifted_to_is_listed(self) -> None:
+        self.case_a_level_a_capability_can_be_lifted_to_is_listed()
+
+    def test_a_capability_the_ladder_covers_lists_no_level(self) -> None:
+        self.case_a_capability_the_ladder_covers_lists_no_level()

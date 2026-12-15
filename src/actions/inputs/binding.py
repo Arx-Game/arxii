@@ -9,6 +9,7 @@ only what the client sent, never a name the server looked up.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+import logging
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,7 @@ from actions.errors import (
     TARGET_MISSING_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
     InputRefused,
+    RefusalReason,
     not_found,
 )
 from actions.inputs.kinds import (
@@ -43,12 +45,16 @@ from actions.target_menu_types import INPUT_CONTAINER_ITEM, INPUT_OWNER_PERSONA,
 from actions.types import PersonInput
 from commands.exceptions import CommandError
 from commands.parsing import choice_refusal, parse_whole_number
+from world.checks.exceptions import ModifierConfigError
 from world.items.models import ItemInstance
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from actions.base import Action
+    from actions.inputs.requirements import Miss
+
+logger = logging.getLogger(__name__)
 
 # ``2-lantern``: the number first, the way the numbered list prints it.
 _NUMBER_FIRST = re.compile(r"(?P<number>[0-9]+)-(?P<name>.*)")
@@ -695,13 +701,37 @@ def _require(
     requirement: Requirement,
     value: object,
 ) -> None:
-    miss = requirement.check(actor, value)
+    miss = _checked(requirement, actor, value, action)
     if miss is None:
         return
     reason, values = miss
     # A reason that names the act reads it as the action's own name.
     values.setdefault("act", action.name)
     raise InputRefused(requirement.line, reason, values)
+
+
+def _checked(
+    requirement: Requirement,
+    actor: ObjectDB,
+    value: object,
+    action: Action,
+) -> Miss | None:
+    """``requirement.check``, where a missing authored row is a refusal and a logged error.
+
+    A requirement reads authored tables (the CHECK scale a capability's level is read on). When
+    a row it needs is not there, the player is told the act cannot be done now and staff read
+    why in the log; nothing leaves the action as a traceback.
+    """
+    try:
+        return requirement.check(actor, value)
+    except ModifierConfigError as error:
+        logger.exception(
+            "%s needs an authored row that is missing, checking %s for %s",
+            action.key,
+            requirement,
+            actor,
+        )
+        raise InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NOT_SET_UP) from error
 
 
 def offered_rows(
@@ -727,7 +757,12 @@ def offered_rows(
         reasons: list[str] = []
         available = True
         for requirement in kind.needs:
-            miss = requirement.check(actor, entry)
+            try:
+                miss = _checked(requirement, actor, entry, action)
+            except InputRefused as refused:
+                available = False
+                reasons.append(refused.user_message)
+                continue
             # A miss whose reason would show what she may not see lists the entry as any
             # other, and the attempt is refused in the shared line.
             if miss is not None and requirement.greys(actor, entry):

@@ -413,6 +413,35 @@ def _probe_mfa_secrets_key() -> ProbeResult:
     return ProbeResult(present=True)
 
 
+def _highest_capability_level_needing_a_row() -> int:
+    """The highest CHECK row a capability's level can need: 0 when no capability is authored.
+
+    A capability reads as a level on the CHECK curve, and a level between two whole levels
+    walks to the row above it (``baseline_at_level``). The highest level one can reach is its
+    innate level plus the largest effect any condition gives it, so the row above that is the
+    one a roll or a requirement can be refused for. Reading at the top of that level in
+    tenths, the whole levels are rounded up.
+    """
+    from django.db.models import Max  # noqa: PLC0415
+
+    from world.conditions.models import CapabilityType, ConditionCapabilityEffect  # noqa: PLC0415
+
+    best_effect = dict(
+        ConditionCapabilityEffect.objects.filter(level_tenths__gt=0)
+        .values("capability_id")
+        .annotate(best=Max("level_tenths"))
+        .values_list("capability_id", "best")
+    )
+    highest_tenths = max(
+        (
+            innate + best_effect.get(pk, 0)
+            for pk, innate in CapabilityType.objects.values_list("pk", "innate_level_tenths")
+        ),
+        default=0,
+    )
+    return -(-highest_tenths // 10)
+
+
 def _probe_check_level_baselines() -> ProbeResult:
     """The CHECK lane has a baseline row for every level the ladder reads (#5093, #5350).
 
@@ -441,7 +470,7 @@ def _probe_check_level_baselines() -> ProbeResult:
         )
     )
     top_rank = max(CheckRank.objects.values_list("rank", flat=True), default=0)
-    top = max([*present, top_rank])
+    top = max([*present, top_rank, _highest_capability_level_needing_a_row()])
     if top == 0:
         return ProbeResult(present=False, detail="No check-lane ModifierLevelBaseline rows exist.")
     gaps = tuple(f"level {level}" for level in range(1, top + 1) if level not in present)

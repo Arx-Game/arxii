@@ -17,6 +17,8 @@ from evennia.utils import create as evennia_create
 from actions.errors import NOT_ABLE_MESSAGE
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from integration_tests.harness import JourneyCase
+from world.checks.constants import ModifierLane
+from world.checks.models import ModifierLevelBaseline
 from world.conditions.constants import DurationType, FoundationalCapability
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -147,6 +149,25 @@ class RequirementsRefuseTheAct(JourneyCase):
 
         self.assertRefused(self.telnet(self.ysmay, "look"), SIGHT)
         self.assertRefusedOnWeb(self.web(self.ysmay, "look"), SIGHT)
+
+    def test_a_level_the_check_scale_has_no_row_for_is_a_refusal_and_a_logged_error(self) -> None:
+        """A capability raised to a level past the top authored CHECK row cannot be read. The
+        player is told the act cannot be done now, staff get an error in the log, and no
+        traceback leaves the action."""
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK, level__gt=1).delete()
+        lower(self.ysmay, FoundationalCapability.SPEECH, -15)  # +15 tenths: level 2.5
+        told = "That cannot be done now. Staff have not finished setting this up."
+
+        with self.assertLogs("actions.inputs.binding", level="ERROR") as logged:
+            on_telnet = self.telnet(self.ysmay, "say hello")
+            on_web = self.web(self.ysmay, "say", text="hello")
+
+        self.assertIn(told, on_telnet)
+        self.assertFalse(on_web.detail.success)
+        self.assertEqual(on_web.detail.message, told)
+        self.assertEqual(len(logged.records), 2)
+        self.assertIn("speech", logged.output[0])
+        self.assertNotIn("hello", self.said(self.hobb))
 
     def test_a_staff_avatar_with_no_sheet_holds_every_capability_at_its_innate_level(self) -> None:
         """Nothing can lower the capabilities of a character with no sheet, so the rows that
