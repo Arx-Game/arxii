@@ -17,9 +17,17 @@ from django.utils import timezone
 
 from actions.base import Action
 from actions.definitions.doors import ExitHere
-from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    InputRefused,
+    RefusalReason,
+)
 from actions.inputs.kinds import Choice, InputKind, Number, Record, Target
-from actions.inputs.shapes import Here, NamedRow, Shape, best_named
+from actions.inputs.shapes import Here, NamedRow, Shape, best_named, perceives
+from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
 from evennia_extensions.models import ExitProfile, RoomProfile
 from world.conditions.models import ConditionTemplate
@@ -717,3 +725,99 @@ class ShowDefensesAction(Action):
         if alarm is not None:
             lines.append(f"An alarm stands here: L{alarm.level}")
         return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass(frozen=True)
+class ThingInRoom(Shape):
+    """A thing in the actor's room that she perceives and that can take damage (it holds a
+    durability property), named by its name or an alias: a door, a wall, a vase.
+
+    The value is the object. The web sends its number under ``thing_id``.
+    """
+
+    needs_room: ClassVar[bool] = True
+
+    @staticmethod
+    def _things(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[ObjectDB]:
+        from world.combat.services.thing_damage import thing_durability  # noqa: PLC0415
+
+        room = actor.location
+        if room is None:
+            return []
+        return [
+            each
+            for each in room.contents
+            if each.pk != actor.pk and perceives(actor, each) and thing_durability(each)
+        ]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from evennia.objects.models import ObjectDB as _ObjectDB  # noqa: PLC0415
+
+        return isinstance(value, _ObjectDB) and any(
+            each.pk == value.pk for each in self._things(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._things(actor), lambda each: [each.key, *each.aliases.all()])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._things(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        thing_id = id_kwarg(raw_id)
+        return next((each for each in self._things(actor) if each.pk == thing_id), None)
+
+
+@dataclass
+class StartStructureRepairAction(Action):
+    """Open a project to repair the damage a thing in the room has taken (#5350).
+
+    Repair is a project: it is funded like any other and the damage is emptied when it
+    completes. The owner or a tenant of the room it stands in opens it.
+    """
+
+    key: str = "start_structure_repair"
+    name: str = "Repair"
+    icon: str = "hammer"
+    category: str = "locations"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"thing": Target(ThingInRoom())}
+
+    def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
+        from world.combat.services.thing_damage import ThingNotTough  # noqa: PLC0415
+        from world.room_features.exceptions import (  # noqa: PLC0415
+            NothingToRepair,
+            RepairUnderWay,
+        )
+        from world.room_features.services import (  # noqa: PLC0415
+            can_modify_room_features,
+            start_structure_repair,
+        )
+
+        thing = kwargs["thing"]
+        persona = _resolve_active_persona(actor)
+        if persona is None:
+            return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
+        if not can_modify_room_features(persona, thing.location):
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
+
+        name = f"The {thing.get_display_name(actor)}"
+        try:
+            project = start_structure_repair(persona=persona, thing=thing)
+        except (ThingNotTough, NothingToRepair):
+            refused = InputRefused(
+                TARGET_INVALID_MESSAGE,
+                RefusalReason.LACKS_PROPERTY,
+                {"target": name, "property": "damaged"},
+            )
+            return ActionResult(success=False, message=refused.user_message)
+        except RepairUnderWay:
+            return cannot_now(RefusalReason.REPAIR_UNDER_WAY, target=name)
+        return ActionResult(
+            success=True,
+            message=f"A project to repair {thing.get_display_name(actor)} begins.",
+            data={"project_id": project.pk},
+        )

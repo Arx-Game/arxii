@@ -21,3 +21,17 @@ class RoomAlreadyHasFeatureError(RoomFeatureError):
     """
 
     user_message = "This room already has a feature installed."
+
+
+class NothingToRepair(RoomFeatureError):
+    """Raised when a repair is started on a thing that has taken no damage.
+
+    The action answers with the shared refusal; no line is written here.
+    """
+
+
+class RepairUnderWay(RoomFeatureError):
+    """Raised when a repair is started on a thing a repair project is already open for.
+
+    The action answers with the shared refusal; no line is written here.
+    """

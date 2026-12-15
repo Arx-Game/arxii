@@ -86,6 +86,15 @@ def _durable_property(thing: ObjectDB) -> tuple[PropertyDurability, int] | None:
     return best
 
 
+def thing_durability(thing: ObjectDB) -> PropertyDurability | None:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    """The durability row ``thing`` is tough by (the one at its highest value), or None.
+
+    Its repair terms (what a repair project is funded to, and for how long) are on the row.
+    """
+    found = _durable_property(thing)
+    return None if found is None else found[0]
+
+
 def thing_toughness_level(
     thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
     *,

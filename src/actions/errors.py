@@ -74,6 +74,7 @@ class RefusalReason(StrEnum):
     NO_CITY = "no_city"
     NO_CROWN_VOTE = "no_crown_vote"
     NO_DOMAIN = "no_domain"
+    REPAIR_UNDER_WAY = "repair_under_way"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -117,6 +118,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_CITY: "No city claims this ground.",
     RefusalReason.NO_CROWN_VOTE: "No vote is open.",
     RefusalReason.NO_DOMAIN: "You don't run any domains.",
+    RefusalReason.REPAIR_UNDER_WAY: "{target} is already being repaired.",
 }
 
 

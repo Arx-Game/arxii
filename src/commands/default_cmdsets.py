@@ -163,6 +163,7 @@ from commands.quirks import CmdLike, CmdQuirk, CmdStruggle  # #5381: likes and s
 from commands.react import CmdReact
 from commands.reflection import CmdReflect  # #5124
 from commands.relationships import CmdRelationship
+from commands.repair import CmdRepair  # #5350
 from commands.resonance import CmdResonance
 from commands.retire import CmdRetire  # #2287
 from commands.ritual import CmdRitual
@@ -321,6 +322,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdUnlock,
             CmdPick,
             CmdBreak,
+            CmdRepair,
             CmdOpenWindow,
             CmdCloseWindow,
             CmdRitual,

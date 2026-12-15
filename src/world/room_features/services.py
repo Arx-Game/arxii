@@ -22,6 +22,7 @@ from world.room_features.constants import (
 )
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
     from evennia.objects.objects import DefaultObject
 
     from evennia_extensions.models import RoomProfile
@@ -648,6 +649,98 @@ def complete_defense_installation(
         )
     else:
         _install_or_level_alarm(details.target_room_profile, details.target_level)
+
+
+# ---------------------------------------------------------------------------
+# STRUCTURE_REPAIR Project (#5350): repair is a project
+# ---------------------------------------------------------------------------
+
+
+def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    """Open a ``STRUCTURE_REPAIR`` project that empties the damage ``thing`` has taken.
+
+    What the project is funded to, and the days it has, are the thing's durability row's
+    ``repair_threshold`` and ``repair_days``: staff author them with the rest of how tough
+    that kind of thing is. Raises ``ThingNotTough`` for a thing nothing can damage,
+    ``NothingToRepair`` for one with no damage, and ``RepairUnderWay`` when a repair of it is
+    already open.
+    """
+    from datetime import timedelta  # noqa: PLC0415
+
+    from django.db import transaction  # noqa: PLC0415
+    from django.utils import timezone as _tz  # noqa: PLC0415
+
+    from world.combat.services.thing_damage import (  # noqa: PLC0415
+        ThingNotTough,
+        thing_durability,
+    )
+    from world.mechanics.models import ObjectDamage  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
+    from world.projects.models import Project  # noqa: PLC0415
+    from world.room_features.exceptions import NothingToRepair, RepairUnderWay  # noqa: PLC0415
+    from world.room_features.models import StructureRepairDetails  # noqa: PLC0415
+
+    durability = thing_durability(thing)
+    if durability is None:
+        raise ThingNotTough
+    damage = ObjectDamage.objects.filter(objectdb=thing).first()
+    if damage is None or (damage.damage_taken == 0 and damage.broken_at is None):
+        raise NothingToRepair
+    if StructureRepairDetails.objects.filter(
+        damage=damage,
+        applied_at__isnull=True,
+        project__status__in=(ProjectStatus.PLANNING, ProjectStatus.ACTIVE),
+    ).exists():
+        raise RepairUnderWay
+
+    now = _tz.now()
+    with transaction.atomic():
+        project = Project.objects.create(
+            kind=ProjectKind.STRUCTURE_REPAIR,
+            completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
+            owner_persona=persona,
+            started_at=now,
+            time_limit=now + timedelta(days=durability.repair_days),
+            threshold_target=durability.repair_threshold,
+            description=f"Repair {thing.key}",
+        )
+        StructureRepairDetails.objects.create(project=project, damage=damage)
+    return project
+
+
+def complete_structure_repair(
+    project: Project,
+    outcome_tier: CheckOutcome | None = None,  # noqa: ARG001
+) -> None:
+    """Kind handler: empty the repaired thing's damage and clear its broken stamp, once.
+
+    Registered ``success_only``: a repair that lapsed unfunded leaves the damage as it was.
+    The ``applied_at`` claim makes a second run change nothing.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from django.utils import timezone as _tz  # noqa: PLC0415
+
+    from world.room_features.models import StructureRepairDetails  # noqa: PLC0415
+
+    with transaction.atomic():
+        now = _tz.now()
+        claimed = StructureRepairDetails.objects.filter(
+            project=project, applied_at__isnull=True
+        ).update_with_reason(reason="issue #3817: intentional atomic write", applied_at=now)
+        if not claimed:
+            return
+        details = StructureRepairDetails.objects.select_related("damage").get(project=project)
+        # The update above is a raw write; the identity map keeps this instance as it was.
+        details.applied_at = now
+        damage = details.damage
+        damage.damage_taken = 0
+        damage.broken_at = None
+        damage.save(update_fields=["damage_taken", "broken_at"])
 
 
 def _install_or_level_bars(exit_profile, target_level: int) -> None:
