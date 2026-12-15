@@ -13,6 +13,15 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions.beat_routing import resolve_routed_beat
+from actions.definitions.encounter_inputs import (
+    CharacterHere,
+    EncounterOpponent,
+    EncounterParticipant,
+    NamedNpc,
+)
+from actions.definitions.magic_shapes import PositionHere
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Target, Text
+from actions.inputs.shapes import NamedRow
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
@@ -20,7 +29,14 @@ from commands.utils.gm_resolution import (
     resolve_account_or_none,
     resolve_model_by_pk_or_name,
 )
-from world.combat.constants import OpponentStatus, OpponentTier
+from world.combat.constants import (
+    OpponentStatus,
+    OpponentTier,
+    PaceMode,
+    RiskLevel,
+    StakesLevel,
+)
+from world.combat.models import CreatureTemplate
 from world.gm.constants import GMLevel
 from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 from world.scenes.constants import RoundStatus
@@ -34,7 +50,6 @@ if TYPE_CHECKING:
         CombatEncounter,
         CombatOpponent,
         CombatParticipant,
-        CreatureTemplate,
         EscalationCurve,
     )
     from world.combat.scaling import OpponentStatBlock
@@ -55,6 +70,18 @@ _NO_GM_PERMISSION = "Only the scene's GM or staff can do that."
 _NO_ACTIVE_SCENE = "There is no active scene here to start an encounter in."
 _NO_BEAT_PERMISSION = "Only that beat's story Lead GM or staff may route an encounter onto it."
 _BAD_OPPONENT_LEVEL = f"Level must be a whole number from 1 to {MAX_CHALLENGE_LEVEL}."
+
+# The typed options of a new opponent: ``tier=``, ``pool=`` and ``level=`` anywhere in the line.
+# The web sends the threat pool as ``threat_pool_id``, which the body reads as well.
+_OPPONENT_OPTIONS: dict[str, InputKind] = {
+    "tier": Choice(OpponentTier, optional=True),
+    "pool": Number(minimum=1, optional=True),
+    "level": Number(minimum=1, optional=True),
+}
+
+
+def _creature_templates(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return CreatureTemplate.objects.all()
 
 
 def _encounter_in_room(
@@ -300,7 +327,7 @@ def _resolve_add_opponent_inputs(
 
     name = kwargs.get("name") or default_name
     tier = kwargs.get("tier")
-    threat_pool_id = kwargs.get("threat_pool_id")
+    threat_pool_id = kwargs.get("pool", kwargs.get("threat_pool_id"))
     description = kwargs.get("description", "")
     position_id = kwargs.get("position_id")
 
@@ -345,6 +372,13 @@ class AddOpponentAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "position": Target(PositionHere(), optional=True, wire=IdUnder("position_id")),
+        "name": Text(optional=True),
+        "persona": Record(NamedNpc(), optional=True, wire=IdUnder("persona_id")),
+        **_OPPONENT_OPTIONS,
+    }
 
     def execute(
         self,
@@ -438,7 +472,6 @@ def _resolve_spawn_creature_inputs(
     command layer, exactly as ``_handle_add`` does for ``AddOpponentAction``).
     """
     from world.areas.positioning.models import Position  # noqa: PLC0415
-    from world.combat.models import CreatureTemplate  # noqa: PLC0415
 
     template_ref = kwargs.get("template")
     position_id = kwargs.get("position_id")
@@ -447,10 +480,14 @@ def _resolve_spawn_creature_inputs(
         return ActionResult(success=False, message="A creature template is required.")
 
     try:
-        template = resolve_model_by_pk_or_name(
-            CreatureTemplate,
-            str(template_ref),
-            not_found_msg=f"No creature template named {template_ref!r} found.",
+        template = (
+            template_ref
+            if isinstance(template_ref, CreatureTemplate)
+            else resolve_model_by_pk_or_name(
+                CreatureTemplate,
+                str(template_ref),
+                not_found_msg=f"No creature template named {template_ref!r} found.",
+            )
         )
     except CommandError as err:
         return ActionResult(success=False, message=str(err))
@@ -490,6 +527,12 @@ class SpawnCreatureAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "template": Record(NamedRow(CreatureTemplate, _creature_templates)),
+        "position": Target(PositionHere(), optional=True, wire=IdUnder("position_id")),
+        "level": Number(minimum=1, optional=True),
+    }
 
     def execute(
         self,
@@ -545,6 +588,10 @@ class RemoveOpponentAction(Action):
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Record(EncounterOpponent(), wire=IdUnder("opponent_id"))
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -587,6 +634,14 @@ class AddEncounterParticipantAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(
+            CharacterHere(for_encounter=True),
+            kwarg_for_web="character_sheet_id",
+            wire=IdUnder("character_sheet_id"),
+        )
+    }
 
     def execute(
         self,
@@ -636,6 +691,10 @@ class RemoveEncounterParticipantAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "participant": Record(EncounterParticipant(), wire=IdUnder("participant_id"))
+    }
 
     def execute(
         self,
@@ -813,6 +872,14 @@ class UpdateEncounterSettingsAction(Action):
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "stakes_level": Choice(StakesLevel, optional=True),
+        "risk_level": Choice(RiskLevel, optional=True),
+        "pace_mode": Choice(PaceMode, optional=True),
+        "pace_timer_minutes": Number(minimum=1, optional=True),
+        "escalation_curve": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -835,6 +902,56 @@ class UpdateEncounterSettingsAction(Action):
 
         update_encounter_settings(encounter, **validated)
         return ActionResult(success=True, message="Encounter settings updated.")
+
+
+@dataclass
+class SetEncounterStakesAction(UpdateEncounterSettingsAction):
+    """GM: change the live encounter's stakes level (#3383)."""
+
+    key: str = "set_encounter_stakes"
+    name: str = "Set Encounter Stakes"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"stakes_level": Choice(StakesLevel)}
+
+
+@dataclass
+class SetEncounterRiskAction(UpdateEncounterSettingsAction):
+    """GM: change the live encounter's risk level (#3383)."""
+
+    key: str = "set_encounter_risk"
+    name: str = "Set Encounter Risk"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"risk_level": Choice(RiskLevel)}
+
+
+@dataclass
+class SetEncounterPaceAction(UpdateEncounterSettingsAction):
+    """GM: change the live encounter's pace mode (#3383)."""
+
+    key: str = "set_encounter_pace"
+    name: str = "Set Encounter Pace"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"pace_mode": Choice(PaceMode)}
+
+
+@dataclass
+class SetEncounterTimerAction(UpdateEncounterSettingsAction):
+    """GM: change the live encounter's round timer, in minutes (#3383)."""
+
+    key: str = "set_encounter_timer"
+    name: str = "Set Encounter Timer"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"pace_timer_minutes": Number(minimum=1)}
+
+
+@dataclass
+class SetEncounterCurveAction(UpdateEncounterSettingsAction):
+    """GM: set the live encounter's escalation curve, or clear it with ``none`` (#3552)."""
+
+    key: str = "set_encounter_curve"
+    name: str = "Set Encounter Curve"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"escalation_curve": Text()}
 
 
 @dataclass
@@ -879,6 +996,8 @@ class PreviewOpponentDefaultsAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {"tier": Choice(OpponentTier)}
 
     def _tier_label(self, tier: str) -> str:
         return dict(OpponentTier.choices).get(tier, tier)
@@ -1083,6 +1202,8 @@ class CreateEncounterAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {"pace_mode": Choice(PaceMode, optional=True)}
 
     def execute(
         self,

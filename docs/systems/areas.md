@@ -800,11 +800,10 @@ position graph, mirroring `CmdPlaces`' shape:
 
 Registered in `commands/default_cmdsets.py` alongside `CmdPlaces`.
 
-**`src/commands/encounter.py`** — `CmdEncounter add <name> <tier> [pool [position]]
-[level=<number>]` (#3385, level #5405)
-gained an optional 4th token: a position name, resolved via the same shared
-`resolve_position_by_name(room, name)` helper `CmdPosition` uses
-(`commands/utils/gm_resolution.py`), forwarded as `position_id` to `AddOpponentAction` —
+**`src/commands/encounter.py`** — `CmdEncounter add [tier=<tier>] [pool=<number>]
+[level=<number>] [<position>=]<name>` (#3385, level #5405, forms #5350)
+takes a position name before the equals sign, found by exact name in the room by the same
+`PositionHere` input `CmdPosition` reads, and forwarded as `position_id` to `AddOpponentAction` —
 closing telnet's gap with the web `AddOpponentDialog`, which has taken a position since #2005.
 
 ### Shared Serializers [BUILT & WIRED]

@@ -19,8 +19,9 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.definitions.encounter_inputs import CharacterHere
 from actions.errors import NOT_IN_ROOM_MESSAGE
-from actions.inputs.kinds import InputKind, Number, Target
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
@@ -31,6 +32,7 @@ from actions.types import (
     TargetType,
     character_of,
 )
+from world.combat.constants import OpponentTier
 
 # A pending challenge by its number, left out when there is only one.
 _CHALLENGE_NUMBER = Number(minimum=1, optional=True)
@@ -723,6 +725,19 @@ class ProposeLethalDuelAction(Action):
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
 
+    # ``opponent`` and ``pool`` are what a line types; the web sends ``opponent_name`` and
+    # ``threat_pool_id``, which the body reads as well.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(
+            CharacterHere(),
+            kwarg_for_web="character_sheet_id",
+            wire=IdUnder("character_sheet_id"),
+        ),
+        "opponent": Text(optional=True),
+        "tier": Choice(OpponentTier, optional=True),
+        "pool": Number(minimum=1, optional=True),
+    }
+
     def execute(  # noqa: PLR0913
         self,
         actor: ObjectDB,
@@ -751,6 +766,8 @@ class ProposeLethalDuelAction(Action):
         if not _actor_may_gm_scene(actor, scene):
             return ActionResult(success=False, message="Only the scene's GM or staff can do that.")
 
+        opponent_name = kwargs.get("opponent") or opponent_name
+        threat_pool_id = kwargs.get("pool") or threat_pool_id
         if not character_sheet_id or not opponent_name or not tier or not threat_pool_id:
             return ActionResult(
                 success=False,

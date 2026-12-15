@@ -225,48 +225,28 @@ read it when working on a specific command. The traps that apply to every comman
   (#3657: the web feed got the call and the narration carried no id, so a telnet target was
   never prompted) and echoes the narration to telnet bystanders on commit. No business logic
   in the command.
-- **`encounter.py`**: `CmdEncounter` (`encounter`, #1494, create #3388) — the GM
-  combat-encounter lifecycle namespace, thin over the Actions in
-  `actions/definitions/gm_combat.py` (`create`/alias `start`/`begin`/`resolve`/`add`/`default`/
-  `addpc`/`removepc`/`removenpc`/`pause`/`end`/`stakes`/`risk`/`pace`/`timer`;
-  `removenpc` added #3382 — pull a live `CombatOpponent` out of the fight without a
-  defeat/flee, symmetric with `removepc`).
-  `encounter create [pace]` (#3388, alias `start`) dispatches
-  `CreateEncounterAction` — the telnet parity gap this closed (every other lifecycle verb already
-  had a telnet face; only starting the fight didn't). It resolves the actor's room's active
-  scene via `get_active_scene()` and is gated by the shared
-  `world.combat.permissions.can_create_encounter_for_scene` (staff/scene-GM/scene-co-owner) —
-  deliberately **broader** than every other subverb below, which are gated by
-  `_actor_may_gm_encounter` (staff or `encounter.scene.is_gm(account)`) in the Action layer —
-  reads the same `SceneParticipation.is_gm` flag `enroll_present_table_gms`/
-  `GrantSceneGMAction`/`_enroll_lead_gm_on_scene` write (#2113), since those act on an
-  *existing* encounter's established GM while creation mirrors the web "Start encounter"
-  button's broader "may administer this scene" gate. `pace` is an optional token
-  (`timed`/`ready`/`manual`, default `timed`). No business logic in the command.
-  `add <name> <tier> [pool [position]]` (#3385) gained an optional trailing position token —
-  resolved against the caller's room via the same shared `resolve_position_by_name` helper
-  `CmdPosition` uses (`commands/utils/gm_resolution.py`) and forwarded as `position_id` to
-  `AddOpponentAction`, closing telnet's gap with the web `AddOpponentDialog`'s position
-  picker (#2005). A `level=<number>` token (#5405), taken out before the positional parse, is
-  forwarded as `level`; the action refuses one that is not 1-30 or is above the GM's rank
-  limit.
-  `encounter stakes|risk|pace|timer|curve <value>` (#3383, `curve` #3552) all dispatch the
-  single `UpdateEncounterSettingsAction` (key `update_encounter_settings`), each supplying
-  exactly one of `stakes_level`/`risk_level`/`pace_mode`/`pace_timer_minutes`/
-  `escalation_curve` - the telnet face of the web `CombatEncounterViewSet.update_settings`
-  PATCH action (`PATCH /api/combat/{id}/settings/`); both converge on
-  `world.combat.services.update_encounter_settings`. `curve <name|none>` passes the raw name
-  (or the literal `none`) through as `escalation_curve`; the action layer resolves it
-  case-insensitively to an `EscalationCurve` (or `None` to clear it), rejecting an unknown
-  name before the service ever runs. Five small subverbs rather than one combined settings
-  grammar, matching every other subverb here taking one positional value.
-  `encounter duel <character> <name> <tier> <pool>` (#3068) is the odd one out — it dispatches
-  `ProposeLethalDuelAction` (`actions/definitions/duels.py`), gated on the current *scene's*
-  GM/owner-or-staff standing (not "an active encounter here" — a lethal duel is its own
-  standalone DUEL encounter, opened only once the targeted PC accepts via `duel accept`
-  (`duels.py`'s `CmdDuel`), never forced). `<character>` must be present in the GM's room;
-  `<name>` is the significant NPC's display name (single token, no spaces — same limitation
-  `add`'s NPC name already has); `<tier>` must be `elite`/`boss`/`hero_killer`.
+- **`encounter.py`**: `CmdEncounter` (`encounter`, #1494, create #3388, #5350) — the GM
+  combat-encounter lifecycle namespace, read through forms. Each sub-verb is a form that reaches
+  an action in `actions/definitions/gm_combat.py` (the inputs that need a shape are in
+  `actions/definitions/encounter_inputs.py`; the web sends the same rows by number under the
+  usual `<name>_id` key). Grammar: `encounter create|start [<timed|ready|manual>]`,
+  `begin`, `resolve`, `pause`, `end`, `default <tier>`, `addpc <character>`, `removepc
+  <participant>`, `removenpc <opponent>` (#3382), `spawn <template> [at <position>]` (#3424),
+  `stakes <level>`, `risk <level>`, `pace <mode>`, `timer <minutes>`, `curve <name|none>`
+  (#3383, #3552; each is a thin action over `UpdateEncounterSettingsAction`:
+  `set_encounter_stakes`, `set_encounter_risk`, `set_encounter_pace`, `set_encounter_timer`,
+  `set_encounter_curve`), and the three that carry options, typed before the name:
+  `encounter add [tier=<tier>] [pool=<number>] [level=<number>] [<position>=]<name>` (#3385,
+  #5405), `encounter addnamed [tier=<tier>] [pool=<number>] <named NPC>` (#4373) and
+  `encounter duel [tier=<tier>] [pool=<number>] <character>=<opponent>` (#3068). A name may hold
+  spaces; a pool is a number; a position is found by its exact name in the room. `create` is
+  gated by `can_create_encounter_for_scene` (staff, scene GM or co-owner), broader than every
+  other sub-verb, which `_actor_may_gm_encounter` gates (staff or `encounter.scene.is_gm`);
+  `duel` is gated on the scene's GM, owner or staff and only proposes a lethal duel, which opens
+  once the targeted player accepts with `duel accept`. An opponent, a fighter or a character is
+  found only for the one who runs the fight: anyone else is told `'<typed>' not found.`, so a
+  typed name tells them nothing about who is in it. Typed in
+  `commands/tests/test_encounter_gm_lifecycle_e2e.py`.
 - **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, and the old `restore_sense` word is gone). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`); `_extract_aim` splits it off before the pull keywords, its text runs to the next `pull=`/`tier=` token, the `/invoke` clause or the end of the line, and `feed`/`drain` take it before their `= <mode>` is read. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`; it was "You move to restore_sense Hobb."), and "Whom do you want to calm?" names the typed word. A telnet request is sent with no pose, so the room reads nothing until its result. `CmdAccept` (extended to check offer registry first; consent
   fall-through unchanged), `CmdDecline` (`decline`, alias `deny`) — target responses. All call `create_action_request` / `respond_to_action_request` — the same service the web viewset calls.
   Every player path (the verb in and out of a scene, no target, an absent name, `accept`,

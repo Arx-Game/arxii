@@ -486,7 +486,7 @@ affiliation brings, and the predicate widget for each rule's test.
   persona's own character with the template's stats. A GM may also add one to a live
   encounter: `AddOpponentAction` (`persona_id`), the web `POST /api/combat/<id>/add_opponent/`
   (`persona_id`, name defaults to the persona's) and telnet
-  `encounter addnamed <tier> <pool> <named NPC>`; add_opponent's custody APPEAR gate applies.
+  `encounter addnamed [tier=<tier>] [pool=<number>] <named NPC>`; add_opponent's custody APPEAR gate applies.
   Only personas the story already uses may stand, unless the GM is staff:
   `story_npc_personas(story)` (`stories/services/cast.py`) is the primary personas of sheets
   named by the story's NPC fate stakes or protected subjects or a beat's regard requirement,

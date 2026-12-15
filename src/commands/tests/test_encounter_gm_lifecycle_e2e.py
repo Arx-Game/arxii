@@ -146,7 +146,7 @@ class EncounterGMLifecycleE2ETest(TestCase):
         # ---- Step 2: add a second opponent -------------------------------
         msgs = _run_cmd(
             self.gm_actor,
-            f"add Soldier {OpponentTier.MOOK} {self.threat_pool.name}",
+            f"add tier={OpponentTier.MOOK} pool={self.threat_pool.pk} Soldier",
         )
         self.assertIn("opponent 'soldier' added", " ".join(msgs).lower())
 
@@ -194,6 +194,74 @@ class EncounterGMLifecycleE2ETest(TestCase):
         self.assertEqual(self.encounter.status, RoundStatus.COMPLETED)
         self.assertEqual(self.encounter.outcome, EncounterOutcome.ABANDONED)
 
+    def test_every_sub_verb_reads_its_line(self) -> None:
+        """Each sub-verb is typed through the handler's forms, and a refusal is a shared line."""
+
+        def told(caller, args: str) -> str:
+            return " ".join(_run_cmd(caller, args))
+
+        self.assertIn("encounter create <timed|ready|manual>", told(self.gm_actor, ""))
+        self.assertIn(
+            "encounter stakes <local|regional|national|continental|world>",
+            told(self.gm_actor, "stakes"),
+        )
+        self.assertIn(
+            "'stakes_level' must be one of: local, regional, national, continental, world.",
+            told(self.gm_actor, "stakes bogus"),
+        )
+
+        self.assertIn("Encounter settings updated.", told(self.gm_actor, "stakes regional"))
+        self.assertIn("Encounter settings updated.", told(self.gm_actor, "risk high"))
+        self.assertIn("Encounter settings updated.", told(self.gm_actor, "pace manual"))
+        self.assertIn("Encounter settings updated.", told(self.gm_actor, "timer 5"))
+        self.assertIn("Encounter settings updated.", told(self.gm_actor, "curve none"))
+        self.encounter.refresh_from_db()
+        self.assertEqual(
+            (self.encounter.stakes_level, self.encounter.risk_level, self.encounter.pace_mode),
+            (StakesLevel.REGIONAL, RiskLevel.HIGH, "manual"),
+        )
+        self.assertEqual(self.encounter.pace_timer_minutes, 5)
+        self.assertIn("Tier: ", told(self.gm_actor, "default boss"))
+
+        # A new opponent: the options come first, and the name takes the rest of the line.
+        self.assertIn(
+            "Name, tier, and threat pool are required.", told(self.gm_actor, "add Gorehorn")
+        )
+        self.assertIn(
+            "Opponent 'Gorehorn the Old' added",
+            told(self.gm_actor, f"add tier=mook pool={self.threat_pool.pk} Gorehorn the Old"),
+        )
+        self.assertIn(
+            "Opponent 'Wolf' added",
+            told(self.gm_actor, f"add tier=mook pool={self.threat_pool.pk} level=2 Wolf"),
+        )
+        self.assertEqual(CombatOpponent.objects.get(name="Wolf").level, 2)
+
+        # Removing and adding fighters, found by number or by name.
+        self.assertIn(
+            "Opponent 'Wolf' removed from the encounter.", told(self.gm_actor, "removenpc Wolf")
+        )
+        self.assertIn("'Wolf' not found.", told(self.gm_actor, "removenpc Wolf"))
+        self.assertIn(
+            "JourneyPlayer removed from the encounter.",
+            told(self.gm_actor, "removepc JourneyPlayer"),
+        )
+        self.assertIn(
+            "JourneyPlayer added to the encounter.", told(self.gm_actor, "addpc JourneyPlayer")
+        )
+        self.assertIn("'Nobody' not found.", told(self.gm_actor, "addpc Nobody"))
+
+        # A lethal duel is proposed to a player here.
+        self.assertIn(
+            "You propose a lethal duel: Warlord vs JourneyPlayer.",
+            told(self.gm_actor, f"duel tier=boss pool={self.threat_pool.pk} JourneyPlayer=Warlord"),
+        )
+
+        # A player who does not run the fight is told nothing is found, never who is in it.
+        self.assertIn("Only the scene's GM or staff can do that.", told(self.player_actor, "pause"))
+        self.assertIn("'Grunt' not found.", told(self.player_actor, "removenpc Grunt"))
+        self.assertIn("'JourneyGM' not found.", told(self.player_actor, "addpc JourneyGM"))
+
 
 class EncounterCreateE2ETest(TestCase):
     """E2E telnet journey: ``encounter create`` (#3388) -- the gap the audit named.
@@ -238,7 +306,7 @@ class EncounterCreateE2ETest(TestCase):
 
         msgs = _run_cmd(
             self.gm_actor,
-            f"add Soldier {OpponentTier.MOOK} {self.threat_pool.name}",
+            f"add tier={OpponentTier.MOOK} pool={self.threat_pool.pk} Soldier",
         )
         self.assertIn("opponent 'soldier' added", " ".join(msgs).lower())
         self.assertTrue(CombatOpponent.objects.filter(encounter=encounter, name="Soldier").exists())

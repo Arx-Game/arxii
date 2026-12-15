@@ -507,7 +507,7 @@ class AddEncounterParticipantActionTests(GMCombatActionTestBase):
     def test_resolves_character_by_name(self) -> None:
         result = AddEncounterParticipantAction().run(
             self.gm_actor,
-            character_sheet_id="joiner_actor",
+            character="joiner_actor",
         )
         self.assertTrue(result.success, result.message)
 
@@ -557,7 +557,7 @@ class RemoveEncounterParticipantActionTests(GMCombatActionTestBase):
     def test_resolves_participant_by_character_name(self) -> None:
         result = RemoveEncounterParticipantAction().run(
             self.gm_actor,
-            participant_id="player_actor",
+            participant="player_actor",
         )
         self.assertTrue(result.success, result.message)
         self.participant.refresh_from_db()

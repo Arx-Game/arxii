@@ -138,7 +138,7 @@ class TableOwningGMAutoEnrollmentJourneyTest(TestCase):
 
         msgs = _run_encounter_cmd(
             self.gm_actor,
-            f"add Soldier {OpponentTier.MOOK} {threat_pool.name}",
+            f"add tier={OpponentTier.MOOK} pool={threat_pool.pk} Soldier",
         )
         self.assertIn("opponent 'soldier' added", " ".join(msgs).lower())
         self.assertTrue(CombatOpponent.objects.filter(encounter=encounter, name="Soldier").exists())
