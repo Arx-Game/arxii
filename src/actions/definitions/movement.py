@@ -33,9 +33,10 @@ from actions.errors import (
 )
 from actions.inputs.binding import offered_rows
 from actions.inputs.kinds import InputKind, Target
-from actions.inputs.requirements import IsItem
+from actions.inputs.requirements import IsItem, Open
 from actions.inputs.shapes import (
     Carried,
+    ContainerInReach,
     FaceScope,
     ItemOrRoomObject,
     KnownFace,
@@ -137,7 +138,11 @@ class GetAction(_ItemMovementAction):
 
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
+    # The owner and the container come first: the item is read from what it is in or on
+    # (``ItemSeen``), and a typed menu's wire carries both.
     inputs: ClassVar[dict[str, InputKind]] = {
+        "owner": Target(PersonSeen(), optional=True),
+        "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
         "target": Target(ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
     }
 

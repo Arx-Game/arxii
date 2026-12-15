@@ -893,7 +893,9 @@ class UseItemAction(Action):
     # The item is named on the web by the item menu's typed wire; the effect target by the
     # ``use_target`` wire the menu builds, so ``target`` is bound for a typed line only.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item": Target(ItemSeen(), kwarg_for_web=MENU_TARGET_KEY),
+        # A used item is one the actor carries or one on the floor, so it reads no owner and no
+        # container (a name of ``""`` is no input).
+        "item": Target(ItemSeen("", None), kwarg_for_web=MENU_TARGET_KEY),
         "target": Target(Present(held=True, room=True), optional=True),
     }
 
