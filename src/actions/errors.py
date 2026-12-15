@@ -46,6 +46,7 @@ class RefusalReason(StrEnum):
     NO_INTERACTION = "no_interaction"
     INTERACTION_ENDED = "interaction_ended"
     ALREADY_IN_INTERACTION = "already_in_interaction"
+    NO_FENCE = "no_fence"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -60,6 +61,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_FUNCTIONARY: "No {role} functionary is here.",
     RefusalReason.NO_INTERACTION: "You are not speaking with anyone.",
     RefusalReason.INTERACTION_ENDED: "That conversation has ended.",
+    RefusalReason.NO_FENCE: "No fence will see you.",
     RefusalReason.ALREADY_IN_INTERACTION: "You are already speaking with someone; end that first.",
 }
 
