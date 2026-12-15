@@ -2,7 +2,7 @@
 
 One focused test: a player types ``thread weave resonance=<name> trait=<name or id> name=<...>``
 and a ``Thread`` is woven through the full telnet path
-(``CmdWeaveThread.func()`` → ``resolve_action_args()`` → ``WeaveThreadAction.run()``
+(``CmdWeaveThread.func()`` → its form → ``WeaveThreadAction.run()``
 → ``weave_thread``), exactly as the web viewset reaches the same action.
 
 Sparse by design — the web side of the same action is covered by the weave
