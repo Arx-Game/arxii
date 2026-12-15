@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -73,6 +74,12 @@ class CollectFoodAction(Action):
         from world.agriculture.services import collect_field_food  # noqa: PLC0415
 
         field_instance = kwargs.get("field_instance")
+        if (
+            field_instance is None
+            and kwargs.get("field_instance_id") is None
+            and actor.location is None
+        ):
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if field_instance is None:
             field_instance = _resolve_field_instance(actor, kwargs.get("field_instance_id"))
         if field_instance is None:

@@ -327,6 +327,7 @@ class ActionRegistryTests(TestCase):
             "combat_combos",
             "demand_ransom",
             "comfort",
+            "list_acts",
             "combat_flee",
             "combat_cover",
             "combat_interpose",

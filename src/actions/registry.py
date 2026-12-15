@@ -11,6 +11,7 @@ from actions.definitions.accusations import (
     SmearAction,
     mint_accusation,
 )
+from actions.definitions.acts import ListActsAction
 from actions.definitions.allegiance import SendAwayAction
 from actions.definitions.almanach import (
     AlmanachAddGangAction,
@@ -1018,6 +1019,7 @@ _ALL_ACTIONS: list[Action] = [
     CombatCombosAction(),
     DemandRansomAction(),
     ComfortAction(),
+    ListActsAction(),
     StartSceneAction(),
     FinishSceneAction(),
     GrantSceneGMAction(),

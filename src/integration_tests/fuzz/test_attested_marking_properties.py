@@ -32,8 +32,8 @@ from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.constants import ActionCategory
+from actions.definitions.acts import act_lines
 from actions.definitions.journals import CreateJournalEntryAction
-from commands.acts import act_lines
 from commands.exceptions import CommandError
 from commands.reach import reach_kwargs_and_rest
 from world.character_sheets.factories import CharacterSheetFactory
