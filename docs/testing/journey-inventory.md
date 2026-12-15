@@ -769,7 +769,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `endorse poses` |  | `commands.endorse.CmdPoses` | `src/integration_tests/test_attested_resonance_journeys.py`, `src/integration_tests/test_masked_naming_journeys.py`, `src/integration_tests/test_playing_a_scene_journeys.py` |
 | `enthrall` |  | `commands.consent.CmdEntrance` | `src/commands/tests/test_consent_commands.py` |
 | `entry` |  | `commands.social.entrance_flourish.CmdEnter` | `frontend/src/missions/__tests__/computeLayout.test.ts`, `frontend/src/scenes/components/__tests__/EndorsementControl.test.tsx`, `src/actions/tests/test_gm_story_run_beat.py`, `src/actions/tests/test_typed_item_look.py` (+81) |
-| `entry flourish` |  | `commands.social.entrance_flourish.CmdFlourish` | `src/commands/tests/test_entrance_flourish_e2e.py` |
+| `entry flourish` |  | `commands.social.entrance_flourish.CmdFlourish` | `src/integration_tests/test_entrance_flourish_journeys.py` |
 | `event` | events | `commands.events.CmdEvent` | `src/actions/tests/test_fashion_actions.py`, `src/commands/tests/test_event_invite_command.py`, `src/flows/tests/test_evil_tag_flow.py`, `src/integration_tests/test_gatherings_coffers_and_wares_journeys.py` (+11) |
 | `evidence` |  | `commands.social.evidence.CmdEvidence` | `src/integration_tests/test_check_levels_journeys.py`, `src/integration_tests/test_minding_your_own_affairs_journeys.py`, `src/world/justice/tests/test_frame_jobs.py`, `src/world/progression/tests/test_random_scene_views.py` |
 | `expel` |  | `commands.expulsion.CmdExpel` | `src/integration_tests/pipeline/test_organization_telnet_e2e.py`, `src/integration_tests/test_masked_naming_journeys.py` |
