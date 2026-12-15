@@ -22,8 +22,8 @@ from django.db import transaction
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
 from actions.definitions.magic_shapes import ScenePersona
-from actions.definitions.maneuver_inputs import AnyFighter, LegacyIdInputs
-from actions.inputs.kinds import InputKind, Record, Target, Tool
+from actions.definitions.maneuver_inputs import AnyFighter, fighter_wire
+from actions.inputs.kinds import IdUnder, InputKind, Record, Target, Tool
 from actions.inputs.shapes import KnownTechnique, NamedRow
 from actions.target_resolution import character_in_front_of
 from actions.types import ActionResult, TargetFilters, TargetType
@@ -259,7 +259,7 @@ _TAUNT_NOT_IN_THE_FIGHT = "They are not in this fight."
 
 
 @dataclass
-class TauntAction(LegacyIdInputs, _SocialTemplateAction):
+class TauntAction(_SocialTemplateAction):
     """Taunt: mock, gloat at or provoke someone, in a scene or a fight (#5328).
 
     One action. Outside a fight it is a scene request the target answers (the request flow
@@ -276,7 +276,9 @@ class TauntAction(LegacyIdInputs, _SocialTemplateAction):
 
     # What ``combat taunt <name>`` types: an ally or an opponent of her fight. Optional: a taunt
     # out of a fight names its target as ``target``.
-    inputs: ClassVar[dict[str, InputKind]] = {"who": Target(AnyFighter(), optional=True)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "who": Target(AnyFighter(), optional=True, wire=fighter_wire)
+    }
 
     key: str = "taunt"
     name: str = "Taunt"
@@ -772,13 +774,25 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
         result.message = f"{result.message}\n{note}" if result.message else note
 
 
+def _aim_wire(face: Persona) -> dict[str, int]:
+    """The face an entrance is aimed at, under the key the consent check and the cast read."""
+    return {"target_persona_id": face.pk}
+
+
 @dataclass
-class EntranceAction(LegacyIdInputs, _SocialTemplateAction):
+class EntranceAction(_SocialTemplateAction):
     # What ``entry <technique>=<aim>`` types: a technique she knows, and a face that took part in
     # the scene. Both are optional: a plain entrance is a social check with no technique.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "technique": Tool(KnownTechnique(), optional=True, kwarg_for_web="technique_id"),
-        "aim": Target(ScenePersona(), optional=True, kwarg_for_web="target_persona_id"),
+        "technique": Tool(
+            KnownTechnique(),
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
+        "aim": Target(
+            ScenePersona(), optional=True, kwarg_for_web="target_persona_id", wire=_aim_wire
+        ),
     }
 
     key: str = "entrance"
@@ -787,14 +801,6 @@ class EntranceAction(LegacyIdInputs, _SocialTemplateAction):
     template_name: str = "Entrance"
     description: str = "Command attention through sheer force of personality on entering."
 
-    def _bind_inputs(self, context: ActionContext, actor: ObjectDB | None) -> ActionResult | None:
-        """Write the aimed-at face's number where the consent check and the cast read it."""
-        refusal = super()._bind_inputs(context, actor)
-        aim = context.kwargs.pop("aim", None)
-        if refusal is None and aim is not None:
-            context.kwargs["target_persona_id"] = aim.pk
-        return refusal
-
     def execute(
         self,
         actor: ObjectDB,
@@ -802,6 +808,7 @@ class EntranceAction(LegacyIdInputs, _SocialTemplateAction):
         **kwargs: Any,
     ) -> ActionResult:
         kwargs.pop("technique", None)
+        kwargs.pop("aim", None)
         technique_id = kwargs.pop("technique_id", None)
         if technique_id is not None:
             return self._execute_technique_entrance(
