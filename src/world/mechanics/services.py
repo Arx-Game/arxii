@@ -2876,7 +2876,7 @@ def end_engagement(
     ).delete()
 
 
-def property_damage_bonus(target: ObjectDB, damage_type: DamageType | None) -> int:
+def property_damage_bonus(target: ObjectDB | None, damage_type: DamageType | None) -> int:
     """Sum PropertyDamageModifier.modifier_value for target's active Properties.
 
     A property counts however the target has it: stored, tagged on its persona or granted by
@@ -2884,8 +2884,11 @@ def property_damage_bonus(target: ObjectDB, damage_type: DamageType | None) -> i
 
     Matches rows keyed on the specific damage_type plus rows with a null
     damage_type (applies to all types). Returns 0 when target carries no
-    matching Property (may be negative when a modifier reduces damage).
+    matching Property (may be negative when a modifier reduces damage). An opponent with no
+    game object (a boss phase's) carries none.
     """
+    if target is None:
+        return 0
     property_ids = list(read_properties([target])[target.pk])
     if not property_ids:
         return 0
