@@ -1,21 +1,20 @@
-"""Unit tests for the _resolve_resonance command helper (#1339).
+"""``flourish <resonance>`` reads a claimed resonance through its form (#1339, #5350).
 
-The E2E test covers the happy path. These cover the fiddly branching:
-numeric ID first, name fallback, and the claimed-resonance list on miss.
+The E2E test covers the happy path. These cover the fiddly branching: a number first, a name
+in any case, and the refusal on a miss.
 """
 
 from __future__ import annotations
 
-from django.test import TestCase, tag
+from django.test import TestCase
 
 from commands.exceptions import CommandError
-from commands.social.entrance_flourish import _resolve_resonance
+from commands.social.entrance_flourish import CmdFlourish
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
 
 
-@tag("postgres")
-class ResolveResonanceTests(TestCase):
+class FlourishResonanceFormTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.sheet = CharacterSheetFactory()
@@ -25,34 +24,34 @@ class ResolveResonanceTests(TestCase):
         CharacterResonanceFactory(character_sheet=cls.sheet, resonance=cls.embers)
         CharacterResonanceFactory(character_sheet=cls.sheet, resonance=cls.frost)
 
+    def _read(self, sheet: CharacterSheetFactory, args: str) -> dict:
+        cmd = CmdFlourish()
+        cmd.caller = sheet.character
+        cmd.args = args
+        cmd.raw_string = f"flourish {args}"
+        _ref, kwargs = cmd.parse_forms()
+        return kwargs
+
     def test_numeric_resolves_by_pk(self) -> None:
-        result = _resolve_resonance(str(self.embers.pk), self.sheet)
-        self.assertEqual(result, self.embers)
+        self.assertEqual(self._read(self.sheet, str(self.embers.pk))["resonance"], self.embers)
 
     def test_name_case_insensitive(self) -> None:
-        result = _resolve_resonance("embers", self.sheet)
-        self.assertEqual(result, self.embers)
+        self.assertEqual(self._read(self.sheet, "embers")["resonance"], self.embers)
 
     def test_name_exact_case(self) -> None:
-        result = _resolve_resonance("Frost", self.sheet)
-        self.assertEqual(result, self.frost)
+        self.assertEqual(self._read(self.sheet, "Frost")["resonance"], self.frost)
 
-    def test_numeric_falls_back_to_name_on_pk_miss(self) -> None:
-        # Non-existent PK that matches no name either → error listing claimed resonances
-        with self.assertRaises(CommandError) as ctx:
-            _resolve_resonance("999999", self.sheet)
-        self.assertIn("Embers", ctx.exception.msg)
-        self.assertIn("Frost", ctx.exception.msg)
+    def test_a_number_that_names_no_claimed_resonance_is_not_found(self) -> None:
+        with self.assertRaises(CommandError) as raised:
+            self._read(self.sheet, "999999")
+        self.assertEqual(str(raised.exception), "'999999' not found.")
 
-    def test_unknown_name_lists_claimed_resonances(self) -> None:
-        with self.assertRaises(CommandError) as ctx:
-            _resolve_resonance("Shadow", self.sheet)
-        self.assertIn("Embers", ctx.exception.msg)
-        self.assertIn("Frost", ctx.exception.msg)
+    def test_unknown_name_is_not_found(self) -> None:
+        with self.assertRaises(CommandError) as raised:
+            self._read(self.sheet, "Shadow")
+        self.assertEqual(str(raised.exception), "'Shadow' not found.")
 
-    def test_sheet_with_no_claimed_resonances(self) -> None:
-        # cls.bare_sheet has no CharacterResonance rows; "zzz_no_such_resonance_xyz"
-        # does not exist in the DB — so the "no claimed resonances" branch is taken.
-        with self.assertRaises(CommandError) as ctx:
-            _resolve_resonance("zzz_no_such_resonance_xyz", self.bare_sheet)
-        self.assertIn("no claimed resonances", ctx.exception.msg.lower())
+    def test_a_resonance_she_has_not_claimed_is_not_found(self) -> None:
+        with self.assertRaises(CommandError) as raised:
+            self._read(self.bare_sheet, "Embers")
+        self.assertEqual(str(raised.exception), "'Embers' not found.")
