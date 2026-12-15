@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions import battle_shapes
-from actions.definitions.battle_shapes import BattleAimShape, IdsFromBound, staging_battle
+from actions.definitions.battle_shapes import BattleAimShape, staging_battle
 from actions.definitions.beat_routing import resolve_routed_beat
-from actions.inputs.kinds import Choice, Flag, InputKind, Number, Record, Target, Text
+from actions.inputs.kinds import Choice, Flag, IdUnder, InputKind, Number, Record, Target, Text
 from actions.inputs.shapes import KnownTechnique, RealPerson
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, PersonInput, TargetType
@@ -235,7 +235,7 @@ class ConcludeBattleAction(Action):
 
 
 @dataclass
-class DeclareBattleActionAction(IdsFromBound, Action):
+class DeclareBattleActionAction(Action):
     """Declare a battle action (any BattleActionKind) for the current round.
 
     Typed, the kind and its target are one phrase (``aim``: ``strike side``, ``repel place
@@ -252,9 +252,10 @@ class DeclareBattleActionAction(IdsFromBound, Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "aim": Record(BattleAimShape(), optional=True),
-        "technique": Record(KnownTechnique(), kwarg_for_web="technique_id"),
+        "technique": Record(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
     }
-    id_keys: ClassVar[dict[str, str]] = {"technique": "technique_id"}
 
     def execute(
         self,
@@ -339,15 +340,18 @@ class DeclareBattleActionAction(IdsFromBound, Action):
 
 
 @dataclass
-class ChallengeChampionDuelAction(IdsFromBound, Action):
+class ChallengeChampionDuelAction(Action):
     """Issue a Champion duel at a BattlePlace against a GM-authored boss (#1710)."""
 
     # Typed, ``duel <front> vs <boss name>``; the web names the front's id and the opponent.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "place": Record(battle_shapes.my_front(), kwarg_for_web="battle_place_id"),
+        "place": Record(
+            battle_shapes.my_front(),
+            kwarg_for_web="battle_place_id",
+            wire=IdUnder("battle_place_id"),
+        ),
         "boss": Text(optional=True),
     }
-    id_keys: ClassVar[dict[str, str]] = {"place": "battle_place_id"}
 
     key: str = "challenge_champion_duel"
     name: str = "Challenge Champion Duel"
@@ -419,7 +423,7 @@ class ChallengeChampionDuelAction(IdsFromBound, Action):
 
 
 @dataclass
-class OpenPlaceEncounterAction(IdsFromBound, Action):
+class OpenPlaceEncounterAction(Action):
     """Open a general party encounter at a BattlePlace (#2008).
 
     GM verb, battle-scoped — re-verifies ``_actor_may_gm_battle`` (mirrors
@@ -428,9 +432,12 @@ class OpenPlaceEncounterAction(IdsFromBound, Action):
     """
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "place": Record(battle_shapes.run_front(), kwarg_for_web="battle_place_id"),
+        "place": Record(
+            battle_shapes.run_front(),
+            kwarg_for_web="battle_place_id",
+            wire=IdUnder("battle_place_id"),
+        ),
     }
-    id_keys: ClassVar[dict[str, str]] = {"place": "battle_place_id"}
 
     key: str = "open_place_encounter"
     name: str = "Open Front Encounter"
@@ -476,7 +483,7 @@ class OpenPlaceEncounterAction(IdsFromBound, Action):
 
 
 @dataclass
-class JoinPlaceEncounterAction(IdsFromBound, Action):
+class JoinPlaceEncounterAction(Action):
     """Join a party encounter open at a stationed BattlePlace (#2008).
 
     Player verb (unlike the GM-gated ``OpenPlaceEncounterAction``). Enforces that
@@ -487,9 +494,12 @@ class JoinPlaceEncounterAction(IdsFromBound, Action):
     """
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "place": Record(battle_shapes.my_front(), kwarg_for_web="battle_place_id"),
+        "place": Record(
+            battle_shapes.my_front(),
+            kwarg_for_web="battle_place_id",
+            wire=IdUnder("battle_place_id"),
+        ),
     }
-    id_keys: ClassVar[dict[str, str]] = {"place": "battle_place_id"}
 
     key: str = "join_place_encounter"
     name: str = "Join Front Encounter"
@@ -615,7 +625,7 @@ def _format_catalog_row(pk: int, name: str, description: str) -> str:
 
 
 @dataclass
-class CreateBattleAction(IdsFromBound, Action):
+class CreateBattleAction(Action):
     """Create a new Battle, optionally staged from a catalog blueprint (#2010).
 
     JUNIOR-trust GM verb -- the entry point of the staging pipeline. Wraps
@@ -634,9 +644,13 @@ class CreateBattleAction(IdsFromBound, Action):
 
     # ``map`` is the blueprint to stage at creation; the web sends its id as ``blueprint_id``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "map": Record(battle_shapes.blueprint(), optional=True, kwarg_for_web="blueprint_id"),
+        "map": Record(
+            battle_shapes.blueprint(),
+            optional=True,
+            kwarg_for_web="blueprint_id",
+            wire=IdUnder("blueprint_id"),
+        ),
     }
-    id_keys: ClassVar[dict[str, str]] = {"map": "blueprint_id"}
 
     key: str = "create_battle"
     name: str = "Create Battle"
@@ -726,7 +740,7 @@ class CreateBattleAction(IdsFromBound, Action):
 
 
 @dataclass
-class StageBattleMapAction(IdsFromBound, Action):
+class StageBattleMapAction(Action):
     """Clone a catalog BattleMapBlueprint's places/fortifications onto a Battle (#2010).
 
     JUNIOR-trust GM verb, battle-scoped -- re-verifies ``_actor_may_gm_battle``
@@ -737,10 +751,11 @@ class StageBattleMapAction(IdsFromBound, Action):
     """
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "blueprint": Record(battle_shapes.blueprint(), kwarg_for_web="blueprint_id"),
+        "blueprint": Record(
+            battle_shapes.blueprint(), kwarg_for_web="blueprint_id", wire=IdUnder("blueprint_id")
+        ),
         "replace": Flag(),
     }
-    id_keys: ClassVar[dict[str, str]] = {"blueprint": "blueprint_id"}
 
     key: str = "stage_battle_map"
     name: str = "Stage Battle Map"
@@ -793,7 +808,7 @@ class StageBattleMapAction(IdsFromBound, Action):
 
 
 @dataclass
-class SpawnBattleUnitsAction(IdsFromBound, Action):
+class SpawnBattleUnitsAction(Action):
     """Spawn one or more BattleUnits from a catalog BattleUnitTemplate (#2010).
 
     JUNIOR-trust GM verb, battle-scoped -- re-verifies ``_actor_may_gm_battle``
@@ -805,12 +820,18 @@ class SpawnBattleUnitsAction(IdsFromBound, Action):
     # The side is typed as its role (``side=attacker``) in the staging battle; the web sends
     # ``side_id``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "template": Record(battle_shapes.template(), kwarg_for_web="template_id"),
-        "place": Record(battle_shapes.run_front(), optional=True, kwarg_for_web="place_id"),
+        "template": Record(
+            battle_shapes.template(), kwarg_for_web="template_id", wire=IdUnder("template_id")
+        ),
+        "place": Record(
+            battle_shapes.run_front(),
+            optional=True,
+            kwarg_for_web="place_id",
+            wire=IdUnder("place_id"),
+        ),
         "side": Choice(BattleSideRole, optional=True),
         "count": Number(minimum=1, optional=True),
     }
-    id_keys: ClassVar[dict[str, str]] = {"template": "template_id", "place": "place_id"}
 
     key: str = "spawn_battle_units"
     name: str = "Spawn Battle Units"
@@ -884,7 +905,7 @@ class SpawnBattleUnitsAction(IdsFromBound, Action):
 
 
 @dataclass
-class EnlistBattleParticipantAction(IdsFromBound, Action):
+class EnlistBattleParticipantAction(Action):
     """Enlist a player character in a Battle on one side (#2010).
 
     JUNIOR-trust GM verb, battle-scoped -- re-verifies ``_actor_may_gm_battle``
@@ -899,9 +920,13 @@ class EnlistBattleParticipantAction(IdsFromBound, Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "character": Target(RealPerson(GMLevel.JUNIOR), optional=True),
         "side": Choice(BattleSideRole, optional=True),
-        "place": Record(battle_shapes.run_front(), optional=True, kwarg_for_web="place_id"),
+        "place": Record(
+            battle_shapes.run_front(),
+            optional=True,
+            kwarg_for_web="place_id",
+            wire=IdUnder("place_id"),
+        ),
     }
-    id_keys: ClassVar[dict[str, str]] = {"place": "place_id"}
 
     key: str = "enlist_battle_participant"
     name: str = "Enlist Battle Participant"

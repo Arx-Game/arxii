@@ -282,6 +282,27 @@ class ATextInputTakesTheRestOfTheLine(unittest.TestCase):
         self.assertEqual(parse(command, line).kwargs, {"target": "Bob", "text": rest.strip()})
 
 
+class AnEqualsClauseSplitsWhateverSpaceStandsBesideIt(unittest.TestCase):
+    """Spec: ``[=<input>]`` is a clause whose word is ``=``, "written against the input before
+    it" (``<honorees>[=<being>]``), so ``Hobb=The Void`` and ``Hobb = The Void`` read alike."""
+
+    ACTION = fake_action(
+        "honor",
+        {"honoree": Target(called("Hobb")), "being": Target(called("The Void"), optional=True)},
+    )
+    COMMAND = fake_command(Form("<honoree> [=<being>]", ACTION), key="honor")
+
+    @given(gap_before=st.sampled_from(["", " "]), gap_after=st.sampled_from(["", " "]))
+    def test_the_equals_clause_matches_with_or_without_space(
+        self, gap_before: str, gap_after: str
+    ) -> None:
+        line = f"Hobb{gap_before}={gap_after}The Void"
+        self.assertEqual(parse(self.COMMAND, line).kwargs, {"honoree": "Hobb", "being": "The Void"})
+
+    def test_the_clause_may_be_left_out(self) -> None:
+        self.assertEqual(parse(self.COMMAND, "Hobb").kwargs, {"honoree": "Hobb"})
+
+
 class ClausesComeInAnyOrder(unittest.TestCase):
     """Spec: "Clauses. Each is a word and an input, and they come in any order." """
 

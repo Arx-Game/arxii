@@ -7,13 +7,25 @@ declaration. ``bind_inputs`` (``binding.py``) is what reads them.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import KW_ONLY, dataclass
 from enum import StrEnum
 from typing import Any
 
 from actions.inputs.requirements import Requirement
 from actions.inputs.shapes import Shape
+
+
+@dataclass(frozen=True)
+class IdUnder:
+    """A ``wire`` that writes the bound row's number under ``key``: nothing for a value that is
+    no row."""
+
+    key: str
+
+    def __call__(self, value: Any) -> Mapping[str, Any]:
+        number = value.pk if hasattr(value, "pk") else None
+        return {} if number is None else {self.key: number}
 
 
 @dataclass(frozen=True)
@@ -29,12 +41,18 @@ class InputKind:
     checked as a single value would be, and the first entry that fails refuses with its own
     line. It is one of two additions to how a value is typed, with ``Pair``; a third needs the
     maintainer.
+
+    ``wire`` is what the bound value means to a body that reads other keys than the input's
+    own (#5350): a callable from the bound value to the keys it is also written under
+    (``IdUnder("opponent_id")`` writes the row's number). ``bind_inputs`` applies it once the
+    input is bound, so an action never reads its inputs a second time after the binding.
     """
 
     _: KW_ONLY
     optional: bool = False
     kwarg_for_web: str | None = None
     many: bool = False
+    wire: Callable[[Any], Mapping[str, Any]] | None = None
 
     def web_key(self, name: str) -> str:
         return self.kwarg_for_web or name

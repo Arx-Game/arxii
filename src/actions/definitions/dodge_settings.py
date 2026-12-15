@@ -25,7 +25,13 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.definitions.maneuver_inputs import AutoPullTier, DodgeTechnique, LegacyIdInputs
+from actions.definitions.maneuver_inputs import (
+    AutoPullTier,
+    DodgeTechnique,
+    autopull_wire,
+    default_technique_wire,
+    dodge_technique_wire,
+)
 from actions.inputs.kinds import InputKind, Record, Tool
 from actions.types import ActionContext, ActionResult, TargetType
 
@@ -75,7 +81,7 @@ def _save_default(sheet_id: int, technique_id: int | None) -> None:
 
 
 @dataclass
-class DodgeSettingsAction(LegacyIdInputs, Action):
+class DodgeSettingsAction(Action):
     """Set which technique answers her dodges, Soulfray, and the defensive pull (#5066)."""
 
     # What ``combat dodgewith``, ``dodgedefault`` and ``autopull`` type, one input each: the
@@ -83,9 +89,9 @@ class DodgeSettingsAction(LegacyIdInputs, Action):
     # defensive pull's tier (``off`` is 0). The web sends ``technique_id``, ``save_default``,
     # ``auto_pull`` and ``pull_tier`` directly.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "technique": Tool(DodgeTechnique(), optional=True),
-        "default_technique": Tool(DodgeTechnique(), optional=True),
-        "autopull": Record(AutoPullTier(), optional=True),
+        "technique": Tool(DodgeTechnique(), optional=True, wire=dodge_technique_wire),
+        "default_technique": Tool(DodgeTechnique(), optional=True, wire=default_technique_wire),
+        "autopull": Record(AutoPullTier(), optional=True, wire=autopull_wire),
     }
 
     key: str = "dodge_settings"

@@ -5,21 +5,19 @@ fights in, the fronts of a battle she runs, the active catalog). The web sends t
 row it listed and the battle actions check who may act on it, as they did before inputs.
 ``BattleAimShape`` is the one slot ``battle declare <kind> <aim> with <technique>`` reads:
 the kind's own words (``side``, ``place <front>``, ``<unit> to <front>``, a unit, an ally),
-found as the kind allows. ``IdsFromBound`` writes each bound row's number under the id key the
-action bodies and the web already read.
+found as the kind allows. An input's ``wire`` writes each bound row's number under the id key
+the action bodies and the web already read.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from actions.inputs.shapes import NamedRow, Shape
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
@@ -153,23 +151,6 @@ def template() -> NamedRow:
     from world.battles.models import BattleUnitTemplate  # noqa: PLC0415
 
     return NamedRow(BattleUnitTemplate, active_templates)
-
-
-class IdsFromBound:
-    """Mixin for an action whose body reads ids: after the inputs are bound, each bound row's
-    number is written under the id key the body and the web read (``id_keys`` maps an input's
-    name to that key)."""
-
-    id_keys: ClassVar[Mapping[str, str]] = {}
-
-    def _bind_inputs(self, context: Any, actor: ObjectDB | None) -> Any:
-        refusal = super()._bind_inputs(context, actor)  # ty: ignore[unresolved-attribute]
-        if refusal is None:
-            for name, key in self.id_keys.items():
-                row = context.kwargs.get(name)
-                if row is not None and hasattr(row, "pk"):
-                    context.kwargs[key] = row.pk
-        return refusal
 
 
 @dataclass(frozen=True)

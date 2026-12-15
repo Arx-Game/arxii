@@ -27,12 +27,16 @@ from actions.definitions.fight_shapes import ActiveAlly, ActiveOpponent
 from actions.definitions.magic_shapes import AnyResonance
 from actions.definitions.maneuver_inputs import (
     AnyFighter,
-    LegacyIdInputs,
     RedirectDestination,
     StrikeWeapon,
     combo_named,
+    destination_wire,
+    fighter_wire,
+    item_wire,
+    soulfray_wire,
+    weapon_wire,
 )
-from actions.inputs.kinds import Flag, InputKind, Record, Target, Text, Tool
+from actions.inputs.kinds import Flag, IdUnder, InputKind, Record, Target, Text, Tool
 from actions.inputs.shapes import Carried, KnownTechnique
 from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionContext, ActionResult, TargetType
@@ -206,7 +210,7 @@ class FleeAction(Action):
 
 
 @dataclass
-class CoverAction(LegacyIdInputs, Action):
+class CoverAction(Action):
     """Cover an ally — passives-only, auto-ready (wraps ``declare_cover``)."""
 
     key: str = "combat_cover"
@@ -217,7 +221,9 @@ class CoverAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "ally": Target(ActiveAlly(), kwarg_for_web="ally_participant_id")
+        "ally": Target(
+            ActiveAlly(), kwarg_for_web="ally_participant_id", wire=IdUnder("ally_participant_id")
+        )
     }
 
     def execute(
@@ -246,7 +252,7 @@ class CoverAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class InterposeAction(LegacyIdInputs, Action):
+class InterposeAction(Action):
     """Interpose to guard an ally (or any ally) — passives-only (wraps ``declare_interpose``)."""
 
     key: str = "combat_interpose"
@@ -257,10 +263,20 @@ class InterposeAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "ally": Target(ActiveAlly(), optional=True, kwarg_for_web="ally_participant_id"),
-        "technique": Tool(KnownTechnique(), optional=True, kwarg_for_web="technique_id"),
-        "destination": Target(RedirectDestination(), optional=True),
-        "soulfray": Flag(),
+        "ally": Target(
+            ActiveAlly(),
+            optional=True,
+            kwarg_for_web="ally_participant_id",
+            wire=IdUnder("ally_participant_id"),
+        ),
+        "technique": Tool(
+            KnownTechnique(),
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
+        "destination": Target(RedirectDestination(), optional=True, wire=destination_wire),
+        "soulfray": Flag(wire=soulfray_wire),
     }
 
     def execute(  # noqa: PLR0913
@@ -306,7 +322,7 @@ class InterposeAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class ChargeAction(LegacyIdInputs, Action):
+class ChargeAction(Action):
     """Declare a mounted charge — close distance to an opponent, then attack (#1843).
 
     Requires a technique the way a normal attack declaration would (wraps
@@ -322,8 +338,12 @@ class ChargeAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "opponent": Target(ActiveOpponent(), kwarg_for_web="opponent_id"),
-        "technique": Tool(KnownTechnique(), kwarg_for_web="technique_id"),
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        ),
+        "technique": Tool(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
     }
 
     def execute(
@@ -397,7 +417,7 @@ def _strike_ready_line(
 
 
 @dataclass
-class StrikeAction(LegacyIdInputs, Action):
+class StrikeAction(Action):
     """Declare a basic Strike at an opponent (#4858).
 
     ``opponent_id`` names the target; ``weapon_id`` (web) or ``weapon_name`` (telnet)
@@ -415,11 +435,18 @@ class StrikeAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "opponent": Target(ActiveOpponent(), kwarg_for_web="opponent_id"),
-        "weapon": Tool(StrikeWeapon(), optional=True, kwarg_for_web="weapon_id"),
-        "technique": Tool(KnownTechnique(), optional=True, kwarg_for_web="technique_id"),
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        ),
+        "weapon": Tool(StrikeWeapon(), optional=True, kwarg_for_web="weapon_id", wire=weapon_wire),
+        "technique": Tool(
+            KnownTechnique(),
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
         "thrown": Flag(),
-        "soulfray": Flag(),
+        "soulfray": Flag(wire=soulfray_wire),
     }
 
     def execute(  # noqa: PLR0913 - the Strike's picks arrive as kwargs
@@ -468,7 +495,7 @@ class StrikeAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class AwaitOpeningAction(LegacyIdInputs, Action):
+class AwaitOpeningAction(Action):
     """Declare a waiting strike: hold a melee technique for an enemy's approach (#4608).
 
     Wraps ``declare_await_opening``. The strike is this round's one action and fires at
@@ -483,8 +510,10 @@ class AwaitOpeningAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "technique": Tool(KnownTechnique(), kwarg_for_web="technique_id"),
-        "soulfray": Flag(),
+        "technique": Tool(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
+        "soulfray": Flag(wire=soulfray_wire),
     }
 
     def execute(
@@ -520,7 +549,7 @@ class AwaitOpeningAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class JoustAction(LegacyIdInputs, Action):
+class JoustAction(Action):
     """Declare a joust — a mounted, lance-armed opposed pass (#1843).
 
     Only declarable in a 2-participant DUEL where both duelists are Mounted
@@ -535,7 +564,9 @@ class JoustAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "technique": Tool(KnownTechnique(), kwarg_for_web="technique_id")
+        "technique": Tool(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        )
     }
 
     def execute(
@@ -562,7 +593,7 @@ class JoustAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class SuccorAction(LegacyIdInputs, Action):
+class SuccorAction(Action):
     """Shelter a specific ally from environmental hazards (wraps ``declare_succor``)."""
 
     key: str = "combat_succor"
@@ -573,7 +604,9 @@ class SuccorAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "ally": Target(ActiveAlly(), kwarg_for_web="ally_participant_id")
+        "ally": Target(
+            ActiveAlly(), kwarg_for_web="ally_participant_id", wire=IdUnder("ally_participant_id")
+        )
     }
 
     def execute(
@@ -631,7 +664,7 @@ def _resolve_held_item_instance(
 
 
 @dataclass
-class UseItemManeuverAction(LegacyIdInputs, Action):
+class UseItemManeuverAction(Action):
     """Declare using a held on-use item as this round's action (wraps ``declare_use_item``, #2120).
 
     A primary maneuver -- mutually exclusive with a declared focused technique,
@@ -650,8 +683,8 @@ class UseItemManeuverAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "item": Tool(Carried(), optional=True),
-        "who": Target(AnyFighter(), optional=True),
+        "item": Tool(Carried(), optional=True, wire=item_wire),
+        "who": Target(AnyFighter(), optional=True, wire=fighter_wire),
     }
 
     def execute(  # noqa: PLR0913
@@ -743,7 +776,7 @@ class ReadyAction(Action):
 
 
 @dataclass
-class UpgradeComboAction(LegacyIdInputs, Action):
+class UpgradeComboAction(Action):
     """Chain your declared action into a combo (#1452, wraps ``upgrade_action_to_combo``)."""
 
     key: str = "combat_combo"
@@ -753,7 +786,7 @@ class UpgradeComboAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "combo": Record(combo_named(), kwarg_for_web="combo_id")
+        "combo": Record(combo_named(), kwarg_for_web="combo_id", wire=IdUnder("combo_id"))
     }
 
     def execute(
@@ -927,7 +960,7 @@ class LeaveEncounterAction(Action):
 
 
 @dataclass
-class EngageAction(LegacyIdInputs, Action):
+class EngageAction(Action):
     """Challenge an NPC — adds threat to trigger an engagement lock (#2020).
 
     The PC calls ``accumulate_threat`` with ``amount = opponent.auto_lock_threshold + 1``,
@@ -943,7 +976,9 @@ class EngageAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "opponent": Target(ActiveOpponent(), kwarg_for_web="opponent_id")
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
     }
 
     def execute(
@@ -1024,7 +1059,7 @@ def _resolve_resonance(resonance_id: int | None) -> Resonance | None:
 
 
 @dataclass
-class DigDeepAction(LegacyIdInputs, Action):
+class DigDeepAction(Action):
     """Dig deep: roll resolve to raise your own intensity (wraps ``dig_deep``).
 
     An immediate act, once a round; it is not the round's declared action (#4738).
@@ -1038,7 +1073,12 @@ class DigDeepAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "resonance": Record(AnyResonance(), optional=True, kwarg_for_web="resonance_id")
+        "resonance": Record(
+            AnyResonance(),
+            optional=True,
+            kwarg_for_web="resonance_id",
+            wire=IdUnder("resonance_id"),
+        )
     }
 
     def execute(
@@ -1083,7 +1123,7 @@ def _dig_deep_message(result: DigDeepResult) -> str:
 
 
 @dataclass
-class DemoralizeAction(LegacyIdInputs, Action):
+class DemoralizeAction(Action):
     """Demoralize an opponent — break their nerve (wraps ``declare_demoralize``)."""
 
     key: str = "combat_demoralize"
@@ -1094,7 +1134,9 @@ class DemoralizeAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "opponent": Target(ActiveOpponent(), kwarg_for_web="opponent_id")
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
     }
 
     def execute(
@@ -1121,7 +1163,7 @@ class DemoralizeAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class ParleyAction(LegacyIdInputs, Action):
+class ParleyAction(Action):
     """Parley with an opponent — talk them down (wraps ``declare_parley``)."""
 
     key: str = "combat_parley"
@@ -1132,7 +1174,9 @@ class ParleyAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "opponent": Target(ActiveOpponent(), kwarg_for_web="opponent_id")
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
     }
 
     def execute(
@@ -1159,7 +1203,7 @@ class ParleyAction(LegacyIdInputs, Action):
 
 
 @dataclass
-class MarkAction(LegacyIdInputs, Action):
+class MarkAction(Action):
     """Mark an opponent for covenant-mates this round (wraps ``declare_mark``).
 
     A mark is a free act (ADR-0003): it writes a ``CombatMark`` and never a
@@ -1174,7 +1218,9 @@ class MarkAction(LegacyIdInputs, Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "opponent": Target(ActiveOpponent(), kwarg_for_web="opponent_id")
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
     }
 
     def execute(

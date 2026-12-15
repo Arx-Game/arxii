@@ -116,6 +116,9 @@ class Clause:
 
     def marker(self) -> re.Pattern[str]:
         word = re.escape(self.word)
+        if self.word == "=":
+            # ``Hobb=The Void``: ``=`` splits with or without space on either side.
+            return re.compile("=")
         if self.word.endswith("="):
             # ``pull=Ember Strand``: the word is written against its value.
             return re.compile(rf"(?<!\S){word}", re.IGNORECASE)

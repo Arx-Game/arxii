@@ -11,9 +11,8 @@ from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
-from actions.definitions.maneuver_inputs import LegacyIdInputs
 from actions.errors import ActionDispatchError
-from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.kinds import IdUnder, InputKind, Record, Target
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
@@ -361,7 +360,7 @@ def _record_scene_rally(context: Any, actor: ObjectDB) -> str:
 
 
 @dataclass
-class RallyAction(LegacyIdInputs, Action):
+class RallyAction(Action):
     """Rally a friend: one action in a scene or a fight (#2706, #2015, #3771, #5353, #5354).
 
     In a fight it is declared for the round and takes only the helper's social action
@@ -387,8 +386,18 @@ class RallyAction(LegacyIdInputs, Action):
     # ``ally_participant_id`` and ``resonance_id``. Both are optional: a rally out of a fight
     # names its target as ``target``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "ally": Target(ActiveAlly(), optional=True, kwarg_for_web="ally_participant_id"),
-        "resonance": Record(AnyResonance(), optional=True, kwarg_for_web="resonance_id"),
+        "ally": Target(
+            ActiveAlly(),
+            optional=True,
+            kwarg_for_web="ally_participant_id",
+            wire=IdUnder("ally_participant_id"),
+        ),
+        "resonance": Record(
+            AnyResonance(),
+            optional=True,
+            kwarg_for_web="resonance_id",
+            wire=IdUnder("resonance_id"),
+        ),
     }
 
     key: str = "rally"

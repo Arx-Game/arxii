@@ -13,21 +13,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from actions.definitions.fight_shapes import ActiveAlly, ActiveOpponent, pk_of
+from actions.inputs.kinds import IdUnder
 from actions.inputs.shapes import NamedRow, Present, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
 from actions.types import character_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
-
-# The bound input name -> the id key the maneuver bodies (and the web) read.
-ID_KEYS: dict[str, str] = {
-    "ally": "ally_participant_id",
-    "opponent": "opponent_id",
-    "technique": "technique_id",
-    "resonance": "resonance_id",
-    "combo": "combo_id",
-}
 
 # The one word the player types for "no destination": the damage is simply turned aside.
 AWAY = "away"
@@ -39,63 +31,90 @@ OFF_WORD = "off"
 BARE_HANDS_WORDS = frozenset({"hands", "bare hands", "fists", "fist", "bare"})
 
 
-def _read_ids(kwargs: dict[str, Any]) -> None:
-    for name, key in ID_KEYS.items():
-        value = kwargs.get(name)
-        if value is not None and pk_of(value) is not None:
-            kwargs[key] = value.pk
+def fighter_wire(who: object) -> dict[str, int]:
+    """The id key a fighter (an ally or an opponent) is read under by the maneuver bodies."""
+    return fighter_ids(who)
 
 
-def _read_dodge_settings(kwargs: dict[str, Any]) -> None:
-    default_technique = kwargs.get("default_technique")
-    if default_technique is not None:
-        kwargs["technique_id"] = default_technique.pk
-        kwargs["save_default"] = True
-    if kwargs.get("technique") == DEFAULT_WORD:
-        kwargs["technique_id"] = ""
-    autopull = kwargs.get("autopull")
-    if autopull is not None:
-        kwargs["auto_pull"] = autopull > 0
-        if autopull > 0:
-            kwargs["pull_tier"] = autopull
+def weapon_wire(weapon: object) -> dict[str, int]:
+    """A weapon's number as ``weapon_id``; bare hands are no weapon."""
+    if weapon is None or isinstance(weapon, BareHands):
+        return {}
+    return IdUnder("weapon_id")(weapon)
 
 
-def _read_redirect(kwargs: dict[str, Any]) -> None:
+def item_wire(item: object) -> dict[str, int]:
+    """The carried item's number as ``item_instance_id``."""
+    from actions.definitions.item_helpers import resolve_item_instance  # noqa: PLC0415
+
+    found = None if item is None else resolve_item_instance(item)
+    return {} if found is None else {"item_instance_id": found.pk}
+
+
+def soulfray_wire(consented: object) -> dict[str, bool]:
+    """The ``soulfray`` switch is the consent to the Soulfray risk."""
+    return {"confirm_soulfray_risk": True} if consented else {}
+
+
+def destination_wire(destination: object) -> dict[str, int]:
+    """Where a redirected blow lands, as the opponent or the object's number; away is none."""
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
-    destination = kwargs.get("destination")
     if destination is None or destination == AWAY:
-        return
+        return {}
     if isinstance(destination, CombatOpponent):
-        kwargs["redirect_opponent_target_id"] = destination.pk
-    else:
-        kwargs["redirect_object_target_id"] = character_of(destination).pk
+        return {"redirect_opponent_target_id": destination.pk}
+    return {"redirect_object_target_id": character_of(destination).pk}
+
+
+def dodge_technique_wire(technique: object) -> dict[str, Any]:
+    """The technique of a fight's dodge: its number, or ``""`` for ``default`` (no technique)."""
+    if technique == DEFAULT_WORD:
+        return {"technique_id": ""}
+    return IdUnder("technique_id")(technique)
+
+
+def default_technique_wire(technique: object) -> dict[str, Any]:
+    """The technique saved as the default dodge: its number, and that it is to be saved."""
+    return {**IdUnder("technique_id")(technique), "save_default": True}
+
+
+def autopull_wire(tier: object) -> dict[str, Any]:
+    """The defensive pull's tier: ``off`` (0) turns it off, a tier turns it on at that tier."""
+    if not isinstance(tier, int):
+        return {}
+    return {"auto_pull": tier > 0, **({"pull_tier": tier} if tier > 0 else {})}
+
+
+# What a body that has not declared its wires reads, by the bound input's name (the wires every
+# maneuver input carries). Removed with ``LegacyIdInputs``.
+_LEGACY_WIRES: dict[str, Any] = {
+    "ally": IdUnder("ally_participant_id"),
+    "opponent": IdUnder("opponent_id"),
+    "technique": dodge_technique_wire,
+    "resonance": IdUnder("resonance_id"),
+    "combo": IdUnder("combo_id"),
+    "default_technique": default_technique_wire,
+    "autopull": autopull_wire,
+    "destination": destination_wire,
+    "soulfray": soulfray_wire,
+    "who": fighter_wire,
+    "weapon": weapon_wire,
+    "item": item_wire,
+}
 
 
 def _read_bound(kwargs: dict[str, Any]) -> None:
     """Write what the bound inputs mean under the keys the maneuver bodies read."""
-    from actions.definitions.item_helpers import resolve_item_instance  # noqa: PLC0415
-
-    _read_ids(kwargs)
-    _read_dodge_settings(kwargs)
-    _read_redirect(kwargs)
-    if kwargs.get("soulfray"):
-        kwargs["confirm_soulfray_risk"] = True
-    kwargs.update(fighter_ids(kwargs.get("who")))
-    weapon = kwargs.get("weapon")
-    if weapon is not None and not isinstance(weapon, BareHands):
-        kwargs["weapon_id"] = weapon.pk
-    item = kwargs.get("item")
-    found = None if item is None else resolve_item_instance(item)
-    if found is not None:
-        kwargs["item_instance_id"] = found.pk
+    for name, wire in _LEGACY_WIRES.items():
+        if name in kwargs and kwargs[name] is not None:
+            kwargs.update(wire(kwargs[name]))
 
 
 class LegacyIdInputs:
-    """Mixin for an action whose inputs are read by a body that takes ids.
-
-    After the inputs are bound, writes each bound row's number under the id key the body (and
-    the web) read, before the intent event and the prerequisites run.
+    """Mixin for an action whose inputs are read by a body that takes ids, until its inputs
+    declare their ``wire``. After the inputs are bound, writes each bound row's number under the
+    id key the body (and the web) read, before the intent event and the prerequisites run.
     """
 
     def _bind_inputs(self, context: Any, actor: ObjectDB | None) -> Any:

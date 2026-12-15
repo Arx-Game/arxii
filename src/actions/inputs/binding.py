@@ -82,7 +82,8 @@ def bind_inputs(
     is matched with ``named`` and taken only when it names one thing. ``labels`` holds the
     label the client showed for each id, keyed as the id is, and is what a not-found line
     quotes. Keys the action does not declare, and the web id keys, pass through untouched.
-    An action that declares nothing is returned as it came.
+    An action that declares nothing is returned as it came. An input's ``wire`` also writes
+    what the bound value means under the other keys the action's body reads.
 
     Raises:
         InputRefused: On the first input that is missing, not found, refused by a
@@ -106,6 +107,8 @@ def bind_inputs(
         # call, and is not put beside the wire as a second target.
         if not (typed_menu and isinstance(kind, Target)):
             result[name] = value
+            if kind.wire is not None:
+                result.update(kind.wire(value))
     for requirement in needs:
         _require(action, actor, requirement, None)
     return result
