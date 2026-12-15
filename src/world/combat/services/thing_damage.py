@@ -120,21 +120,34 @@ def thing_toughness_level(
     return max(Decimal(0), total)
 
 
-def thing_pool(thing: ObjectDB) -> int:  # noqa: OBJECTDB_PARAM - any object can be struck
+def thing_pool(
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck
+    *,
+    level: Decimal | None = None,
+) -> int:
     """The damage ``thing`` can take before it breaks: its level's value on the HEALTH lane.
 
-    Raises ``ThingNotTough`` for a thing with no durability, and ``ModifierConfigError`` when
-    the HEALTH lane has no row for its level (an undefined level is an error).
+    ``level`` stands in for the durability property's value while something else sets the
+    thing's toughness (bars on an exit, whose level is theirs). Raises ``ThingNotTough`` for a
+    thing with no durability and no ``level``, and ``ModifierConfigError`` when the HEALTH lane
+    has no row for its level (an undefined level is an error).
     """
-    found = _durable_property(thing)
-    if found is None:
-        raise ThingNotTough
-    return round_half_up(value_at_level(Decimal(found[1]), ModifierLane.HEALTH))
+    if level is None:
+        found = _durable_property(thing)
+        if found is None:
+            raise ThingNotTough
+        level = Decimal(found[1])
+    return round_half_up(value_at_level(level, ModifierLane.HEALTH))
 
 
-def damage_thing(thing: ObjectDB, amount: int) -> ObjectDamage:  # noqa: OBJECTDB_PARAM - any object can be struck
+def damage_thing(
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck
+    amount: int,
+    *,
+    level: Decimal | None = None,
+) -> ObjectDamage:
     """Add ``amount`` to ``thing``'s damage and mark it broken when the pool is spent."""
-    pool = thing_pool(thing)
+    pool = thing_pool(thing, level=level)
     row, _made = ObjectDamage.objects.get_or_create(objectdb=thing)
     row.damage_taken += max(0, amount)
     update_fields = ["damage_taken"]
@@ -143,6 +156,16 @@ def damage_thing(thing: ObjectDB, amount: int) -> ObjectDamage:  # noqa: OBJECTD
         update_fields.append("broken_at")
     row.save(update_fields=update_fields)
     return row
+
+
+def reset_thing_damage(thing: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """Empty ``thing``'s damage: what it took and the stamp that it broke."""
+    row = ObjectDamage.objects.filter(objectdb=thing).first()
+    if row is None:
+        return
+    row.damage_taken = 0
+    row.broken_at = None
+    row.save(update_fields=["damage_taken", "broken_at"])
 
 
 def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
@@ -164,12 +187,15 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     scene: Scene | None,
     damage_type: DamageType | None = None,
     is_area: bool = False,
+    standing_level: int | None = None,
 ) -> ThingStrike:
     """One strike by ``sheet`` at ``thing``: its damage into the pool, and the recoil.
 
     No attack roll is made (a thing cannot defend itself); the impact roll is, against the
     thing's toughness, and the strike never does less than 1. A bare hand strikes with the
-    striker's own toughness level and a weapon with its own level.
+    striker's own toughness level and a weapon with its own level. ``standing_level`` is a
+    toughness something else holds for the thing (an exit's bars): it sets the toughness and the
+    pool in place of the durability property.
     """
     from world.combat.services.declarations.strike import (  # noqa: PLC0415
         bare_hands,
@@ -179,7 +205,10 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
     from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
 
-    toughness = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+    if standing_level is not None:
+        toughness: Decimal | None = Decimal(standing_level)
+    else:
+        toughness = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
     if toughness is None:
         raise ThingNotTough
     strike_weapon = (strike_weapon_for_item(weapon) if weapon is not None else None) or bare_hands()
@@ -210,7 +239,9 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     damage = resolve_impact(level, impact=impact, toughness=toughness).damage
 
     was_broken = ObjectDamage.objects.filter(objectdb=thing, broken_at__isnull=False).exists()
-    row = damage_thing(thing, damage)
+    row = damage_thing(
+        thing, damage, level=None if standing_level is None else Decimal(standing_level)
+    )
     broken = row.broken_at is not None and not was_broken
 
     recoil = 0

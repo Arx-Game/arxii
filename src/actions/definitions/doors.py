@@ -277,14 +277,16 @@ class PickLockAction(Action):
 
 @dataclass
 class BreakExitAction(Action):
-    """Break through a locked and/or barred exit — loud, always succeeds.
+    """Strike a locked and/or barred exit: damage against it, loud, and it may hold.
 
-    Forces through either gate: unlocks the exit (``db.locked = False``) if
-    locked, and/or drops any active ``ExitBarsDetails`` level by 1 (#2177),
-    dissolving the bars entirely once the level would drop below 1. Also
-    damages the building's condition tier by 1 (floored at DECAYED), emits
-    a loud room echo, and creates a non-concealed Legend deed tagged with
-    ``burglary``.
+    A strike is a blow to the exit's pool (``strike_thing``). While bars stand their level is
+    the exit's toughness; when the blows empty the pool the bars dissolve and the pool starts
+    over, so the next strike works on the door behind. With no bars the door's durability
+    property is its toughness, and an emptied pool breaks the lock (``db.locked`` cleared). An
+    exit that holds neither bars nor a durability property cannot be broken down. Every strike
+    echoes loud through the room. When one breaks something (the bars or the lock) it also
+    damages the building's condition tier by 1 (floored at DECAYED) and creates a
+    non-concealed Legend deed tagged with ``burglary``.
     """
 
     key: str = "break_exit"
@@ -307,7 +309,16 @@ class BreakExitAction(Action):
         exit_obj = kwargs["exit"]
 
         from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+        from world.combat.services.declarations.strike import (  # noqa: PLC0415
+            strike_weapon_options,
+        )
+        from world.combat.services.thing_damage import (  # noqa: PLC0415
+            ThingNotTough,
+            reset_thing_damage,
+            strike_thing,
+        )
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
         exit_profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
         bars = (
@@ -319,17 +330,40 @@ class BreakExitAction(Action):
         if not was_locked and bars is None:
             return _not_locked(actor, exit_obj)
 
-        if was_locked:
-            exit_obj.db.locked = False
-        if bars is not None:
-            from django.utils import timezone as _tz  # noqa: PLC0415
+        try:
+            struck = strike_thing(
+                actor.sheet_data,
+                exit_obj,
+                weapon=strike_weapon_options(actor)[0].item_instance,
+                technique=None,
+                scene=get_active_scene(actor.location),
+                standing_level=None if bars is None else bars.level,
+            )
+        except ThingNotTough:
+            return ActionResult(
+                success=False,
+                message=f"{exit_obj.get_display_name(actor)} cannot be broken down.",
+            )
 
-            if bars.level <= 1:
+        if struck.broken:
+            reset_thing_damage(exit_obj)
+            if bars is not None:
+                from django.utils import timezone as _tz  # noqa: PLC0415
+
                 bars.dissolved_at = _tz.now()
                 bars.save(update_fields=["dissolved_at"])
             else:
-                bars.level -= 1
-                bars.save(update_fields=["level"])
+                exit_obj.db.locked = False
+
+        sdm = context.scene_data if context else SceneDataManager()
+        actor_state = sdm.initialize_state_for_object(actor)
+        if not struck.broken:
+            message_location(
+                actor_state,
+                "$You() $conj(batter) {target} and it holds. A loud crack echoes through the area.",
+                mapping={"target": exit_obj},
+            )
+            return ActionResult(success=True, message=f"You batter {exit_obj.key} and it holds.")
 
         from world.buildings.constants import ConditionTier  # noqa: PLC0415
         from world.buildings.room_services import building_for_room  # noqa: PLC0415
@@ -340,8 +374,6 @@ class BreakExitAction(Action):
             new_tier = max(ConditionTier.DECAYED, building.condition_tier - 1)
             set_condition_tier(building, new_tier)
 
-        sdm = context.scene_data if context else SceneDataManager()
-        actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
             "$You() $conj(break) through {target}! A loud crack echoes through the area.",

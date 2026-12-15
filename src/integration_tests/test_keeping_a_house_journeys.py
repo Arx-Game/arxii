@@ -24,8 +24,9 @@ from world.buildings.constants import ConditionTier
 from world.buildings.factories import BuildingFactory
 from world.buildings.upkeep_services import set_condition_tier
 from world.character_sheets.models import ProfileTextVersion
-from world.checks.factories import CheckTypeFactory
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
+from world.combat.test_helpers import seed_damage_levels
 from world.companions.factories import CompanionFactory
 from world.currency.services import get_or_create_purse
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -35,12 +36,19 @@ from world.locations.factories import LocationOwnershipFactory, LocationTenancyF
 from world.locations.models import LocationTenancy
 from world.magic.factories import PortalAnchorKindFactory
 from world.magic.models import PortalAnchor
+from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
+from world.mechanics.models import ObjectDamage, PropertyDurability
 from world.npc_services.factories import NPCRoleFactory
 from world.npc_services.functionaries import functionaries_in_room
 from world.npc_services.models import Functionary
 from world.room_features.models import ExitBarsDetails
 from world.societies.models import LegendEntry
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckOutcomeFactory,
+    StatTraitFactory,
+)
+from world.vitals.models import CharacterVitals
 
 
 def staff(case: JourneyCase, character) -> None:
@@ -71,6 +79,7 @@ class LockingTheDoor(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_damage_levels()  # the placeholder level tables a blow's damage is read from
         self.lantern = self.make_room("The Lantern")
         self.yard = self.make_room("The Yard")
         area = AreaFactory(level=AreaLevel.BUILDING)
@@ -88,6 +97,30 @@ class LockingTheDoor(JourneyCase):
             kind=LocationRole.TENANT,
         )
         self.watch(self.hobb)
+        # A blow at a gate is damage against it: a strike skill and a strong arm for Ysmay,
+        # and the gate a level-1 durable thing.
+        strength = StatTraitFactory(name="strength")
+        CheckTypeTraitFactory(
+            check_type=CheckTypeFactory(name="Unarmed Attack"), trait=strength, weight=1
+        )
+        CharacterTraitValueFactory(character=self.ysmay.sheet_data, trait=strength, value=20)
+        CharacterVitals.objects.create(
+            character_sheet=self.ysmay.sheet_data, health=100, max_health=100, base_max_health=100
+        )
+        durable = PropertyFactory(name="Oak")
+        PropertyDurability.objects.create(property=durable)
+        ObjectPropertyFactory(object=self.gate, property=durable, value=1)
+
+    def break_through(self, line: str = "door break gate", limit: int = 80) -> int:
+        """Ysmay strikes until something gives; how many strikes it took. Each blow before
+        the last is told she battered the gate and it held."""
+        for strike in range(1, limit + 1):
+            told = self.telnet(self.ysmay, line)
+            if "You break through gate!" in told:
+                return strike
+            self.assertIn("You batter gate and it holds.", told)
+        self.fail(f"nothing gave in {limit} strikes")
+        return limit
 
     def test_a_tenant_locks_the_gate_and_a_guest_is_kept_out(self) -> None:
         self.assertIn("You don't have standing in that room.", self.telnet(self.ysmay, "lock gate"))
@@ -180,8 +213,10 @@ class LockingTheDoor(JourneyCase):
         self.assertEqual(LegendEntry.objects.filter(title="Lockpicking at gate").count(), 3)
 
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
+        strikes = self.break_through()
         self.assertFalse(self.gate.db.locked)
+        if strikes > 1:
+            self.assertTold(self.hobb, "Ysmay batters gate and it holds.")
         self.assertTold(
             self.hobb, "Ysmay breaks through gate! A loud crack echoes through the area."
         )
@@ -225,25 +260,30 @@ class LockingTheDoor(JourneyCase):
         bars.refresh_from_db()
         self.assertEqual((bars.level, bars.dissolved_at), (3, None))
 
-        # One break clears the lock and wears the bars by one; each break wears the house
-        # by a tier.
+        # A strike is damage against the bars: the first leaves them standing and the lock
+        # shut, with the damage it did on the exit. The blow that empties the pool dissolves
+        # the bars, wears the house a tier and makes a deed; the gate behind stays locked.
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertIn("You batter gate and it holds.", self.telnet(self.ysmay, "door break gate"))
         bars.refresh_from_db()
-        self.assertEqual((bars.level, bars.dissolved_at), (2, None))
+        self.assertEqual((bars.level, bars.dissolved_at), (3, None))
+        self.assertGreater(ObjectDamage.objects.get(objectdb=self.gate).damage_taken, 0)
+        self.assertTrue(self.gate.db.locked)
+        self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 0)
+        self.break_through()
+        bars.refresh_from_db()
+        self.assertIsNotNone(bars.dissolved_at)
+        self.assertEqual(ObjectDamage.objects.get(objectdb=self.gate).damage_taken, 0)
+        self.assertTrue(self.gate.db.locked)
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.GOOD)
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        bars.refresh_from_db()
-        self.assertEqual((bars.level, bars.dissolved_at), (1, None))
-        self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        bars.refresh_from_db()
-        self.assertIsNotNone(bars.dissolved_at)
+
+        # The next strikes work on the door behind, and breaking its lock lets her through.
+        self.break_through()
+        self.assertFalse(self.gate.db.locked)
         self.building.refresh_from_db()
-        self.assertEqual(self.building.condition_tier, ConditionTier.WORN)
+        self.assertEqual(self.building.condition_tier, ConditionTier.FINE)
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
         self.telnet(self.ysmay, "back")
@@ -251,14 +291,23 @@ class LockingTheDoor(JourneyCase):
             "That is not a valid target. The gate is not locked.",
             self.telnet(self.ysmay, "door break gate"),
         )
-        self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 3)
+        self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 2)
 
         # A decayed house can fall no further.
         set_condition_tier(self.building, ConditionTier.DECAYED)
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
+        self.break_through()
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.DECAYED)
+
+    def test_a_gate_with_nothing_durable_about_it_cannot_be_broken_down(self) -> None:
+        plain = exit_between("postern", self.lantern, self.yard)
+        self.telnet(self.hobb, "lock postern")
+
+        self.assertIn(
+            "postern cannot be broken down.", self.telnet(self.ysmay, "door break postern")
+        )
+        self.assertTrue(plain.db.locked)
 
 
 class DescribingTheHouse(JourneyCase):
