@@ -62,7 +62,7 @@ from world.ships.models import (
     ShipUpgradeDetails,
 )
 from world.societies.factories import OrganizationMembershipFactory
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.traits.services import ensure_canonical_check_outcome
 
 
@@ -471,6 +471,8 @@ class TakingAnotherShape(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # Her at-will shift grant is points on the check scale, read as a level on its ladder.
+        ensure_level_ladder()
         self.glade = self.make_room("The Glade")
         self.ysmay = self.make_player("Ysmay", room=self.glade)
         self.hobb = self.make_player("Hobb", room=self.glade)
@@ -726,7 +728,10 @@ class CommissioningAShip(JourneyCase):
             "Sloop 'Wavecutter': hull 2, handling 15, armament 5.",
             self.telnet(self.hobb, f"ship status ship={self.wavecutter.pk}"),
         )
-        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "ship upgrade"))
+        self.assertIn(
+            "'stat' must be one of: handling, armament, hull.",
+            self.telnet(self.ysmay, "ship upgrade"),
+        )
         self.assertIn(
             "'level' must be a whole number of 0 or more.",
             self.telnet(self.ysmay, "ship upgrade stat=handling level=two"),

@@ -33,7 +33,7 @@ from world.vitals.seeds import ensure_foundational_capabilities
 
 VOICE = "Speaking needs a voice."
 HANDS = "Handling things needs working hands."
-LEGS = "Moving needs working legs."
+LEGS = "Moving needs mobility."
 SIGHT = "Looking needs sight."
 
 

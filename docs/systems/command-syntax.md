@@ -177,7 +177,7 @@ Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in
 - `NEEDS_CAPABILITY`, for a capability that has no line of its own.
 - The state reasons (`NO_SCENE`, `NO_SHIP`, `NO_CROWN_VOTE`, `NO_DOMAIN` and the rest).
 - One reason for each foundational capability. Each names the lack and never a number:
-  "Moving needs a way to move.", "Handling things needs working hands.", "Speaking needs a
+  "Moving needs mobility.", "Handling things needs working hands.", "Speaking needs a
   voice.", "Looking needs sight.", "Following speech needs hearing." and "Doing that needs
   awareness."
 

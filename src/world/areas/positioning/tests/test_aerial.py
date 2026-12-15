@@ -22,6 +22,8 @@ from world.areas.positioning.services import (
     place_in_position,
     position_of,
 )
+from world.conditions.constants import FoundationalCapability
+from world.conditions.factories import CapabilityTypeFactory
 from world.mechanics.factories import AerialPropertyFactory, ChallengeInstanceFactory
 from world.mechanics.models import ObjectProperty
 
@@ -35,6 +37,8 @@ class AerialLifecycleTests(TestCase):
         from evennia_extensions.factories import CharacterFactory
         from world.areas.positioning.services import connect_positions, create_position
 
+        # The baseline a flier with no flying source flies at is this row's innate level.
+        CapabilityTypeFactory(name=FoundationalCapability.MOVEMENT, innate_level_tenths=10)
         # Aerial property — idempotent via django_get_or_create on name.
         self.aerial_prop = AerialPropertyFactory()
 

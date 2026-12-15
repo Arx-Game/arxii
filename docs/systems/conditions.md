@@ -591,7 +591,7 @@ repo, not a code constant), and its current state varies by environment:
   (`FOUNDATIONAL_CAPABILITY_NAMES`), as `can_act` already reads a missing awareness row, so an
   unseeded database refuses nobody; the Required content panel lists the missing rows. A
   refusal is the shared line "You are not able to do that." plus one reason per foundational
-  capability, never a number: "Doing that needs awareness.", "Moving needs working legs.",
+  capability, never a number: "Doing that needs awareness.", "Moving needs mobility.",
   "Handling things needs working hands.", "Speaking needs a voice.", "Looking needs sight.",
   "Following speech needs hearing." (`RefusalReason.NEEDS_*`, picked by `HasCapability` from the
   capability's name); any other capability reads "<Act> needs <capability>.". `look` and
@@ -637,7 +637,9 @@ moved, and a level below 0 floors at 0. A flight ward is `PositionEdge.flight_wa
 aerial mirror carries it to the air over the edge and `flight_passes(edge, flight_level)` lets a
 flier through only when `flight_level - ward > 0`. A character's flying level is the best
 effective level among the capabilities of her flying sources (`traversal.flight_level_of`); a
-creature or a character with no flying source of her own flies at `BASELINE_FLIGHT_LEVEL` (1).
+creature or a character with no flying source of her own flies at `baseline_flight_level()`, the
+innate level of the MOVEMENT capability row (`innate_level_tenths` 10 reads as level 1); a missing
+MOVEMENT row is a configuration error, listed on the Required content page.
 
 ### Capability magnitude curve — geometric scaling with contextual power (#2708, ADR-0169) [BUILT & WIRED]
 

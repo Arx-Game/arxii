@@ -4594,7 +4594,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Movement, limb use, speech, sight and hearing capability types",
             tier=DependencyTier.REQUIRED,
             consumer=(
-                "world/areas/positioning/services.py:783 _can_move(); "
+                "world/areas/positioning/services.py _can_move() and baseline_flight_level(); "
                 "actions/definitions/communication.py, movement.py, currency.py, "
                 "perception.py needs=(HasCapability(...),)"
             ),
@@ -4602,7 +4602,10 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "Checking whether a character can move raises "
                 "CapabilityType.DoesNotExist and crashes movement resolution - "
                 "documented in the call site itself as a fatal configuration error "
-                "by design. Without the speech, limb use, sight and hearing rows no "
+                "by design. A flier with no flying source of her own (an NPC flier, or "
+                "a character who took flight by an effect) flies at this row's innate "
+                "level, so without it a flier's crossing of any aerial edge raises the "
+                "same error. Without the speech, limb use, sight and hearing rows no "
                 "condition can lower them, so a gag, a bound hand, blindness and "
                 "deafness have no effect."
             ),

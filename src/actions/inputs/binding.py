@@ -562,8 +562,9 @@ def _unfound(
 
     A client that sent no label is quoted its id, which it chose itself. The typed menu's wire
     is a dict and is never printed: with no label it is quoted the name of the item it points
-    at while that item is in the actor's reach and perceived by her, else the shared line for
-    a target that is not valid, so the id of an item she cannot see never gives its name away.
+    at while that item is in the actor's reach and perceived by her, else the number the client
+    sent in it, so an item she cannot see reads as an id nobody has and never gives its name
+    away. A thing she sees but may not use is refused by the shape's rule, not here.
     """
     if quoted:
         return not_found(quoted)
@@ -571,7 +572,10 @@ def _unfound(
         return not_found(str(raw_id))
     if isinstance(found, ItemInstance) and _in_reach(actor, found):
         return not_found(found.display_name)
-    return InputRefused(TARGET_INVALID_MESSAGE)
+    # Out of sight or out of her reach reads as an id nobody has: "not found.", quoting the
+    # number the client itself sent, so the line gives no item's name away.
+    sent = raw_id.get("target_id")
+    return not_found(str(sent)) if sent is not None else InputRefused(TARGET_INVALID_MESSAGE)
 
 
 def _in_reach(

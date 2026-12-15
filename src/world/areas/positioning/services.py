@@ -25,7 +25,6 @@ from django.db.models import Q
 
 from world.areas.positioning.constants import (
     AERIAL_PROPERTY_NAME,
-    BASELINE_FLIGHT_LEVEL,
     EDGELESS_TRAVERSALS,
     CreatureTraversal,
     PositionKind,
@@ -1221,13 +1220,32 @@ def _ward_aerial_twin_edge(edge: PositionEdge) -> None:
         mirror.save(update_fields=["flight_ward_level"])
 
 
+def baseline_flight_level() -> Decimal:
+    """The level a flier with no flying source of her own flies at: an NPC's FLIES traversal,
+    or a character who took flight by an effect (#5350).
+
+    It is the innate level of the MOVEMENT capability row (``innate_level_tenths``, tenths of
+    a level on the check curve, 10 = the unimpaired mover), so a ward of that level stops her
+    and a ward of level 0 never does. MOVEMENT is authored content (the Required content page
+    lists it), so a missing row is a fatal configuration error, as in ``_can_move``.
+    """
+    from world.conditions.constants import TENTHS_PER_LEVEL, FoundationalCapability
+    from world.conditions.models import CapabilityType
+
+    for capability in CapabilityType.objects.cached_all():
+        if capability.name == FoundationalCapability.MOVEMENT:
+            return Decimal(capability.innate_level_tenths) / TENTHS_PER_LEVEL
+    msg = f"No {FoundationalCapability.MOVEMENT} capability row to read the baseline flight level."
+    raise CapabilityType.DoesNotExist(msg)
+
+
 def _crossing_cost(
     edge: PositionEdge,
     *,
     touches_aerial: bool,
     roofed: bool,
     traversal: str,
-    flight_level: Decimal = BASELINE_FLIGHT_LEVEL,
+    flight_level: Decimal | None = None,
 ) -> int | None:
     """Hops to cross ``edge`` for ``traversal``; None means closed to that mover.
 
@@ -1242,8 +1260,10 @@ def _crossing_cost(
     if touches_aerial:
         # Only a flier enters the aerial layer (vertical and aerial-horizontal edges), and
         # only one who out-levels the edge's flight ward.
-        flies = traversal == CreatureTraversal.FLIES
-        return 1 if flies and not blocked and flight_passes(edge, flight_level) else None
+        if traversal != CreatureTraversal.FLIES or blocked:
+            return None
+        level = baseline_flight_level() if flight_level is None else flight_level
+        return 1 if flight_passes(edge, level) else None
     if not blocked:
         return 1
     if traversal in _CROSSERS_OF_GATES and edge.gating_challenge_id is not None:
@@ -1285,7 +1305,7 @@ def _phases_through(edge: PositionEdge) -> bool:
 
 
 def edge_crossing_cost(
-    edge: PositionEdge, traversal: str, *, flight_level: Decimal = BASELINE_FLIGHT_LEVEL
+    edge: PositionEdge, traversal: str, *, flight_level: Decimal | None = None
 ) -> int | None:
     """Hops a mover of ``traversal`` (a ``CreatureTraversal``) pays to cross ``edge``.
 
@@ -1295,8 +1315,8 @@ def edge_crossing_cost(
     CLIMBS and LEAPS ``GATED_CROSSING_HOPS`` and is closed to WALKS and FLIES; a hard
     seal is closed to all. The vertical edge between a roofed position and the air
     above it is closed to all (#4608). A warded aerial edge (#5350) is closed to a flier
-    who does not out-level the ward; ``flight_level`` is hers (an NPC flier is the
-    baseline level, ``BASELINE_FLIGHT_LEVEL``).
+    who does not out-level the ward; ``flight_level`` is hers (left out, a flier flies at
+    ``baseline_flight_level()``, as an NPC flier does).
     """
     a, b = edge.position_a, edge.position_b
     touches_aerial = PositionKind.AERIAL in (a.kind, b.kind)
@@ -1321,7 +1341,7 @@ class _RoomGraph:
         self,
         edge: PositionEdge,
         traversal: str,
-        flight_level: Decimal = BASELINE_FLIGHT_LEVEL,
+        flight_level: Decimal | None = None,
     ) -> int | None:
         a, b = self.nodes.get(edge.position_a_id), self.nodes.get(edge.position_b_id)
         touches_aerial = any(p is not None and p.kind == PositionKind.AERIAL for p in (a, b))

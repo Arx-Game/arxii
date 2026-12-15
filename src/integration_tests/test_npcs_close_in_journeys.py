@@ -24,7 +24,7 @@ and how it crosses the map.
 Expected values are the rows built here and the spec (#4576 slice 2): a mortal (movement level 1)
 has 1 hop a round; MELEE reaches the same or an adjacent position over an open edge and
 MISSILE reaches anywhere in the room; a climber pays 2 hops for a wall with a way past it;
-the bite does 10; the copy strings "{name} moves to {position}.", "{name} cannot reach
+the bite does 9; the copy strings "{name} moves to {position}.", "{name} cannot reach
 anyone.", "{name}'s strike finds no one in reach.", "You have no movement left this
 round.", "Wait for the round to resolve.", "You can move when the next round opens.",
 "1 hop left this round." and "You cannot fly.".
@@ -115,7 +115,9 @@ from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
 FULL_HEALTH = 100
-BITE = 10
+# A level-1 blow is 10, less a level-1 character's toughness: a third of a level, the check
+# scale's share of its first step (#5350), which takes one point off.
+BITE = 9
 MOVES_TO = "{name} moves to {position}."
 CANNOT_REACH = "{name} cannot reach anyone."
 FIZZLES = "{name}'s strike finds no one in reach."
@@ -189,7 +191,7 @@ class _TheCauseway(JourneyCase):
         delivery: str = StrikeDelivery.MELEE,
         **entry_kwargs: object,
     ) -> CombatOpponent:
-        """An enemy spawned from its bestiary entry at ``at``, with one attack of 10."""
+        """An enemy spawned from its bestiary entry at ``at``, with one level-1 attack."""
         pool = ThreatPoolFactory(name=f"{name} attacks")
         entry_kwargs.setdefault("target_selection", TargetSelection.HIGHEST_THREAT)
         ThreatPoolEntryFactory(

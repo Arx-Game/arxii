@@ -865,7 +865,7 @@ class InputShapeProperties(HypothesisTestCase):
                 )
             self.assertEqual(caught.exception.user_message, f"'{label}' not found.")
 
-    def test_without_the_capability_the_refusal_names_it_and_the_level(self) -> None:
+    def test_without_the_capability_the_refusal_names_it_and_no_number(self) -> None:
         action = probe({"item": Target(Present(), needs=(HasProperty("movable", 1),))})
         type(action).needs = (HasCapability("force", minimum=1),)
         self.addCleanup(setattr, type(action), "needs", ())
@@ -1229,19 +1229,20 @@ class InputShapeProperties(HypothesisTestCase):
         self, extras: dict[str, str], nobody: int
     ) -> None:
         """The wire is a dict, and a refusal never quotes one. With no label the line names the
-        item the wire points at while the actor holds it or sees it lie in her reach, and is
-        the shared "not a valid target" line for an id nobody has or an item she cannot
-        reach (a piece worn by someone hidden), so the id of an item she cannot see never
-        gives its name away."""
+        item the wire points at while the actor holds it or sees it lie in her reach, and
+        otherwise quotes the number the client sent, the same "not found." for an id nobody has
+        and for an item she cannot reach (a piece worn by someone hidden), so the id of an item
+        she cannot see never gives its name away."""
         actor = self.actor()
         lantern = ItemInstanceFactory(
             template=ItemTemplateFactory(name="Dropped Lantern"),
             game_object=ObjectDBFactory(db_key="Dropped Lantern", location=actor.location),
         )
         charlie = self.person("Charlie")
+        silk_cape = self.item("Silk Cape").pk
         cases = {
-            nobody: TARGET_INVALID_MESSAGE,
-            self.item("Silk Cape").pk: TARGET_INVALID_MESSAGE,
+            nobody: f"'{nobody}' not found.",
+            silk_cape: f"'{silk_cape}' not found.",
             lantern.pk: "'Dropped Lantern' not found.",
         }
         for item_pk, expected in cases.items():

@@ -1234,20 +1234,18 @@ class KeepingAWardrobe(JourneyCase):
         self.assertIn("outfit rename", self.telnet(self.ysmay, "outfit rename Gala Dress"))
         self.assertIn(
             "Slot removed.",
-            self.telnet(
-                self.ysmay, "outfit removeslot Gala Dress body_region=torso equipment_layer=base"
-            ),
+            self.telnet(self.ysmay, "outfit removeslot Gala Dress region=torso layer=base"),
         )
         self.assertEqual(self.slots_of(outfit), [])
         self.assertIn(
-            "'equipment_layer' must be one of:",
-            self.telnet(self.ysmay, "outfit removeslot Gala Dress body_region=torso"),
+            "'layer' must be one of:",
+            self.telnet(self.ysmay, "outfit removeslot Gala Dress region=torso"),
         )
         self.assertIn(
             "Slot added.",
             self.telnet(
                 self.ysmay,
-                "outfit addslot Linen Shirt to Gala Dress body_region=torso equipment_layer=base",
+                "outfit addslot Linen Shirt to Gala Dress region=torso layer=base",
             ),
         )
         self.assertEqual(
@@ -1257,7 +1255,7 @@ class KeepingAWardrobe(JourneyCase):
             NOT_FOUND.format("Fur Coat"),
             self.telnet(
                 self.ysmay,
-                "outfit addslot Fur Coat to Gala Dress body_region=torso equipment_layer=base",
+                "outfit addslot Fur Coat to Gala Dress region=torso layer=base",
             ).strip(),
         )
 

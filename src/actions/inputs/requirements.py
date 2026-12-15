@@ -104,7 +104,7 @@ def _lack_of(name: str) -> Miss:
 
     foundational = {
         FoundationalCapability.AWARENESS: RefusalReason.NEEDS_AWARENESS,
-        FoundationalCapability.MOVEMENT: RefusalReason.NEEDS_LEGS,
+        FoundationalCapability.MOVEMENT: RefusalReason.NEEDS_MOVEMENT,
         FoundationalCapability.LIMB_USE: RefusalReason.NEEDS_HANDS,
         FoundationalCapability.SPEECH: RefusalReason.NEEDS_VOICE,
         FoundationalCapability.SIGHT: RefusalReason.NEEDS_SIGHT,

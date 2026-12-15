@@ -36,6 +36,8 @@ from world.areas.positioning.services import (
     reachable_positions,
     step_costs,
 )
+from world.conditions.constants import FoundationalCapability
+from world.conditions.factories import CapabilityTypeFactory
 from world.mechanics.factories import ChallengeInstanceFactory
 
 OPEN, HARD_SEAL, GATED, CLIMBED = "open", "hard_seal", "gated", "climbed"
@@ -63,6 +65,8 @@ def rooms(draw: st.DrawFn) -> tuple[int, list[tuple[int, int, str, bool]]]:
 
 class PathServiceHoldsItsContract(HypothesisTestCase):
     def build(self, count: int, edges: list[tuple[int, int, str, bool]]) -> list[Position]:
+        # A flier with no flying source flies at this row's innate level.
+        CapabilityTypeFactory(name=FoundationalCapability.MOVEMENT, innate_level_tenths=10)
         room = create_object("typeclasses.rooms.Room", key="Fuzz Yard", nohome=True)
         positions = [
             create_position(

@@ -66,7 +66,7 @@ class RefusalReason(StrEnum):
     NO_TRAVEL_METHOD = "no_travel_method"
     PROPERTY_BELOW = "property_below"
     NEEDS_AWARENESS = "needs_awareness"
-    NEEDS_LEGS = "needs_legs"
+    NEEDS_MOVEMENT = "needs_movement"
     NEEDS_HANDS = "needs_hands"
     NEEDS_VOICE = "needs_voice"
     NEEDS_SIGHT = "needs_sight"
@@ -109,7 +109,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
     RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough; {minimum} is needed.",
     RefusalReason.NEEDS_AWARENESS: "Doing that needs awareness.",
-    RefusalReason.NEEDS_LEGS: "Moving needs working legs.",
+    RefusalReason.NEEDS_MOVEMENT: "Moving needs mobility.",
     RefusalReason.NEEDS_HANDS: "Handling things needs working hands.",
     RefusalReason.NEEDS_VOICE: "Speaking needs a voice.",
     RefusalReason.NEEDS_SIGHT: "Looking needs sight.",
