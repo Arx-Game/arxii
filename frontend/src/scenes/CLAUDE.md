@@ -122,7 +122,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   above the list (#5373). The battle map's feature layer and `GMFeatureControls` are described in
   `docs/systems/areas.md`, "Features and stunts".
 - **Place state refresh** (#3771): `refreshPlaceState` (`frontend/src/conditions/queries.ts`)
-  re-reads her own conditions, the castable techniques and the available actions. It runs on a
+  re-reads her own conditions, an open condition box (#5560), the castable techniques and the
+  available actions. It runs on a
   move to another room (`useGameSocket`), on a text frame tagged `conditions_changed`, and after
   a cast, a Break Free or a Rally. `ActionPanel` also re-reads the castable list when a technique's
   card opens, and the card draws the freshest copy of the picked technique. A move to another
