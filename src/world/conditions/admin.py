@@ -72,6 +72,7 @@ class CapabilityTypeAdmin(admin.ModelAdmin):
     list_display = ["name", "innate_level_tenths"]
     search_fields = ["name"]
     readonly_fields = ["get_connections"]
+    exclude = ["innate_baseline"]
 
     @admin.display(description="Connections")
     def get_connections(self, obj):
