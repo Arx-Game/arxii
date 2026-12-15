@@ -580,6 +580,7 @@ class ActionRegistryTests(TestCase):
             "upgrade_defense_installation",
             "show_lab_station",
             "show_defenses",
+            "start_structure_repair",
             "market_buy_stock",
             "market_sell_fence",
             "sell_materials",

@@ -788,6 +788,7 @@ from actions.definitions.room_features import (
     StartDefenseInstallationAction,
     StartLabStationProjectAction,
     StartRoomFeatureProjectAction,
+    StartStructureRepairAction,
     UpgradeDefenseInstallationAction,
     UpgradeLabStationProjectAction,
 )
@@ -1586,6 +1587,7 @@ _ALL_ACTIONS: list[Action] = [
     UpgradeDefenseInstallationAction(),
     FundRoomWardAction(),
     ShowDefensesAction(),
+    StartStructureRepairAction(),
     BuyStockAction(),
     SellToFenceAction(),
     SellMaterialsAction(),
