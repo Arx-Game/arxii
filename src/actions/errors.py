@@ -61,6 +61,9 @@ class RefusalReason(StrEnum):
     NO_STANDOFF = "no_standoff"
     NO_STORY_ROOM = "no_story_room"
     NO_SANCTUM = "no_sanctum"
+    NO_VAULT = "no_vault"
+    NOT_ON_VOYAGE = "not_on_voyage"
+    NO_TRAVEL_METHOD = "no_travel_method"
 
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
@@ -91,6 +94,9 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_STANDOFF: "You are not in a standoff.",
     RefusalReason.NO_STORY_ROOM: "You are not in a story room.",
     RefusalReason.NO_SANCTUM: "There is no Sanctum in this room.",
+    RefusalReason.NO_VAULT: "There is no vault here.",
+    RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
+    RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
 }
 
 
