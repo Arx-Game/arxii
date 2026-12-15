@@ -263,7 +263,8 @@ def seed_doubling_ladder() -> None:
 def set_size_worths() -> None:
     """Make a modifier worth 5, 10 or 15 points read as Minor, Moderate or Large at level 1.
 
-    Replaces the check lane's baseline and size fraction rows. Two baseline rows give a
+    Replaces the check lane's baseline and size fraction rows. Baseline rows at 10 points a
+    level, for levels 1 to 30 (the ladder's top, so a GM word's rank has a step to read), give a
     level width of 10 at every level, and the size fractions 0.5, 1 and 1.5 make the three
     sizes worth 5, 10 and 15.
     """
@@ -274,9 +275,9 @@ def set_size_worths() -> None:
 
     ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
     ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
-    for level, baseline in ((1, 10), (2, 20)):
+    for level in range(1, 31):
         ModifierLevelBaseline.objects.create(
-            lane=ModifierLane.CHECK, level=level, baseline=baseline
+            lane=ModifierLane.CHECK, level=level, baseline=10 * level
         )
     for size, fraction in (
         (ModifierSize.MINOR, "0.5"),
