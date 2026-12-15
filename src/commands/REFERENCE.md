@@ -1469,24 +1469,25 @@ read it when working on a specific command. The traps that apply to every comman
   handler in `integration_tests/test_keeping_ties_journeys.py` (`KeepingTies`); the
   hand-built `tests/test_relationships_command.py` is gone, and a new tie verb gets its
   lines there.
-- **`covenant.py`**: `CmdCovenant` (`covenant`, #1346) — covenant membership lifecycle namespace.
-  One `ArxCommand` routes a leading subverb to the matching covenant Action via `action.run()` —
-  the same seam the web covenant viewsets use (both converge on `world.covenants.services`).
-  Subverbs: `covenant [list]` (membership hub), `covenant engage [<covenant>]`,
-  `covenant disengage [<covenant>]`, `covenant leave [<covenant>]`,
-  `covenant kick <char> [in <covenant>]`, `covenant rank <char> <rank> [in <covenant>]`,
-  `covenant transfer <char> [in <covenant>]`, `covenant standdown [<covenant>]`,
+- **`covenant.py`**: `CmdCovenant` (`covenant`, #1346, #5350) — covenant membership lifecycle
+  namespace, read through forms. Each sub-verb is a form that reaches its own action (the same
+  actions the web dispatches; both converge on `world.covenants.services`). Grammar:
+  `covenant [list]`, `covenant engage|disengage|leave|standdown [<covenant>]`,
+  `covenant kick <target> [in <covenant>]`, `covenant transfer <target> [in <covenant>]`,
+  `covenant rank <target>=<rank> [in <covenant>]`,
   `covenant deposit <amount> [in <covenant>]` / `covenant withdraw <amount> [in <covenant>]`
-  (#2992 — the covenant treasury; deposit is open to any active member, withdrawal is rank-gated,
-  both dispatch `DepositCovenantFundsAction`/`WithdrawCovenantFundsAction` the same way every
-  other subverb dispatches its Action; `<amount>` is a positive integer coppers count, a
-  non-numeric or missing amount raises a `Usage: ...` `CommandError`).
-  `kick`, `rank` and `transfer` act only on a vow the face named swore (`sworn_as`, #5403); a
-  name for another face of a member is answered "'<name>' is not a member of that covenant.".
-  Supply the covenant name when the character belongs to more than one. Namespaced — not bare
-  top-level keys — to avoid exit/channel/alias collisions; mirrors `CmdCombat`/`CmdDuel`.
-  No business logic in the command. Covenant induction and banner-call rise are session-driven via
-  `CmdRitual` + `CovenantInductionAdapter`/`BannerCallAdapter` (see `ritual_adapters.py`).
+  (#2992, the covenant treasury; deposit is open to any active member, withdrawal is
+  rank-gated), `covenant request-gm [<covenant>=]<message>` and
+  `covenant withdraw-gm-request [in <covenant>]` (#2119). The covenant is `OwnCovenant`
+  (`actions/definitions/covenant_inputs.py`): the caller's own membership, by name; left out,
+  the caller's only membership is taken, and with several the line says "Choose a target
+  first.". `<target>` is a member sworn under the face named (#5403), `<rank>` a rank by name
+  or number; the caller's authority is read in the action ("You are not able to do that."), and
+  a name that is no member is `'<name>' not found.`. `<amount>` is a whole number of 1 or more.
+  Namespaced, not bare top-level keys, to avoid exit/channel/alias collisions; mirrors
+  `CmdCombat`/`CmdDuel`. No business logic in the command. Covenant induction and banner-call
+  rise are session-driven via `CmdRitual` + `CovenantInductionAdapter`/`BannerCallAdapter`
+  (see `ritual_adapters.py`).
   Every subverb, the usages and the which-covenant prompt are typed through the handler in
   `integration_tests/test_gatherings_coffers_and_wares_journeys.py` (#3657 tranches 2 and 9;
   the hand-built `tests/test_covenant_command.py` is gone), as are `gm dashboard`, `gm claim`

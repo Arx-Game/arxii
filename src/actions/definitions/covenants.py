@@ -9,16 +9,31 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.covenant_inputs import (
+    NOT_IN_A_COVENANT,
+    CovenantMember,
+    CovenantRankNamed,
+    OwnCovenant,
+    acting_membership,
+    authority_in,
+    member_of_named_covenant,
+)
+from actions.errors import TARGET_INVALID_MESSAGE
+from actions.inputs.kinds import InputKind, Number, Record, Target
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
-    from world.covenants.models import CharacterCovenantRole
+
+# The covenant an act is for. Left out, the actor's only membership is taken; the web names
+# the covenant by its number under ``covenant_id``.
+_COVENANT = Record(OwnCovenant(), optional=True)
+_AMOUNT = Number(minimum=1)
 
 
 def _run_service(mutation: Callable[[], None], success_message: str) -> ActionResult:
@@ -35,49 +50,6 @@ def _run_service(mutation: Callable[[], None], success_message: str) -> ActionRe
     return ActionResult(success=True, message=success_message)
 
 
-def _resolve_actor_membership(
-    actor: ObjectDB, kwargs: dict[str, Any]
-) -> tuple[CharacterCovenantRole | None, ActionResult | None]:
-    """Resolve the membership a treasury Action operates on: (membership, error).
-
-    Telnet callers (``commands/covenant.py``) resolve the caller's own membership
-    themselves and pass it directly as ``kwargs["membership"]`` — used as-is when
-    it's genuinely a ``CharacterCovenantRole`` instance. The web dispatch path
-    (``DispatchActionView`` -> ``dispatch_player_action``) only ever carries
-    JSON-safe primitives (a raw ``{"membership": 5}`` int can reach here — see
-    ``src/actions/CLAUDE.md``'s "objectdb_target_kwargs does NOT auto-resolve on
-    the REST dispatch path" note), so a non-instance value is NOT trusted as a
-    resolved membership; it falls through to the ``covenant_id`` path below,
-    which resolves the ACTOR'S OWN active membership in that covenant — never a
-    client-supplied membership id, so there is no way to act on someone else's
-    membership from the wire (#2992).
-    """
-    from world.covenants.exceptions import NotAnActiveCovenantMemberError  # noqa: PLC0415
-    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
-
-    membership = kwargs.get("membership")
-    if isinstance(membership, CharacterCovenantRole):
-        return membership, None
-
-    covenant_id = kwargs.get("covenant_id")
-    membership = None
-    if covenant_id is not None:
-        membership = (
-            CharacterCovenantRole.objects.filter(
-                covenant_id=covenant_id,
-                character_sheet_id=actor.pk,
-                left_at__isnull=True,
-            )
-            .select_related("rank", "covenant")
-            .first()
-        )
-    if membership is None:
-        return None, ActionResult(
-            success=False, message=NotAnActiveCovenantMemberError.user_message
-        )
-    return membership, None
-
-
 @dataclass
 class EngageCovenantMembershipAction(Action):
     """Engage a character's covenant role for the current scene."""
@@ -87,6 +59,8 @@ class EngageCovenantMembershipAction(Action):
     icon: str = "shield"
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": _COVENANT}
 
     def execute(
         self,
@@ -100,7 +74,9 @@ class EngageCovenantMembershipAction(Action):
         from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
         from world.covenants.services import set_engaged_membership  # noqa: PLC0415
 
-        membership = kwargs["membership"]
+        membership, error = acting_membership(actor, kwargs)
+        if error:
+            return error
         if not can_engage_membership(membership):
             return ActionResult(
                 success=False,
@@ -120,6 +96,8 @@ class DisengageCovenantMembershipAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": _COVENANT}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -128,7 +106,10 @@ class DisengageCovenantMembershipAction(Action):
     ) -> ActionResult:
         from world.covenants.services import clear_engaged_membership  # noqa: PLC0415
 
-        clear_engaged_membership(membership=kwargs["membership"])
+        membership, error = acting_membership(actor, kwargs)
+        if error:
+            return error
+        clear_engaged_membership(membership=membership)
         return ActionResult(success=True, message="You disengage your covenant role.")
 
 
@@ -142,6 +123,8 @@ class LeaveCovenantAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": _COVENANT}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -150,8 +133,11 @@ class LeaveCovenantAction(Action):
     ) -> ActionResult:
         from world.covenants.services import leave_covenant  # noqa: PLC0415
 
+        membership, error = acting_membership(actor, kwargs)
+        if error:
+            return error
         return _run_service(
-            lambda: leave_covenant(membership=kwargs["membership"]),
+            lambda: leave_covenant(membership=membership),
             "You leave the covenant.",
         )
 
@@ -166,6 +152,11 @@ class KickCovenantMemberAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "covenant": _COVENANT,
+        "target": Target(CovenantMember()),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -174,8 +165,14 @@ class KickCovenantMemberAction(Action):
     ) -> ActionResult:
         from world.covenants.services import kick_member  # noqa: PLC0415
 
+        target, error = member_of_named_covenant(kwargs)
+        if error:
+            return error
+        held, error = authority_in(actor, target, "can_kick")
+        if error:
+            return error
         return _run_service(
-            lambda: kick_member(target=kwargs["target"], actor=kwargs["actor_membership"]),
+            lambda: kick_member(target=target, actor=held),
             "You remove them from the covenant.",
         )
 
@@ -190,6 +187,12 @@ class AssignCovenantRankAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "covenant": _COVENANT,
+        "target": Target(CovenantMember()),
+        "rank": Record(CovenantRankNamed()),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -198,12 +201,17 @@ class AssignCovenantRankAction(Action):
     ) -> ActionResult:
         from world.covenants.services import assign_rank  # noqa: PLC0415
 
+        target, error = member_of_named_covenant(kwargs)
+        if error:
+            return error
+        rank = kwargs["rank"]
+        if rank.covenant_id != target.covenant_id:
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
+        held, error = authority_in(actor, target, "can_manage_ranks")
+        if error:
+            return error
         return _run_service(
-            lambda: assign_rank(
-                membership=kwargs["membership"],
-                actor=kwargs["actor_membership"],
-                rank=kwargs["rank"],
-            ),
+            lambda: assign_rank(membership=target, actor=held, rank=rank),
             "Rank assigned.",
         )
 
@@ -218,6 +226,11 @@ class TransferTopRankAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "covenant": _COVENANT,
+        "target": Target(CovenantMember()),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -226,12 +239,14 @@ class TransferTopRankAction(Action):
     ) -> ActionResult:
         from world.covenants.services import transfer_top  # noqa: PLC0415
 
+        new_top, error = member_of_named_covenant(kwargs)
+        if error:
+            return error
+        held, error = authority_in(actor, new_top, "can_manage_ranks")
+        if error:
+            return error
         return _run_service(
-            lambda: transfer_top(
-                covenant=kwargs["covenant"],
-                actor=kwargs["actor_membership"],
-                new_top_membership=kwargs["new_top_membership"],
-            ),
+            lambda: transfer_top(covenant=new_top.covenant, actor=held, new_top_membership=new_top),
             "The top rank passes to them.",
         )
 
@@ -246,6 +261,8 @@ class DepositCovenantFundsAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": _COVENANT, "amount": _AMOUNT}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -254,7 +271,7 @@ class DepositCovenantFundsAction(Action):
     ) -> ActionResult:
         from world.covenants.treasury import deposit_covenant_funds  # noqa: PLC0415
 
-        membership, error = _resolve_actor_membership(actor, kwargs)
+        membership, error = acting_membership(actor, kwargs)
         if error:
             return error
         return _run_service(
@@ -273,6 +290,8 @@ class WithdrawCovenantFundsAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": _COVENANT, "amount": _AMOUNT}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -281,7 +300,7 @@ class WithdrawCovenantFundsAction(Action):
     ) -> ActionResult:
         from world.covenants.treasury import withdraw_covenant_funds  # noqa: PLC0415
 
-        membership, error = _resolve_actor_membership(actor, kwargs)
+        membership, error = acting_membership(actor, kwargs)
         if error:
             return error
         return _run_service(
@@ -300,6 +319,8 @@ class StandDownBattleCovenantAction(Action):
     category: str = "covenant"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": _COVENANT}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -308,7 +329,42 @@ class StandDownBattleCovenantAction(Action):
     ) -> ActionResult:
         from world.covenants.services import stand_down_battle_covenant  # noqa: PLC0415
 
+        membership, error = acting_membership(actor, kwargs)
+        if error:
+            return error
         return _run_service(
-            lambda: stand_down_battle_covenant(covenant=kwargs["covenant"]),
+            lambda: stand_down_battle_covenant(covenant=membership.covenant),
             "The banners are lowered; the covenant stands down.",
         )
+
+
+@dataclass
+class ListCovenantMembershipsAction(Action):
+    """The covenants the character belongs to, with role, rank and engagement."""
+
+    key: str = "list_covenant_memberships"
+    name: str = "Covenant Memberships"
+    icon: str = "shield"
+    category: str = "covenant"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.covenants.selectors import get_active_memberships  # noqa: PLC0415
+
+        sheet = actor.character_sheet
+        memberships = [] if sheet is None else get_active_memberships(character_sheet=sheet)
+        if not memberships:
+            return ActionResult(success=False, message=NOT_IN_A_COVENANT)
+        lines = ["Your covenant memberships:"]
+        for m in memberships:
+            status = "engaged" if m.engaged else "disengaged"
+            rank_name = m.rank.name if m.rank else "No rank"
+            lines.append(
+                f"  {m.covenant.name}  ({m.covenant_role.name})  [Rank: {rank_name}]  [{status}]"
+            )
+        return ActionResult(success=True, message="\n".join(lines))

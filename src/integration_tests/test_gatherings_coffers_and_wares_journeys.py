@@ -300,19 +300,19 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn("The Iron Banner", told)
         self.assertIn("[Rank: Soldier]", told)
 
-        told = self.telnet(self.hobb, "covenant rank Ysmay Soldier")
-        self.assertIn("You lack the authority to assign ranks in that covenant.", told)
+        told = self.telnet(self.hobb, "covenant rank Ysmay=Soldier")
+        self.assertIn("You are not able to do that.", told)
         self.assertEqual(self.rank_of(self.ysmay), "Commander")
 
-        told = self.telnet(self.ysmay, "covenant rank Hobb Veteran")
+        told = self.telnet(self.ysmay, "covenant rank Hobb=Veteran")
         self.assertIn("Rank assigned.", told)
         self.assertEqual(self.rank_of(self.hobb), "Veteran")
 
-        told = self.telnet(self.ysmay, "covenant rank Hobb Marshal")
-        self.assertIn("No rank called 'Marshal' in that covenant.", told)
+        told = self.telnet(self.ysmay, "covenant rank Hobb=Marshal")
+        self.assertIn("'Marshal' not found.", told)
 
         told = self.telnet(self.hobb, "covenant kick Ysmay")
-        self.assertIn("You lack the authority to remove members from that covenant.", told)
+        self.assertIn("You are not able to do that.", told)
 
         told = self.telnet(self.ysmay, "covenant kick Hobb")
         self.assertIn("You remove them from the covenant.", told)
@@ -365,7 +365,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn("The covenant treasury transfer could not be completed.", told)
         self.assertEqual(purse_balance(self.hobb), 300)
         told = self.telnet(self.hobb, "covenant deposit a-purse")
-        self.assertIn("Usage: covenant deposit <amount> [in <covenant>]", told)
+        self.assertIn("'amount' must be a whole number of 1 or more.", told)
 
         result = self.web(
             self.hobb, "deposit_covenant_funds", covenant_id=self.banner.pk, amount=50
@@ -382,9 +382,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         give_coppers(tam, 50)
         result = self.web(tam, "deposit_covenant_funds", covenant_id=self.banner.pk, amount=10)
         self.assertFalse(result.detail.success)
-        self.assertIn(
-            "Only an active covenant member may use the covenant treasury.", result.detail.message
-        )
+        self.assertEqual(result.detail.message, f"'{self.banner.pk}' not found.")
         self.assertEqual(purse_balance(tam), 50)
 
     def test_the_web_names_the_covenant_and_never_the_vow(self) -> None:
@@ -402,11 +400,12 @@ class RisingAndFallingInACovenant(JourneyCase):
         treasury.refresh_from_db()
         self.assertEqual(treasury.balance, 475)
 
-        refusal = "Only an active covenant member may use the covenant treasury."
+        # A vow named on the wire is ignored: the act is the actor's own, never Hobb's.
+        hobbs_purse = purse_balance(self.hobb)
         for key in ("deposit_covenant_funds", "withdraw_covenant_funds"):
-            result = self.web(self.ysmay, key, membership=self.ysmay_vow.pk, amount=10)
-            self.assertFalse(result.detail.success, key)
-            self.assertIn(refusal, result.detail.message)
+            result = self.web(self.ysmay, key, membership=self.hobb_vow.pk, amount=10)
+            self.assertTrue(result.detail.success, key)
+        self.assertEqual(purse_balance(self.hobb), hobbs_purse)
         treasury.refresh_from_db()
         self.assertEqual(treasury.balance, 475)
 
@@ -501,24 +500,20 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertEqual(self.rank_of(self.hobb), "Commander")
 
     def test_the_lines_that_go_nowhere(self) -> None:
+        self.assertIn("covenant engage <covenant>", self.telnet(self.ysmay, "covenant frobnicate"))
         self.assertIn(
-            "Usage: covenant [list|engage|disengage|leave|kick|rank|transfer|standdown|",
-            self.telnet(self.ysmay, "covenant frobnicate"),
-        )
-        self.assertIn(
-            "You are not a member of a covenant named 'The Velvet Hand'.",
+            "'The Velvet Hand' not found.",
             self.telnet(self.ysmay, "covenant engage The Velvet Hand"),
         )
         self.assertIn(
-            "Kick whom? (covenant kick <char> [in <covenant>])",
-            self.telnet(self.ysmay, "covenant kick"),
+            "covenant kick <target> [in <covenant>]", self.telnet(self.ysmay, "covenant kick")
         )
         self.assertIn(
-            "Usage: covenant rank <char> <rank> [in <covenant>]",
+            "covenant rank <target>= <rank> [in <covenant>]",
             self.telnet(self.ysmay, "covenant rank"),
         )
         self.assertIn(
-            "Transfer to whom? (covenant transfer <char> [in <covenant>])",
+            "covenant transfer <target> [in <covenant>]",
             self.telnet(self.ysmay, "covenant transfer"),
         )
         # Sworn to two banners, she must say which one she means.
@@ -535,7 +530,7 @@ class RisingAndFallingInACovenant(JourneyCase):
             rank=CovenantRankFactory(covenant=second, name="Marcher", tier=3),
         )
         self.assertIn(
-            "Which covenant? You are in: The Iron Banner, The Second Banner",
+            "Choose a target first.",
             self.telnet(self.ysmay, "covenant engage"),
         )
         self.assertIn(

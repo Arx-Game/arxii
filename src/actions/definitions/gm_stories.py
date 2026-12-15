@@ -10,19 +10,21 @@ Assistant GM Claim.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Model
 
 from actions.base import Action
+from actions.definitions.covenant_inputs import OwnCovenant, acting_membership
+from actions.inputs.kinds import InputKind, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
-from world.covenants.models import Covenant
 from world.gm.models import GMProfile
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatOutcome,
+    GroupStoryRequestStatus,
     StoryMaturity,
 )
 from world.stories.exceptions import GroupStoryRequestError, StoryError
@@ -60,6 +62,7 @@ _NO_PROGRESS = "No active progress record found for this story."
 _NO_REQUEST_GM_PERMISSION = "You lack the authority to request a GM for this covenant."
 _NO_CLAIM_PERMISSION = "You must have a GM profile to claim a group story request."
 _NO_WITHDRAW_REQUEST_PERMISSION = "You lack the authority to withdraw this covenant's GM request."
+_NO_OPEN_REQUEST = "That covenant has no open request for a GM."
 
 
 def _story_for_object(instance: Story | Episode | Beat) -> Story:
@@ -160,16 +163,6 @@ def _episode_or_error(episode_id: Any) -> tuple[Episode | None, ActionResult | N
         episode_id,
         missing_msg="An episode is required.",
         not_found_msg="No episode with that ID exists.",
-    )
-
-
-def _covenant_or_error(covenant_id: Any) -> tuple[Covenant | None, ActionResult | None]:
-    """Fetch a ``Covenant`` by id, returning ``(covenant, error_result)``."""
-    return _load_or_error(
-        Covenant,
-        covenant_id,
-        missing_msg="A covenant is required.",
-        not_found_msg="No covenant with that ID exists.",
     )
 
 
@@ -591,6 +584,11 @@ class RequestGMForCovenantAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "covenant": Record(OwnCovenant(), optional=True),
+        "message": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -601,9 +599,10 @@ class RequestGMForCovenantAction(Action):
         from world.stories.services.tables import request_gm_for_covenant  # noqa: PLC0415
 
         account = resolve_account_or_none(actor)
-        covenant, error = _covenant_or_error(kwargs.get("covenant_id"))
+        membership, error = acting_membership(actor, kwargs)
         if error:
             return error
+        covenant = membership.covenant
 
         sheet = _acting_sheet_or_none(actor)
         allowed = account is not None and (
@@ -699,6 +698,10 @@ class WithdrawGroupStoryRequestAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    # The web names the request by its number under ``request_id``; a typed line names the
+    # covenant, whose open request is the one withdrawn.
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": Record(OwnCovenant(), optional=True)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -709,7 +712,18 @@ class WithdrawGroupStoryRequestAction(Action):
         from world.stories.services.tables import withdraw_group_story_request  # noqa: PLC0415
 
         account = resolve_account_or_none(actor)
-        request, error = _group_story_request_or_error(kwargs.get("request_id"))
+        request_id = kwargs.get("request_id")
+        if request_id is None:
+            membership, error = acting_membership(actor, kwargs)
+            if error:
+                return error
+            pending = GroupStoryRequest.objects.filter(
+                covenant=membership.covenant, status=GroupStoryRequestStatus.PENDING
+            ).first()
+            if pending is None:
+                return ActionResult(success=False, message=_NO_OPEN_REQUEST)
+            request_id = pending.pk
+        request, error = _group_story_request_or_error(request_id)
         if error:
             return error
 
