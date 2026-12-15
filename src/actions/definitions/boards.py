@@ -18,7 +18,7 @@ from actions.definitions.board_shapes import (
     visible_room_posts,
 )
 from actions.errors import NOT_IN_ROOM_MESSAGE
-from actions.inputs.kinds import InputKind, Record
+from actions.inputs.kinds import InputKind, Record, Text
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -98,6 +98,8 @@ class PostToBoardAction(Action):
     icon: str = "pin"
     category: str = "social"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"title": Text(), "body": Text()}
 
     def execute(
         self,

@@ -7,8 +7,6 @@ the underlying Actions are shared either way). The lines are read against the ac
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from actions.definitions.boards import (
     ListBoardAction,
     PostToBoardAction,
@@ -18,15 +16,12 @@ from actions.definitions.boards import (
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
-if TYPE_CHECKING:
-    from actions.types import ActionResult
-
 
 class CmdBoard(ArxCommand):
     """Read and post to the notice board in your current room.
 
     ``board`` lists the notices, ``board read <number>`` shows one, ``board remove <number>``
-    takes one down, and ``board post <title>=<body>`` pins a new one.
+    takes one down, and ``board post <title> body=<body>`` pins a new one.
     """
 
     key = "board"
@@ -38,23 +33,13 @@ class CmdBoard(ArxCommand):
     )
 
 
-class CmdBoardPost(ArxCommand):  # noqa: COMMAND_FORMS - title and body are both free text around =
+class CmdBoardPost(ArxCommand):
     """Pin a notice to the board in your current room.
 
-    Usage:
-      board post <title>=<body>
+    The title is what follows ``board post``, and ``body=`` carries the notice itself.
     """
 
     key = "board post"
     locks = "cmd:all()"
     action = PostToBoardAction()
-
-    def func(self) -> None:
-        title, sign, body = (self.args or "").partition("=")
-        if not sign:
-            self.msg("Usage: board post <title>=<body>")
-            return
-        result: ActionResult = self.action.run(
-            actor=self.caller, title=title.strip(), body=body.strip()
-        )
-        self.msg(result.message)
+    forms = (Form("<title> [body=<body>]", PostToBoardAction),)

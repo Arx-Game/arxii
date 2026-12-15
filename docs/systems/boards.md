@@ -78,7 +78,7 @@ predates #3286 still gets a working board the first time someone posts.
   `EditBoardPostAction`, `RemoveBoardPostAction` - thin wrappers over the
   services, `BoardError` → failure `ActionResult(exc.user_message)`.
 - **Telnet** (`commands/boards.py`): `CmdBoard` - `board` (list), `board read
-  <n>`, `board post <title>=<body>`, `board remove <n>`, scoped to the
+  <n>`, `board post <title> body=<body>`, `board remove <n>`, scoped to the
   LOCATION board in the caller's current room (org boards have no telnet
   surface - the web OrgPage Board section is their front door; both routes
   dispatch the same Actions).
