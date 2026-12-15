@@ -105,7 +105,7 @@ class ShipJourneyE2ETests(TestCase):
         )
 
         # -- Step 1: commission via real telnet dispatch -----------------------
-        _ship_cmd(captain, "commission ship_type=Sloop name=The Black Pearl").func()
+        _ship_cmd(captain, "commission ship=Sloop name=The Black Pearl").func()
 
         construction = ShipConstructionDetails.objects.select_related("project").get(
             name="The Black Pearl"
