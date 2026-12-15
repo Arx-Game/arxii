@@ -2967,6 +2967,7 @@
 
 ### ResistanceProfile
 **Pointed to by:**
+  - durable_properties <- mechanics.PropertyDurability
   - creature_templates <- combat.CreatureTemplate
   - entries <- combat.ResistanceProfileEntry
 
@@ -3113,6 +3114,7 @@
 - `declare_parley(participant: 'CombatParticipant', opponent: 'CombatOpponent') -> 'CombatRoundAction' - Declare a parley maneuver — talk a foe down mid-fight, auto-ready (#2015).`
 - `declare_rally(participant: 'CombatParticipant', ally: 'CombatParticipant | None', resonance: 'Resonance | None' = None) -> 'CombatRoundAction' - Declare a Rally, which takes only the rallier's social action (#2015, #3771).`
 - `declare_strike(participant: 'CombatParticipant', opponent: 'CombatOpponent', item_instance: 'ItemInstance | None' = None, *, thrown: 'bool' = False, technique: 'Technique | None' = None, confirm_soulfray_risk: 'bool' = False) -> 'CombatRoundAction' - Declare a Strike at ``opponent`` with ``item_instance`` (None: bare hands).`
+- `declare_strike_thing(participant: 'CombatParticipant', thing: 'ObjectDB', item_instance: 'ItemInstance | None' = None, *, thrown: 'bool' = False) -> 'CombatRoundAction' - Declare a Strike at ``thing`` in the fight's room with ``item_instance`` (None: bare`
 - `declare_succor(participant: 'CombatParticipant', ally: 'CombatParticipant') -> 'CombatRoundAction' - Declare a sheltering maneuver for a specific ally — passives-only, auto-ready.`
 - `declare_taunt(participant: 'CombatParticipant', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Declare a taunting maneuver, auto-ready (#2015, #4737).`
 - `declare_use_item(participant: 'CombatParticipant', item_instance: 'ItemInstance', *, target: 'CombatParticipant | CombatOpponent | None' = None) -> 'CombatRoundAction' - Declare using a held on-use item as this round's action (#2023, #2120).`
@@ -3648,6 +3650,7 @@
 - `bulk_apply_conditions(applications: list[world.conditions.types.BulkConditionApplication], *, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', soulfray_consented: bool = False, cast_applied: set[tuple[int, int]] | None = None) -> list[world.conditions.types.ApplyConditionResult] - Apply multiple conditions in a single transaction with batched queries.`
 - `can_break_free(instance: world.conditions.models.ConditionInstance) -> bool - Whether its bearer's Break Free would roll against ``instance`` (#3771).`
 - `can_perceive(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Whether *actor* can perceive *target*.`
+- `capability_level_from_conditions(target: 'ObjectDB', capability: world.conditions.models.CapabilityType) -> decimal.Decimal - An object's capability level from its innate level and its active conditions (#5350).`
 - `capability_points_for_tenths(tenths: int) -> int - Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.`
 - `capability_points_from_innate(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - How many check points the capability stands above (or below) its innate level (#5350).`
 - `capability_value_at_level(level: decimal.Decimal) -> int - A capability level read as check points on the CHECK curve (#5350).`
@@ -8261,6 +8264,10 @@
   - refinement_projects <- items.ItemRefinementDetails
   - gated_by_conditions <- relationships.RelationshipCondition
 
+### ObjectDamage
+**Foreign Keys:**
+  - objectdb -> evennia.ObjectDB [OneToOne]
+
 ### ObjectProperty
 **Foreign Keys:**
   - object -> evennia.ObjectDB [FK]
@@ -8294,6 +8301,7 @@
   - object_properties <- mechanics.ObjectProperty
   - damage_modifiers <- mechanics.PropertyDamageModifier
   - detonation <- mechanics.PropertyDetonation
+  - durability <- mechanics.PropertyDurability
   - applications <- mechanics.Application
   - required_by_applications <- mechanics.Application
   - challenge_templates <- mechanics.ChallengeTemplate
@@ -8332,6 +8340,11 @@
 **Foreign Keys:**
   - property -> mechanics.Property [OneToOne]
   - consequence_pool -> actions.ConsequencePool [FK]
+
+### PropertyDurability
+**Foreign Keys:**
+  - property -> mechanics.Property [OneToOne]
+  - resistance_profile -> combat.ResistanceProfile [FK] (nullable)
 
 ### SituationChallengeLink
 **Foreign Keys:**
@@ -8419,10 +8432,11 @@
 - `passive_facet_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from equipped item facets (Spec D §5.2).`
 - `passive_mantle_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from attuned mantle threads (Spec D §5.2).`
 - `passive_motif_style_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Coherence bonus for ``target``'s resonance (Spec D §5.3). Thin wrapper over`
+- `perceiving_applications() -> 'list[Application]' - Every application that says its capability is a way of perceiving (#5350): one with`
 - `pool_rows(pool: 'ConsequencePool | None') -> 'list[WeightedConsequence]' - The weighted consequences of ``pool``, with inheritance resolved; none for no pool.`
 - `power_flat_bonus_for_resonance(sheet: 'object', resonance_id: 'int | None', *, scoped_only: 'bool' = False) -> 'int' - Sum POWER-category flat modifiers (distinctions) applicable to ``resonance_id``.`
 - `prerequisites_met(prereqs: 'Iterable[Prerequisite]', caster: 'ObjectDB', target: 'ObjectDB') -> 'bool' - True if target satisfies every one of prereqs (all() semantics; empty = True).`
-- `property_damage_bonus(target: 'ObjectDB', damage_type: 'DamageType | None') -> 'int' - Sum PropertyDamageModifier.modifier_value for target's active Properties.`
+- `property_damage_bonus(target: 'ObjectDB | None', damage_type: 'DamageType | None') -> 'int' - Sum PropertyDamageModifier.modifier_value for target's active Properties.`
 - `read_properties(holders: collections.abc.Sequence['ObjectDB']) -> dict[int, dict[int, world.mechanics.property_reader.PropertyReading]] - Every property each holder carries, as ``{holder pk: {property pk: reading}}``.`
 - `role_base_bonus_for_target(role: 'CovenantRole', target: 'ModifierTarget', character_level: 'int') -> 'int' - Authored covenant-role bonus for ``target``, scaled by character level (#985).`
 - `sheet_derived_reader(sheet, inputs: 'DerivedInputs | None' = None) -> 'DerivedAmountReader' - The derived-amount reader for a character's sheet: ``derived_amount`` on it.`
