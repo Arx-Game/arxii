@@ -393,6 +393,12 @@ class ActionRegistryTests(TestCase):
             "gm_standoff_hold",
             "gm_standoff_override",
             "gm_standoff_morale",
+            "gm_standoff_shake",
+            "gm_standoff_steady",
+            "gm_dashboard",
+            "gm_find_checks",
+            "list_gm_prompts",
+            "send_gm_prompt_defaults",
             "gm_open_standoff",
             "combat_ready",
             "combat_combo",
@@ -413,6 +419,11 @@ class ActionRegistryTests(TestCase):
             "end_encounter",
             "pause_encounter",
             "update_encounter_settings",
+            "set_encounter_stakes",
+            "set_encounter_risk",
+            "set_encounter_pace",
+            "set_encounter_timer",
+            "set_encounter_curve",
             "preview_opponent_defaults",
             "gm_trigger_dramatic_beat",
             "stage_prop",
@@ -975,6 +986,53 @@ class ActionRegistryTests(TestCase):
             "show_wounds",
             # batch 9 - kindled resonances listing
             "show_kindled_resonances",
+            # batch 9 - research leads listing
+            "list_research_leads",
+            # batch 9 - manifest choices listing
+            "list_manifest_choices",
+            # batch 10
+            "list_places",
+            # batch 9 - keepsakes listing
+            "keepsake_list",
+            "toggle_afk",
+            "toggle_appear_offline",
+            "appear_online",
+            "list_primum_offers",
+            # batch 9 - hire status and summons
+            "npc_status",
+            "npc_summons_accept",
+            "npc_summons_decline",
+            "list_personas",
+            "create_persona",
+            "create_mask",
+            "persona_profile",
+            # batch 9 - journals
+            "set_journal_entry_disposition",
+            "list_journal_entries",
+            # batch 9 - journal reflection
+            "reflect_in_journal",
+            "org_appeal_list",
+            "favor_member",
+            "disfavor_member",
+            # batch 9 - market browse
+            "market_browse",
+            "list_pacts",
+            "propose_org_pact",
+            "ratify_org_pact",
+            "dissolve_org_pact",
+            "propose_betrothal",
+            "break_betrothal",
+            # batch 9 - room verbs
+            "set_room_listing",
+            "drop_room",
+            "assign_room_key",
+            "assign_room_trustee",
+            "evict_from_room",
+            "room_map",
+            # batch 9 - room verbs
+            "rename_room",
+            "describe_room",
+            "list_missives",
         }
         assert set(ACTIONS_BY_KEY.keys()) == expected_keys
 

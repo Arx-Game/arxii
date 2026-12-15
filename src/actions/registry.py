@@ -345,6 +345,7 @@ from actions.definitions.gift_acquisition import (
 )
 from actions.definitions.gift_substance import ConjureSubstanceAction, ListConjureOffersAction
 from actions.definitions.gm_adjudication import (
+    FindCatalogChecksAction,
     GMApplyConditionAction,
     GMAwardAction,
     GMListConditionsAction,
@@ -365,8 +366,18 @@ from actions.definitions.gm_combat import (
     RemoveEncounterParticipantAction,
     RemoveOpponentAction,
     ResolveEncounterRoundAction,
+    SetEncounterCurveAction,
+    SetEncounterPaceAction,
+    SetEncounterRiskAction,
+    SetEncounterStakesAction,
+    SetEncounterTimerAction,
     SpawnCreatureAction,
     UpdateEncounterSettingsAction,
+)
+from actions.definitions.gm_dashboard import (
+    GMDashboardAction,
+    ListGMPromptsAction,
+    SendGMPromptDefaultsAction,
 )
 from actions.definitions.gm_npcs import MintStoryNPCAction
 from actions.definitions.gm_props import (
@@ -384,6 +395,8 @@ from actions.definitions.gm_standoff import (
     GMStandoffHoldAction,
     GMStandoffMoraleAction,
     GMStandoffOverrideAction,
+    GMStandoffShakeAction,
+    GMStandoffSteadyAction,
 )
 from actions.definitions.gm_stories import (
     ClaimGroupStoryRequestAction,
@@ -433,7 +446,11 @@ from actions.definitions.gossip import (
 )
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
 from actions.definitions.imbue import ImbueAction
-from actions.definitions.investigation import SearchAction, StartInvestigationAction
+from actions.definitions.investigation import (
+    ListResearchLeadsAction,
+    SearchAction,
+    StartInvestigationAction,
+)
 from actions.definitions.items import (
     ActivatePermitAction,
     EquipAction,
@@ -448,20 +465,32 @@ from actions.definitions.items import (
 from actions.definitions.journals import (
     CreateJournalEntryAction,
     EditJournalEntryAction,
+    ListJournalEntriesAction,
+    ReflectInJournalAction,
     RespondToJournalAction,
+    SetEntryDispositionAction,
     SetJournalDispositionAction,
     SetRetortConsentAction,
 )
-from actions.definitions.keepsakes import DeclareKeepsakeAction, ReleaseKeepsakeAction
+from actions.definitions.keepsakes import (
+    DeclareKeepsakeAction,
+    ListKeepsakesAction,
+    ReleaseKeepsakeAction,
+)
 from actions.definitions.kindled_resonances import (
     ShowKindledResonancesAction,
 )
 from actions.definitions.language import SetLanguageAction, TrainLanguageAction
 from actions.definitions.locations import (
+    AssignRoomKeyAction,
     AssignRoomTenantAction,
+    AssignRoomTrusteeAction,
     CommissionDecorationAction,
+    DescribeRoomAction,
     DigRoomAction,
+    DropRoomAction,
     EndRoomTenancyAction,
+    EvictFromRoomAction,
     LinkRoomsAction,
     PlaceFixtureAction,
     PlaceRoomAction,
@@ -471,10 +500,13 @@ from actions.definitions.locations import (
     RemoveFixtureAction,
     RemoveRoomAction,
     RenameExitAction,
+    RenameRoomAction,
     ResizeRoomAction,
     RoomEditAction,
+    RoomMapAction,
     SetBuildingStyleAction,
     SetPrimaryHomeAction,
+    SetRoomListingAction,
     SettleBuildingArrearsAction,
     StartBuildingActivationAction,
     StartBuildingRenovationAction,
@@ -484,11 +516,15 @@ from actions.definitions.locations import (
     UnlinkRoomsAction,
     UntagRoomResonanceAction,
 )
-from actions.definitions.manifest import ManifestSetAction
+from actions.definitions.manifest import (
+    ListManifestChoicesAction,
+    ManifestSetAction,
+)
 from actions.definitions.market import (
     BuyStockAction,
     BuyWareAction,
     FinishWareAction,
+    ListMarketAction,
     ListWareAction,
     SellMaterialsAction,
     SellToFenceAction,
@@ -497,6 +533,7 @@ from actions.definitions.market import (
 )
 from actions.definitions.missives import (
     AcceptMissiveAction,
+    ListMissivesAction,
     ReadMissiveAction,
     RefuseMissiveAction,
     ReplyMissiveAction,
@@ -548,11 +585,15 @@ from actions.definitions.npc_lending import (
     TakeBackNPCAction,
 )
 from actions.definitions.npc_services import (
+    AcceptSummonsAction,
+    DeclineSummonsAction,
+    HireStatusAction,
     end_npc_interaction,
     resolve_npc_offer,
     start_npc_interaction,
 )
 from actions.definitions.org_appeals import (
+    ListAppealsAction,
     org_appeal_lodge_action,
     org_appeal_resolve_action,
     org_appeal_signon_action,
@@ -584,15 +625,29 @@ from actions.definitions.outfits import (
     SaveOutfitAction,
     UndressAction,
 )
-from actions.definitions.pacts import RenouncePactAction
+from actions.definitions.pacts import (
+    BetrothAction,
+    BreakVowAction,
+    DissolveOrgPactAction,
+    ListPactsAction,
+    ProposeOrgPactAction,
+    RatifyOrgPactAction,
+    RenouncePactAction,
+)
 from actions.definitions.perception import (
     GlanceAction,
     InventoryAction,
     LookAction,
     LookAtItemAction,
 )
-from actions.definitions.personas import SetActivePersonaAction
-from actions.definitions.places import JoinPlaceAction, LeavePlaceAction
+from actions.definitions.personas import (
+    CreateMaskAction,
+    CreatePersonaAction,
+    ListPersonasAction,
+    PersonaProfileAction,
+    SetActivePersonaAction,
+)
+from actions.definitions.places import JoinPlaceAction, LeavePlaceAction, ListPlacesAction
 from actions.definitions.portals import DissolvePortalAnchorAction, InstallPortalAnchorAction
 from actions.definitions.positioning import (
     GMAttachFeatureAction,
@@ -610,7 +665,12 @@ from actions.definitions.positioning import (
     TakeFlightAction,
     TakePositionAction,
 )
-from actions.definitions.primum import HarvestPrimumAction
+from actions.definitions.presence import (
+    AppearOnlineAction,
+    ToggleAfkAction,
+    ToggleAppearOfflineAction,
+)
+from actions.definitions.primum import HarvestPrimumAction, ListPrimumOffersAction
 from actions.definitions.progression import (
     AnswerMentoringAction,
     ManageTrainingAction,
@@ -758,7 +818,11 @@ from actions.definitions.speaker_queue import (
     SkipSpeakerAction,
 )
 from actions.definitions.species_gm import ApplyShadeUndeathAction
-from actions.definitions.standing_declarations import declare_standing_action
+from actions.definitions.standing_declarations import (
+    DisfavorMemberAction,
+    FavorMemberAction,
+    declare_standing_action,
+)
 from actions.definitions.standoff import (
     StandoffFightAction,
     StandoffPressAction,
@@ -1137,7 +1201,13 @@ _ALL_ACTIONS: list[Action] = [
     GMStandoffHoldAction(),
     GMStandoffOverrideAction(),
     GMStandoffMoraleAction(),
+    GMStandoffShakeAction(),
+    GMStandoffSteadyAction(),
     GMOpenStandoffAction(),
+    GMDashboardAction(),
+    FindCatalogChecksAction(),
+    ListGMPromptsAction(),
+    SendGMPromptDefaultsAction(),
     ReadyAction(),
     UpgradeComboAction(),
     RevertComboAction(),
@@ -1180,6 +1250,11 @@ _ALL_ACTIONS: list[Action] = [
     RemoveEncounterParticipantAction(),
     PauseEncounterAction(),
     UpdateEncounterSettingsAction(),
+    SetEncounterStakesAction(),
+    SetEncounterRiskAction(),
+    SetEncounterPaceAction(),
+    SetEncounterTimerAction(),
+    SetEncounterCurveAction(),
     EndEncounterAction(),
     PreviewOpponentDefaultsAction(),
     # #3387 — SENIOR-gated manual dramatic-beat trigger (GM fiat stopgap).
@@ -1762,6 +1837,53 @@ _ALL_ACTIONS: list[Action] = [
     BanChannelAuthorAction(),
     # batch 9 - kindled resonances listing
     ShowKindledResonancesAction(),
+    # batch 9 - research leads listing
+    ListResearchLeadsAction(),
+    # batch 9 - manifest choices listing
+    ListManifestChoicesAction(),
+    # batch 10
+    ListPlacesAction(),
+    # batch 9 - keepsakes listing
+    ListKeepsakesAction(),
+    ToggleAfkAction(),
+    ToggleAppearOfflineAction(),
+    AppearOnlineAction(),
+    ListPrimumOffersAction(),
+    # batch 9 - hire status and summons
+    HireStatusAction(),
+    AcceptSummonsAction(),
+    DeclineSummonsAction(),
+    ListPersonasAction(),
+    CreatePersonaAction(),
+    CreateMaskAction(),
+    PersonaProfileAction(),
+    # batch 9 - journals
+    SetEntryDispositionAction(),
+    ListJournalEntriesAction(),
+    # batch 9 - journal reflection
+    ReflectInJournalAction(),
+    ListAppealsAction(),
+    FavorMemberAction(),
+    DisfavorMemberAction(),
+    # batch 9 - market browse
+    ListMarketAction(),
+    ListPactsAction(),
+    ProposeOrgPactAction(),
+    RatifyOrgPactAction(),
+    DissolveOrgPactAction(),
+    BetrothAction(),
+    BreakVowAction(),
+    # batch 9 - room verbs
+    SetRoomListingAction(),
+    DropRoomAction(),
+    AssignRoomKeyAction(),
+    AssignRoomTrusteeAction(),
+    EvictFromRoomAction(),
+    RoomMapAction(),
+    # batch 9 - room verbs
+    RenameRoomAction(),
+    DescribeRoomAction(),
+    ListMissivesAction(),
 ]
 
 # Lookup by key
