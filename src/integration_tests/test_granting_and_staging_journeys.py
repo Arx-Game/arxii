@@ -175,6 +175,7 @@ class AwardingADistinction(JourneyCase):
         self.cursed = DistinctionFactory(
             name="Cursed", slug="cursed", cost_per_rank=-50, max_rank=1
         )
+        DistinctionFactory(name="Retired", slug="retired", is_active=False)
 
     def held(self, character, distinction) -> CharacterDistinction | None:
         return CharacterDistinction.objects.filter(
@@ -190,27 +191,35 @@ class AwardingADistinction(JourneyCase):
             self.telnet(self.hobb, "gm grant distinction Ysmay=silver-tongue"),
         )
         self.assertIn(
-            "Usage: gm grant distinction <character>=<distinction slug>[,rank]",
+            "gm grant distinction[/remove] <target>= <distinction> [rank=<number>]",
             self.telnet(self.ravenna, "gm grant distinction Ysmay"),
         )
         self.assertIn(
-            "rank must be a whole number.",
-            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,lots"),
+            "'rank' must be a whole number of 1 or more.",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue rank=lots"),
+        )
+        self.assertIn(
+            "'rank' must be a whole number of 1 or more.",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue rank=0"),
         )
         self.assertIn(
             "Silver Tongue has a maximum rank of 3.",
-            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,9"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue rank=9"),
         )
         self.assertIn(
-            "No active distinction found with slug 'golden-tongue'.",
+            "'golden-tongue' not found.",
             self.telnet(self.ravenna, "gm grant distinction Ysmay=golden-tongue"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
+            "'retired' not found.",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=retired"),
+        )
+        self.assertIn(
+            "'Nobody' not found.",
             self.telnet(self.ravenna, "gm grant distinction Nobody=silver-tongue"),
         )
         self.assertIn(
-            "That is not a character.",
+            "'The Solar' not found.",
             self.telnet(self.ravenna, "gm grant distinction The Solar=silver-tongue"),
         )
         self.assertFalse(
@@ -233,7 +242,7 @@ class AwardingADistinction(JourneyCase):
         )
         self.assertIn(
             "Awarded 'Silver Tongue' (rank 3) to Ysmay.",
-            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,3"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=SILVER-Tongue rank=3"),
         )
         self.assertEqual(self.held(self.ysmay, self.silver_tongue).rank, 3)
         self.assertEqual(xp_spent(self, self.ysmay), 30)
@@ -254,7 +263,7 @@ class AwardingADistinction(JourneyCase):
 
     def test_a_curse_is_free_to_lay_and_costs_xp_to_lift(self) -> None:
         self.assertIn(
-            "Usage: gm grant distinction/remove <character>=<distinction slug>",
+            "gm grant distinction[/remove] <target>= <distinction> [rank=<number>]",
             self.telnet(self.ravenna, "gm grant distinction/remove Ysmay"),
         )
         self.assertIn(

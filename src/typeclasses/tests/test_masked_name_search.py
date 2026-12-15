@@ -138,10 +138,10 @@ class GMToolNameSearchTests(TestCase):
             self.gwen, target_name="Alice", template_name="<no such item>"
         )
         self.assertNotIn(missing, granted.message)
-        awarded = get_action("gm_award_distinction").run(
-            self.gwen, target_name="Alice", distinction_slug="no-such-distinction"
+        self.assertNotIn(
+            "'Alice' not found.",
+            self._types(self.gwen, "gm grant distinction Alice=no-such-distinction"),
         )
-        self.assertNotIn(missing, awarded.message)
         self.assertNotIn(
             "'Alice' not found.", self._types(self.gwen, "moment tag Alice=<no such moment>")
         )

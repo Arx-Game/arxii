@@ -3,63 +3,51 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import Flag, InputKind, Number, Record, Target
+from actions.inputs.shapes import NamedRow, RealPerson
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType
+from world.distinctions.models import Distinction
 from world.gm.constants import GMLevel
 
 if TYPE_CHECKING:
     from world.distinctions.models import SheetUpdateRequest
 
 
-#: The one non-default sub-verb; anything else (including the empty string) means add.
-_REMOVE_ACTION = "remove"
+def _active_distinctions(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting GM
+    return Distinction.objects.filter(is_active=True)
 
 
-def _usage_message(action_str: str) -> str:
-    """The usage line for whichever sub-verb the GM was reaching for."""
-    if action_str == _REMOVE_ACTION:
-        return "Usage: gm grant distinction/remove <character>=<distinction slug>"
-    return "Usage: gm grant distinction <character>=<distinction slug>[,rank]"
+@dataclass(frozen=True)
+class DistinctionBySlug(NamedRow):
+    """An active distinction, by its slug or its name (any case, else the start of one) or its
+    number. The web sends its number under ``<name>_id``."""
+
+    def _names(self, row: Any) -> list[str]:
+        return [row.slug, row.name]
 
 
-def _validate_rank(rank_raw: Any, distinction: Any) -> ActionResult | None:
-    """A refusal for a bad explicit rank, or None when the request may proceed.
+def _validate_rank(rank: int | None, distinction: Any) -> ActionResult | None:
+    """A refusal for an explicit rank above the distinction's ceiling, or None.
 
-    An absent rank is fine — the add path treats it as "first rank / rank up by
-    one". A garbage or over-max rank is rejected outright rather than clamped.
-    Validation only: ``_execute_add`` routes through the sheet-update request
-    framework, which takes no rank, so an accepted value is not applied here.
+    An absent rank is fine: the add path treats it as "first rank / rank up by one". A rank
+    above the maximum is rejected outright rather than clamped. Validation only:
+    ``_execute_add`` routes through the sheet-update request framework, which takes no rank,
+    so an accepted value is not applied here.
     """
-    if rank_raw is None:
-        return None
-    rank = _coerce_positive_int(rank_raw)
-    if rank is None:
-        return ActionResult(success=False, message="rank must be a positive whole number.")
-    if rank > distinction.max_rank:
+    if rank is not None and rank > distinction.max_rank:
         return ActionResult(
             success=False,
             message=f"{distinction.name} has a maximum rank of {distinction.max_rank}.",
         )
     return None
-
-
-def _coerce_positive_int(value: Any) -> int | None:
-    """Return ``value`` as a positive int, or ``None`` if it isn't one.
-
-    Fails loud (returns None -> caller refuses) rather than silently coercing a
-    non-positive/garbage rank to something valid.
-    """
-    try:
-        coerced = int(value)
-    except (TypeError, ValueError):
-        return None
-    return coerced if coerced > 0 else None
 
 
 def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
@@ -94,10 +82,10 @@ class GMAwardDistinctionAction(Action):
 
     Dispatch convention
     -------------------
-    REGISTRY ActionRef: ``registry_key="gm_award_distinction"``,
-    ``target_name=<str>``, ``distinction_slug=<str>``,
-    optional ``action="remove"`` (default is add),
-    optional ``rank=<int>`` (for add).
+    REGISTRY ActionRef: ``registry_key="gm_award_distinction"`` with ``target`` (the
+    character, found game-wide as a GM tool finds one) and ``distinction`` (an active
+    distinction), found through ``inputs`` on both clients; ``remove`` takes the distinction
+    off instead of adding it, and ``rank`` is checked against the distinction's ceiling.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`` (staff bypass
     preserved).
@@ -109,6 +97,13 @@ class GMAwardDistinctionAction(Action):
     category: str = "gm"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(RealPerson(GMLevel.JUNIOR)),
+        "distinction": Record(DistinctionBySlug(Distinction, _active_distinctions)),
+        "remove": Flag(),
+        "rank": Number(minimum=1, optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -123,7 +118,7 @@ class GMAwardDistinctionAction(Action):
             DistinctionExclusionError,
             SheetUpdateRequestError,
         )
-        from world.distinctions.models import CharacterDistinction, Distinction  # noqa: PLC0415
+        from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
         from world.distinctions.services import (  # noqa: PLC0415
             approve_sheet_update_request,
             create_sheet_update_request,
@@ -132,43 +127,19 @@ class GMAwardDistinctionAction(Action):
             DistinctionOrigin,
             SheetUpdateRequestType,
         )
-        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
-        target_name = (kwargs.get("target_name") or "").strip()
-        distinction_slug = (kwargs.get("distinction_slug") or "").strip()
-        action_str = (kwargs.get("action") or "add").strip().lower()
-
-        if not target_name or not distinction_slug:
-            return ActionResult(success=False, message=_usage_message(action_str))
-
-        # Quiet: the loud search had told the actor "Could not find" as a bare untyped
-        # line and the action then said nothing (#3657 tranche 15; mirrors GrantItemAction).
-        matches = find_for_gm_tool(actor, target_name, global_search=True, quiet=True)
-        if not matches:
-            return ActionResult(success=False, message=f"Could not find '{target_name}'.")
-        if len(matches) > 1:
-            return ActionResult(
-                success=False,
-                message=f"More than one match for '{target_name}'; be more specific.",
-            )
-        target = matches[0]
-
+        person = kwargs.get("target")
+        distinction = kwargs.get("distinction")
+        if not isinstance(person, PersonInput) or distinction is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        target = person.character
         sheet = target.character_sheet
         if sheet is None:
-            return ActionResult(success=False, message="That is not a character.")
-
-        distinction = Distinction.objects.filter(
-            slug__iexact=distinction_slug, is_active=True
-        ).first()
-        if distinction is None:
-            return ActionResult(
-                success=False,
-                message=f"No active distinction found with slug '{distinction_slug}'.",
-            )
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         gm_account = actor.account
 
-        if action_str == _REMOVE_ACTION:
+        if kwargs.get("remove"):
             return self._execute_remove(
                 sheet=sheet,
                 target=target,
