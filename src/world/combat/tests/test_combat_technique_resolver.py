@@ -1116,16 +1116,18 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
         self.assertEqual(resolved_type, fire)
 
     def test_profile_damage_zero_bonus_when_no_property(self) -> None:
-        """A level 0 attacker's Success reads the level 1 range (10 to 15, so 13 at its
-        middle) at level 0.8 (0.3 for the Success and half a level for the Large row), against
-        a level 1 mook's toughness of 1: a gap of -0.2 takes 44 percent off 13 and 7 is left."""
+        """The attacker's own level 1 term is half a level (9 of the 18 points of the first step)
+        and the Large row adds half a level, so the cast is level 1, and 1.3 with the 0.3 a
+        Success adds. That reads a range of 10 + 0.3 x 5 = 11.5 (12) to 15 + 0.3 x 7 = 17.1
+        (17), whose middle is 14.5 (15). A level 1 mook's toughness is 1, a gap of 0.3, which
+        takes 40 - 15 x 0.3 = 35.5 percent off: 15 x 0.645 = 9.675 and 10 is left."""
         resolver = _build_resolver(base_power=0)
         opponent = resolver.action.focused_opponent_target
         _fire, profile = self._fire_profile(resolver, "Fire-crtest-2")
 
         scaled, _resolved_type = self._profile_damage(resolver, opponent, profile)
 
-        self.assertEqual(scaled, 7)
+        self.assertEqual(scaled, 10)
 
 
 class TechniqueDamageBonusTests(TestCase):
