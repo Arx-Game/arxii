@@ -1251,17 +1251,12 @@ class LearningAGift(JourneyCase):
             self.telnet(self.ysmay, "train technique Nothing"),
         )
 
-        self.assertIn("Unknown gift_unlock_id.", self.telnet(self.ysmay, "learn gift 99999"))
-        self.assertIn("Unknown offer_id.", self.telnet(self.ysmay, "learn technique 99999"))
-        self.assertIn("Unknown offer_id.", self.telnet(self.ysmay, "learn thread 99999"))
-        self.assertIn("Usage: learn gift <id>.", self.telnet(self.ysmay, "learn gift"))
-        self.assertIn(
-            "Usage: learn technique <id>.", self.telnet(self.ysmay, "learn technique abc")
-        )
-        self.assertIn(
-            "Unknown learn action 'frobnicate'. Try: gift, technique, thread.",
-            self.telnet(self.ysmay, "learn frobnicate 1"),
-        )
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "learn gift 99999"))
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "learn technique 99999"))
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "learn thread 99999"))
+        self.assertIn("learn gift <gift_unlock>", self.telnet(self.ysmay, "learn gift"))
+        self.assertIn("'abc' not found.", self.telnet(self.ysmay, "learn technique abc"))
+        self.assertIn("learn technique <offer>", self.telnet(self.ysmay, "learn frobnicate 1"))
 
 
 class CatchingUpOnTidings(JourneyCase):

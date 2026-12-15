@@ -11,11 +11,14 @@ Shared by telnet `CmdLearn` (`commands/gift_learning.py`) and the web magic endp
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import InputKind, Record
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
 from world.magic.exceptions import MagicError, ProtagonismLockedError
+from world.magic.models import GiftUnlock, TechniqueTeachingOffer, ThreadWeavingTeachingOffer
 from world.magic.types.alterations import AlterationGateError
 
 if TYPE_CHECKING:
@@ -45,6 +48,23 @@ def _acquisition_error_message(exc: Exception) -> str:
     return str(exc)
 
 
+def _every_row_of(model: type[Any]) -> Any:
+    def scope(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+        return model.objects.all()
+
+    return scope
+
+
+# A row the learning hub lists, by its number or the name of what it teaches.
+_GIFT_UNLOCK = NamedRow(GiftUnlock, _every_row_of(GiftUnlock), name_field="gift.name")
+_TECHNIQUE_OFFER = NamedRow(
+    TechniqueTeachingOffer, _every_row_of(TechniqueTeachingOffer), name_field="technique.name"
+)
+_THREAD_OFFER = NamedRow(
+    ThreadWeavingTeachingOffer, _every_row_of(ThreadWeavingTeachingOffer), name_field="unlock"
+)
+
+
 def _actor_sheet(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM
     """Return actor.sheet_data, or None when the actor has no CharacterSheet."""
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
@@ -70,13 +90,14 @@ class PurchaseGiftUnlockAction(Action):
     target_type: TargetType = TargetType.SELF
     ap_cost: int = 0
 
+    inputs: ClassVar[dict[str, InputKind]] = {"gift_unlock": Record(_GIFT_UNLOCK)}
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.magic.models import GiftUnlock  # noqa: PLC0415
         from world.magic.services.gift_acquisition import spend_xp_on_gift_unlock  # noqa: PLC0415
         from world.magic.services.lesson_bonus import lesson_bonus_clause  # noqa: PLC0415
         from world.roster.models import RosterTenure  # noqa: PLC0415
@@ -85,10 +106,7 @@ class PurchaseGiftUnlockAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_SHEET)
 
-        gift_unlock_id = kwargs.get("gift_unlock_id")
-        if gift_unlock_id is None:
-            return ActionResult(success=False, message="gift_unlock_id is required.")
-
+        unlock = kwargs["gift_unlock"]
         teacher = None
         teacher_tenure_id = kwargs.get("teacher_tenure_id")
         if teacher_tenure_id is not None:
@@ -96,11 +114,6 @@ class PurchaseGiftUnlockAction(Action):
                 teacher = RosterTenure.objects.get(pk=teacher_tenure_id)
             except RosterTenure.DoesNotExist:
                 return ActionResult(success=False, message="Unknown teacher_tenure_id.")
-
-        try:
-            unlock = GiftUnlock.objects.get(pk=gift_unlock_id)
-        except GiftUnlock.DoesNotExist:
-            return ActionResult(success=False, message="Unknown gift_unlock_id.")
 
         try:
             lesson = spend_xp_on_gift_unlock(sheet, unlock, teacher=teacher)
@@ -139,13 +152,14 @@ class AcceptTechniqueOfferAction(Action):
     target_type: TargetType = TargetType.SELF
     ap_cost: int = 0
 
+    inputs: ClassVar[dict[str, InputKind]] = {"offer": Record(_TECHNIQUE_OFFER)}
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.magic.models import TechniqueTeachingOffer  # noqa: PLC0415
         from world.magic.services.gift_acquisition import (  # noqa: PLC0415
             accept_technique_offer as accept_technique_offer_service,
         )
@@ -154,16 +168,7 @@ class AcceptTechniqueOfferAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_SHEET)
 
-        offer_id = kwargs.get("offer_id")
-        if offer_id is None:
-            return ActionResult(success=False, message="offer_id is required.")
-
-        try:
-            offer = TechniqueTeachingOffer.objects.select_related("technique__gift").get(
-                pk=offer_id
-            )
-        except TechniqueTeachingOffer.DoesNotExist:
-            return ActionResult(success=False, message="Unknown offer_id.")
+        offer = kwargs["offer"]
 
         try:
             character_technique = accept_technique_offer_service(sheet, offer)
@@ -196,13 +201,14 @@ class AcceptThreadWeavingOfferAction(Action):
     target_type: TargetType = TargetType.SELF
     ap_cost: int = 0
 
+    inputs: ClassVar[dict[str, InputKind]] = {"offer": Record(_THREAD_OFFER)}
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.magic.models import ThreadWeavingTeachingOffer  # noqa: PLC0415
         from world.magic.services.lesson_bonus import lesson_bonus_clause  # noqa: PLC0415
         from world.magic.services.threads import accept_thread_weaving_unlock  # noqa: PLC0415
 
@@ -210,14 +216,7 @@ class AcceptThreadWeavingOfferAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_MSG_NO_CHARACTER_SHEET)
 
-        offer_id = kwargs.get("offer_id")
-        if offer_id is None:
-            return ActionResult(success=False, message="offer_id is required.")
-
-        try:
-            offer = ThreadWeavingTeachingOffer.objects.select_related("unlock").get(pk=offer_id)
-        except ThreadWeavingTeachingOffer.DoesNotExist:
-            return ActionResult(success=False, message="Unknown offer_id.")
+        offer = kwargs["offer"]
 
         try:
             lesson = accept_thread_weaving_unlock(sheet, offer)
@@ -238,3 +237,89 @@ class AcceptThreadWeavingOfferAction(Action):
                 "bonus_development_points": lesson.bonus.total_points,
             },
         )
+
+
+def _gift_unlock_lines(sheet: Any) -> list[str]:
+    """Lines for every authored GiftUnlock: XP cost + purchased/missing status."""
+    from world.magic.models import CharacterGiftUnlock  # noqa: PLC0415
+    from world.magic.services.gift_acquisition import compute_gift_unlock_xp_cost  # noqa: PLC0415
+
+    unlocks = list(GiftUnlock.objects.select_related("gift").order_by("gift__name"))
+    if not unlocks:
+        return ["", "No gift unlocks are authored."]
+
+    purchased_ids: set[int] = set()
+    if sheet is not None:
+        purchased_ids = set(
+            CharacterGiftUnlock.objects.filter(character=sheet).values_list("unlock_id", flat=True)
+        )
+
+    lines = ["", "Gift unlocks:"]
+    for unlock in unlocks:
+        if sheet is not None:
+            cost = compute_gift_unlock_xp_cost(unlock, sheet)
+            status = "purchased" if unlock.pk in purchased_ids else "not purchased"
+        else:
+            cost = unlock.xp_cost
+            status = "not purchased"
+        lines.append(f"  [gift {unlock.pk}] {unlock.gift.name}: {cost} XP ({status})")
+    return lines
+
+
+def _technique_offer_lines() -> list[str]:
+    """Lines for every open TechniqueTeachingOffer: pitch/cost/teacher."""
+    offers = list(
+        TechniqueTeachingOffer.objects.select_related("technique", "teacher").order_by("-pk")
+    )
+    if not offers:
+        return ["", "No open technique-teaching offers."]
+
+    lines = ["", "Technique-teaching offers:"]
+    lines.extend(
+        f"  [technique {offer.pk}] {offer.technique.name} — "
+        f"{offer.learn_ap_cost} AP, taught by {offer.teacher.display_name}: "
+        f"{offer.pitch}"
+        for offer in offers
+    )
+    return lines
+
+
+def _thread_offer_lines() -> list[str]:
+    """Lines for every open ThreadWeavingTeachingOffer: pitch/cost/teacher."""
+    offers = list(
+        ThreadWeavingTeachingOffer.objects.select_related("unlock", "teacher").order_by("-pk")
+    )
+    if not offers:
+        return ["", "No open thread-weaving teaching offers."]
+
+    lines = ["", "Thread-weaving teaching offers:"]
+    lines.extend(
+        f"  [thread {offer.pk}] {offer.unlock} — "
+        f"taught by {offer.teacher.display_name}: {offer.pitch}"
+        for offer in offers
+    )
+    return lines
+
+
+@dataclass
+class LearningHubAction(Action):
+    """List the open gift unlocks (XP cost, purchased or not) and the open teaching offers."""
+
+    key: str = "learning_hub"
+    name: str = "Learning"
+    icon: str = "list"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+    ap_cost: int = 0
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        lines = ["|wLearn actions|n: gift <id>, technique <id>, thread <id>"]
+        lines.extend(_gift_unlock_lines(_actor_sheet(actor)))
+        lines.extend(_technique_offer_lines())
+        lines.extend(_thread_offer_lines())
+        return ActionResult(success=True, message="\n".join(lines))
