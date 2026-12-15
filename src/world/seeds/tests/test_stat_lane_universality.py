@@ -31,7 +31,8 @@ class StatLaneUniversalityTests(TestCase):
         to_hit = load_value_table(ModifierLane.TO_HIT)
         stat = load_value_table(ModifierLane.STAT)
         base_points = PointConversionRange.calculate_points(TraitType.STAT, BASE_STAT)
-        for level in range(1, 31):
+        # A size is a step up from its level, so the top authored level (30) has no step to read.
+        for level in range(1, 30):
             # Sizes above Full are only a vow's step past it, and a stat buff past Full runs
             # into the stat conversion's 1-100 range, so the two lanes cannot agree there.
             for size in (value for value in ModifierSize.values if value <= ModifierSize.FULL):
