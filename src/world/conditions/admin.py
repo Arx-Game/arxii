@@ -317,14 +317,14 @@ CONDITION_FIELD_HELP = {
         "description is empty."
     ),
     "player_description": (
-        "Read by the character who has the condition: in her list of conditions, in the "
-        "prompt when the condition is harming her, and in the effect summary of a "
+        "Read by the character who has the condition: in their list of conditions, in the "
+        "prompt when the condition is harming them, and in the effect summary of a "
         "technique that applies it. Write whole sentences to 'you'. One text serves "
         "every stage."
     ),
     "observer_description": (
-        "Read by other characters in the Status line of her look, which joins every "
-        "visible condition into one sentence after her name. Write a clause that starts "
+        "Read by other characters in the Status line of the bearer's look, which joins every "
+        "visible condition into one sentence after the bearer's name. Write a clause that starts "
         "with a verb, in lower case, with no full stop: 'trembles with visible fear'. "
         "Shown only while Is visible to others is ticked."
     ),
@@ -557,8 +557,8 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             {
                 "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
                 "description": (
-                    "For a condition that lasts only while its bearer holds her breath, "
-                    "or one that makes her breathe."
+                    "For a condition that lasts only while its bearer holds their breath, "
+                    "or one that makes them breathe."
                 ),
                 "classes": ["collapse"],
             },
