@@ -347,7 +347,7 @@ class CeremonyOfferingAction(Action):
     target_type: TargetType = TargetType.SELF
 
     # What the officiant gives up: items in her hands or on the ground, by name or number.
-    inputs: ClassVar[dict[str, InputKind]] = {"items": Tool(ItemSeen(), many=True)}
+    inputs: ClassVar[dict[str, InputKind]] = {"items": Tool(ItemSeen("", None), many=True)}
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
