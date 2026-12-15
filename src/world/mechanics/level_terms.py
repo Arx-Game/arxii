@@ -75,6 +75,10 @@ PULL_LEVEL_TARGETS: frozenset[str] = frozenset(
 #: The pull effect kinds whose frozen points are a boost: a flat bonus and an intensity bump.
 _BOOST_KINDS: frozenset[str] = frozenset({EffectKind.FLAT_BONUS, EffectKind.INTENSITY_BUMP})
 
+#: The targets a pull declared in a scene reaches: the strike's damage and toughness. Its points
+#: already ride the roll they were declared with, so no roll's target is read here.
+SCENE_PULL_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.TOUGHNESS})
+
 #: The targets kindling and burned resonance reach: a cast's own damage and healing.
 CAST_POWER_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.HEALING})
 
@@ -157,7 +161,11 @@ def collect_level_terms(
     terms.extend(covenant_level_terms(sheet, target=target))
     if target in PULL_LEVEL_TARGETS:
         terms.extend(pull_level_terms(sheet, context=context))
-        if context.encounter is None and context.scene is not None:
+        if (
+            context.encounter is None
+            and context.scene is not None
+            and target in SCENE_PULL_LEVEL_TARGETS
+        ):
             terms.extend(scene_pull_level_terms(sheet, scene=context.scene))
     if target in CAST_POWER_LEVEL_TARGETS:
         terms.extend(kindled_level_terms(sheet, context=context))

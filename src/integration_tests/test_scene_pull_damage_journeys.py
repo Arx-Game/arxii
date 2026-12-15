@@ -99,3 +99,9 @@ class AScenePullRaisesAStrike(JourneyCase):
         self.assertEqual(
             collect_level_terms(self.sheet(), target=LevelTarget.DAMAGE, context=context), []
         )
+
+    def test_the_points_that_rode_a_roll_are_not_counted_on_the_roll_again(self) -> None:
+        self.declare()
+
+        for target in (LevelTarget.ATTACK, LevelTarget.DEFENSE, LevelTarget.HEALING):
+            self.assertEqual(self.terms(target), [], target)
