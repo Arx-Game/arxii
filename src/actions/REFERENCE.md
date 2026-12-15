@@ -616,8 +616,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `ChallengeTemplate` against a GM-named target object via the pre-existing
   `instantiate_challenge`, minting a standalone `ChallengeInstance`
   (`situation_instance=None`) — the lightweight path #2857's SENIOR gate on
-  `InvokeCatalogCheckAction` left missing. Kwargs: `challenge_template_id`,
-  `target_object_name`, and mutually exclusive `edge_reason`/`setback_reason`, which
+  `InvokeCatalogCheckAction` left missing. Inputs: `template` (a `ChallengeTemplate` found by name or
+  number, `template_id` from the web), `target`, and mutually exclusive `edge_reason`/`setback_reason`, which
   persist as `ChallengeInstance.severity_adjustment_tenths`/`adjustment_reason` (DB-constrained
   to exactly one `DIFFICULTY_BAND_STEP` either way, reason required). The whole placement
   runs in one `transaction.atomic()`. Band-shift resolution + bounds live in

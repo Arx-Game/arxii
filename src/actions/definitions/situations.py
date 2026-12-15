@@ -10,7 +10,7 @@ so both gate at JUNIOR.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -19,6 +19,8 @@ from evennia.objects.models import ObjectDB
 from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.gm_shift import challenge_level_label, resolve_severity_shift
+from actions.inputs.kinds import InputKind, Record, Text
+from actions.inputs.shapes import NamedRow
 from actions.prerequisites import MinimumGMLevelPrerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from world.gm.constants import GMLevel
@@ -29,10 +31,15 @@ from world.mechanics.situation_services import (
     instantiate_situation,
 )
 
-_CHALLENGE_CATALOG_HINT = "Place which challenge? (try `stage situation find <term>`)"
-_NO_SUCH_CHALLENGE = "That challenge template does not exist."
-_TARGET_NAME_REQUIRED = "Name what embodies the challenge (e.g. 'the barred gate')."
 _TARGET_NAME_MAX_LENGTH = 100
+
+
+def _situation_templates(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return SituationTemplate.objects.all()
+
+
+def _challenge_templates(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return ChallengeTemplate.objects.all()
 
 
 @dataclass
@@ -42,7 +49,7 @@ class SetSituationAction(Action):
     Dispatch convention
     -------------------
     REGISTRY ActionRef: ``registry_key="set_situation"``,
-    ``situation_template_id=<SituationTemplate.pk>``.
+    ``situation_id=<SituationTemplate.pk>``.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`` (#2117; staff
     bypass preserved) -- this mints live ``Challenge``/``ChallengeInstance``
@@ -56,6 +63,10 @@ class SetSituationAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "situation": Record(NamedRow(SituationTemplate, _situation_templates))
+    }
+
     def get_prerequisites(self) -> list:
         return [MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
 
@@ -65,15 +76,7 @@ class SetSituationAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        template_id = kwargs.get("situation_template_id")
-        if template_id is None:
-            return ActionResult(success=False, message="Set which situation?")
-
-        try:
-            template = SituationTemplate.objects.get(pk=template_id)
-        except SituationTemplate.DoesNotExist:
-            return ActionResult(success=False, message="That situation template does not exist.")
-
+        template = kwargs["situation"]
         try:
             instantiate_situation(template, actor.location, placed_by_sheet=actor.character_sheet)
         except ObjectDoesNotExist:
@@ -97,8 +100,8 @@ class PlaceChallengeAction(Action):
     Dispatch convention
     -------------------
     REGISTRY ActionRef: ``registry_key="place_challenge"``,
-    ``challenge_template_id=<ChallengeTemplate.pk>``,
-    ``target_object_name="<what embodies it>"``, and optionally exactly one of
+    ``template_id=<ChallengeTemplate.pk>``,
+    ``target="<what embodies it>"``, and optionally exactly one of
     ``edge_reason`` / ``setback_reason``.
 
     Still catalog-only (ADR-0110): the GM picks an *authored* challenge and names
@@ -120,6 +123,13 @@ class PlaceChallengeAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "template": Record(NamedRow(ChallengeTemplate, _challenge_templates)),
+        "target": Text(),
+        "edge_reason": Text(optional=True),
+        "setback_reason": Text(optional=True),
+    }
+
     def get_prerequisites(self) -> list:
         return [MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
 
@@ -129,14 +139,8 @@ class PlaceChallengeAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        template = self._resolve_template(kwargs.get("challenge_template_id"))
-        if isinstance(template, ActionResult):
-            return template
-
-        target_name = str(kwargs.get("target_object_name") or "").strip()
-        if not target_name:
-            return ActionResult(success=False, message=_TARGET_NAME_REQUIRED)
-        target_name = target_name[:_TARGET_NAME_MAX_LENGTH]
+        template = kwargs["template"]
+        target_name = str(kwargs["target"]).strip()[:_TARGET_NAME_MAX_LENGTH]
 
         location = actor.location
         if location is None:
@@ -167,12 +171,3 @@ class PlaceChallengeAction(Action):
             f"({challenge_level_label(instance.effective_severity)}){shift_note}{hidden_note}."
         )
         return ActionResult(success=True, message=message)
-
-    @staticmethod
-    def _resolve_template(template_id: Any) -> ChallengeTemplate | ActionResult:
-        if template_id is None:
-            return ActionResult(success=False, message=_CHALLENGE_CATALOG_HINT)
-        try:
-            return ChallengeTemplate.objects.get(pk=template_id)
-        except (ChallengeTemplate.DoesNotExist, TypeError, ValueError):
-            return ActionResult(success=False, message=_NO_SUCH_CHALLENGE)

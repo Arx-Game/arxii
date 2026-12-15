@@ -955,21 +955,23 @@ read it when working on a specific command. The traps that apply to every comman
   telnet said nothing). The hub, the list, a staging by name and id, a restage, the refusals
   and the gates are typed in `integration_tests/test_granting_and_staging_journeys.py`
   (`SettingTheStage`; the hand-built `tests/test_setstage_command.py` is gone).
-- **`setsituation.py`**: `CmdSetSituation` (`stage situation`, `cmd:all()`, #1895/#2117/#2127) — telnet
-  face of `SetSituationAction` (key `set_situation`, REGISTRY backend). A JUNIOR-tier-or-higher GM
-  (or staff) caller instantiates an authored `SituationTemplate` into their current room via
-  `action.run()`. Gated by `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass preserved) —
+- **`setsituation.py`**: `CmdSetSituation` (`stage situation`, `cmd:all()`, #1895/#2117/#2127, #5350) — telnet
+  face of `SetSituationAction` (key `set_situation`, REGISTRY backend), all on forms. A JUNIOR-tier-or-higher GM
+  (or staff) caller instantiates an authored `SituationTemplate` (`stage situation <situation>`, found by name or
+  number) into their current room. Gated by `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass preserved) —
   mints live `Challenge`/`ChallengeInstance` rows, one tier above bare approval. `stage situation find
-  <term>` (#2127) extends the same command with a STARTING-tier-or-higher browse mode, mirroring
-  `gm check find`'s shape: dispatches `FindSituationAction` (`actions/definitions/gm_catalog.py`)
-  instead, searching `SituationTemplate` by name/description and any matching `SituationKind`
+  [<query>]` (#2127) extends the same command with a STARTING-tier-or-higher browse mode, mirroring
+  `gm check find`'s shape: `FindSituationAction` (`actions/definitions/gm_catalog.py`)
+  searches `SituationTemplate` by name/description and any matching `SituationKind`
   (breadth-filtered on `minimum_gm_level`) — read-only, never instantiates anything. `find` also
-  lists matching `ChallengeTemplate`s (#2865). `stage situation challenge <name|id>=<target name>
-  [edge=<why>|setback=<why>]` (#2865) dispatches `PlaceChallengeAction` (key `place_challenge`) —
+  lists matching `ChallengeTemplate`s (#2865). `stage situation challenge <template>=<target>
+  [edge=<why>] [setback=<why>]` (#2865) is `PlaceChallengeAction` (key `place_challenge`) —
   place ONE authored challenge on a named thing in the room, the lightweight sibling of a full
-  situation. The target name runs free up to the first `edge=`/`setback=` token, so a multi-word
-  name needs no quoting; both tokens together are left for the Action to refuse (one refusal
-  message, not two). No business logic in the command. Every form (by name and id, the
+  situation. The target runs free up to the first `edge=`/`setback=` word, so a multi-word
+  name needs no quoting (a head text may be followed by named clauses, #5350); both reasons together are
+  refused by the Action (one refusal message, not two). A template or situation not found is the shared
+  "'<typed>' not found."; a line that begins `challenge` but names no target is shown that form's usage.
+  No business logic in the command. Every form (by name and number, the
   usage, the trust gates, `find` by term, by kind and bare, `challenge` with its shifts) is
   typed through the handler in `integration_tests/test_staging_a_situation_journeys.py`
   (#3657 tranches 6 and 10; the hand-built `tests/test_setsituation_command.py` is gone).

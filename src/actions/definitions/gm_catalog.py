@@ -12,9 +12,10 @@ that lands in the staff inbox for a human decision (Decision 7/8).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import InputKind, Text
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
@@ -197,6 +198,8 @@ class FindSituationAction(Action):
     icon: str = "search"
     category: str = "gm"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"query": Text(optional=True)}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.STARTING)]

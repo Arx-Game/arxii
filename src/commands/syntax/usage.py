@@ -76,7 +76,7 @@ def usage_line(command: type[ArxCommand], form: Form) -> str:
         # The parser reads options only before the words of a head text, so the line prints
         # them where they are read.
         line += _option_text(form)
-        return f"{line} {head}" if head else line
+        return (f"{line} {head}" if head else line) + _clause_text(form)
     if head:
         line += f" {head}"
     return line + _clause_text(form) + _option_text(form)

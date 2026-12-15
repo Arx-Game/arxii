@@ -4599,10 +4599,10 @@ GM at a given level may author (#2000, ADR-0097).
   `InvokeCatalogCheckAction` via `actions/definitions/gm_shift.py`.
   `FindSituationAction` also searches `ChallengeTemplate` now, so one browse surface
   covers both placement verbs. Telnet: `stage situation challenge
-  <template>=<target name> [edge=<why>|setback=<why>]`. **Web (#3070):**
+  <template>=<target name> [edge=<why>] [setback=<why>]`. **Web (#3070):**
   `GMAdjudicationPanel`'s Situation tab dispatches `set_situation`
-  (`situation_template_id`) or `place_challenge` (`challenge_template_id` +
-  `target_object_name` + optional edge/setback) the same generic REST way as the
+  (`situation_id`) or `place_challenge` (`template_id` +
+  `target` + optional `edge_reason`/`setback_reason`) the same generic REST way as the
   check/award/condition tabs above — both act on the GM's own room
   (`target_type=SELF`), so this tab has no participant picker. **Since #3564**
   the same tab embeds `SituationFinder` behind a "Browse the catalog" toggle;

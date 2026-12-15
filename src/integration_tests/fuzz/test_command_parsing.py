@@ -303,6 +303,82 @@ class AnEqualsClauseSplitsWhateverSpaceStandsBesideIt(unittest.TestCase):
         self.assertEqual(parse(self.COMMAND, "Hobb").kwargs, {"honoree": "Hobb"})
 
 
+class ATextHeadEndsAtANamedClause(unittest.TestCase):
+    """Spec: a text placed last in the head takes the rest of the line, and the clauses a form
+    adds after it are written as ``name=`` words, so only a word of that shape ends it
+    (``stage situation challenge <template>=<target> [edge=<why>] [setback=<why>]``)."""
+
+    ACTION = fake_action(
+        "place",
+        {
+            "template": Target(called("Gate")),
+            "target": Text(),
+            "edge_reason": Text(optional=True),
+            "setback_reason": Text(optional=True),
+        },
+    )
+    COMMAND = fake_command(
+        Form("<template>=<target> [edge=<edge_reason>] [setback=<setback_reason>]", ACTION),
+        key="place",
+    )
+
+    @given(
+        target=st.text(alphabet="abc de", min_size=1, max_size=12).filter(lambda t: t.strip()),
+        why=st.text(alphabet="xyz yz", min_size=1, max_size=12).filter(lambda t: t.strip()),
+    )
+    def test_the_target_runs_to_the_clause_word(self, target: str, why: str) -> None:
+        line = f"Gate={target} edge={why}"
+        self.assertEqual(
+            parse(self.COMMAND, line).kwargs,
+            {"template": "Gate", "target": target.strip(), "edge_reason": why.strip()},
+        )
+
+    def test_the_target_alone_takes_the_whole_line(self) -> None:
+        self.assertEqual(
+            parse(self.COMMAND, "Gate=the barred gate").kwargs,
+            {"template": "Gate", "target": "the barred gate"},
+        )
+
+    def test_both_reasons_are_read_in_either_order(self) -> None:
+        self.assertEqual(
+            parse(self.COMMAND, "Gate=door setback=it is worn edge=it is old").kwargs,
+            {
+                "template": "Gate",
+                "target": "door",
+                "setback_reason": "it is worn",
+                "edge_reason": "it is old",
+            },
+        )
+
+
+class ASubVerbFormOwnsTheRefusalOfItsLine(unittest.TestCase):
+    """Spec: a form with a sub-verb is read when the line begins with that word, so when
+    nothing is found the refusal quotes what the sub-verb was given, not the whole line a
+    plain form read after it (``stage situation challenge Portcullis=the gate``)."""
+
+    PLACE = fake_action("place", {"template": Target(called("Gate")), "target": Text()})
+    SET = fake_action("set", {"situation": Target(called("Tide"))})
+    COMMAND = fake_command(
+        Form("<template>=<target>", PLACE, sub_verb="challenge"),
+        Form("<situation>", SET),
+        key="stage",
+    )
+
+    @given(missing=st.sampled_from(["Portcullis", "Moat", "Keep"]))
+    def test_the_refusal_quotes_the_part_after_the_sub_verb(self, missing: str) -> None:
+        self.assertEqual(
+            refusal_of(self.COMMAND, f"challenge {missing}=the gate"), f"'{missing}' not found."
+        )
+
+    def test_a_sub_verb_given_nothing_to_read_is_shown_its_own_usage(self) -> None:
+        self.assertEqual(
+            refusal_of(self.COMMAND, "challenge Gate="), "stage challenge <template>= <target>"
+        )
+
+    def test_a_plain_line_is_refused_by_the_plain_form(self) -> None:
+        self.assertEqual(refusal_of(self.COMMAND, "Low Tide"), "'Low Tide' not found.")
+
+
 class ClausesComeInAnyOrder(unittest.TestCase):
     """Spec: "Clauses. Each is a word and an input, and they come in any order." """
 
@@ -477,9 +553,10 @@ class TheDecidingInputIsTheFirstTheActionDeclares(unittest.TestCase):
 
 
 class ATextClauseNeedsANameWord(unittest.TestCase):
-    """A ``Text`` input is placed in the head, last, with no clauses, or in a clause whose word
-    is a name ending in ``=`` (``note=``), and then every clause of the form is such a name. A
-    plain word (``for``, ``with``) or the bare ``=`` would cut a sentence that holds it."""
+    """A ``Text`` input is placed in the head, last, with no clauses or only named ones, or in
+    a clause whose word is a name ending in ``=`` (``note=``), and then every clause of the form
+    is such a name. A plain word (``for``, ``with``) or the bare ``=`` would cut a sentence
+    that holds it."""
 
     ACTION = fake_action("tell", {"target": Target(called("a")), "text": Text()})
 
@@ -510,14 +587,17 @@ class ATextClauseNeedsANameWord(unittest.TestCase):
         with self.assertRaises(ValueError):
             Form("<text> to <target>", self.ACTION)
 
-    def test_a_head_text_form_has_no_clauses(self) -> None:
+    def test_a_head_text_form_has_only_named_clauses(self) -> None:
         action = fake_action(
             "tell", {"target": Target(called("a")), "text": Text(), "sight": Tool(called("b"))}
         )
         with self.assertRaises(ValueError):
             Form("<target> to <text> [with <sight>]", action)
         with self.assertRaises(ValueError):
-            Form("<target> to <text> [sight=<sight>]", action)
+            Form("<target> to <text> [=<sight>]", action)
+        self.assertEqual(
+            Form("<target> to <text> [sight=<sight>]", action).placed, ("target", "text", "sight")
+        )
 
     def test_text_last_in_the_head_is_fine(self) -> None:
         self.assertEqual(Form("<target> to <text>", self.ACTION).placed, ("target", "text"))

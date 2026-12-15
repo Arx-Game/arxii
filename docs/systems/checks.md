@@ -1544,7 +1544,9 @@ the consequences, and the discovery type are the template's own.
   from the finder when a character is active.
 - Gated `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`, matching `SetSituationAction`
   — it mints the same class of live row (ADR-0091). Telnet:
-  `stage situation challenge <template>=<target name> [edge=<why>|setback=<why>]`.
+  `stage situation challenge <template>=<target name> [edge=<why>] [setback=<why>]`
+  (a form: the template found by name or number, the target the rest of the line up to an
+  `edge=` or `setback=` word).
 
 ### `ChallengeTemplate.severity_level` is a level (#2865, #5093)
 

@@ -19,9 +19,10 @@ literal words
 
 A flag is a switch (``/thrown``). A ``Choice`` or ``Number`` the pattern does not place is
 typed ``name=value`` anywhere in the line. A ``Text`` input is placed one of two ways: last in
-the head, where it takes the rest of the line as typed (and the form has no clauses), or in a
-clause whose word is a name ending in ``=`` (``[note=<note>]``), where it runs to the next such
-word of the form or the end of the line. A form that places a named text writes every clause as
+the head, where it takes the rest of the line as typed (and the form has no clauses, or only
+clauses whose word is a name ending in ``=``, which end it), or in a clause whose word is a name
+ending in ``=`` (``[note=<note>]``), where it runs to the next such word of the form or the end
+of the line. A form that places a named text writes every clause as
 a ``name=`` word, so nothing a person writes in a sentence can cut the text short.
 
 The rule that picks a form, in ``parse_line``: forms are tried in order. A form is taken once
@@ -201,15 +202,18 @@ class Form:
     def _validate_text(self) -> None:
         """A text is placed in one of two ways.
 
-        In the head, as its last input, with no clauses: it takes the rest of the line, which a
-        clause word would cut short. Or in a clause that is ``named`` (``[note=<note>]``), and
+        In the head, as its last input: it takes the rest of the line, which a clause word
+        would cut short, so the form has no clauses, or only ``named`` ones (``<target>
+        [edge=<edge>]``) that end it. Or in a clause that is ``named`` (``[note=<note>]``), and
         then every clause of the form is named, so no word a person writes in a sentence
         (``for``, ``with``, a bare ``=``) can end it. A ``Pair`` with a ``Text`` half counts as
         a text.
         """
         for index, part in enumerate(self.head):
             holds = isinstance(part, Slot) and _holds_text(self.action.inputs[part.name])
-            if holds and (index != len(self.head) - 1 or self.clauses):
+            if holds and (
+                index != len(self.head) - 1 or not all(each.named for each in self.clauses)
+            ):
                 msg = f"Form {self.pattern!r}: text takes the rest of the line, so it comes last."
                 raise ValueError(msg)
         for clause in self.clauses:
@@ -526,18 +530,30 @@ def parse_line(
 
     text = (args or "").strip()
     last: _Read | None = None
+    unread: Form | None = None
     for form in command.forms:
         outcome = _read_form(actor, form, text, switches)
         if outcome is None:
+            if unread is None and form.sub_verb and _split_switches(form, switches, text):
+                unread = form
             continue
         read, taken = outcome
         if taken:
             if _missing_text(read) is not None:
                 raise InputRefused(usage_line(type(command), form))
             return ParsedLine(form.action, _bind(actor, read))
-        last = read
-    if last is None:
-        raise InputRefused("\n".join(usage_lines(type(command))))
+        if last is None or form.sub_verb is not None or last.form.sub_verb is None:
+            # A form named by a sub-verb the line began with outranks a plain form that read
+            # the same line whole, so the refusal names the part the sub-verb was given.
+            last = read
+    if last is None or (unread is not None and last.form.sub_verb is None):
+        # A line that began with a sub-verb but gave it nothing to read is shown that form's
+        # usage, not read whole by a plain form after it.
+        raise InputRefused(
+            usage_line(type(command), unread)
+            if unread is not None
+            else "\n".join(usage_lines(type(command)))
+        )
     _bind(actor, last)
     first = last.form.deciding_input
     raise not_found(str(last.typed.get(first, text)))
