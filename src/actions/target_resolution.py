@@ -29,6 +29,7 @@ from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.constants import PersonaType
 from world.scenes.known_faces import known_persona
+from world.scenes.models import Persona
 from world.scenes.name_search import face_reaches, finds_by_real_name, worn_persona
 from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.place_services import active_places
@@ -38,6 +39,31 @@ from world.scenes.services import active_persona_for_sheet
 if TYPE_CHECKING:
     from actions.base import Action
     from actions.types import PlayerAction
+
+
+# The kwarg a web client sends beside its ids: each web key mapped to the label its picker
+# showed. Only the not-found line reads it (#5350).
+LABELS_KWARG = "labels"
+
+
+def clean_labels(raw: object) -> dict[str, str]:
+    """The labels a client sent, kept only when well formed (#5350).
+
+    ``labels`` maps a web key (``recipient_persona_id``) to the label the picker showed. A
+    not-found line quotes it back to the same client, so it is never read as anything else.
+    Anything but a dict of short strings is dropped, entry by entry.
+    """
+    longest = Persona._meta.get_field("name").max_length  # noqa: SLF001 - the field's own cap
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        key: value
+        for key, value in raw.items()
+        if isinstance(key, str)
+        and isinstance(value, str)
+        and 0 < len(value) <= longest
+        and len(key) <= longest
+    }
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:

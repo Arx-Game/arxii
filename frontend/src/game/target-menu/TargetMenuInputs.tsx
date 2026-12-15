@@ -204,6 +204,11 @@ export function TargetMenuInputs({
     const kwargs: Record<string, unknown> = {
       ...effectiveEntry.kwargs,
       ...selectedCandidate.kwargs,
+      // The label the list showed for this choice, under each key it sets. A refusal that finds
+      // nothing quotes it back, so it reads the same as the line typed.
+      labels: Object.fromEntries(
+        Object.keys(selectedCandidate.kwargs).map((key) => [key, selectedCandidate.label])
+      ),
     };
     if (optionalInputs.some((input) => input.name === 'descriptor')) kwargs.descriptor = descriptor;
     if (optionalInputs.some((input) => input.name === 'blend')) kwargs.blend = blend;

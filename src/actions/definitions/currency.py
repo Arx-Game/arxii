@@ -17,11 +17,13 @@ from evennia.objects.models import ObjectDB
 from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.item_helpers import resolve_item_instance
+from actions.inputs.kinds import InputKind, Number, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import resolve_actor_sheet
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
-from world.currency.constants import format_coppers
+from world.currency.constants import format_coppers, parse_coppers
 from world.currency.services import (
     get_or_create_purse,
     mint_loose_cache,
@@ -31,6 +33,17 @@ from world.currency.services import (
 from world.items.exceptions import RecipientNotAdjacent
 
 _NO_SHEET_MESSAGE = "You have no character sheet."
+
+
+def _coppers(text: str) -> int:
+    """Coppers typed as an amount (``3s 5c``), or a plain number already in coppers.
+
+    The line's amount is read once into coppers and sent on as a number, so a bare number is
+    that count and not an item called "300". Text that is not money reads as 0, which no amount
+    may be.
+    """
+    token = text.strip()
+    return int(token) if token.isascii() and token.isdigit() else (parse_coppers(token) or 0)
 
 
 def _positive_amount(kwargs: dict[str, Any]) -> int | None:
@@ -144,9 +157,8 @@ class DepositCoinsAction(Action):
 class GiveCoinsAction(Action):
     """Hand coppers directly to a co-located character's purse (#1909).
 
-    Telnet's ``give <amount> to <recipient>`` and the web give-flow swap to
-    this action (instead of ``GiveAction``) when the item-name text parses as
-    money — see ``CmdGive.resolve_action_args``.
+    Telnet's ``give <amount> to <recipient>`` reaches this action, and ``give <item> to
+    <recipient>`` reaches ``GiveAction``, by the first form of ``CmdGive`` that reads the line.
     """
 
     key: str = "give_coins"
@@ -156,7 +168,10 @@ class GiveCoinsAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"recipient"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "amount": Number(minimum=1, reader=_coppers),
+        "recipient": Target(PersonSeen(not_self=True)),
+    }
 
     def execute(
         self,
@@ -164,7 +179,8 @@ class GiveCoinsAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        recipient = kwargs.get("recipient")
+        person = kwargs.get("recipient")
+        recipient = person.character if isinstance(person, PersonInput) else person
         amount = _positive_amount(kwargs)
         if recipient is None or amount is None:
             return ActionResult(success=False, message="Give how much to whom?")

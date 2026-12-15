@@ -92,11 +92,15 @@ class RealNameJourneyTests(_LookCase):
     def test_a_real_name_finds_nobody_and_the_name_of_the_mask_finds_him(self) -> None:
         for line in ("look rook", "look roo", "glance rook"):
             typed = line.split(maxsplit=1)[1]
-            self.assertEqual(self.told(line), f"Could not find '{typed}'.", line)
+            # A look answers in the shared line; a glance keeps its own.
+            found = (
+                f"'{typed}' not found." if line.startswith("look") else f"Could not find '{typed}'."
+            )
+            self.assertEqual(self.told(line), found, line)
         self.assertIn(DESCRIPTION, self.told("look stag mask"))
 
     def test_taking_the_mask_off_swaps_which_name_answers(self) -> None:
         own = self.rook_sheet.primary_persona
         self.web(self.rook, "set_active_persona", persona_id=own.pk)
-        self.assertEqual(self.told("look stag mask"), "Could not find 'stag mask'.")
-        self.assertNotIn("Could not find", self.told("look rook"))
+        self.assertEqual(self.told("look stag mask"), "'stag mask' not found.")
+        self.assertNotIn("not found", self.told("look rook"))

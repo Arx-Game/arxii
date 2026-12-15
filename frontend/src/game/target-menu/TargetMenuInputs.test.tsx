@@ -75,6 +75,7 @@ describe('TargetMenuInputs', () => {
     expect(onConfirm).toHaveBeenCalledWith({
       menu_target: { kind: 'items', target_id: 9 },
       recipient_persona_id: 14,
+      labels: { recipient_persona_id: 'Ari' },
     });
   });
 
@@ -198,6 +199,7 @@ describe('TargetMenuInputs', () => {
     expect(onConfirm).toHaveBeenCalledWith({
       menu_target: { kind: 'items', target_id: 9 },
       recipient_persona_id: 16,
+      labels: { recipient_persona_id: 'Caro' },
     });
     expect(mockFetch).toHaveBeenCalledWith(
       7,

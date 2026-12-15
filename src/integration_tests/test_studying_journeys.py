@@ -680,3 +680,82 @@ class SightGatedClues(StudyingScenario):
         with force_every_check_outcome(self.success):
             self.assertIn("<a sigil under the paint>", self.told(self.mira, "search"))
         self.assertTrue(held())
+
+
+class StudyingWithOneSyntax(StudyingScenario):
+    """``study`` reads its words in either order, and the web study acts the same (#5350).
+
+    Mira studies Sable through a sight technique she knows. The typed lines ``with`` then
+    ``for``, ``for`` then ``with``, and the web's study each cast the sight, read the scene's
+    one roll, and move the scene's round on by one. The core is assertions on the words and
+    the round, so it runs on the SQLite tier too.
+    """
+
+    tags = frozenset()
+
+    def _round(self) -> SceneRound:
+        rnd = SceneRoundFactory(room=self.mira.location.room_profile)
+        SceneRoundParticipantFactory(scene_round=rnd, character_sheet=self.mira.sheet_data)
+        return rnd
+
+    @staticmethod
+    def _round_number(rnd: SceneRound) -> int:
+        return SceneRound.objects.filter(pk=rnd.pk).values_list("round_number").get()[0]
+
+    def test_with_casts_the_sight_and_moves_the_round_the_same_typed_or_clicked(self) -> None:
+        rnd = self._round()
+        with force_every_check_outcome(self.success):
+            typed = self.told(self.mira, f"study Sable with {SIGHT_TECHNIQUE}")
+        self.assertIn(RESOLVES_LINE, typed)
+        typed_turns = self._round_number(rnd)
+        self.assertGreater(typed_turns, 0)
+        # The same study from the study menu, with the sight down again.
+        ConditionInstance.objects.filter(target=self.mira).delete()
+        pending_actions._LAST_ACTED.clear()
+        with force_every_check_outcome(self.success):
+            clicked = self.web(
+                self.mira,
+                "study",
+                target_persona_id=self.face(self.sable).pk,
+                technique_id=self.technique_pk,
+            ).detail
+        self.assertIn(RESOLVES_LINE, clicked.message)
+        self.assertEqual(self._round_number(rnd) - typed_turns, typed_turns)
+
+    def test_with_and_for_read_in_either_order_and_the_web_reads_the_same(self) -> None:
+        """A question the sight cannot answer is refused in the same words by all three."""
+        rnd = self._round()
+        lines = {}
+        for name, line in {
+            "with then for": f"study Sable with {SIGHT_TECHNIQUE} for identity",
+            "for then with": f"study Sable for identity with {SIGHT_TECHNIQUE}",
+        }.items():
+            ConditionInstance.objects.filter(target=self.mira).delete()
+            pending_actions._LAST_ACTED.clear()
+            with force_every_check_outcome(self.success):
+                lines[name] = self.told(self.mira, line).strip()
+        ConditionInstance.objects.filter(target=self.mira).delete()
+        pending_actions._LAST_ACTED.clear()
+        with force_every_check_outcome(self.success):
+            lines["web"] = self.web(
+                self.mira,
+                "study",
+                target_persona_id=self.face(self.sable).pk,
+                technique_id=self.technique_pk,
+                purpose="identity",
+            ).detail.message.strip()
+        self.assertEqual(1, len(set(lines.values())), lines)
+        self.assertEqual(self._round_number(rnd), 3)
+
+    def test_a_sight_that_is_not_known_is_not_found_on_both(self) -> None:
+        typed = self.told(self.mira, "study Sable with Nonsense Sight").strip()
+        self.assertEqual("'Nonsense Sight' not found.", typed)
+        web = self.web(
+            self.mira,
+            "study",
+            target_persona_id=self.face(self.sable).pk,
+            technique_id=987654321,
+            labels={"technique_id": "Nonsense Sight"},
+        ).detail
+        self.assertFalse(web.success)
+        self.assertEqual(typed, web.message)

@@ -9,21 +9,38 @@ and what the rows hold.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any, ClassVar
+from unittest.mock import patch
+
 from django.test import tag
+from evennia.commands.cmdset import CmdSet
 from evennia.objects.models import ObjectDB
 
+from actions.base import Action
 from actions.constants import TargetKind
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
+from actions.inputs.binding import offered_rows
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.requirements import HasCapability, HasProperty, Requirement
+from actions.inputs.shapes import PersonSeen, Present, label_of
+from actions.registry import ACTIONS_BY_KEY
+from actions.types import ActionContext, ActionResult, TargetType
+from commands.command import ArxCommand
+from commands.syntax.forms import Form
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
+from integration_tests.test_coins_and_trades_journeys import give_coppers, purse_balance
 from world.action_points.models import ActionPointPool
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
     ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.conditions.services import has_condition, register_detection
+from world.conditions.services import apply_condition, has_condition, register_detection
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.items.constants import BodyRegion, EquipmentLayer
@@ -42,10 +59,12 @@ from world.magic.factories import (
     UltimateTechniqueFactory,
 )
 from world.magic.models import CharacterGift, CharacterTechnique, TechniqueGrant, Thread
+from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.progression.models import TechniqueKnownRequirement
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 NOT_HERE = "Could not find '{}'."
+NOT_FOUND = "'{}' not found."
 
 
 def sheet_of(character: ObjectDB):
@@ -56,6 +75,7 @@ def held_item(character: ObjectDB, name: str, **fields) -> ItemInstance:
     """An item in *character*'s hands: a game object in their inventory and a row they hold."""
     instance_fields = {key: fields.pop(key) for key in ("charges", "is_open") if key in fields}
     obj = ObjectDBFactory(db_key=name, location=character)
+    character.carried_items.invalidate()
     return ItemInstanceFactory(
         template=ItemTemplateFactory(name=name, **fields),
         game_object=obj,
@@ -79,6 +99,7 @@ def wearable(character: ObjectDB, name: str) -> ItemInstance:
     )
     template.__dict__.pop("cached_slots", None)
     obj = ObjectDBFactory(db_key=name, location=character)
+    character.carried_items.invalidate()
     return ItemInstanceFactory(
         template=template, game_object=obj, holder_character_sheet=sheet_of(character)
     )
@@ -595,16 +616,16 @@ class HandingThingsOver(JourneyCase):
         self.assertEqual(where(self.coin), self.hobb)
         self.assertIn("You are carrying: Brass Coin", self.telnet(self.hobb, "inventory"))
 
-        self.assertIn("Give what to whom?", self.telnet(self.ysmay, "give"))
+        # A line no form reads is answered with the generated usage lines.
+        usage = "give <amount> to <recipient>\ngive <item> to <recipient>"
+        self.assertIn(usage, self.telnet(self.ysmay, "give"))
+        self.assertIn(usage, self.telnet(self.ysmay, "give Brass Coin"))
+        self.assertIn(NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "give Nothing to Hobb"))
         self.assertIn(
-            "Usage: give <item> to <recipient>", self.telnet(self.ysmay, "give Brass Coin")
+            NOT_FOUND.format("Brass Coin"), self.telnet(self.ysmay, "give Brass Coin to Hobb")
         )
-        self.assertIn(NOT_HERE.format("Nothing"), self.telnet(self.ysmay, "give Nothing to Hobb"))
         self.assertIn(
-            NOT_HERE.format("Brass Coin"), self.telnet(self.ysmay, "give Brass Coin to Hobb")
-        )
-        self.assertIn(
-            NOT_HERE.format("Nobody"), self.telnet(self.hobb, "give Brass Coin to Nobody")
+            NOT_FOUND.format("Nobody"), self.telnet(self.hobb, "give Brass Coin to Nobody")
         )
 
         # A worn shirt comes off as it is handed over.
@@ -632,7 +653,7 @@ class HandingThingsOver(JourneyCase):
             recipient_persona_id=sheet_of(self.hobb).primary_persona.pk,
         )
         self.assertFalse(to_herself.detail.success)
-        self.assertIn("That isn't available.", to_herself.detail.message)
+        self.assertEqual("That is not a valid target.", to_herself.detail.message)
 
     def test_a_gm_grants_a_keepsake(self) -> None:
         locket = ItemTemplateFactory(name="Silver Locket")
@@ -721,25 +742,25 @@ class LookingAtThings(JourneyCase):
         self.assertIn(
             "Linen Shirt\nA Linen Shirt.", self.telnet(self.ysmay, "look Linen Shirt on Hobb")
         )
-        self.assertIn(
-            "You don't see anything by that name on Hobb.",
-            self.telnet(self.ysmay, "look Hobb's Crown"),
-        )
+        self.assertIn(NOT_FOUND.format("Crown"), self.telnet(self.ysmay, "look Hobb's Crown"))
         self.assertIn(
             "Brass Coin\nA Brass Coin.", self.telnet(self.ysmay, "look Brass Coin in Canvas Bag")
         )
         self.assertIn(
-            "You don't see anything by that name in the Canvas Bag.",
+            NOT_FOUND.format("Ruby in Canvas Bag"),
             self.telnet(self.ysmay, "look Ruby in Canvas Bag"),
         )
         self.bag.is_open = False
         self.bag.save(update_fields=["is_open"])
+        # A closed container's contents are not named, so it reads as nothing found.
         self.assertIn(
-            "That container is closed.", self.telnet(self.ysmay, "look Brass Coin in Canvas Bag")
+            NOT_FOUND.format("Brass Coin in Canvas Bag"),
+            self.telnet(self.ysmay, "look Brass Coin in Canvas Bag"),
         )
         ObjectDBFactory(db_key="Pebble", location=self.ysmay)
         self.assertIn(
-            "That isn't a container.", self.telnet(self.ysmay, "look Brass Coin in Pebble")
+            NOT_FOUND.format("Brass Coin in Pebble"),
+            self.telnet(self.ysmay, "look Brass Coin in Pebble"),
         )
         # A plain look at a thing in the room, and at a thing that is not there.
         floor_item(self.room, "Brass Lantern")
@@ -752,17 +773,17 @@ class LookingAtThings(JourneyCase):
         box = self.mailbox(self.ysmay)
         first_frame = len(box.calls)
         self.assertEqual(
-            NOT_HERE.format("Nothing"), self.telnet(self.ysmay, "look Nothing").strip()
+            NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "look Nothing").strip()
         )
         self.assertEqual(
             box.calls[first_frame:],
             [
-                (((NOT_HERE.format("Nothing"), {"type": "error"}),), {}),
+                (((NOT_FOUND.format("Nothing"), {"type": "error"}),), {}),
                 (
                     (None,),
                     {
                         "command_error": {
-                            "error": NOT_HERE.format("Nothing"),
+                            "error": NOT_FOUND.format("Nothing"),
                             "command": "look Nothing",
                         }
                     },
@@ -770,7 +791,7 @@ class LookingAtThings(JourneyCase):
             ],
         )
         self.assertEqual(
-            NOT_HERE.format("Nobody's hat"), self.telnet(self.ysmay, "look Nobody's hat").strip()
+            NOT_FOUND.format("Nobody's hat"), self.telnet(self.ysmay, "look Nobody's hat").strip()
         )
 
     def test_a_thing_named_like_a_drilled_form_is_still_found(self) -> None:
@@ -785,11 +806,11 @@ class LookingAtThings(JourneyCase):
         )
         ConditionInstanceFactory(target=self.hobb, condition=hidden)
         self.assertIn(
-            NOT_HERE.format("Hobb's Linen Shirt"),
+            NOT_FOUND.format("Hobb's Linen Shirt"),
             self.telnet(self.ysmay, "look Hobb's Linen Shirt"),
         )
         self.assertIn(
-            NOT_HERE.format("Linen Shirt on Hobb"),
+            NOT_FOUND.format("Linen Shirt on Hobb"),
             self.telnet(self.ysmay, "look Linen Shirt on Hobb"),
         )
         # A prefix of his name, in lower case, is answered in the words an absent name gets.
@@ -797,7 +818,7 @@ class LookingAtThings(JourneyCase):
             self.telnet(self.ysmay, "look hob").strip(),
             self.telnet(self.ysmay, "look nob").strip().replace("nob", "hob"),
         )
-        self.assertEqual(NOT_HERE.format("hob"), self.telnet(self.ysmay, "look hob").strip())
+        self.assertEqual(NOT_FOUND.format("hob"), self.telnet(self.ysmay, "look hob").strip())
         register_detection(sheet_of(self.ysmay), self.hobb)
         self.assertIn(
             "Linen Shirt\nA Linen Shirt.", self.telnet(self.ysmay, "look Hobb's Linen Shirt")
@@ -823,9 +844,11 @@ class LookingAtThings(JourneyCase):
         self.assertNotIn("More than one match", looked)
         self.assertNotIn("Charlotte", looked)
         self.assertEqual(
-            NOT_HERE.format("Charlotte"), self.telnet(self.ysmay, "study Charlotte").strip()
+            NOT_FOUND.format("Charlotte"), self.telnet(self.ysmay, "study Charlotte").strip()
         )
-        self.assertEqual(NOT_HERE.format("Nobody"), self.telnet(self.ysmay, "study Nobody").strip())
+        self.assertEqual(
+            NOT_FOUND.format("Nobody"), self.telnet(self.ysmay, "study Nobody").strip()
+        )
 
     @tag("regression")
     def test_she_looks_at_what_a_name_with_an_apostrophe_wears(self) -> None:
@@ -844,9 +867,232 @@ class LookingAtThings(JourneyCase):
         )
         ConditionInstanceFactory(target=self.bag.game_object, condition=hidden)
         self.assertIn(
-            NOT_HERE.format("Brass Coin in Canvas Bag"),
+            NOT_FOUND.format("Brass Coin in Canvas Bag"),
             self.telnet(self.hobb, "look Brass Coin in Canvas Bag"),
         )
+
+
+class OneSyntaxForLookAndGive(JourneyCase):
+    """One action, its inputs, one command, its forms: the line typed and the web menu read
+    a thing and a person the same way, and refuse in the same words (#5350).
+
+    Charlotte wears a cape, Bob is in the room, and a hidden Charlotte is told from a visible
+    Charlie. The core of each case is assertions on the rows and the words, so these run on
+    the SQLite tier too (``tags`` is emptied).
+    """
+
+    tags = frozenset()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.bob = self.make_player("Bob", room=self.room)
+        self.charlotte = self.make_player("Charlotte", room=self.room)
+        self.cape = wearable(self.charlotte, "Cape")
+        self.telnet(self.charlotte, "wear Cape")
+
+    def _conceal(self, character: ObjectDB) -> None:
+        hidden = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=character, condition=hidden)
+
+    def _web_look_at_cape(self, **extra):
+        face = sheet_of(self.charlotte).primary_persona.pk
+        wire = {**items_wire(self.cape), "owner_persona_id": face}
+        return self.web(self.ysmay, "look_at_item", menu_target=wire, **extra).detail
+
+    def test_a_typed_look_and_the_web_menu_show_the_same_cape(self) -> None:
+        typed = self.telnet(self.ysmay, "look Charlotte's cape")
+        web = self._web_look_at_cape()
+        self.assertTrue(web.success, web.message)
+        self.assertIn("Cape\nA Cape.", typed)
+        self.assertIn("A Cape.", web.message)
+
+    def test_a_concealed_cape_is_refused_in_one_line_on_both(self) -> None:
+        self._conceal(self.charlotte)
+        typed = self.telnet(self.ysmay, "look Charlotte's cape").strip()
+        web = self._web_look_at_cape(labels={"menu_target": "Charlotte's cape"})
+        self.assertEqual(NOT_FOUND.format("Charlotte's cape"), typed)
+        self.assertFalse(web.success)
+        self.assertEqual(typed, web.message)
+
+    def test_a_hidden_charlotte_is_not_found_and_charlie_is_the_only_match(self) -> None:
+        self._conceal(self.charlotte)
+        self.make_player("Charlie", room=self.room)
+        looked = self.telnet(self.ysmay, "look char")
+        self.assertIn("Charlie", looked)
+        self.assertNotIn("More than one match", looked)
+        self.assertNotIn("Charlotte", looked)
+
+    def test_the_web_id_of_a_hidden_person_reads_like_an_id_nobody_has(self) -> None:
+        self._conceal(self.charlotte)
+        hidden_id = sheet_of(self.charlotte).primary_persona.pk
+        hidden = self.web(
+            self.ysmay, "look", target_persona_id=hidden_id, labels={"target_persona_id": "Ann"}
+        ).detail
+        nobody = self.web(
+            self.ysmay, "look", target_persona_id=987654321, labels={"target_persona_id": "Ann"}
+        ).detail
+        self.assertFalse(hidden.success)
+        self.assertEqual("'Ann' not found.", hidden.message)
+        self.assertEqual(hidden.message, nobody.message)
+
+    def test_an_apostrophe_in_a_name_does_not_cut_the_possessive(self) -> None:
+        aurelia = self.make_player("L'Aurelia", room=self.room)
+        wearable(aurelia, "Cape")
+        self.telnet(aurelia, "wear Cape")
+        self.assertIn("Cape\nA Cape.", self.telnet(self.ysmay, "look L'Aurelia's cape"))
+
+    def test_a_bare_look_shows_the_room_and_a_look_at_a_name_shows_the_person(self) -> None:
+        self.assertIn("The Lantern", self.telnet(self.ysmay, "look"))
+        self.assertIn("Bob", self.telnet(self.ysmay, "look Bob"))
+        web = self.web(self.ysmay, "look").detail
+        self.assertTrue(web.success, web.message)
+
+
+class OneSyntaxForGive(JourneyCase):
+    """``give`` reads coin and things through one command with two forms, and the web picks
+    its recipient from the same list the typed name is read against (#5350)."""
+
+    tags = frozenset()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.bob = self.make_player("Bob", room=self.room)
+        self.cape = held_item(self.ysmay, "Cape")
+        give_coppers(self.ysmay, 1000)
+
+    def test_coin_moves_on_the_amount_form(self) -> None:
+        told = self.telnet(self.ysmay, "give 3s to Bob")
+        self.assertIn("You give Bob 3s.", told)
+        self.assertEqual(purse_balance(self.ysmay), 970)
+        self.assertEqual(purse_balance(self.bob), 30)
+
+    def test_a_thing_moves_on_the_item_form(self) -> None:
+        self.assertIn("You give Cape to Bob.", self.telnet(self.ysmay, "give cape to Bob"))
+        self.assertEqual(holder_of(self.cape), sheet_of(self.bob).pk)
+
+    def test_a_name_nobody_has_gets_the_shared_line(self) -> None:
+        self.assertEqual(
+            NOT_FOUND.format("Nobody"), self.telnet(self.ysmay, "give cape to Nobody").strip()
+        )
+        self.assertEqual(holder_of(self.cape), sheet_of(self.ysmay).pk)
+
+    def test_a_bob_who_has_gone_gets_the_shared_line(self) -> None:
+        self.bob.location = self.make_room("The Yard")
+        self.assertEqual(
+            NOT_FOUND.format("Bob"), self.telnet(self.ysmay, "give cape to Bob").strip()
+        )
+
+    def test_the_web_picks_bob_from_the_list_the_typed_name_reads(self) -> None:
+        offered = PersonSeen(not_self=True).offered(self.ysmay, {})
+        self.assertEqual(["Bob"], [label_of(row) for row in offered])
+        bob_persona = sheet_of(self.bob).primary_persona.pk
+        given = self.web(
+            self.ysmay,
+            "give",
+            menu_target=items_wire(self.cape),
+            recipient_persona_id=bob_persona,
+            labels={"recipient_persona_id": "Bob"},
+        ).detail
+        self.assertTrue(given.success, given.message)
+        self.assertEqual(holder_of(self.cape), sheet_of(self.bob).pk)
+
+    def test_the_web_names_the_label_when_bob_has_gone(self) -> None:
+        self.bob.location = self.make_room("The Yard")
+        refused = self.web(
+            self.ysmay,
+            "give",
+            menu_target=items_wire(self.cape),
+            recipient_persona_id=sheet_of(self.bob).primary_persona.pk,
+            labels={"recipient_persona_id": "Bob"},
+        ).detail
+        self.assertFalse(refused.success)
+        self.assertEqual(NOT_FOUND.format("Bob"), refused.message)
+
+
+@dataclass
+class _Lift(Action):
+    """A probe action: lift a movable thing, which takes force (#5350)."""
+
+    key: str = "lift"
+    name: str = "Lift"
+    icon: str = "hand"
+    category: str = "test"
+    target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(Present(), needs=(HasProperty("movable", 1),))
+    }
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability("force", minimum=1),)
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        del actor, context
+        return ActionResult(success=True, message=f"You lift {kwargs['item'].key}.")
+
+
+class _CmdLift(ArxCommand):
+    key = "lift"
+    locks = "cmd:all()"
+    action = _Lift()
+    forms = (Form("<item>", _Lift),)
+
+
+class _LiftCmdSet(CmdSet):
+    key = "lift_probe"
+
+    def at_cmdset_creation(self) -> None:
+        self.add(_CmdLift())
+
+
+class LiftingThingsThatMustBeMovable(JourneyCase):
+    """An action's inputs carry the rules both clients read: what a target must hold, and what
+    the actor must be able to do, with the reason named. A probe action ``lift`` takes a
+    movable thing and needs force; the rows are made here (#5350)."""
+
+    tags = frozenset()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        ObjectDBFactory(db_key="Wall", location=self.room)
+        crate = ObjectDBFactory(db_key="Crate", location=self.room)
+        ObjectPropertyFactory(object=crate, property=PropertyFactory(name="movable"))
+        patcher = patch.dict(ACTIONS_BY_KEY, {"lift": _Lift()})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ysmay.cmdset.add(_LiftCmdSet)
+
+    def _strong(self) -> None:
+        force = CapabilityTypeFactory(name="force", innate_baseline=0)
+        grip = ConditionTemplateFactory(name="<grip>")
+        ConditionCapabilityEffectFactory(condition=grip, capability=force, value=3)
+        apply_condition(self.ysmay, grip)
+
+    def test_a_wall_that_is_not_movable_is_refused_with_its_reason_on_both(self) -> None:
+        self._strong()
+        line = "That is not a valid target. Wall is not movable."
+        self.assertEqual(line, self.telnet(self.ysmay, "lift Wall").strip())
+        self.assertEqual(line, self.web(self.ysmay, "lift", item="Wall").detail.message)
+        self.assertEqual("You lift Crate.", self.telnet(self.ysmay, "lift Crate").strip())
+
+    def test_without_force_the_actor_is_refused_with_the_capability_and_level(self) -> None:
+        line = "You are not able to do that. Lift needs force 1."
+        self.assertEqual(line, self.telnet(self.ysmay, "lift Crate").strip())
+        self.assertEqual(line, self.web(self.ysmay, "lift", item="Crate").detail.message)
+
+    def test_the_web_picker_greys_the_wall_with_the_same_reason(self) -> None:
+        self._strong()
+        rows = {row.label: row for row in offered_rows(_Lift(), self.ysmay, "item")}
+        self.assertFalse(rows["Wall"].available)
+        self.assertEqual(["Wall is not movable."], rows["Wall"].reasons)
+        self.assertTrue(rows["Crate"].available)
 
 
 class KeepingAWardrobe(JourneyCase):

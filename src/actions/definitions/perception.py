@@ -10,7 +10,8 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
-from actions.definitions.item_helpers import emit_typed_item_intent, resolve_typed_item
+from actions.definitions.item_helpers import resolve_typed_item
+from actions.definitions.item_shapes import ContainerNear, LookedAt, LookedAtItem
 from actions.definitions.room_target_helpers import (
     MENU_TARGET_KEY,
     UNAVAILABLE,
@@ -19,21 +20,21 @@ from actions.definitions.room_target_helpers import (
     emit_room_intent,
     room_target,
 )
-from actions.errors import TARGET_NOT_HERE_MESSAGE
+from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import (
     persona_answers_for,
     resolve_persona_pk_to_character,
 )
-from actions.types import ActionContext, ActionResult, TargetType
-from core_management.permissions import is_staff_observer
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType
 from flows.consts import GLANCE_MODE
 from flows.object_states.character_look import CharacterLookParts, format_character_look
 from flows.object_states.character_state import CharacterState
 from flows.scene_data_manager import SceneDataManager
 from world.forms.types import NOTHING_REVEALED
-from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from actions.models import ActionEnhancement
@@ -335,6 +336,20 @@ def _render_physical_look(
     )
 
 
+def _looked_at(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
+    """What a bound look names: the thing, else the character under the face, else the room.
+
+    ``bind_inputs`` has checked each against what the actor perceives, so nothing is refused here.
+    """
+    target = kwargs.get("target")
+    if isinstance(target, ObjectDB):
+        return target
+    face = kwargs.get("face")
+    if isinstance(face, PersonInput):
+        return face.character
+    return actor.location
+
+
 @dataclass
 class LookAction(Action):
     """Look at a target entity to get its description."""
@@ -350,6 +365,12 @@ class LookAction(Action):
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset(
         {MenuTargetKind.OBJECTS, MenuTargetKind.EXITS}
     )
+    # What a look names: a thing here, or on the web a face by its persona id. Neither given
+    # is the room itself. The typed menu's ``menu_target`` wire is read by ``room_target``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(LookedAt(), optional=True, kwarg_for_web="target_id"),
+        "face": Target(PersonSeen(), optional=True, kwarg_for_web="target_persona_id"),
+    }
 
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
         return room_target(actor, kwargs, self.menu_kinds) is not None
@@ -387,16 +408,9 @@ class LookAction(Action):
                 return fresh is not None and fresh.game_object == target
 
             return _render_physical_look(actor, target, context, validate_target=still_current)
-        target = _resolve_look_target(kwargs)
+        target = _looked_at(actor, kwargs)
         if target is None:
-            return ActionResult(success=False, message=_LOOK_AT_WHAT_MESSAGE)
-
-        # #1225: gate direct look-at-target on the real perception/concealment seam.
-        # The bare-``look`` case (target is the room itself) and looking at oneself
-        # are exempt (``look_target_visible``).
-        refusal = _unseen_refusal(actor, target, kwargs)
-        if refusal is not None:
-            return refusal
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         # #2287: an unconscious looker's perception is dreamside: looking at
         # "the room" shows the dream space, not the waking one.
@@ -452,23 +466,21 @@ class GlanceAction(Action):
         return ActionResult(success=True, message=message)
 
 
-def _name_worn(owner: ObjectDB) -> str:
-    """What others see a wearer called: never the real name under a mask (#5403)."""
-    sheet = owner.character_sheet
-    return owner.key if sheet is None else worn_name(sheet)
-
-
+_BOUND_ITEM_INPUT = "item"
 ITEM_LOOK_UNAVAILABLE_MESSAGE = "That isn't available to look at."
 _ITEM_LOOK_MENU_TARGET_KEY = "menu_target"
 
 
 @dataclass
 class _TypedItemLookPrerequisite(Prerequisite):
-    """Share typed item visibility between read checks and execution."""
+    """Share typed item visibility between read checks and execution.
+
+    A menu entry is checked before its item is bound; a bound item has been checked already.
+    """
 
     def is_met(self, actor, target=None, context=None):
         kwargs = (context or {}).get("kwargs", {})
-        if _ITEM_LOOK_MENU_TARGET_KEY not in kwargs:
+        if _ITEM_LOOK_MENU_TARGET_KEY not in kwargs or _BOUND_ITEM_INPUT in kwargs:
             return True, ""
         if resolve_typed_item(actor, kwargs) is None:
             return False, ITEM_LOOK_UNAVAILABLE_MESSAGE
@@ -477,15 +489,14 @@ class _TypedItemLookPrerequisite(Prerequisite):
 
 @dataclass
 class LookAtItemAction(Action):
-    """Examine a specific item — either worn on a character or in a container.
+    """Examine a specific item: worn on a character, or in a container in reach.
 
-    Dispatched by ``CmdLook`` when the player uses one of the drilled forms:
-    ``look bob's hat``, ``look hat on bob``, or ``look coin in pouch``.
+    Typed ``look bob's hat``, ``look hat on bob`` or ``look coin in pouch``, or sent by the web
+    as the item menu's typed wire. One body renders it either way.
 
-    Visibility for worn items is enforced via
-    :func:`world.items.services.appearance.visible_worn_items_for` — concealed
-    items are hidden from non-self / non-staff observers. Closed containers
-    refuse to reveal their contents.
+    Visibility for worn items is enforced by ``LookedAtItem`` through
+    :func:`world.items.services.appearance.visible_worn_items_for`: concealed items are hidden
+    from non-self / non-staff observers. A closed container's contents are not named.
     """
 
     key: str = "look_at_item"
@@ -493,8 +504,11 @@ class LookAtItemAction(Action):
     icon: str = "eye"
     category: str = "perception"
     target_type: TargetType = TargetType.SINGLE
-    # ``owner_id`` names the wearer, so a web client's is checked like any other (#5403).
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"owner"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "owner": Target(PersonSeen(), optional=True),
+        "container": Target(ContainerNear(), optional=True, kwarg_for_web="container_id"),
+        "item": Target(LookedAtItem("owner"), kwarg_for_web=_ITEM_LOOK_MENU_TARGET_KEY),
+    }
 
     def execute(
         self,
@@ -502,128 +516,15 @@ class LookAtItemAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        if _ITEM_LOOK_MENU_TARGET_KEY in kwargs:
-            resolved = resolve_typed_item(actor, kwargs)
-            if resolved is None:
-                return ActionResult(success=False, message=ITEM_LOOK_UNAVAILABLE_MESSAGE)
-            if resolved.game_object is not None:
-                return _render_physical_look(actor, resolved.game_object, context)
-            assert resolved.item is not None  # noqa: S101
-            return ActionResult(success=True, message=self._render_item(resolved.item, actor))
-
-        item_name = kwargs.get("item_name")
-        owner = kwargs.get("owner")
-        owner_id = owner.pk if isinstance(owner, ObjectDB) else kwargs.get("owner_id")
-        container_id = kwargs.get("container_id")
-
-        if not item_name:
-            return ActionResult(success=False, message=_LOOK_AT_WHAT_MESSAGE)
-
-        if owner_id is None and container_id is None:
-            return ActionResult(success=False, message=_LOOK_AT_WHAT_MESSAGE)
-
-        if owner_id is not None:
-            return self._look_at_worn(actor, owner_id, item_name)
-
-        assert container_id is not None  # noqa: S101
-        return self._look_at_contained(actor, container_id, item_name)
+        item = kwargs.get("item")
+        if item is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        if item.game_object is not None:
+            return _render_physical_look(actor, item.game_object, context)
+        return ActionResult(success=True, message=self._render_item(item, actor))
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [*super().get_prerequisites(), _TypedItemLookPrerequisite()]
-
-    def _emit_intent(self, context: ActionContext, actor: ObjectDB | None) -> ActionResult | None:
-        """Adapt typed item intent while retaining the standard lifecycle."""
-        return emit_typed_item_intent(context, actor, super()._emit_intent)
-
-    def _look_at_worn(
-        self,
-        actor: ObjectDB,
-        owner_id: int,
-        item_name: str,
-    ) -> ActionResult:
-        from world.items.services.appearance import (  # noqa: PLC0415
-            visible_worn_items_for,
-        )
-
-        try:
-            owner = ObjectDB.objects.get(pk=owner_id)
-        except ObjectDB.DoesNotExist:
-            return ActionResult(success=False, message=TARGET_NOT_HERE_MESSAGE)
-
-        visible = visible_worn_items_for(owner, observer=actor)
-        item = self._find_by_name(
-            visible,
-            item_name,
-            key=lambda v: v.item_instance,
-        )
-        if item is None:
-            return ActionResult(
-                success=False,
-                message=f"You don't see anything by that name on {_name_worn(owner)}.",
-            )
-
-        return ActionResult(success=True, message=self._render_item(item, actor))
-
-    def _look_at_contained(
-        self,
-        actor: ObjectDB,
-        container_id: int,
-        item_name: str,
-    ) -> ActionResult:
-        from flows.object_states.item_state import ItemState  # noqa: PLC0415
-
-        try:
-            container_obj = ObjectDB.objects.get(pk=container_id)
-        except ObjectDB.DoesNotExist:
-            return ActionResult(success=False, message="That isn't here.")
-
-        try:
-            container_instance = container_obj.item_instance
-        except ObjectDB.item_instance.RelatedObjectDoesNotExist:
-            return ActionResult(success=False, message="That isn't a container.")
-
-        # Reach gate: clients can POST any container pk via the action
-        # dispatcher. Without this check, an actor could read the contents
-        # of any open container in the database. Staff bypass mirrors the
-        # rest of the look pipeline (concealed worn items, etc.).
-        if not is_staff_observer(actor):
-            sdm = SceneDataManager()
-            container_state = ItemState(container_instance, context=sdm)
-            if not container_state.is_reachable_by(actor):
-                return ActionResult(success=False, message="That isn't here.")
-
-        if container_instance.template.supports_open_close and not container_instance.is_open:
-            return ActionResult(success=False, message="That container is closed.")
-
-        contents = list(container_instance.contents.all())
-        item = self._find_by_name(contents, item_name)
-        if item is None:
-            container_label = container_instance.display_name
-            return ActionResult(
-                success=False,
-                message=(f"You don't see anything by that name in the {container_label}."),
-            )
-
-        return ActionResult(success=True, message=self._render_item(item, actor))
-
-    @staticmethod
-    def _find_by_name(
-        items: list[Any],
-        name: str,
-        key: Callable[[Any], ItemInstance] = lambda x: x,
-    ) -> ItemInstance | None:
-        """Case-insensitive search by display_name. Returns None on miss."""
-        target = name.lower().strip()
-        for entry in items:
-            instance = key(entry)
-            if instance.display_name.lower() == target:
-                return instance
-        # Substring fallback
-        for entry in items:
-            instance = key(entry)
-            if target in instance.display_name.lower():
-                return instance
-        return None
 
     @staticmethod
     def _render_item(item: ItemInstance, actor: ObjectDB | None = None) -> str:

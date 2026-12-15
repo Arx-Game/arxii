@@ -76,50 +76,6 @@ class HasCharacterSheetPrerequisite(Prerequisite):
 
 
 @dataclass
-class HoldsCapabilityPrerequisite(Prerequisite):
-    """Actor must hold the named capability (effective value >= 1)."""
-
-    capability_name: str
-
-    def is_met(
-        self,
-        actor: ObjectDB,
-        target: ObjectDB | None = None,
-        context: dict | None = None,
-    ) -> tuple[bool, str]:
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-        from world.conditions.models import CapabilityType  # noqa: PLC0415
-        from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
-        from world.magic.types.pull import PullActionContext  # noqa: PLC0415
-
-        try:
-            sheet = actor.sheet_data
-        except (AttributeError, ObjectDoesNotExist):
-            return False, NO_ACTIVE_CHARACTER_MESSAGE
-        capability = CapabilityType.objects.filter(name=self.capability_name).first()
-        if capability is None:
-            return False, "You cannot shift forms at will."
-        # #2708 Task 8: this is a generic capability gate — no technique or trait is
-        # knowable from a bare capability_name string, so this builds an honest context
-        # from what the prerequisite actually has (the optional target + the actor's
-        # current room) rather than fabricating involved_traits/involved_techniques.
-        # A TRAIT-thread grant of this capability stays exactly as dark here as it would
-        # under the ambient default — correct, since no trait is demonstrably in play at
-        # a generic gate like this one.
-        # NOTE: the oracle no longer reads action_ctx: the technique term it fed was
-        # removed in #5503 (a technique gives a capability only by being cast,
-        # ADR-5503). It is still passed so a future context-reading term gets it.
-        action_ctx = PullActionContext(
-            involved_objects=(actor.location.pk,) if actor.location else (),
-            target=target,
-        )
-        if get_effective_capability_value(sheet, capability, action_ctx=action_ctx) >= 1:
-            return True, ""
-        return False, "You cannot shift forms at will."
-
-
-@dataclass
 class StaffOnlyPrerequisite(Prerequisite):
     """The actor's account must be staff (GM tooling gate)."""
 

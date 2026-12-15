@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import django.test
 
-from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE
 from actions.registry import get_action
 from actions.target_resolution import resolve_persona_pk_to_character
 from evennia_extensions.factories import RoomProfileFactory
@@ -53,7 +52,7 @@ class LookAtPersonaTests(django.test.TestCase):
     def test_look_with_unknown_persona_asks_what(self) -> None:
         result = get_action("look").run(self.viewer, target_persona_id=999_999)
         assert not result.success
-        assert result.message == "Look at what?"
+        assert result.message == "'999999' not found."
 
     def test_look_at_persona_in_another_room_never_names_the_real_key(self) -> None:
         """#4030: a persona-id look at someone not co-located must not leak the
@@ -64,7 +63,7 @@ class LookAtPersonaTests(django.test.TestCase):
         result = get_action("look").run(self.viewer, target_persona_id=self.persona.pk)
 
         assert not result.success
-        assert result.message == LOOK_NOT_VISIBLE_MESSAGE
+        assert result.message == f"'{self.persona.pk}' not found."
         assert self.target.key not in result.message
 
     def test_look_at_concealed_persona_never_names_the_real_key(self) -> None:
@@ -77,7 +76,7 @@ class LookAtPersonaTests(django.test.TestCase):
         result = get_action("look").run(self.viewer, target_persona_id=self.persona.pk)
 
         assert not result.success
-        assert result.message == LOOK_NOT_VISIBLE_MESSAGE
+        assert result.message == f"'{self.persona.pk}' not found."
         assert self.target.key not in result.message
 
     def test_look_at_object_pk_target_never_names_the_real_key(self) -> None:
@@ -86,7 +85,7 @@ class LookAtPersonaTests(django.test.TestCase):
         other_room = RoomProfileFactory().objectdb
         self.target.move_to(other_room, quiet=True)
 
-        result = get_action("look").run(self.viewer, target=self.target.pk)
+        result = get_action("look").run(self.viewer, target_id=self.target.pk)
 
         assert not result.success
-        assert result.message == LOOK_NOT_VISIBLE_MESSAGE
+        assert result.message == f"'{self.target.pk}' not found."

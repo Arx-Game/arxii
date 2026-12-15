@@ -8,8 +8,8 @@ from actions.definitions.currency import GiveCoinsAction
 from actions.definitions.items import TakeOutAction
 from actions.definitions.movement import DropAction, GetAction, GiveAction, HomeAction
 from commands.command import ArxCommand
+from commands.syntax.forms import Form
 from commands.utils.argsplit import split_on_keyword
-from world.currency.constants import parse_coppers
 
 
 class CmdGet(ArxCommand):
@@ -64,31 +64,18 @@ class CmdDrop(ArxCommand):
 class CmdGive(ArxCommand):
     """Give an item to someone, or hand them coppers directly.
 
-    Telnet grammars:
-        ``give <item> to <recipient>``   - hand over an item (``GiveAction``)
-        ``give <amount> to <recipient>`` - e.g. ``give 3s 5c to Bob``; the
-        amount-shaped item name swaps dispatch to ``GiveCoinsAction`` for
-        this invocation (mirrors ``CmdGet``'s ``from <container>`` swap).
+    An amount such as ``3s 5c`` is read as coppers first, and anything else as an item you
+    carry.
     """
 
     key = "give"
     locks = "cmd:all()"
     action = GiveAction()
     feed_kind = "item"
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        item_name, recipient_name = self.parse_two_args(
-            "to",
-            empty_msg="Give what to whom?",
-            usage_msg="Usage: give <item> to <recipient>",
-        )
-        amount = parse_coppers(item_name)
-        if amount is not None:
-            self.action = GiveCoinsAction()
-            return {"recipient": self.search_or_raise(recipient_name), "amount": amount}
-        target = self.search_or_raise(item_name, location=self.caller)
-        recipient = self.search_or_raise(recipient_name)
-        return {"target": target, "recipient": recipient}
+    forms = (
+        Form("<amount> to <recipient>", GiveCoinsAction),
+        Form("<item> to <recipient>", GiveAction),
+    )
 
 
 class CmdHome(ArxCommand):

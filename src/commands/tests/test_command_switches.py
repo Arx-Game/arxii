@@ -188,8 +188,19 @@ def _own_sources(command_class: type) -> list[str]:
 
 
 def _reads_switches(command_class: type) -> bool:
-    """True when our own code behind the command reads ``.switches``."""
+    """True when our own code behind the command reads ``.switches``, or its forms do."""
+    if issubclass(command_class, ArxCommand) and command_class.forms:
+        return True
     return any(_READS_SWITCHES.search(source) for source in _own_sources(command_class))
+
+
+def _takes_switches(command_class: type) -> bool:
+    """True when the command's parser splits switches off: it says so, or it has forms.
+
+    A form's flags are switches, so the line reads them for the command and a command with
+    forms never reads ``self.switches`` itself. It counts as reading them too.
+    """
+    return command_class.takes_switches or bool(command_class.forms)
 
 
 def _game_commands() -> dict[type, object]:
@@ -209,7 +220,7 @@ class EveryCommandThatReadsSwitchesParsesThemTests(TestCase):
             command_class.__name__
             for command_class in _game_commands()
             if issubclass(command_class, ArxCommand)
-            and command_class.takes_switches != _reads_switches(command_class)
+            and _takes_switches(command_class) != _reads_switches(command_class)
         ]
 
         assert mismatched == []

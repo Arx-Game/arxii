@@ -85,7 +85,9 @@ from actions.inputs.binding import bind_inputs
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
 from actions.target_resolution import (
+    LABELS_KWARG,
     character_in_front_of,
+    clean_labels,
     persona_not_worn_refusal,
     web_action_kwargs,
     web_object_ref_passes,
@@ -111,6 +113,8 @@ from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.mechanics.services import attach_check_cards, get_available_actions
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from evennia.objects.models import ObjectDB
 
     from actions.base import Action
@@ -196,8 +200,11 @@ def dispatch_player_action(
     # and REST dispatch pass them through), so a forged ``account`` is dropped here and an
     # action that falls back to the actor's own account sees none (#3299).
     kwargs = {key: value for key, value in kwargs.items() if key not in SERVER_SUPPLIED_KWARGS}
+    # The labels the client's picker showed ride beside the kwargs and are read by nothing but
+    # the not-found line, which quotes them back (#5350).
+    labels = clean_labels(kwargs.pop(LABELS_KWARG, None))
     if from_telnet:
-        return _route_player_action(character, ref, kwargs, from_telnet=True)
+        return _route_player_action(character, ref, kwargs, from_telnet=True, labels=labels)
     # A web client names characters by number; each one is checked before anything reads it.
     ref, checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
     if refusal is not None:
@@ -206,7 +213,7 @@ def dispatch_player_action(
             deferred=False,
             detail=ActionResult(success=False, message=refusal),
         )
-    return _route_player_action(character, ref, checked, from_telnet=False)
+    return _route_player_action(character, ref, checked, from_telnet=False, labels=labels)
 
 
 def _route_player_action(
@@ -215,6 +222,7 @@ def _route_player_action(
     kwargs: dict[str, Any],
     *,
     from_telnet: bool,
+    labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
     """Send an action whose references are settled to its backend."""
     sheet = _get_character_sheet(character)
@@ -225,14 +233,14 @@ def _route_player_action(
 
     # REGISTRY: validate the key exists; no round gating — always immediate.
     if ref.backend == ActionBackend.REGISTRY:
-        return _dispatch_registry(character, ref, kwargs, ctx)
+        return _dispatch_registry(character, ref, kwargs, ctx, labels=labels)
 
     if ref.backend == ActionBackend.WORLD_INTERACTION:
         return _route_world_interaction(character, sheet, ref, ctx)
 
     # SCENE_ADAPTIVE: anti-spam gated, then immediate or declaration-deferred.
     if ref.backend == ActionBackend.SCENE_ADAPTIVE:
-        return _dispatch_scene_adaptive(character, ref, kwargs, ctx)
+        return _dispatch_scene_adaptive(character, ref, kwargs, ctx, labels=labels)
 
     # Step 2: recover authoritative resolution inputs (validates ref against current availability).
     if ref.backend == ActionBackend.CHALLENGE:
@@ -284,9 +292,15 @@ def _web_dispatch_kwargs(
 ) -> tuple[ActionRef, dict[str, Any], str | None]:
     """A web client's ``ref`` and ``kwargs`` with their references to characters checked.
 
-    Returns the ref and kwargs to dispatch and None, or the line refusing the request.
+    Returns the ref and kwargs to dispatch and None, or the line refusing the request. An
+    action that declares ``inputs`` checks its own ids in ``bind_inputs``, so a concealed id
+    and one nobody has both get the not-found line quoting the client's label (#5350).
     """
-    if ref.target_object_id is not None:
+    action_obj = get_action(ref.registry_key or "")
+    declares = action_obj is not None and bool(action_obj.inputs)
+    if declares:
+        pass
+    elif ref.target_object_id is not None:
         if not web_object_ref_passes(character, ref.target_object_id):
             return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
     elif ref.target_persona_id is not None:
@@ -297,9 +311,10 @@ def _web_dispatch_kwargs(
     kwargs = _fight_object_kwargs(character, kwargs)
     if kwargs is None:
         return ref, {}, CANNOT_SEE_THEM_MESSAGE
-    action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         return ref, kwargs, None
+    if declares:
+        return ref, kwargs, action_obj.web_refusal(character, kwargs)
     checked = web_action_kwargs(character, action_obj, kwargs)
     if checked is None:
         return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
@@ -365,11 +380,32 @@ def _telnet_challenge_confirmation(
     )
 
 
+def _bound_kwargs(
+    action_obj: Action,
+    character: ObjectDB,
+    kwargs: dict[str, Any],
+    labels: Mapping[str, str] | None,
+) -> tuple[dict[str, Any], ActionResult | None]:
+    """``kwargs`` with the action's declared inputs found and checked, or the refusal.
+
+    The one place a dispatch reads the client's ``labels``: a not-found line quotes the label
+    the picker showed beside the id (#5350). ``run()`` checks again what it is handed.
+    """
+    if not (action_obj.inputs or action_obj.needs):
+        return kwargs, None
+    try:
+        return bind_inputs(action_obj, character, kwargs, labels=labels), None
+    except InputRefused as refused:
+        return kwargs, ActionResult(success=False, message=refused.user_message)
+
+
 def _dispatch_registry(
     character: ObjectDB,
     ref: ActionRef,
     kwargs: dict[str, Any],
     ctx: RoundContext | None = None,
+    *,
+    labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
     """Resolve and run a REGISTRY action immediately (no round gating).
 
@@ -393,6 +429,9 @@ def _dispatch_registry(
     # (pass refs carry the approach in kwargs).
     if ref.approach_id is not None:
         merged_kwargs["approach_id"] = ref.approach_id
+    merged_kwargs, refusal = _bound_kwargs(action_obj, character, merged_kwargs, labels)
+    if refusal is not None:
+        return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=refusal)
     result = action_obj.run(actor=character, **merged_kwargs)
     _drive_scene_round_for_turn_cost(action_obj, ctx)
     return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=result)
@@ -425,6 +464,8 @@ def _dispatch_scene_adaptive(
     ref: ActionRef,
     kwargs: dict[str, Any],
     ctx: RoundContext | None,
+    *,
+    labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
     """Resolve and run a SCENE_ADAPTIVE action: anti-spam gated, then immediate or deferred.
 
@@ -457,16 +498,13 @@ def _dispatch_scene_adaptive(
     if ref.technique_id is not None:
         run_kwargs.setdefault("technique_id", ref.technique_id)
 
+    # A round declaration skips ``run()``, so the inputs are checked here, before either path
+    # (#5350). Telnet and the web arrive here the same way, so neither skips the check.
+    run_kwargs, refusal = _bound_kwargs(action_obj, character, run_kwargs, labels)
+    if refusal is not None:
+        return DispatchResult(backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal)
+
     if ctx is not None:
-        # A round declaration skips ``run()``, so the inputs are checked here too (#5350). Telnet
-        # and the web arrive here the same way, so neither skips the check.
-        try:
-            run_kwargs = bind_inputs(action_obj, character, run_kwargs)
-        except InputRefused as refused:
-            refusal = ActionResult(success=False, message=refused.user_message)
-            return DispatchResult(
-                backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal
-            )
         decl = action_obj.round_declaration(ctx, **run_kwargs)
         if isinstance(decl, ActionResult):
             # Soulfray gate (or similar short-circuit): the action registered a pending

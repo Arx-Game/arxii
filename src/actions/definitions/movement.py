@@ -17,6 +17,7 @@ from actions.definitions.item_helpers import (
     resolve_item_instance,
     resolve_typed_item,
 )
+from actions.definitions.item_shapes import CarriedByWire
 from actions.definitions.room_target_helpers import (
     UNAVAILABLE,
     RoomTargetPrerequisite,
@@ -26,10 +27,14 @@ from actions.definitions.room_target_helpers import (
     room_target,
     room_target_refusal,
 )
+from actions.errors import TARGET_MISSING_MESSAGE
+from actions.inputs.binding import offered_rows
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType
 from commands.exceptions import CommandError
 from evennia_extensions.models import room_is_publicly_listed
 from flows.events.payloads import ActionIntentPayload
@@ -51,8 +56,8 @@ from server.reactor_timers import cancel, delay
 from world.areas.positioning.travel import find_route
 from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
+from world.items.models import ItemInstance
 from world.scenes.known_faces import known_persona
-from world.scenes.models import Persona
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import active_persona_for_sheet
 
@@ -268,6 +273,11 @@ class _GiveIntentPayload(ActionIntentPayload):
 
 
 def _give_item(actor: ObjectDB, kwargs: dict[str, Any]):
+    """The item given: the one ``bind_inputs`` found, else (a menu entry checked before its
+    inputs are bound) the one the typed wire names."""
+    bound = kwargs.get("item")
+    if isinstance(bound, ItemInstance):
+        return bound
     if MENU_TARGET_KEY in kwargs:
         if _GIVE_LEGACY_RECIPIENTS.intersection(kwargs):
             return None
@@ -277,9 +287,11 @@ def _give_item(actor: ObjectDB, kwargs: dict[str, Any]):
 
 
 def _give_recipient(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
+    bound = kwargs.get("recipient")
+    if isinstance(bound, PersonInput):
+        return bound.character
     if MENU_TARGET_KEY not in kwargs:
-        value = kwargs.get("recipient")
-        return value if isinstance(value, ObjectDB) else None
+        return bound if isinstance(bound, ObjectDB) else None
     if _GIVE_LEGACY_RECIPIENTS.intersection(kwargs):
         return None
     value = kwargs.get(_GIVE_RECIPIENT)
@@ -317,20 +329,12 @@ class _GiveRecipientPrerequisite(Prerequisite):
     def is_met(self, actor, target=None, context=None):
         context = context or {}
         kwargs = dict(context.get("kwargs", {}))
-        if MENU_TARGET_KEY not in kwargs and _MOVEMENT_TARGET_KEY not in kwargs:
-            kwargs[_MOVEMENT_TARGET_KEY] = target
         # Report bound typed failures once, in the preceding prerequisite.
         if MENU_TARGET_KEY in kwargs and not self.action.is_applicable(actor, kwargs=kwargs):
             return True, ""
-        if MENU_TARGET_KEY not in kwargs and (
-            kwargs.get("target") is None or kwargs.get("recipient") is None
-        ):
-            return False, "Give what to whom?"
         item = _give_item(actor, kwargs)
         recipient = _give_recipient(actor, kwargs)
-        if item is None:
-            return False, _GIVE_UNAVAILABLE if MENU_TARGET_KEY in kwargs else "That can't be given."
-        if recipient is None:
+        if item is None or recipient is None:
             return False, _GIVE_UNAVAILABLE
         sdm = context.get("scene_data")
         sdm = sdm if sdm is not None else SceneDataManager()
@@ -356,7 +360,12 @@ class GiveAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target", "recipient"})
+    # The item is named on the web by the item menu's typed wire, the recipient by the face
+    # the picker showed (``recipient_persona_id``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(CarriedByWire(), kwarg_for_web=MENU_TARGET_KEY),
+        "recipient": Target(PersonSeen(not_self=True)),
+    }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_GIVE_RECIPIENT})
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -410,19 +419,15 @@ class GiveAction(Action):
             return (), None
         if actor.location is None:
             return (), None
-        base = (
-            Persona.objects.filter(character_sheet__character__db_location=actor.location)
-            .select_related(
-                "character_sheet__character",
-                "character_sheet__active_persona",
-            )
-            .order_by("pk")
+        # The people the recipient shape offers: the one rule the typed line and the web share.
+        offered = sorted(
+            (row.value.persona for row in offered_rows(self, actor, "recipient")),
+            key=lambda persona: persona.pk,
         )
         if after_pk is not None:
-            base = base.filter(pk__gt=after_pk)
-        page = list(base[: page_size + 1])
-        has_more = len(page) > page_size
-        personas = page[:page_size]
+            offered = [persona for persona in offered if persona.pk > after_pk]
+        has_more = len(offered) > page_size
+        personas = offered[:page_size]
         checked_personas = []
         for persona in personas:
             candidate_kwargs = {**kwargs, _GIVE_RECIPIENT: persona.pk}
@@ -473,16 +478,11 @@ class GiveAction(Action):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        typed = MENU_TARGET_KEY in kwargs
-        if typed and not self.is_applicable(actor, kwargs=kwargs):
+        if MENU_TARGET_KEY in kwargs and not self.is_applicable(actor, kwargs=kwargs):
             return ActionResult(success=False, message=_GIVE_UNAVAILABLE)
-        if not typed and (kwargs.get("target") is None or kwargs.get("recipient") is None):
-            return ActionResult(success=False, message="Give what to whom?")
         item_instance = _give_item(actor, kwargs)
         if item_instance is None:
-            return ActionResult(
-                success=False, message=_GIVE_UNAVAILABLE if typed else "That can't be given."
-            )
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         recipient = _give_recipient(actor, kwargs)
         if recipient is None:
             return ActionResult(success=False, message=_GIVE_UNAVAILABLE)

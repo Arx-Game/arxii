@@ -11,24 +11,18 @@ of a masked character reads what the mask presents.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, ClassVar
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.test import tag
-from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
-from actions.base import Action
 from actions.constants import ActionBackend
+from actions.definitions.perception import LookAction
 from actions.factories import ActionTemplateFactory
-from actions.inputs.kinds import InputKind, Target
-from actions.inputs.shapes import PersonSeen
 from actions.player_interface import dispatch_player_action
-from actions.registry import ACTIONS_BY_KEY
 from actions.round_context import get_active_round_context
-from actions.types import ActionContext, ActionRef, ActionResult, TargetType
+from actions.types import ActionRef
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -341,11 +335,17 @@ class OldFaceJourneyTests(_LookCase):
     """Rook is remembered by two faces in the Lantern: his own and the Stag Mask."""
 
     def refused(self, persona) -> None:
-        for key in ("look", "glance"):
-            result = self.web(self.wren, key, target_persona_id=persona.pk).detail
-            self.assertFalse(result.success, key)
-            self.assertEqual(result.message, NOT_VISIBLE_LINE)
-            self.assertFalse(result.data)
+        # A look names who it did not find by the label the client showed, the one shared
+        # line; a glance keeps its own.
+        shown = {"target_persona_id": "Rook"}
+        look = self.web(self.wren, "look", target_persona_id=persona.pk, labels=shown).detail
+        self.assertFalse(look.success)
+        self.assertEqual(look.message, "'Rook' not found.")
+        self.assertFalse(look.data)
+        glance = self.web(self.wren, "glance", target_persona_id=persona.pk).detail
+        self.assertFalse(glance.success)
+        self.assertEqual(glance.message, NOT_VISIBLE_LINE)
+        self.assertFalse(glance.data)
 
     def answered(self, looker, persona) -> None:
         result = self.web(looker, "look", target_persona_id=persona.pk).detail
@@ -510,27 +510,6 @@ class MaskedSheetJourneyTests(_LookCase):
         self.assertEqual(facts(self.sheet_as(self.wren)), real)
 
 
-@dataclass
-class _NamesSomeone(Action):
-    """An action that declares one person input and does nothing else (#5350)."""
-
-    key: str = "names_someone"
-    name: str = "Name someone"
-    icon: str = "hand"
-    category: str = "test"
-    target_type: TargetType = TargetType.SINGLE
-    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen())}
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        del actor, context, kwargs
-        return ActionResult(success=True, message="Done.")
-
-
 class InputCheckJourneyTests(_LookCase):
     """Wren names Charlotte, who hides in the room, from code and from a round (#5350)."""
 
@@ -541,10 +520,7 @@ class InputCheckJourneyTests(_LookCase):
             name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
         )
         ConditionInstanceFactory(target=self.charlotte, condition=hidden)
-        self.action = _NamesSomeone()
-        patcher = patch.dict(ACTIONS_BY_KEY, {self.action.key: self.action})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.action = LookAction()
 
     def test_flow_passing_a_concealed_object_is_refused(self) -> None:
         refused = self.action.run(self.wren, target=self.charlotte)

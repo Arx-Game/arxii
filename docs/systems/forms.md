@@ -394,11 +394,11 @@ and the web share the same `action.run()` path:
 
 - `ShiftFormAction` (key `"shift_form"`) — wraps `assume_alternate_self`. Receives
   kwarg `alternate_self_id`; validates the grant belongs to the actor's sheet.
-  **Not `in_control`-gated**. Gated instead by `HoldsCapabilityPrerequisite`:
+  **Not `in_control`-gated**. Gated instead by `needs = (HasCapability("at_will_shifting", minimum=1),)`:
   only characters holding the seeded `at_will_shifting` capability (effective
   value `>= 1`) may shift at will — a niche escape hatch for characters who can
-  shift between forms freely without casting. Everyone else is refused by the
-  prerequisite with a clean failure result (never an exception). Catches
+  shift between forms freely without casting. Everyone else is refused with a clean failure result (never an exception): "You are not able
+  to do that." and a reason naming the capability and level. Catches
   `AlternateSelfActiveError`, `ActivePersonaError`, and `FormOwnershipError`
   and surfaces each `user_message` as a failure result — a cross-sheet
   `form`/`persona` FK never propagates uncaught (`Action.run` calls `execute`

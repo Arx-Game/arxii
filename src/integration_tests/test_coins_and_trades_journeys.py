@@ -92,18 +92,19 @@ class CoinsInHand(JourneyCase):
         self.assertEqual(purse_balance(self.hobb), 250)
 
         self.assertIn("Insufficient funds", self.telnet(self.ysmay, "give 9g to Hobb"))
-        self.assertIn("Give what to whom?", self.telnet(self.ysmay, "give"))
-        self.assertIn("Usage: give <item> to <recipient>", self.telnet(self.ysmay, "give to Hobb"))
+        usage = "give <amount> to <recipient>\ngive <item> to <recipient>"
+        self.assertIn(usage, self.telnet(self.ysmay, "give"))
+        self.assertIn(usage, self.telnet(self.ysmay, "give to Hobb"))
         self.assertEqual(purse_balance(self.ysmay), 750)
 
         # The web hands the action the recipient directly; the room is still checked.
         result = self.web(self.ysmay, "give_coins", recipient=self.hobb)
         self.assertFalse(result.detail.success)
-        self.assertIn("Give how much to whom?", result.detail.message)
+        self.assertIn("'amount' must be a whole number of 1 or more.", result.detail.message)
         self.hobb.location = self.make_room("The Yard")
         result = self.web(self.ysmay, "give_coins", recipient=self.hobb, amount=100)
         self.assertFalse(result.detail.success)
-        self.assertIn("They are not here to receive it.", result.detail.message)
+        self.assertEqual("'Hobb' not found.", result.detail.message)
         self.assertEqual(purse_balance(self.ysmay), 750)
 
     def test_a_thief_takes_from_a_stranger_and_not_from_a_player(self) -> None:

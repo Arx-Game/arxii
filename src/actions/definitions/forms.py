@@ -6,10 +6,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.prerequisites import HoldsCapabilityPrerequisite, Prerequisite
+from actions.inputs.requirements import HasCapability, Requirement
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -48,8 +48,7 @@ class ShiftFormAction(Action):
     category: str = "forms"
     target_type: TargetType = TargetType.SELF
 
-    def get_prerequisites(self) -> list[Prerequisite]:
-        return [HoldsCapabilityPrerequisite("at_will_shifting")]
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability("at_will_shifting", minimum=1),)
 
     def execute(
         self,

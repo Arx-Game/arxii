@@ -35,6 +35,7 @@ from rest_framework import serializers
 from actions.constants import ActionBackend, ActionCategory, PersonaMenuGroupKey
 from actions.errors import ActionDispatchError
 from actions.result_extraction import extract_dispatch_message_data
+from actions.target_resolution import LABELS_KWARG, clean_labels
 from actions.types import ActionRef, ActionResult, DispatchResult, PersonaMenu, PlayerAction
 from world.checks.serializers import CheckCardSerializer
 from world.magic.constants import LossRisk, PlaceStage
@@ -391,7 +392,10 @@ class DispatchActionSerializer(serializers.Serializer):
                 {"ref": ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF).user_message}
             ) from None
 
-        return {"ref": action_ref, "kwargs": data.get("kwargs") or {}}
+        kwargs = dict(data.get("kwargs") or {})
+        if LABELS_KWARG in kwargs:
+            kwargs[LABELS_KWARG] = clean_labels(kwargs[LABELS_KWARG])
+        return {"ref": action_ref, "kwargs": kwargs}
 
 
 class DispatchResultSerializer(serializers.Serializer):

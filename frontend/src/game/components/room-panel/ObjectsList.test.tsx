@@ -87,7 +87,7 @@ describe('ObjectsList', () => {
     expect(mutate).toHaveBeenCalledWith(
       {
         ref: { backend: 'registry', registry_key: 'look' },
-        kwargs: { target: 100 },
+        kwargs: { target_id: 100, labels: { target_id: 'a wooden barrel' } },
       },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
     );

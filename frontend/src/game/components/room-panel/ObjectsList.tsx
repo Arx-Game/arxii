@@ -54,11 +54,12 @@ export function ObjectsList({ objects, characterId, accountId = null }: ObjectsL
     dispatchLook(
       {
         ref: { backend: 'registry', registry_key: 'look' },
-        // A character nobody is playing is listed here too, and is named by their face.
+        // A character nobody is playing is listed here too, and is named by their face. The
+        // label is the name the row shows: a refusal quotes it back.
         kwargs:
           obj.persona_id != null
-            ? { target_persona_id: obj.persona_id }
-            : { target: dbrefToId(obj.dbref ?? '') },
+            ? { target_persona_id: obj.persona_id, labels: { target_persona_id: obj.name } }
+            : { target_id: dbrefToId(obj.dbref ?? ''), labels: { target_id: obj.name } },
       },
       {
         onSuccess: (result) => {
