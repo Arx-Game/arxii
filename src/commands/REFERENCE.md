@@ -655,15 +655,19 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_minding_your_own_affairs_journeys.py` (`SettingHerTerms`); the
   modes' effect on a carry is `test_membership_and_consent_journeys.py`'s. The hand-built
   `tests/test_consent_preferences.py` is gone.
-- **`endorse.py`**: `CmdPoses` (`endorse poses`) and `CmdEndorse` (`endorse`) — telnet faces of
-  `PoseEndorseAction`, `SceneEntryEndorseAction`, `StylePresentationEndorseAction`.
-  `endorse poses <char>` lists endorseable poses in the current scene.
-  **A typed name is a face (#5403).** `face_named_here` resolves it through `face_called`, and
-  `endorse poses`, `endorse pose|entry|withdraw|accept|decline` and `react` read only that face's poses,
-  numbered per face. A face not worn now is reached by nobody who cannot know it.
-  `endorse pose/entry/style <char> resonance=<name> [confirm]` dispatches to the
-  appropriate action. Both derive the active scene from the caller's room via
-  `get_active_scene` (#1340).
+- **`endorse.py`** (#5350): `CmdPoses` (`endorse poses`) and `CmdEndorse` (`endorse`) are forms of
+  the endorsement actions: `ListEndorseablePosesAction`, `PoseEndorseAction`,
+  `SceneEntryEndorseAction`, `StylePresentationEndorseAction`, `AnswerPoseProposalAction`,
+  `DeclinePoseProposalAction` and `WithdrawPoseEndorsementAction`. `endorse poses <char>` lists
+  endorseable poses in the current scene.
+  **A typed name is a face (#5403).** `<face>` is a `PersonSeen` input, so a typed name is the face
+  named, and the poses read are that face's, numbered per face. A face not worn now is reached by
+  nobody who cannot know it. A pose number is typed `pose=N` (the first when none is typed) and the
+  resonance `resonance=<name>`; the preview of a pose whose author reached for a resonance is
+  committed with the `/confirm` switch (`endorse/confirm pose <char>`). The actions find the active
+  scene from the caller's room (`get_active_scene`, #1340). The REST create views still name the pose,
+  or the sheet and scene, by row, which the same actions read. `face_named_here` stays for `react`,
+  which has not moved to forms yet.
 - **`fashion.py`**: `CmdJudgePresentation` (`showcase judge`) — telnet face of
   `JudgePresentationAction`; parses `showcase judge <presentation_id>` (#1340).
 - **`missions.py`**: `CmdMission` (`mission`, #1349) — the mission play namespace. Thin over the
@@ -857,9 +861,9 @@ read it when working on a specific command. The traps that apply to every comman
   with its suggestions or "No resonance suggested.". `pose/reach <resonance>:<act id>=<text>` (`reach_kwargs_and_rest`
   resolves the id to the character's own act, so another character's act or a stale id is the command's own error)
   marks that act through the pose action; with no `:<id>` it is the bare reach. `endorse` answers a pick in
-  `endorse.py`: `endorse pose <char> #N resonance=<name>` commits a pick that waits for the poser (typed again it
-  changes the pick, and it has no preview on a pose that named no resonance), `endorse accept|decline <char> #N` is
-  the poser's answer through `AnswerPoseProposalAction`, and `endorse withdraw <char> #N` takes it back. Not on
+  `endorse.py`: `endorse pose <char> pose=N resonance=<name>` commits a pick that waits for the poser (typed again it
+  changes the pick, and it has no preview on a pose that named no resonance), `endorse accept|decline <char> pose=N` is
+  the poser's answer through `AnswerPoseProposalAction` or `DeclinePoseProposalAction`, and `endorse withdraw <char> pose=N` takes it back. Not on
   telnet: a GM answering someone else's pick, undo, and marking from a journal entry.
 - **The Anima ritual with a partner** (#5181; `ritual.py`). `ritual anima <partner>` asks someone in the scene to
   take part in the caller's own anima ritual (`start_partner_ritual`, the same consent request the web
@@ -987,22 +991,15 @@ read it when working on a specific command. The traps that apply to every comman
   views or authors a non-primary persona's **Guise Sheet** (its own fabricated bio) via
   `scenes.services.set_persona_profile` (sole mutator; PRIMARY rejected); values run free to the
   next key. Pose/sdesc reflection of the presented persona is #1109's scope, not this command.
-- **`form.py`**: `CmdForm` (`form`, #1111 slice 4) — list, shift into, or revert
-  your alternate selves. Bare `form`/`form list` renders the active alt-self
-  (`true self` if none) and the available list. `form shift <name or id>` resolves the
-  owned `AlternateSelf` and dispatches `ShiftFormAction` (key `"shift_form"`, REGISTRY
-  backend). `form revert` dispatches `RevertFormAction` (key `"revert_form"`). Both
-  route through `dispatch_player_action` — the same seam the web form dispatcher uses.
-  Namespaced subverbs (`shift`/`revert`) avoid top-level key collisions with exits/channels/
-  aliases. No business logic in the command. Its usage errors are sent, not raised
-  (#3657 tranche 17: raised from `func`, outside `DispatchCommand.func`'s handling, they
-  reached the player as "there was an error" with a logged traceback); a character with
-  no alternate selves is told so (it had read "Available: ."); and the usage spells
-  `<name or id>` with spaced separators, since `<name|id>` and `[list|shift|revert]`
-  lost letters to colour codes on telnet. The hub, both shifts, the revert and the
-  compulsion roll that can refuse it are typed in
-  `integration_tests/test_keeping_what_is_yours_journeys.py` (`TakingAnotherShape`;
-  the hand-built `tests/test_form_command.py` is gone).
+- **`form.py`**: `CmdForm` (`form`, #1111 slice 4, #5350) — list, shift into, or revert your alternate
+  selves, all on forms. Bare `form` and `form list` run `ListAlternateSelvesAction` (the active
+  alt-self, `true self` if none, and the available list); `form shift <alternate_self>` runs
+  `ShiftFormAction` (key `"shift_form"`), where `<alternate_self>` is a `NamedRow` of the actor's own
+  alternate selves, by name or number; `form revert` runs `RevertFormAction`. A name that finds none is
+  the shared not-found line, several the numbered list. The capability a shift needs is the action's
+  `needs`, read after the input is found. The hub, both shifts, the revert and the compulsion roll that can
+  refuse it are typed in `integration_tests/test_keeping_what_is_yours_journeys.py`
+  (`TakingAnotherShape`).
 - **`where.py`**: `CmdWhere` (`where`, #1463) — the public presence/navigation surface.
   Thin read over `world.areas.services.where_listing`: characters in **public** rooms,
   each with their coloured area-hierarchy path (`colored_area_path` walks `AreaClosure`,
@@ -1500,21 +1497,21 @@ read it when working on a specific command. The traps that apply to every comman
   the hand-built `tests/test_covenant_command.py` is gone), as are `gm dashboard`, `gm claim`
   and `gm idle` (`tests/test_gm_ops_command.py` gone) and, in the staging journey, `gm suggest`
   (`tests/test_gm_ops_catalog.py` gone). A new covenant or `gm` subverb gets its lines there.
-- **`events.py`**: `CmdEvent` (`event`, alias `events`, #1499) — the event lifecycle + invitee RSVP
-  namespace. One `ArxCommand` routes a leading subverb and runs the matching event Action via
-  `action.run()` directly — the same seam the web `EventViewSet` / `EventInvitationViewSet` use.
-  `event create name=<text> room=<name|id> when=<datetime> [desc=…] [public=…] [phase=…]` →
-  `CreateEventAction` (acts as the caller's active persona); `event schedule/start/complete/cancel
-  <id>` → the host-lifecycle Actions (account-authorized — staff and scene GMs can manage an event
-  with no character, so they pass `actor=None, account=<caller.account>`); `event invite <id>
-  persona=|org=|society=<name|id> [by=<persona>]` → `InviteToEventAction` (a persona invitee is
-  told, with the two `event rsvp` lines to type, #3657); `event rsvp <id>
-  accept|decline` → `RespondInvitationAction` (the invitee acts as their own active persona; only a
-  persona-targeted invitation addressed to them may be RSVP'd). Bare `event` / `event list` shows the
-  caller's visible events; `event show <id>` renders one in detail (telnet-only — the web gets
-  list/detail implicitly from `EventViewSet`). `when=` accepts ISO 8601 or `YYYY-MM-DD HH:MM`
-  (room/when/name/desc values may contain spaces — they run to the next `key=`). No consent gate
-  (ADR-0024 — events are calendaring; an invitation does not compel behavior).
+- **`events.py`**: `CmdEvent` (`event`, alias `events`, #1499, #5350) — the event lifecycle + invitee RSVP
+  namespace, every verb a form of its own event action (`actions/definitions/events.py`, inputs in
+  `events_inputs.py`, what each is also written as for the web in `events_wires.py`). `event create
+  [name=<text>] [room=<name or number>] [when=<datetime>] [desc=<text>] [visibility=public|private]
+  [phase=<dawn, day, dusk or night>]` → `CreateEventAction` (acts as the caller's active persona);
+  `event schedule|start|complete|cancel <event>` → the host-lifecycle actions (account-authorized: the
+  actor's own account outranks a supplied one, `acting_account`, and the web passes an account and no
+  actor); `event invite <event> [persona=<face>] [org=<name>] [society=<name>] [by=<face>]` →
+  `InviteToEventAction` (exactly one target; a persona invitee is told, with the two `event rsvp ... answer=`
+  lines to type, #3657); `event rsvp <invitation> answer=accept|decline` → `RespondInvitationAction`
+  (the invitee acts as their own active persona); `event grandeur <event> category=… amount=… [org=<name>]`
+  → `ContributeGrandeurAction`; `event cater <container>` → `CaterEventAction`. Bare `event` / `event list` →
+  `ListEventsAction` and `event show <event>` → `ShowEventAction`. `when=` accepts ISO 8601 or
+  `YYYY-MM-DD HH:MM`; `name=`, `desc=` and `when=` may hold spaces (they run to the next clause word). No
+  consent gate (ADR-0024 — events are calendaring; an invitation does not compel behavior).
 - **`vault.py`**: `CmdVault` (`vault`, #2179) — the room vault's access list, a `DispatchCommand`
   over `vault_access_add`/`vault_access_remove`/`vault_access_list` (`actions/definitions/vault.py`,
   gated on TENANT-or-above standing in the room). `vault status` is a read; `vault access add
@@ -1679,18 +1676,18 @@ read it when working on a specific command. The traps that apply to every comman
   `src/actions/CLAUDE.md` and `world/magic/CLAUDE.md` "Technique Entrance") instead — the
   technique cast IS the entrance's check. `CmdFlourish` (`entry flourish <resonance>`) — thin
   wrapper resolving a pending entry-flourish offer via `ResolveFlourishOfferAction`.
-- **`drift_correction.py`** (#4733, #5123, #5124): `CmdAura` (`aura`), which replaced `drift` with no
-  alias. Bare `aura` shows the aura in words (each affinity's share as "nearly all", "a tenth";
+- **`drift_correction.py`** (#4733, #5123, #5124, #5350): `CmdAura` (`aura`), which replaced `drift` with no
+  alias. Bare `aura` runs `ShowAuraAction`: the aura in words (each affinity's share as "nearly all", "a tenth";
   never a number), the unsettled line ("Your Ruin has grown strong enough to make you
   unsettled." from `drift_for` / `unsettled_line`), then the
   waiting reflections (each as "<title> (<writing>). <what the rite will do>"), the offerings
   carried that count, the deeds not yet reflected on (by number, as `reflect` lists them) and the
   open chance to atone ("A chance to atone is open: up to 3 toward Fury."), or "You have no
-  reflections waiting.", or the rite-not-ready sentence. `aura settle <offering>` dispatches
-  `PerformSettlingRiteAction` with the one carried item named (exact name, else a unique part of
-  one); a name that matches nothing, several things, or an item that does not count for what is
-  waiting is the command's own error, and nothing waiting is refused first. Nothing else settles:
-  the older atone, decline and accept sub-verbs are gone. Thin: rules live in
+  reflections waiting.", or the rite-not-ready sentence. `aura settle <offering>` runs
+  `PerformSettlingRiteAction`; the offering is a `Carried` input (a name starts the item's name, a worn
+  piece counts) checked by `CountsAsOffering` for what is waiting, and the REST view still sends
+  `components_provided`. A name that finds nothing is the shared not-found line, several the numbered
+  list. Nothing else settles: the older atone, decline and accept sub-verbs are gone. Thin: rules live in
   `world/magic/services/drift_correction.py` and `world/magic/services/settling_preview.py`.
 
 ### Magic-Adjacent Commands (`commands/`)
