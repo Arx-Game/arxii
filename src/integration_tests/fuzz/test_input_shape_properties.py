@@ -1010,7 +1010,7 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertTrue(done.success, done.message)
         [reached] = seen
         self.assertEqual({key: reached[key] for key in extras}, extras)
-        self.assertEqual(reached["target"].pk, charlie.pk)
+        self.assertEqual(reached["target"].character.pk, charlie.pk)
 
     @given(extras=EXTRAS)
     @settings(max_examples=15, deadline=None)
