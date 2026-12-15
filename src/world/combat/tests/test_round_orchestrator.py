@@ -8,7 +8,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ENTITY_TYPE_PC,
@@ -500,11 +500,12 @@ class ResolveRoundBossPhaseTests(TestCase):
         self.assertEqual(len(result.phase_transitions), 1)
 
 
-class ResolveRoundOffenseCheckTests(TestCase):
+class ResolveRoundOffenseCheckTests(SeededLevelLadderMixin, TestCase):
     """Tests for PC offensive checks and fatigue during round resolution."""
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 

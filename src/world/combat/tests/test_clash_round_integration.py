@@ -8,7 +8,7 @@ from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.combat.constants import (
     ActionCategory,
     ClashActionSlot,
@@ -47,7 +47,7 @@ from world.traits.factories import CheckOutcomeFactory
 from world.vitals.models import CharacterVitals
 
 
-class ResolveRoundClashIntegrationTests(TestCase):
+class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
     """Integration tests for the clash post-pass in resolve_round.
 
     These tests verify that:
@@ -59,6 +59,7 @@ class ResolveRoundClashIntegrationTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         # Seed CheckOutcome rows used by meter-band / threshold logic.

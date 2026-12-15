@@ -442,13 +442,32 @@ def _highest_capability_level_needing_a_row() -> int:
     return -(-highest_tenths // 10)
 
 
+def _highest_held_level_needing_a_row() -> int:
+    """The highest CHECK row a held character level can need: 0 when nobody holds a level.
+
+    An attack is rated in points (the character's level term plus her stat and skill points) and
+    turned into a level once, walking the baselines from her own level up (``attacker_base_level``
+    through ``points_to_level``, #5350). A level-``n`` holder reading any progress past her own
+    baseline needs the row above it for the step's width, so the highest level held needs the
+    next level's row too. Without it every attack she makes raises.
+    """
+    from django.db.models import Max  # noqa: PLC0415
+
+    from world.classes.models import CharacterClassLevel  # noqa: PLC0415
+
+    highest = CharacterClassLevel.objects.aggregate(top=Max("level"))["top"] or 0
+    return highest + 1 if highest else 0
+
+
 def _probe_check_level_baselines() -> ProbeResult:
     """The CHECK lane has a baseline row for every level the ladder reads (#5093, #5350).
 
     The ladder and every bonus read ``ModifierLevelBaseline`` (``level_baseline``,
     ``level_width``) at exactly the level asked for, and a level with no row of its own
     raises: nothing reads the level below it in its place. Levels 1 up to the highest
-    authored row, or the highest ``CheckRank`` when that is higher, must each have a row.
+    authored row, or the highest ``CheckRank`` when that is higher, or the row above the
+    highest level a character holds (an attack's rating is turned into a level, #5350), must
+    each have a row.
 
     A GM's difficulty word reads the rank its gap above or below the measuring level, so the
     words that reach furthest need rows past the levels players hold. Each word with no rank
@@ -470,7 +489,14 @@ def _probe_check_level_baselines() -> ProbeResult:
         )
     )
     top_rank = max(CheckRank.objects.values_list("rank", flat=True), default=0)
-    top = max([*present, top_rank, _highest_capability_level_needing_a_row()])
+    top = max(
+        [
+            *present,
+            top_rank,
+            _highest_capability_level_needing_a_row(),
+            _highest_held_level_needing_a_row(),
+        ]
+    )
     if top == 0:
         return ProbeResult(present=False, detail="No check-lane ModifierLevelBaseline rows exist.")
     gaps = tuple(f"level {level}" for level in range(1, top + 1) if level not in present)

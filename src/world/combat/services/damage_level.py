@@ -429,17 +429,16 @@ def attacker_base_level(
     The rating is the check's own points: her stat, skill and level-share points, with the
     capability and aspect points the check type adds. The gathered modifiers are not in it
     (they ride the roll as ``extra_modifiers``) and a boost counted as a level term is never
-    counted again here. 0 where the check ladder has no rows.
+    counted again here. Raises ``ModifierConfigError`` where the check ladder has no rows, or
+    the rating lies past its top: an undefined level is an error, never 0 (#5350), and
+    ``Action.run`` logs it and answers in the shared "cannot be done now" line.
     """
     from world.checks.services import compute_check_rating  # noqa: PLC0415
 
     rating = compute_check_rating(
         attacker.character, check_type, stat_override=stat_override, extra_traits=extra_traits
     )
-    try:
-        return points_to_level(rating)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level(rating)
 
 
 def technique_level_term(

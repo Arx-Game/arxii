@@ -13,6 +13,10 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 - The attacker gathers a damage level: the level its own check rating reaches, the
   technique's `damage_size`, the equipped weapon's level and every boost (pulls, kindling,
   burned resonance, covenant and charge terms).
+  The rating is turned into a level once (`attacker_base_level`, which a heal's level shares). A
+  check ladder with no rows, or a rating past its top row, raises `ModifierConfigError`, never
+  reads level 0: `Action.run` logs it and refuses in the shared line, and the Required content
+  probe lists the row above the highest level a character holds.
 - A hit has one damage level however many damage parts it has. The base, the boosts and the size
   of every part count once (`DamageGatherer.levels`), the damage is read from that range once,
   and each part takes the slice its own size earns. A part keeps its own damage type, so it meets
