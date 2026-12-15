@@ -179,10 +179,10 @@ class CalculateCapabilityPointsTests(TestCase):
         character = CharacterFactory()
         CharacterSheetFactory(character=character)
         huge_capability = CapabilityTypeFactory(
-            name="test_svc_huge_unlisted_capability", innate_level_tenths=199998
+            name="test_svc_huge_unlisted_capability", innate_level_tenths=32767
         )
         # No CheckTypeCapabilityModifier links huge_capability to self.check_type.
-        assert huge_capability.innate_level_tenths == 199998
+        assert huge_capability.innate_level_tenths == 32767
         points = _calculate_capability_points(character, self.check_type)
         assert points == 0
 
