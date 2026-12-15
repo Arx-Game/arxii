@@ -71,6 +71,8 @@ _TOKEN = re.compile(
 )
 # A clause word that is a name: ``note=``, not ``with`` and not the bare ``=``.
 _NAME_WORD = re.compile(r"[A-Za-z_]\w*=")
+# A ``name=`` word standing alone in a value: a clause or option the form does not have.
+_STRAY_NAME_WORD = re.compile(r"(?<!\S)[A-Za-z_]\w*=")
 # ``name=value`` as one whitespace-free token.
 _OPTION = re.compile(r"(?P<name>[A-Za-z_]\w*)=(?P<value>\S+)")
 
@@ -438,6 +440,25 @@ def _take_options(form: Form, text: str) -> tuple[dict[str, str], str]:
     return options, text
 
 
+def _stray_name_word(read: _Read) -> bool:
+    """Whether a value the line gave holds a ``name=`` word that is no part of the form.
+
+    ``cast X pull=Strand resonance=Wrath`` has no ``resonance=`` clause, and its words must not
+    be swallowed whole into the pull's value. Only a form that has named clauses is read so, and
+    never a text, which is the player's own words.
+    """
+    form = read.form
+    if not any(clause.named for clause in form.clauses):
+        return False
+    for name, value in read.typed.items():
+        kind = form.action.inputs.get(name)
+        if kind is None or not isinstance(value, str) or _holds_text(kind):
+            continue
+        if _STRAY_NAME_WORD.search(value):
+            return True
+    return False
+
+
 def _missing_text(read: _Read) -> str | None:
     """The name of a clause the line must give and did not: a named text the action requires,
     or a clause the form writes without brackets."""
@@ -552,7 +573,7 @@ def parse_line(
             continue
         read, taken = outcome
         if taken:
-            if _missing_text(read) is not None:
+            if _missing_text(read) is not None or _stray_name_word(read):
                 raise InputRefused(usage_line(type(command), form))
             return ParsedLine(form.action, _bind(actor, read))
         if last is None or form.sub_verb is not None or last.form.sub_verb is None:

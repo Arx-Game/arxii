@@ -394,6 +394,10 @@ def _pair_from_text(  # noqa: PLR0913 - one input needs the actor, the action an
             chosen = (value, text[cut + 1 :] if cut < len(text) else None)
             break
     if chosen is None:
+        if len(cuts) == 1 and not kind.optional_second:
+            # No colon at all: the half the entry lacks is named before a name that finds nothing
+            # (``burn=5`` is points with no resonance, and is asked for the pair, not '5').
+            raise _missing_half(name, kind.second)
         raise (refusals[1] if len(refusals) > 1 else refusals[0]) or not_found(text)
     first, rest = chosen
     if rest is None or not rest.strip():

@@ -1337,3 +1337,50 @@ class ARequiredClauseMustBeTyped(unittest.TestCase):
         self.assertEqual(refusal_of(command, f"rename {first}={second}"), usage)
         parsed = parse(command, f"rename {first}={second} name={words}")
         self.assertEqual(parsed.kwargs, {"first": first, "second": second, "label": words})
+
+
+class NamedClausesBindEachOnTheirOwn(unittest.TestCase):
+    """A ``name=<value>`` clause binds to its own value, however many are typed and in whatever
+    order (#5350: ``cast ... pull=T burn=R:2 variant=V`` read each, and a ``resonance=R`` that is
+    no clause of the form is refused with the usage line, not folded into the clause before it)."""
+
+    CLAUSES: ClassVar[dict[str, tuple[str, ...]]] = {
+        "pull": ("a thread", "strand"),
+        "burn": ("devotion", "cruelty"),
+        "variant": ("wrath", "grief"),
+        "position": ("the door", "the hearth"),
+    }
+    ACTION = fake_action(
+        "cast",
+        {
+            "technique": Tool(called("flare", "ember lash")),
+            **{name: Tool(called(*values), optional=True) for name, values in CLAUSES.items()},
+        },
+    )
+    COMMAND = fake_command(
+        Form("<technique> " + " ".join(f"[{name}=<{name}>]" for name in CLAUSES), ACTION),
+        key="cast",
+    )
+
+    @given(
+        technique=st.sampled_from(["flare", "ember lash"]),
+        chosen=st.lists(st.sampled_from(sorted(CLAUSES)), unique=True, max_size=len(CLAUSES)),
+        data=st.data(),
+    )
+    def test_n_named_clauses_in_any_order_bind_to_n_values(
+        self, technique: str, chosen: list[str], data: st.DataObject
+    ) -> None:
+        values = {name: data.draw(st.sampled_from(self.CLAUSES[name])) for name in chosen}
+        line = " ".join([technique, *(f"{name}={values[name]}" for name in chosen)])
+        self.assertEqual(parse(self.COMMAND, line).kwargs, {"technique": technique, **values})
+
+    @given(
+        name=st.sampled_from(sorted(CLAUSES)),
+        stray=st.sampled_from(["resonance", "tier_", "wound"]),
+        value=st.sampled_from(["a thread", "wrath"]),
+    )
+    def test_a_name_word_the_form_lacks_is_refused_with_the_usage_line(
+        self, name: str, stray: str, value: str
+    ) -> None:
+        usage = usage_line(self.COMMAND, self.COMMAND.forms[0])
+        self.assertEqual(refusal_of(self.COMMAND, f"flare {name}={value} {stray}=x"), usage)

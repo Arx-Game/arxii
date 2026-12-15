@@ -414,10 +414,11 @@ class BurningResonanceOutOfCombat(_BurningResonance):
             f"resonance={resonance.name} burn={resonance.name}:3",
         )
 
-        # A burn is a pair, so a bare number names no resonance, and ``resonance=`` is no clause
-        # of a cast: its words stay in the thread's name, which no thread has.
-        self.assertIn("'5' not found.", bare)
-        self.assertIn(f"'{thread.name} resonance={resonance.name}' not found.", keyword)
+        # A burn is a pair, so a bare number is a burn with no resonance and is asked for what it
+        # lacks, and ``resonance=`` is no clause of a cast: the line is shown the cast's usage.
+        self.assertNotIn("'5' not found.", bare)
+        self.assertIn("'burn' must be a whole number", bare)
+        self.assertIn("<technique> [at <aim>] [pull=<pull>] [burn=<burn>]", keyword)
         self.assertEqual(self.balance(ysmay, resonance), 10)
 
 
