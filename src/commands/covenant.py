@@ -44,9 +44,13 @@ class CmdCovenant(ArxCommand):
     forms = (
         Form("", ListCovenantMembershipsAction),
         Form("", ListCovenantMembershipsAction, sub_verb="list"),
+        Form("", EngageCovenantMembershipAction, sub_verb="engage"),
         Form("<covenant>", EngageCovenantMembershipAction, sub_verb="engage"),
+        Form("", DisengageCovenantMembershipAction, sub_verb="disengage"),
         Form("<covenant>", DisengageCovenantMembershipAction, sub_verb="disengage"),
+        Form("", LeaveCovenantAction, sub_verb="leave"),
         Form("<covenant>", LeaveCovenantAction, sub_verb="leave"),
+        Form("", StandDownBattleCovenantAction, sub_verb="standdown"),
         Form("<covenant>", StandDownBattleCovenantAction, sub_verb="standdown"),
         Form("<target> [in <covenant>]", KickCovenantMemberAction, sub_verb="kick"),
         Form("<target> [in <covenant>]", TransferTopRankAction, sub_verb="transfer"),

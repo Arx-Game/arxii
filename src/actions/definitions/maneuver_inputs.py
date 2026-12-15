@@ -156,11 +156,14 @@ class StrikeWeapon(Shape):
     ) -> list[Any]:
         from world.combat.services import strike_weapon_options  # noqa: PLC0415
 
-        return [
-            option.item_instance
+        # A weapon that can be thrown is offered twice (as itself and thrown); the throw is the
+        # ``thrown`` flag, so the weapon is one entry here and a name finds it once.
+        held = {
+            option.item_instance.pk: option.item_instance
             for option in strike_weapon_options(actor)
             if option.item_instance is not None
-        ]
+        }
+        return list(held.values())
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         if value == AWAY:

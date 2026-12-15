@@ -34,6 +34,7 @@ class CmdEvidence(ArxCommand):
     forms = (
         Form("", ListEvidenceAction),
         Form("", ListEvidenceAction, sub_verb="list"),
+        Form("", GatherEvidenceAction, sub_verb="gather"),
         Form("<evidence>", GatherEvidenceAction, sub_verb="gather"),
         Form("<evidence>", DisposeEvidenceAction, sub_verb="dispose"),
         Form("", ListCaseEvidenceAction, sub_verb="produce"),

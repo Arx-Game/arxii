@@ -34,5 +34,6 @@ class CmdAura(ArxCommand):
     action = ShowAuraAction()
     forms = (
         Form("", ShowAuraAction),
+        Form("", PerformSettlingRiteAction, sub_verb="settle"),
         Form("<offering>", PerformSettlingRiteAction, sub_verb="settle"),
     )

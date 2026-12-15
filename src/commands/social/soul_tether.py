@@ -53,6 +53,7 @@ class CmdTether(ArxCommand):
     forms = (
         Form(_FORM_RESONANCES, BurdenTetherAction, sub_verb="burden"),
         Form(_FORM_RESONANCES, BearTetherAction, sub_verb="bear"),
+        Form("", DissolveTetherAction, sub_verb="dissolve"),
         Form("<partner>", DissolveTetherAction, sub_verb="dissolve"),
     )
 

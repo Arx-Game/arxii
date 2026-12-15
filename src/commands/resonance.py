@@ -31,5 +31,6 @@ class CmdResonance(ArxCommand):
     action = ListResonancesAction()
     forms = (
         Form("", ListResonancesAction),
+        Form("", ResonanceHistoryAction, sub_verb="history"),
         Form("<resonance>", ResonanceHistoryAction, sub_verb="history"),
     )

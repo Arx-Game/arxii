@@ -208,6 +208,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
         Form("<episode> [notes=<notes>]", ResolveEpisodeAction, sub_verb="resolve"),
         Form("<episode>=<target>", PromoteEpisodeAction, sub_verb="promote"),
         Form("<beat>=<outcome> [notes=<notes>]", MarkBeatAction, sub_verb="mark"),
+        Form("", AdvanceClockAction, sub_verb="clock"),
         Form("<by>", AdvanceClockAction, sub_verb="clock"),
     )
 
