@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from world.fatigue.models import FatigueConfig, FatiguePool
+from world.fatigue.models import EffortCheckModifier, FatigueConfig, FatiguePool
 
 
 @admin.register(FatiguePool)
@@ -32,3 +32,11 @@ class FatigueConfigAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request: object, obj: object = None) -> bool:  # noqa: ARG002
         """The singleton is never deleted."""
         return False
+
+
+@admin.register(EffortCheckModifier)
+class EffortCheckModifierAdmin(admin.ModelAdmin):
+    """The flat number a check adds at each effort level (#5350)."""
+
+    list_display = ["effort_level", "modifier_value"]
+    ordering = ["effort_level"]

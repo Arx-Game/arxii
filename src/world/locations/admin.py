@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from world.locations.models import (
     LocationOwnership,
+    LocationStatBound,
     LocationTenancy,
     LocationValueModifier,
     LocationValueOverride,
@@ -200,3 +201,11 @@ class LocationTenancyAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+
+@admin.register(LocationStatBound)
+class LocationStatBoundAdmin(admin.ModelAdmin):
+    """The inclusive range each location stat is held to (#5350)."""
+
+    list_display = ("stat_key", "minimum", "maximum")
+    ordering = ("stat_key",)

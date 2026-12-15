@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.table_cache import TableCachedModel
 from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.locations.constants import (
     HolderType,
@@ -327,6 +328,39 @@ class LocationValueModifier(DiscriminatorMixin, SharedMemoryModel):
     def __str__(self) -> str:
         target = self.get_active_target_name()
         return f"Modifier {self.stat_key}+{self.value} @ {target}"
+
+
+class LocationStatBound(TableCachedModel, SharedMemoryModel):
+    """The inclusive range a stat's final cascade-resolved value is held to (#5350).
+
+    One row per stat. A stat with no row is a configuration error, not unbounded. Lighting is
+    signed and symmetric around 0; the other stats are non-negative, and a minimum of 0 is
+    what keeps a counter from ever harming (#1514). The numbers are placeholders that staff
+    tune.
+    """
+
+    stat_key = models.CharField(
+        max_length=20,
+        choices=StatKey.choices,
+        unique=True,
+        help_text="The stat these bounds hold.",
+    )
+    minimum = models.IntegerField(help_text="The lowest value the stat can read (inclusive).")
+    maximum = models.IntegerField(help_text="The highest value the stat can read (inclusive).")
+
+    class Meta:
+        ordering = ["stat_key"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(minimum__lte=models.F("maximum")),
+                name="locationstatbound_minimum_lte_maximum",
+            ),
+        ]
+        verbose_name = "Location stat bound"
+        verbose_name_plural = "Location stat bounds"
+
+    def __str__(self) -> str:
+        return f"{self.stat_key}: {self.minimum} to {self.maximum}"
 
 
 class LocationOwnership(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):

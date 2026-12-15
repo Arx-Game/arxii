@@ -3,7 +3,9 @@ from django.db import models
 
 from actions.constants import ActionCategory
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.table_cache import TableCachedModel
 from world.character_sheets.models import CharacterSheet
+from world.fatigue.constants import EffortLevel
 
 
 class FatiguePool(SharedMemoryModel):
@@ -127,3 +129,31 @@ class FatigueConfig(SharedMemoryModel):
             f"willpower x{self.willpower_multiplier}, regain {self.regain_percent}%, "
             f"rest {self.rest_ap_cost} AP)"
         )
+
+
+class EffortCheckModifier(TableCachedModel, SharedMemoryModel):
+    """The flat number a check at one effort level adds to its roll (#5350).
+
+    One row per effort level. The resolver adds it once, inside the check, whenever the
+    caller names an effort level. A level with no row is a configuration error, not a zero.
+    The numbers are placeholders that staff tune.
+    """
+
+    effort_level = models.CharField(
+        max_length=20,
+        choices=EffortLevel.choices,
+        unique=True,
+        help_text="The effort level this modifier belongs to.",
+    )
+    modifier_value = models.IntegerField(
+        help_text="Flat modifier a check at this effort adds (positive = bonus, negative = "
+        "penalty).",
+    )
+
+    class Meta:
+        ordering = ["effort_level"]
+        verbose_name = "Effort check modifier"
+        verbose_name_plural = "Effort check modifiers"
+
+    def __str__(self) -> str:
+        return f"{self.effort_level}: {self.modifier_value:+d}"

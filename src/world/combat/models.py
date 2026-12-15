@@ -3570,7 +3570,17 @@ class OpponentTierTemplate(SharedMemoryModel):
         default=0,
         help_text=(
             "No longer affects combat toughness: the tier's toughness is its level offset "
-            "(OPPONENT_TIER_TOUGHNESS_LEVELS), so this is not stamped onto opponents (#5424)."
+            "(toughness_levels), so this is not stamped onto opponents (#5424)."
+        ),
+    )
+    toughness_levels = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        default=0,
+        help_text=(
+            "Levels this tier adds to an opponent's toughness: a boss is extremely hard to "
+            "damage outside a vulnerability window, though no harder to hit (#5424). A "
+            "placeholder staff tune; 0 adds nothing."
         ),
     )
     base_probing_threshold = models.PositiveIntegerField(
