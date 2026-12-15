@@ -132,8 +132,8 @@ class CommissioningACoat(JourneyCase):
         with force_check_outcome(self.ok):
             told = self.telnet(
                 self.linnet,
-                f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
-                ";Highwind Coat;Grey wool, cut for riding.",
+                f"market/commission {self.offer.pk}=Craftable Dagger target={self.kestrel.pk}"
+                " name=Highwind Coat description=Grey wool, cut for riding.",
             )
         self.assertIn("for 40 coppers", told)
         coat.refresh_from_db()
@@ -194,7 +194,8 @@ class CommissioningACoat(JourneyCase):
 
         with force_check_outcome(self.ok):
             self.telnet(
-                self.linnet, f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
+                self.linnet,
+                f"market/commission {self.offer.pk}=plain coat target={self.kestrel.pk}",
             )
 
         coat.refresh_from_db()
@@ -210,17 +211,19 @@ class CommissioningACoat(JourneyCase):
             designer_character_sheet=self.corwen.sheet_data,
         )
         _give_object(coat, self.linnet)
-        head = f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
+        head = f"market/commission {self.offer.pk}=Corwen's Coat target={self.kestrel.pk}"
 
-        self.assertIn("so you cannot write over it", self.telnet(self.linnet, f"{head};Mine now"))
+        self.assertIn(
+            "so you cannot write over it", self.telnet(self.linnet, f"{head} name=Mine now")
+        )
         self.assertIn(
             "A piece can only be made for someone else.",
-            self.telnet(self.linnet, f"{head};;;Linnet"),
+            self.telnet(self.linnet, f"{head} for=Linnet"),
         )
         with force_check_outcome(self.ok):
-            self.telnet(self.linnet, f"{head};;;Corwen")
-        self.assertIn("already made for someone", self.telnet(self.linnet, f"{head};;;Corwen"))
-        self.assertIn("No one called 'Nobody'.", self.telnet(self.linnet, f"{head};;;Nobody"))
+            self.telnet(self.linnet, f"{head} for=Corwen")
+        self.assertIn("already made for someone", self.telnet(self.linnet, f"{head} for=Corwen"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.linnet, f"{head} for=Nobody"))
         self.assertEqual(get_or_create_purse(self.sheet).balance, 460)  # one fee, not four
         self.assertIn(
             "A piece can only be made for someone else.",

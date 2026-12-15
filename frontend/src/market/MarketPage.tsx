@@ -225,7 +225,7 @@ export function FinishWareForm({
     mutationFn: () =>
       dispatchMarketAction(characterId, 'market_finish_ware', {
         finishing_pass_id: finishingPassId,
-        item_name: name,
+        name,
         description,
       }),
     onSuccess: (message) => toast.success(message),

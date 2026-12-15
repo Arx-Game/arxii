@@ -439,8 +439,8 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn(f"[{table.pk}] {table.name}", told)
         self.assertIn("Open group requests: 1", told)
         self.assertIn(f"[{request.pk}] The Iron Banner", told)
-        self.assertIn("Usage: gm dashboard", self.telnet(ravenna, "gm frobnicate"))
-        self.assertIn("Usage: gm claim <request-id>", self.telnet(ravenna, "gm claim"))
+        self.assertIn("gm claim <request_id>", self.telnet(ravenna, "gm frobnicate"))
+        self.assertIn("gm claim <request_id>", self.telnet(ravenna, "gm claim"))
         tam = self.make_player("Tam", room=self.room)
         self.assertIn(
             "You must have a GM profile to use this command.", self.telnet(tam, "gm dashboard")
@@ -458,7 +458,10 @@ class RisingAndFallingInACovenant(JourneyCase):
             "You must have a GM profile to claim a group story request.",
             self.telnet(tam, f"gm claim {request.pk}"),
         )
-        self.assertIn("Usage: gm claim <request-id>", self.telnet(ravenna, "gm claim abc"))
+        self.assertIn(
+            "'request_id' must be a whole number of 1 or more.",
+            self.telnet(ravenna, "gm claim abc"),
+        )
         told = self.telnet(ravenna, f"gm claim {request.pk}")
         self.assertIn("You claim The Iron Banner's request;", told)
         request.refresh_from_db()
@@ -875,22 +878,20 @@ class TradingInTheSquare(JourneyCase):
         told = self.telnet(self.hobb, f"market/buy {self.nails.pk}")
         self.assertIn("Insufficient funds", told)
         told = self.telnet(self.hobb, "market/buy 999999")
-        self.assertIn("No such stock listing.", told)
+        self.assertIn("'999999' not found.", told)
         told = self.telnet(self.hobb, "market/buy")
-        self.assertIn("Usage: market/buy <listing-id>", told)
+        self.assertIn("market buy <listing>", told)
 
     def test_a_ware_of_her_own_make_changes_hands(self) -> None:
         give_coppers(self.hobb, 100)
         bench = MarketStall.objects.create(
             square=self.square, name="Ysmay's Bench", owner_persona=persona_of(self.ysmay)
         )
-        ring = ItemInstanceFactory(
-            template=ItemTemplateFactory(name="Plain Ring"),
-            holder_character_sheet=sheet_of(self.ysmay),
-            crafter_character_sheet=sheet_of(self.ysmay),
-        )
+        ring = held_item(self.ysmay, "Plain Ring")
+        ring.crafter_character_sheet = sheet_of(self.ysmay)
+        ring.save(update_fields=["crafter_character_sheet"])
 
-        told = self.telnet(self.ysmay, f"market/list {bench.pk}={ring.pk},40")
+        told = self.telnet(self.ysmay, f"market/list {bench.pk}=Plain Ring price=40")
         self.assertIn("Plain Ring listed at 40 coppers.", told)
         listing = bench.ware_listings.get(item_instance=ring)
 
@@ -900,20 +901,23 @@ class TradingInTheSquare(JourneyCase):
         told = self.telnet(self.hobb, f"market/buyware {listing.pk}")
         self.assertIn("You buy Plain Ring for 40 coppers.", told)
         finishing_pass = FinishingPass.objects.get(listing=listing)
-        self.assertIn(f"finish it with 'market/finish {finishing_pass.pk}'", told)
+        self.assertIn(f"finish it with 'market/finish {finishing_pass.pk} name=<name>", told)
         self.assertEqual(purse_balance(self.hobb), 60)
         self.assertEqual(purse_balance(self.ysmay), 40)
 
         told = self.telnet(
             self.hobb,
-            f"market/finish {finishing_pass.pk}=The Moth Ring;A ring stamped with a moth.",
+            f"market/finish {finishing_pass.pk} name=The Moth Ring "
+            "description=A ring stamped with a moth.",
         )
         self.assertIn("The Moth Ring is finished.", told)
         ring.refresh_from_db()
         self.assertEqual(ring.custom_name, "The Moth Ring")
         self.assertEqual(ring.holder_character_sheet_id, sheet_of(self.hobb).pk)
 
-        told = self.telnet(self.hobb, f"market/finish {finishing_pass.pk}=Again;Twice.")
+        told = self.telnet(
+            self.hobb, f"market/finish {finishing_pass.pk} name=Again description=Twice."
+        )
         self.assertIn("That piece is already finished.", told)
 
     def test_there_is_no_market_in_the_parlour(self) -> None:
