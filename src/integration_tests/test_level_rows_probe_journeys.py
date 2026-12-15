@@ -1,0 +1,114 @@
+"""Journey: staff see a missing level row on the tuning dashboard before a roll reaches it (#5350).
+
+A level with no row is an error, so the dashboard's required-content panel is where staff
+find the gap. Its check level dependency lists each level the lane lacks a row for, and each
+GM difficulty word that has no rank at the highest authored level. Staff author rows past the
+highest reachable level, and there is no setting that names that level, so the panel reads the
+authored rows alone.
+
+The rows are the doubling ladder (10, 30, 70, ... 10230), so the first case has three rows and
+the other two have all ten.
+
+``JourneyCase`` is tagged ``postgres`` and the fast tier skips it, so the same assertions run
+again in a plain ``TestCase`` (``TheProbeOnTheFastTier``) that the SQLite tier runs.
+"""
+
+from __future__ import annotations
+
+import re
+
+from django.test import TestCase
+from django.urls import reverse
+
+from integration_tests.harness import JourneyCase
+from world.checks.constants import ModifierLane
+from world.checks.modifier_models import ModifierLevelBaseline
+from world.checks.test_helpers import seed_doubling_ladder
+
+_DEPENDENCY = "Modifier level baselines (check lane)"
+
+
+class _ProbeAssertions:
+    """The three cases, read off the page's row for the check level dependency."""
+
+    client: object
+
+    def _check_level_row(self) -> str:
+        """The dashboard's table row for the check lane's level baselines, as text."""
+        page = self.client.get(reverse("admin_ops_required_content")).content.decode()  # ty: ignore[unresolved-attribute]
+        start = page.index(_DEPENDENCY)
+        row = page[start : page.index("</tr>", start)]
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row))
+
+    def _keep_only_levels(self, *kept: int) -> None:
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).exclude(
+            level__in=kept
+        ).delete()
+
+    def case_a_gap_in_the_levels_is_listed(self) -> None:
+        seed_doubling_ladder()
+        self._keep_only_levels(1, 2, 4)
+
+        row = self._check_level_row()
+
+        assert "level 3" in row, row
+
+    def case_words_that_run_past_the_levels_are_listed(self) -> None:
+        seed_doubling_ladder()
+
+        row = self._check_level_row()
+
+        assert "Harrowing above level 5" in row, row
+        assert "Daunting above level 7" in row, row
+        assert "Hard above level 9" in row, row
+        for word in ("Trivial", "Easy", "Normal"):
+            assert f"{word} above level" not in row, row
+
+    def case_a_full_ladder_lists_no_level(self) -> None:
+        seed_doubling_ladder()
+
+        row = self._check_level_row()
+
+        assert "level 3" not in row, row
+
+
+class StaffSeeMissingLevelRows(_ProbeAssertions, JourneyCase):
+    """On the tuning dashboard, as a superuser."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.sign_in_staff()
+
+    def test_a_gap_in_the_levels_is_listed(self) -> None:
+        self.case_a_gap_in_the_levels_is_listed()
+
+    def test_words_that_run_past_the_levels_are_listed(self) -> None:
+        self.case_words_that_run_past_the_levels_are_listed()
+
+    def test_a_full_ladder_lists_no_level(self) -> None:
+        self.case_a_full_ladder_lists_no_level()
+
+
+class TheProbeOnTheFastTier(_ProbeAssertions, TestCase):
+    """The same cases without the ``postgres`` tag, so the SQLite tier runs them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from django.contrib.auth import get_user_model
+
+        staff = get_user_model().objects.create_user(
+            username="warden",
+            password="pw",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(staff)
+
+    def test_a_gap_in_the_levels_is_listed(self) -> None:
+        self.case_a_gap_in_the_levels_is_listed()
+
+    def test_words_that_run_past_the_levels_are_listed(self) -> None:
+        self.case_words_that_run_past_the_levels_are_listed()
+
+    def test_a_full_ladder_lists_no_level(self) -> None:
+        self.case_a_full_ladder_lists_no_level()

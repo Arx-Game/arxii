@@ -414,16 +414,25 @@ def _probe_mfa_secrets_key() -> ProbeResult:
 
 
 def _probe_check_level_baselines() -> ProbeResult:
-    """The CHECK lane has a baseline row for every level the ladder reads (#5093).
+    """The CHECK lane has a baseline row for every level the ladder reads (#5093, #5350).
 
     The ladder and every bonus read ``ModifierLevelBaseline`` (``level_baseline``,
-    ``level_width``), and a lane with no row at or below a level raises. Levels 1 up to the
-    highest authored row, or the highest ``CheckRank`` when that is higher, must each have
-    a row: a gap reads as a repeated threshold, a rank that starts where the one below it
-    does.
+    ``level_width``) at exactly the level asked for, and a level with no row of its own
+    raises: nothing reads the level below it in its place. Levels 1 up to the highest
+    authored row, or the highest ``CheckRank`` when that is higher, must each have a row.
+
+    A GM's difficulty word reads the rank its gap above or below the measuring level, so the
+    words that reach furthest need rows past the levels players hold. Each word with no rank
+    at the highest authored level is listed as ``"<word> above level <n>"``, where ``n`` is
+    the highest authored level the word still resolves at. Staff author rows past the highest
+    reachable level, and no setting names that level.
     """
     from world.checks.constants import ModifierLane  # noqa: PLC0415
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.modifier_models import ModifierLevelBaseline  # noqa: PLC0415
+    from world.checks.services import load_difficulty_tables  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
     from world.traits.models import CheckRank  # noqa: PLC0415
 
     present = set(
@@ -435,11 +444,32 @@ def _probe_check_level_baselines() -> ProbeResult:
     top = max([*present, top_rank])
     if top == 0:
         return ProbeResult(present=False, detail="No check-lane ModifierLevelBaseline rows exist.")
-    missing = tuple(f"level {level}" for level in range(1, top + 1) if level not in present)
-    detail = (
-        f"No check-lane ModifierLevelBaseline row for: {', '.join(missing)}." if missing else ""
+    gaps = tuple(f"level {level}" for level in range(1, top + 1) if level not in present)
+    tables = load_difficulty_tables()
+    levels_high_to_low = sorted(present, reverse=True)
+
+    def _resolves(word: str, level: int) -> bool:
+        try:
+            gm_word_difficulty(word, level, tables)
+        except ModifierConfigError:
+            return False
+        return True
+
+    words = tuple(
+        f"{choice.label} above level "
+        f"{next((lv for lv in levels_high_to_low if _resolves(choice, lv)), 0)}"
+        for choice in DifficultyChoice
+        if levels_high_to_low and not _resolves(choice, levels_high_to_low[0])
     )
-    return ProbeResult(present=not missing, missing=missing, detail=detail)
+    missing = (*gaps, *words)
+    parts = []
+    if gaps:
+        parts.append(f"No check-lane ModifierLevelBaseline row for: {', '.join(gaps)}.")
+    if words:
+        parts.append(
+            f"GM difficulty words with no rank past the authored levels: {', '.join(words)}."
+        )
+    return ProbeResult(present=not missing, missing=missing, detail=" ".join(parts))
 
 
 def _probe_pool_lane_baselines() -> ProbeResult:
@@ -449,8 +479,8 @@ def _probe_pool_lane_baselines() -> ProbeResult:
     per gift, the six rung lanes (rescue budget, moon tuning, facet effect bonus and the three
     vow effect lanes) and the seven level-shape lanes (the damage and healing minimum and
     maximum, toughness, the barrier pool and health; #5424) read one ``ModifierLevelBaseline``
-    row per level of their own lane (``level_baseline``), and a lane with no row at or below a
-    level raises. A lane with no row at all, or a gap below its highest row, is reported. The
+    row per level of their own lane (``level_baseline``), and a level with no row of its own raises
+    (#5350). A lane with no row at all, or a gap below its highest row, is reported. The
     fatigue level bonus is not checked: with no rows it adds nothing.
     """
     from world.checks.constants import ModifierLane  # noqa: PLC0415
@@ -5617,7 +5647,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             consequence=(
                 "A check cannot place anyone on the rank ladder and raises a configuration "
-                "error instead of rolling; a gap in the levels repeats a rank threshold."
+                "error instead of rolling; a level with no row raises when a roll reaches it, "
+                "and a GM difficulty word with no rank at a level raises the same way."
             ),
             probe=CustomProbe(fn=_probe_check_level_baselines),
             admin_model="ModifierLevelBaseline",
