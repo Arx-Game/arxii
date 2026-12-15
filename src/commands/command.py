@@ -26,31 +26,6 @@ if TYPE_CHECKING:
     from actions.types import DispatchResult
 
 
-def parse_greedy_kwargs(args: str, *, greedy_key: str | None = None) -> dict[str, str]:
-    """Parse ``key=value`` tokens, left to right.
-
-    When *greedy_key* is set and encountered, its value greedily consumes the
-    rest of the line (so free text with spaces works). All other values are
-    single whitespace-delimited tokens. Tokens that contain no ``=`` are
-    silently skipped (positional leftovers).
-    """
-    out: dict[str, str] = {}
-    tokens = args.split()
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        if "=" not in token:
-            index += 1
-            continue
-        key, _, value = token.partition("=")
-        if greedy_key is not None and key == greedy_key:
-            out[greedy_key] = " ".join([value, *tokens[index + 1 :]]).strip()
-            break
-        out[key] = value
-        index += 1
-    return out
-
-
 # ``/one/two`` straight after the command name. Evennia's default ``arg_regex`` only
 # matches a command followed by a space, a ``/`` or nothing, so a ``/`` here always
 # opens switches and never begins the text of a ``say``.
@@ -239,39 +214,6 @@ class ArxCommand(Command):
         if instance is None:
             raise CommandError(not_found_msg or f"Could not find '{value}'.")
         return instance
-
-    def parse_two_args(
-        self,
-        connector: str,
-        *,
-        empty_msg: str,
-        usage_msg: str,
-        text: str | None = None,
-    ) -> tuple[str, str]:
-        """Parse ``"a <connector> b"`` from ``self.args``.
-
-        Returns:
-            ``(a, b)`` as stripped strings.
-
-        Raises:
-            CommandError: If args are blank (with ``empty_msg``) or do not
-                match the expected ``a <connector> b`` shape (with
-                ``usage_msg``).
-        """
-        # ``text`` is for commands that take a subverb first (``org invite <a>
-        # in <b>``): ``self.args`` still carries the subverb, so parsing it
-        # searched for a character named "invite Hobb" (#3657 tranche 2).
-        args = self.require_args(empty_msg) if text is None else text.strip()
-        if not args:
-            raise CommandError(empty_msg)
-        match = re.match(
-            rf"^(.+?)\s+{re.escape(connector)}\s+(.+)$",
-            args,
-            flags=re.IGNORECASE,
-        )
-        if not match:
-            raise CommandError(usage_msg)
-        return match.group(1).strip(), match.group(2).strip()
 
     def func(self) -> None:
         """Execute the command; surface ``CommandError`` as a player message."""

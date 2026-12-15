@@ -216,8 +216,8 @@ excerpts from them are the traps that apply to any command in this folder:
   `say`, `pose` and `emit` read, resolved by key against the room's contents. The list
   is stripped even when no name resolves (telnet keeps that, per the #4346 ruling; the
   web composer holds such a line before it is sent). A leading `@@` is the escape
-  (#4346): one `@` is kept and nobody is targeted. `parse_kv_and_flags` — the shared
-  `key=value` / bare-flag tokenizer.
+  (#4346): one `@` is kept and nobody is targeted. `parse_key_values` — the shared
+  `key=value` tokenizer.
 - **`descriptors.py`**: Serializable command/dispatcher descriptors
 
 ## Adding a New Command

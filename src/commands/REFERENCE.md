@@ -330,7 +330,7 @@ read it when working on a specific command. The traps that apply to every comman
       neither is refused, by name; `deed_title=` without `event=` is refused too).
       The one single-actor ritual with free-text kwargs (a persona name, a title, a
       journal body). `resolve_action_args` looks the ritual up by name first, then
-      branches to `_resolve_honors_args` (built on the shared `parse_kv_and_flags`
+      branches to `_resolve_honors_args` (built on the shared `parse_key_values`
       multiword tokenizer, `commands/parsing.py`) when
       `ritual.service_function_path == HONORS_SERVICE_PATH`
       (`world.societies.honors.HONORS_SERVICE_PATH`). `honoree` resolves to a `Persona`
@@ -1150,7 +1150,7 @@ read it when working on a specific command. The traps that apply to every comman
   `actions/definitions/ships.py`; bare `ship` is the hub for the ship whose deck the
   caller stands on. `ship commission ship_type=<name> [covenant=<name>] name=<ship name>`
   resolves the type and covenant here (the action takes instances); the three values go
-  through the shared `parse_kv_and_flags` tokenizer and each runs to the next `key=`
+  through the shared `parse_key_values` tokenizer and each runs to the next `key=`
   (#3657 tranche 17: only `name=` had, so `covenant=The Tide` was the covenant "The").
   `ship upgrade stat=<handling | armament | hull> level=<n> [ship_id=<n>]` (the hull is
   the building's fortification and keeps its ceiling), `ship repair [ship_id=<n>]`,
@@ -1246,7 +1246,7 @@ read it when working on a specific command. The traps that apply to every comman
   `ArxCommand` that dispatches `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or
   a thing on the floor (`actions/definitions/study.py`), as a REGISTRY ref through
   `dispatch_player_action(from_telnet=True)`, so a typed study takes its scene-round turn
-  (`costs_turn`) as the web's does (#5350); the possessive splits with `split_possessive`;
+  (`costs_turn`) as the web's does (#5350); the possessive owner is split by the item shape;
   no consent flow (a private perception
   roll, ADR-0024). Grammar: `study <name> [for <thing>] [with <sight>]`, `/discreet`,
   `/tell`; `identify <name>[=<guess>]` is a study for identity and `sense <name>` one for mood.

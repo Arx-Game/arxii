@@ -1,11 +1,9 @@
 """Fuzz: what a player can type never breaks the command layer (#3657).
 
-The parsers every telnet command runs its input through (``split_switches``,
-``parse_greedy_kwargs``) and the command handler itself are fed arbitrary
-text. The properties are the contracts the commands rely on, not the
-parsers' own output: a switch is lower-case and never empty, a key never
-holds ``=``, the rest of the line survives, and an unknown line is answered,
-never raised.
+The parser every telnet command runs its input through (``split_switches``) and the command
+handler itself are fed arbitrary text. The properties are the contracts the commands rely on,
+not the parser's own output: a switch is lower-case and never empty, the rest of the line
+survives, and an unknown line is answered, never raised.
 """
 
 from __future__ import annotations
@@ -41,7 +39,7 @@ from actions.inputs.kinds import (
 from actions.inputs.shapes import Shape
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionResult, TargetType
-from commands.command import ArxCommand, parse_greedy_kwargs, split_switches
+from commands.command import ArxCommand, split_switches
 from commands.crafting import CmdCraft
 from commands.default_cmdsets import CharacterCmdSet
 from commands.syntax.forms import (
@@ -59,8 +57,6 @@ printable_lines = st.text(
     alphabet=st.characters(blacklist_categories=("Cs",)), min_size=0, max_size=80
 )
 letters = st.characters(whitelist_categories=("Ll", "Lu"))
-lower = st.characters(whitelist_categories=("Ll",))
-word = st.characters(whitelist_categories=("Ll", "Nd"))
 typed = st.characters(whitelist_categories=("Lu", "Ll", "Nd", "Po", "Zs"))
 
 
@@ -90,27 +86,6 @@ class SplitSwitchesHoldsItsContract(unittest.TestCase):
         self.assertEqual(got, [s.lower() for s in switches])
         if rest:
             self.assertEqual(got_rest.strip(), rest.strip())
-
-
-class ParseGreedyKwargsHoldsItsContract(unittest.TestCase):
-    @given(printable_lines, st.one_of(st.none(), st.text(min_size=1, max_size=8)))
-    def test_never_raises_and_keys_never_hold_equals(self, args: str, greedy: str | None) -> None:
-        out = parse_greedy_kwargs(args, greedy_key=greedy)
-        for key, value in out.items():
-            self.assertNotIn("=", key)
-            self.assertIsInstance(value, str)
-
-    @given(
-        st.text(alphabet=lower, min_size=1, max_size=6),
-        st.text(alphabet=word, min_size=1, max_size=6),
-        st.lists(st.text(alphabet=word, min_size=1, max_size=6), max_size=4),
-    )
-    def test_the_greedy_key_takes_the_rest_of_the_line(
-        self, key: str, first: str, more: list[str]
-    ) -> None:
-        line = f"{key}={first} " + " ".join(more)
-        out = parse_greedy_kwargs(line, greedy_key=key)
-        self.assertEqual(out[key], " ".join([first, *more]).strip())
 
 
 class UnknownLinesAreAnsweredNeverRaised(HypothesisTestCase, JourneyCase):
@@ -635,8 +610,8 @@ TEXTS = st.integers(1, 4).flatmap(
 
 class ANamedTextRunsToTheNextNameWord(unittest.TestCase):
     """Spec: a free text typed ``name=<words>`` runs to the next ``name=`` word of the form or
-    the end of the line, and keeps its spacing. ``parse_kv_and_flags``' own statement: "A
-    multiword key consumes tokens until the next ``key=`` token"."""
+    the end of the line, and keeps its spacing: a multi-word key consumes tokens until the next
+    ``key=`` token."""
 
     ACTION = fake_action(
         "noted",

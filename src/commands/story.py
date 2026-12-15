@@ -32,7 +32,7 @@ from actions.definitions.gm_story import AdvanceClockAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.namespace import ArxNamespaceCommand
-from commands.parsing import parse_choice, parse_kv_and_flags
+from commands.parsing import parse_choice, parse_key_values
 from commands.syntax.forms import Form
 from commands.utils.gm_resolution import (
     resolve_numeric_beat_id_or_error,
@@ -149,7 +149,7 @@ _SUBJECT_KIND_KEYS = frozenset(
 )
 # Keys whose value may span multiple bare tokens (character/faction/custom names,
 # free-text notes/messages) — mirrors journals.py/goals.py's free-text-runs-to-next-key
-# convention (parse_kv_and_flags).
+# convention (parse_key_values).
 _PROTECT_ADD_MULTIWORD_KEYS = frozenset(
     {
         "npc_fate",
@@ -438,9 +438,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
 
         if not tail:
             raise CommandError(_PROTECT_USAGE)
-        kwargs, _flags = parse_kv_and_flags(
-            tail, multiword_keys=_PROTECT_ADD_MULTIWORD_KEYS, known_flags=frozenset()
-        )
+        kwargs = parse_key_values(tail, multiword_keys=_PROTECT_ADD_MULTIWORD_KEYS)
 
         kind_key = self._require_single_subject_kind_key(kwargs)
         subject_ref = kwargs[kind_key].strip()
@@ -558,9 +556,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
         account = self.caller.account
         gm_profile = self._require_gm_profile(account)
 
-        kwargs, _flags = parse_kv_and_flags(
-            tail, multiword_keys=_CLEARANCE_REQUEST_MULTIWORD_KEYS, known_flags=frozenset()
-        )
+        kwargs = parse_key_values(tail, multiword_keys=_CLEARANCE_REQUEST_MULTIWORD_KEYS)
 
         scope = self._require_clearance_scope(kwargs)
         requesting_story = self._resolve_requesting_story(kwargs)
@@ -757,9 +753,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
         self._require_custodian_gm_authority(clearance, gm_profile)
 
         rest = tokens[1] if len(tokens) > 1 else ""
-        kwargs, _flags = parse_kv_and_flags(
-            rest, multiword_keys=frozenset({"note"}), known_flags=frozenset()
-        )
+        kwargs = parse_key_values(rest, multiword_keys=frozenset({"note"}))
         note = kwargs.get("note", "").strip()
 
         try:
@@ -834,9 +828,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
         grant = tokens[1].lower() == "grant"  # noqa: STRING_LITERAL
 
         rest = tokens[_MIN_RESOLVE_TOKENS] if len(tokens) > _MIN_RESOLVE_TOKENS else ""
-        kwargs, _flags = parse_kv_and_flags(
-            rest, multiword_keys=frozenset({"note"}), known_flags=frozenset()
-        )
+        kwargs = parse_key_values(rest, multiword_keys=frozenset({"note"}))
         note = kwargs.get("note", "").strip()
 
         try:
@@ -977,9 +969,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
         account = self.caller.account
         gm_profile = self._require_gm_profile(account)
 
-        kwargs, _flags = parse_kv_and_flags(
-            kv_tail, multiword_keys=_CROSSOVER_MULTIWORD_KEYS, known_flags=frozenset()
-        )
+        kwargs = parse_key_values(kv_tail, multiword_keys=_CROSSOVER_MULTIWORD_KEYS)
         story_token = kwargs.get("story", "").strip()
         episode_token = kwargs.get("episode", "").strip()
         message = kwargs.get("message", "").strip()
@@ -1036,9 +1026,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
             raise CommandError(_CROSSOVER_USAGE)
 
         invite = self._get_crossover_or_error(int(invite_token))
-        kwargs, _flags = parse_kv_and_flags(
-            kv_tail, multiword_keys=_CROSSOVER_MULTIWORD_KEYS, known_flags=frozenset()
-        )
+        kwargs = parse_key_values(kv_tail, multiword_keys=_CROSSOVER_MULTIWORD_KEYS)
         episode_token = kwargs.get("episode", "").strip()
         note = kwargs.get("note", "").strip()
 
@@ -1083,9 +1071,7 @@ class CmdStory(ArxNamespaceCommand):  # noqa: COMMAND_FORMS - no action yet: 21 
             raise CommandError(_CROSSOVER_USAGE)
 
         invite = self._get_crossover_or_error(int(invite_token))
-        kwargs, _flags = parse_kv_and_flags(
-            kv_tail, multiword_keys=_CROSSOVER_MULTIWORD_KEYS, known_flags=frozenset()
-        )
+        kwargs = parse_key_values(kv_tail, multiword_keys=_CROSSOVER_MULTIWORD_KEYS)
         note = kwargs.get("note", "").strip()
 
         from world.stories.exceptions import CrossoverError  # noqa: PLC0415

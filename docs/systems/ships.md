@@ -182,7 +182,7 @@ ship repair [ship_id=<n>]
 (`_resolve_ship` — explicit `ship_id`, else the actor's current room) and the
 command only forwards `ship_id` when supplied. `ship_type=`, `covenant=` and
 `name=` may each hold spaces: the values run to the next `key=` token, through
-the shared `parse_kv_and_flags` tokenizer (#3657 tranche 17: only `name=` had,
+the shared `parse_key_values` tokenizer (#3657 tranche 17: only `name=` had,
 so `covenant=The Tide` was looked up as "The"). A ship reads as its area name
 (`ShipDetails.__str__`, `Sloop 'Wavecutter'`), on the status line and in the
 upgrade and repair projects' descriptions; it had read "Sloop (building 12)".
