@@ -132,7 +132,7 @@ class ApplyOutfitActionTests(TestCase):
         result = action.run(actor, outfit_id=999_999)
 
         assert result.success is False
-        assert result.message == "That outfit no longer exists."
+        assert result.message == "'999999' not found."
 
     def test_missing_outfit_id_returns_failure(self) -> None:
         room = ObjectDBFactory(
@@ -146,7 +146,7 @@ class ApplyOutfitActionTests(TestCase):
         result = action.run(actor)
 
         assert result.success is False
-        assert result.message == "Wear which outfit?"
+        assert result.message == "Choose a target first."
 
     def test_inventory_error_surfaces_user_message(self) -> None:
         _room, actor, outfit, _shirt, _glove = self._build_actor_outfit_and_items()

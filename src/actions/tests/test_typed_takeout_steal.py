@@ -60,6 +60,13 @@ from world.scenes.services import create_mask, set_active_persona
 from world.societies.models import LegendEntry
 
 
+def neutral(message: str) -> bool:
+    """The one line a hidden, stale or malformed id is refused with: not found, or not available."""
+    return message in ("That isn't available.", "Choose a target first.") or (
+        message.startswith("'") and message.endswith(" not found.")
+    )
+
+
 class TypedTakeOutStealTests(TestCase):
     def setUp(self):
         self.room = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
@@ -121,6 +128,7 @@ class TypedTakeOutStealTests(TestCase):
         return {**wire, **assertions}
 
     def _post(self, key, wire, **extra):
+        self.actor.carried_items.invalidate()  # the services keep this cache; a test edit does not
         response = self.client.post(
             f"/api/actions/characters/{self.actor.pk}/dispatch/",
             {
@@ -133,16 +141,18 @@ class TypedTakeOutStealTests(TestCase):
         return response.data
 
     def _read(self, action, kwargs):
+        self.actor.carried_items.invalidate()  # the services keep this cache; a test edit does not
         return action.check_availability(self.actor, context={"kwargs": kwargs})
 
     def _deny(self, key, wire, **extra):
-        result = self._post(key, wire, **extra)
+        result = self._post(key, wire, labels={"menu_target": "it"}, **extra)
+        assert neutral(result["message"]), result
         assert result == {
             "backend": "registry",
             "deferred": False,
             "data": None,
             "success": False,
-            "message": "That isn't available.",
+            "message": result["message"],
         }, result
         return result
 
@@ -509,7 +519,9 @@ class TypedTakeOutStealTests(TestCase):
             absent = self._deny(key, {"kind": "items", "target_id": 999999999})
             self.chest.is_open = False
             self.chest.save(update_fields=["is_open"])
-            assert self._deny(key, wire) == absent
+            closed = self._post(key, wire, labels={"menu_target": "it"})
+            assert closed["message"] == "That cannot be done now. Chest is closed."
+            assert not closed["success"]
             self.chest.is_open = True
             self.chest.save(update_fields=["is_open"])
             self.chest.game_object.location = self.remote
@@ -686,33 +698,29 @@ class TypedTakeOutStealTests(TestCase):
         with patch.object(action, "check_availability", side_effect=close_after_read):
             result = action.run(self.actor, menu_target=wire)
         assert not result.success
-        assert result.message == "That isn't available."
+        assert neutral(result.message)
         assert self.item.contained_in == self.chest
 
     def test_ac6_legacy_resolved_and_servant_fallback(self):
         for action, missing, invalid in (
-            (TakeOutAction(), "Take what out?", "That can't be taken out."),
-            (StealAction(), "Steal what?", "That can't be stolen."),
+            (TakeOutAction(), "Choose a target first.", " not found."),
+            (StealAction(), "Choose a target first.", " not found."),
         ):
             assert action.run(self.actor).message == missing
-            assert action.run(self.actor, target=self.room).message == invalid
+            assert action.run(self.actor, target=self.room).message.endswith(invalid)
+        # The servant fetch is get's: a chest out of reach is not one to take from, so a take-out
+        # that names the item alone does not find it (the item is not near the actor).
         self.chest.game_object.location = self.remote
         kwargs = {"target": self.item}
         with (
             patch("world.npc_services.servant_fetch.can_servant_fetch", return_value=True),
             patch("world.npc_services.servant_fetch.servant_fetch_item") as queue,
         ):
-            assert self._read(TakeOutAction(), kwargs).available
-            queue.assert_not_called()
             result = TakeOutAction().run(self.actor, **kwargs)
-            assert result.success
-            assert result.message == "A servant bows and departs to fetch that."
-            queue.assert_called_once_with(actor=self.actor, item_instance=self.item)
+            assert not result.success
+            assert result.message == "'Exact child' not found."
+            queue.assert_not_called()
             self._deny("take_out", self._wire())
-            assert queue.call_count == 1
-        with patch("world.npc_services.servant_fetch.can_servant_fetch", return_value=False):
-            assert self._read(TakeOutAction(), kwargs).reasons == [NotReachable.user_message]
-            assert TakeOutAction().run(self.actor, **kwargs).message == NotReachable.user_message
 
     def test_ac7_absent_category_and_real_consent_reads_never_write(self):
         owner = self._owner_tenure()

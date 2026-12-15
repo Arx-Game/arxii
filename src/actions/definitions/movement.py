@@ -13,6 +13,8 @@ from actions.base import Action
 from actions.constants import ActionCategory
 from actions.definitions.item_helpers import (
     MENU_TARGET_KEY,
+    CarriedAndSeen,
+    IsItemObject,
     emit_typed_item_intent,
     resolve_item_instance,
     resolve_typed_item,
@@ -138,7 +140,9 @@ class GetAction(_ItemMovementAction):
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+        "target": Target(
+            ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)
+        ),
     }
 
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
@@ -219,7 +223,7 @@ class DropAction(_ItemMovementAction):
     missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
     invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+        "target": Target(CarriedAndSeen(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItemObject(),)),
     }
     validate: ClassVar[Callable[[CharacterState, ItemState], VaultDetails | None]] = staticmethod(
         validate_drop

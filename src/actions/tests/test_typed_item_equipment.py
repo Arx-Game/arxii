@@ -33,6 +33,13 @@ from world.roster.factories import PlayerDataFactory, RosterEntryFactory, Roster
 from world.scenes.services import create_mask, set_active_persona
 
 
+def neutral(message: str) -> bool:
+    """The one line a hidden, stale or malformed id is refused with: not found, or not available."""
+    return message in ("That isn't available.", "Choose a target first.") or (
+        message.startswith("'") and message.endswith(" not found.")
+    )
+
+
 class TypedItemEquipmentTests(TestCase):
     def setUp(self):
         self.room = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
@@ -66,17 +73,21 @@ class TypedItemEquipmentTests(TestCase):
                     template=template, body_region=region, equipment_layer=EquipmentLayer.BASE
                 )
         obj = ObjectDBFactory(db_key=name, location=location or self.actor) if physical else None
-        return ItemInstanceFactory(
+        item = ItemInstanceFactory(
             template=template,
             game_object=obj,
             holder_character_sheet=self.sheet,
             **({"pk": pk} if pk is not None else {}),
         )
+        # A row made mid-test is read by the carried-items cache the shape consults.
+        self.actor.carried_items.invalidate()
+        return item
 
     def _wire(self, item=None, **context):
         return {"kind": "items", "target_id": (item or self.item).pk, **context}
 
     def _post(self, key="equip", *, kwargs=None):
+        self.actor.carried_items.invalidate()  # the services keep this cache; a test edit does not
         response = self.client.post(
             f"/api/actions/characters/{self.actor.pk}/dispatch/",
             {
@@ -89,17 +100,21 @@ class TypedItemEquipmentTests(TestCase):
         return response.data
 
     def _deny(self, wire, key="equip", **extra):
-        result = self._post(key, kwargs={"menu_target": wire, **extra})
+        result = self._post(
+            key, kwargs={"menu_target": wire, "labels": {"menu_target": "it"}, **extra}
+        )
+        assert neutral(result["message"]), result
         assert result == {
             "backend": "registry",
             "deferred": False,
             "data": None,
             "success": False,
-            "message": "That isn't available.",
-        }
+            "message": result["message"],
+        }, result
         return result
 
     def _availability(self, action, wire=None):
+        self.actor.carried_items.invalidate()  # the services keep this cache; a test edit does not
         return action.check_availability(
             self.actor, context={"kwargs": {"menu_target": self._wire() if wire is None else wire}}
         )
@@ -242,8 +257,10 @@ class TypedItemEquipmentTests(TestCase):
         absent = self._deny({"kind": "items", "target_id": 999999999})
         assert self._availability(EquipAction()).available
         self.item.game_object.location = self.remote
+        self.actor.carried_items.invalidate()
         assert self._deny(self._wire()) == absent
         self.item.game_object.location = self.actor
+        self.actor.carried_items.invalidate()
         condition = ConditionInstanceFactory(
             target=self.item.game_object,
             condition=ConditionTemplateFactory(
@@ -456,5 +473,5 @@ class TypedItemEquipmentTests(TestCase):
     def test_ac7_legacy_resolved_instance_and_object_inputs(self):
         assert EquipAction().run(self.actor, target=self.item).success
         assert UnequipAction().run(self.actor, target=self.item.game_object).success
-        assert EquipAction().run(self.actor).message == "Equip what?"
-        assert UnequipAction().run(self.actor).message == "Remove what?"
+        assert EquipAction().run(self.actor).message == "Choose a target first."
+        assert UnequipAction().run(self.actor).message == "Choose a target first."

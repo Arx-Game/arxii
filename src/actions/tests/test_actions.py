@@ -1011,7 +1011,7 @@ class GetActionTests(TestCase):
         action = GetAction()
         result = action.run(actor, target=bare_object)
         assert result.success is False
-        assert result.message == "That can't be picked up."
+        assert result.message == "That is not a valid target."
 
 
 class DropActionTests(TestCase):

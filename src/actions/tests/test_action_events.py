@@ -27,6 +27,7 @@ from flows.factories import (
     TriggerFactory,
 )
 from flows.models.flows import FlowDefinition
+from world.items.factories import ItemInstanceFactory
 
 
 @dataclass
@@ -263,7 +264,9 @@ class ActionIntentEventTests(TestCase):
             flow_definition=_cancel_flow("The offering is not yours to take."),
         )
         TriggerFactory(trigger_definition=trig_def, obj=self.room)
-        bauble = ObjectDBFactory(db_key="offering bowl")
+        bauble = ItemInstanceFactory(
+            game_object=ObjectDBFactory(db_key="offering bowl", location=self.room)
+        ).game_object
 
         result = GetAction().run(self.char, target=bauble)
 

@@ -441,7 +441,11 @@ class Carried(Shape):
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         if isinstance(value, ObjectDB):
-            return value in self._bare_held(actor)
+            if value in self._bare_held(actor):
+                return True
+            # An item's game object, as a caller that holds the object and not the row sends it:
+            # the act answers for whether it is held, in its own lines.
+            return _item_of(value) is not None
         return isinstance(value, ItemInstance) and self._carried(actor, value)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
@@ -859,7 +863,11 @@ class ItemOrRoomObject(ItemSeen):
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         if isinstance(value, ObjectDB):
-            return value in self._bare(actor)
+            if value in self._bare(actor):
+                return True
+            # An item's game object, as a caller that holds the object and not the row sends it:
+            # the act answers for whether it is within reach, in its own lines.
+            return _item_of(value) is not None
         return super().admits(actor, value, bound)
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
