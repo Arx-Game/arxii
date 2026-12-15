@@ -43,6 +43,20 @@ class InvitationResponse(models.TextChoices):
     DECLINED = "declined", "Declined"
 
 
+class RsvpAnswer(models.TextChoices):
+    """The words a player types to answer an invitation: ``event rsvp <id> answer=accept``."""
+
+    ACCEPT = "accept", "Accept"
+    DECLINE = "decline", "Decline"
+
+
+class EventVisibility(models.TextChoices):
+    """Who may see an event, as ``event create ... visibility=private`` types it."""
+
+    PUBLIC = "public", "Public"
+    PRIVATE = "private", "Private"
+
+
 # Player-facing RSVP verbs (the short ``accept`` / ``decline`` input forms the
 # telnet command and the web ``respond`` endpoint accept) → InvitationResponse.
 # Distinct from the enum *values* ("accepted"/"declined") so the verbs stay a

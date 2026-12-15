@@ -460,7 +460,7 @@ class OldMaskNameJourneyTests(_StagCase):
         )
         for typed in ("Stag", str(self.stag.pk)):
             told = self.told(f"event invite {event.pk} persona={typed}")
-            self.assertEqual(told, f"No persona '{typed}' found.")
+            self.assertEqual(told, f"'{typed}' not found.")
 
 
 @tag("regression")

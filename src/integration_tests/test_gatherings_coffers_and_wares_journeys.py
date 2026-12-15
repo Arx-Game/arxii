@@ -114,8 +114,8 @@ class HostingAGathering(JourneyCase):
         invitation = self.invitation_for(self.hobb)
         self.assertTold(
             self.hobb,
-            f"Ysmay invites you to 'The Grand Gala'. event rsvp {invitation.pk} accept to "
-            f"attend, event rsvp {invitation.pk} decline to refuse.",
+            f"Ysmay invites you to 'The Grand Gala'. event rsvp {invitation.pk} answer=accept to "
+            f"attend, event rsvp {invitation.pk} answer=decline to refuse.",
         )
 
         told = self.telnet(self.hobb, f"event show {self.gala.pk}")
@@ -123,7 +123,7 @@ class HostingAGathering(JourneyCase):
         self.assertIn(f"[#{invitation.pk}] Persona Hobb", told)
         self.assertIn("pending", told)
 
-        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} accept")
+        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} answer=accept")
         self.assertIn("You accept the invitation to 'The Grand Gala'.", told)
         invitation.refresh_from_db()
         self.assertEqual(invitation.response, InvitationResponse.ACCEPTED)
@@ -142,7 +142,10 @@ class HostingAGathering(JourneyCase):
         )
 
         # Grandeur comes out of the host's own purse; an empty purse buys none.
-        self.assertIn("Usage: event grandeur <id>", self.telnet(self.ysmay, "event grandeur"))
+        self.assertIn(
+            "'category' must be one of: venue, entertainment, favors, decor.",
+            self.telnet(self.ysmay, "event grandeur"),
+        )
         self.assertIn(
             "You cannot afford that much grandeur investment.",
             self.telnet(self.ysmay, f"event grandeur {self.gala.pk} category=venue amount=4000"),
@@ -157,7 +160,7 @@ class HostingAGathering(JourneyCase):
         self.assertEqual((spent.category, spent.amount_spent), ("venue", 4000))
         self.assertEqual(purse_balance(self.ysmay), 6000)
 
-        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} decline")
+        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} answer=decline")
         self.assertIn("Cannot RSVP to an invitation for an active or finished event.", told)
 
         told = self.telnet(self.ysmay, f"event complete {self.gala.pk}")
@@ -196,7 +199,7 @@ class HostingAGathering(JourneyCase):
     def test_an_invitation_is_only_its_invitee_s_to_answer(self) -> None:
         self.telnet(self.ysmay, f"event invite {self.gala.pk} persona=Hobb")
         invitation = self.invitation_for(self.hobb)
-        told = self.telnet(self.ysmay, f"event rsvp {invitation.pk} accept")
+        told = self.telnet(self.ysmay, f"event rsvp {invitation.pk} answer=accept")
         self.assertIn("That invitation is not yours to respond to.", told)
         invitation.refresh_from_db()
         self.assertEqual(invitation.response, InvitationResponse.PENDING)
@@ -209,9 +212,9 @@ class HostingAGathering(JourneyCase):
         told = self.telnet(self.ysmay, f"event invite {self.gala.pk} org={guild.pk}")
         self.assertIn("You invite The Lantern Guild to 'The Grand Gala'.", told)
         guild_invitation = EventInvitation.objects.get(event=self.gala, target_organization=guild)
-        told = self.telnet(self.hobb, f"event rsvp {guild_invitation.pk} accept")
+        told = self.telnet(self.hobb, f"event rsvp {guild_invitation.pk} answer=accept")
         self.assertIn("Only persona invitations can be RSVP'd.", told)
-        told = self.telnet(self.hobb, "event rsvp 999999 accept")
+        told = self.telnet(self.hobb, "event rsvp 999999 answer=accept")
         self.assertIn("Which invitation? Provide an invitation id.", told)
 
     def test_staff_and_the_scene_s_gm_may_run_it_too(self) -> None:
@@ -238,7 +241,7 @@ class HostingAGathering(JourneyCase):
         told = self.telnet(self.ysmay, "event schedule 999999")
         self.assertIn("Which event? Provide an event id.", told)
         told = self.telnet(self.ysmay, "event schedule")
-        self.assertIn("Usage: event schedule <id>", told)
+        self.assertIn("event schedule <event>", told)
 
     def test_the_web_rsvp_is_the_same_action(self) -> None:
         self.telnet(self.ysmay, f"event invite {self.gala.pk} persona=Hobb")

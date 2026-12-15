@@ -17,12 +17,34 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.events_inputs import (
+    ANSWER,
+    BY,
+    CONTAINER,
+    DESC,
+    EVENT,
+    EVENT_BY_ROW,
+    GRANDEUR_AMOUNT,
+    GRANDEUR_CATEGORY,
+    GRANDEUR_ORGANIZATION,
+    INVITATION,
+    INVITE_ORGANIZATION,
+    PERSONA,
+    PHASE,
+    ROOM,
+    SOCIETY,
+    TEXT,
+    VISIBILITY,
+    WHEN,
+)
+from actions.inputs.kinds import InputKind
+from actions.kwarg_parsing import acting_account
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, TargetType
 
@@ -98,6 +120,37 @@ def _invitation_or_none(invitation_id: Any) -> EventInvitation | None:
         return None
 
 
+def parse_when(value: Any) -> datetime | str:
+    """A ``when=`` text as a timezone-aware datetime, or the line that refuses it.
+
+    Accepts ISO 8601 (``Z``, numeric offset, microseconds) or ``YYYY-MM-DD [HH:MM[:SS]]``. A
+    naive datetime is read in the server's current timezone so it compares against the aware
+    ``timezone.now()`` (``USE_TZ=True``). ``CreateEventAction`` rejects past times.
+    """
+    from django.utils import timezone  # noqa: PLC0415
+
+    if not value:
+        return "when= is required (e.g. when=2026-07-04 19:00)."
+    candidate = str(value).strip()
+    tz = timezone.get_current_timezone()
+    # ISO 8601 first (Python 3.11+ fromisoformat handles 'Z', offset, microseconds).
+    try:
+        parsed = datetime.fromisoformat(candidate)
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            try:
+                parsed = datetime.strptime(candidate, fmt).replace(tzinfo=tz)
+            except ValueError:
+                parsed = None
+                continue
+            break
+    if parsed is None:
+        return f"Could not parse when='{value}'. Use ISO (2026-07-04T19:00:00) or YYYY-MM-DD HH:MM."
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=tz)
+
+
 def _create_preflight_error(name: Any, location_id: Any, scheduled_real_time: Any) -> str | None:
     """Return the first input-validation error for ``CreateEventAction``, or None.
 
@@ -167,6 +220,17 @@ class CreateEventAction(Action):
     category: str = "events"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    # What a typed line names; the REST create sends ``location_id``, ``description``,
+    # ``scheduled_real_time``, ``is_public`` and ``time_phase`` itself, which the inputs write
+    # under as well.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "name": TEXT,
+        "room": ROOM,
+        "when": WHEN,
+        "desc": DESC,
+        "visibility": VISIBILITY,
+        "phase": PHASE,
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -188,6 +252,11 @@ class CreateEventAction(Action):
         name = kwargs.get("name")
         location_id = kwargs.get("location_id")
         scheduled_real_time = kwargs.get("scheduled_real_time")
+        if scheduled_real_time is None and kwargs.get("when") is not None:
+            read = parse_when(kwargs.get("when"))
+            if isinstance(read, str):
+                return ActionResult(success=False, message=read)
+            scheduled_real_time = read
         err = _create_preflight_error(name, location_id, scheduled_real_time)
         if err:
             return ActionResult(success=False, message=err)
@@ -224,6 +293,8 @@ class _HostLifecycleAction(Action):
     ``action.run()``. Field-free (only shares the no-op prerequisite gate).
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"event": EVENT}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return []
 
@@ -248,7 +319,7 @@ class ScheduleEventAction(_HostLifecycleAction):
         from world.events.services import schedule_event  # noqa: PLC0415
         from world.events.types import EventError  # noqa: PLC0415
 
-        account = kwargs.get("account")
+        account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
@@ -285,7 +356,7 @@ class StartEventAction(_HostLifecycleAction):
         from world.events.services import start_event  # noqa: PLC0415
         from world.events.types import EventError  # noqa: PLC0415
 
-        account = kwargs.get("account")
+        account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
@@ -322,7 +393,7 @@ class CompleteEventAction(_HostLifecycleAction):
         from world.events.services import complete_event  # noqa: PLC0415
         from world.events.types import EventError  # noqa: PLC0415
 
-        account = kwargs.get("account")
+        account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
@@ -362,7 +433,7 @@ class CancelEventAction(_HostLifecycleAction):
         from world.events.services import cancel_event  # noqa: PLC0415
         from world.events.types import EventError  # noqa: PLC0415
 
-        account = kwargs.get("account")
+        account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
@@ -384,7 +455,11 @@ class InviteToEventAction(Action):
     """Invite a persona, organization, or society to an event (host/staff).
 
     Account-authorized (a staffer can invite without a character); takes an
-    ``account`` kwarg and passes ``actor=None`` through ``action.run()``.
+    ``account`` kwarg and passes ``actor=None`` through ``action.run()``. A typed line runs it
+    as the character, under the character's own account.
+
+    Exactly one of ``persona``, ``org`` and ``society`` names who is invited; the web names
+    ``target_type`` and ``target_id`` itself.
     """
 
     key: str = "event_invite"
@@ -393,6 +468,13 @@ class InviteToEventAction(Action):
     category: str = "events"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "event": EVENT,
+        "persona": PERSONA,
+        "org": INVITE_ORGANIZATION,
+        "society": SOCIETY,
+        "by": BY,
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return []
@@ -417,7 +499,12 @@ class InviteToEventAction(Action):
         from world.scenes.models import Persona  # noqa: PLC0415
         from world.societies.models import Organization, Society  # noqa: PLC0415
 
-        account = kwargs.get("account")
+        if sum(kwargs.get(name) is not None for name in ("persona", "org", "society")) > 1:
+            return ActionResult(
+                success=False,
+                message="Provide exactly one invite target: persona=, org=, or society=.",
+            )
+        account = acting_account(actor, kwargs)
         event = _event_or_none(kwargs.get("event_id"))
         if event is None:
             return ActionResult(success=False, message=_MSG_WHICH_EVENT)
@@ -481,8 +568,8 @@ def _tell_invitee(
         inviter = host.persona if host is not None else None
     opening = f"{inviter.name} invites you" if inviter is not None else "You are invited"
     target.character_sheet.character.msg(
-        f"{opening} to '{event.name}'. event rsvp {invitation.pk} accept to attend, "
-        f"event rsvp {invitation.pk} decline to refuse."
+        f"{opening} to '{event.name}'. event rsvp {invitation.pk} answer=accept to attend, "
+        f"event rsvp {invitation.pk} answer=decline to refuse."
     )
 
 
@@ -496,6 +583,7 @@ class RespondInvitationAction(Action):
     category: str = "events"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    inputs: ClassVar[dict[str, InputKind]] = {"invitation": INVITATION, "answer": ANSWER}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -557,6 +645,7 @@ class CaterEventAction(Action):
     category: str = "events"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    inputs: ClassVar[dict[str, InputKind]] = {"container": CONTAINER}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -587,8 +676,6 @@ class CaterEventAction(Action):
         if event is None:
             return ActionResult(success=False, message="There is no event here.")
         container = kwargs.get("container")
-        if container is None:
-            container = _find_local_item(actor, (kwargs.get("container_name") or "").strip())
         if container is None:
             return ActionResult(success=False, message="Flag which container for catering?")
         name = container.display_name
@@ -675,6 +762,12 @@ class ContributeGrandeurAction(Action):
     category: str = "events"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "event": EVENT_BY_ROW,
+        "category": GRANDEUR_CATEGORY,
+        "amount": GRANDEUR_AMOUNT,
+        "org": GRANDEUR_ORGANIZATION,
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -724,32 +817,139 @@ class ContributeGrandeurAction(Action):
         )
 
 
-def _find_local_item(actor: ObjectDB, name: str):
-    """A held-or-present ItemInstance by name (catering vessels are often furniture)."""
-    from world.items.models import ItemInstance  # noqa: PLC0415
+def _fmt_time(when: datetime) -> str:
+    return when.strftime("%Y-%m-%d %H:%M")
 
-    if not name:
-        return None
-    sheet = actor.character_sheet
-    held = (
-        ItemInstance.objects.in_play()
-        .filter(holder_character_sheet=sheet, template__name__iexact=name)
-        .first()
+
+def _location_name(event: Event) -> str:
+    try:
+        return event.location.objectdb.db_key
+    except AttributeError:
+        return "(unknown room)"
+
+
+def _host_label(host: Any) -> str:
+    name = host.persona.name if host.persona else "(deleted)"
+    return f"{name}{' (primary)' if host.is_primary else ''}"
+
+
+def _rsvp_label(response: str) -> str:
+    from world.events.constants import InvitationResponse  # noqa: PLC0415
+
+    labels = {
+        InvitationResponse.ACCEPTED: "|gaccepted|n",
+        InvitationResponse.DECLINED: "|rdeclined|n",
+        InvitationResponse.PENDING: "pending",
+    }
+    return labels.get(response, response)
+
+
+def _invitation_label(invitation: EventInvitation) -> str:
+    target = invitation.get_active_target()
+    target_name = target.name if target else "(removed)"
+    target_type = invitation.get_target_type_display()
+    return f"[#{invitation.pk}] {target_type} {target_name} — {_rsvp_label(invitation.response)}"
+
+
+def _render_detail(event: Event, account: Any) -> str:
+    """One event's detail: where, when, its hosts and the invitations the viewer may read."""
+    from world.events.services import invitations_shown_to  # noqa: PLC0415
+
+    lines = [
+        f"|wEvent #{event.pk}: {event.name}|n — {event.get_status_display()}",
+        f"Location: {_location_name(event)}",
+        f"When: {_fmt_time(event.scheduled_real_time)} ({event.time_phase})",
+        f"Visibility: {'public' if event.is_public else 'private'}",
+    ]
+    if event.description:
+        lines.append(f"{event.description}")
+    hosts = list(event.hosts.select_related("persona"))
+    if hosts:
+        lines.append("|wHosts:|n " + ", ".join(_host_label(h) for h in hosts))
+    invitations = invitations_shown_to(
+        event.invitations.select_related("target_persona", "target_organization", "target_society"),
+        hosts,
+        sheet_ids=account.played_character_sheet_ids if account else (),
+        is_staff=bool(account and account.is_staff),
     )
-    if held is not None:
-        return held
-    room = actor.location
-    if room is None:
-        return None
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+    if invitations:
+        lines.append("|wInvitations:|n")
+        lines.extend(f"  {_invitation_label(inv)}" for inv in invitations)
+    else:
+        lines.append("No invitations yet.")
+    return "\n".join(lines)
 
-    for obj in room.contents:
-        try:
-            instance = obj.item_instance
-        except (AttributeError, ObjectDoesNotExist):
-            continue
-        if instance is not None and name.lower() in (instance.display_name or "").lower():
-            return instance
-    return ItemInstance.objects.filter(
-        game_object__db_location=room, template__name__iexact=name
-    ).first()
+
+@dataclass
+class ListEventsAction(Action):
+    """List the events visible to the actor's active persona, or the public ones (a listing:
+    ``event`` and ``event list``)."""
+
+    key: str = "list_events"
+    name: str = "Events"
+    icon: str = "calendar"
+    category: str = "events"
+    action_category: ActionCategory = ActionCategory.SOCIAL
+    target_type: TargetType = TargetType.SELF
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return []
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.events.services import get_visible_events  # noqa: PLC0415
+
+        events = list(get_visible_events(_actor_persona(actor)).order_by("scheduled_real_time"))
+        if not events:
+            return ActionResult(success=True, message="No events to show.")
+        lines = ["|wUpcoming events:|n"]
+        lines.extend(
+            f"[#{event.pk}] |w{event.name}|n ({event.get_status_display()}) — "
+            f"{_location_name(event)} @ {_fmt_time(event.scheduled_real_time)}"
+            for event in events
+        )
+        lines.append("Use 'event show <id>' for detail.")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ShowEventAction(Action):
+    """Show one event the actor may see: hosts, and the invitations they may read."""
+
+    key: str = "show_event"
+    name: str = "Show Event"
+    icon: str = "calendar-search"
+    category: str = "events"
+    action_category: ActionCategory = ActionCategory.SOCIAL
+    target_type: TargetType = TargetType.SELF
+    inputs: ClassVar[dict[str, InputKind]] = {"event": EVENT}
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return []
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.events.models import Event  # noqa: PLC0415
+        from world.events.services import get_visible_events  # noqa: PLC0415
+
+        event_id = kwargs.get("event_id")
+        event = get_visible_events(_actor_persona(actor)).filter(pk=event_id).first()
+        if event is None:
+            # Visible-events scoping hides private and cancelled events the actor cannot see;
+            # both answers stop short of telling which one it is.
+            known = Event.objects.filter(pk=event_id).exists()
+            line = (
+                f"No event #{event_id} visible to you."
+                if known
+                else (f"No event #{event_id} found.")
+            )
+            return ActionResult(success=False, message=line)
+        return ActionResult(success=True, message=_render_detail(event, actor.account))
