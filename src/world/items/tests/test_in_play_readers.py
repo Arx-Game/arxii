@@ -75,13 +75,10 @@ class FenceTwiceTests(_FenceFixture):
 
         instance = _held_with_history(self.sheet)
         actor = self.sheet.character
-        first = SellToFenceAction().execute(
-            actor, stall_id=self.fence.pk, item_name=instance.template.name
-        )
+        instance.game_object.location = actor  # the fence takes what she carries
+        first = SellToFenceAction().run(actor=actor, stall_id=self.fence.pk, item_id=instance.pk)
         self.assertTrue(first.success, first.message)
-        second = SellToFenceAction().execute(
-            actor, stall_id=self.fence.pk, item_name=instance.template.name
-        )
+        second = SellToFenceAction().run(actor=actor, stall_id=self.fence.pk, item_id=instance.pk)
         self.assertFalse(second.success)
         self.assertEqual(get_or_create_purse(self.sheet).balance, 40)
 

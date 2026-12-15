@@ -174,7 +174,7 @@ def _worn_items(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> Any:
     """The items the actor's sheet has equipped."""
-    worn = EquippedItem.objects.filter(character=actor).values("item_instance")
+    worn = EquippedItem.objects.filter(character=actor.character_sheet).values("item_instance")
     return ItemInstance.objects.in_play().filter(pk__in=worn)
 
 
