@@ -1,8 +1,8 @@
 """Telnet E2E: project contribution journey (#1574).
 
-Drives ``CmdProject`` end-to-end through the three contribution paths
-(donate / check / story) + the status display, asserting DB state after each
-step and telnet feedback via ``caller.msg``.
+Drives the project actions ``CmdProject``'s forms run, end-to-end through the three
+contribution paths (donate / check / story) + the status display, asserting DB state after
+each step and the feedback each action returns.
 
 Journey layout:
   1. ``+project <id>``           — status display (progress, threshold, coin cost).
@@ -20,7 +20,13 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from evennia.utils import idmapper
 
-from commands.projects import CmdProject
+from actions.definitions.projects import (
+    CheckContributeAction,
+    DonateToProjectAction,
+    ProjectStatusAction,
+    StoryContributeAction,
+)
+from actions.types import ActionResult
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.services import get_or_create_purse
@@ -46,17 +52,9 @@ def _make_pc(name: str, room: object) -> tuple[object, object]:
     return char, sheet
 
 
-def _run(caller: object, args: str = "", switches: list[str] | None = None) -> CmdProject:
-    """Wire CmdProject to *caller* and call func(). Returns the cmd instance."""
-    cmd = CmdProject()
-    cmd.caller = caller
-    cmd.args = args
-    cmd.switches = switches or []
-    cmd.raw_string = "project " + (" ".join(f"/{s}" for s in (switches or []))) + f" {args}"
-    cmd.cmdname = "project"
-    caller.msg = MagicMock()
-    cmd.func()
-    return cmd
+def _run(caller: object, action: object, **kwargs: object) -> ActionResult:
+    """Run *action* as *caller* with the inputs its form binds. Returns the result."""
+    return action.run(actor=caller, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -97,9 +95,7 @@ class ProjectContributionE2EJourneyTest(TestCase):
 
     def test_status_shows_progress_and_remaining_coin(self) -> None:
         """+project <id> → progress, threshold, and remaining-to-fund display."""
-        _run(self.donor_char, str(self.project.pk))
-
-        msg = self.donor_char.msg.call_args[0][0]
+        msg = _run(self.donor_char, ProjectStatusAction(), project=self.project).message
         self.assertIn(f"#{self.project.pk}", msg, "status should show the project id")
         self.assertIn("Build the bridge", msg, "status should show the description")
         self.assertIn("0/5", msg, "status should show current progress / target")
@@ -111,7 +107,7 @@ class ProjectContributionE2EJourneyTest(TestCase):
 
     def test_donate_debits_purse_and_advances_progress(self) -> None:
         """project/donate <id>=<amount> → purse debited, progress advanced."""
-        _run(self.donor_char, f"{self.project.pk}=200", switches=["donate"])
+        result = _run(self.donor_char, DonateToProjectAction(), project=self.project, amount=200)
 
         # Purse: 500 - 200 = 300 coppers remaining.
         self.purse.refresh_from_db()
@@ -130,13 +126,11 @@ class ProjectContributionE2EJourneyTest(TestCase):
         self.assertIsNotNone(contribution, "a MONEY contribution should be recorded")
         self.assertEqual(contribution.money_amount, 200)
 
-        self.donor_char.msg.assert_called()
-        donate_msg = self.donor_char.msg.call_args[0][0]
-        self.assertIn("donate", donate_msg.lower())
+        self.assertIn("donate", result.message.lower())
 
     def test_donate_insufficient_funds_fails_gracefully(self) -> None:
         """project/donate with more than the purse balance → failure message, no progress."""
-        _run(self.donor_char, f"{self.project.pk}=1000", switches=["donate"])
+        result = _run(self.donor_char, DonateToProjectAction(), project=self.project, amount=1000)
 
         self.purse.refresh_from_db()
         self.assertEqual(self.purse.balance, 500, "failed donate should not debit the purse")
@@ -146,8 +140,7 @@ class ProjectContributionE2EJourneyTest(TestCase):
             self.project.current_progress, 0, "failed donate should not advance progress"
         )
 
-        self.donor_char.msg.assert_called()
-        self.assertIn("insufficient", self.donor_char.msg.call_args[0][0].lower())
+        self.assertIn("insufficient", result.message.lower())
 
     # ------------------------------------------------------------------
     # check (check-based contribution)
@@ -184,7 +177,9 @@ class ProjectContributionE2EJourneyTest(TestCase):
         mock_result.success_level = 2
 
         with patch("world.checks.services.perform_check", return_value=mock_result):
-            _run(self.donor_char, f"{self.project.pk}=Inspect", switches=["check"])
+            result = _run(
+                self.donor_char, CheckContributeAction(), project=self.project, method="Inspect"
+            )
 
         # AP spent.
         pool.refresh_from_db()
@@ -202,9 +197,7 @@ class ProjectContributionE2EJourneyTest(TestCase):
         ).first()
         self.assertIsNotNone(contribution, "a CHECK contribution should be recorded")
 
-        self.donor_char.msg.assert_called()
-        check_msg = self.donor_char.msg.call_args[0][0]
-        self.assertIn("advances", check_msg.lower())
+        self.assertIn("advances", result.message.lower())
 
     # ------------------------------------------------------------------
     # story (narrative recording)
@@ -221,7 +214,9 @@ class ProjectContributionE2EJourneyTest(TestCase):
         )
 
         story_text = "I hauled timber all day"
-        _run(self.donor_char, f"{self.project.pk}={story_text}", switches=["story"])
+        result = _run(
+            self.donor_char, StoryContributeAction(), project=self.project, text=story_text
+        )
 
         contribution = (
             Contribution.objects.filter(
@@ -236,14 +231,12 @@ class ProjectContributionE2EJourneyTest(TestCase):
             contribution.intent_text, story_text, "story should be recorded on the contribution"
         )
 
-        self.donor_char.msg.assert_called()
-        story_msg = self.donor_char.msg.call_args[0][0]
-        self.assertIn("recorded", story_msg.lower())
+        self.assertIn("recorded", result.message.lower())
 
     def test_story_without_prior_contribution_fails(self) -> None:
         """project/story with no prior contribution → failure message."""
-        _run(self.donor_char, f"{self.project.pk}=My tale", switches=["story"])
+        result = _run(
+            self.donor_char, StoryContributeAction(), project=self.project, text="My tale"
+        )
 
-        self.donor_char.msg.assert_called()
-        msg = self.donor_char.msg.call_args[0][0]
-        self.assertIn("not contributed", msg.lower())
+        self.assertIn("not contributed", result.message.lower())

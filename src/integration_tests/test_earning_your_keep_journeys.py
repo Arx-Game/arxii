@@ -1404,3 +1404,87 @@ class MindingTheAccount(JourneyCase):
         self.assertIn(
             "Unknown roster command 'browse'. Try: roster status.", self.typed("roster browse")
         )
+
+
+class FundingAProject(JourneyCase):
+    """Ysmay reads a project, funds it with coin, tells how she helped, and launches a campaign."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from world.currency.services import get_or_create_purse
+        from world.projects.constants import (
+            CompletionMode,
+            ContributionKind,
+            ProjectKind,
+            ProjectStatus,
+        )
+        from world.projects.factories import ProjectFactory
+        from world.projects.services import add_contribution
+        from world.societies.constants import RenownMagnitude
+        from world.societies.models import PropagandaCampaignTier
+
+        self.lantern = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.lantern)
+        self.purse = get_or_create_purse(self.ysmay.sheet_data)
+        self.purse.balance = 500
+        self.purse.save(update_fields=["balance"])
+        self.project = ProjectFactory(
+            kind=ProjectKind.TEST_KIND,
+            completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
+            threshold_target=5,
+            current_progress=0,
+            description="Build the bridge",
+        )
+        self.add_contribution = add_contribution
+        self.money = ContributionKind.MONEY
+        self.tier = PropagandaCampaignTier.objects.create(
+            name="Street Criers",
+            threshold_coppers=1_000,
+            magnitude=RenownMagnitude.MODERATE,
+            display_order=0,
+            is_active=True,
+        )
+
+    def test_a_project_is_read_funded_and_told_of(self) -> None:
+        told = self.telnet(self.ysmay, f"+project {self.project.pk}")
+        self.assertIn("Build the bridge", told)
+        self.assertIn("Progress: 0/5", told)
+        self.assertIn("Remaining to fund: 5g", told)
+
+        told = self.telnet(self.ysmay, f"project/donate {self.project.pk}=200")
+        self.assertIn(f"to project #{self.project.pk}. Progress: 2/5.", told)
+        self.purse.refresh_from_db()
+        self.assertEqual(self.purse.balance, 300)
+        self.assertIn(
+            "insufficient",
+            self.telnet(self.ysmay, f"project/donate {self.project.pk}=1000").lower(),
+        )
+
+        self.assertIn(
+            "Your contribution's story is recorded.",
+            self.telnet(self.ysmay, f"project/story {self.project.pk}=I hauled timber all day"),
+        )
+        self.assertIn(
+            "No 'Dig' method for this project.",
+            self.telnet(self.ysmay, f"project/check {self.project.pk}=Dig"),
+        )
+
+        for line, reply in (
+            ("project/donate 99999=5", "'99999' not found."),
+            (
+                f"project/donate {self.project.pk}=abc",
+                "'amount' must be a whole number of 1 or more.",
+            ),
+            ("project", "project <project>"),
+        ):
+            self.assertIn(reply, self.telnet(self.ysmay, line), line)
+
+    def test_a_campaign_is_launched_at_a_listed_scale(self) -> None:
+        told = self.telnet(self.ysmay, "project/launch")
+        self.assertIn("Street Criers - 10g", told)
+        self.assertIn(
+            "'Grand' not found.", self.telnet(self.ysmay, "project/launch Grand=Hear Ysmay")
+        )
+        told = self.telnet(self.ysmay, "project/launch Street Criers=Hear Ysmay")
+        self.assertIn("Campaign 'Hear Ysmay' launched (project #", told)
