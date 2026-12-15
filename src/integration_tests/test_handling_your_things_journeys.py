@@ -879,11 +879,9 @@ class OneSyntaxForLookAndGive(JourneyCase):
     a thing and a person the same way, and refuse in the same words (#5350).
 
     Charlotte wears a cape, Bob is in the room, and a hidden Charlotte is told from a visible
-    Charlie. The core of each case is assertions on the rows and the words, so these run on
-    the SQLite tier too (``tags`` is emptied).
+    Charlie. The parse-level rules are properties in
+    ``integration_tests/fuzz/test_input_shape_properties.py``; these journeys type the line.
     """
-
-    tags = frozenset()
 
     def setUp(self) -> None:
         super().setUp()
@@ -957,8 +955,6 @@ class OneSyntaxForLookAndGive(JourneyCase):
 class OneSyntaxForGive(JourneyCase):
     """``give`` reads coin and things through one command with two forms, and the web picks
     its recipient from the same list the typed name is read against (#5350)."""
-
-    tags = frozenset()
 
     def setUp(self) -> None:
         super().setUp()
@@ -1061,8 +1057,6 @@ class LiftingThingsThatMustBeMovable(JourneyCase):
     """An action's inputs carry the rules both clients read: what a target must hold, and what
     the actor must be able to do, with the reason named. A probe action ``lift`` takes a
     movable thing and needs force; the rows are made here (#5350)."""
-
-    tags = frozenset()
 
     def setUp(self) -> None:
         super().setUp()

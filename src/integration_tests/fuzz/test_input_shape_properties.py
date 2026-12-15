@@ -35,6 +35,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from actions.base import Action
 from actions.constants import ActionBackend
 from actions.definitions.currency import GiveCoinsAction
+from actions.definitions.movement import GiveAction
 from actions.definitions.study import StudyAction, StudyItemAction
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
@@ -43,7 +44,7 @@ from actions.errors import (
 )
 from actions.inputs.binding import bind_inputs, offered_rows
 from actions.inputs.kinds import Choice, InputKind, Number, ShapedInput, Target
-from actions.inputs.requirements import HasProperty, Requirement
+from actions.inputs.requirements import HasCapability, HasProperty, Requirement
 from actions.inputs.shapes import (
     Carried,
     ContainerInReach,
@@ -53,6 +54,7 @@ from actions.inputs.shapes import (
     OpponentInFight,
     PersonSeen,
     Present,
+    label_of,
 )
 from actions.player_interface import (
     _dispatch_scene_adaptive,
@@ -62,7 +64,9 @@ from actions.player_interface import (
 from actions.prerequisites import Prerequisite
 from actions.registry import ACTIONS_BY_KEY
 from actions.types import ActionContext, ActionRef, ActionResult, PersonInput, TargetType
+from commands.evennia_overrides.movement import CmdGive
 from commands.evennia_overrides.perception import CmdLook
+from commands.study import CmdStudy
 from commands.syntax.forms import parse_line
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -72,6 +76,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.currency.constants import parse_coppers
+from world.forms.constants import StudyKind
 from world.forms.services.study import PERSON_PURPOSES
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
@@ -698,6 +703,161 @@ class InputShapeProperties(HypothesisTestCase):
         self.assertEqual(open_bag.exception.user_message, f"'{typed}' not found.")
         found = parse_line(actor, CmdLook(), "Brass Coin in Canvas Bag", [])
         self.assertEqual(found.kwargs["item"].display_name, "Brass Coin")
+
+    @staticmethod
+    def _flip(text: str, flips: list[bool]) -> str:
+        return "".join(
+            char.upper() if flips[index % len(flips)] else char.lower()
+            for index, char in enumerate(text)
+        )
+
+    def _web_look_at(self, owner: str, item: str, label: str) -> ActionResult:
+        wire = {
+            "kind": "items",
+            "target_id": self.item(item).pk,
+            "owner_persona_id": self.persona_pk(owner),
+        }
+        return dispatch_player_action(
+            self.actor(),
+            ActionRef(backend=ActionBackend.REGISTRY, registry_key="look_at_item"),
+            {"menu_target": wire, "labels": {"menu_target": label}},
+        ).detail
+
+    @given(flips=st.lists(st.booleans(), min_size=1, max_size=5))
+    @settings(max_examples=20, deadline=None)
+    def test_a_typed_look_and_the_web_menu_read_a_worn_piece_alike(self, flips: list[bool]) -> None:
+        """What is worn on someone is found by a typed line and by the menu's wire the same
+        way, and a concealed wearer's piece is refused in one line on both."""
+        actor = self.actor()
+        typed = self._flip("Charlie's Linen Shirt", flips)
+        parsed = parse_line(actor, CmdLook(), typed, [])
+        self.assertEqual(parsed.action.key, "look_at_item")
+        self.assertEqual(parsed.kwargs["item"].display_name, "Linen Shirt")
+        self.assertEqual(parsed.kwargs["owner"].character.key, "Charlie")
+        shown = self._web_look_at("Charlie", "Linen Shirt", "Charlie's Linen Shirt")
+        self.assertTrue(shown.success, shown.message)
+        line = f"{CONCEALED}'s Silk Cape"
+        with self.assertRaises(InputRefused) as caught:
+            parse_line(actor, CmdLook(), self._flip(line, flips), [])
+        self.assertEqual(caught.exception.user_message, f"'{self._flip(line, flips)}' not found.")
+        web = self._web_look_at(CONCEALED, "Silk Cape", line)
+        self.assertFalse(web.success)
+        self.assertEqual(web.message, f"'{line}' not found.")
+
+    def test_a_bare_look_shows_the_room_and_a_look_at_a_name_shows_the_person(self) -> None:
+        actor = self.actor()
+        bare = parse_line(actor, CmdLook(), "", [])
+        self.assertEqual((bare.action.key, bare.kwargs), ("look", {}))
+        named = parse_line(actor, CmdLook(), "Charlie", [])
+        self.assertEqual(named.action.key, "look")
+        self.assertEqual(named.kwargs["target"].character.key, "Charlie")
+        web = dispatch_player_action(
+            actor, ActionRef(backend=ActionBackend.REGISTRY, registry_key="look"), {}
+        ).detail
+        self.assertTrue(web.success, web.message)
+        self.assertIn("The Lantern", web.message)
+
+    @given(typed=st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=8))
+    @settings(max_examples=30, deadline=None)
+    def test_give_reads_coin_and_things_on_two_forms_and_names_what_is_not_there(
+        self, typed: str
+    ) -> None:
+        """An amount goes to the coin form, a carried thing to the item form, and anything
+        else (a bare number among it) is the item that is not there, quoted as typed."""
+        actor = self.actor()
+        coin = parse_line(actor, CmdGive(), "3s to Charlie", [])
+        self.assertEqual(coin.action.key, "give_coins")
+        self.assertEqual(coin.kwargs["amount"], parse_coppers("3s"))
+        thing = parse_line(actor, CmdGive(), "velvet cape to Charlie", [])
+        self.assertEqual(thing.action.key, "give")
+        self.assertEqual(thing.kwargs["item"].display_name, "Velvet Cape")
+        for line, quoted in ((f"{typed}zz to Charlie", f"{typed}zz"), ("3 to Charlie", "3")):
+            with self.assertRaises(InputRefused) as caught:
+                parse_line(actor, CmdGive(), line, [])
+            self.assertEqual(caught.exception.user_message, f"'{quoted}' not found.")
+        with self.assertRaises(InputRefused) as caught:
+            parse_line(actor, CmdGive(), f"velvet cape to {typed}zz", [])
+        self.assertEqual(caught.exception.user_message, f"'{typed}zz' not found.")
+
+    @given(label=st.text(min_size=1, max_size=12), nobody=st.integers(10**6, 10**9))
+    @settings(max_examples=20, deadline=None)
+    def test_the_web_picks_a_recipient_from_the_list_the_typed_name_reads(
+        self, label: str, nobody: int
+    ) -> None:
+        actor = self.actor()
+        offered = PersonSeen(not_self=True).offered(actor, {})
+        labels = sorted(label_of(row) for row in offered)
+        self.assertNotIn(CONCEALED, labels)
+        self.assertIn("Charlie", labels)
+        self.assertNotIn("Ysmay", labels)
+        bound = bind_inputs(
+            GiveAction(),
+            actor,
+            {
+                "item": self.item("Velvet Cape"),
+                "recipient_persona_id": self.persona_pk("Charlie"),
+            },
+        )
+        self.assertEqual(bound["recipient"].character.key, "Charlie")
+        for gone in (nobody, self.persona_pk(CONCEALED)):
+            with self.assertRaises(InputRefused) as caught:
+                bind_inputs(
+                    GiveAction(),
+                    actor,
+                    {
+                        "item": self.item("Velvet Cape"),
+                        "recipient_persona_id": gone,
+                    },
+                    labels={"recipient_persona_id": label},
+                )
+            self.assertEqual(caught.exception.user_message, f"'{label}' not found.")
+
+    def test_without_the_capability_the_refusal_names_it_and_the_level(self) -> None:
+        action = probe({"item": Target(Present(), needs=(HasProperty("movable", 1),))})
+        type(action).needs = (HasCapability("force", minimum=1),)
+        self.addCleanup(setattr, type(action), "needs", ())
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(action, self.actor(), {"item": "Crate"})
+        self.assertEqual(
+            caught.exception.user_message, "You are not able to do that. Lift needs force 1."
+        )
+
+    @given(
+        flips=st.lists(st.booleans(), min_size=1, max_size=4),
+        word=st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=3, max_size=9),
+    )
+    @settings(max_examples=30, deadline=None)
+    def test_with_and_for_read_in_either_order_and_an_unknown_sight_is_not_found(
+        self, flips: list[bool], word: str
+    ) -> None:
+        actor = self.actor()
+        sight = f"nonsense{word}"
+        lines = set()
+        for line in (
+            f"Charlie with {sight} for identity",
+            f"Charlie for identity with {sight}",
+            f"Charlie for identity with {sight}".upper(),
+        ):
+            with self.assertRaises(InputRefused) as caught:
+                parse_line(actor, CmdStudy(), self._flip(line, flips), [])
+            lines.add(caught.exception.user_message.lower())
+        self.assertEqual(lines, {f"'{sight}' not found."})
+        with self.assertRaises(InputRefused) as caught:
+            bind_inputs(
+                StudyAction(),
+                actor,
+                {
+                    "target_persona_id": self.persona_pk("Charlie"),
+                    "technique_id": 987654321,
+                },
+                labels={"technique_id": sight},
+            )
+        self.assertEqual(caught.exception.user_message, f"'{sight}' not found.")
+        plain = parse_line(actor, CmdStudy(), "Charlie for identity", [])
+        self.assertEqual(plain.kwargs["purpose"], StudyKind.IDENTITY)
+        with self.assertRaises(InputRefused) as caught:
+            parse_line(actor, CmdStudy(), "Charlie for moood", [])
+        self.assertEqual(caught.exception.user_message, "'moood' not found.")
 
     @given(amount=st.integers(1, 10**9))
     @settings(max_examples=40, deadline=None)

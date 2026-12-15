@@ -687,11 +687,9 @@ class StudyingWithOneSyntax(StudyingScenario):
 
     Mira studies Sable through a sight technique she knows. The typed lines ``with`` then
     ``for``, ``for`` then ``with``, and the web's study each cast the sight, read the scene's
-    one roll, and move the scene's round on by one. The core is assertions on the words and
-    the round, so it runs on the SQLite tier too.
+    one roll, and move the scene's round on by one. How the line is read is a property in
+    ``integration_tests/fuzz/test_input_shape_properties.py``.
     """
-
-    tags = frozenset()
 
     def _round(self) -> SceneRound:
         rnd = SceneRoundFactory(room=self.mira.location.room_profile)
@@ -759,3 +757,8 @@ class StudyingWithOneSyntax(StudyingScenario):
         ).detail
         self.assertFalse(web.success)
         self.assertEqual(typed, web.message)
+
+    def test_a_purpose_that_is_no_question_is_not_found(self) -> None:
+        """``study Sable for moood`` is told as not found, as it is on the web."""
+        told = self.told(self.mira, "study Sable for moood").strip()
+        self.assertEqual("'moood' not found.", told)
