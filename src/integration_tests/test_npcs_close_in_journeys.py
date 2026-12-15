@@ -115,8 +115,16 @@ from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
 FULL_HEALTH = 100
-# A level-1 blow is 10, less a level-1 character's toughness: a third of a level, the check
-# scale's share of its first step (#5350), which takes one point off.
+# The bite, worked from the seeded rows (#5350), not read off the code:
+#   - The wolf is level 1 (no level on its entry, so the scene's, which is 1) and its attack has
+#     no size, so its damage level is 1. The damage range at level 1 is 10 to 15; the middle of
+#     the range is 10 + (15 - 10) * 0.5 = 12.5, which rounds half up to 13.
+#   - Hobb is level 1 with no armor, boosts or resistance. His toughness is his level's check
+#     points read as a level: half the level-1 baseline (18) is 9 points, and 9 points on the
+#     first step (0 to 18 points) is 9 / 18 = 0.5 of a level.
+#   - The gap is the damage level less the toughness, 1 - 0.5 = 0.5. Mitigation is 40 percent at
+#     a gap of 0 and 25 at a gap of 1, so 40 - (40 - 25) * 0.5 = 32.5 percent comes off.
+#   - 13 * (100 - 32.5) / 100 = 8.775, which rounds half up to 9.
 BITE = 9
 MOVES_TO = "{name} moves to {position}."
 CANNOT_REACH = "{name} cannot reach anyone."
