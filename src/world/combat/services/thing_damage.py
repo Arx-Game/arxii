@@ -168,6 +168,17 @@ def reset_thing_damage(thing: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - any o
     row.save(update_fields=["damage_taken", "broken_at"])
 
 
+def _resolve_challenges_on(thing: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """A thing that broke no longer embodies a challenge: each live one is resolved for
+    everyone, the way a DESTROY consequence resolves it (``is_active`` cleared). A conjured
+    wall's prop is the case: its gate is read as open once it is inactive."""
+    from world.mechanics.models import ChallengeInstance  # noqa: PLC0415
+
+    for challenge in ChallengeInstance.objects.filter(target_object=thing, is_active=True):
+        challenge.is_active = False
+        challenge.save(update_fields=["is_active"])
+
+
 def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
     """What a blow costs the one who struck it: 0 against something no tougher than she is,
     else the middle of the damage range at the levels it is tougher by."""
@@ -243,6 +254,9 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
         thing, damage, level=None if standing_level is None else Decimal(standing_level)
     )
     broken = row.broken_at is not None and not was_broken
+
+    if broken:
+        _resolve_challenges_on(thing)
 
     recoil = 0
     weapon_wear = 0

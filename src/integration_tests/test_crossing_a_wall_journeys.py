@@ -48,8 +48,13 @@ from world.areas.positioning.services import (
     position_of,
     raise_rampart,
 )
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.checks.test_helpers import (
+    force_check_outcome,
+    force_every_check_outcome,
+    make_check_result,
+)
 from world.combat.clash import run_clash_round
 from world.combat.constants import ParticipantStatus, TargetingMode, TargetSelection
 from world.combat.factories import (
@@ -61,10 +66,16 @@ from world.combat.factories import (
     ThreatPoolFactory,
     WardClashFactory,
 )
+from world.combat.models import ResistanceProfile, ResistanceProfileEntry
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.thing_damage import reset_thing_damage, strike_thing
 from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import PreparedClashContribution
-from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCapabilityEffectFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
@@ -83,11 +94,19 @@ from world.mechanics.factories import (
     ModifierCategoryFactory,
     ModifierTargetFactory,
 )
-from world.mechanics.models import ChallengeApproach, ChallengeInstance, ModifierTarget
+from world.mechanics.models import (
+    ChallengeApproach,
+    ChallengeInstance,
+    ModifierTarget,
+    ObjectDamage,
+    ObjectProperty,
+    PropertyDurability,
+)
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneOwnerParticipationFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.security_checks import seed_security_check_content
+from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
@@ -171,6 +190,7 @@ class ClimbingABarricade(_TheYard):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_damage_levels()  # the level tables a strike's damage is read from
         seed_security_check_content()
         ensure_conjured_barrier_content()
         ensure_obstacle_content()
@@ -245,6 +265,69 @@ class ClimbingABarricade(_TheYard):
         told = self.telnet(self.hobb, "position Middle")
         self.assertNotIn(GATED, told)
         self.assertEqual(position_of(self.hobb), self.middle)
+
+    def get_ready_to_strike(self) -> None:
+        """A strike skill and a strong arm for Hobb."""
+        strength = StatTraitFactory(name="strength")
+        CheckTypeTraitFactory(
+            check_type=CheckTypeFactory(name="Unarmed Attack"), trait=strength, weight=1
+        )
+        CharacterTraitValueFactory(character=self.hobb.sheet_data, trait=strength, value=20)
+
+    def strike_until_it_breaks(self, prop, **kwargs) -> int:
+        """Hobb's strikes at ``prop``, each landing as a Success; how many broke it."""
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
+            for strike in range(1, 200):
+                result = strike_thing(
+                    self.hobb.sheet_data, prop, weapon=None, technique=None, scene=None, **kwargs
+                )
+                if result.broken:
+                    return strike
+        self.fail("the wall never broke")
+        return 0
+
+    def test_the_wall_is_climbed_or_broken_and_never_smashed_through_a_challenge(self) -> None:
+        self.raise_the_barricade()
+        gate = self.edge(self.west, self.middle).gating_challenge
+
+        offered = ChallengeApproach.objects.filter(challenge_template=gate.template)
+
+        self.assertEqual([a.display_name for a in offered], ["Climb Over"])
+
+    def test_striking_the_wall_until_its_pool_empties_opens_the_edge(self) -> None:
+        self.raise_the_barricade()
+        self.get_ready_to_strike()
+        gate = self.edge(self.west, self.middle).gating_challenge
+        prop = gate.target_object
+        self.assertTrue(PropertyDurability.objects.filter(property__object_properties__object=prop))
+
+        self.strike_until_it_breaks(prop)
+
+        self.assertFalse(ChallengeInstance.objects.get(pk=gate.pk).is_active)
+        self.assertIsNotNone(ObjectDamage.objects.get(objectdb=prop).broken_at)
+        told = self.telnet(self.hobb, "position Middle")
+        self.assertNotIn(GATED, told)
+        self.assertEqual(position_of(self.hobb), self.middle)
+
+    def test_a_wall_weak_to_one_kind_of_blow_breaks_in_fewer_strikes_of_that_kind(self) -> None:
+        self.raise_the_barricade()
+        self.get_ready_to_strike()
+        prop = self.edge(self.west, self.middle).gating_challenge.target_object
+        weak, plain = DamageTypeFactory(name="Wrecking"), DamageTypeFactory(name="Poking")
+        profile = ResistanceProfile.objects.create(name="Spell stone")
+        ResistanceProfileEntry.objects.create(profile=profile, damage_type=weak, extra_levels=-1)
+        durability = PropertyDurability.objects.get(property__object_properties__object=prop)
+        held = ObjectProperty.objects.get(object=prop, property=durability.property)
+        held.value = 5  # a tougher wall, so a single blow does not empty it
+        held.save()
+        durability.resistance_profile = profile
+        durability.save()
+
+        weak_strikes = self.strike_until_it_breaks(prop, damage_type=weak)
+        reset_thing_damage(prop)
+        plain_strikes = self.strike_until_it_breaks(prop, damage_type=plain)
+
+        self.assertLess(weak_strikes, plain_strikes)
 
 
 class ADistinctionClimbsTheBarricade(ClimbingABarricade):

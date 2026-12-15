@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
     from world.companions.models import Companion
     from world.magic.models import Technique, TechniqueManifestOption
+    from world.mechanics.models import ChallengeTemplate
 
 
 def move_position(*, payload: Any) -> None:
@@ -77,10 +78,11 @@ def create_obstacle(*, payload: Any, power: int = 0) -> None:
     duration_rounds = getattr(payload, "duration_rounds", None)  # noqa: GETATTR_LITERAL
 
     room = a.room
+    template = ChallengeTemplate.objects.get(name=CONJURED_BARRIER_CHALLENGE_NAME)
     gate = instantiate_challenge(
-        ChallengeTemplate.objects.get(name=CONJURED_BARRIER_CHALLENGE_NAME),
+        template,
         location=room,
-        target_object=room,
+        target_object=_barrier_prop(template),
     )
     create_conjured_obstacle(
         a,
@@ -91,6 +93,28 @@ def create_obstacle(*, payload: Any, power: int = 0) -> None:
         gating_challenge=gate,
         flight_ward_level=flight_ward_level,
     )
+
+
+def _barrier_prop(template: "ChallengeTemplate") -> "ObjectDB":
+    """The prop that embodies a conjured wall, tough at the template's severity level.
+
+    A strike at it takes from a pool (``strike_thing``) and the blow that empties it opens
+    the wall (#5350). Without the authored durability property the prop is a bare one: the
+    wall can be climbed but not broken.
+    """
+    from world.areas.positioning.barrier_content import (  # noqa: PLC0415
+        BARRIER_DURABILITY_PROPERTY_NAME,
+    )
+    from world.mechanics.models import ObjectProperty, Property  # noqa: PLC0415
+    from world.mechanics.situation_services import create_challenge_target_object  # noqa: PLC0415
+
+    prop = create_challenge_target_object("a conjured wall")
+    durable = Property.objects.filter(
+        name=BARRIER_DURABILITY_PROPERTY_NAME, durability__isnull=False
+    ).first()
+    if durable is not None:
+        ObjectProperty.objects.create(object=prop, property=durable, value=template.severity_level)
+    return prop
 
 
 def _caster_sheet_from_instance(instance: ConditionInstance | None):
