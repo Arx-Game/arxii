@@ -7,18 +7,31 @@ MarriagePact under ``PactDissolutionReason.DIVORCE``.
 """
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action, ActionResult
+from actions.definitions.pacts import RowByNumber
+from actions.inputs.kinds import InputKind, Record
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.types import ActionContext, TargetType
+from world.roster.models import Union
+
+
+def _own_unions(actor: ObjectDB):  # noqa: OBJECTDB_PARAM - the acting character
+    """The unions the actor's own kinsperson is a member of, ended ones too, so the service
+    can say that a marriage has already ended."""
+    return Union.objects.filter(members__sheet_id=actor.pk).distinct()
+
+
+# A union of the actor's own, by its number. The web sends ``union_id``.
+OWN_UNION = RowByNumber(Union, _own_unions)
 
 
 @dataclass
 class InitiateDivorceAction(Action):
-    """End your own marriage unilaterally (``divorce <union-id>``)."""
+    """End your own marriage unilaterally (``pact divorce <union>``)."""
 
     key: str = "initiate_divorce"
     name: str = "Initiate Divorce"
@@ -26,23 +39,19 @@ class InitiateDivorceAction(Action):
     category: str = "houses"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"union": Record(OWN_UNION)}
+
     def get_prerequisites(self) -> list["Prerequisite"]:
         return [HasCharacterSheetPrerequisite()]
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from world.roster.models import Union  # noqa: PLC0415
         from world.societies.houses.pact_services import initiate_divorce  # noqa: PLC0415
         from world.societies.houses.services import HousesServiceError  # noqa: PLC0415
 
-        sheet = actor.sheet_data
-        union_id = kwargs.get("union_id")
-        union = Union.objects.filter(pk=union_id).first() if union_id else None
-        if union is None:
-            return ActionResult(success=False, message="No such marriage to end.")
         try:
-            initiate_divorce(sheet, union)
+            initiate_divorce(actor.sheet_data, kwargs["union"])
         except HousesServiceError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(success=True, message="The marriage is ended. Word of it will spread.")

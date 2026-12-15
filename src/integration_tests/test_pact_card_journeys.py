@@ -158,7 +158,7 @@ class PactCardJourneys(JourneyCase):
         self.assertIn("No pacts stand.", told)
 
         told = self.telnet(self.mira, "pact/renounce hesk")
-        self.assertIn("You hold no pact with that being.", told)
+        self.assertIn("'hesk' not found.", told)
 
     def test_web_renounce_by_being_id(self) -> None:
         # At Strained the pact's cost eases out after the end; the card shows it ended.
