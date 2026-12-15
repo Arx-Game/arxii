@@ -43,6 +43,7 @@ from world.npc_services.factories import NPCRoleFactory
 from world.npc_services.functionaries import functionaries_in_room
 from world.npc_services.models import Functionary
 from world.room_features.models import ExitBarsDetails
+from world.seeds.checks import seed_check_resolution_tables
 from world.societies.models import LegendEntry
 from world.traits.factories import (
     CharacterTraitValueFactory,
@@ -80,6 +81,7 @@ class LockingTheDoor(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
         seed_damage_levels()  # the placeholder level tables a blow's damage is read from
         self.lantern = self.make_room("The Lantern")
         self.yard = self.make_room("The Yard")

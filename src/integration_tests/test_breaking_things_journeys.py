@@ -48,6 +48,7 @@ from world.conditions.services import apply_condition
 from world.items.constants import GearArchetype
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.mechanics.models import ObjectDamage, PropertyDurability
+from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.vitals.models import CharacterVitals
 
@@ -144,6 +145,7 @@ class StrikingAThing(JourneyCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
         seed_damage_levels()
         strength = StatTraitFactory(name="strength")
         for attack in ("Unarmed Attack", "Melee Attack"):
