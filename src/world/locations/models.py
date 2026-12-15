@@ -365,6 +365,47 @@ class LocationStatBound(TableCachedModel, SharedMemoryModel):
         return f"{self.stat_key}: {self.minimum} to {self.maximum}"
 
 
+class LightingCapabilityEffect(SharedMemoryModel):
+    """How much one felt lighting level lowers or raises a capability (#5350).
+
+    A room's felt lighting (the lighting stat, signed and symmetric around 0) moves each
+    capability that has a row here by ``level_tenths`` of a level: dim light takes half a
+    level off sight, pitch dark takes all of it, and a blinding glare can take it from a
+    sense that has a row at that lighting. A capability or lighting with no row is not
+    moved. Staff author the rows; the numbers are placeholders that staff tune.
+    """
+
+    lighting = models.SmallIntegerField(
+        help_text="The felt lighting this row applies at (the lighting stat's value).",
+    )
+    capability = models.ForeignKey(
+        "arxii.CapabilityType",
+        on_delete=models.CASCADE,
+        related_name="lighting_effects",
+        help_text="The capability this lighting moves.",
+    )
+    level_tenths = models.SmallIntegerField(
+        help_text=(
+            "How far the lighting moves the capability, in tenths of a level on the check "
+            "curve. Negative lowers it (-5 is half a level); positive raises it."
+        ),
+    )
+
+    class Meta:
+        ordering = ["lighting", "capability"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lighting", "capability"],
+                name="lightingcapabilityeffect_unique_lighting_capability",
+            ),
+        ]
+        verbose_name = "Lighting capability effect"
+        verbose_name_plural = "Lighting capability effects"
+
+    def __str__(self) -> str:
+        return f"lighting {self.lighting}: {self.capability} {self.level_tenths:+d}"
+
+
 class LocationOwnership(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """Who holds the deed/title/claim of right to a location.
 

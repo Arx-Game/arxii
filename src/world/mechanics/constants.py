@@ -548,3 +548,16 @@ MANEUVER_EFFECT_DEFAULT_SIZES: dict[str, int] = {
 # An action a technique opens names what its cast costs (#5503), as a blink entry does
 # (BLINK_ENTRY_PAID); a free cast keeps the action's own name.
 CAST_ENTRY_PAID = "{name} ({cost} anima)"
+
+
+class WayOfPerceiving(models.TextChoices):
+    """What an ``Application`` says its capability does for perceiving (#5350).
+
+    A source that matches the application perceives this way: SEES sees the room and what is
+    in it, so it satisfies ``look`` as sight does. FOLLOWS_SPEECH follows what is said, so it
+    stands in for hearing, and lip reading and mind reading are authored as capabilities that
+    carry it. Blank is not about perceiving.
+    """
+
+    SEES = "sees", "Sees"
+    FOLLOWS_SPEECH = "follows_speech", "Follows speech"

@@ -53,6 +53,7 @@ from world.mechanics.constants import (
     ManeuverEffectKey,
     PropertyHolder,
     ResolutionType,
+    WayOfPerceiving,
 )
 from world.scenes.action_constants import (
     DIFFICULTY_BAND_SHIFT_TENTHS,
@@ -1588,6 +1589,9 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     (``way_of_moving``), or dodges attacks automatically (``dodges``), landing by
     ``way_of_moving``. A null ``target_property`` means anywhere she moves; challenge
     matching never offers such an application (it has nothing to aim at).
+
+    It also says what a capability means for perceiving (#5350): a source that matches it
+    perceives this way (``way_of_perceiving``), by sight or by following speech.
     """
 
     name = models.CharField(max_length=100)
@@ -1640,6 +1644,18 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "moving."
         ),
     )
+    way_of_perceiving = models.CharField(
+        max_length=20,
+        choices=WayOfPerceiving.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "How a source matching this perceives (#5350). Sees: it sees the room, so it "
+            "satisfies look as sight does. Follows speech: it stands in for hearing, so a "
+            "listener who cannot hear still follows what is said (lip reading, mind reading). "
+            "Blank: not about perceiving."
+        ),
+    )
     dodges = models.BooleanField(
         default=False,
         help_text=(
@@ -1666,12 +1682,13 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 name="application_unique_cap_name_anywhere",
             ),
             # A null target means "anywhere she moves", so it is only meaningful for an
-            # application about moving (#5066).
+            # application about moving (#5066), or about perceiving (#5350).
             models.CheckConstraint(
                 condition=models.Q(target_property__isnull=False)
                 | ~models.Q(way_of_moving="")
+                | ~models.Q(way_of_perceiving="")
                 | models.Q(dodges=True),
-                name="application_anywhere_only_for_moving",
+                name="application_anywhere_only_for_moving_or_perceiving",
             ),
         ]
 

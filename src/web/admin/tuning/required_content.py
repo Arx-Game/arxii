@@ -5770,6 +5770,22 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="LocationStatBound",
         ),
         ContentDependency(
+            key="speech-following-bands",
+            label="Speech following bands",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/species/language_services.py speech_band_for(), read for every "
+                "listener of a say (#5350)"
+            ),
+            consequence=(
+                "Partial hearing garbles nothing: a listener with any hearing at all follows "
+                "speech in full until staff author the bands. Complete deafness still reads "
+                '"..." because that reading is a rule, not a row.'
+            ),
+            probe=AnyRowProbe(label="SpeechFollowingBand"),
+            admin_model="SpeechFollowingBand",
+        ),
+        ContentDependency(
             key="development-cost-config",
             label="Development cost config singleton",
             tier=DependencyTier.TUNING,

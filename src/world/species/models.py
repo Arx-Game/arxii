@@ -14,9 +14,11 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.functional import cached_property
 
+from core.managers import CachedAllMixin, GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.contributors.models import CreditedContent
+from world.species.language_constants import Fluency
 from world.traits.constants import PrimaryStat
 
 if TYPE_CHECKING:
@@ -396,3 +398,65 @@ class LanguageTrainingConfig(SharedMemoryModel):
 
     def __str__(self) -> str:
         return "Language training config"
+
+
+class SpeechFollowingBandManager(CachedAllMixin, GuardedSharedMemoryManager):
+    """``cached_all()``: the table is small and read for every listener of every say."""
+
+
+class SpeechFollowingBand(SharedMemoryModel):
+    """How well a listener follows speech at one level of hearing (#5350).
+
+    A listener follows what is said by her best way of following speech: hearing, or any
+    capability an ``Application`` marks as following speech (lip reading, mind reading).
+    That capability's effective level reads here. A row says a listener whose level is at
+    most ``up_to_level_tenths`` follows speech no better than ``band``: the smallest row at
+    or above her level applies. A level above every row follows fully, a level of 0 follows
+    nothing at all (``"..."``), and an empty table degrades no one. Partial hearing garbles
+    the words by the band's keep ratio; the numbers are placeholders that staff tune.
+    """
+
+    up_to_level_tenths = models.PositiveSmallIntegerField(
+        unique=True,
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "The highest level of hearing this row covers, in tenths of a level on the "
+            "check curve (5 is half a level)."
+        ),
+    )
+    band = models.CharField(
+        max_length=20,
+        choices=[(band.value, band.name.title()) for band in Fluency],
+        help_text="The most a listener at this level follows of what is said.",
+    )
+
+    objects = SpeechFollowingBandManager()
+
+    class Meta:
+        ordering = ["up_to_level_tenths"]
+        verbose_name = "Speech following band"
+        verbose_name_plural = "Speech following bands"
+
+    def clean(self) -> None:
+        """A better hearing level never follows less than a worse one (bands only rise)."""
+        super().clean()
+        if self.up_to_level_tenths is None or not self.band:
+            return
+        order = [band.value for band in Fluency]
+        others = SpeechFollowingBand.objects.exclude(pk=self.pk)
+        for row in others:
+            lower_level_better = row.up_to_level_tenths < self.up_to_level_tenths and order.index(
+                row.band
+            ) > order.index(self.band)
+            higher_level_worse = row.up_to_level_tenths > self.up_to_level_tenths and order.index(
+                row.band
+            ) < order.index(self.band)
+            if lower_level_better or higher_level_worse:
+                msg = (
+                    f"A listener who hears better must follow at least as much: the row up to "
+                    f"{row.up_to_level_tenths} tenths follows {row.band}."
+                )
+                raise ValidationError({"band": msg})
+
+    def __str__(self) -> str:
+        return f"hearing up to {self.up_to_level_tenths} tenths: {self.band}"

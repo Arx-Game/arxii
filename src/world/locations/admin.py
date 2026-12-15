@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from world.locations.models import (
+    LightingCapabilityEffect,
     LocationOwnership,
     LocationStatBound,
     LocationTenancy,
@@ -209,3 +210,13 @@ class LocationStatBoundAdmin(admin.ModelAdmin):
 
     list_display = ("stat_key", "minimum", "maximum")
     ordering = ("stat_key",)
+
+
+@admin.register(LightingCapabilityEffect)
+class LightingCapabilityEffectAdmin(admin.ModelAdmin):
+    """How each felt lighting level moves a capability (#5350)."""
+
+    list_display = ("lighting", "capability", "level_tenths")
+    list_filter = ("capability",)
+    autocomplete_fields = ("capability",)
+    ordering = ("lighting", "capability")
