@@ -129,7 +129,7 @@ class OwnedCheckNameRegressionTests(TestCase):
             roller=None,
         )
 
-        self.assertNotIn(str(self.sheet.pk), card.check_name)
-        self.assertNotIn(str(self.sheet.pk), payload["check_name"])
+        self.assertNotIn(self.check_type.name, card.check_name)
+        self.assertNotIn(self.check_type.name, payload["check_name"])
         self.assertEqual(card.check_name, self.check_type.category.name)
         self.assertEqual(payload["check_name"], self.check_type.category.name)

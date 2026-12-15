@@ -13,6 +13,7 @@ from django.test import TestCase
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane, ModifierSize
+from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import (
     CheckTypeAspectFactory,
     CheckTypeCapabilityModifierFactory,
@@ -68,10 +69,11 @@ class LevelTermTests(TestCase):
     def test_level_zero_adds_nothing(self) -> None:
         self.assertEqual(level_points(0), 0)
 
-    def test_a_level_above_the_top_row_reuses_the_top_baseline(self) -> None:
-        # The level-30 baseline is 18 + 8 x 29 = 250; half is 125.
+    def test_a_level_above_the_top_row_is_an_error(self) -> None:
+        # The level-30 baseline is 18 + 8 x 29 = 250; half is 125. Nothing is authored past it.
         self.assertEqual(level_points(30), 125)
-        self.assertEqual(level_points(33), 125)
+        with self.assertRaises(ModifierConfigError):
+            level_points(33)
 
 
 class LevelOnBothSidesTests(TestCase):

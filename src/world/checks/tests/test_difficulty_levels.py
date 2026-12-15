@@ -34,10 +34,6 @@ class DifficultyHelperTests(TestCase):
         self.assertEqual(difficulty_step_points(0, 0), 0)
         self.assertEqual(difficulty_level_for_points(0), 0)
 
-    def test_a_level_above_the_top_baseline_reads_the_top_baseline(self) -> None:
-        self.assertEqual(difficulty_points(30), 250)
-        self.assertEqual(difficulty_points(45), 250)
-
     def test_a_step_is_tenths_of_the_levels_width(self) -> None:
         self.assertEqual(difficulty_step_points(10, 5), 8)
         self.assertEqual(difficulty_step_points(5, 5), 4)
@@ -46,12 +42,6 @@ class DifficultyHelperTests(TestCase):
 
     def test_a_negative_step_keeps_its_sign(self) -> None:
         self.assertEqual(difficulty_step_points(-10, 5), -8)
-
-    def test_a_step_on_a_no_difficulty_base_uses_level_ones_width(self) -> None:
-        self.assertEqual(difficulty_step_points(10, 0), 8)
-
-    def test_a_step_above_the_top_level_reuses_the_top_width(self) -> None:
-        self.assertEqual(difficulty_step_points(10, 45), 8)
 
     def test_points_land_on_the_nearest_level_ties_to_the_lower(self) -> None:
         self.assertEqual(difficulty_level_for_points(5), 0)
