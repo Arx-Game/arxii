@@ -63,7 +63,6 @@ from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.progression.models import TechniqueKnownRequirement
 from world.seeds.modifier_values import seed_check_level_baselines, seed_pool_and_cap_lanes
 
-NOT_HERE = "Could not find '{}'."
 NOT_FOUND = "'{}' not found."
 
 
@@ -178,24 +177,26 @@ class PickingUpAndPuttingDown(JourneyCase):
         self.assertEqual(where(purse), self.room)
         self.assertIn("You pick up Leather Purse.", self.telnet(self.hobb, "get Leather Purse"))
 
-        self.assertIn("Get what?", self.telnet(self.ysmay, "get"))
-        self.assertIn("Drop what?", self.telnet(self.ysmay, "drop"))
+        self.assertEqual(
+            "get <target>\nget <target> from <container>", self.telnet(self.ysmay, "get").strip()
+        )
+        self.assertEqual("drop <target>", self.telnet(self.ysmay, "drop").strip())
         # An absent name is answered once (Evennia's own search used to say it too).
         told = self.telnet(self.ysmay, "get Nothing")
-        self.assertEqual(told.count(NOT_HERE.format("Nothing")), 1, told)
-        self.assertIn(NOT_HERE.format("Nothing"), self.telnet(self.ysmay, "drop Nothing"))
+        self.assertEqual(told.count(NOT_FOUND.format("Nothing")), 1, told)
+        self.assertIn(NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "drop Nothing"))
         # Two of a name: Evennia's numbered list, and nothing is picked up.
         floor_item(self.room, "Brass Lantern")
         told = self.telnet(self.ysmay, "get Brass Lantern")
         self.assertIn("More than one match for 'Brass Lantern' (please narrow target):", told)
-        self.assertNotIn("Could not find", told)
+        self.assertNotIn("not found", told)
         self.assertEqual(where(self.lantern), self.room)
         # A thing on the floor is not hers to drop, and a plain object is not an item.
         self.assertIn(
-            NOT_HERE.format("Brass Lantern"), self.telnet(self.ysmay, "drop Brass Lantern")
+            NOT_FOUND.format("Brass Lantern"), self.telnet(self.ysmay, "drop Brass Lantern")
         )
         ObjectDBFactory(db_key="Loose Stone", location=self.room)
-        self.assertIn("That can't be picked up.", self.telnet(self.ysmay, "get Loose Stone"))
+        self.assertIn("That is not a valid target.", self.telnet(self.ysmay, "get Loose Stone"))
 
     def test_the_web_names_the_thing_by_its_row(self) -> None:
         picked = self.web(self.ysmay, "get", menu_target=items_wire(self.lantern))
@@ -212,7 +213,7 @@ class PickingUpAndPuttingDown(JourneyCase):
         self.assertIn("That belongs to someone else.", refused.detail.message)
         nothing = self.web(self.ysmay, "get", menu_target={"kind": "items", "target_id": 999999999})
         self.assertFalse(nothing.detail.success)
-        self.assertIn("That isn't available.", nothing.detail.message)
+        self.assertIn("not found.", nothing.detail.message)
 
 
 class DressingAndPacking(JourneyCase):
@@ -246,12 +247,14 @@ class DressingAndPacking(JourneyCase):
         self.assertFalse(worn_by(self.ysmay, self.shirt))
         self.assertIn("You are not wearing that.", self.telnet(self.ysmay, "remove Linen Shirt"))
 
-        self.assertIn("Wear what?", self.telnet(self.ysmay, "wear"))
-        self.assertIn("Remove what?", self.telnet(self.ysmay, "remove"))
-        self.assertIn(NOT_HERE.format("Nothing"), self.telnet(self.ysmay, "wear Nothing"))
+        self.assertEqual(
+            "wear outfit <outfit>\nwear <target>", self.telnet(self.ysmay, "wear").strip()
+        )
+        self.assertEqual("remove <target>", self.telnet(self.ysmay, "remove").strip())
+        self.assertIn(NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "wear Nothing"))
         ObjectDBFactory(db_key="Pebble", location=self.ysmay)
-        self.assertIn("That can't be equipped.", self.telnet(self.ysmay, "wear Pebble"))
-        self.assertIn("That can't be removed.", self.telnet(self.ysmay, "remove Pebble"))
+        self.assertIn("That is not a valid target.", self.telnet(self.ysmay, "wear Pebble"))
+        self.assertIn("That is not a valid target.", self.telnet(self.ysmay, "remove Pebble"))
 
         # Dropped while worn, the shirt comes off and lands on the floor.
         self.telnet(self.ysmay, "wear Linen Shirt")
@@ -270,7 +273,7 @@ class DressingAndPacking(JourneyCase):
             "You change into Court Attire.", self.telnet(self.ysmay, "wear OUTFIT court attire")
         )
         self.assertIn(
-            "You have no outfit named 'Nothing'.", self.telnet(self.ysmay, "wear outfit Nothing")
+            NOT_FOUND.format("outfit Nothing"), self.telnet(self.ysmay, "wear outfit Nothing")
         )
 
     def test_undress_takes_everything_off(self) -> None:
@@ -302,11 +305,12 @@ class DressingAndPacking(JourneyCase):
 
     def test_what_will_not_go_in(self) -> None:
         self.assertIn(
-            "That isn't a container.", self.telnet(self.ysmay, "put Brass Coin in Linen Shirt")
+            NOT_FOUND.format("Linen Shirt"),
+            self.telnet(self.ysmay, "put Brass Coin in Linen Shirt"),
         )
         ObjectDBFactory(db_key="Pebble", location=self.ysmay)
         self.assertIn(
-            "That isn't a container.", self.telnet(self.ysmay, "put Brass Coin in Pebble")
+            NOT_FOUND.format("Pebble"), self.telnet(self.ysmay, "put Brass Coin in Pebble")
         )
         self.bag.is_open = False
         self.bag.save(update_fields=["is_open"])
@@ -329,22 +333,24 @@ class DressingAndPacking(JourneyCase):
             "That container is already full.", self.telnet(self.ysmay, "put Tin Coin in Canvas Bag")
         )
 
-        self.assertIn("Put what in what?", self.telnet(self.ysmay, "put"))
-        self.assertIn("Usage: put <item> in <container>", self.telnet(self.ysmay, "put Brass Coin"))
-        self.assertIn("Withdraw what?", self.telnet(self.ysmay, "withdraw"))
-        self.assertIn(
-            "Usage: withdraw <item> from <container>", self.telnet(self.ysmay, "withdraw Tin Coin")
+        self.assertEqual("put <target> in <container>", self.telnet(self.ysmay, "put").strip())
+        self.assertEqual(
+            "put <target> in <container>", self.telnet(self.ysmay, "put Brass Coin").strip()
+        )
+        self.assertEqual(
+            "withdraw coins <amount>\nwithdraw <target> from <container>",
+            self.telnet(self.ysmay, "withdraw").strip(),
         )
         self.assertIn(
-            "Could not find 'Tin Coin' in 'Canvas Bag'.",
+            NOT_FOUND.format("Tin Coin"),
             self.telnet(self.ysmay, "withdraw Tin Coin from Canvas Bag"),
         )
         self.assertIn(
-            NOT_HERE.format("Nothing"), self.telnet(self.ysmay, "put Tin Coin in Nothing")
+            NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "put Tin Coin in Nothing")
         )
         # Hobb cannot reach into a bag she carries.
         self.assertIn(
-            NOT_HERE.format("Canvas Bag"), self.telnet(self.hobb, "get Brass Coin from Canvas Bag")
+            NOT_FOUND.format("Canvas Bag"), self.telnet(self.hobb, "get Brass Coin from Canvas Bag")
         )
 
     def test_the_web_wears_and_packs_by_row(self) -> None:
@@ -366,7 +372,7 @@ class DressingAndPacking(JourneyCase):
         # A packed thing is named with the bag it sits in; bare, it is out of scope.
         bare = self.web(self.ysmay, "take_out", menu_target=items_wire(self.coin))
         self.assertFalse(bare.detail.success)
-        self.assertIn("That isn't available.", bare.detail.message)
+        self.assertIn("not found.", bare.detail.message)
         unpacked = self.web(
             self.ysmay,
             "take_out",
@@ -378,7 +384,7 @@ class DressingAndPacking(JourneyCase):
             self.ysmay, "put_in", menu_target=items_wire(self.coin), container_item_id=self.shirt.pk
         )
         self.assertFalse(not_a_bag.detail.success)
-        self.assertIn("That isn't available.", not_a_bag.detail.message)
+        self.assertIn("not found.", not_a_bag.detail.message)
 
 
 class UsingWhatSheCarries(JourneyCase):
@@ -427,7 +433,7 @@ class UsingWhatSheCarries(JourneyCase):
         # The last swallow destroys the draught; there is nothing left to use.
         self.assertFalse(ItemInstance.objects.in_play().filter(pk=self.draught.pk).exists())
         self.assertIn(
-            NOT_HERE.format("Warming Draught"), self.telnet(self.ysmay, "use Warming Draught")
+            NOT_FOUND.format("Warming Draught"), self.telnet(self.ysmay, "use Warming Draught")
         )
 
     def test_what_cannot_be_used_or_is_not_in_hand(self) -> None:
@@ -442,8 +448,8 @@ class UsingWhatSheCarries(JourneyCase):
             charges=0,
         )
         self.assertIn("That item has no uses left.", self.telnet(self.ysmay, "use Empty Vial"))
-        self.assertIn("Use what?", self.telnet(self.ysmay, "use"))
-        self.assertIn(NOT_HERE.format("Nothing"), self.telnet(self.ysmay, "use Nothing"))
+        self.assertEqual("use <item> [on <target>]", self.telnet(self.ysmay, "use").strip())
+        self.assertIn(NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "use Nothing"))
         self.telnet(self.ysmay, "drop Warming Draught")
         self.assertIn("You aren't holding that.", self.telnet(self.ysmay, "use Warming Draught"))
         self.assertIn("You aren't holding that.", self.telnet(self.hobb, "use Warming Draught"))
@@ -472,7 +478,7 @@ class UsingWhatSheCarries(JourneyCase):
         ConditionInstanceFactory(target=self.hobb, condition=hidden)
         # A hidden Hobb is answered as an absent one (#5350).
         self.assertIn(
-            NOT_HERE.format("Hobb"), self.telnet(self.ysmay, "use Soothing Salve on Hobb")
+            NOT_FOUND.format("Hobb"), self.telnet(self.ysmay, "use Soothing Salve on Hobb")
         )
         self.assertEqual(charges_of(self.salve), 1)
 
@@ -480,7 +486,7 @@ class UsingWhatSheCarries(JourneyCase):
         self.hobb.location = elsewhere
         self.hobb.save()
         self.assertIn(
-            NOT_HERE.format("Hobb"), self.telnet(self.ysmay, "use Soothing Salve on Hobb")
+            NOT_FOUND.format("Hobb"), self.telnet(self.ysmay, "use Soothing Salve on Hobb")
         )
 
     def test_a_whetstone_is_for_a_blade(self) -> None:
@@ -664,37 +670,62 @@ class HandingThingsOver(JourneyCase):
                 template=locket, holder_character_sheet=sheet_of(self.ysmay)
             ).exists()
         )
-        usage = "Usage: gm grant item <character>=<item template name>"
-        self.assertIn(usage, self.telnet(self.ravenna, "gm grant item"))
-        self.assertIn(usage, self.telnet(self.ravenna, "gm grant item Ysmay"))
+        usage = "gm grant item <target>= <template>"
+        self.assertEqual(usage, self.telnet(self.ravenna, "gm grant item").strip())
+        self.assertEqual(usage, self.telnet(self.ravenna, "gm grant item Ysmay").strip())
         self.assertIn(
-            "No item template found named 'Nothing'.",
-            self.telnet(self.ravenna, "gm grant item Ysmay=Nothing"),
+            NOT_FOUND.format("Nothing"), self.telnet(self.ravenna, "gm grant item Ysmay=Nothing")
         )
         # Once, and typed: the action's own line, not Evennia's bare one (tranche 10). The
         # frames are what the web composer receives for the typed line.
         box = self.mailbox(self.ravenna)
         first_frame = len(box.calls)
         self.assertEqual(
-            NOT_HERE.format("Nobody"),
+            NOT_FOUND.format("Nobody"),
             self.telnet(self.ravenna, "gm grant item Nobody=Silver Locket").strip(),
         )
         self.assertEqual(
-            box.calls[first_frame:], [(((NOT_HERE.format("Nobody"), {"type": "error"}),), {})]
+            box.calls[first_frame:],
+            [
+                (((NOT_FOUND.format("Nobody"), {"type": "error"}),), {}),
+                (
+                    (None,),
+                    {
+                        "command_error": {
+                            "error": NOT_FOUND.format("Nobody"),
+                            "command": "gm grant item Nobody=Silver Locket",
+                        }
+                    },
+                ),
+            ],
         )
         # Two of a name: one typed line asking her to narrow it, and nothing granted.
         self.make_player("Twin", room=self.room)
         self.make_player("Twin", room=self.room)
         first_frame = len(box.calls)
-        narrow = "More than one match for 'Twin' (please narrow target)."
+        narrow = "More than one match for 'Twin' (please narrow target):\n 1-Twin\n 2-Twin"
         self.assertEqual(
             narrow, self.telnet(self.ravenna, "gm grant item Twin=Silver Locket").strip()
         )
-        self.assertEqual(box.calls[first_frame:], [(((narrow, {"type": "error"}),), {})])
+        self.assertEqual(
+            box.calls[first_frame:],
+            [
+                (((narrow, {"type": "error"}),), {}),
+                (
+                    (None,),
+                    {
+                        "command_error": {
+                            "error": narrow,
+                            "command": "gm grant item Twin=Silver Locket",
+                        }
+                    },
+                ),
+            ],
+        )
         self.assertEqual(ItemInstance.objects.filter(template=locket).count(), 1)
         ObjectDBFactory(db_key="Pebble", location=self.room)
         self.assertIn(
-            "That is not a character.",
+            NOT_FOUND.format("Pebble"),
             self.telnet(self.ravenna, "gm grant item Pebble=Silver Locket"),
         )
 
@@ -1118,22 +1149,19 @@ class KeepingAWardrobe(JourneyCase):
 
     def test_an_outfit_is_saved_edited_worn_and_deleted(self) -> None:
         self.assertIn("You have no saved outfits.", self.telnet(self.ysmay, "outfit"))
-        usage = "Usage: outfit save <name> wardrobe=<id>"
+        usage = "outfit save <wardrobe> as <name>"
         self.assertIn(usage, self.telnet(self.ysmay, "outfit save"))
         self.assertIn(usage, self.telnet(self.ysmay, "outfit save Court Attire"))
-        # Once, not twice: the dbref search had said "Could not find" first.
         self.assertEqual(
-            "You aren't holding that wardrobe.",
-            self.telnet(self.ysmay, "outfit save Court Attire wardrobe=999999").strip(),
+            NOT_FOUND.format("Attic Chest"),
+            self.telnet(self.ysmay, "outfit save Attic Chest as Court Attire").strip(),
         )
 
         # What she wears now is the outfit.
         self.telnet(self.ysmay, "wear Linen Shirt")
         self.assertIn(
             "Saved outfit 'Court Attire'.",
-            self.telnet(
-                self.ysmay, f"outfit save Court Attire wardrobe={self.wardrobe.game_object_id}"
-            ),
+            self.telnet(self.ysmay, "outfit save Cedar Wardrobe as Court Attire"),
         )
         outfit = Outfit.objects.get(character_sheet=sheet_of(self.ysmay), name="Court Attire")
         self.assertEqual(
@@ -1147,45 +1175,49 @@ class KeepingAWardrobe(JourneyCase):
         # Renamed, a slot taken out and put back.
         self.assertIn(
             "Renamed to 'Gala Dress'.",
-            self.telnet(self.ysmay, f"outfit rename {outfit.pk}=Gala Dress"),
+            self.telnet(self.ysmay, f"outfit rename #{outfit.pk}=Gala Dress"),
         )
-        self.assertIn("No such outfit.", self.telnet(self.ysmay, "outfit rename 999999=Nothing"))
-        self.assertIn(usage, self.telnet(self.ysmay, "outfit rename abc=Nothing"))
-        self.assertIn(usage, self.telnet(self.ysmay, f"outfit rename {outfit.pk}="))
+        self.assertIn(
+            NOT_FOUND.format("Nothing"), self.telnet(self.ysmay, "outfit rename Nothing=Frock")
+        )
+        self.assertIn("outfit rename", self.telnet(self.ysmay, "outfit rename Gala Dress"))
         self.assertIn(
             "Slot removed.",
-            self.telnet(self.ysmay, f"outfit removeslot {outfit.pk} region=torso layer=base"),
+            self.telnet(
+                self.ysmay, "outfit removeslot Gala Dress body_region=torso equipment_layer=base"
+            ),
         )
         self.assertEqual(self.slots_of(outfit), [])
-        self.assertIn(usage, self.telnet(self.ysmay, f"outfit removeslot {outfit.pk} region=torso"))
+        self.assertIn(
+            "'equipment_layer' must be one of:",
+            self.telnet(self.ysmay, "outfit removeslot Gala Dress body_region=torso"),
+        )
         self.assertIn(
             "Slot added.",
             self.telnet(
                 self.ysmay,
-                f"outfit addslot {outfit.pk} item={self.shirt.game_object_id} "
-                "region=torso layer=base",
+                "outfit addslot Linen Shirt to Gala Dress body_region=torso equipment_layer=base",
             ),
         )
         self.assertEqual(
             self.slots_of(outfit), [(self.shirt.pk, BodyRegion.TORSO, EquipmentLayer.BASE)]
         )
         self.assertEqual(
-            "You aren't holding that item.",
+            NOT_FOUND.format("Fur Coat"),
             self.telnet(
-                self.ysmay, f"outfit addslot {outfit.pk} item=999999 region=torso layer=base"
+                self.ysmay,
+                "outfit addslot Fur Coat to Gala Dress body_region=torso equipment_layer=base",
             ).strip(),
         )
-        self.assertIn(usage, self.telnet(self.ysmay, f"outfit addslot {outfit.pk} item=1"))
 
-        # Worn back by number, the room watching; undressed the same way.
+        # Worn back by name, the room watching; undressed the same way.
         self.telnet(self.ysmay, "remove Linen Shirt")
         self.assertFalse(worn_by(self.ysmay, self.shirt))
-        self.telnet(self.ysmay, f"outfit wear {outfit.pk}")
+        self.telnet(self.ysmay, "outfit wear Gala Dress")
         self.assertTold(self.hobb, "Ysmay changes into Gala Dress.")
         self.assertTrue(worn_by(self.ysmay, self.shirt))
-        self.assertIn(usage, self.telnet(self.ysmay, "outfit wear abc"))
-        self.assertIn(
-            "That outfit no longer exists.", self.telnet(self.ysmay, "outfit wear 999999")
+        self.assertEqual(
+            NOT_FOUND.format("999999"), self.telnet(self.ysmay, "outfit wear 999999").strip()
         )
         self.telnet(self.ysmay, "outfit undress")
         self.assertTold(self.hobb, "Ysmay undresses.")
@@ -1193,16 +1225,13 @@ class KeepingAWardrobe(JourneyCase):
 
         # Presenting needs an event that exists; deleting leaves the clothes alone.
         self.assertIn(
-            "Usage: outfit present <id> event=<event id>.",
-            self.telnet(self.ysmay, f"outfit present {outfit.pk}"),
+            "outfit present <outfit> at <event>", self.telnet(self.ysmay, "outfit present Gala")
         )
-        self.assertIn(
-            "That event no longer exists.",
-            self.telnet(self.ysmay, f"outfit present {outfit.pk} event=999999"),
+        self.assertEqual(
+            NOT_FOUND.format("Nowhere"),
+            self.telnet(self.ysmay, "outfit present Gala Dress at Nowhere").strip(),
         )
-        self.assertIn("Outfit deleted.", self.telnet(self.ysmay, f"outfit delete {outfit.pk}"))
+        self.assertIn("Outfit deleted.", self.telnet(self.ysmay, "outfit delete Gala Dress"))
         self.assertFalse(Outfit.objects.filter(pk=outfit.pk).exists())
         self.assertTrue(ItemInstance.objects.filter(pk=self.shirt.pk).exists())
-        self.assertIn(
-            "Unknown outfit action 'frobnicate'.", self.telnet(self.ysmay, "outfit frobnicate")
-        )
+        self.assertIn("outfit undress", self.telnet(self.ysmay, "outfit frobnicate"))

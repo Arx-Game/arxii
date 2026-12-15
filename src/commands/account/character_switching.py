@@ -7,7 +7,7 @@ from typing import ClassVar
 from evennia import Command
 
 
-class CmdIC(Command):  # ty: ignore[invalid-base]
+class CmdIC(Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command: puppeting a character happens before any character can act, so there is no actor
     """
     Switch to controlling a character.
 
@@ -76,7 +76,7 @@ class CmdIC(Command):  # ty: ignore[invalid-base]
         self.caller.msg(message)
 
 
-class CmdCharacters(Command):  # ty: ignore[invalid-base]
+class CmdCharacters(Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command: it lists the account's characters, so there is no actor
     """
     List your available characters.
 

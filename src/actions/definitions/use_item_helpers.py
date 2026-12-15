@@ -14,6 +14,7 @@ from actions.definitions.item_helpers import (
     resolve_item_instance,
     resolve_typed_item,
 )
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.prerequisites import (
     NOT_HOLDING_MESSAGE,
     OnUseTargetPrerequisite,
@@ -26,6 +27,7 @@ from actions.target_resolution import (
     character_for_web_ref,
     resolve_menu_target,
 )
+from actions.types import character_of
 from flows.events.payloads import ActionIntentPayload
 from flows.object_states.item_state import ItemState
 from world.conditions.services import can_perceive
@@ -102,7 +104,8 @@ def use_target(
 ) -> tuple[ObjectDB | None, str]:
     """Resolve explicit effect-target identity in this action's actual scope."""
     if MENU_TARGET_KEY not in kwargs:
-        value = kwargs.get("target")
+        # A typed line binds a person as a ``PersonInput``: the effect lands on the character.
+        value = character_of(kwargs.get("target"))
         return (value, "") if value is None or isinstance(value, ObjectDB) else (None, UNAVAILABLE)
     kind = item.template.on_use_target_kind
     if kind is None:
@@ -284,7 +287,7 @@ class _UseBound(Prerequisite):
             failures.append(str(exc))
         item = use_source(actor, kwargs)
         if item is None:
-            failures.append(UNAVAILABLE if MENU_TARGET_KEY in kwargs else "Use what?")
+            failures.append(UNAVAILABLE if MENU_TARGET_KEY in kwargs else TARGET_MISSING_MESSAGE)
             return False, "; ".join(failures)
         typed = MENU_TARGET_KEY in kwargs
         if (

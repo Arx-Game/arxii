@@ -184,6 +184,7 @@ from actions.definitions.covenants import (
 from actions.definitions.crafting import (
     AttachFacetAction,
     AttachStyleAction,
+    CraftQuoteAction,
     CreateItemAction,
     CutGemAction,
     DetachFacetAction,
@@ -478,6 +479,7 @@ from actions.definitions.outfits import (
     AddOutfitSlotAction,
     ApplyOutfitAction,
     DeleteOutfitAction,
+    ListOutfitsAction,
     RemoveOutfitSlotAction,
     RenameOutfitAction,
     SaveOutfitAction,
@@ -887,9 +889,11 @@ _ALL_ACTIONS: list[Action] = [
     AttachStyleAction(),
     CreateItemAction(),
     # #3006 Task 3 — gem cutting is player-reachable.
+    CraftQuoteAction(),
     CutGemAction(),
     ApplyOutfitAction(),
     UndressAction(),
+    ListOutfitsAction(),
     # #1866 — outfit CRUD telnet coverage.
     SaveOutfitAction(),
     RenameOutfitAction(),

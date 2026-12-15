@@ -16,9 +16,11 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.definitions.item_helpers import resolve_item_instance
+from actions.definitions.item_helpers import MENU_TARGET_KEY, resolve_item_instance
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Target
-from actions.inputs.shapes import PersonSeen
+from actions.inputs.requirements import IsItem
+from actions.inputs.shapes import Carried, PersonSeen
 from actions.prerequisites import resolve_actor_sheet
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
@@ -54,6 +56,10 @@ class WithdrawCoinsAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "amount": Number(minimum=1, reader=parse_coppers),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -62,7 +68,7 @@ class WithdrawCoinsAction(Action):
     ) -> ActionResult:
         amount = _positive_amount(kwargs)
         if amount is None:
-            return ActionResult(success=False, message="Withdraw how much?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         sheet = resolve_actor_sheet(actor)
         if sheet is None:
@@ -102,7 +108,9 @@ class DepositCoinsAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+    }
 
     def execute(
         self,
@@ -112,11 +120,11 @@ class DepositCoinsAction(Action):
     ) -> ActionResult:
         target = kwargs.get("target")
         if target is None:
-            return ActionResult(success=False, message="Deposit what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         item_instance = resolve_item_instance(target)
         if item_instance is None:
-            return ActionResult(success=False, message="That can't be deposited.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         sheet = resolve_actor_sheet(actor)
         if sheet is None:
@@ -171,7 +179,7 @@ class GiveCoinsAction(Action):
         recipient = character_of(kwargs.get("recipient"))
         amount = _positive_amount(kwargs)
         if recipient is None or amount is None:
-            return ActionResult(success=False, message="Give how much to whom?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         actor_sheet = resolve_actor_sheet(actor)
         if actor_sheet is None:

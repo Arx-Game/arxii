@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db.models import Prefetch
 
 from actions.base import Action
+from actions.definitions.item_helpers import HELD_ITEM, OWN_MARKING, OWN_OUTFIT, WORN_ITEM
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+)
+from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from world.events.models import Event
+from world.items.constants import BodyRegion
 from world.items.exceptions import FashionPresentationError
-from world.items.models import FashionPresentation, Outfit
+from world.items.models import FashionPresentation
 from world.items.services.fashion_presentation import (
     judge_presentation as judge_presentation_service,
     present_outfit as present_outfit_service,
@@ -22,8 +31,15 @@ from world.items.services.fashion_presentation import (
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-# ShowcaseAction mode token for clearing the toggle (piece/ensemble ride ShowcaseMode).
-_MODE_OFF = "off"
+# The events a presentation may be made at, and the presentations a judge may endorse, each
+# named as its row is: an event by its name, a presentation by the event it was made at (the
+# numbered list or ``#id`` tells two at one event apart).
+EVENT = NamedRow(Event, lambda _: Event.objects.all())
+PRESENTATION = NamedRow(
+    FashionPresentation,
+    lambda _: FashionPresentation.objects.select_related("event"),
+    name_field="event.name",
+)
 
 
 @dataclass
@@ -42,27 +58,21 @@ class PresentOutfitAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "outfit": Target(OWN_OUTFIT, optional=True),
+        "event": Record(EVENT),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        event_id = kwargs.get("event_id")
-        if event_id is None:
-            return ActionResult(success=False, message="Present at which event?")
-        try:
-            event = Event.objects.get(pk=event_id)
-        except Event.DoesNotExist:
-            return ActionResult(success=False, message="That event no longer exists.")
-
-        outfit_id = kwargs.get("outfit_id")
-        outfit: Outfit | None = None
-        if outfit_id is not None:
-            try:
-                outfit = Outfit.objects.get(pk=outfit_id)
-            except Outfit.DoesNotExist:
-                return ActionResult(success=False, message="That outfit no longer exists.")
+        event = kwargs.get("event")
+        if event is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        outfit = kwargs.get("outfit")
 
         presenter = actor.sheet_data
 
@@ -95,19 +105,17 @@ class JudgePresentationAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {"presentation": Record(PRESENTATION)}
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        presentation_id = kwargs.get("presentation_id")
-        if presentation_id is None:
-            return ActionResult(success=False, message="Judge which presentation?")
-        try:
-            presentation = FashionPresentation.objects.get(pk=presentation_id)
-        except FashionPresentation.DoesNotExist:
-            return ActionResult(success=False, message="That presentation no longer exists.")
+        presentation = kwargs.get("presentation")
+        if presentation is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         judge = actor.sheet_data
 
@@ -139,14 +147,20 @@ class ShowcaseAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    # A piece, an outfit, or neither: ``off`` clears the toggle, and with nothing named the
+    # action says what is showcased now.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(HELD_ITEM, optional=True),
+        "outfit": Target(OWN_OUTFIT, optional=True),
+        "off": Flag(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.items.constants import ShowcaseMode  # noqa: PLC0415
-        from world.items.models import ItemInstance  # noqa: PLC0415
         from world.items.services.fashion_showcase import (  # noqa: PLC0415
             clear_showcase,
             set_showcase_ensemble,
@@ -154,38 +168,53 @@ class ShowcaseAction(Action):
         )
 
         sheet = actor.sheet_data
-        mode = kwargs.get("mode")
-        if mode == _MODE_OFF:
+        if kwargs.get("off"):
             was_on = clear_showcase(sheet)
             msg = "You stop showcasing." if was_on else "You weren't showcasing anything."
             return ActionResult(success=True, message=msg)
-        if mode == ShowcaseMode.PIECE:
-            item_id = kwargs.get("item_id")
-            item = (
-                ItemInstance.objects.in_play()
-                .filter(pk=item_id, holder_character_sheet=sheet)
-                .first()
-            )
-            if item is None:
-                return ActionResult(success=False, message="You don't hold that piece.")
+        item = kwargs.get("item")
+        if item is not None:
             set_showcase_piece(sheet, item)
             return ActionResult(
                 success=True,
                 message=f"You begin showcasing {item.display_name} — your entrances "
                 "now stake cachet on it.",
             )
-        if mode == ShowcaseMode.ENSEMBLE:
-            outfit_id = kwargs.get("outfit_id")
-            outfit = Outfit.objects.filter(pk=outfit_id, character_sheet=sheet).first()
-            if outfit is None:
-                return ActionResult(success=False, message="You have no such outfit.")
+        outfit = kwargs.get("outfit")
+        if outfit is not None:
             set_showcase_ensemble(sheet, outfit)
             return ActionResult(
                 success=True,
                 message=f"You begin showcasing the {outfit.name} ensemble — your "
                 "entrances now stake cachet on it.",
             )
-        return ActionResult(success=False, message="Showcase what? (a piece, an ensemble, or off)")
+        return ActionResult(success=True, message=_showcase_status(sheet))
+
+
+def _showcase_status(sheet: Any) -> str:
+    """What the character is showcasing now, with her cachet."""
+    from world.items.models import ShowcaseState  # noqa: PLC0415
+    from world.items.services.fashion_showcase import get_or_create_wallet  # noqa: PLC0415
+
+    wallet = get_or_create_wallet(sheet)
+    state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
+    if state is None:
+        return f"You are not showcasing anything. Cachet: {wallet.balance}."
+    if state.item is not None:
+        subject = f"the piece {state.item.display_name}"
+    elif state.outfit is not None:
+        subject = f"the {state.outfit.name} ensemble"
+    else:
+        subject = "nothing in particular"
+    return f"You are showcasing {subject}. Cachet: {wallet.balance}."
+
+
+# What show and conceal name: a body part, a worn piece or one of the wearer's own markings.
+_SHOW_INPUTS: dict[str, InputKind] = {
+    "body_region": Choice(BodyRegion, optional=True),
+    "item": Target(WORN_ITEM, optional=True),
+    "marking": Target(OWN_MARKING, optional=True),
+}
 
 
 @dataclass
@@ -208,6 +237,9 @@ class RevealAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    # One of the three is named; a form of the command reads each.
+    inputs: ClassVar[dict[str, InputKind]] = _SHOW_INPUTS
+
     def execute(
         self,
         actor: ObjectDB,
@@ -218,19 +250,17 @@ class RevealAction(Action):
 
         sheet = resolve_actor_sheet(actor)
         if sheet is None or sheet.character_id is None:
-            return ActionResult(success=False, message="You have nothing to show.")
-        marking_id = kwargs.get("marking_id")
-        if marking_id is not None:
-            return self._show_marking(actor, sheet, marking_id, context)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
+        marking = kwargs.get("marking")
+        if marking is not None:
+            return self._show_region(actor, sheet, marking.body_region, context, label=marking.name)
         body_region = kwargs.get("body_region")
         if body_region is not None:
             return self._show_region(actor, sheet, body_region, context, label=None)
-        item_id = kwargs.get("item_id")
-        if item_id is not None:
-            return self._show_item(actor, sheet, item_id, context)
-        return ActionResult(
-            success=False, message="Show what? (a body part, a worn piece, or a marking)"
-        )
+        item = kwargs.get("item")
+        if item is not None:
+            return self._show_item(actor, sheet, item.pk, context)
+        return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
     def _show_region(
         self,
@@ -244,8 +274,6 @@ class RevealAction(Action):
         from world.items.constants import BodyRegion  # noqa: PLC0415
         from world.items.services.visibility import is_see_through  # noqa: PLC0415
 
-        if body_region not in BodyRegion.values:
-            return ActionResult(success=False, message="You have no such body part.")
         rows = _equipped_rows(sheet)
         blockers = [
             row for row in rows if row.body_region == body_region and not is_see_through(row)
@@ -274,7 +302,7 @@ class RevealAction(Action):
         rows = _equipped_rows(sheet)
         mine = [row for row in rows if row.item_instance_id == item_id]
         if not mine:
-            return ActionResult(success=False, message="You aren't wearing that.")
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
         blockers = _blockers_above(rows, mine)
         if not blockers:
             return ActionResult(success=False, message="That is already plainly visible.")
@@ -292,18 +320,6 @@ class RevealAction(Action):
             message=f"You show {piece.display_name} — it counts for all to see now.",
         )
 
-    def _show_marking(
-        self,
-        actor: ObjectDB,
-        sheet: Any,
-        marking_id: Any,
-        context: ActionContext | None,
-    ) -> ActionResult:
-        marking = _own_marking(sheet, marking_id)
-        if marking is None:
-            return ActionResult(success=False, message="You bear no such marking.")
-        return self._show_region(actor, sheet, marking.body_region, context, label=marking.name)
-
 
 @dataclass
 class CoverUpAction(Action):
@@ -320,6 +336,8 @@ class CoverUpAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _SHOW_INPUTS
+
     def execute(
         self,
         actor: ObjectDB,
@@ -330,24 +348,19 @@ class CoverUpAction(Action):
 
         sheet = resolve_actor_sheet(actor)
         if sheet is None or sheet.character_id is None:
-            return ActionResult(success=False, message="You have nothing to conceal.")
-        marking_id = kwargs.get("marking_id")
-        if marking_id is not None:
-            marking = _own_marking(sheet, marking_id)
-            if marking is None:
-                return ActionResult(success=False, message="You bear no such marking.")
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
+        marking = kwargs.get("marking")
+        if marking is not None:
             return self._conceal_region(
                 actor, sheet, marking.body_region, context, label=marking.name
             )
         body_region = kwargs.get("body_region")
         if body_region is not None:
             return self._conceal_region(actor, sheet, body_region, context, label=None)
-        item_id = kwargs.get("item_id")
-        if item_id is not None:
-            return self._conceal_item(actor, sheet, item_id, context)
-        return ActionResult(
-            success=False, message="Conceal what? (a body part, a worn piece, or a marking)"
-        )
+        item = kwargs.get("item")
+        if item is not None:
+            return self._conceal_item(actor, sheet, item.pk, context)
+        return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
     def _conceal_region(
         self,
@@ -361,8 +374,6 @@ class CoverUpAction(Action):
         from world.items.constants import BodyRegion  # noqa: PLC0415
         from world.items.services.visibility import is_see_through  # noqa: PLC0415
 
-        if body_region not in BodyRegion.values:
-            return ActionResult(success=False, message="You have no such body part.")
         rows = _equipped_rows(sheet)
         at_region = [row for row in rows if row.body_region == body_region]
         opened = [row for row in at_region if row.opened_at is not None]
@@ -398,7 +409,7 @@ class CoverUpAction(Action):
         rows = _equipped_rows(sheet)
         mine = [row for row in rows if row.item_instance_id == item_id]
         if not mine:
-            return ActionResult(success=False, message="You aren't wearing that.")
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
         opened_above = _blockers_above(rows, mine, opened_only=True)
         _close_rows(opened_above)
         _refresh_equipment(actor)
@@ -481,12 +492,3 @@ def _close_rows(rows: list) -> None:
 def _refresh_equipment(actor: ObjectDB) -> None:
     """Invalidate the wearer's cached equipment handler after state changes."""
     actor.equipped_items.invalidate()
-
-
-def _own_marking(sheet: Any, marking_id: Any) -> Any:
-    """One of the wearer's own TRUE-form markings, or None."""
-    from world.forms.models import FormMarking, FormType  # noqa: PLC0415
-
-    return FormMarking.objects.filter(
-        pk=marking_id, form__character=sheet, form__form_type=FormType.TRUE
-    ).first()

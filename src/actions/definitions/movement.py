@@ -26,15 +26,25 @@ from actions.definitions.room_target_helpers import (
     room_target,
     room_target_refusal,
 )
-from actions.errors import TARGET_MISSING_MESSAGE
+from actions.errors import (
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+)
 from actions.inputs.binding import offered_rows
 from actions.inputs.kinds import InputKind, Target
 from actions.inputs.requirements import IsItem
-from actions.inputs.shapes import Carried, PersonSeen
+from actions.inputs.shapes import (
+    Carried,
+    FaceScope,
+    ItemOrRoomObject,
+    KnownFace,
+    PersonSeen,
+)
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, TargetType, character_of
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType, character_of
 from commands.exceptions import CommandError
 from evennia_extensions.models import room_is_publicly_listed
 from flows.events.payloads import ActionIntentPayload
@@ -58,6 +68,7 @@ from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
 from world.items.models import ItemInstance
 from world.scenes.known_faces import known_persona
+from world.scenes.name_search import worn_persona
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import active_persona_for_sheet
 
@@ -124,8 +135,11 @@ class _ItemMovementAction(Action):
 class GetAction(_ItemMovementAction):
     """Pick up an item, retaining servant retrieval on failed reach."""
 
-    missing_target_message: ClassVar[str] = "Get what?"
-    invalid_target_message: ClassVar[str] = "That can't be picked up."
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+    }
 
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
         item = _movement_item(actor, kwargs)
@@ -152,8 +166,6 @@ class GetAction(_ItemMovementAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     def execute(
         self,
@@ -204,8 +216,11 @@ class GetAction(_ItemMovementAction):
 class DropAction(_ItemMovementAction):
     """Drop physically possessed items, including worn equipment."""
 
-    missing_target_message: ClassVar[str] = "Drop what?"
-    invalid_target_message: ClassVar[str] = "That can't be dropped."
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(Carried(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+    }
     validate: ClassVar[Callable[[CharacterState, ItemState], VaultDetails | None]] = staticmethod(
         validate_drop
     )
@@ -224,8 +239,6 @@ class DropAction(_ItemMovementAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     def execute(
         self,
@@ -788,6 +801,44 @@ class StopTravelAction(Action):
         actor.ndb.active_travel_token = None
         actor.ndb.active_travel_task = None
         return ActionResult(success=True, message="You stop where you are.")
+
+
+@dataclass
+class TravelToPersonAction(Action):
+    """Auto-walk to wherever a named character is (#2163, #5403).
+
+    The person is a face the actor knows (``KnownFace``). Somebody who shows another face is not
+    walked to under this name, and a face with no character in a room has nowhere to walk to.
+    The walk itself is ``TravelAction``'s.
+    """
+
+    key: str = "travel_to_person"
+    name: str = "Travel to Someone"
+    icon: str = "route"
+    category: str = "movement"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "person": Target(KnownFace(FaceScope.ANYWHERE)),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        person = kwargs.get("person")
+        if not isinstance(person, PersonInput):
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        if person.persona != worn_persona(person.character):
+            # Somebody who shows another face is not walked to under this name (#5403).
+            return ActionResult(success=False, message=NO_PUBLIC_PATH)
+        destination = person.character.location
+        if destination is None:
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
+        return TravelAction().execute(actor, context, target=destination)
 
 
 @dataclass

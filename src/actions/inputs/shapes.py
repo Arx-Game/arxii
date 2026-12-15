@@ -797,9 +797,10 @@ class RealPerson(Shape):
 
     Wraps ``world.scenes.real_person.find_for_gm_tool`` (ADR-5403-C). Inputs are bound before
     the action's own gate runs, so the shape checks the standing itself: an actor below
-    ``minimum_level`` (staff pass) is answered as any player's search is, and the real name of
-    a masked character stays unfound. The value is a ``PersonInput`` of the character and the
-    face worn now; the web sends the face by ``<name>_persona_id``.
+    ``minimum_level`` (staff pass) is answered as any player's search is, in the room and
+    without the real name of a masked character, and the action's gate then refuses. The value
+    is a ``PersonInput`` of the character and the face worn now; the web sends the face by
+    ``<name>_persona_id``.
     """
 
     minimum_level: str
@@ -815,7 +816,6 @@ class RealPerson(Shape):
             isinstance(value, PersonInput)
             and value.persona.pk is not None
             and value.persona.character_sheet_id == value.character.pk
-            and self._standing(actor)
         )
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
@@ -823,8 +823,9 @@ class RealPerson(Shape):
 
         if not text.strip():
             return []
+        standing = self._standing(actor)
         found = find_for_gm_tool(
-            actor, text, gate_passed=self._standing(actor), global_search=True, quiet=True
+            actor, text, gate_passed=standing, global_search=standing, quiet=True
         )
         people = [person for each in found if (person := _as_person(each)) is not None]
         return [each for each in people if self.admits(actor, each, bound)]
@@ -835,8 +836,37 @@ class RealPerson(Shape):
 
 @dataclass(frozen=True)
 class ItemOrRoomObject(ItemSeen):
-    """``ItemSeen`` that also reads the typed menu's objects wire (``kind: objects``): an
-    item-backed object in the actor's room, as ``get`` and ``steal`` take it."""
+    """``ItemSeen`` that also reads the typed menu's objects wire (``kind: objects``) and finds
+    an object in the room that is no item, as ``get`` and ``steal`` take them. Such an object is
+    found and then refused by the act as not a valid target (``IsItem``), never as not there."""
+
+    @staticmethod
+    def _bare(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[ObjectDB]:
+        """The things in the actor's room that are no item, no person and no exit."""
+        room = actor.location
+        if room is None:
+            return []
+        return [
+            each
+            for each in room.contents
+            if each.character_sheet is None
+            and _item_of(each) is None
+            and not each.destination
+            and perceives(actor, each)
+        ]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if isinstance(value, ObjectDB):
+            return value in self._bare(actor)
+        return super().admits(actor, value, bound)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        found = super().named(actor, text, bound)
+        if found or self._context_given(bound):
+            return found
+        return best_named(text, self._bare(actor), lambda each: [each.key, *each.aliases.all()])
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         from actions.target_resolution import resolve_menu_target  # noqa: PLC0415
@@ -844,7 +874,9 @@ class ItemOrRoomObject(ItemSeen):
         if isinstance(raw_id, dict) and raw_id.get("kind") == MenuTargetKind.OBJECTS.value:
             request = MenuTargetRequest(MenuTargetKind.OBJECTS, raw_id.get("target_id"))
             resolved = resolve_menu_target(actor, request)
-            return None if resolved is None else resolved.item
+            if resolved is None:
+                return None
+            return resolved.item if resolved.item is not None else resolved.game_object
         return super().lookup_id(actor, raw_id, suffix)
 
 
@@ -863,7 +895,11 @@ class NamedRow(Shape):
     name_field: str = "name"
 
     def _names(self, row: Any) -> list[str]:
-        return [str(getattr(row, self.name_field))]
+        """The row's name: ``name_field`` may walk a relation (``facet.name``)."""
+        value = row
+        for part in self.name_field.split("."):
+            value = getattr(value, part)
+        return [str(value)]
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         return (
