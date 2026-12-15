@@ -307,60 +307,6 @@ DISCOVERY_ACHIEVEMENT_HELP = (
 )
 
 
-#: Help lines the form shows in place of the model's (#5555). Each says what the field
-#: does and who reads it. They live here, and not on the model, so that changing a line
-#: never makes a migration.
-CONDITION_FIELD_HELP = {
-    "description": (
-        "A reference note for staff and GMs. A player reads it in one place: the effect "
-        "summary of a technique that applies this condition, and only while Player "
-        "description is empty."
-    ),
-    "player_description": (
-        "Read by the character who has the condition: in their list of conditions, in the "
-        "prompt when the condition is harming them, and in the effect summary of a "
-        "technique that applies it. Write whole sentences to 'you'. One text serves "
-        "every stage."
-    ),
-    "observer_description": (
-        "Read by other characters in the Status line of the bearer's look, which joins every "
-        "visible condition into one sentence after the bearer's name. Write a clause that starts "
-        "with a verb, in lower case, with no full stop: 'trembles with visible fear'. "
-        "Shown only while Is visible to others is ticked."
-    ),
-    "sight_text": (
-        "Read by a character with a magical sight whose Study finds this condition on a "
-        "person, or finds it as an item's enchantment. Empty reads the condition's "
-        "name. You can use {name}, {they}, {them} and {their}."
-    ),
-    "default_duration_type": (
-        "How the condition ends. Rounds counts down in a fight. In-Game Time ends after "
-        "a number of in-character hours. Permanent stays until something removes it; "
-        "give it a daily fade below for a condition that wears off by its severity."
-    ),
-    "default_duration_value": (
-        "The number of rounds for the Rounds type, or of in-character hours for the "
-        "In-Game Time type. No other type reads it."
-    ),
-    "passive_decay_per_day": (
-        "Points of severity taken off once every real day. At 0 points the condition "
-        "ends. 0 here means it never fades."
-    ),
-    "passive_decay_max_severity": (
-        "Above this many points of severity the daily fade stops. Empty means it fades "
-        "at any severity."
-    ),
-    "passive_decay_blocked_in_engagement": (
-        "A character who is in an engagement, such as a fight, when the daily fade runs "
-        "misses that day's fade."
-    ),
-    "has_progression": (
-        "The condition has stages. Add them in the Condition stages table below. A "
-        "stage is reached by severity (Severity threshold) or by time (Rounds to next)."
-    ),
-}
-
-
 class ConditionTemplateAdminForm(forms.ModelForm):
     """A condition, refusing a sight text with something in braces that cannot be filled.
 
@@ -369,9 +315,6 @@ class ConditionTemplateAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        for name, help_text in CONDITION_FIELD_HELP.items():
-            if name in self.fields:
-                self.fields[name].help_text = help_text
         self._ask_for_retired_choices()
 
     def _ask_for_retired_choices(self) -> None:
@@ -460,29 +403,26 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             kwargs["help_text"] = PROPERTIES_HELP
         return super().formfield_for_manytomany(db_field, request, **kwargs)
 
-    #: The boxes in the order a condition is filled in (#5555): what every condition
-    #: needs first and open, then one folded box per narrow mechanic, each saying what
-    #: kind of condition it is for.
     fieldsets = [
-        (None, {"fields": ["name", "category", "get_mechanics_diagnostic"]}),
         (
-            "What people read",
+            None,
+            {"fields": ["name", "category", "description", "get_mechanics_diagnostic"]},
+        ),
+        ("Properties", {"fields": ["properties"]}),
+        (
+            "Player Descriptions",
             {
-                "fields": [
-                    "description",
-                    "player_description",
-                    "observer_description",
-                    "sight_text",
-                ],
-                "description": "Each text has a different reader. The line under each says who.",
+                "fields": ["player_description", "observer_description", "sight_text"],
+                "classes": ["collapse"],
             },
         ),
         (
-            "How long it lasts",
+            "Duration",
             {
                 "fields": [
                     "default_duration_type",
                     "default_duration_value",
+                    "upkeep_anima_per_round",
                     "passive_decay_per_day",
                     "passive_decay_max_severity",
                     "passive_decay_blocked_in_engagement",
@@ -490,19 +430,28 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Stages and stacking",
+            "Resisting",
             {
-                "fields": [
-                    "has_progression",
-                    "get_stage_effects",
-                    "is_stackable",
-                    "max_stacks",
-                    "stack_behavior",
-                ],
-                "description": (
-                    "A condition that grows by severity uses stages. A condition that "
-                    "counts applications uses stacks. Most use neither."
-                ),
+                "fields": ["resist_check_type", "resist_difficulty_level"],
+            },
+        ),
+        (
+            "Held Breath",
+            {
+                "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
+            },
+        ),
+        (
+            "Stacking",
+            {
+                "fields": ["is_stackable", "max_stacks", "stack_behavior"],
+            },
+        ),
+        (
+            "Progression",
+            {
+                "fields": ["has_progression", "get_stage_effects"],
+                "description": "If enabled, add stages using the inline below.",
             },
         ),
         (
@@ -516,51 +465,28 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Display",
+            "Aftermath",
             {
-                "fields": [
-                    "icon",
-                    "color_hex",
-                    "display_priority",
-                    "is_visible_to_others",
-                    "thumbnail",
-                ],
+                "fields": ["parent_condition"],
             },
         ),
-        ("Properties", {"fields": ["properties"]}),
+        ("Discovery", {"fields": ["discovery_achievement"]}),
         (
-            "Resisting and breaking free",
+            "Break Free",
             {
                 "fields": [
-                    "resist_check_type",
-                    "resist_difficulty_level",
                     "break_free_mode",
                     "break_free_check_type",
                     "break_free_difficulty_tenths",
                     "break_free_tenths_per_severity",
-                    "subtlety_tenths",
                 ],
                 "description": (
-                    "For a condition its target can roll against. The resist check is "
-                    "rolled when the condition is applied. "
                     "'No break-free' means it cannot be shaken off and no nudge is felt. "
                     "The difficulties are authored in tenths of one level's width; the "
                     "second adds that much per point of severity, so a stronger hold is "
                     "harder to break. What each result does to severity is set on the "
                     "Break Free outcome rows, or on the Compulsion's bands."
                 ),
-                "classes": ["collapse"],
-            },
-        ),
-        (
-            "Held breath",
-            {
-                "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
-                "description": (
-                    "For a condition that lasts only while its bearer holds their breath, "
-                    "or one that makes them breathe."
-                ),
-                "classes": ["collapse"],
             },
         ),
         (
@@ -581,25 +507,14 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "meter_preset",
                     "is_clash_lock",
                     "clash_lock_strength",
-                    "barrier_refill_percent",
                 ],
-                "description": (
-                    "For a condition that changes a fight: turn order, who an opponent "
-                    "attacks, a guard, a strike-back, a hold two sides struggle over, or "
-                    "a barrier refill."
-                ),
                 "classes": ["collapse"],
             },
         ),
         (
-            "Reactions and upkeep",
+            "Barrier",
             {
-                "fields": ["reactive_triggers", "reactive_anima_cost", "upkeep_anima_per_round"],
-                "description": (
-                    "For a ward or other condition that reacts by itself. The reactive "
-                    "triggers are TriggerDefinitions installed as Trigger rows on the "
-                    "bearer when this condition is applied."
-                ),
+                "fields": ["barrier_refill_percent"],
                 "classes": ["collapse"],
             },
         ),
@@ -635,21 +550,39 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "Charm, turn and calm. Blank sets_allegiance means this condition "
                     "changes no one's side (#4091)."
                 ),
-                "classes": ["collapse"],
             },
         ),
         (
-            "Corruption and aftermath",
+            "Display",
             {
-                "fields": ["corruption_resonance", "parent_condition"],
+                "fields": [
+                    "icon",
+                    "color_hex",
+                    "display_priority",
+                    "is_visible_to_others",
+                    "subtlety_tenths",
+                    "thumbnail",
+                ],
+            },
+        ),
+        (
+            "Reactive Behavior",
+            {
+                "fields": ["reactive_triggers", "reactive_anima_cost"],
                 "description": (
-                    "For the corruption condition of one resonance, or a condition that "
-                    "is the aftermath of another."
+                    "TriggerDefinitions installed as Trigger rows on the bearer "
+                    "when this condition is applied."
                 ),
                 "classes": ["collapse"],
             },
         ),
-        ("Discovery", {"fields": ["discovery_achievement"], "classes": ["collapse"]}),
+        (
+            "Corruption",
+            {
+                "fields": ["corruption_resonance"],
+                "classes": ["collapse"],
+            },
+        ),
         CREDIT_FIELDSET,
     ]
 
