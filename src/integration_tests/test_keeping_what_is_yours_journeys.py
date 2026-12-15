@@ -46,8 +46,9 @@ from world.magic.models.affinity import Resonance
 from world.magic.specialization.services import provision_latent_gift_thread
 from world.mechanics.factories import ModifierCategoryFactory, ModifierSourceFactory
 from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
-from world.projects.constants import ProjectKind
+from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import Project
+from world.projects.services import scan_active_projects
 from world.room_features.constants import RoomFeatureInstallMechanism
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import RoomFeatureProgressionDetails
@@ -799,6 +800,26 @@ class CommissioningAShip(JourneyCase):
         self.assertIn("Repairs begin (project #", told)
         self.assertEqual(ShipRepairDetails.objects.count(), 2)
         self.assertEqual(ShipDetails.objects.get(pk=self.wavecutter.pk).needs_repair, True)
+
+    def test_a_ship_project_opens_active_so_donations_fund_it(self) -> None:
+        self.wavecutter.needs_repair = True
+        self.wavecutter.save(update_fields=["needs_repair"])
+        self.telnet(self.ysmay, f"ship repair ship={self.wavecutter.pk}")
+        project = Project.objects.get(kind=ProjectKind.SHIP_REPAIR)
+        self.assertEqual(project.status, ProjectStatus.ACTIVE)
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = project.threshold_target * 100
+        purse.save(update_fields=["balance"])
+
+        told = self.telnet(
+            self.ysmay, f"project/donate {project.pk}={project.threshold_target * 100}"
+        )
+        self.assertIn(f"Progress: {project.threshold_target}/{project.threshold_target}.", told)
+        ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Failure")
+        scan_active_projects()
+
+        self.assertFalse(ShipDetails.objects.get(pk=self.wavecutter.pk).needs_repair)
 
     def test_a_covenant_s_ship_answers_to_its_members(self) -> None:
         # The Tide holds the Tidesong's deck; Hobb is of the Tide, Ysmay is not.

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.projects.constants import CompletionMode, ProjectKind
+from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
 from world.projects.services import resolve_project
 from world.societies.constants import OrganizationReputationCause
 from world.societies.models import (
@@ -173,6 +173,7 @@ def start_gang_turf_project(
     project = Project.objects.create(
         kind=ProjectKind.GANG_TURF,
         completion_mode=CompletionMode.TIERED_PERIOD,
+        status=ProjectStatus.ACTIVE,
         owner_persona=owner_persona,
         started_at=now,
         time_limit=now + timedelta(days=period_days),

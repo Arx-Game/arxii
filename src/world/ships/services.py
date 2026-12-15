@@ -74,7 +74,11 @@ def start_ship_construction(
     ``buildings.fortification_services.start_fortification_upgrade`` — real
     tuning per ``ShipType`` awaits a later content-authoring pass.
     """
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
     from world.ships.models import ShipConstructionDetails  # noqa: PLC0415
 
@@ -83,6 +87,7 @@ def start_ship_construction(
         project = Project.objects.create(
             kind=ProjectKind.SHIP_CONSTRUCTION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),
@@ -194,7 +199,11 @@ def start_ship_upgrade(
     Returns:
         The newly created Project.
     """
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
     from world.ships.constants import SHIP_UPGRADE_THRESHOLD_PER_LEVEL  # noqa: PLC0415
     from world.ships.models import ShipUpgradeDetails  # noqa: PLC0415
@@ -216,6 +225,7 @@ def start_ship_upgrade(
         project = Project.objects.create(
             kind=ProjectKind.SHIP_UPGRADE,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),
@@ -303,7 +313,11 @@ def start_ship_repair(*, persona: Persona, ship: ShipDetails) -> Project:
     Returns:
         The newly created Project.
     """
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
     from world.ships.constants import SHIP_REPAIR_THRESHOLD  # noqa: PLC0415
     from world.ships.models import ShipRepairDetails  # noqa: PLC0415
@@ -313,6 +327,7 @@ def start_ship_repair(*, persona: Persona, ship: ShipDetails) -> Project:
         project = Project.objects.create(
             kind=ProjectKind.SHIP_REPAIR,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),

@@ -12,6 +12,7 @@ from integration_tests.harness import JourneyCase
 from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
 from world.combat.models import CombatParticipant
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.currency.services import get_or_create_purse
 from world.locations.constants import LocationRole
 from world.locations.factories import LocationTenancyFactory
 from world.locations.services import transfer_ownership
@@ -19,10 +20,12 @@ from world.magic.factories import ResonanceFactory
 from world.magic.models.aura import CharacterResonance
 from world.npc_services.factories import FunctionaryFactory
 from world.npc_services.models import AssignmentRole, NPCAssignment
-from world.projects.constants import ProjectKind
+from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import Project
+from world.projects.services import scan_active_projects
 from world.room_features.constants import DefenseKind
-from world.room_features.models import DefenseProgressionDetails, RoomWardDetails
+from world.room_features.models import DefenseProgressionDetails, RoomAlarmDetails, RoomWardDetails
+from world.traits.services import ensure_canonical_check_outcome
 
 
 def exit_between(name: str, room, destination):
@@ -85,6 +88,24 @@ class DefendingARoom(WatchhouseCase):
             "Level 99 exceeds the maximum of",
             self.telnet(self.ysmay, "defense install alarm level=99"),
         )
+
+    def test_a_defense_project_opens_active_so_donations_fund_it_and_the_alarm_stands(self) -> None:
+        self.telnet(self.ysmay, "defense install alarm")
+        project = Project.objects.get(kind=ProjectKind.ROOM_DEFENSE_INSTALLATION)
+        self.assertEqual(project.status, ProjectStatus.ACTIVE)
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = project.threshold_target * 100
+        purse.save(update_fields=["balance"])
+
+        told = self.telnet(
+            self.ysmay, f"project/donate {project.pk}={project.threshold_target * 100}"
+        )
+        self.assertIn(f"Progress: {project.threshold_target}/{project.threshold_target}.", told)
+        ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Failure")
+        scan_active_projects()
+
+        self.assertTrue(RoomAlarmDetails.objects.filter(room_profile=self.profile).exists())
 
     def test_a_guest_holds_no_standing_and_a_stray_word_reads_the_usage(self) -> None:
         self.assertIn(
