@@ -123,28 +123,27 @@ class KeepingACompanion(JourneyCase):
         self.assertIn("You have no active companions.", hobbs_hub)
         self.assertNotIn("capacity", hobbs_hub)
         self.assertIn(
-            "Unknown companion action 'frobnicate'. Try: bind, fight, deploy, release, order, "
-            "mount, dismount, emote, promote.",
+            "companion bind archetype=<archetype> gift=<gift> name=<name>",
             self.telnet(self.ysmay, "companion frobnicate"),
         )
         self.assertIn(
-            "Specify an archetype: archetype=<name or id>.",
+            "companion bind archetype=<archetype> gift=<gift> name=<name>",
             self.telnet(self.ysmay, "companion bind"),
         )
         self.assertIn(
-            "No companion archetype found for 'Dragon'.",
+            "'Dragon' not found.",
             self.telnet(self.ysmay, "companion bind archetype=Dragon gift=Beastlord name=Smoke"),
         )
         self.assertIn(
-            "You do not own a gift matching 'Necromancy'.",
+            "'Necromancy' not found.",
             self.telnet(self.ysmay, "companion bind archetype=Hawk gift=Necromancy name=Skree"),
         )
         self.assertIn(
-            "Specify a name: name=<text> (must be the final token).",
+            "companion bind archetype=<archetype> gift=<gift> name=<name>",
             self.telnet(self.ysmay, "companion bind archetype=Hawk gift=Beastlord"),
         )
         self.assertIn(
-            "You do not own a gift matching 'Beastlord'.",
+            "'Beastlord' not found.",
             self.telnet(self.hobb, "companion bind archetype=Hawk gift=Beastlord name=Skree"),
         )
         self.assertIn(
@@ -192,14 +191,14 @@ class KeepingACompanion(JourneyCase):
         )
 
         # Posing as a present companion; an absent one cannot be posed.
-        usage = "Usage: companion emote <name or id> <text>"
+        usage = "companion emote <companion>= <text>"
         self.assertIn(usage, self.telnet(self.ysmay, "companion emote"))
         self.assertIn(usage, self.telnet(self.ysmay, "companion emote Skree"))
         self.assertIn(
-            "No active companion found for 'Ghost'.",
-            self.telnet(self.ysmay, "companion emote Ghost ruffles its feathers."),
+            "'Ghost' not found.",
+            self.telnet(self.ysmay, "companion emote Ghost=ruffles its feathers."),
         )
-        self.telnet(self.ysmay, "companion emote Skree ruffles its feathers.")
+        self.telnet(self.ysmay, "companion emote Skree=ruffles its feathers.")
         self.assertTold(self.hobb, "Skree ruffles its feathers.")
         row = Interaction.objects.get(attributed_companion=skree)
         self.assertEqual(row.content, "ruffles its feathers.")
@@ -207,26 +206,26 @@ class KeepingACompanion(JourneyCase):
         skree.objectdb.location = self.yard
         self.assertIn(
             "Skree is not here.",
-            self.telnet(self.ysmay, "companion emote Skree ruffles its feathers."),
+            self.telnet(self.ysmay, "companion emote Skree=ruffles its feathers."),
         )
         # Hobb's line resolves among his own companions and names nothing of hers; the
         # web's emote, which takes a pk straight, is refused by the prerequisite.
         self.assertIn(
-            f"No active companion found for '{skree.pk}'.",
-            self.telnet(self.hobb, f"companion emote {skree.pk} ruffles its feathers."),
+            f"'{skree.pk}' not found.",
+            self.telnet(self.hobb, f"companion emote {skree.pk}=ruffles its feathers."),
         )
         self.assertEqual(
             self.web(
                 self.hobb, "companion_emote", companion_id=skree.pk, text="ruffles its feathers."
             ).detail.message,
-            "That is not your companion.",
+            f"'{skree.pk}' not found.",
         )
 
         # Riding the wolf; the hawk cannot be ridden.
         self.assertIn("You are not mounted.", self.telnet(self.ysmay, "companion dismount"))
         self.assertIn("Skree cannot be ridden.", self.telnet(self.ysmay, "companion mount Skree"))
         self.assertIn(
-            "Specify a companion: companion mount <name or id>.",
+            "companion mount <companion>",
             self.telnet(self.ysmay, "companion mount"),
         )
         self.assertIn("You mount Old Grey.", self.telnet(self.ysmay, "companion mount Old Grey"))
@@ -248,27 +247,27 @@ class KeepingACompanion(JourneyCase):
             "You are not in a battle.", self.telnet(self.ysmay, "companion deploy Old Grey")
         )
         self.assertIn(
-            "Usage: companion order <name> <attack | hold | defend> [target]",
+            "companion order <companion> hold",
             self.telnet(self.ysmay, "companion order Old Grey"),
         )
         self.assertIn(
-            "Usage: companion order <name> attack <target> [with <ability>]",
+            "companion order <companion> attack <target> [with <ability>]",
             self.telnet(self.ysmay, "companion order Old Grey attack"),
         )
         self.assertIn(
-            "Usage: companion order <name> defend <ally>",
+            "companion order <companion> defend <ally>",
             self.telnet(self.ysmay, "companion order Old Grey defend"),
         )
         self.assertIn(
-            "Unknown order verb 'dance'. Try: attack, hold, defend.",
+            "companion order <companion> defend <ally>",
             self.telnet(self.ysmay, "companion order Old Grey dance"),
         )
         self.assertIn(
-            "No target found for 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "companion order Old Grey attack Nobody"),
         )
         self.assertIn(
-            "No ally found for 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "companion order Old Grey defend Nobody"),
         )
         self.assertIn(
@@ -276,11 +275,11 @@ class KeepingACompanion(JourneyCase):
             self.telnet(self.ysmay, "companion order Old Grey hold"),
         )
         self.assertIn(
-            "Usage: companion promote <npc> archetype=<name or id> gift=<name or id> name=<text>",
+            "'archetype=Hawk' not found.",
             self.telnet(self.ysmay, "companion promote archetype=Hawk gift=Beastlord name=Pell"),
         )
         self.assertIn(
-            "They are not someone you can bind.",
+            "'Hobb' not found.",
             self.telnet(
                 self.ysmay, "companion promote Hobb archetype=Hawk gift=Beastlord name=Pell"
             ),
@@ -307,15 +306,15 @@ class KeepingACompanion(JourneyCase):
 
         # Releasing the hawk destroys its body and keeps the row.
         self.assertIn(
-            "Specify a companion: companion release <name or id>.",
+            "companion release <companion>",
             self.telnet(self.ysmay, "companion release"),
         )
         self.assertIn(
-            "No active companion found for 'Ghost'.",
+            "'Ghost' not found.",
             self.telnet(self.ysmay, "companion release Ghost"),
         )
         self.assertIn(
-            "No active companion found for 'Skree'.",
+            "'Skree' not found.",
             self.telnet(self.hobb, "companion release Skree"),
         )
         self.assertIn(
@@ -327,7 +326,7 @@ class KeepingACompanion(JourneyCase):
         self.assertIsNone(skree.objectdb)
         self.assertFalse(self.yard.contents)
         self.assertIn(
-            "No active companion found for 'Skree'.",
+            "'Skree' not found.",
             self.telnet(self.ysmay, "companion release Skree"),
         )
         hub = self.telnet(self.ysmay, "companion")
@@ -350,18 +349,16 @@ class KeepingACompanion(JourneyCase):
         def bind(character, **kwargs):
             return self.web(character, "bind_companion", **kwargs).detail
 
-        # The bind as the companions view sends it: the capacity gate reads the gift and
-        # the archetype before anything else.
-        self.assertEqual(
-            bind(self.ysmay, name="Skree").message, "Pick a gift and an archetype first."
-        )
+        # The bind as the companions view sends it: the gift and the archetype are found
+        # before the capacity gate reads them, and a gift she does not know is not found.
+        self.assertEqual(bind(self.ysmay, name="Skree").message, "Choose a target first.")
         self.assertEqual(
             bind(self.ysmay, gift_id=self.gift.pk, archetype_id=999999, name="Skree").message,
-            "No such gift or archetype.",
+            "'999999' not found.",
         )
         self.assertEqual(
             bind(self.hobb, gift_id=self.gift.pk, archetype_id=hawk.pk, name="Skree").message,
-            "You don't have that gift's Companion Capacity available.",
+            f"'{self.gift.pk}' not found.",
         )
         self.assertEqual(
             bind(self.ysmay, gift_id=self.gift.pk, archetype_id=direwolf.pk, name="Grim").message,
@@ -433,13 +430,15 @@ class KeepingACompanion(JourneyCase):
         self.assertEqual(self.mailbox(self.hobb).lines.count("Skree preens."), 2)
 
         # What the pose refuses: no companion, no words, a hawk elsewhere, a stranger's bird.
-        self.assertEqual(emote(self.ysmay, text="preens.").message, "Pick a companion to emote as.")
-        self.assertEqual(emote(self.ysmay, companion_id=skree.pk, text="").message, "Emote what?")
+        self.assertEqual(emote(self.ysmay, text="preens.").message, "Choose a target first.")
         self.assertEqual(
-            emote(self.ysmay, companion_id=999999, text="x").message, "No such companion."
+            emote(self.ysmay, companion_id=skree.pk, text="").message, "Choose a target first."
         )
         self.assertEqual(
-            emote(self.hobb, companion_id=skree.pk, text="x").message, "That is not your companion."
+            emote(self.ysmay, companion_id=999999, text="x").message, "'999999' not found."
+        )
+        self.assertEqual(
+            emote(self.hobb, companion_id=skree.pk, text="x").message, f"'{skree.pk}' not found."
         )
         skree.objectdb.location = self.yard
         self.assertEqual(
@@ -451,17 +450,17 @@ class KeepingACompanion(JourneyCase):
         def release(character, **kwargs):
             return self.web(character, "release_companion", **kwargs).detail.message
 
-        self.assertEqual(release(self.ysmay), "Pick a companion to release.")
-        self.assertEqual(release(self.ysmay, companion_id=999999), "No such companion.")
-        self.assertEqual(release(self.hobb, companion_id=skree.pk), "That is not your companion.")
+        self.assertEqual(release(self.ysmay), "Choose a target first.")
+        self.assertEqual(release(self.ysmay, companion_id=999999), "'999999' not found.")
+        self.assertEqual(release(self.hobb, companion_id=skree.pk), f"'{skree.pk}' not found.")
         object_pk = skree.objectdb_id
         self.assertEqual(
             release(self.ysmay, companion_id=skree.pk), "Skree is released from your bond."
         )
         self.assertFalse(ObjectDB.objects.filter(pk=object_pk).exists())
-        self.assertEqual(release(self.ysmay, companion_id=skree.pk), "Skree is no longer active.")
+        self.assertEqual(release(self.ysmay, companion_id=skree.pk), f"'{skree.pk}' not found.")
         self.assertEqual(
-            emote(self.ysmay, companion_id=skree.pk, text="x").message, "Skree is no longer active."
+            emote(self.ysmay, companion_id=skree.pk, text="x").message, f"'{skree.pk}' not found."
         )
         self.assertEqual(Companion.objects.get(pk=pell.pk).released_at, None)
 
@@ -515,7 +514,7 @@ class TakingAnotherShape(JourneyCase):
         usage = self.telnet(self.ysmay, "form dance")
         self.assertIn("form shift <alternate_self>", usage)
         self.assertIn("form revert", usage)
-        self.assertEqual(self.telnet(self.ysmay, "form shift"), usage)
+        self.assertEqual(self.telnet(self.ysmay, "form shift"), "form shift <alternate_self>")
         self.assertEqual("'Nobody' not found.", self.telnet(self.ysmay, "form shift Nobody"))
         # Hobb owns no alternate self, so her pk means nothing to him.
         self.assertEqual(

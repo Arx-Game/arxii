@@ -1087,40 +1087,35 @@ read it when working on a specific command. The traps that apply to every comman
   `motif bindfacet <facet>=<resonance>` / `motif unbindfacet <facet>=<resonance>` reach
   `actions/definitions/motif_facet.py`; the facet resolves through `find_facet`, so an
   alias or plural ("Wolves") reaches its facet. Bare `motif` lists styles and facets.
-- **`companion.py`**: `CmdCompanion` (`companion`, #1918) — the companion lifecycle namespace. One
-  `DispatchCommand` routes a leading subverb (`bind` / `fight` / `deploy` / `release` / `order` /
-  `mount` / `dismount` / `emote` / `promote`) through
-  `dispatch_player_action` — the same seam the web `CompanionViewSet` uses — reaching the Actions in
-  `actions/definitions/companions.py`. Bare `companion`/`companion status`/`companion list` = status hub
-  (active companions + remaining capacity). Grammar:
-  `companion bind archetype=<name or id> gift=<name or id> name=<text>`,
-  `companion release <name or id>`, `companion fight <name or id>`,
-  `companion deploy <name or id>`, `companion order <name> <attack | hold | defend> [target]`
-  (the name may hold spaces: it is the longest leading run of tokens naming one of the
-  caller's active companions, each candidate matched against the cached
-  `caller.companions` handler's `find()` so the split costs no query; #3657 tranche 17, when
-  `order Old Grey hold` looked for "Old" and then ran one query per typed token), `companion promote <npc> archetype=<name or id> gift=<name or id> name=<text>` (#4091,
-  `PromoteSummonAction`, key `promote_summon`): `name=` is the final token on both `bind` and
-  `promote` (it greedily consumes the rest of the line so names with spaces work); `<npc>` may
-  be an active summon or a charmed enemy the caster holds sway over, including a WON_OVER
-  nameless enemy whose bind window is still open (`world.combat.won_over.bind_window_open`),
-  `companion emote <name or id> <text>` (#3294 — pose *as* a bonded, present companion;
-  `CompanionEmoteAction`, key `companion_emote`, gated by `CompanionPresentPrerequisite`
-  — owned, active, AND co-located with the actor. Authorship for block/mute/consent stays
-  on the owner's own persona via `record_interaction`'s normal persona resolution; the new
-  nullable `Interaction.attributed_companion` FK is purely cosmetic feed attribution, never
-  a substitute writer. Web parity: `POST /api/companions/companions/{id}/emote/` and the
-  composer's "as `<companion>`" toggle, shown only when a bound companion is present).
-  Namespaced subverbs avoid exit/channel/alias collisions (mirrors `CmdSanctum`/`CmdCombat`).
-  No business logic in the command. The usage lines spell `<name or id>`: `<name|id>`
-  reached telnet as `<named>`, a bare `|i` being a colour code (#3657 tranche 17). The
-  hub, a real Bind Attempt forced each way, emote, mount/dismount, release, the
-  fighting verbs' refusals outside any fight and the promotion of a summon of the
-  caller's own (a live `CombatOpponent` standing in the room, bound on a real roll) are
-  typed in `integration_tests/test_keeping_what_is_yours_journeys.py`
-  (`KeepingACompanion`; the hand-built `tests/test_companion_command.py` is gone); the
-  fight, deploy and order inside a fight and the promotion of a charmed enemy stay with
-  `world/companions/tests` and `world/combat/tests`.
+- **`companion.py`**: `CmdCompanion` (`companion`, #1918, #5350) — the companion lifecycle
+  namespace, read through forms. Each sub-verb is a form that reaches an action in
+  `actions/definitions/companions.py`; the inputs (`OwnCompanion`, `ARCHETYPE`, `OWNED_GIFT`,
+  `PromotableOpponent`, `OrderTarget`, `OrderAlly`, `OrderAbility`) are in
+  `actions/definitions/companion_inputs.py`, and each writes the row's number under the
+  `<name>_id` key the web already sends, so one body serves both. Bare `companion`,
+  `companion status` and `companion list` are the status hub (`ListCompanionsAction`: active
+  companions and the capacity left per gift). Grammar:
+  `companion bind archetype=<archetype> gift=<gift> name=<name>`, `companion release <companion>`,
+  `companion fight <companion>`, `companion deploy <companion>`, `companion mount <companion>`,
+  `companion dismount`, `companion emote <companion>=<text>`, and
+  `companion order <companion> attack <target> [with <ability>]`,
+  `companion order <companion> hold`, `companion order <companion> defend <ally>` (one thin
+  action per order, `order_companion_attack`, `order_companion_hold` and
+  `order_companion_defend`, each fixing the order kind; the web sends `order_companion` with
+  `order_kind`). A companion is found by name or number among the active ones, so a name of
+  several words needs nothing between it and the verb word. `companion promote <npc>
+  archetype=<archetype> gift=<gift> name=<name>` (#4091, `PromoteSummonAction`): `<npc>` is an
+  active summon or a charmed enemy in the room, including a WON_OVER enemy whose bind window is
+  still open (`world.combat.won_over.bind_window_open`). An ally is found by the face worn (#5403)
+  or by number. `CompanionEmoteAction` (#3294) poses as a bonded, present companion
+  (`CompanionPresentPrerequisite`); authorship stays on the owner's persona and
+  `Interaction.attributed_companion` is cosmetic attribution. Web parity: `POST
+  /api/companions/companions/{id}/emote/`. Refusals are the shared ones: `'<typed>' not found.`
+  for a companion, archetype, gift, target or ally, and the generated usage lines. The hub, a
+  real Bind Attempt forced each way, emote, mount/dismount, release, the fighting verbs'
+  refusals outside any fight and the promotion of a summon are typed in
+  `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`); the fight,
+  deploy and order inside a fight stay with `world/companions/tests` and `world/combat/tests`.
 - **`crafting_station.py`**: `CmdLabStation` (`lab`, #1234) — the Lab
   crafting-station namespace. One `DispatchCommand` routes a leading subverb
   (`lab install [level=<n>]` / `lab upgrade level=<n>` / `lab repair

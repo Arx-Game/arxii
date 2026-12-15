@@ -8,11 +8,10 @@ and must find no one by his real name, so nobody can work through the roster to 
 from django.test import TestCase, tag
 
 from actions.definitions.battle_shapes import ally_named
+from actions.definitions.companion_inputs import OrderAlly
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.maneuver_inputs import AnyFighter
 from actions.definitions.rounds import _resolve_guard_and_ally
-from commands.companion import CmdCompanion
-from commands.exceptions import CommandError
 from evennia_extensions.factories import RoomProfileFactory
 from world.battles.factories import BattleFactory, BattleParticipantFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
@@ -38,18 +37,6 @@ class _MaskedAllyCase(TestCase):
         for character in (cls.wren, cls.rook):
             character.move_to(cls.room, quiet=True)
         cls.mask = create_mask(cls.rook.sheet_data, name="Stag Mask")
-
-    def _command(self, command_class):
-        command = command_class()
-        command.caller = self.wren
-        return command
-
-    def _takes(self, find, typed: str) -> object:
-        """What the resolver returns for the typed name, or None when it refuses."""
-        try:
-            return find(typed)
-        except CommandError:
-            return None
 
 
 class CombatAllyNameTests(_MaskedAllyCase):
@@ -82,12 +69,8 @@ class CombatAllyNameTests(_MaskedAllyCase):
     @tag("regression")
     def test_a_companion_order_finds_an_ally_only_by_the_face_worn(self) -> None:
         """Regression for #5403."""
-        command = self._command(CmdCompanion)
-        self.assertIsNone(self._takes(command._resolve_order_ally, "Rook"))
-        self.assertEqual(
-            self._takes(command._resolve_order_ally, "Stag Mask"),
-            self.rook_in_fight.pk,
-        )
+        self.assertEqual(OrderAlly().named(self.wren, "Rook", {}), [])
+        self.assertEqual(OrderAlly().named(self.wren, "Stag Mask", {}), [self.rook_in_fight])
 
     def test_one_who_has_seen_through_the_mask_may_use_either_name(self) -> None:
         record_persona_discovery(
