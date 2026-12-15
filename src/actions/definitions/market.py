@@ -465,7 +465,8 @@ class FinishWareAction(_MarketAction):
         "finishing_pass": Record(
             FinishingRight(), kwarg_for_web="finishing_pass_id", label="finish"
         ),
-        "name": Text(optional=True),
+        # ``item_name`` is the key a tab opened before the move to the shared syntax still sends.
+        "name": Text(optional=True, text_keys=("item_name",)),
         "description": Text(optional=True),
     }
 

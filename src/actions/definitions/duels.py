@@ -238,7 +238,11 @@ class ChallengeAction(Action):
 
     # Someone in the room by the face worn here, as a name or ``target_persona_id``. Reaching a
     # face not worn now is refused by the input itself, as for any person (#5403).
-    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        # A bare number as ``target`` is a persona's number: what a tab opened before the move
+        # to the shared syntax still sends.
+        "target": Target(PersonSeen(not_self=True), id_keys=("target",))
+    }
 
     key: str = "challenge"
     name: str = "Challenge"

@@ -70,7 +70,9 @@ class DeclareStandingAction(Action):
     costs_turn: bool = True
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(KnownFace(FaceScope.RECORD)),
+        # A bare number as ``target`` is a persona's number: what a tab opened before the move
+        # to the shared syntax still sends.
+        "target": Target(KnownFace(FaceScope.RECORD), id_keys=("target",)),
         "organization": Record(ORGANIZATION),
         "citation": Text(),
     }

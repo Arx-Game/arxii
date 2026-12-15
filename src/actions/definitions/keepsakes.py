@@ -133,10 +133,12 @@ class DeclareKeepsakeAction(Action):
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "item": Target(Carried(), needs=(IsItem(),)),
-        "kind": Choice(KeepsakeSubject),
+        # ``subject_kind`` and ``shown_on_examine`` are the keys a tab opened before the move
+        # to the shared syntax still sends.
+        "kind": Choice(KeepsakeSubject, text_keys=("subject_kind",)),
         "subject": Record(KeepsakeSubjectOf(), optional=True),
         "text": Text(),
-        "show": Flag(),
+        "show": Flag(text_keys=("shown_on_examine",)),
         "treasured": Flag(),
     }
 

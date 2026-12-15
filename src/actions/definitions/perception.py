@@ -325,7 +325,9 @@ class LookAction(Action):
     # why the input has no default: a bound ``target`` would shadow the typed menu's
     # ``menu_target`` wire in ``room_request``. The wire is read by ``room_target``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Present(held=True, room=True), optional=True),
+        # A bare number as ``target`` is an object's number: what a tab opened before the move
+        # to the shared syntax still sends.
+        "target": Target(Present(held=True, room=True), optional=True, id_keys=("target",)),
     }
     needs: ClassVar[tuple[Requirement, ...]] = (HasWayOfPerceiving(FoundationalCapability.SIGHT),)
 
@@ -392,7 +394,9 @@ class GlanceAction(Action):
     persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
     # The same input as a look: a thing here or what she holds, a person, or the room itself.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Present(held=True, room=True), optional=True),
+        # A bare number as ``target`` is an object's number: what a tab opened before the move
+        # to the shared syntax still sends.
+        "target": Target(Present(held=True, room=True), optional=True, id_keys=("target",)),
     }
 
     def execute(

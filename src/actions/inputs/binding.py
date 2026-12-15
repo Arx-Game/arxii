@@ -167,9 +167,13 @@ def _numbers_as_typed(action: Action, kwargs: dict[str, Any]) -> dict[str, str]:
         name: str(kwargs[name])
         for name, kind in action.inputs.items()
         if isinstance(kind, ShapedInput)
-        and isinstance(kwargs.get(name), int)
-        and not isinstance(kwargs[name], bool)
+        and name not in kind.id_keys
+        and _is_number(kwargs.get(name))
     }
+
+
+def _is_number(raw: object) -> bool:
+    return isinstance(raw, int) and not isinstance(raw, bool)
 
 
 def _with_wire_context(
@@ -527,7 +531,9 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
 ) -> object:
     shape = kind.shape
     raw = kwargs.get(name)
-    sent = _sent_id(kind, name, kwargs) if _blank(raw) else None
+    # An input that lists its own name among its ``id_keys`` is sent the row's number under it.
+    by_number = name in kind.id_keys and _is_number(raw)
+    sent = _sent_id(kind, name, kwargs) if _blank(raw) or by_number else None
     raw_id = sent[1] if sent is not None else None
     if _blank(raw) and sent is None:
         default = kind.default if isinstance(kind, Target) else None

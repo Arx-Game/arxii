@@ -28,6 +28,7 @@ from integration_tests.harness import JourneyCase
 from integration_tests.test_conditions_journeys import ROLL_WELL, fresh_check_system, severity_of
 from server.conf.inputfuncs import execute_action
 from world.action_points.models import ActionPointPool
+from world.areas.factories import AreaFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import BreakFreeMode
@@ -55,7 +56,8 @@ from world.items.constants import (
 )
 from world.items.crafting.models import LabStationDetails
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
-from world.items.models import EquippedItem, ItemInstance, OwnershipEvent
+from world.items.market.models import FinishingPass, MarketSquare, MarketStall, WareListing
+from world.items.models import EquippedItem, ItemInstance, Keepsake, OwnershipEvent
 from world.items.services.equip import equip_item
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import ResonanceFactory
@@ -70,8 +72,12 @@ from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
 from world.scenes.name_search import worn_persona
 from world.scenes.services import create_mask
-from world.societies.factories import LegendEntryFactory
-from world.societies.models import LegendDeedStory, LegendSpread
+from world.societies.factories import (
+    LegendEntryFactory,
+    OrganizationFactory,
+    OrganizationMembershipFactory,
+)
+from world.societies.models import LegendDeedStory, LegendSpread, StandingDeclaration
 from world.societies.spread_services import SPREAD_TALE_ACTION_KEY
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
@@ -577,6 +583,94 @@ class WebPayloadContract:
             Interaction.objects.filter(
                 content__icontains="Meet me at the gate.",
                 target_personas=worn_persona(self.hobb),
+            ).exists()
+        )
+
+    # A browser tab left open across the deploy still sends the keys the page sent before the
+    # commands moved onto the shared syntax. These are the keys of ``origin/main``'s frontend.
+
+    def test_a_tab_from_before_keepsake_declare_sends_subject_kind(
+        self,
+    ) -> None:
+        """inventory/api.ts ``declareKeepsake`` before the move: ``item_id``, ``subject_kind``,
+        ``subject_label``, ``text``, ``shown_on_examine`` and ``treasured``."""
+        rope = held_item(self.ysmay, "Old rope")
+        success, message = socket_send(
+            self.ysmay,
+            "keepsake_declare",
+            item_id=rope.pk,
+            subject_kind="place",
+            subject_label="The old mill",
+            text="Tied to the mill door.",
+            shown_on_examine=True,
+            treasured=False,
+        )
+        self.assertTrue(success, message)
+        keepsake = Keepsake.objects.get(item_instance=rope)
+        self.assertEqual(keepsake.subject_kind, "place")
+        self.assertTrue(keepsake.shown_on_examine)
+
+    def test_a_tab_from_before_market_finish_ware_sends_item_name(self) -> None:
+        """MarketPage.tsx before the move: ``market_finish_ware`` with ``finishing_pass_id``,
+        ``item_name`` and ``description``."""
+        stall = MarketStall.objects.create(
+            square=MarketSquare.objects.create(name="Lantern Square", area=AreaFactory()),
+            name="Ysmay's Bench",
+        )
+        ring = held_item(self.hobb, "Plain ring")
+        listing = WareListing.objects.create(
+            stall=stall,
+            item_instance=ring,
+            seller_persona=worn_persona(self.ysmay),
+            price=40,
+        )
+        finishing_pass = FinishingPass.objects.create(
+            listing=listing, buyer_persona=worn_persona(self.hobb)
+        )
+        success, message = socket_send(
+            self.hobb,
+            "market_finish_ware",
+            finishing_pass_id=finishing_pass.pk,
+            item_name="The Moth Ring",
+            description="A ring stamped with a moth.",
+        )
+        self.assertTrue(success, message)
+        ring.refresh_from_db()
+        self.assertEqual(ring.custom_name, "The Moth Ring")
+
+    def test_a_tab_from_before_look_sends_an_objects_number_as_target(self) -> None:
+        """room-panel/ObjectsList.tsx before the move: ``look`` with ``{target: <object id>}``."""
+        lamp = ObjectDBFactory(
+            db_key="Brass lamp", location=self.room, db_typeclass_path="typeclasses.objects.Object"
+        )
+        success, message = socket_send(self.ysmay, "look", target=lamp.pk)
+        self.assertTrue(success, message)
+        self.assertIn("Brass lamp", message)
+
+    def test_a_tab_from_before_challenge_sends_a_personas_number_as_target(self) -> None:
+        """PersonaMenu.tsx handleChallenge before the move: ``challenge`` with
+        ``{target: <persona id>}``."""
+        success, message = socket_send(self.ysmay, "challenge", target=worn_persona(self.hobb).pk)
+        self.assertTrue(success, message)
+        self.assertIn("You issue a duel challenge to Hobb.", message)
+
+    def test_a_tab_from_before_declare_standing_sends_a_personas_number_as_target(self) -> None:
+        """DeclareStandingDialog.tsx before the move: ``declare_standing`` with
+        ``{target: <persona id>, organization_id, direction, citation}``."""
+        guild = OrganizationFactory()
+        OrganizationMembershipFactory(organization=guild, persona=worn_persona(self.ysmay), rank=1)
+        success, message = socket_send(
+            self.ysmay,
+            "declare_standing",
+            target=worn_persona(self.hobb).pk,
+            organization_id=guild.pk,
+            direction="favor",
+            citation="For tireless service to the guild.",
+        )
+        self.assertTrue(success, message)
+        self.assertTrue(
+            StandingDeclaration.objects.filter(
+                organization=guild, target_persona=worn_persona(self.hobb)
             ).exists()
         )
 
