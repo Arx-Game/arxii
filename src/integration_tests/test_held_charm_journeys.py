@@ -233,6 +233,17 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
         self.assertEqual(waiting["description"], "<all about Charmed>")
         self.assertNotTold(self.hobb, "<Charmed lands>")
 
+    def test_the_technique_page_describes_the_charm_it_offers(self) -> None:
+        """#5560: a technique's effect summary shows a condition's long description."""
+        response = self.api(self.account_of(self.ysmay)).get(
+            f"/api/magic/techniques/{self.honeyed_words.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        summary = response.json()["effect_summary"]
+        described = {row["name"]: row["description"] for row in summary["applies"]}
+        self.assertEqual(described["Charmed"], "<all about Charmed>")
+
     def test_accepting_over_the_api_lets_the_charm_take_hold(self) -> None:
         self.cast(self.hobb)
 
