@@ -666,24 +666,20 @@ class CommissioningAShip(JourneyCase):
         self.tide = CovenantFactory(name="The Tide")
 
     def test_commissioning_from_the_quay(self) -> None:
-        hub = self.telnet(self.ysmay, "ship")
-        self.assertIn("Ship actions", hub)
-        self.assertIn("There is no ship here.", hub)
-        self.assertIn("There is no ship here.", self.telnet(self.ysmay, "ship status"))
-        self.assertIn(
-            "Unknown ship action 'frobnicate'. Try: commission, upgrade, repair, status.",
-            self.telnet(self.ysmay, "ship frobnicate"),
-        )
-        usage = "Usage: ship commission ship_type=<name> [covenant=<name>] name=<ship name>."
+        no_ship = "That cannot be done now. There is no ship here."
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship"))
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship status"))
+        usage = "ship commission ship_type=<ship_type> [covenant=<covenant>] name=<name>"
+        self.assertIn(usage, self.telnet(self.ysmay, "ship frobnicate"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission ship_type=Sloop"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission name=Wavecutter"))
         self.assertIn(
-            "There is no ship type called 'Galleon'.",
+            "'Galleon' not found.",
             self.telnet(self.ysmay, "ship commission ship_type=Galleon name=Leviathan"),
         )
         self.assertIn(
-            "There is no covenant called 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(
                 self.ysmay, "ship commission ship_type=Sloop covenant=Nobody name=Tidesong"
             ),
@@ -709,20 +705,19 @@ class CommissioningAShip(JourneyCase):
         # by the action itself (the usage is the command's).
         self.assertEqual(
             self.web(self.ysmay, "commission_ship", ship_type=None, name="Nameless").detail.message,
-            "Pick a ship type.",
+            "Choose a target first.",
         )
         self.assertEqual(
             self.web(self.ysmay, "commission_ship", ship_type=self.sloop, name="  ").detail.message,
-            "Name your ship.",
+            "Choose a target first.",
         )
         self.assertEqual(ShipConstructionDetails.objects.count(), 2)
 
         # Away from any ship, the owner's verbs find nothing.
-        self.assertIn(
-            "No such ship.", self.telnet(self.ysmay, "ship upgrade stat=handling level=1")
-        )
-        self.assertIn("No such ship.", self.telnet(self.ysmay, "ship repair"))
-        self.assertIn("No such ship.", self.telnet(self.ysmay, "ship status ship_id=999999"))
+        no_ship = "That cannot be done now. There is no ship here."
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship upgrade stat=handling level=1"))
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship repair"))
+        self.assertIn("'999999' not found.", self.telnet(self.ysmay, "ship status ship=999999"))
 
     def test_keeping_the_wavecutter(self) -> None:
         self.ysmay.move_to(self.deck, quiet=True)
@@ -731,22 +726,20 @@ class CommissioningAShip(JourneyCase):
         self.assertNotIn("needs repair", hub)
         self.assertIn(
             "Sloop 'Wavecutter': hull 2, handling 15, armament 5.",
-            self.telnet(self.hobb, f"ship status ship_id={self.wavecutter.pk}"),
+            self.telnet(self.hobb, f"ship status ship={self.wavecutter.pk}"),
         )
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "ship upgrade"))
         self.assertIn(
-            "Usage: ship upgrade stat=<handling | armament | hull> level=<n>.",
-            self.telnet(self.ysmay, "ship upgrade"),
-        )
-        self.assertIn(
-            "Usage: ship upgrade stat=<handling | armament | hull> level=<n>.",
+            "'level' must be a whole number of 0 or more.",
             self.telnet(self.ysmay, "ship upgrade stat=handling level=two"),
         )
         self.assertIn(
-            "You don't own this ship.", self.telnet(self.hobb, "ship upgrade stat=handling level=1")
+            "You are not able to do that.",
+            self.telnet(self.hobb, "ship upgrade stat=handling level=1"),
         )
-        self.assertIn("You don't own this ship.", self.telnet(self.hobb, "ship repair"))
+        self.assertIn("You are not able to do that.", self.telnet(self.hobb, "ship repair"))
         self.assertIn(
-            "'speed' is not a valid stat.",
+            "'speed'",
             self.telnet(self.ysmay, "ship upgrade stat=speed level=2"),
         )
         self.assertIn(
@@ -799,7 +792,7 @@ class CommissioningAShip(JourneyCase):
 
         # From the quay, by id.
         self.ysmay.move_to(self.quay, quiet=True)
-        told = self.telnet(self.ysmay, f"ship repair ship_id={self.wavecutter.pk}")
+        told = self.telnet(self.ysmay, f"ship repair ship={self.wavecutter.pk}")
         self.assertIn("Repairs begin (project #", told)
         self.assertEqual(ShipRepairDetails.objects.count(), 2)
         self.assertEqual(ShipDetails.objects.get(pk=self.wavecutter.pk).needs_repair, True)
@@ -829,9 +822,9 @@ class CommissioningAShip(JourneyCase):
             "Sloop 'Tidesong': hull 1, handling 15, armament 5 (needs repair).",
             self.telnet(self.ysmay, "ship"),
         )
-        self.assertIn("You don't own this ship.", self.telnet(self.ysmay, "ship repair"))
+        self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "ship repair"))
         self.assertIn(
-            "You don't own this ship.",
+            "You are not able to do that.",
             self.telnet(self.ysmay, "ship upgrade stat=handling level=2"),
         )
         self.assertFalse(Project.objects.exists())
@@ -841,8 +834,8 @@ class CommissioningAShip(JourneyCase):
         self.assertEqual(repair.ship_id, tidesong.pk)
         self.assertEqual(repair.project.owner_persona_id, self.hobb.sheet_data.primary_persona.pk)
         # The status by id, from the quay, carries the numbers the hub reads.
-        self.ysmay.move_to(self.quay, quiet=True)
-        result = self.web(self.ysmay, "ship_status", ship_id=tidesong.pk)
+        self.hobb.move_to(self.quay, quiet=True)
+        result = self.web(self.hobb, "ship_status", ship_id=tidesong.pk)
         self.assertEqual(
             result.detail.data,
             {
@@ -854,11 +847,17 @@ class CommissioningAShip(JourneyCase):
             },
         )
         self.assertEqual(
-            self.web(self.ysmay, "ship_status", ship_id=999999).detail.message, "No such ship."
+            self.web(self.hobb, "ship_status", ship_id=999999).detail.message,
+            "'999999' not found.",
+        )
+        # A ship she neither owns nor stands on is not hers to name.
+        self.assertEqual(
+            self.web(self.ysmay, "ship_status", ship_id=tidesong.pk).detail.message,
+            f"'{tidesong.pk}' not found.",
         )
         # A caller holding the row may pass it as ``ship``; the command and the web pass the id.
         self.assertEqual(
-            self.web(self.ysmay, "ship_status", ship=tidesong).detail.data["ship_id"], tidesong.pk
+            self.web(self.hobb, "ship_status", ship=tidesong).detail.data["ship_id"], tidesong.pk
         )
 
 

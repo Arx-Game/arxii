@@ -34,3 +34,12 @@ class ShipUpgradeStat(models.TextChoices):
 
     HANDLING = "handling", "Handling"
     ARMAMENT = "armament", "Armament"
+
+
+class ShipStat(models.TextChoices):
+    """A ship stat a player may raise: the two persistent upgrades, and the hull, which is the
+    building's fortification level and is raised through its own project."""
+
+    HANDLING = ShipUpgradeStat.HANDLING.value, "Handling"
+    ARMAMENT = ShipUpgradeStat.ARMAMENT.value, "Armament"
+    HULL = "hull", "Hull"

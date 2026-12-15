@@ -9,7 +9,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from actions.errors import NOT_ABLE_MESSAGE, TARGET_NOT_HERE_MESSAGE
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    TARGET_NOT_HERE_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+    InputRefused,
+    RefusalReason,
+)
 
 CANNOT_BE_USED_MESSAGE = "That can't be used."
 CANNOT_SEE_MESSAGE = "You can't see that."
@@ -1064,8 +1070,8 @@ class PendingRitualEffectPrerequisite(Prerequisite):
 class IsShipOwnerPrerequisite(Prerequisite):
     """The actor's active persona must own the target ship (#1832).
 
-    Resolves the ship from the ``ship`` (a ``ShipDetails`` instance) or
-    ``ship_id`` kwarg (the kwargs-via-context convention) when present, else
+    Resolves the ship from the ``ship`` kwarg (a ``ShipDetails`` instance, the
+    kwargs-via-context convention) when present, else
     the ship whose room the actor stands in — ``ShipDetails`` whose
     building's ``entry_room`` is ``actor.location`` (a ship currently has
     exactly one room, the deck).
@@ -1093,24 +1099,17 @@ class IsShipOwnerPrerequisite(Prerequisite):
         kwargs = (context or {}).get("kwargs", {})
         ship = kwargs.get("ship")
         if ship is None:
-            ship_id = kwargs.get("ship_id")
-            if ship_id:
-                ship = (
-                    ShipDetails.objects.filter(pk=ship_id)
-                    .select_related("building__entry_room")
-                    .first()
-                )
-            else:
-                room = actor.location
-                ship = (
-                    ShipDetails.objects.filter(building__entry_room__objectdb=room)
-                    .select_related("building__entry_room")
-                    .first()
-                    if room is not None
-                    else None
-                )
+            room = actor.location
+            ship = (
+                ShipDetails.objects.filter(building__entry_room__objectdb=room)
+                .select_related("building__entry_room")
+                .first()
+                if room is not None
+                else None
+            )
         if ship is None:
-            return False, "No such ship."
+            no_ship = InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NO_SHIP)
+            return False, no_ship.user_message
         try:
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
@@ -1121,7 +1120,7 @@ class IsShipOwnerPrerequisite(Prerequisite):
         entry_room = ship.building.entry_room
         if entry_room is not None and is_owner(persona, entry_room.objectdb):
             return True, ""
-        return False, "You don't own this ship."
+        return False, NOT_ABLE_MESSAGE
 
 
 @dataclass
