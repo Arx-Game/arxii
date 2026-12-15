@@ -91468,8 +91468,8 @@ components:
         is_passable:
           type: boolean
           readOnly: true
-        blocks_flight:
-          type: boolean
+        flight_ward_level:
+          type: integer
           readOnly: true
         gating_challenge_name:
           type: string
@@ -91484,7 +91484,7 @@ components:
           readOnly: true
           nullable: true
       required:
-      - blocks_flight
+      - flight_ward_level
       - gating_challenge_name
       - integrity
       - is_passable
