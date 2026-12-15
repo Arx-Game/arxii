@@ -436,7 +436,7 @@ read it when working on a specific command. The traps that apply to every comman
   its share of the thread in words, display level) via `anchor_label_for` (`world/magic/crossing/handlers.py`, the same
   helper the crossing ceremony uses; a Gift thread reads as its Gift's name). Each line prints
   the name a player can type (`thread_label`, `commands/utils/thread_lookup.py`). That module
-  is the one thread lookup (`find_thread` / `resolve_thread`): `thread imbue thread=` and `pull=`
+  is the one thread lookup (`find_thread`, read by the `OwnThread` shape in `actions/definitions/magic_shapes.py`): `thread imbue thread=` and `pull=`
   resolve a thread by its own name or its anchor's name (a Gift thread by the Gift's name), or
   its number; a name that fits two threads (including one thread's own name and another's
   anchor) is refused with each candidate's number, and `threads` prints `[number N]` for a
@@ -483,8 +483,8 @@ read it when working on a specific command. The traps that apply to every comman
     thread names or ids, each optionally `<thread>:<resonance>` (`pull=Loom Strand:Ember`,
     #5123) to name the held resonance that pays for that thread: a bare thread is paid by its
     leading resonance, and an unknown resonance or one the character does not hold is refused
-    in words (`commands/utils/held_resonance.py`, the one lookup `imbue
-    resonance=` share) with nothing charged. A standalone `combat pull <tier>=<thread>[:<resonance>][,...]`
+    in words (the `HeldResonance` shape in `actions/definitions/magic_shapes.py`, the one lookup `imbue
+    resonance=` shares) with nothing charged. A standalone `combat pull <tier>=<thread>[:<resonance>][,...]`
     reads the same way. `burn=<resonance>:<points>[,...]` names each resonance the burn
     takes from (players read "burn"; `resonance=` is refused); `tier=` is 1, 2, or 3
     (default 1). Effects that don't apply to the current context are silently applied as

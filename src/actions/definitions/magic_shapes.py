@@ -2,7 +2,7 @@
 
 Local to the actions that cast, clash and pull, so they live beside those actions and not in
 ``actions.inputs``. Each one wraps a rule that already existed in a command or a service
-(``commands.utils.thread_lookup``, ``castable_technique_named``, ``held_resonance``); none
+(``commands.utils.thread_lookup``, ``castable_technique_named``, the held-resonance lookup); none
 writes a refusal, because ``bind_inputs`` words the shared lines.
 """
 

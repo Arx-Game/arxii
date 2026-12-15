@@ -101,11 +101,3 @@ def find_thread(sheet: CharacterSheet, typed: str) -> Thread | None:
         msg = f"More than one thread answers to '{typed}': {described}. Use the number."
         raise CommandError(msg)
     return matches[0] if matches else None
-
-
-def resolve_thread(sheet: CharacterSheet, typed: str, *, not_found_msg: str) -> Thread:
-    """``find_thread``, refusing with ``not_found_msg`` when nothing matches."""
-    thread = find_thread(sheet, typed)
-    if thread is None:
-        raise CommandError(not_found_msg)
-    return thread
