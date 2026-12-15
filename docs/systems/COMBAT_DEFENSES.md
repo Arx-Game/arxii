@@ -30,7 +30,11 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
   damage-type resistance a creature's conditions carry (a vulnerability is negative) and a
   character's gift-thread resistance are points. `resistance_levels` turns them into a signed
   share of a level at the holder's own level width (`points_to_level_share`), so the same
-  number counts for less against a higher level. An opponent's `soak_value` (and its boss phase's)
+  number counts for less against a higher level. A resistance the check ladder cannot place (no
+  baseline rows, or points past the top authored level) raises `ModifierConfigError`, never reads 0:
+  `Action.run` logs it and answers with the shared "cannot be done now" line, and the Required
+  content probe for the check level baselines lists the largest authored resistance the ladder
+  ends before. An opponent's `soak_value` (and its boss phase's)
   becomes a share of a level the same way. Nothing subtracts a resistance or a soak from the
   damage afterwards.
 
