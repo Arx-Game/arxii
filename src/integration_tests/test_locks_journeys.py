@@ -8,10 +8,12 @@ with the doubling ladder (level 1 is 10 points, level 3 is 70).
 
 from __future__ import annotations
 
+from django.urls import reverse
+
 from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import ExitProfile
 from evennia_extensions.services.exits import is_locked
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from integration_tests.test_keeping_a_house_journeys import exit_between
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
@@ -117,3 +119,25 @@ class ALockHasALevel(JourneyCase):
         self.assertTrue(self.web(self.hobb, "unlock_exit", exit_id=self.gate.pk).detail.success)
         self.assertFalse(is_locked(self.gate))
         self.assertEqual(self.level(), 3)
+
+
+class StaffSetALocksLevel(AdminJourneyCase):
+    """Staff open the exit's profile in the admin and lock the gate at level 4."""
+
+    def test_staff_lock_a_gate_at_a_level_from_its_admin_page(self) -> None:
+        lantern = self.make_room("The Lantern")
+        yard = self.make_room("The Yard")
+        gate = exit_between("gate", lantern, yard)
+        ExitProfile.get_or_create_for_exit(gate)
+        url = reverse("admin:arxii_exitprofile_change", args=[gate.pk])
+
+        posted = self.change_post(url)
+        self.assertIn("lock_level", posted)
+        posted.update({"is_locked": "on", "lock_level": "4"})
+        response = self.client.post(url, posted)
+
+        self.assertEqual(response.status_code, 302)
+        profile = ExitProfile.objects.get(objectdb=gate)
+        self.assertTrue(profile.is_locked)
+        self.assertEqual(profile.lock_level, 4)
+        self.assertTrue(is_locked(gate))
