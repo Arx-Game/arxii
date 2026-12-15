@@ -3,8 +3,7 @@ staffing and keeping up a house (#3657 tranches 19 and 20).
 
 Every line is typed through the command handler (``JourneyCase.telnet``) or sent
 through the web dispatcher (``JourneyCase.web``); the rows asserted are the real
-ones the services write. ``room/aura`` is magic ground and stays with its own
-tests. The web canvas names rooms and exits by id rather than by where the
+ones the services write. The web canvas names rooms and exits by id rather than by where the
 player stands (``ShapingTheHouseFromTheCanvas``), and two of the house's actions
 have no verb or button yet, so their dispatch seam is sent here directly
 (``purchase_building``, ``start_building_activation``; recorded on #3657).
@@ -45,9 +44,11 @@ from world.currency.services import get_or_create_purse
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.models import ItemInstance
 from world.locations.constants import HolderType, LocationParentType, LocationRole
-from world.locations.models import LocationOwnership, LocationTenancy
+from world.locations.models import LocationOwnership, LocationTenancy, LocationValueModifier
 from world.magic.factories import (
+    CharacterResonanceFactory,
     CharacterTechniqueFactory,
+    ResonanceFactory,
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
@@ -63,7 +64,7 @@ from world.projects.models import Project
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.seeds.checks import seed_check_resolution_tables
 
-ROOM_USAGE_FIRST_LINE = "Usage:"
+ROOM_USAGE_FIRST_LINE = "room dig <direction>="
 
 
 def room_in_building(case: JourneyCase, name: str, area, *, size: RoomSizeTier, grid=(0, 0, 0)):
@@ -264,14 +265,13 @@ class ShapingTheHouse(HouseCase):
     def test_digging_linking_and_dropping_rooms(self) -> None:
         told = self.telnet(self.ysmay, "room")
         self.assertIn(ROOM_USAGE_FIRST_LINE, told)
-        self.assertIn("room/dig <direction>=<name>", told)
         self.assertIn(ROOM_USAGE_FIRST_LINE, self.telnet(self.ysmay, "room/frob something"))
 
         self.assertIn(
-            "Usage: room/dig <direction>=<name> [like=<room>] [size=<tier>]",
+            "room dig <direction>= <name> [like=<like>] [size=<size>]",
             self.telnet(self.ysmay, "room/dig"),
         )
-        self.assertIn("The new room needs a name.", self.telnet(self.ysmay, "room/dig west="))
+        self.assertIn("room dig", self.telnet(self.ysmay, "room/dig west="))
         self.assertIn(
             "'sideways' isn't a direction.", self.telnet(self.ysmay, "room/dig sideways=Nook")
         )
@@ -291,50 +291,53 @@ class ShapingTheHouse(HouseCase):
         loft = ObjectDB.objects.get(db_key="Loft")
         self.assertEqual(loft.room_profile.size, self.snug)
         self.assertIn("Room is now Snug. Space: 45/100.", self.telnet(self.ysmay, "room/size Snug"))
-        self.assertIn(
-            "Pick a size: Micro, Cramped, Snug, Modest,", self.telnet(self.ysmay, "room/size Huge")
-        )
+        self.assertIn("'Huge' not found.", self.telnet(self.ysmay, "room/size Huge"))
 
-        self.assertIn("Type 'room/drop confirm' to proceed.", self.telnet(self.ysmay, "room/drop"))
+        self.assertIn("Type 'room/drop/confirm' to proceed.", self.telnet(self.ysmay, "room/drop"))
         self.assertIn(
             "Removing this room would cut off: Loft. Re-link them first.",
-            self.telnet(self.ysmay, "room/drop confirm"),
+            self.telnet(self.ysmay, "room/drop/confirm"),
         )
         self.telnet(self.ysmay, "south")
-        self.assertIn("Usage: room/addexit", self.telnet(self.ysmay, "room/addexit Loft"))
+        self.assertIn("room addexit <to>", self.telnet(self.ysmay, "room/addexit"))
         self.assertIn(
-            "Give both exit names", self.telnet(self.ysmay, "room/addexit Loft=up the ladder")
+            "room addexit <to>",
+            self.telnet(self.ysmay, "room/addexit Loft name_there=up the ladder"),
         )
         self.assertIn(
-            "No room named 'Nowhere' in this building.",
-            self.telnet(self.ysmay, "room/addexit Nowhere=there,back"),
+            "'Nowhere' not found.",
+            self.telnet(self.ysmay, "room/addexit Nowhere name_there=there name_back=back"),
         )
         self.assertIn(
             "Linked to Loft.",
-            self.telnet(self.ysmay, "room/addexit Loft=up the ladder,down the ladder"),
+            self.telnet(
+                self.ysmay, "room/addexit Loft name_there=up the ladder name_back=down the ladder"
+            ),
         )
         self.assertEqual(exits_named(self.entry), ["north", "up the ladder"])
         self.assertEqual(exits_named(loft), ["down", "down the ladder"])
 
         self.assertIn(
-            "Usage: room/renameexit", self.telnet(self.ysmay, "room/renameexit up the ladder")
+            "room renameexit <exit>", self.telnet(self.ysmay, "room/renameexit up the ladder")
         )
         self.assertIn(
             "Exit renamed.", self.telnet(self.ysmay, "room/renameexit up the ladder=the ladder")
         )
         self.assertEqual(exits_named(self.entry), ["north", "the ladder"])
-        self.assertIn("No exit 'nowhere' here.", self.telnet(self.ysmay, "room/removeexit nowhere"))
+        self.assertIn("'nowhere' not found.", self.telnet(self.ysmay, "room/removeexit nowhere"))
         # Loft still has its way through the Kitchen, so the ladder may go, and come back.
         self.assertIn("Exit removed.", self.telnet(self.ysmay, "room/removeexit the ladder"))
         self.assertEqual(exits_named(self.entry), ["north"])
         self.assertEqual(exits_named(loft), ["down"])
         self.assertIn(
             "Linked to Loft.",
-            self.telnet(self.ysmay, "room/addexit Loft=the ladder,down the ladder"),
+            self.telnet(
+                self.ysmay, "room/addexit Loft name_there=the ladder name_back=down the ladder"
+            ),
         )
 
         self.telnet(self.ysmay, "north")
-        self.assertIn("Room removed.", self.telnet(self.ysmay, "room/drop confirm"))
+        self.assertIn("Room removed.", self.telnet(self.ysmay, "room/drop/confirm"))
         self.assertEqual(self.ysmay.location, self.entry)
         self.assertFalse(ObjectDB.objects.filter(pk=kitchen.pk).exists())
         # The dropped room's own exits go with it; they had moved into the entry
@@ -348,26 +351,51 @@ class ShapingTheHouse(HouseCase):
 
         self.telnet(self.ysmay, "the ladder")
         self.assertEqual(self.ysmay.location, loft)
-        self.assertIn("Room removed.", self.telnet(self.ysmay, "room/drop confirm"))
+        self.assertIn("Room removed.", self.telnet(self.ysmay, "room/drop/confirm"))
         self.assertEqual(self.ysmay.location, self.entry)
         self.assertEqual(exits_named(self.entry), [])
         self.assertIn(
-            "The entry room can't be removed", self.telnet(self.ysmay, "room/drop confirm")
+            "The entry room can't be removed", self.telnet(self.ysmay, "room/drop/confirm")
         )
 
     def test_naming_describing_and_mapping(self) -> None:
-        self.assertIn("Give the new room name.", self.telnet(self.ysmay, "room/name"))
+        self.assertIn("room name <name>", self.telnet(self.ysmay, "room/name"))
         self.assertIn("Room updated.", self.telnet(self.ysmay, "room/name The Solar"))
-        self.assertIn("Give the new description.", self.telnet(self.ysmay, "room/desc"))
+        self.assertIn("room desc <description>", self.telnet(self.ysmay, "room/desc"))
         self.assertIn("Room updated.", self.telnet(self.ysmay, "room/desc Warm light, worn rugs."))
         self.assertIn("Warm light, worn rugs.", self.telnet(self.ysmay, "look"))
-        self.assertIn("Use 'room/public <yes or no>'.", self.telnet(self.ysmay, "room/public"))
-        self.assertIn("Room updated.", self.telnet(self.ysmay, "room/public yes"))
+        self.assertIn("room public <public|private>", self.telnet(self.ysmay, "room/public"))
+        self.assertIn("Room updated.", self.telnet(self.ysmay, "room/public public"))
         self.assertTrue(RoomProfile.objects.get(pk=self.entry_profile.pk).is_public)
-        self.assertIn("Room updated.", self.telnet(self.ysmay, "build/public no"))
+        self.assertIn("Room updated.", self.telnet(self.ysmay, "build/public private"))
         self.assertFalse(RoomProfile.objects.get(pk=self.entry_profile.pk).is_public)
         self.assertIn("Room updated.", self.telnet(self.ysmay, "manageroom/name The Hall"))
         self.assertIn("/100", self.telnet(self.ysmay, "room/map"))
+
+    def test_dressing_the_room_in_an_aura(self) -> None:
+        """``room/aura`` tags the room with a resonance she has claimed, and ``clear`` takes
+        it off; an unknown name is not found, and one she never claimed is refused."""
+        copperi = ResonanceFactory(name="Copperi")
+        ResonanceFactory(name="Predari")
+        CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=copperi)
+        tagged = LocationValueModifier.objects.filter(
+            room_profile=self.entry_profile, resonance=copperi
+        )
+
+        self.assertIn("room aura <resonance>", self.telnet(self.ysmay, "room/aura"))
+        self.assertIn("'Nonexistent' not found.", self.telnet(self.ysmay, "room/aura Nonexistent"))
+        self.assertIn(
+            "You haven't claimed that resonance.", self.telnet(self.ysmay, "room/aura Predari")
+        )
+        self.assertFalse(tagged.exists())
+        self.assertIn(
+            "You tag this room with Copperi.", self.telnet(self.ysmay, "room/aura Copperi")
+        )
+        self.assertTrue(tagged.exists())
+        self.assertIn(
+            "You untag Copperi from this room.", self.telnet(self.ysmay, "room/aura clear Copperi")
+        )
+        self.assertFalse(tagged.exists())
 
     def test_a_stranger_may_not_restructure(self) -> None:
         for line in (
@@ -375,7 +403,7 @@ class ShapingTheHouse(HouseCase):
             "room/size Snug",
             "room/name The Squat",
             "room/addexit Nowhere=a,b",
-            "room/drop confirm",
+            "room/drop/confirm",
         ):
             told = self.telnet(self.hobb, line)
             self.assertNotIn("Room updated.", told)
@@ -434,7 +462,7 @@ class ShapingTheHouseFromTheCanvas(HouseCase):
         told = self.web(
             self.ysmay, "rename_exit", room_id=self.entry.pk, exit_id=arched.pk, name="nope"
         )
-        self.assertEqual(told.detail.message, "No such exit here.")
+        self.assertEqual(told.detail.message, f"'{arched.pk}' not found.")
         told = self.web(
             self.ysmay, "rename_exit", room_id=self.study.pk, exit_id=arched.pk, name="grand stair"
         )
@@ -523,11 +551,11 @@ class KeepingTheHousehold(HouseCase):
         )
 
     def test_keys_tenancies_and_evictions(self) -> None:
-        self.assertIn("Usage: room/key <character>", self.telnet(self.ysmay, "room/key"))
-        self.assertIn("Usage: room/tenant <character>", self.telnet(self.ysmay, "room/tenant"))
-        self.assertIn("Usage: room/trustee <character>", self.telnet(self.ysmay, "room/trustee"))
+        self.assertIn("room key <tenant>", self.telnet(self.ysmay, "room/key"))
+        self.assertIn("room tenant <tenant>", self.telnet(self.ysmay, "room/tenant"))
+        self.assertIn("room trustee <tenant>", self.telnet(self.ysmay, "room/trustee"))
         told = self.telnet(self.ysmay, "room/key Nobody")
-        self.assertEqual(told.count("Could not find 'Nobody'."), 1, told)
+        self.assertEqual(told.count("'Nobody' not found."), 1, told)
 
         self.assertIn("Hobb now holds a key here.", self.telnet(self.ysmay, "room/key Hobb"))
         self.assertEqual(self.grants_for(self.hobb), [LocationRole.GUEST])
@@ -538,7 +566,7 @@ class KeepingTheHousehold(HouseCase):
             sorted([LocationRole.GUEST, LocationRole.TENANT, LocationRole.TRUSTEE]),
         )
 
-        self.assertIn("Usage: room/evict <character>", self.telnet(self.ysmay, "room/evict"))
+        self.assertIn("room evict <person>", self.telnet(self.ysmay, "room/evict"))
         self.assertIn("Tenancy ended.", self.telnet(self.ysmay, "room/evict Hobb"))
         self.assertEqual(
             self.grants_for(self.hobb), sorted([LocationRole.GUEST, LocationRole.TENANT])
@@ -604,7 +632,7 @@ class KeepingTheHousehold(HouseCase):
         told = self.web(
             self.ysmay, "assign_room_tenant", room_id=self.entry.pk, tenant_persona_id=999999
         )
-        self.assertEqual(told.detail.message, "No such persona.")
+        self.assertEqual(told.detail.message, "'999999' not found.")
         told = self.web(
             self.hobb,
             "assign_room_tenant",
@@ -678,16 +706,13 @@ class KeepingTheHouseUp(HouseCase):
         BuildingKindFactory(name="Occult Manor", is_occult=True)
 
     def test_fixtures_extensions_decoration_and_style(self) -> None:
-        self.assertIn(
-            "Pick a fixture: Chandelier, Great Hearth, Rug.",
-            self.telnet(self.ysmay, "room/fixture"),
-        )
+        self.assertIn("room fixture <kind>", self.telnet(self.ysmay, "room/fixture"))
         self.assertIn("Great Hearth placed.", self.telnet(self.ysmay, "room/fixture Great Hearth"))
         self.assertIn(
             "Great Hearth removed.", self.telnet(self.ysmay, "room/removefixture Great Hearth")
         )
         self.assertIn(
-            "No 'Great Hearth' fixture here.",
+            "'Great Hearth' not found.",
             self.telnet(self.ysmay, "room/removefixture Great Hearth"),
         )
         # A priced fixture is paid for out of the purse (tranche 20).
@@ -698,7 +723,7 @@ class KeepingTheHouseUp(HouseCase):
         self.assertFalse(RoomDecoration.objects.filter(kind__name="Chandelier").exists())
 
         self.assertIn(
-            "The extension must add at least one unit of space.",
+            "'units' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "room/extend many"),
         )
         told = self.telnet(self.ysmay, "room/extend 50")
@@ -707,13 +732,13 @@ class KeepingTheHouseUp(HouseCase):
         self.assertEqual(extension.owner_persona, self.owner)
 
         self.assertIn(
-            "Usage: room/decorate <template> [here]", self.telnet(self.ysmay, "room/decorate")
+            "room[/target_room] decorate <template>", self.telnet(self.ysmay, "room/decorate")
         )
         self.assertIn(
-            "No decoration template named 'Nothing'.",
+            "'Nothing' not found.",
             self.telnet(self.ysmay, "room/decorate Nothing"),
         )
-        told = self.telnet(self.ysmay, "room/decorate Gilded Hall here")
+        told = self.telnet(self.ysmay, "room/decorate/target_room Gilded Hall")
         design = InteriorDesignDetails.objects.get(room=self.entry_profile)
         self.assertIn(f"'Gilded Hall' commissioned (project #{design.project_id}).", told)
         told = self.telnet(self.ysmay, "room/decorate Gilded Hall")
@@ -722,27 +747,19 @@ class KeepingTheHouseUp(HouseCase):
         )
         self.assertIn("'Gilded Hall' commissioned", told)
 
-        self.assertIn("Pick a style: Antique Imperial.", self.telnet(self.ysmay, "room/style"))
-        self.assertIn(
-            "No style named 'Brutalist'.", self.telnet(self.ysmay, "room/style Brutalist")
-        )
+        self.assertIn("room style <style>", self.telnet(self.ysmay, "room/style"))
+        self.assertIn("'Brutalist' not found.", self.telnet(self.ysmay, "room/style Brutalist"))
         self.assertIn(
             "The Lantern is now built in the Antique Imperial style.",
             self.telnet(self.ysmay, "room/style Antique Imperial"),
         )
 
-        told = self.telnet(self.ysmay, "room/renovate")
-        self.assertIn(
-            "Renovate to: Workshop [residential], Occult Manor [residential, occult]", told
-        )
-        self.assertNotIn("Townhouse", told, "the building's own kind is not on offer")
+        self.assertIn("room renovate <target_kind>", self.telnet(self.ysmay, "room/renovate"))
         self.assertIn(
             "The building is already of that kind.",
             self.telnet(self.ysmay, "room/renovate Townhouse"),
         )
-        self.assertIn(
-            "No building kind named 'Palace'.", self.telnet(self.ysmay, "room/renovate Palace")
-        )
+        self.assertIn("'Palace' not found.", self.telnet(self.ysmay, "room/renovate Palace"))
         told = self.telnet(self.ysmay, "room/renovate Workshop")
         self.assertIn("'Workshop' renovation commissioned (project #", told)
 
@@ -751,13 +768,13 @@ class KeepingTheHouseUp(HouseCase):
         self.assertIn("Condition: Excellent.", told)
         self.assertIn("Confirm to settle.", told)
         self.assertIn(
-            "Nothing is owed on this building.", self.telnet(self.ysmay, "room/settle confirm")
+            "Nothing is owed on this building.", self.telnet(self.ysmay, "room/settle/confirm")
         )
         self.building.upkeep_arrears = 40
         self.building.save(update_fields=["upkeep_arrears"])
         self.assertIn("Arrears owed: 40 coppers.", self.telnet(self.ysmay, "room/settle"))
         self.assertIn(
-            "You settle 40 coppers of back upkeep.", self.telnet(self.ysmay, "room/settle confirm")
+            "You settle 40 coppers of back upkeep.", self.telnet(self.ysmay, "room/settle/confirm")
         )
         self.purse.refresh_from_db()
         self.assertEqual(self.purse.balance, 960)
@@ -765,39 +782,39 @@ class KeepingTheHouseUp(HouseCase):
         self.assertIn("Refurbishing to Excellent costs", self.telnet(self.ysmay, "room/refurbish"))
         self.assertIn(
             "The building is already in excellent condition.",
-            self.telnet(self.ysmay, "room/refurbish confirm"),
+            self.telnet(self.ysmay, "room/refurbish/confirm"),
         )
         self.building.condition_tier = ConditionTier.WORN
         self.building.save(update_fields=["condition_tier"])
         self.assertIn("Condition: Worn.", self.telnet(self.ysmay, "room/refurbish"))
         self.assertIn(
             "Insufficient funds: 9g 6s on hand.",
-            self.telnet(self.ysmay, "room/refurbish confirm"),
+            self.telnet(self.ysmay, "room/refurbish/confirm"),
         )
         self.purse.balance = 1_000_000
         self.purse.save()
         self.assertIn(
-            "restored to excellent condition.", self.telnet(self.ysmay, "room/refurbish confirm")
+            "restored to excellent condition.", self.telnet(self.ysmay, "room/refurbish/confirm")
         )
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.EXCELLENT)
 
         self.assertIn("A grand preparation will take", self.telnet(self.ysmay, "room/prepare"))
-        told = self.telnet(self.ysmay, "room/prepare confirm")
+        told = self.telnet(self.ysmay, "room/prepare/confirm")
         preparation = Project.objects.get(kind=ProjectKind.BUILDING_PREPARATION)
         self.assertIn(
             f"The household begins the grand preparation (project #{preparation.pk}).", told
         )
         self.assertIn(
             f"A grand preparation is already underway (project #{preparation.pk}).",
-            self.telnet(self.ysmay, "room/prepare confirm"),
+            self.telnet(self.ysmay, "room/prepare/confirm"),
         )
 
         self.assertIn("Ultra upkeep engaged", self.telnet(self.ysmay, "room/ultraupkeep"))
         self.assertIn("Ultra upkeep: ON.", self.telnet(self.ysmay, "room/settle"))
         self.assertIn("Ultra upkeep discontinued.", self.telnet(self.ysmay, "room/ultraupkeep"))
 
-        for line in ("room/settle", "room/refurbish confirm", "room/ultraupkeep"):
+        for line in ("room/settle", "room/refurbish/confirm", "room/ultraupkeep"):
             told = self.telnet(self.hobb, line)
             self.assertNotIn("Condition:", told)
             self.assertNotIn("Ultra upkeep", told)

@@ -319,3 +319,10 @@ LOCATION_ROLE_RANK: dict[str, int] = {
     LocationRole.TENANT: 1,
     LocationRole.TRUSTEE: 2,
 }
+
+
+class RoomListing(models.TextChoices):
+    """Whether a room is listed publicly (#2452): the choice ``room/public`` takes."""
+
+    PUBLIC = "public", "Public"
+    PRIVATE = "private", "Private"
