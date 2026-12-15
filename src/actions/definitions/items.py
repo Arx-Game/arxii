@@ -1311,8 +1311,8 @@ class GrantItemAction(Action):
     # The character is named as a GM tool names one (the real name too, for a masked
     # character, once the GM standing has passed); the template by its name.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(RealPerson(GMLevel.JUNIOR)),
-        "template": Record(ANY_TEMPLATE),
+        "target": Target(RealPerson(GMLevel.JUNIOR), text_keys=("target_name",)),
+        "template": Record(ANY_TEMPLATE, text_keys=("template_name",)),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:

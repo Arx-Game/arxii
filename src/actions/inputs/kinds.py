@@ -53,6 +53,10 @@ class InputKind:
     kwarg_for_web: str | None = None
     many: bool = False
     wire: Callable[[Any], Mapping[str, Any]] | None = None
+    # Other keys a client sends the value under, as the words a player would type for it (a
+    # name, a line of text). ``bind_inputs`` reads the first one sent when the input's own
+    # name is blank, so the web's older key never goes unread.
+    text_keys: tuple[str, ...] = ()
 
     def web_key(self, name: str) -> str:
         return self.kwarg_for_web or name
@@ -69,6 +73,8 @@ class ShapedInput(InputKind):
     # the world), as the wardrobe sends ``target_id``. Each is read as that object and found
     # as the item or person it is; a key the shape already reads keeps its own meaning.
     object_id_keys: tuple[str, ...] = ()
+    # Other keys a client sends the row's own number under, read as ``<name>_<suffix>`` is.
+    id_keys: tuple[str, ...] = ()
 
     def web_keys(self, name: str) -> dict[str, str]:
         """Each key the web may send an id under, with the shape suffix it stands for."""
@@ -80,6 +86,8 @@ class ShapedInput(InputKind):
             keys = {self.kwarg_for_web: suffix}
         else:
             keys = {f"{name}_{each}": each for each in suffixes}
+        for key in self.id_keys:
+            keys.setdefault(key, suffixes[0])
         for key in self.object_id_keys:
             keys.setdefault(key, GAME_OBJECT_ID_SUFFIX)
         return keys

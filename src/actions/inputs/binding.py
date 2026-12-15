@@ -96,6 +96,7 @@ def bind_inputs(
     bound: dict[str, Any] = {}
     result = dict(kwargs)
     source, labels = _with_wire_context(action, kwargs, labels or {})
+    source = _with_text_keys(action, source)
     typed_menu = MENU_TARGET_KEY in kwargs
     for name, kind in declared.items():
         value = _bind_one(action, actor, name, kind, source, bound, labels)
@@ -112,6 +113,18 @@ def bind_inputs(
     for requirement in needs:
         _require(action, actor, requirement, None)
     return result
+
+
+def _with_text_keys(action: Action, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with each input's value read from the first of its ``text_keys`` the client
+    sent, when the key the input is typed under holds nothing. The client's own key stays."""
+    read = {
+        name: next((kwargs[key] for key in kind.text_keys if not _blank(kwargs.get(key))), None)
+        for name, kind in action.inputs.items()
+        if kind.text_keys and _blank(kwargs.get(name))
+    }
+    found = {name: value for name, value in read.items() if value is not None}
+    return {**kwargs, **found} if found else kwargs
 
 
 def _with_wire_context(

@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
+from rest_framework.test import APIClient
 
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -29,6 +30,8 @@ from world.consent.services import (
     theft_category,
 )
 from world.currency.services import get_or_create_purse, mint_loose_cache, transfer
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory
 from world.items.constants import (
     BodyRegion,
     ContainerAccessPolicy,
@@ -38,8 +41,11 @@ from world.items.constants import (
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent
 from world.items.services.equip import equip_item
+from world.mechanics.factories import ChallengeTemplateFactory, SituationTemplateFactory
+from world.mechanics.models import ChallengeInstance, SituationInstance
 from world.roster.models import RosterTenure
 from world.scenes.name_search import worn_persona
+from world.traits.factories import ensure_level_ladder
 
 
 def socket_send(character: ObjectDB, action: str, **kwargs: Any) -> tuple[bool, str | None]:
@@ -51,6 +57,25 @@ def socket_send(character: ObjectDB, action: str, **kwargs: Any) -> tuple[bool, 
     execute_action(session, action=action, kwargs=kwargs)
     ((_name, (_args, payload)),) = session.msg.call_args.kwargs.items()
     return payload["success"], payload["message"]
+
+
+def rest_dispatch(character: ObjectDB, key: str, **kwargs: Any) -> dict[str, Any]:
+    """What ``useDispatchPlayerAction`` does: ``POST /api/actions/characters/<id>/dispatch/``
+    as the character's own account. Returns the reply's ``success`` and ``message``."""
+    client = APIClient()
+    client.force_authenticate(user=character.db_account)
+    response = client.post(
+        f"/api/actions/characters/{character.pk}/dispatch/",
+        {"ref": {"backend": "registry", "registry_key": key}, "kwargs": kwargs},
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    return response.data
+
+
+def junior_gm(character: ObjectDB) -> None:
+    """``character``'s account holds a Junior GM profile."""
+    GMProfileFactory(account=character.db_account, level=GMLevel.JUNIOR)
 
 
 def held_item(
@@ -221,6 +246,52 @@ class WebPayloadContract:
                 item_instance=candle, event_type=OwnershipEventType.STOLEN
             ).exists()
         )
+
+    def test_gm_grant_item_sends_the_faces_name_and_the_templates_name(self) -> None:
+        """GMAdjudicationPanel.tsx GrantItemTab: ``grant_item`` with
+        ``{target_name, template_name}``."""
+        junior_gm(self.ysmay)
+        locket = ItemTemplateFactory(name="Silver Locket")
+        reply = rest_dispatch(
+            self.ysmay,
+            "grant_item",
+            target_name=worn_persona(self.hobb).name,
+            template_name="Silver Locket",
+        )
+        self.assertTrue(reply["success"], reply["message"])
+        self.assertEqual(reply["message"], "Granted 'Silver Locket' to Hobb.")
+        self.assertTrue(
+            ItemInstance.objects.filter(
+                template=locket, holder_character_sheet=self.hobb.sheet_data
+            ).exists()
+        )
+
+    def test_gm_place_situation_sends_situation_template_id(self) -> None:
+        """GMAdjudicationPanel.tsx placeSituation: ``set_situation`` with
+        ``{situation_template_id}``."""
+        junior_gm(self.ysmay)
+        water = SituationTemplateFactory(name="Rising Water")
+        reply = rest_dispatch(self.ysmay, "set_situation", situation_template_id=water.pk)
+        self.assertTrue(reply["success"], reply["message"])
+        self.assertTrue(SituationInstance.objects.filter(template=water, location=self.room))
+
+    def test_gm_place_challenge_sends_challenge_template_id_and_target_object_name(self) -> None:
+        """GMAdjudicationPanel.tsx placeChallenge: ``place_challenge`` with
+        ``{challenge_template_id, target_object_name, setback_reason}``."""
+        ensure_level_ladder()
+        junior_gm(self.ysmay)
+        gate = ChallengeTemplateFactory(name="Barred Gate", severity_level=2)
+        reply = rest_dispatch(
+            self.ysmay,
+            "place_challenge",
+            challenge_template_id=gate.pk,
+            target_object_name="the far gate",
+            setback_reason="they braced it",
+        )
+        self.assertTrue(reply["success"], reply["message"])
+        placed = ChallengeInstance.objects.get(template=gate)
+        self.assertEqual(placed.target_object.db_key, "the far gate")
+        self.assertEqual(placed.adjustment_reason, "they braced it")
 
 
 class WebPayloadContractJourneys(WebPayloadContract, JourneyCase):

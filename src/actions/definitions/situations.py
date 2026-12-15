@@ -64,7 +64,9 @@ class SetSituationAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "situation": Record(NamedRow(SituationTemplate, _situation_templates))
+        "situation": Record(
+            NamedRow(SituationTemplate, _situation_templates), id_keys=("situation_template_id",)
+        )
     }
 
     def get_prerequisites(self) -> list:
@@ -124,8 +126,10 @@ class PlaceChallengeAction(Action):
     target_type: TargetType = TargetType.SELF
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "template": Record(NamedRow(ChallengeTemplate, _challenge_templates)),
-        "target": Text(),
+        "template": Record(
+            NamedRow(ChallengeTemplate, _challenge_templates), id_keys=("challenge_template_id",)
+        ),
+        "target": Text(text_keys=("target_object_name",)),
         "edge_reason": Text(optional=True),
         "setback_reason": Text(optional=True),
     }
