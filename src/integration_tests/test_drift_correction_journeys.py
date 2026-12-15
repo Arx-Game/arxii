@@ -709,7 +709,7 @@ class AJournalEntryEmbracingWhatUnsettlesHer(DriftJourneyCase):
 
         told = self.telnet(
             self.ysmay,
-            "journal/reflect Ruin=embrace title=What I have become body=It is mine now.",
+            "journal/reflect on=Ruin choice=embrace title=What I have become body=It is mine now.",
         )
 
         self.assertIn("Your reflection on your Ruin is recorded", told)
