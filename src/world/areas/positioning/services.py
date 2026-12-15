@@ -264,12 +264,16 @@ def _destroy_wall_prop(challenge: ChallengeInstance) -> None:
     path; its challenge instance, its damage row and its property rows go with it. Only the
     Conjured Barrier's challenge has a prop of its own: a blueprint edge's challenge is
     embodied by the room, and a staff-placed gate by whatever staff chose, and neither is
-    ever deleted here.
+    ever deleted here. A minted prop stands nowhere (no location), so anything placed in the
+    world, a room, a character or an item's game object, is never taken for one.
+
+    The challenge's rows go with the prop (its roll records and declarations cascade): the wall
+    is gone, so nothing is left for them to describe.
     """
     if challenge.template.name != CONJURED_BARRIER_CHALLENGE_NAME:
         return
     prop = challenge.target_object
-    if prop.pk == challenge.location_id:
+    if prop.pk == challenge.location_id or prop.location_id is not None:
         return
     prop.delete()
 
