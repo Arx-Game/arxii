@@ -155,7 +155,7 @@ All values are authored and tunable without code changes.
 
 ### 5. Audere Condition & Lifecycle
 
-**Audere as a ConditionTemplate** with `has_progression=True`.
+**Audere as a ConditionTemplate**.
 
 #### Trigger (hard triple gate)
 

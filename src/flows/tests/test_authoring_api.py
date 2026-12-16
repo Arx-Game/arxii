@@ -410,7 +410,7 @@ class TriggerApiTests(TestCase):
         self.room = ObjectDBFactory(db_key="TriggerRoom")
 
     def test_install_trigger_with_matched_template_stage(self):
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage = ConditionStageFactory(condition=template)
         instance = ConditionInstanceFactory(condition=template)
 
@@ -431,8 +431,8 @@ class TriggerApiTests(TestCase):
         )
 
     def test_install_trigger_with_mismatched_template_stage_rejected(self):
-        template_a = ConditionTemplateFactory(has_progression=True)
-        template_b = ConditionTemplateFactory(has_progression=True)
+        template_a = ConditionTemplateFactory()
+        template_b = ConditionTemplateFactory()
         stage = ConditionStageFactory(condition=template_a)
         instance = ConditionInstanceFactory(condition=template_b)
 

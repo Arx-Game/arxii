@@ -195,7 +195,7 @@ class ConditionModifierVowContributionsScalingParityTests(TestCase):
 
     def test_stage_scaled_row_matches_direct_scaled_effect_value(self):
         role = CovenantRoleFactory()
-        staged = ConditionTemplateFactory(name="vow-parity-staged", has_progression=True)
+        staged = ConditionTemplateFactory(name="vow-parity-staged")
         stage = ConditionStageFactory(
             condition=staged, stage_order=1, severity_multiplier=Decimal("2.00")
         )

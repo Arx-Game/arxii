@@ -56,7 +56,6 @@ def ensure_gm_edge_content() -> None:
             "observer_description": "moves with a sudden, clean advantage.",
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )
@@ -69,7 +68,6 @@ def ensure_gm_edge_content() -> None:
             "observer_description": "falters, thrown off for the moment.",
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )

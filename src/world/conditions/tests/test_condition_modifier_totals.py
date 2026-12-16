@@ -77,7 +77,7 @@ class ConditionModifierTotalsBySheetTests(TestCase):
         self.assertEqual(totals, {})
 
     def test_stage_effect_counts_only_for_current_stage(self) -> None:
-        staged = ConditionTemplateFactory(name="TotalsStagedCondition", has_progression=True)
+        staged = ConditionTemplateFactory(name="TotalsStagedCondition")
         stage_one = ConditionStageFactory(
             condition=staged, stage_order=1, severity_multiplier=Decimal("1.00")
         )
@@ -127,7 +127,7 @@ class ConditionModifierTotalsBySheetTests(TestCase):
         """Parity for the refactor: get_condition_modifier_total and
         get_condition_modifier_breakdown must keep agreeing with
         scaled_condition_effect_value now that both call through it (#4090)."""
-        staged = ConditionTemplateFactory(name="TotalsParityStagedCondition", has_progression=True)
+        staged = ConditionTemplateFactory(name="TotalsParityStagedCondition")
         stage = ConditionStageFactory(
             condition=staged, stage_order=1, severity_multiplier=Decimal("2.50")
         )

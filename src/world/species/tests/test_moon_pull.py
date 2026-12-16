@@ -167,7 +167,6 @@ class BerserkContentTest(TestCase):
         ensure_berserk_content()
         template = ConditionTemplate.objects.get(name="Berserk")
         self.assertTrue(template.category.alters_behavior)
-        self.assertTrue(template.has_progression)
         self.assertEqual(template.stages.count(), 1)
 
     def test_seed_heals_a_miscategorized_row(self):

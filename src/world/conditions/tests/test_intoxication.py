@@ -33,10 +33,9 @@ class IntoxicationContentTest(TestCase):
 
         ensure_intoxication_content()
         intoxicated = ConditionTemplate.objects.get(name="Intoxicated")
-        self.assertTrue(intoxicated.has_progression)
         self.assertEqual(intoxicated.stages.count(), 4)
         hungover = ConditionTemplate.objects.get(name="Hungover")
-        self.assertFalse(hungover.has_progression)
+        self.assertFalse(hungover.stages.exists())
 
     def test_hungover_carries_the_willpower_penalty(self):
         """The #2845 moon impairment predicate reads exactly this row."""

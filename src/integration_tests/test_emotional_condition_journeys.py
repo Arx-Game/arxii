@@ -74,9 +74,7 @@ class AngerFeedsHerIntensity(AdminJourneyCase):
                 status=ParticipantStatus.ACTIVE,
             )
         CombatOpponentFactory(encounter=self.encounter, name="Bandit Captain")
-        self.anger = ConditionTemplateFactory(
-            name="Anger", has_progression=True, default_duration_value=20
-        )
+        self.anger = ConditionTemplateFactory(name="Anger", default_duration_value=20)
         stage = ConditionStageFactory(
             condition=self.anger, stage_order=1, intensity_per_round=ANGER_PER_ROUND
         )

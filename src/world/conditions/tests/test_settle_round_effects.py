@@ -112,14 +112,12 @@ class ReapplyConvertedRowTests(TestCase):
             name="Reapply Stack",
             default_duration_type=DurationType.ROUNDS,
             default_duration_value=3,
-            is_stackable=True,
             stack_behavior=StackBehavior.DURATION,
         )
         cls.refreshing = ConditionTemplateFactory(
             name="Reapply Refresh",
             default_duration_type=DurationType.ROUNDS,
             default_duration_value=3,
-            is_stackable=False,
         )
 
     def _converted(self, template):

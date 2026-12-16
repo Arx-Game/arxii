@@ -16,7 +16,7 @@ def _make_threshold(suffix: str = ""):
     from world.magic.factories import IntensityTierFactory
 
     tier = IntensityTierFactory(name=f"Tier_{suffix}", threshold=10)
-    soulfray_template = ConditionTemplateFactory(name=f"Soulfray_{suffix}", has_progression=True)
+    soulfray_template = ConditionTemplateFactory(name=f"Soulfray_{suffix}")
     stage = ConditionStageFactory(
         condition=soulfray_template,
         stage_order=3,

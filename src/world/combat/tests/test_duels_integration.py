@@ -393,7 +393,6 @@ class PvpNonLethalCapSoulfrayTests(TestCase):
         )
 
         cls.soulfray_template = SoulfrayTemplateFactory(
-            has_progression=True,
             default_duration_type=DurationType.PERMANENT,
         )
 

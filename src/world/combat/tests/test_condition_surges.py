@@ -51,7 +51,7 @@ class ConditionIntensitySurgeTests(TestCase):
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
     def _feeding(self, name: str, per_round: int, target=None, **instance_kwargs):
-        template = ConditionTemplateFactory(name=name, has_progression=True)
+        template = ConditionTemplateFactory(name=name)
         stage = ConditionStageFactory(
             condition=template, stage_order=1, intensity_per_round=per_round
         )
@@ -150,7 +150,7 @@ class ConditionIntensitySurgeTests(TestCase):
         self.assertEqual(fed[other.character_sheet.character_id], (2, ["Unit Two"]))
 
     def test_condition_feeds_intensity_reads_any_stage(self) -> None:
-        anger = ConditionTemplateFactory(name="Unit Staged Anger", has_progression=True)
+        anger = ConditionTemplateFactory(name="Unit Staged Anger")
         ConditionStageFactory(condition=anger, stage_order=1, intensity_per_round=0)
         ConditionStageFactory(condition=anger, stage_order=2, intensity_per_round=1)
         plain = ConditionTemplateFactory(name="Unit Plain")
@@ -173,7 +173,7 @@ class RoundOpeningRollbackTests(TestCase):
         )
         self.character = self.seat.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
-        template = ConditionTemplateFactory(name="Rollback Anger", has_progression=True)
+        template = ConditionTemplateFactory(name="Rollback Anger")
         stage = ConditionStageFactory(condition=template, stage_order=1, intensity_per_round=2)
         ConditionInstanceFactory(target=self.character, condition=template, current_stage=stage)
 

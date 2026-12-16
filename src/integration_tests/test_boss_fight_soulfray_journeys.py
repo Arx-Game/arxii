@@ -70,7 +70,7 @@ class SoulfrayVariations(BossFightScenarioCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         tiers = list(CheckOutcome.objects.all())
-        template = SoulfrayTemplateFactory(has_progression=True)
+        template = SoulfrayTemplateFactory()
 
         def mixed(name: str, kill_weight: int, safe_weight: int):
             rows = []

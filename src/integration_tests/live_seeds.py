@@ -579,7 +579,7 @@ def seed_soulfray_shortfall_spec(*, username: str) -> SubstanceSpecSeed:
     seed = seed_gift_substance_spec(username=username)
     ensure_soulfray_config()
     if not ConditionStage.objects.filter(name=SOULFRAY_SHORTFALL_STAGE).exists():
-        template = SoulfrayTemplateFactory(has_progression=True)
+        template = SoulfrayTemplateFactory()
         ConditionStageFactory(
             condition=template,
             stage_order=1,
@@ -803,7 +803,6 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
         place = ConditionTemplateFactory(
             name=name,
             category=category,
-            has_progression=True,
             can_be_dispelled=False,
             default_duration_type=DurationType.PERMANENT,
             break_free_mode=BreakFreeMode.SELF_INITIATED,
@@ -2016,7 +2015,6 @@ def seed_strength_spec(*, username: str) -> StrengthSpecSeed:  # noqa: PLR0915 -
             KindlingConfigFactory()
             template = ConditionTemplateFactory(
                 name="Corruption (Praedari)",
-                has_progression=True,
                 corruption_resonance=kindled,
             )
             for order, threshold in enumerate([50, 200, 500, 1000, 1500], start=1):
@@ -5113,7 +5111,6 @@ def _abyss_corruption_template(resonance: Resonance) -> None:
 
     template = ConditionTemplateFactory(
         name=f"Corruption ({resonance.name})",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     for order, threshold in enumerate(ABYSS_ENTRY_STAGES, start=1):
@@ -8089,9 +8086,7 @@ def _presence_concealed_template() -> None:
             "category": category,
             "default_duration_type": DurationType.PERMANENT,
             "default_duration_value": 0,
-            "is_stackable": False,
             "max_stacks": 1,
-            "has_progression": False,
             "can_be_dispelled": True,
         },
     )

@@ -77,7 +77,7 @@ class SoulfrayPageTestCase(SoulfrayBuilderTestCase):
             condition_severity=1,
         )
         cls.numb = ConditionStageFactory(
-            condition=ConditionTemplateFactory(name="Poison test", has_progression=True),
+            condition=ConditionTemplateFactory(name="Poison test"),
             stage_order=1,
             name="Numb",
         )

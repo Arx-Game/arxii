@@ -126,9 +126,7 @@ def ensure_defend_content() -> None:
             "category": condition_category,
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
-            "is_stackable": False,
             "max_stacks": 1,
-            "has_progression": False,
             "can_be_dispelled": True,
         },
     )

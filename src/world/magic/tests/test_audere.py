@@ -39,7 +39,7 @@ class AudereThresholdModelTests(TestCase):
     """Test AudereThreshold configuration model."""
 
     def test_create_threshold(self) -> None:
-        condition = ConditionTemplateFactory(has_progression=True)
+        condition = ConditionTemplateFactory()
         stage = ConditionStageFactory(condition=condition, stage_order=3)
         tier = IntensityTierFactory(name="Major", threshold=15)
         threshold = AudereThresholdFactory(
@@ -62,7 +62,7 @@ class AudereEligibilityTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # Soulfray condition with stages — 5-stage mapping per §8.1
-        cls.soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        cls.soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         cls.stage1 = ConditionStageFactory(
             condition=cls.soulfray_template, stage_order=1, name="Fraying"
@@ -183,7 +183,7 @@ class AudereLifecycleTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.audere_template = ConditionTemplateFactory(name=AUDERE_SEED_TEMPLATE_NAME)
 
-        cls.soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        cls.soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         # Create stages up to Ripping (stage 3) per §8.6
         cls.stage1 = ConditionStageFactory(

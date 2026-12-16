@@ -167,9 +167,7 @@ class ConditionTemplateSerializer(serializers.ModelSerializer):
             "observer_description",
             "default_duration_type",
             "default_duration_value",
-            "is_stackable",
             "max_stacks",
-            "has_progression",
             "icon",
             "color_hex",
             "display_priority",
@@ -363,10 +361,8 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return can_break_free(obj)
 
     def get_total_stages(self, obj: ConditionInstance) -> int | None:
-        """Get total number of stages for progressive conditions."""
-        if obj.condition.has_progression:
-            return len(obj.condition.cached_stages)
-        return None
+        """How many stages the condition has, or None when it has none."""
+        return len(obj.condition.cached_stages) or None
 
     def get_severity_scale(self, obj: ConditionInstance) -> int:
         """The full length of the break free meter the card draws severity against (#5353).

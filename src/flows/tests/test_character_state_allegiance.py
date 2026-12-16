@@ -56,7 +56,6 @@ class CharacterStateAllegianceFullVerbTests(TestCase):
         self.enthralled = ConditionTemplateFactory(
             name="Enthralled",
             sets_allegiance=Allegiance.ALLY_OF_CASTER,
-            has_progression=True,
             default_duration_type=DurationType.INGAME_TIME,
             is_visible_to_others=True,
         )

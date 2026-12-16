@@ -326,13 +326,9 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     )
 
     # === Stacking Settings ===
-    is_stackable = models.BooleanField(
-        default=False,
-        help_text="Can multiple instances stack on the same target?",
-    )
     max_stacks = models.PositiveIntegerField(
         default=1,
-        help_text="Maximum stacks if stackable",
+        help_text="Maximum stacks. At 1 the condition does not stack.",
     )
 
     stack_behavior = models.CharField(
@@ -340,12 +336,6 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         choices=StackBehavior.choices,
         default=StackBehavior.INTENSITY,
         help_text="What stacking affects",
-    )
-
-    # === Progression Settings ===
-    has_progression = models.BooleanField(
-        default=False,
-        help_text="Does this condition progress through stages?",
     )
 
     # === Removal Settings ===
@@ -462,10 +452,6 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     )
 
     # === Combat Relevance ===
-    affects_turn_order = models.BooleanField(
-        default=False,
-        help_text="Does this condition affect initiative/turn order?",
-    )
     turn_order_modifier = models.IntegerField(
         default=0,
         help_text="Modifier to turn order (positive = act earlier)",

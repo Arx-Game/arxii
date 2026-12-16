@@ -32,9 +32,9 @@ from world.traits.factories import CheckOutcomeFactory
 class SoulfrayLadderSummaryTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.template = SoulfrayTemplateFactory(has_progression=True)
+        cls.template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
-        other = ConditionTemplateFactory(name="Not Soulfray", has_progression=True)
+        other = ConditionTemplateFactory(name="Not Soulfray")
         failure = CheckOutcomeFactory(name="Failure", success_level=-1)
         botch = CheckOutcomeFactory(name="Critical Failure", success_level=-3)
         cls.common = ConsequencePoolFactory(name="Soulfray - common")
@@ -99,7 +99,7 @@ class InheritedDeathRiskTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.template = SoulfrayTemplateFactory(has_progression=True)
+        cls.template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         cls.common = ConsequencePoolFactory(name="Soulfray - common")
         cls.lethal = ConsequenceFactory(label="PLACEHOLDER death", character_loss=True)

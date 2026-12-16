@@ -69,8 +69,6 @@ def ensure_intoxication_content() -> None:
             "observer_description": "is visibly the worse for drink.",
             "default_duration_type": DurationType.INGAME_TIME,
             "default_duration_value": INTOXICATED_IC_HOURS,
-            "has_progression": True,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )
@@ -100,7 +98,6 @@ def ensure_intoxication_content() -> None:
             "observer_description": "is grey-faced and wincing at the light.",
             "default_duration_type": DurationType.INGAME_TIME,
             "default_duration_value": HUNGOVER_IC_HOURS,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )
@@ -129,8 +126,6 @@ def _ensure_drug_conditions(category) -> None:
             "observer_description": "is heavy-lidded and far away.",
             "default_duration_type": DurationType.INGAME_TIME,
             "default_duration_value": 10,
-            "has_progression": True,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )
@@ -160,8 +155,6 @@ def _ensure_drug_conditions(category) -> None:
             "observer_description": "wears an easy, unhurried smile.",
             "default_duration_type": DurationType.INGAME_TIME,
             "default_duration_value": 6,
-            "has_progression": True,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )

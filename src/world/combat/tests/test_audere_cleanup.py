@@ -129,7 +129,7 @@ class CleanupAuderaMajoraTeardownTests(TestCase):
         tier = IntensityTierFactory(
             name="Major_majora_cleanup_tier", threshold=10, control_modifier=0
         )
-        soulfray_t = SoulfrayTemplateFactory(has_progression=True)
+        soulfray_t = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         warp_stage = ConditionStageFactory(condition=soulfray_t, stage_order=3, name="Ripping_mcu")
         threshold = AudereMajoraThreshold.objects.create(
@@ -165,7 +165,7 @@ class CleanupAuderaMajoraTeardownTests(TestCase):
         tier = IntensityTierFactory(
             name="Major_majora_withheld_tier", threshold=10, control_modifier=0
         )
-        soulfray_t = SoulfrayTemplateFactory(has_progression=True)
+        soulfray_t = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         warp_stage = ConditionStageFactory(condition=soulfray_t, stage_order=3, name="Ripping_wh")
         threshold = AudereMajoraThreshold.objects.create(

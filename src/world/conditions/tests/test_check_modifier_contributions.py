@@ -110,7 +110,6 @@ class ConditionContributionsWithStageTest(TestCase):
 
         cls.poison = ConditionTemplateFactory(
             name="paralytic-poison-contrib",
-            has_progression=True,
         )
         cls.stage1 = ConditionStageFactory(
             condition=cls.poison,

@@ -184,7 +184,7 @@ class CastFromALowPoolTakesNoSoulfrayTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        cls.soulfray_template = SoulfrayTemplateFactory()
         cls.config = SoulfrayConfigFactory(condition=cls.soulfray_template)
         # Control well above intensity, so the cast costs 0 anima.
         cls.technique = TechniqueFactory(intensity=1, control=10, anima_cost=0)
@@ -216,7 +216,7 @@ class NonLethalCastCountsItsShortfallTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.config = SoulfrayConfigFactory(condition=SoulfrayTemplateFactory(has_progression=True))
+        cls.config = SoulfrayConfigFactory(condition=SoulfrayTemplateFactory())
         # One table row, so every gap reads it: the base cost of 20 is multiplied by 1.5 to 30.
         AnimaCostMultiplier.objects.create(gap=0, multiplier=Decimal("1.5"))
         cls.technique = TechniqueFactory(intensity=5, control=2, anima_cost=20)
@@ -256,10 +256,7 @@ class GetSoulfrayWarningTests(TestCase):
         )
 
         cls.character = CharacterFactory()
-        cls.soulfray_template = SoulfrayTemplateFactory(
-            has_progression=True,
-            is_stackable=False,
-        )
+        cls.soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         cls.stage1 = ConditionStageFactory(
             condition=cls.soulfray_template,

@@ -45,8 +45,8 @@ class EnsureFallContentTests(TestCase):
         tmpl = ConditionTemplate.get_by_name(PLUMMETING_SEED_TEMPLATE_NAME)
         # Non-progressive marker: depth lives in the instance's severity
         # accumulator, not in stage progression.
-        self.assertFalse(tmpl.has_progression)
-        self.assertFalse(tmpl.is_stackable)
+        self.assertFalse(tmpl.stages.exists())
+        self.assertEqual(tmpl.max_stacks, 1)
 
     def test_plummeting_is_non_expiring_permanent(self):
         # PERMANENT leaves rounds_remaining=None on apply, so the end-of-round

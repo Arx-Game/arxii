@@ -406,7 +406,7 @@ class StageSpecificVulnerabilityTest(TestCase):
         self.character.location = self.room
 
     def test_hit_trigger_active_at_correct_stage(self):
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=3)
         condition_instance = ConditionInstanceFactory(
             target=self.character,
@@ -432,7 +432,7 @@ class StageSpecificVulnerabilityTest(TestCase):
         self.assertTrue(stack.was_cancelled())
 
     def test_near_miss_trigger_inactive_at_different_stage(self):
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage1 = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=3)
         stage2 = ConditionStageFactory(condition=template, stage_order=2, severity_threshold=6)
         condition_instance = ConditionInstanceFactory(
@@ -900,7 +900,7 @@ class StageScopedTriggerStopsAfterAdvanceTest(TestCase):
         self.character = CharacterFactory()
         self.character.location = self.room
 
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         self.stage1 = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=5)
         self.stage2 = ConditionStageFactory(
             condition=template, stage_order=2, severity_threshold=15

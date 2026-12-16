@@ -48,15 +48,9 @@ class ConditionTotalsByTargetTests(TestCase):
         cls.unflagged_priority = ConditionTemplateFactory(
             name="Unflagged Priority 4572", draws_aggro=False, aggro_priority=99
         )
-        cls.haste = ConditionTemplateFactory(
-            name="Haste 4572", affects_turn_order=True, turn_order_modifier=5
-        )
-        cls.slow = ConditionTemplateFactory(
-            name="Slow 4572", affects_turn_order=True, turn_order_modifier=-3
-        )
-        cls.unflagged_modifier = ConditionTemplateFactory(
-            name="Unflagged Modifier 4572", affects_turn_order=False, turn_order_modifier=40
-        )
+        cls.haste = ConditionTemplateFactory(name="Haste 4572", turn_order_modifier=5)
+        cls.slow = ConditionTemplateFactory(name="Slow 4572", turn_order_modifier=-3)
+        cls.no_modifier = ConditionTemplateFactory(name="No Modifier 4572")
 
     def test_aggro_sums_per_target_and_skips_unflagged(self):
         ConditionInstanceFactory(target=self.alpha, condition=self.taunt)
@@ -93,7 +87,7 @@ class ConditionTotalsByTargetTests(TestCase):
     def test_turn_order_modifier_sums_signed_totals(self):
         ConditionInstanceFactory(target=self.alpha, condition=self.haste)
         ConditionInstanceFactory(target=self.alpha, condition=self.slow)
-        ConditionInstanceFactory(target=self.alpha, condition=self.unflagged_modifier)
+        ConditionInstanceFactory(target=self.alpha, condition=self.no_modifier)
         ConditionInstanceFactory(target=self.beta, condition=self.slow)
 
         with self.assertNumQueries(1):
@@ -102,9 +96,7 @@ class ConditionTotalsByTargetTests(TestCase):
         self.assertEqual(result, {self.alpha.pk: 2, self.beta.pk: -3})
 
     def test_turn_order_total_of_zero_is_omitted(self):
-        zero_sum = ConditionTemplateFactory(
-            name="Cancelling Slow 4572", affects_turn_order=True, turn_order_modifier=-5
-        )
+        zero_sum = ConditionTemplateFactory(name="Cancelling Slow 4572", turn_order_modifier=-5)
         ConditionInstanceFactory(target=self.alpha, condition=self.haste)
         ConditionInstanceFactory(target=self.alpha, condition=zero_sum)
 

@@ -37,7 +37,6 @@ def make_pact_condition(
     """
     kwargs = {"name": name} if name else {}
     condition = ConditionTemplateFactory(
-        has_progression=True,
         default_duration_type=DurationType.PERMANENT,
         default_duration_value=0,
         passive_decay_per_day=0,

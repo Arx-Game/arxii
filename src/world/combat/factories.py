@@ -1211,9 +1211,7 @@ class BossFightScenarioFactory:
 
         build_up = ConditionTemplateFactory(
             name="<placeholder> Finisher Build-up",
-            has_progression=True,
             default_duration_type=DurationType.UNTIL_END_OF_COMBAT,
-            is_stackable=False,
         )
         ConditionStageFactory(
             condition=build_up,

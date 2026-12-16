@@ -78,7 +78,7 @@ class SaveTestCase(SoulfrayBuilderTestCase):
         )
         cls.blocks = PropertyFactory(name="blocks_anima_regen")
         cls.numb = ConditionStageFactory(
-            condition=ConditionTemplateFactory(name="Poison test", has_progression=True),
+            condition=ConditionTemplateFactory(name="Poison test"),
             stage_order=1,
             name="Numb",
         )
