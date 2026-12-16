@@ -128,7 +128,7 @@ class GMToolNameSearchTests(TestCase):
 
     def _protects(self, character) -> str:
         story = StoryFactory(owners=[character.active_account])
-        return self._types(character, f"story protect {story.pk} add npc_fate=Alice")
+        return self._types(character, f"story protect {story.pk} add kind=npc_fate subject=Alice")
 
     @tag("regression")
     def test_a_gm_tool_finds_her_by_real_name_from_an_ordinary_character(self) -> None:
