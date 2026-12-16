@@ -3936,7 +3936,10 @@ def _declarations() -> tuple[ContentDependency, ...]:
         CATCH_THE_FALLER_NAME,
         CONJURED_BARRIER_CHALLENGE_NAME,
     )
-    from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL  # noqa: PLC0415
+    from world.checks.constants import (  # noqa: PLC0415
+        CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+        SUCCESS_TIER_MIN_LEVEL,
+    )
     from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.clues.constants import SEARCH_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.combat.constants import (  # noqa: PLC0415
@@ -4703,15 +4706,30 @@ def _declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.REQUIRED,
             consumer="world/combat/services/defenselessness.py landed_as_critical()",
             consequence=(
-                "A blow that needs no attack roll (a target who cannot defend herself, a "
-                "missile at point blank, an NPC's blow with no defense check) raises a "
-                "configuration error, because no outcome tier at the critical level exists "
-                "to land it as."
+                "A blow that needs no attack roll at a target who cannot defend herself "
+                "raises a configuration error, because no outcome tier at the critical level "
+                "exists to land it as."
             ),
             probe=FilteredRowProbe(
                 label="CheckOutcome",
                 filters=(("success_level__gte", CRITICAL_SUCCESS_TIER_MIN_LEVEL),),
                 absent_detail="No check outcome at the critical success level or above.",
+            ),
+        ),
+        ContentDependency(
+            key="success-outcome-tier",
+            label="A Success outcome tier",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/defenselessness.py landed_as_hit()",
+            consequence=(
+                "A missile at point blank, or an NPC's missile at point blank, at a target who "
+                "can still defend raises a configuration error, because no outcome tier at the "
+                "success level exists to land it as an ordinary hit."
+            ),
+            probe=FilteredRowProbe(
+                label="CheckOutcome",
+                filters=(("success_level__gte", SUCCESS_TIER_MIN_LEVEL),),
+                absent_detail="No check outcome at the success level or above.",
             ),
         ),
         # --- RoomFeatureKind, Property, KudosSourceCategory, Ritual ---------------------
