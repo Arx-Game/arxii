@@ -7,6 +7,7 @@ dismisses a closed pledge. Text is labelled placeholders.
 
 from __future__ import annotations
 
+from django.test import tag
 from rest_framework.test import APIClient
 
 from world.gm.constants import GMLevel, GMPromptStatus
@@ -124,6 +125,22 @@ class StewardApiTests(StewardTestBase):
         self.assertEqual(sent.status_code, 200, sent.content)
         self.assertEqual(Vision.objects.get(recipient=self.sheet).answer, answer)
         self.assertEqual(GMPrompt.objects.get(pk=prompt.pk).status, GMPromptStatus.CONFIRMED)
+
+    @tag("regression")
+    def test_a_send_with_nothing_chosen_is_refused_not_listed(self) -> None:
+        """Regression for #5350. The answer action lists what can be sent when a typed line
+        names nothing, and that list came back to the web as a 200. A request that sends
+        nothing is refused with 400."""
+        self._full_answer("Success")
+        prompt = self._closed("Success")
+
+        refused = self.client.post(f"{_BASE}steward-prompts/{prompt.pk}/answer/", {}, format="json")
+
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json()["detail"], "Choose one of the being's answers, or write your own text."
+        )
+        self.assertEqual(GMPrompt.objects.get(pk=prompt.pk).status, GMPromptStatus.PENDING)
 
     def test_the_panel_shows_the_worn_pieces_that_eased_an_invocation_during_the_pledge(
         self,

@@ -147,7 +147,9 @@ class GossipTelnetE2EJourneyTest(TestCase):
         _run(bare_char, "plant 1")
 
         bare_char.msg.assert_called()
-        self.assertEqual(bare_char.msg.call_args[0][0][0], "'1' not found.")
+        # The refusal is the first line sent: a ``(line, {"type": "error"})`` pair, then the
+        # structured ``command_error`` frame.
+        self.assertEqual(bare_char.msg.call_args_list[0][0][0][0], "'1' not found.")
         _run(bare_char, "seek")
         msg = bare_char.msg.call_args[0][0]
         self.assertIn("ear for it", msg[0].lower())

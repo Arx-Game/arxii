@@ -20,6 +20,7 @@ from world.gm.constants import GMPromptKind, GMPromptStatus
 from world.gm.models import GMPrompt
 from world.stories.pagination import StandardResultsSetPagination
 from world.worship.live_serializers import LivePromptSerializer, LiveSendSerializer
+from world.worship.live_services import MSG_ONE_CHOICE
 from world.worship.steward_serializers import StewardActionResultSerializer
 
 
@@ -60,6 +61,10 @@ class LivePromptViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
         body = LiveSendSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         data = body.validated_data
+        # A line typed with nothing to send lists what can be sent. A request that sends
+        # nothing is a refusal, not a list (#5350).
+        if not any(data.get(key) for key in ("answer", "miracle", "text")):
+            return Response({"detail": MSG_ONE_CHOICE}, status=status.HTTP_400_BAD_REQUEST)
         result = AnswerBeingPromptAction().run(
             actor=None,
             account=request.user,

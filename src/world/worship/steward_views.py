@@ -32,7 +32,7 @@ from world.worship.steward_serializers import (
     StewardSacrificeLineSerializer,
     StewardSendSerializer,
 )
-from world.worship.steward_services import stewarded_beings_for
+from world.worship.steward_services import MSG_ONE_CHOICE, stewarded_beings_for
 
 
 class StewardedBeingFilter(filters.FilterSet):
@@ -188,6 +188,10 @@ class StewardPromptViewSet(
         body = StewardSendSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         data = body.validated_data
+        # A line typed with nothing to send lists what can be sent. A request that sends
+        # nothing is a refusal, not a list (#5350).
+        if not any(data.get(key) for key in ("answer", "text", "clue")):
+            return Response({"detail": MSG_ONE_CHOICE}, status=status.HTTP_400_BAD_REQUEST)
         result = AnswerBeingPromptAction().run(
             actor=None,
             account=request.user,

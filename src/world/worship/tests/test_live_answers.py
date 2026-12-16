@@ -12,6 +12,7 @@ from __future__ import annotations
 from unittest import mock
 
 from django.db import connection
+from django.test import tag
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
@@ -548,7 +549,10 @@ class ApiTests(LiveTestBase):
         )
         self.assertEqual(response.status_code, 404)
 
+    @tag("regression")
     def test_sending_and_dismissing_through_the_api(self) -> None:
+        """Regression for #5350. A send naming nothing came back as the list of what can be
+        sent, a 200. The web refuses it with 400."""
         answer = self._general("Partial Success")
         self._perform("Partial Success")
         prompt = self._prompt()

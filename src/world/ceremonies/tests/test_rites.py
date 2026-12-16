@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from django.test import TestCase
 
-from actions.definitions.ceremonies import OpenCeremonyAction
+from actions.definitions.ceremonies import OpenRiteAction
 from evennia_extensions.factories import RoomProfileFactory
 from world.ceremonies.constants import CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
@@ -105,16 +105,13 @@ class OpenRiteCeremonyTests(RiteCeremonyTestBase):
         with self.assertRaises(CeremonyError):
             self._open(self.ordeal, type_key=CeremonyTypeKey.BLESSING)
 
-    def test_the_action_resolves_the_rite_by_name(self) -> None:
+    def test_the_action_opens_the_rite_the_web_sends_by_number(self) -> None:
+        """The typed name is read by the line's rite input (the keeping-the-faith journey types
+        ``ceremony/rite The Walk of Ash``); the web sends the rite's number (#5350)."""
         self.sheet.character.db_location = self.location.objectdb
         self.sheet.character.save(update_fields=["db_location"])
 
-        result = OpenCeremonyAction().run(
-            actor=self.sheet.character,
-            type_key=CeremonyTypeKey.RITE,
-            honoree_names=[],
-            rite_name="the walk of ash",
-        )
+        result = OpenRiteAction().run(actor=self.sheet.character, rite_id=self.ordeal.pk)
 
         self.assertTrue(result.success, result.message)
         self.assertIn("The Walk of Ash", result.message)
