@@ -85,7 +85,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
     RefusalReason.CLOSED: "{target} is closed.",
     RefusalReason.NOT_IN_BATTLE: "You are not in a battle.",
-    RefusalReason.NO_HAZARD: "No hazard is pressing you.",
+    RefusalReason.NO_HAZARD: "No hazard is threatening you.",
     RefusalReason.NO_SHELTER: "There is no shelter you can reach.",
     RefusalReason.NO_SCENE: "No scene is running here.",
     RefusalReason.NO_FUNCTIONARY: "No {role} functionary is here.",
