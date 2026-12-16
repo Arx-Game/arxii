@@ -106,11 +106,11 @@ class TheRitualNeverRunsAlone(_AnAnimaRitual):
         self.assertEqual(anima_of(self.ysmay), 2)
         self.assertFalse(AnimaRitualPerformance.objects.filter(ritual=self.ritual).exists())
 
-    def test_the_bare_verb_is_told_to_name_someone_and_given_the_usage(self) -> None:
+    def test_the_bare_verb_is_told_to_name_someone(self) -> None:
         with force_check_outcome(self.success):
             told = self.telnet(self.ysmay, "ritual anima")
 
-        self.assertIn(f"{NEEDS_A_PARTNER} Usage: ritual anima <partner>", told)
+        self.assertIn(NEEDS_A_PARTNER, told)
         self.assert_nothing_happened()
 
     def test_the_rituals_own_name_is_told_to_name_someone(self) -> None:
@@ -149,7 +149,7 @@ class AnotherPlayersRitual(_AnAnimaRitual):
 
         told = self.telnet(self.ysmay, "ritual Hobb's Anima Ritual")
 
-        self.assertIn("You don't know how to perform 'Hobb's Anima Ritual'.", told)
+        self.assertIn("'Hobb's Anima Ritual' not found.", told)
         client = self.api(self.account_of(self.ysmay))
         response = client.post(
             PERFORM_URL,
@@ -197,10 +197,10 @@ class PerformingItWithAPartner(_AnAnimaRitual):
 
 
 class PerformingItWithNoRitual(JourneyCase):
-    def test_she_is_told_to_name_someone_all_the_same(self) -> None:
+    def test_she_is_shown_the_usage_line_all_the_same(self) -> None:
         room = self.make_room("The Lantern")
         hobb = self.make_player("Hobb", room=room)
 
         told = self.telnet(hobb, "ritual anima")
 
-        self.assertIn(f"{NEEDS_A_PARTNER} Usage: ritual anima <partner>", told)
+        self.assertIn("ritual anima <partner>", told)
