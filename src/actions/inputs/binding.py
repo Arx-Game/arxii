@@ -280,9 +280,22 @@ def _entries(name: str, kind: InputKind, kwargs: dict[str, Any]) -> list[dict[st
     if not isinstance(kind, ShapedInput):
         return []
     for key in kind.web_keys(name):
-        if not _blank(kwargs.get(key)):
+        if not _blank(kwargs.get(key)) and _is_sent_id(kind, key, kwargs[key]):
             return [{key: each} for each in _listed(kwargs[key])]
     return []
+
+
+def _is_sent_id(kind: ShapedInput, key: str, raw: object) -> bool:
+    """Whether ``raw`` under ``key`` is an id the client sent for ``kind``.
+
+    A key that is one of the input's ``id_keys`` only (``target`` on ``taunt``) carries a
+    row's number from the web; anything else there is another caller's value, such as the
+    character one action hands another, and is left to the action that reads it.
+    """
+    if key not in kind.id_keys or key == kind.kwarg_for_web:
+        return True
+    entries = raw if isinstance(raw, (list, tuple)) else [raw]
+    return all(_is_number(each) or (isinstance(each, str) and each.isdigit()) for each in entries)
 
 
 def _listed(raw: object) -> list[Any]:
@@ -661,7 +674,7 @@ def _sent_id(
     """The web id sent for ``name``: the key it came under, the id and the shape suffix of
     that key; the first key the web sent, or None when it sent none."""
     for key, suffix in kind.web_keys(name).items():
-        if not _blank(kwargs.get(key)):
+        if not _blank(kwargs.get(key)) and _is_sent_id(kind, key, kwargs[key]):
             return key, kwargs[key], suffix
     return None
 
