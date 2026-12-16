@@ -122,6 +122,28 @@ def bind_inputs(
     return result
 
 
+def find_named(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as ``bind_inputs`` takes it
+    shape: Shape,
+    typed: str,
+) -> Any:
+    """The one thing ``typed`` names for ``actor`` among what ``shape`` admits.
+
+    For a command whose action is chosen only after the name is read, so no form can bind it.
+    Refuses as a bound input is refused: ``'<typed>' not found.``, or the numbered list when
+    several match.
+
+    Raises:
+        InputRefused: On a name that finds nothing or several things.
+    """
+    if shape.needs_room and actor.location is None:
+        raise InputRefused(NOT_IN_ROOM_MESSAGE)
+    found = _pick(shape, actor, typed, {}, typed)
+    if not shape.admits(actor, found, {}):
+        raise not_found(typed)
+    return found
+
+
 def _with_text_keys(action: Action, kwargs: dict[str, Any]) -> dict[str, Any]:
     """``kwargs`` with each input's value read from the first of its ``text_keys`` the client
     sent, when the key the input is typed under holds nothing. The client's own key stays.

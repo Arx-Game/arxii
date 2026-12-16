@@ -38,15 +38,10 @@ replaces what was waiting. The web is unchanged.
 - **`ArxCommand`**: Base command class for REGISTRY actions
   - `action`: The Action instance this command delegates to
   - `resolve_action_args()`: Override to parse telnet text into action kwargs
-  - `search_or_raise(name, location=, not_found_msg=)`: the one name-to-object lookup
-    commands use. It searches quietly and says "Could not find '<name>'." once as the
-    command's own error (#3657 tranche 8: Evennia's search had said it too, so every
-    mistyped name came back twice, and the web saw the untyped one not at all); several
-    matches raise Evennia's numbered list as the command's own error, numbered within each
-    display name the way Evennia's `2-lantern` narrowing reads it. A test that mocks
-    `caller.search` returns a list, as the quiet search does. `global_search=True` (#3657
-    tranche 15) searches the whole game for the verbs that name someone who need not be
-    present (`domain appoint`).
+  - There is no name-to-object lookup on the command (`search_or_raise` was removed, #5350).
+    An input's shape finds the name. A command that must read the name before its action is
+    known (`apply`) calls `actions.inputs.binding.find_named(actor, shape, typed)`, which
+    refuses as a bound input does.
   - `func()`: Calls `resolve_action_args()` → `action.run()` → sends result to caller
   - **Switches are opt-in: a command that reads `self.switches` sets
     `takes_switches = True`.** `parse()` then splits them off the arguments through

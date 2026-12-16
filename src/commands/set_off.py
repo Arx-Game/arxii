@@ -12,6 +12,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionBackend
+from actions.errors import InputRefused
+from actions.inputs.binding import find_named
+from actions.inputs.shapes import Present
+from actions.types import PersonInput
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
 
@@ -40,7 +44,11 @@ class CmdSetOff(DispatchCommand):  # noqa: COMMAND_FORMS - the action it runs is
 
         # Lines echo the name the player typed, never the object's key (#4154).
         typed = name.strip()
-        target = self.search_or_raise(typed)
+        try:
+            found = find_named(self.caller, Present(), typed)
+        except InputRefused as refused:
+            raise CommandError(refused.user_message, plain=True) from refused
+        target = found.character if isinstance(found, PersonInput) else found
         # Only a volatile object is set off; any other object's actions are elsewhere.
         offered = self._actions_aimed_at(target.pk) if volatile_object_property(target) else []
         capability = wanted.strip().lower()

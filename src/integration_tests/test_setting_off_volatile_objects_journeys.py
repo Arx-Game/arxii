@@ -434,7 +434,7 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
 
     def test_telnet_names_what_it_needs(self) -> None:
         self.assertIn("Usage: apply <capability> to <object>", self.telnet(self.ysmay, "apply"))
-        self.assertIn("Could not find 'moon'", self.telnet(self.ysmay, "apply force to moon"))
+        self.assertIn("'moon' not found.", self.telnet(self.ysmay, "apply force to moon"))
         place_in_position(self.ysmay, self.street)
         self.assertIn(
             "No available action applies force to Spilled lamp oil.",

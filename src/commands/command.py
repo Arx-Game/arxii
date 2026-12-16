@@ -150,47 +150,6 @@ class ArxCommand(Command):
             raise CommandError(empty_msg)
         return args
 
-    def search_or_raise(
-        self,
-        name: str,
-        *,
-        location: object | None = None,
-        not_found_msg: str | None = None,
-        global_search: bool = False,
-    ) -> Any:
-        """Search for ``name`` near the caller; raise ``CommandError`` if not found.
-
-        Args:
-            name: The text to search for.
-            location: Restrict search to this object's contents
-                (default: caller's room).
-            not_found_msg: Override the default
-                ``"Could not find '<name>'."`` message.
-            global_search: Search the whole game, not just near the caller (the
-                verbs that name someone who need not be present).
-        """
-        # Quiet: Evennia's own search would tell the player "Could not find ..." and
-        # then the raised error would say it again (#3657 tranche 8). One match is
-        # the target; none, and several, are this command's own error.
-        # The flag rides along only when asked for, so every local lookup's call shape
-        # (which the kept unit tests pin) is unchanged.
-        reach = {"global_search": True} if global_search else {}
-        matches = self.caller.search(name, location=location, quiet=True, **reach)
-        if len(matches) == 1:
-            return matches[0]
-        if not matches:
-            raise CommandError(not_found_msg or f"Could not find '{name}'.")
-        # Several: the numbered list Evennia's own search words (numbered within each
-        # display name, which is what its `2-lantern` narrowing reads), raised as this
-        # command's error so the web client can place it; an untyped line is lost there.
-        lines = [f"More than one match for '{name}' (please narrow target):"]
-        seen: dict[str, int] = {}
-        for match in matches:
-            label = match.get_display_name(self.caller)
-            seen[label] = seen.get(label, 0) + 1
-            lines.append(f" {seen[label]}-{label}")
-        raise CommandError("\n".join(lines))
-
     def resolve_by_name_or_id(
         self,
         model: type[Any],

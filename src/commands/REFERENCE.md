@@ -12,7 +12,7 @@ read it when working on a specific command. The traps that apply to every comman
   and `home`/`home/set`/`recall` in `test_coming_home_journeys.py` (#3657 tranche 9); the
   hand-built `tests/test_dispatchers.py`, which built every parser by hand, is gone. A new
   look or movement grammar gets its lines there. A plain look resolves its target through
-  `search_or_raise` (tranche 9: the loud search had said "Could not find" and the raised
+  the shared input lookup (tranche 9: the loud search had said "Could not find" and the raised
   error said it again, the double line tranche 8 took off every other verb); the drilled
   forms keep their quiet searches and fall through to the plain look, and `_execute`
   rewrites a concealed target's failure in the same words, so an absent name and a hidden
@@ -162,7 +162,7 @@ read it when working on a specific command. The traps that apply to every comman
 - **`windows.py`**: `CmdOpenWindow`/`CmdCloseWindow` (`window open <exit>`/`window close <exit>`, #2175) —
   thin `ArxCommand`s over `OpenWindowAction`/`CloseWindowAction`
   (`actions/definitions/windows.py`), the door-lock shape: the exit resolves through
-  `search_or_raise` in the caller's room ("Could not find an exit called '<name>'."), the
+  the shared input lookup in the caller's room ("Could not find an exit called '<name>'."), the
   action refuses a non-window exit and the owner-or-tenant standing lives in
   `IsExitRoomOwnerPrerequisite`. Evennia's builder `@open` keeps its `@`, so the keys do not
   collide. Both verbs, the usages, a door, a guest refused and the web's dispatch are typed
@@ -412,7 +412,7 @@ read it when working on a specific command. The traps that apply to every comman
   (`CharacterRelationship`) toward the named partner, which must hold an OPEN label of
   that `RelationshipType`, and whose claimed tier must reach
   `RelationshipGrowthConfig.thread_min_tier` — partner name resolves via
-  `search_or_raise`, the same found/not-found/numbered-disambiguation convention every
+  the shared input lookup, the same found/not-found/numbered-disambiguation convention every
   other command uses),
   `capstone=<id or title>` (one of the caller's OWN recorded `RelationshipCapstone` rows),
   `facet=<name or id>`, `technique=<name or id>` (the thread technique perks attach to; caller must know it),
@@ -668,7 +668,7 @@ read it when working on a specific command. The traps that apply to every comman
   (#887); `mission accept <invite-id>` / `mission decline <invite-id>` respond to a pending
   invitation (the invitee is not yet a participant — thin over `world.missions.services.run`'s
   `invite_to_mission` / `respond_to_mission_invite`; the invitee's name resolves through
-  `search_or_raise`, #3657 tranche 15: the loud search had said Evennia's bare "Could not
+  the shared input lookup, #3657 tranche 15: the loud search had said Evennia's bare "Could not
   find" and the command then said nothing). The invitation, the acceptance into the party
   and the refusal are typed in `integration_tests/test_granting_and_staging_journeys.py`
   (`InvitingToAMission`; the hand-built `tests/test_mission_invite_command.py`, whose search
@@ -903,7 +903,7 @@ read it when working on a specific command. The traps that apply to every comman
   properties, so the affordance scan sees it at once), `stage property <property name>
   [=<target>]` tags a named object here or, with no target, the room itself; both are
   gated to the room's active scene's GM or owner, or staff, inside the actions. The
-  target resolves through `search_or_raise`. Typed in
+  target resolves through the shared input lookup. Typed in
   `integration_tests/test_shaping_the_house_journeys.py` (`StagingAProp`, #3657 tranche
   19), together with the web's dispatch of both and the Ignite affordance a staged torch
   offers the one character who learned the technique, graded on the real result charts;
@@ -1172,7 +1172,7 @@ read it when working on a specific command. The traps that apply to every comman
   caller's administrable domains (omit it when they run exactly one).
   `_parse_kwargs` supports free-text values (a `key=` value runs to the next
   `key=` token). No business logic in the command; authorization is re-checked in
-  the Action layer. The appointee resolves through `search_or_raise(global_search=True)` and
+  the Action layer. The appointee resolves through the shared input lookup and
   `domain offices` names the house by `.name` (#3657 tranche 15: the loud search had said
   Evennia's bare line first, and `str(org)` reads "House Westrock (Society 2)"). Every
   subverb, as the leader, the steward and an outsider, is typed in
@@ -1200,7 +1200,7 @@ read it when working on a specific command. The traps that apply to every comman
   `FundRoomWardAction` in `actions/definitions/room_features.py`. `install` and
   `upgrade` share one Action (distinguished by whether an active defense already
   exists at a lower level, mirrors `CmdLabStation`'s install/upgrade split);
-  `bars` additionally requires `exit=<name>` (resolved via `search_or_raise` in
+  `bars` additionally requires `exit=<name>` (resolved via the shared input lookup in
   the caller's location), `ward` requires `resonance=<name>`. Bare `defense`
   shows a status hub (ward/alarm level, resonance reserve, lapsed flag) for the
   caller's current room, if any. Read access mirrors through
@@ -1252,7 +1252,7 @@ read it when working on a specific command. The traps that apply to every comman
   `/tell`; `identify <name>[=<guess>]` is a study for identity and `sense <name>` one for mood.
   `study <name> for threat` names a fight's opponent (`opponent_id`) when one by that name is
   here, and otherwise studies the person present.
-  The target resolves through `search_or_raise`, so a masked character is still named by key.
+  The target resolves through the shared input lookup, so a masked character is still named by key.
   Typed in `integration_tests/test_studying_journeys.py` and
   `integration_tests/test_working_the_town_journeys.py` (`SeeingWhoIsUnderTheMask`).
 - **`functionary.py`**: `CmdFunctionary` (`functionary`, #1766) — list/place/remove the class-1
@@ -1508,7 +1508,7 @@ read it when working on a specific command. The traps that apply to every comman
   gauges/AP/summary. Relationship types resolve by name (iexact); `advance` looks the named
   journal entry up among the caller's own (`author=sheet`). No consent gate (ADR-0024) — these
   describe the caller's own side of a tie, they don't compel the target's behavior. The target
-  name (and `show <name>`) resolves through `search_or_raise` (#3657 tranche 10: the loud
+  name (and `show <name>`) resolves through the shared input lookup (#3657 tranche 10: the loud
   search had said "Could not find" before the command's own error did). Every subverb, the
   switch spelling, the usages, an absent name and a bonded companion are typed through the
   handler in `integration_tests/test_keeping_ties_journeys.py` (`KeepingTies`); the
