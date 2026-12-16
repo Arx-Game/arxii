@@ -1035,7 +1035,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         }),
       ],
@@ -1879,11 +1878,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -1938,11 +1932,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2010,11 +1999,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2086,7 +2070,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
           ref: {
             backend: 'registry',
@@ -2203,11 +2186,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2267,11 +2245,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2553,7 +2526,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2621,7 +2593,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'filtered_group',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2690,7 +2661,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'filtered_group',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2772,7 +2742,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2832,7 +2801,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'self',
-            filters: { in_same_scene: false, exclude_self: false, must_be_conscious: false },
           },
         },
       ],

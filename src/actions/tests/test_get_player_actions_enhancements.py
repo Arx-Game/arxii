@@ -65,8 +65,6 @@ class GetPlayerActionsEnhancementsTests(TestCase):
         self.assertIsNotNone(intimidate.target_spec)
         self.assertEqual(intimidate.target_spec.kind, TargetKind.PERSONA)
         self.assertEqual(intimidate.target_spec.cardinality, TargetType.SINGLE)
-        self.assertTrue(intimidate.target_spec.filters.in_same_scene)
-        self.assertTrue(intimidate.target_spec.filters.exclude_self)
 
     def test_action_without_enhancements_has_empty_tuple(self) -> None:
         """A social action with no matching enhancements still carries enhancements=()."""

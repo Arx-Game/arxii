@@ -563,15 +563,6 @@ class PendingActionResolution:
 
 
 @dataclass(frozen=True)
-class TargetFilters:
-    """Boolean filter flags applied client-side to candidate targets."""
-
-    in_same_scene: bool = False
-    exclude_self: bool = False
-    must_be_conscious: bool = False
-
-
-@dataclass(frozen=True)
 class TargetSpec:
     """Describes what a targeted action accepts as its target.
 
@@ -582,7 +573,6 @@ class TargetSpec:
 
     kind: TargetKind
     cardinality: TargetType
-    filters: TargetFilters
 
 
 @dataclass(frozen=True)

@@ -159,20 +159,11 @@ class AvailableEnhancementSerializer(serializers.Serializer):
     soulfray_warning = SoulfrayWarningSerializer(allow_null=True, read_only=True)
 
 
-class TargetFiltersSerializer(serializers.Serializer):
-    """Read-only serializer for TargetFilters — boolean filter flags."""
-
-    in_same_scene = serializers.BooleanField(read_only=True)
-    exclude_self = serializers.BooleanField(read_only=True)
-    must_be_conscious = serializers.BooleanField(read_only=True)
-
-
 class TargetSpecSerializer(serializers.Serializer):
-    """Read-only serializer for TargetSpec — entity kind + cardinality + filters."""
+    """Read-only serializer for TargetSpec — entity kind + cardinality."""
 
     kind = serializers.CharField(read_only=True)
     cardinality = serializers.CharField(read_only=True)
-    filters = TargetFiltersSerializer(read_only=True)
 
 
 class VolatileObjectOptionSerializer(serializers.Serializer):

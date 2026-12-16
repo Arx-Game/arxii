@@ -28,7 +28,7 @@ from actions.prerequisites import (
     MinimumGMLevelPrerequisite,
     Prerequisite,
 )
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType, character_of
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
 from world.conditions.constants import FoundationalCapability
@@ -157,11 +157,6 @@ class NarratesOwnPromptPrerequisite(Prerequisite):
         except GMPromptError as exc:
             return False, exc.user_message
         return True, ""
-
-
-# Module-level filter constants used as dataclass defaults (RUF009: no calls in defaults).
-# TargetFilters is frozen, so sharing a single instance is safe.
-_WHISPER_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
 
 class _Narrated(PersonSeen):
@@ -1479,7 +1474,6 @@ class WhisperAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
-    target_filters: TargetFilters | None = _WHISPER_TARGET_FILTERS
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)

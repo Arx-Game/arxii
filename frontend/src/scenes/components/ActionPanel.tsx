@@ -1342,11 +1342,6 @@ export function ActionPanel({ sceneId }: Props) {
             selectedTechnique.target_spec ?? {
               kind: 'persona',
               cardinality: 'single',
-              filters: {
-                in_same_scene: true,
-                exclude_self: false,
-                must_be_conscious: false,
-              },
             }
           }
           candidates={candidates}

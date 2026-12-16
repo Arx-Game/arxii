@@ -13,7 +13,7 @@ the action is driven through ``run()`` or through the scene consent resolution.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -26,7 +26,7 @@ from actions.definitions.maneuver_inputs import AnyFighter, fighter_wire
 from actions.inputs.kinds import IdUnder, InputKind, Record, Target, Tool
 from actions.inputs.shapes import KnownTechnique, PersonSeen
 from actions.target_resolution import character_in_front_of
-from actions.types import ActionResult, TargetFilters, TargetType, character_of
+from actions.types import ActionResult, TargetType, character_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -84,9 +84,6 @@ class _SocialTemplateAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
-    target_filters: TargetFilters | None = field(
-        default_factory=lambda: TargetFilters(in_same_scene=True, exclude_self=True)
-    )
     action_category: ActionCategory | None = ActionCategory.SOCIAL
     costs_turn: bool = True
 

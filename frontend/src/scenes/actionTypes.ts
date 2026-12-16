@@ -59,16 +59,9 @@ export interface ActionRef {
 // Inline shape carried by PlayerAction — target spec and enhancements
 // ---------------------------------------------------------------------------
 
-export interface TargetFilters {
-  in_same_scene: boolean;
-  exclude_self: boolean;
-  must_be_conscious: boolean;
-}
-
 export interface TargetSpec {
   kind: string;
   cardinality: string;
-  filters: TargetFilters;
 }
 
 export interface SoulfrayWarningData {

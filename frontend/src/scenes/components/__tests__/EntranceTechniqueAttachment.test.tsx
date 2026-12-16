@@ -163,7 +163,6 @@ describe('EntranceTechniqueAttachment', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: true, must_be_conscious: false },
           },
         }),
       ],
@@ -208,7 +207,6 @@ describe('EntranceTechniqueAttachment', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: true, must_be_conscious: false },
           },
         }),
       ],

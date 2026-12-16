@@ -24,7 +24,6 @@ from actions.types import (
     ActionContext,
     ActionResult,
     PersonInput,
-    TargetFilters,
     TargetType,
 )
 from world.conditions.models import ConditionInstance
@@ -278,12 +277,8 @@ class TreatConditionAction(Action):
     category: str = "condition"
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
-    target_filters: TargetFilters | None = None
     action_category: ActionCategory | None = ActionCategory.SOCIAL
     costs_turn: bool = True
-
-    def __post_init__(self) -> None:
-        self.target_filters = TargetFilters(in_same_scene=True, exclude_self=True)
 
     def execute(
         self,
@@ -719,9 +714,6 @@ class RallyAction(Action):
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
     action_category: ActionCategory | None = ActionCategory.SOCIAL
-
-    def __post_init__(self) -> None:
-        self.target_filters = TargetFilters(in_same_scene=True, exclude_self=True)
 
     def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
         """A face not worn now is answered as somebody who is elsewhere is (#5403)."""

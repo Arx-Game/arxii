@@ -23,7 +23,7 @@ until the round resolves it, so both still take one round (owner ruling, PR #550
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 import re
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -45,7 +45,7 @@ from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.prerequisites import Prerequisite, resolve_actor_sheet
 from actions.target_menu_types import MENU_TARGET_KEY
 from actions.target_resolution import persona_answers_for, resolve_persona_pk_to_character
-from actions.types import ActionResult, PersonInput, TargetFilters, TargetType, character_of
+from actions.types import ActionResult, PersonInput, TargetType, character_of
 from world.forms.constants import StudyKind
 from world.forms.services.study import PERSON_PURPOSES
 from world.forms.studies_after_cast import StudyAfterCast
@@ -322,9 +322,6 @@ class StudyAction(Action):
     category: str = "perception"
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
-    target_filters: TargetFilters | None = field(
-        default_factory=lambda: TargetFilters(in_same_scene=True, exclude_self=True)
-    )
     action_category: ActionCategory | None = ActionCategory.MENTAL
     costs_turn: bool = True
 

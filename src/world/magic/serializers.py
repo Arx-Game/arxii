@@ -510,15 +510,7 @@ class TechniqueSerializer(serializers.ModelSerializer):
         spec = _target_spec_for_technique_action(obj.pk)
         if spec is None:
             return None
-        return {
-            "kind": spec.kind,
-            "cardinality": spec.cardinality,
-            "filters": {
-                "in_same_scene": spec.filters.in_same_scene,
-                "exclude_self": spec.filters.exclude_self,
-                "must_be_conscious": spec.filters.must_be_conscious,
-            },
-        }
+        return {"kind": spec.kind, "cardinality": spec.cardinality}
 
 
 # =============================================================================

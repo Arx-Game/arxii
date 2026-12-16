@@ -12,7 +12,7 @@ Exposes:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -28,7 +28,6 @@ from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import (
     ActionContext,
     ActionResult,
-    TargetFilters,
     TargetType,
     character_of,
 )
@@ -36,8 +35,6 @@ from world.combat.constants import OpponentTier
 
 # A pending challenge by its number, left out when there is only one.
 _CHALLENGE_NUMBER = sent_as("challenge_id", Number(minimum=1, optional=True))
-
-_CHALLENGE_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -251,7 +248,6 @@ class ChallengeAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.CHARACTER
-    target_filters: TargetFilters = field(default=_CHALLENGE_TARGET_FILTERS)
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [ChallengeTargetPrerequisite()]

@@ -7,7 +7,7 @@ used by the web (`dispatch_player_action`) and telnet (`CmdOrg`).
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -16,7 +16,7 @@ from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.inputs.kinds import InputKind, Record, Target
 from actions.inputs.shapes import NamedRow, PersonSeen
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -49,8 +49,6 @@ from world.societies.membership_services import (
     promote_member,
 )
 from world.societies.models import Organization, OrganizationMembership, OrganizationMembershipOffer
-
-_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
 _MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
 _MSG_NOT_A_MEMBER = "You are not a member of that organization."
@@ -125,7 +123,6 @@ class OrgInviteAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.PERSONA
-    target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
 
     inputs: ClassVar[dict[str, InputKind]] = {
@@ -338,7 +335,6 @@ class OrgPromoteAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.PERSONA
-    target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
 
     inputs: ClassVar[dict[str, InputKind]] = {
@@ -375,7 +371,6 @@ class OrgDemoteAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.PERSONA
-    target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
 
     inputs: ClassVar[dict[str, InputKind]] = {
@@ -412,7 +407,6 @@ class OrgExpelAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.PERSONA
-    target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
 
     inputs: ClassVar[dict[str, InputKind]] = {

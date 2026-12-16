@@ -102,7 +102,6 @@ from actions.types import (
     FuryResonanceTierIntensity,
     FuryTierOption,
     PlayerAction,
-    TargetFilters,
     TargetSpec,
     TargetType,
 )
@@ -878,7 +877,7 @@ def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[
       character knows whose ``ActionEnhancement`` rows reference the action's
       key/template).
     - ``target_spec``: ``TargetSpec`` for hand-coded actions that set
-      ``target_kind`` / ``target_filters`` on the class; synthesized for
+      ``target_kind`` on the class; synthesized for
       data-driven social ``ActionTemplate``-backed actions; ``None`` for
       self-actions or unknown shapes.
 
@@ -2679,9 +2678,9 @@ def _target_spec_for_action(action: PlayerAction) -> TargetSpec | None:
 
     Resolution order:
     1. Hand-coded ``Action`` subclass via the dispatch ref's ``registry_key``;
-       read its ``target_kind`` and ``target_filters`` class fields.
+       read its ``target_kind`` class field.
     2. Data-driven social ``ActionTemplate`` (category=="social"): synthesize
-       a PERSONA + SINGLE + in_same_scene/exclude_self target. A target's consent
+       a PERSONA + SINGLE target. A target's consent
        settings are read when the action is aimed (``social_action_closed_to_sender``),
        never here.
     3. COMBAT technique action (``ref.technique_id`` set): synthesize from
@@ -2695,16 +2694,11 @@ def _target_spec_for_action(action: PlayerAction) -> TargetSpec | None:
             return TargetSpec(
                 kind=registry_action.target_kind,
                 cardinality=registry_action.target_type,
-                filters=registry_action.target_filters or TargetFilters(),
             )
 
     template = action.action_template
     if template is not None and _template_is_social(template):
-        return TargetSpec(
-            kind=TargetKind.PERSONA,
-            cardinality=TargetType.SINGLE,
-            filters=TargetFilters(in_same_scene=True, exclude_self=True),
-        )
+        return TargetSpec(kind=TargetKind.PERSONA, cardinality=TargetType.SINGLE)
 
     if action.backend == ActionBackend.COMBAT and action.ref.technique_id is not None:
         return _target_spec_for_technique_action(action.ref.technique_id)
@@ -2716,12 +2710,10 @@ def _target_spec_for_technique_action(technique_id: int) -> TargetSpec | None:
     """Build a ``TargetSpec`` for a COMBAT technique action.
 
     Returns ``None`` for SELF-targeting techniques (no picker needed).
-    For all other cardinalities, returns a PERSONA spec with ``in_same_scene=True``
-    and ``exclude_self=True`` when the derived relationship is ENEMY or ALLY.
+    For all other cardinalities, returns a PERSONA spec of the technique's cardinality.
     """
     from actions.constants import ActionTargetType  # noqa: PLC0415
-    from world.magic.models.techniques import ConditionTargetKind, Technique  # noqa: PLC0415
-    from world.magic.services.targeting import derive_target_relationship  # noqa: PLC0415
+    from world.magic.models.techniques import Technique  # noqa: PLC0415
 
     try:
         technique = Technique.objects.get(pk=technique_id)
@@ -2731,16 +2723,7 @@ def _target_spec_for_technique_action(technique_id: int) -> TargetSpec | None:
     if technique.target_type == ActionTargetType.SELF:
         return None
 
-    relationship = derive_target_relationship(technique)
-    exclude_self = relationship in {ConditionTargetKind.ENEMY, ConditionTargetKind.ALLY}
-    return TargetSpec(
-        kind=TargetKind.PERSONA,
-        cardinality=TargetType(technique.target_type),
-        filters=TargetFilters(
-            in_same_scene=True,
-            exclude_self=exclude_self,
-        ),
-    )
+    return TargetSpec(kind=TargetKind.PERSONA, cardinality=TargetType(technique.target_type))
 
 
 def _action_category_for_action(action: PlayerAction) -> ActionCategory | None:

@@ -13,7 +13,7 @@ from typing import ClassVar
 from actions.definitions.study import StudyAction
 from actions.inputs.kinds import InputKind, Target
 from actions.inputs.shapes import OpponentInFight
-from actions.types import TargetFilters, TargetType
+from actions.types import TargetType
 
 
 @dataclass
@@ -26,4 +26,3 @@ class ConsiderAction(StudyAction):
     name: str = "Consider"
     target_type: TargetType = TargetType.SELF
     target_kind: None = None
-    target_filters: TargetFilters | None = None

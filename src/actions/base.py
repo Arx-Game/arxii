@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from actions.inputs.kinds import InputKind
     from actions.inputs.requirements import Requirement
     from actions.models import ActionEnhancement, ActionTemplate
-    from actions.types import TargetFilters
     from flows.scene_data_manager import SceneDataManager
 
 
@@ -63,7 +62,6 @@ class Action:
     category: str
     target_type: TargetType
     target_kind: TargetKind | None = None
-    target_filters: TargetFilters | None = None
     action_category: ActionCategory | None = None
 
     # Tempo: when True, dispatching this action inside an active scene round costs a

@@ -7,7 +7,6 @@ from actions.types import (
     FuryResonanceOption,
     FuryTierOption,
     PlayerAction,
-    TargetFilters,
     TargetSpec,
     TargetType,
 )
@@ -38,11 +37,7 @@ class PlayerActionDescriptorTests(TestCase):
             backend=ActionBackend.CHALLENGE,
             display_name="Intimidate",
             ref=self._minimal_ref(),
-            target_spec=TargetSpec(
-                kind=TargetKind.PERSONA,
-                cardinality=TargetType.SINGLE,
-                filters=TargetFilters(in_same_scene=True, exclude_self=True),
-            ),
+            target_spec=TargetSpec(kind=TargetKind.PERSONA, cardinality=TargetType.SINGLE),
         )
         self.assertEqual(action.target_spec.kind, TargetKind.PERSONA)
 

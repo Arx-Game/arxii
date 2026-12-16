@@ -8,7 +8,7 @@ in ``organizations.py`` shares one code path for promote/demote.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -18,7 +18,7 @@ from actions.constants import ActionCategory, TargetKind
 from actions.definitions.organizations import ORGANIZATION
 from actions.inputs.kinds import InputKind, Record, Target, Text
 from actions.inputs.shapes import FaceScope, KnownFace
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.types import ActionContext, ActionResult, TargetType
 from world.societies.constants import StandingDirection
 from world.societies.exceptions import StandingDeclarationError
 
@@ -26,8 +26,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.scenes.models import Persona
-
-_TARGET_FILTERS = TargetFilters(in_same_scene=False, exclude_self=True)
 
 _MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
 _MSG_NO_CITATION = "A public citation is required."
@@ -66,7 +64,6 @@ class DeclareStandingAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.PERSONA
-    target_filters: TargetFilters = field(default=_TARGET_FILTERS)
     costs_turn: bool = True
 
     inputs: ClassVar[dict[str, InputKind]] = {

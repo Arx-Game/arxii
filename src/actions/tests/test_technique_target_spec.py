@@ -1,10 +1,8 @@
 """Tests for the technique branch of _target_spec_for_action.
 
 Verifies:
-- A SINGLE-cardinality enemy (hostile) technique → target_spec.cardinality == "single",
-  filters.exclude_self == True.
-- An AREA ally technique → cardinality == "area", exclude_self == True (ALLY excludes self
-  same as ENEMY for picker purposes).
+- A SINGLE-cardinality enemy (hostile) technique → target_spec.cardinality == "single".
+- An AREA ally technique → cardinality == "area".
 - A SELF target_type technique → target_spec is None (self-actions carry no spec).
 """
 
@@ -101,33 +99,12 @@ class TechniqueTargetSpecTests(django.test.TestCase):
         self.assertIsNotNone(action.target_spec)
         self.assertEqual(action.target_spec.cardinality, TargetType.SINGLE)
 
-    def test_enemy_single_technique_target_spec_exclude_self(self) -> None:
-        """SINGLE-cardinality hostile technique → filters.exclude_self == True."""
-        action = self._get_combat_action_for_technique(self.enemy_single_technique.pk)
-        self.assertIsNotNone(action, "Expected COMBAT action for enemy single technique")
-        self.assertIsNotNone(action.target_spec)
-        self.assertTrue(action.target_spec.filters.exclude_self)
-
-    def test_enemy_single_technique_target_spec_in_same_scene(self) -> None:
-        """SINGLE-cardinality hostile technique → filters.in_same_scene == True."""
-        action = self._get_combat_action_for_technique(self.enemy_single_technique.pk)
-        self.assertIsNotNone(action)
-        self.assertIsNotNone(action.target_spec)
-        self.assertTrue(action.target_spec.filters.in_same_scene)
-
     def test_ally_area_technique_target_spec_cardinality(self) -> None:
         """AREA ally technique → target_spec.cardinality == 'area'."""
         action = self._get_combat_action_for_technique(self.ally_area_technique.pk)
         self.assertIsNotNone(action, "Expected COMBAT action for ally area technique")
         self.assertIsNotNone(action.target_spec)
         self.assertEqual(action.target_spec.cardinality, TargetType.AREA)
-
-    def test_ally_area_technique_target_spec_exclude_self(self) -> None:
-        """AREA ally technique → filters.exclude_self == True (ALLY excludes self)."""
-        action = self._get_combat_action_for_technique(self.ally_area_technique.pk)
-        self.assertIsNotNone(action, "Expected COMBAT action for ally area technique")
-        self.assertIsNotNone(action.target_spec)
-        self.assertTrue(action.target_spec.filters.exclude_self)
 
     def test_self_target_type_technique_target_spec_is_none(self) -> None:
         """A technique with target_type=SELF → target_spec is None (self-action)."""
