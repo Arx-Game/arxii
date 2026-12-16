@@ -18,7 +18,7 @@ from actions.constants import ResolutionPhase
 from actions.definitions.forms import RevertFormAction, ShiftFormAction
 from actions.definitions.social import RestoreSenseAction
 from actions.types import PendingActionResolution, StepResult
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.test_helpers import (
@@ -71,7 +71,9 @@ class AltSelfRageEndToEndTests(SeededLevelLadderMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
-        cls.character: ObjectDB = CharacterFactory()
+        # Calming down names a person, found among the people in the room, so she stands in one.
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        cls.character: ObjectDB = CharacterFactory(location=room)
         cls.sheet = CharacterSheetFactory(character=cls.character)
 
         # ShiftFormAction is gated behind the at_will_shifting capability (#1604).

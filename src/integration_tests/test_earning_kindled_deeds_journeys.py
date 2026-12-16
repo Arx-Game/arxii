@@ -58,7 +58,11 @@ from world.magic.models import (
 )
 from world.magic.services.kindling import kindled_resonances_now
 from world.mechanics.constants import EngagementType
-from world.mechanics.factories import ChallengeApproachFactory, ChallengeTemplateFactory
+from world.mechanics.factories import (
+    ChallengeApproachFactory,
+    ChallengeTemplateFactory,
+    ChallengeTemplatePropertyFactory,
+)
 from world.mechanics.services import begin_engagement
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -467,6 +471,10 @@ class WhatEarnsAndWhatIsPromised(_Gate):
             check_type=CheckTypeFactory(name="Walk through"),
             auto_succeeds=True,
             is_default=True,
+        )
+        # An approach is offered only on a challenge that carries the property it aims at.
+        ChallengeTemplatePropertyFactory(
+            challenge_template=challenge, property=approach.application.target_property
         )
         option = MissionOptionFactory(
             node=self.entry,
