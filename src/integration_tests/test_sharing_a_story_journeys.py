@@ -6,6 +6,8 @@ sends what the web client sends, and asserts what each of them was told."""
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
+
 from integration_tests.harness import JourneyCase
 from world.boundaries.constants import TreasuredSubjectKind
 from world.boundaries.factories import TreasuredSubjectFactory
@@ -111,6 +113,14 @@ class _TwoTables(JourneyCase):
 
 
 class ProtectingWhatTheStoryNeeds(_TwoTables):
+    def test_help_prints_the_generated_usage(self) -> None:
+        session = MagicMock(protocol_key="telnet")
+        session.protocol_flags = {"SCREENWIDTH": {0: 78}, "SCREENHEIGHT": {0: 100}}
+        with patch.object(self.ravenna.sessions, "get", return_value=[session]):
+            told = self.telnet(self.ravenna, "help story")
+        self.assertIn("story clearance resolve <clearance> grant", told)
+        self.assertIn("story[/withdraw] signoff <beat>=<subject>", told)
+
     def test_another_gm_asks_leave_to_harm_her_and_is_refused_then_cleared_by_staff(  # noqa: PLR0915 - one clearance lifecycle, read top to bottom
         self,
     ) -> None:
