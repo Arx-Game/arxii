@@ -33223,6 +33223,7 @@ export interface components {
      *     * `dying` - dying
      *     * `incapacitated` - incapacitated
      *     * `dead` - dead
+     *     * `unknown` - unknown
      * @enum {string}
      */
     CharacterVitalsStatusEnum: 'alive' | 'dying' | 'incapacitated' | 'dead' | 'unknown';
@@ -48010,8 +48011,8 @@ export interface components {
        * @description Return a coarse, read-only life status — only if viewer has permission.
        *
        *     Derived at read time from life_state + active conditions + agency (there
-       *     is no persisted status field anymore). The richer frontend status surface
-       *     is tracked by #521/#522.
+       *     is no persisted status field anymore). "unknown" when the level row it reads is
+       *     missing. The richer frontend status surface is tracked by #521/#522.
        */
       readonly character_status: string | null;
       /**
