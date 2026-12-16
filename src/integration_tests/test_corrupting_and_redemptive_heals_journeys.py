@@ -104,7 +104,11 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
-from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.factories import (
+    CheckSystemSetupFactory,
+    StatTraitFactory,
+    ensure_level_ladder,
+)
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
 from world.vitals.models import CharacterVitals, Wound
@@ -152,6 +156,8 @@ class _AHealerAndHerPatients(JourneyCase):
         super().setUp()
         # A heal reads its amount from the healing range at its level (#5424).
         seed_level_seam_tables()
+        # A heal's level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         CheckSystemSetupFactory.create()
         self.celestial, self.primal, self.abyssal = ensure_conversion_pairs()
         AuraPowerConfigFactory(affinity_edge_percent=EDGE_PERCENT)
