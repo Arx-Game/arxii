@@ -12,8 +12,16 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import SeededLevelLadderMixin
-from world.combat.services.damage_level import attacker_base_level, resistance_levels
+from world.combat.constants import OpponentTier
+from world.combat.factories import CombatOpponentFactory, OpponentTierTemplateFactory
+from world.combat.services.damage_level import (
+    TOUGHNESS_CHECK_TYPE_NAME,
+    attacker_base_level,
+    resistance_levels,
+    toughness_level,
+)
 from world.conditions.factories import (
+    ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionResistanceModifierFactory,
     ConditionTemplateFactory,
@@ -90,3 +98,52 @@ class AttackerBaseLevelLadderTests(TestCase):
                 attacker_base_level(self.sheet, self.check_type)
         with patch("world.checks.services.compute_check_rating", return_value=250):
             self.assertEqual(attacker_base_level(self.sheet, self.check_type), Decimal(30))
+
+
+class ToughnessLadderTests(TestCase):
+    """The levels a target's toughness is built from are read on the ladder, never as 0."""
+
+    @tag("regression")
+    def test_a_character_on_a_ladder_with_no_rows_has_no_toughness_not_0(self) -> None:
+        """Regression for #5350. With no baseline rows her own level's share of toughness read
+        as 0 levels, so she was as soft as a level 0 target and nothing said why."""
+        sheet = CharacterSheetFactory()
+
+        with self.assertRaises(ModifierConfigError):
+            toughness_level(sheet, damage_type=None)
+
+    @tag("regression")
+    def test_an_opponents_soak_past_the_ladders_top_is_an_error_not_0(self) -> None:
+        """Regression for #5350. A soak the ladder could not place counted for nothing."""
+        ensure_level_ladder()
+        OpponentTierTemplateFactory(tier=OpponentTier.MOOK)
+        opponent = CombatOpponentFactory(tier=OpponentTier.MOOK, level=1, soak_value=233)
+
+        with self.assertRaises(ModifierConfigError):
+            toughness_level(opponent, damage_type=None)
+
+    def test_an_opponents_soak_the_ladder_reaches_reads_as_levels(self) -> None:
+        ensure_level_ladder()
+        OpponentTierTemplateFactory(tier=OpponentTier.MOOK)
+        opponent = CombatOpponentFactory(tier=OpponentTier.MOOK, level=1, soak_value=232)
+
+        # The opponent's own level 1 plus 232 points, which reach level 30 from level 1.
+        self.assertEqual(toughness_level(opponent, damage_type=None), Decimal(1) + Decimal(29))
+
+    @tag("regression")
+    def test_a_condition_on_the_toughness_check_past_the_ladders_top_is_an_error_not_0(
+        self,
+    ) -> None:
+        """Regression for #5350. A condition's points on the toughness check, past the ladder,
+        read as 0 levels."""
+        ensure_level_ladder()
+        OpponentTierTemplateFactory(tier=OpponentTier.MOOK)
+        opponent = CombatOpponentFactory(tier=OpponentTier.MOOK, level=1)
+        toughness = CheckTypeFactory(name=TOUGHNESS_CHECK_TYPE_NAME)
+        template = ConditionTemplateFactory(name="<Test bulwark>")
+        ConditionCheckModifierFactory(condition=template, check_type=toughness, modifier_value=233)
+        ConditionInstanceFactory(target=opponent.objectdb, condition=template)
+        opponent.objectdb.conditions.invalidate()
+
+        with self.assertRaises(ModifierConfigError):
+            toughness_level(opponent, damage_type=None)

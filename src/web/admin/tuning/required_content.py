@@ -527,39 +527,69 @@ def _probe_check_level_baselines() -> ProbeResult:
         )
     if resistances:
         parts.append(
-            "Damage resistance the ladder cannot place for a level 1 holder: "
+            "Flat toughness the ladder cannot place for a level 1 holder: "
             f"{', '.join(resistances)}. Staff author rows past the highest level."
         )
     return ProbeResult(present=not missing, missing=missing, detail=" ".join(parts))
 
 
 def _resistances_past_the_ladder() -> tuple[str, ...]:
-    """The strongest resistance or vulnerability a condition authors, when the ladder ends first.
+    """The largest flat points a toughness is built from, when the ladder ends before them.
 
-    A resistance is read as levels from the holder's own level (``points_to_level_share``), and
-    a total past the top authored baseline raises rather than reading 0 (#5350). The lowest
-    holder (level 1) reaches the farthest, so the largest magnitude any
-    ``ConditionResistanceModifier`` carries must still land on the ladder from level 1. Empty
-    when no resistance is authored or the ladder places it. Gift thread resistance is a sum of
+    Flat points become a share of a level at the holder's own level (``points_to_level_share``),
+    and a total past the top authored baseline raises rather than reading 0 (#5350). The lowest
+    holder (level 1) reaches the farthest, so each of these must still land on the ladder from
+    level 1: the largest magnitude any ``ConditionResistanceModifier`` carries (listed as
+    ``"<n> points"``), the largest opponent or boss phase ``soak_value`` (``"soak <n> points"``)
+    and the largest condition modifier on the toughness check type (``"toughness <n> points"``).
+    Empty when none is authored or the ladder places them. Gift thread resistance is a sum of
     thread levels and has no authored row to read here.
     """
     from django.db.models import Max, Min  # noqa: PLC0415
 
     from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
     from world.checks.levels import points_to_level_share  # noqa: PLC0415
-    from world.conditions.models import ConditionResistanceModifier  # noqa: PLC0415
+    from world.combat.models import (  # noqa: PLC0415
+        BossPhase,
+        CombatOpponent,
+        CreaturePhaseTemplate,
+    )
+    from world.combat.services.damage_level import TOUGHNESS_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.conditions.models import (  # noqa: PLC0415
+        ConditionCheckModifier,
+        ConditionResistanceModifier,
+    )
 
     extremes = ConditionResistanceModifier.objects.aggregate(
         most=Max("modifier_value"), least=Min("modifier_value")
     )
-    strongest = max(abs(extremes["most"] or 0), abs(extremes["least"] or 0))
-    if not strongest:
-        return ()
-    try:
-        points_to_level_share(strongest, holder_level=1)
-    except ModifierConfigError:
-        return (f"{strongest} points",)
-    return ()
+    toughness_extremes = ConditionCheckModifier.objects.filter(
+        check_type__name=TOUGHNESS_CHECK_TYPE_NAME
+    ).aggregate(most=Max("modifier_value"), least=Min("modifier_value"))
+    strongest_soak = max(
+        (
+            model.objects.aggregate(most=Max("soak_value"))["most"] or 0
+            for model in (CombatOpponent, BossPhase, CreaturePhaseTemplate)
+        ),
+        default=0,
+    )
+    candidates = (
+        ("", max(abs(extremes["most"] or 0), abs(extremes["least"] or 0))),
+        ("soak ", strongest_soak),
+        (
+            "toughness ",
+            max(abs(toughness_extremes["most"] or 0), abs(toughness_extremes["least"] or 0)),
+        ),
+    )
+    unplaced = []
+    for label, points in candidates:
+        if not points:
+            continue
+        try:
+            points_to_level_share(points, holder_level=1)
+        except ModifierConfigError:
+            unplaced.append(f"{label}{points} points")
+    return tuple(unplaced)
 
 
 def _probe_rows_for_every_key(label: str, field: str, keys: Iterable[str]) -> ProbeResult:

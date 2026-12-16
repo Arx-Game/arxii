@@ -26,12 +26,15 @@ from django.urls import reverse
 
 from integration_tests.harness import JourneyCase
 from world.checks.constants import ModifierLane
+from world.checks.factories import CheckTypeFactory
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.checks.test_helpers import seed_doubling_ladder
 from world.classes.factories import CharacterClassLevelFactory
+from world.combat.factories import CombatOpponentFactory
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionCapabilityEffectFactory,
+    ConditionCheckModifierFactory,
     ConditionResistanceModifierFactory,
 )
 
@@ -122,6 +125,26 @@ class _ProbeAssertions:
 
         assert "points" not in row, row
 
+    def case_a_soak_past_the_ladders_top_is_listed(self) -> None:
+        seed_doubling_ladder()
+        # A level 1 holder stands on 10 points and the ladder ends at 10230: an opponent's soak
+        # of 10221 points reaches past the top.
+        CombatOpponentFactory(soak_value=10221)
+
+        row = self._check_level_row()
+
+        assert "soak 10221 points" in row, row
+
+    def case_a_condition_on_the_toughness_check_past_the_ladders_top_is_listed(self) -> None:
+        seed_doubling_ladder()
+        ConditionCheckModifierFactory(
+            check_type=CheckTypeFactory(name="Toughness"), modifier_value=-10221
+        )
+
+        row = self._check_level_row()
+
+        assert "toughness 10221 points" in row, row
+
     def case_the_row_above_the_highest_held_level_is_listed(self) -> None:
         seed_doubling_ladder()
         # An attack is rated in points and turned into a level from her own baseline up, which
@@ -170,6 +193,12 @@ class StaffSeeMissingLevelRows(_ProbeAssertions, JourneyCase):
     def test_a_resistance_the_ladder_places_lists_nothing(self) -> None:
         self.case_a_resistance_the_ladder_places_lists_nothing()
 
+    def test_a_soak_past_the_ladders_top_is_listed(self) -> None:
+        self.case_a_soak_past_the_ladders_top_is_listed()
+
+    def test_a_condition_on_the_toughness_check_past_the_ladders_top_is_listed(self) -> None:
+        self.case_a_condition_on_the_toughness_check_past_the_ladders_top_is_listed()
+
     def test_the_row_above_the_highest_held_level_is_listed(self) -> None:
         self.case_the_row_above_the_highest_held_level_is_listed()
 
@@ -212,6 +241,12 @@ class TheProbeOnTheFastTier(_ProbeAssertions, TestCase):
 
     def test_a_resistance_the_ladder_places_lists_nothing(self) -> None:
         self.case_a_resistance_the_ladder_places_lists_nothing()
+
+    def test_a_soak_past_the_ladders_top_is_listed(self) -> None:
+        self.case_a_soak_past_the_ladders_top_is_listed()
+
+    def test_a_condition_on_the_toughness_check_past_the_ladders_top_is_listed(self) -> None:
+        self.case_a_condition_on_the_toughness_check_past_the_ladders_top_is_listed()
 
     def test_the_row_above_the_highest_held_level_is_listed(self) -> None:
         self.case_the_row_above_the_highest_held_level_is_listed()

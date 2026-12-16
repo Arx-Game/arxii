@@ -40,7 +40,10 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
   content probe for the check level baselines lists the largest authored resistance the ladder
   ends before. A page read (the combat detail, the vitals page) answers 200 instead: it logs the
   same line once and reports the status as `unknown` (`derive_status_for_a_page`). An opponent's `soak_value` (and its boss phase's)
-  becomes a share of a level the same way. Nothing subtracts a resistance or a soak from the
+  becomes a share of a level the same way, and so do the points a condition adds on the
+  toughness check type and the level points of a character's own level: each raises
+  `ModifierConfigError` where the ladder cannot place them, and the probe lists the largest soak and
+  toughness condition the ladder ends before. Nothing subtracts a resistance or a soak from the
   damage afterwards.
 
 The three authored effect fields are read as levels (#5424). `ignores_soak` gives the hit no

@@ -767,10 +767,7 @@ def _sheet_toughness(
     from world.checks.services import level_points  # noqa: PLC0415
 
     holder_level = holder_level_of(sheet)
-    try:
-        total = points_to_level(level_points(holder_level))
-    except ModifierConfigError:
-        total = Decimal(0)
+    total = points_to_level(level_points(holder_level))
     terms = collect_level_terms(
         sheet,
         target=LevelTarget.TOUGHNESS,
@@ -870,12 +867,10 @@ def _opponent_toughness(
 def _points_as_toughness(points: int, level: int) -> Decimal:
     """``points`` of flat toughness (an opponent's soak) as a share of a level at ``level``.
 
-    0 where the check ladder has no width for the level, so an unseeded game never raises.
+    Raises ``ModifierConfigError`` where the check ladder has no width for the level or the
+    points lie past its top: an undefined level is an error, never 0 (#5350).
     """
-    try:
-        return points_to_level_share(points, holder_level=level)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level_share(points, holder_level=level)
 
 
 def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal:
@@ -894,10 +889,7 @@ def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal
         return Decimal(0)
     # level_opposition at level 0 is only the opponent's conditions and aspect match.
     points = level_opposition(check_type, level=0, character=opponent.objectdb)
-    try:
-        return points_to_level_share(points, holder_level=level) if points else Decimal(0)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level_share(points, holder_level=level) if points else Decimal(0)
 
 
 #: The name of the check type whose condition modifiers raise or lower an opponent's toughness.
