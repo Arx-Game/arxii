@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
+from django.db.models import Q
+
 from actions.errors import (
     NOT_ABLE_MESSAGE,
     TARGET_INVALID_MESSAGE,
@@ -170,9 +172,13 @@ class HasProperty(Requirement):
 
     Reads ``world.mechanics.property_reader.read_property``, the one reader every server-side
     property question asks: a stored row, a tag on the active persona, or an active condition.
-    A property only a hidden condition grants counts toward the minimum, but a miss below the
-    minimum then names no reason (``greys`` is False), so the refusal and the picker never
-    show that the holder carries it.
+
+    A property some hidden condition (``is_visible_to_others`` False) can grant is one a holder
+    may carry unseen (owner ruling 2026-12-16, "show all as valid"). For it a miss names no
+    reason and the picker greys nothing: greying only those that visibly lack it would single
+    out the hidden holder, so every target is offered and the act is refused in the shared
+    line on use. A property no hidden condition can grant shows on whoever holds it, so a miss
+    is named and greyed as before.
     """
 
     name: str
@@ -189,6 +195,20 @@ class HasProperty(Requirement):
             return NO_PROPERTY
         return read_property(holder, prop)
 
+    def _can_be_held_unseen(self) -> bool:
+        """Whether a condition that does not show to others can grant this property, on its
+        template or on one of its stages."""
+        from world.mechanics.models import Property  # noqa: PLC0415
+
+        return (
+            Property.objects.filter(name=self.name)
+            .filter(
+                Q(condition_templates__is_visible_to_others=False)
+                | Q(condition_stages_carrying__condition__is_visible_to_others=False)
+            )
+            .exists()
+        )
+
     def check(
         self,
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
@@ -197,7 +217,7 @@ class HasProperty(Requirement):
         reading = self._reading(value)
         if reading.value >= self.minimum:
             return None
-        if self._hidden(reading):
+        if self._can_be_held_unseen():
             return None, {}
         return property_refusal(
             label_of(value),
@@ -212,12 +232,7 @@ class HasProperty(Requirement):
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the input alone
         value: object,
     ) -> bool:
-        return not self._hidden(self._reading(value))
-
-    @staticmethod
-    def _hidden(reading: PropertyReading) -> bool:
-        """Whether the holder carries the property only through sources that do not show."""
-        return reading.value > 0 and not reading.shows
+        return not self._can_be_held_unseen()
 
 
 @dataclass(frozen=True)

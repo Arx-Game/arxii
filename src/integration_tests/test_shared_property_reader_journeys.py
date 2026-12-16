@@ -417,6 +417,27 @@ class _Anoint(Action):
         return ActionResult(success=True, message=f"You anoint {kwargs['item'].key}.")
 
 
+@dataclass
+class _Bless(Action):
+    """A probe action: bless a thing that is blessed at level 3 or more. Some hidden condition
+    grants ``blessed``, so a holder may carry it unseen (#5350)."""
+
+    key: str = "bless"
+    name: str = "Bless"
+    icon: str = "hand"
+    category: str = "test"
+    target_type: TargetType = TargetType.SINGLE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(Present(), needs=(HasProperty("blessed", NEEDS_THREE),))
+    }
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        del actor, context
+        return ActionResult(success=True, message=f"You bless {kwargs['item'].key}.")
+
+
 class _CmdAnoint(ArxCommand):
     key = "anoint"
     locks = "cmd:all()"
@@ -424,11 +445,19 @@ class _CmdAnoint(ArxCommand):
     forms = (Form("<item>", _Anoint),)
 
 
+class _CmdBless(ArxCommand):
+    key = "bless"
+    locks = "cmd:all()"
+    action = _Bless()
+    forms = (Form("<item>", _Bless),)
+
+
 class _AnointCmdSet(CmdSet):
     key = "anoint_probe"
 
     def at_cmdset_creation(self) -> None:
         self.add(_CmdAnoint())
+        self.add(_CmdBless())
 
 
 class _HasPropertyThroughTheReaderScenes:
@@ -439,6 +468,11 @@ class _HasPropertyThroughTheReaderScenes:
     noble", one that shows some below the need reads "is not noble enough", and
     one whose only source is hidden is listed as any other and refused in the shared
     "not a valid target" line with no reason.
+
+    ``blessed`` is a property a hidden condition can grant (owner ruling 2026-12-16, "show all
+    as valid"): its picker offers every target as available and its refusal never says why,
+    so nobody can tell who carries it unseen. ``noble`` has no hidden source, so it shows on
+    whoever holds it and a miss is named.
     """
 
     @classmethod
@@ -452,14 +486,15 @@ class _HasPropertyThroughTheReaderScenes:
         ObjectPropertyFactory(object=cls.low, property=cls.noble, value=1)
         cls.high = ObjectDBFactory(db_key="High", location=cls.room)
         ObjectPropertyFactory(object=cls.high, property=cls.noble, value=NEEDS_THREE)
+        cls.blessed = PropertyFactory(name="blessed")
         cls.veiled = ObjectDBFactory(db_key="Veiled", location=cls.room)
-        bloodline = ConditionTemplateFactory(name="Hidden bloodline", is_visible_to_others=False)
-        bloodline.properties.add(cls.noble)
-        apply_condition(cls.veiled, bloodline)
+        veil = ConditionTemplateFactory(name="Hidden blessing", is_visible_to_others=False)
+        veil.properties.add(cls.blessed)
+        apply_condition(cls.veiled, veil)
 
     def setUp(self) -> None:
         super().setUp()  # ty: ignore[unresolved-attribute] - mixed in ahead of a TestCase
-        patcher = patch.dict(ACTIONS_BY_KEY, {"anoint": _Anoint()})
+        patcher = patch.dict(ACTIONS_BY_KEY, {"anoint": _Anoint(), "bless": _Bless()})
         patcher.start()
         self.addCleanup(patcher.stop)  # ty: ignore[unresolved-attribute]
         self.ysmay.cmdset.add(_AnointCmdSet)
@@ -473,16 +508,22 @@ class _HasPropertyThroughTheReaderScenes:
         self.assertEqual(["Low is not noble enough."], rows["Low"].reasons)
         self.assertTrue(rows["High"].available)
 
-    def test_a_target_whose_only_source_is_hidden_is_listed_plain_and_refused_plain(self) -> None:
-        rows = {row.label: row for row in offered_rows(_Anoint(), self.ysmay, "item")}
-        self.assertTrue(rows["Veiled"].available)
-        self.assertEqual([], rows["Veiled"].reasons)
+    def test_a_property_that_can_be_held_unseen_offers_every_target_and_refuses_on_use(
+        self,
+    ) -> None:
+        rows = {row.label: row for row in offered_rows(_Bless(), self.ysmay, "item")}
+        for label in ("Plain", "Low", "High", "Veiled"):
+            self.assertTrue(rows[label].available, label)
+            self.assertEqual([], rows[label].reasons, label)
 
-        self.assertEqual(NOT_VALID, self.telnet(self.ysmay, "anoint Veiled").strip())  # ty: ignore[unresolved-attribute]
-        self.assertEqual(
-            NOT_VALID,
-            self.web(self.ysmay, "anoint", item="Veiled").detail.message,  # ty: ignore[unresolved-attribute]
-        )
+        # The one who carries it unseen and the one who has none are refused alike, in the
+        # shared line, so nobody can tell them apart by what the act says.
+        for who in ("Plain", "Veiled"):
+            self.assertEqual(NOT_VALID, self.telnet(self.ysmay, f"bless {who}").strip())  # ty: ignore[unresolved-attribute]
+            self.assertEqual(
+                NOT_VALID,
+                self.web(self.ysmay, "bless", item=who).detail.message,  # ty: ignore[unresolved-attribute]
+            )
 
     def test_the_refusal_names_the_same_reason_on_both_clients(self) -> None:
         line = f"{NOT_VALID} Low is not noble enough."
