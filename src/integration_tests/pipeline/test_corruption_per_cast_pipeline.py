@@ -91,7 +91,6 @@ class TestCorruptionPerCastPipeline(TestCase):
 
         template = ConditionTemplateFactory(
             name=f"Corruption ({resonance.name} pipeline test)",
-            has_progression=True,
             corruption_resonance=resonance,
         )
         # Guard: skip stage creation if stages already exist (--keepdb idempotency).

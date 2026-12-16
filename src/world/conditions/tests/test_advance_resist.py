@@ -26,7 +26,7 @@ class TestAdvanceConditionSeverityResistCheck(TestCase):
 
     def setUp(self):
         """Set up a progressive condition with two stages (severity-threshold-based)."""
-        self.condition = ConditionTemplateFactory(has_progression=True)
+        self.condition = ConditionTemplateFactory()
         self.stage1 = ConditionStageFactory(
             condition=self.condition,
             stage_order=1,

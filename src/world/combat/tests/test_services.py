@@ -684,9 +684,7 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         tier_outcome = CheckOutcomeFactory(
             name=f"FleeTier{success_level}", success_level=success_level
         )
-        condition_template = ConditionTemplateFactory(
-            name=f"FleeCost{success_level}", has_progression=False
-        )
+        condition_template = ConditionTemplateFactory(name=f"FleeCost{success_level}")
         consequence = ConsequenceFactory(outcome_tier=tier_outcome, character_loss=False)
         ConsequenceEffectFactory(
             consequence=consequence,

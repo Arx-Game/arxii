@@ -93,7 +93,7 @@ class Migration(migrations.Migration):
     """Data only: the hardcoded tier, effort and stat-bound numbers become rows."""
 
     dependencies = [
-        ("arxii", "0198_hardcoded_values_become_rows"),
+        ("arxii", "0200_hardcoded_values_become_rows"),
     ]
 
     operations = [

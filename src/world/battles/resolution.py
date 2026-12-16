@@ -1272,9 +1272,8 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
         extra_traits=loss_of_self_terms(template),
     )
     if pending.selected_consequence.label == "surrounded":  # noqa: STRING_LITERAL
-        # No `stage` kwarg on apply_condition — the has_progression=True template
-        # auto-initializes current_stage to stage_order=1 (== entry_stage) via
-        # _build_bulk_context (world/conditions/services.py:483).
+        # No `stage` kwarg on apply_condition: a template with stages starts a new
+        # instance at its first stage, stage_order=1 (== entry_stage).
         apply_condition(target=character, condition=template)
         return True
     return False

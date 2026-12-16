@@ -297,7 +297,6 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
             )
         self.dismay = ConditionTemplateFactory(
             name="Dismay",
-            has_progression=True,
             description=ALL_ABOUT_DISMAY,
             player_description=DISMAY_LANDS,
         )

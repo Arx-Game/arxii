@@ -131,7 +131,7 @@ class PoisonTickKnockoutTests(SeededLevelLadderMixin, TestCase):
         vitals = CharacterVitalsFactory(character_sheet=sheet, health=22, max_health=100)
 
         dtype = DamageTypeFactory(name="poison-ko-test")
-        template = ConditionTemplateFactory(name="Poison-KO-Test", has_progression=False)
+        template = ConditionTemplateFactory(name="Poison-KO-Test")
         ConditionDamageOverTimeFactory(
             condition=template,
             damage_type=dtype,

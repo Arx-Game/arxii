@@ -180,7 +180,6 @@ class EnsurePoisonContentTests(TestCase):
         self.assertEqual(DamageType.objects.filter(name=POISON_DAMAGE_TYPE_NAME).count(), 1)
         acute = ConditionTemplate.objects.get(name=POISONED_CONDITION_NAME)
         slow = ConditionTemplate.objects.get(name=SLOW_POISON_CONDITION_NAME)
-        self.assertTrue(acute.has_progression)
         self.assertEqual(acute.stages.count(), 2)
         self.assertTrue(
             ConditionDamageOverTime.objects.filter(condition=acute, is_long_term=False).exists()

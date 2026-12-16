@@ -219,8 +219,6 @@ class BreakingFreeReadsTheMeter(_HeldByACharm):
 
     def test_the_condition_card_draws_the_meter_against_its_top_stage(self) -> None:
         """Rule 6: the web card's bar runs to the highest stage threshold (10 here)."""
-        self.charm.has_progression = True
-        self.charm.save(update_fields=["has_progression"])
         ConditionStageFactory(condition=self.charm, stage_order=1, severity_threshold=1)
         ConditionStageFactory(condition=self.charm, stage_order=2, severity_threshold=10)
 

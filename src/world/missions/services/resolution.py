@@ -1145,7 +1145,7 @@ def _announce_conditions_put_on_actor(
         ):
             continue
         template = effect.condition_template
-        label = "Staged condition" if template.has_progression else "Condition"
+        label = "Staged condition" if template.cached_stages else "Condition"
         send_narrative_message(
             recipients=[sheet],
             body=f"{label}: {template.name} (severity {effect.condition_severity or 1}).",

@@ -154,7 +154,7 @@ class SoulfrayCharacterLossTests(TestCase):
         pool = ConsequencePoolFactory(name="Soulfray lethal (test)")
         self.loss = ConsequenceFactory(outcome_tier=tier, label="Lost", character_loss=True)
         ConsequencePoolEntryFactory(pool=pool, consequence=self.loss)
-        template = SoulfrayTemplateFactory(has_progression=True)
+        template = SoulfrayTemplateFactory()
         self.stage = ConditionStageFactory(condition=template, stage_order=5, consequence_pool=pool)
         self.config = SoulfrayConfigFactory(resilience_check_type=CheckTypeFactory())
 
@@ -206,7 +206,7 @@ class SoulfrayCharacterLossTests(TestCase):
         safe = ConsequenceFactory(outcome_tier=tier, label="Safe", character_loss=False, weight=1)
         ConsequencePoolEntryFactory(pool=pool, consequence=loss)
         ConsequencePoolEntryFactory(pool=pool, consequence=safe)
-        template = ConditionTemplateFactory(name="Soulfray mixed (test)", has_progression=True)
+        template = ConditionTemplateFactory(name="Soulfray mixed (test)")
         stage = ConditionStageFactory(condition=template, stage_order=5, consequence_pool=pool)
         check_result = make_check_result(
             tier.success_level, check_type=self.config.resilience_check_type

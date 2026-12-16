@@ -74,7 +74,7 @@ def _seed_death_risk_soulfray_stage() -> None:
     pool = ConsequencePoolFactory(name="Soulfray reactive death-risk (test)")
     loss = ConsequenceFactory(outcome_tier=tier, label="Lost", character_loss=True)
     ConsequencePoolEntryFactory(pool=pool, consequence=loss)
-    soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+    soulfray_template = SoulfrayTemplateFactory()
     ConditionStageFactory(condition=soulfray_template, stage_order=5, consequence_pool=pool)
 
 

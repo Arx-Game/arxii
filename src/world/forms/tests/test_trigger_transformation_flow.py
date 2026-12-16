@@ -86,7 +86,6 @@ class TriggerTransformationFlowTests(TestCase):
         cls.rage_template = ConditionTemplateFactory(
             name="Test Rage",
             category=cls.rage_category,
-            has_progression=False,
         )
         cls.resist_check_type = CheckTypeFactory(name="Resist Lycanthropy")
 

@@ -34,7 +34,7 @@ def restore_flag_from_level(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0202_senses_lighting_ward_expand"),
+        ("arxii", "0204_senses_lighting_ward_expand"),
     ]
 
     operations = [

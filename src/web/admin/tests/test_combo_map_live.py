@@ -58,7 +58,7 @@ class ComboMapLiveCase(TestCase):
         cls.tipsy.properties.add(cls.indulgence)
         cls.smitten = ConditionTemplateFactory(name="Smitten")
         cls.smitten.properties.add(cls.indulgence)
-        cls.charmed = ConditionTemplateFactory(name="Charmed", has_progression=True)
+        cls.charmed = ConditionTemplateFactory(name="Charmed")
         ConditionStageFactory(condition=cls.charmed, stage_order=1, name="Warm")
         stage_two = ConditionStageFactory(condition=cls.charmed, stage_order=2, name="Smitten")
         stage_two.properties.add(cls.indulgence)

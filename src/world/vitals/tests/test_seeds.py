@@ -63,7 +63,6 @@ class SurvivabilitySeedTests(TestCase):
     def test_bleeding_out_has_three_stages(self) -> None:
         seed_survivability_content()
         template = ConditionTemplate.objects.get(name=BLEED_OUT_SEED_TEMPLATE_NAME)
-        self.assertTrue(template.has_progression)
         stages = list(template.stages.order_by("stage_order"))
         self.assertEqual(len(stages), 3)
         self.assertIsNone(stages[-1].rounds_to_next)

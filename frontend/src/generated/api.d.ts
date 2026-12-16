@@ -33986,7 +33986,7 @@ export interface components {
       readonly expires_at: string | null;
       readonly stage_name: string | null;
       readonly stage_order: number | null;
-      /** @description Get total number of stages for progressive conditions. */
+      /** @description How many stages the condition has, or None when it has none. */
       readonly total_stages: number | null;
       /** @description Temporarily suppressed (effects don't apply) */
       readonly is_suppressed: boolean;
@@ -34062,12 +34062,8 @@ export interface components {
       readonly default_duration_type: components['schemas']['DefaultDurationTypeEnum'];
       /** @description Number of rounds if duration_type is 'rounds' */
       readonly default_duration_value: number;
-      /** @description Can multiple instances stack on the same target? */
-      readonly is_stackable: boolean;
-      /** @description Maximum stacks if stackable */
+      /** @description Maximum stacks. At 1 the condition does not stack. */
       readonly max_stacks: number;
-      /** @description Does this condition progress through stages? */
-      readonly has_progression: boolean;
       /** @description Icon identifier for frontend */
       readonly icon: string;
       /** @description Hex color for UI (e.g., #FF0000) */
@@ -34100,12 +34096,8 @@ export interface components {
       readonly default_duration_type: components['schemas']['DefaultDurationTypeEnum'];
       /** @description Number of rounds if duration_type is 'rounds' */
       readonly default_duration_value: number;
-      /** @description Can multiple instances stack on the same target? */
-      readonly is_stackable: boolean;
-      /** @description Maximum stacks if stackable */
+      /** @description Maximum stacks. At 1 the condition does not stack. */
       readonly max_stacks: number;
-      /** @description Does this condition progress through stages? */
-      readonly has_progression: boolean;
       /** @description Icon identifier for frontend */
       readonly icon: string;
       /** @description Hex color for UI (e.g., #FF0000) */

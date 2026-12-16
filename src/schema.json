@@ -57633,7 +57633,7 @@ components:
         total_stages:
           type: integer
           nullable: true
-          description: Get total number of stages for progressive conditions.
+          description: How many stages the condition has, or None when it has none.
           readOnly: true
         is_suppressed:
           type: boolean
@@ -57814,18 +57814,10 @@ components:
           type: integer
           readOnly: true
           description: Number of rounds if duration_type is 'rounds'
-        is_stackable:
-          type: boolean
-          readOnly: true
-          description: Can multiple instances stack on the same target?
         max_stacks:
           type: integer
           readOnly: true
-          description: Maximum stacks if stackable
-        has_progression:
-          type: boolean
-          readOnly: true
-          description: Does this condition progress through stages?
+          description: Maximum stacks. At 1 the condition does not stack.
         icon:
           type: string
           readOnly: true
@@ -57861,11 +57853,9 @@ components:
       - default_duration_value
       - description
       - display_priority
-      - has_progression
       - icon
       - id
       - is_negative
-      - is_stackable
       - is_visible_to_others
       - max_stacks
       - name
@@ -57910,18 +57900,10 @@ components:
           type: integer
           readOnly: true
           description: Number of rounds if duration_type is 'rounds'
-        is_stackable:
-          type: boolean
-          readOnly: true
-          description: Can multiple instances stack on the same target?
         max_stacks:
           type: integer
           readOnly: true
-          description: Maximum stacks if stackable
-        has_progression:
-          type: boolean
-          readOnly: true
-          description: Does this condition progress through stages?
+          description: Maximum stacks. At 1 the condition does not stack.
         icon:
           type: string
           readOnly: true
@@ -57962,11 +57944,9 @@ components:
       - default_duration_value
       - description
       - display_priority
-      - has_progression
       - icon
       - id
       - is_negative
-      - is_stackable
       - is_visible_to_others
       - max_stacks
       - name

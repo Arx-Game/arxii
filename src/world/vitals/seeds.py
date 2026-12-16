@@ -304,7 +304,6 @@ def ensure_bleeding_out_condition() -> ConditionTemplate | None:
         ConditionTemplate,
         {
             "category": category,
-            "has_progression": True,
             "description": "Dying: life is draining away without intervention.",
             "player_description": (
                 "PLACEHOLDER: You are dying. The world narrows; every breath is a fight."
@@ -382,7 +381,7 @@ def ensure_wound_conditions() -> tuple[
       ensure_default_wound_pool's docstring for the documented single-default
       choice, ADR-0156): modest severity-scaled physical DoT.
 
-    All three: is_stackable=False (severity refreshes/raises on re-wounding via
+    All three: max_stacks=1 (severity refreshes/raises on re-wounding via
     _handle_refresh, matching how _record_wound_details accumulates damage_taken
     onto the same Wound row), can_be_dispelled=True (default — cleansing
     stays unrestricted), UNTIL_CURED duration (a wound doesn't time out).

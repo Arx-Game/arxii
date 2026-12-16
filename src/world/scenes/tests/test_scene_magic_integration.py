@@ -337,9 +337,7 @@ class TestEnhancedActionEdgeCases(SceneMagicTestMixin, TestCase):
         anima.save(update_fields=["current"])
 
         # Create the Soulfray condition template (required for the condition to be created)
-        SoulfrayTemplateFactory(
-            has_progression=True,
-        )
+        SoulfrayTemplateFactory()
 
         # SoulfrayConfig drives severity calculation
         SoulfrayConfigFactory(

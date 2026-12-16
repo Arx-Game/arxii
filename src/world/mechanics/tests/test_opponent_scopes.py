@@ -137,7 +137,7 @@ class OpponentFactsTests(TestCase):
         cls.stage_prop = PropertyFactory(name="Facts Stage Mark")
         cls.persona_tag = PropertyFactory(name="Facts Persona Tag")
         cls.bleeding = ConditionTemplateFactory(name="Facts Bleeding")
-        cls.cursed = ConditionTemplateFactory(name="Facts Cursed", has_progression=True)
+        cls.cursed = ConditionTemplateFactory(name="Facts Cursed")
         cls.cursed.properties.add(cls.abyssal)
         cls.cursed_stage = ConditionStageFactory(condition=cls.cursed, stage_order=1)
         cls.cursed_stage.properties.add(cls.stage_prop)

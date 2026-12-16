@@ -108,7 +108,7 @@ class FeedingConditionBandTests(TestCase):
         cls.partial = CheckOutcomeFactory(name="Feed Partial", success_level=0)
         cls.success = CheckOutcomeFactory(name="Feed Success", success_level=1)
         cls.great = CheckOutcomeFactory(name="Feed Great", success_level=2)
-        cls.anger = ConditionTemplateFactory(name="Feed Anger", has_progression=True)
+        cls.anger = ConditionTemplateFactory(name="Feed Anger")
         ConditionStageFactory(condition=cls.anger, stage_order=1, intensity_per_round=2)
         cls.goaded = ConditionTemplateFactory(name="Feed Goaded")
 

@@ -144,9 +144,7 @@ class ConditionsThatReachTheFight(JourneyCase):
         self.taunting_mark = ConditionTemplateFactory(
             name="Taunting Mark", draws_aggro=True, aggro_priority=TAUNT_AGGRO
         )
-        self.quickened_step = ConditionTemplateFactory(
-            name="Quickened Step", affects_turn_order=True, turn_order_modifier=6
-        )
+        self.quickened_step = ConditionTemplateFactory(name="Quickened Step", turn_order_modifier=6)
         self.slow_bleed = ConditionTemplateFactory(name="Slow Bleed")
         ConditionDamageOverTimeFactory(
             condition=self.slow_bleed,

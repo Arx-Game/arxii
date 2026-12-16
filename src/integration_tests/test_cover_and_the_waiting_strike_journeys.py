@@ -555,7 +555,7 @@ class HobbWaitsForAnOpening(_TheSteading):
 
         self.wait_on_telnet()  # declared without consenting to Soulfray
         # Then his anima runs dry: Soulfray takes hold at its first stage, which warns.
-        soulfray = SoulfrayTemplateFactory(has_progression=True, is_stackable=False)
+        soulfray = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         strain = ConditionStageFactory(
             condition=soulfray,

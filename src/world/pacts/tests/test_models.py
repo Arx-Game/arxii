@@ -17,10 +17,10 @@ class PactCleanTests(TestCase):
     """
 
     def test_offer_condition_must_progress_through_two_threshold_stages(self) -> None:
-        offer = PactOfferFactory.build(condition=ConditionTemplateFactory(has_progression=False))
-        with self.assertRaisesMessage(ValidationError, "progress through stages"):
+        offer = PactOfferFactory.build(condition=ConditionTemplateFactory())
+        with self.assertRaisesMessage(ValidationError, "at least two stages"):
             offer.clean()
-        condition = ConditionTemplateFactory(has_progression=True)
+        condition = ConditionTemplateFactory()
         ConditionStageFactory(condition=condition, stage_order=1, severity_threshold=1)
         offer = PactOfferFactory.build(condition=condition)
         with self.assertRaisesMessage(ValidationError, "at least two stages"):

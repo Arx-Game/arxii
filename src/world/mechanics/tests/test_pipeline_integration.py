@@ -1174,9 +1174,7 @@ class RuntimeModifierTests(PipelineTestMixin, TestCase):
     def test_audere_eligibility_all_gates(self) -> None:
         """Audere is eligible when engagement + soulfray stage + intensity gates all pass."""
         # Soulfray condition template with stages
-        soulfray_template = SoulfrayTemplateFactory(
-            has_progression=True,
-        )
+        soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         ConditionStageFactory(
             condition=soulfray_template,
@@ -1222,9 +1220,7 @@ class RuntimeModifierTests(PipelineTestMixin, TestCase):
     def test_audere_full_lifecycle(self) -> None:
         """Engagement -> accept Audere -> boosted stats -> end -> cleanup."""
         # Setup soulfray condition with stages
-        soulfray_template = SoulfrayTemplateFactory(
-            has_progression=True,
-        )
+        soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         soulfray_stage = ConditionStageFactory(
             condition=soulfray_template,
@@ -1305,9 +1301,7 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         seed_anima_cost_multipliers()
 
         # === 1. Soulfray condition template with 3 severity-driven stages ===
-        cls.soulfray_template = SoulfrayTemplateFactory(
-            has_progression=True,
-        )
+        cls.soulfray_template = SoulfrayTemplateFactory()
 
         # Stage 1: mild, no consequence pool
         cls.soulfray_stage_1 = ConditionStageFactory(

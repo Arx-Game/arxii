@@ -192,7 +192,7 @@ class UltimateRevealAppendedToSurgeAcceptTests(TestCase):
         wire_audere_power_multipliers()
 
         intensity_tier = IntensityTierFactory(threshold=10, control_modifier=0)
-        soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        soulfray_template = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         soulfray_stage = ConditionStageFactory(condition=soulfray_template, stage_order=2)
         self.threshold = AudereThresholdFactory(

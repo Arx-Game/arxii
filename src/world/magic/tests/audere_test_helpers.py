@@ -41,7 +41,7 @@ def build_audere_gate_fixture(*, tier_suffix: str) -> AudereGateFixture:
     """
     wire_audere_power_multipliers()
 
-    soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+    soulfray_template = SoulfrayTemplateFactory()
     ensure_soulfray_config()
     ConditionStageFactory(condition=soulfray_template, stage_order=1, name="Fraying")
     ConditionStageFactory(condition=soulfray_template, stage_order=2, name="Tearing")

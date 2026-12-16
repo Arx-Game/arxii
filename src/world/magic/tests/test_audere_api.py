@@ -85,7 +85,6 @@ def _give_stage3_corruption(character: ObjectDB, resonance_name: str) -> None:
     resonance = ResonanceFactory(name=resonance_name)
     template = ConditionTemplateFactory(
         name=f"Corruption ({resonance.name})",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     stages = [

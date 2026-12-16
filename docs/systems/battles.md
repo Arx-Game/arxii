@@ -474,7 +474,7 @@ Idempotently seeds a `ConditionTemplate` named `SURROUNDED_SEED_TEMPLATE_NAME` (
 `world/conditions/constants.py`) and points an unset `VitalsConsequenceConfig.surrounded_condition`
 at it. Resolution never finds Surrounded by name: `_maybe_apply_surrounded`, RESCUE and the
 per-round escalation read `world.vitals.peril_designations.surrounded_template()` and do nothing
-when it is unset (#4739; the Required content dashboard lists it). The template has `has_progression=True` and 3 `ConditionStage` rows,
+when it is unset (#4739; the Required content dashboard lists it). The template has 3 `ConditionStage` rows,
 each resisted with the existing Endurance `CheckType` (the same survivability semantic
 Bleeding-Out already uses):
 
@@ -511,8 +511,8 @@ decide the actual odds, never a hardcoded gate:
 The roll is dispatched through `select_consequence` against the entry stage's
 `resist_check_type` / `resist_difficulty_level` with those `extra_modifiers`; if the selected
 consequence's label is `"surrounded"`, `apply_condition(target=character,
-condition=template)` applies the condition — the `has_progression=True` template
-auto-initializes `current_stage` to stage 1.
+condition=template)` applies the condition — a template with stages
+starts a new instance at stage 1.
 
 ### Per-round escalation tick (`world/battles/resolution.py::_advance_surrounded_participants`, `world/vitals/services.py::advance_surrounded`)
 

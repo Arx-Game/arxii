@@ -50,7 +50,7 @@ def copy_locks_to_profiles(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0206_exit_lock_columns"),
+        ("arxii", "0208_exit_lock_columns"),
         ("objects", "0013_defaultobject_alter_objectdb_id_defaultcharacter_and_more"),
         ("typeclasses", "0017_use_index_instead_of_index_together_in_tags"),
     ]

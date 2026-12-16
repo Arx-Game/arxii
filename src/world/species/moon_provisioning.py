@@ -182,7 +182,6 @@ def ensure_lycan_blood_condition() -> ConditionTemplate:
         defaults={
             "category": category,
             "default_duration_type": DurationType.PERMANENT,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )

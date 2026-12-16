@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0207_exit_lock_copy"),
+        ("arxii", "0209_exit_lock_copy"),
     ]
 
     operations = [

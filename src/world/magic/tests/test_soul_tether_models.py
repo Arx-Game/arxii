@@ -193,7 +193,6 @@ class TetherStrainTemplateFactoryTests(TestCase):
         self.assertEqual(template.name, "Tether Strain")
         self.assertEqual(template.passive_decay_per_day, 1)
         self.assertFalse(template.passive_decay_blocked_in_engagement)
-        self.assertTrue(template.has_progression)
 
     def test_tether_strain_has_five_stages(self) -> None:
         from world.magic.factories import TetherStrainTemplateFactory
@@ -248,7 +247,7 @@ class SoulTetherActiveTemplateFactoryTests(TestCase):
         template = SoulTetherActiveTemplateFactory()
         template.refresh_from_db()
         self.assertEqual(template.name, "Soul Tether Active")
-        self.assertFalse(template.has_progression)
+        self.assertFalse(template.stages.exists())
         self.assertEqual(template.passive_decay_per_day, 0)
 
     def test_active_template_idempotent(self) -> None:

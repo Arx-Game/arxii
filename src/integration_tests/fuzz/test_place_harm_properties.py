@@ -293,7 +293,6 @@ class OneEventMovesAtMostOneLevel(HypothesisTestCase):
         it, written the way staff author them."""
         place = ConditionTemplateFactory(
             name=f"{name} strain",
-            has_progression=True,
             can_be_dispelled=False,
             default_duration_type=DurationType.PERMANENT,
         )

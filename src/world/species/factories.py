@@ -140,14 +140,8 @@ def ensure_sunlight_exposure_content() -> "ConditionTemplate":
             "description": "Sunlight exposure harming a sunlight-vulnerable being (#1588).",
             "player_description": "You are exposed to sunlight.",
             "observer_description": "is exposed to sunlight.",
-            "has_progression": True,
         },
     )
-    if not template.has_progression:
-        # Pre-#2846 rows lack the flag; apply_condition only assigns a first
-        # stage when it's set, so the staged model depends on it.
-        template.has_progression = True
-        template.save(update_fields=["has_progression"])
     # #2846: severity-driven stages. Below BURNING_SEVERITY_THRESHOLD the condition
     # only impairs (check penalties, scaling with severity); the damaging stages carry
     # their own DoT rows, so damage exists ONLY at Burning+ — the acute round tick's
@@ -385,7 +379,6 @@ def ensure_moonlit_unease_condition() -> "ConditionTemplate":
             ),
             "observer_description": "is restless and watchful under the moonlight.",
             "default_duration_type": DurationType.UNTIL_CURED,
-            "is_stackable": False,
         },
     )
     return template
