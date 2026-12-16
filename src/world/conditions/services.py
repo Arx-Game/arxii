@@ -4110,7 +4110,10 @@ def _advance_stage(instance: ConditionInstance, result: RoundTickResult) -> bool
     """Count the instance's current stage down a round, advancing it when it runs out.
 
     A progressive condition with no stage left to reach simply stops counting and
-    stays at its final stage. Returns whether the instance entered a new stage.
+    stays at its final stage. So does one whose next stage has a severity threshold
+    (#5566): that stage is entered when severity reaches it
+    (``_new_stage_for_severity``), never by the timer on the row before it. Returns
+    whether the instance entered a new stage.
     """
     if instance.stage_rounds_remaining is None:
         return False
@@ -4118,7 +4121,7 @@ def _advance_stage(instance: ConditionInstance, result: RoundTickResult) -> bool
     if instance.stage_rounds_remaining > 0:
         return False
     next_stage = _get_next_stage(instance)
-    if next_stage is None:
+    if next_stage is None or next_stage.severity_threshold is not None:
         instance.stage_rounds_remaining = None
         return False
     instance.current_stage = next_stage
