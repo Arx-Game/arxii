@@ -5583,6 +5583,9 @@ def _attempt_clock_left(
     started = turn_started_at(context)
     if not _counts_by_clock(context, started):
         return None
+    if started is not None and last >= started:
+        # A try made in this turn is held by the turn, which has no seconds to count.
+        return None
     since = timezone.now() if started is None else started
     left = seconds - (since - last).total_seconds()
     return left if left > 0 else None
