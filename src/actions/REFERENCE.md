@@ -779,7 +779,7 @@ implementation is `CastTechniqueAction` (`actions/definitions/cast.py`, key `"ca
 ### Dispatch flow (`_dispatch_scene_adaptive` in `player_interface.py`)
 
 1. **Anti-spam check** — `commands.pending_actions.check_anti_spam(sheet_pk, anti_spam_seconds)`.
-   If a cooldown remains, raises `ActionDispatchError(ANTI_SPAM_COOLDOWN)`. The cooldown length
+   If a cooldown remains, raises `ActionDispatchError(ANTI_SPAM_COOLDOWN)` carrying the shared "That cannot be done now." with the cooldown reason ("<action name> is still on cooldown for <N> seconds."). The cooldown length
    comes from `get_scene_round_defaults_config().anti_spam_seconds`.
 2. **Registry lookup** — key resolved from `ref.registry_key`.
 3. **Round context branch** (when `ctx` is not None):

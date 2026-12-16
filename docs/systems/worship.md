@@ -959,11 +959,14 @@ route. Migration 0248 is schema only.
 - `dismiss_live_prompt` - dismissing sends nothing (`dismiss_being_answer` routes a prompt
   with a `rite_performance` here); the scene ending closes a still-pending prompt the same way.
   The hourly steward timeout leaves live prompts alone.
-- `services.miracle_ineligibility(sheet, miracle, favor=, on_cooldown=, cfg=)` - the check the
+- `services.miracle_ineligibility(sheet, miracle, favor=, cooldown_seconds=, cfg=)` - the check the
   intervention roll and the live answer share: cooldown condition clear, favor at least the
   higher of `prayer_favor_gate` and the miracle's own threshold (the config's `favor_threshold`
   is the divine intercession threshold since #4349 and is not asked here), pool at least the larger of the cost and the config
-  minimum. It does not ask the miracle's trigger. `intervention_cooldown_active(character)`.
+  minimum. It does not ask the miracle's trigger. A cooldown reads the shared "That cannot be done now. Divine
+  intervention is still on cooldown for <N> seconds." (`intervention_cooldown_seconds(character)`:
+  the condition's `expires_at`, or its rounds at the settle config's seconds a round).
+  `intervention_cooldown_active(character)`.
 
 **Surfaces**
 

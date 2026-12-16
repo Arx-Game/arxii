@@ -161,7 +161,7 @@ def live_panel(prompt: GMPrompt, *, account: AccountDB | None) -> LivePanel:
     """The answer panel for a live prompt, as ``account`` (the viewing GM) sees it."""
     from world.worship.services import (  # noqa: PLC0415
         get_divine_intervention_config,
-        intervention_cooldown_active,
+        intervention_cooldown_seconds,
         miracle_ineligibility,
     )
 
@@ -172,7 +172,7 @@ def live_panel(prompt: GMPrompt, *, account: AccountDB | None) -> LivePanel:
     tier = performance.outcome_tier
     # The same for every miracle of one being and character: asked once, not per row.
     cfg = get_divine_intervention_config()
-    on_cooldown = intervention_cooldown_active(sheet.character)
+    cooldown_seconds = intervention_cooldown_seconds(sheet.character)
     standing = DevotionStanding.objects.filter(character_sheet=sheet, being=being).first()
     favor = standing.favor if standing is not None else 0
     used = dict(
@@ -191,7 +191,7 @@ def live_panel(prompt: GMPrompt, *, account: AccountDB | None) -> LivePanel:
             LiveMiracleOption(
                 miracle=row,
                 reason=miracle_ineligibility(
-                    sheet, row, favor=favor, on_cooldown=on_cooldown, cfg=cfg
+                    sheet, row, favor=favor, cooldown_seconds=cooldown_seconds, cfg=cfg
                 ),
             )
             for row in live_miracle_options(being)

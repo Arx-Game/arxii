@@ -80,7 +80,7 @@ from actions.constants import (
     ActionCategory,
     TargetKind,
 )
-from actions.errors import ActionDispatchError, InputRefused
+from actions.errors import ActionDispatchError, InputRefused, cooldown_refusal
 from actions.inputs.binding import bind_inputs
 from actions.inputs.kinds import ShapedInput
 from actions.registry import get_action
@@ -472,16 +472,26 @@ def _scene_adaptive_target(kwargs: dict[str, Any]) -> Any:
     return known_persona(target_persona_id)
 
 
-def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None) -> None:
-    """Raise ``ANTI_SPAM_COOLDOWN`` when the sheet acted too recently for a scene action."""
+def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None, ref: ActionRef) -> None:
+    """Raise ``ANTI_SPAM_COOLDOWN`` when the sheet acted too recently for a scene action.
+
+    The line is the shared "cannot be done now" with the cooldown reason, naming the act and
+    the seconds left."""
     from commands.pending_actions import check_anti_spam  # noqa: PLC0415
     from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
 
     if sheet is None:
         return
     cooldown = check_anti_spam(sheet.pk, get_scene_round_defaults_config().anti_spam_seconds)
-    if cooldown is not None:
-        raise ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN)
+    if cooldown is None:
+        return
+    action_obj = get_action(ref.registry_key or "")
+    if action_obj is None:
+        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+    raise ActionDispatchError(
+        ActionDispatchError.ANTI_SPAM_COOLDOWN,
+        user_message=cooldown_refusal(action_obj.name, cooldown).user_message,
+    )
 
 
 def _dispatch_scene_adaptive(
@@ -506,7 +516,7 @@ def _dispatch_scene_adaptive(
     from commands.pending_actions import mark_acted  # noqa: PLC0415
 
     sheet = _get_character_sheet(character)
-    _refuse_during_anti_spam_cooldown(sheet)
+    _refuse_during_anti_spam_cooldown(sheet, ref)
 
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:

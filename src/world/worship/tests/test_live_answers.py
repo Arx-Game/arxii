@@ -453,9 +453,13 @@ class MiracleTests(LiveTestBase):
         self._general("Partial Success")
         self._perform("Partial Success")
 
+        from world.conditions.services import get_settle_config
+
+        seconds = 60 * get_settle_config().settled_seconds_per_round
         self.assertEqual(
             miracle_ineligibility(self.sheet, miracle),
-            "Divine intervention is on cooldown for this character.",
+            "That cannot be done now. "
+            f"Divine intervention is still on cooldown for {seconds} seconds.",
         )
         with self.assertRaises(StewardAnswerError):
             send_live_answer(self._prompt(), resolver=self.gm_account, miracle=miracle)

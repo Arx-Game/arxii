@@ -106,8 +106,8 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
   `succor_resolution` float (this round's graded Succor outcome, read by `get_cover_for`).
   `is_rally` (#3771) marks the record of a Rally outside a fight: it counts against no action limit,
   and a second one that round is refused. Break Free inside a scene round is likewise once a turn.
-  Both refusals read the action engine's cooldown message
-  (`ActionDispatchError.ANTI_SPAM_COOLDOWN`).
+  Both refusals read the shared "That cannot be done now." with the turn reason ("Rally has already
+  been tried this turn.").
   `interpose_target` FK (`SceneRoundParticipant`, #1316) names the ally this declaration guards
   against out-of-combat sudden harm — the scene-round sibling of `succor_target` — but has no
   paired resolution-cache field: `resolve_pending_interpose_harm` reads it directly at round

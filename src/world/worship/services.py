@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Max
 from django.utils import timezone
 
+from actions.errors import cooldown_refusal
 from world.worship.constants import (
     GODS_FAVORITE_CHOSEN,
     GODS_FAVORITE_PRINCE,
@@ -501,12 +502,34 @@ def intervention_cooldown_active(character) -> bool:
     ).exists()
 
 
+def intervention_cooldown_seconds(character) -> int:
+    """Seconds the divine intervention cooldown has left on ``character``, 0 when it is clear.
+
+    The condition counts down in rounds, which are worth the settle config's seconds a round,
+    or carries the time it ends at; a part of a second counts as one."""
+    import math  # noqa: PLC0415
+
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import get_settle_config  # noqa: PLC0415
+
+    instance = ConditionInstance.objects.filter(
+        target=character, condition__name=COOLDOWN_CONDITION_NAME
+    ).first()
+    if instance is None:
+        return 0
+    if instance.expires_at is not None:
+        left = (instance.expires_at - timezone.now()).total_seconds()
+    else:
+        left = (instance.rounds_remaining or 0) * get_settle_config().settled_seconds_per_round
+    return max(1, math.ceil(left))
+
+
 def miracle_ineligibility(
     character_sheet: "CharacterSheet",
     miracle: "Miracle",
     *,
     favor: int | None = None,
-    on_cooldown: bool | None = None,
+    cooldown_seconds: int | None = None,
     cfg: "DivineInterventionConfig | None" = None,
 ) -> str:
     """Why ``miracle`` cannot be performed for ``character_sheet`` now, or "" when it can.
@@ -520,15 +543,16 @@ def miracle_ineligibility(
     threshold is not asked here: since #4349 it is the divine intercession threshold. Owed
     favor and the wait belong to the roll, which a steward's live answer does not obey. The
     miracle's trigger is not asked either: a caller that fires on a trigger filters by it.
-    ``favor``, ``on_cooldown`` and ``cfg`` let a caller that already holds them skip the
-    lookups.
+    ``favor``, ``cooldown_seconds`` (0 when the cooldown is clear) and ``cfg`` let a caller that
+    already holds them skip the lookups. The cooldown is the shared "cannot be done now" line
+    with the cooldown reason.
     """
     if cfg is None:
         cfg = get_divine_intervention_config()
-    if on_cooldown is None:
-        on_cooldown = intervention_cooldown_active(character_sheet.character)
-    if on_cooldown:
-        return "Divine intervention is on cooldown for this character."
+    if cooldown_seconds is None:
+        cooldown_seconds = intervention_cooldown_seconds(character_sheet.character)
+    if cooldown_seconds:
+        return cooldown_refusal("Divine intervention", cooldown_seconds).user_message
     being = miracle.being
     if favor is None:
         standing = DevotionStanding.objects.filter(

@@ -112,7 +112,22 @@ class ShakingOffACharm(JourneyCase):
         with ROLL_WELL:
             self.telnet(self.ysmay, "breakfree")
         told = self.telnet(self.ysmay, "breakfree")
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Break Free is still on cooldown for (59|60) seconds\."
+        )
+        self.assertEqual(severity_of(self.charm), 2)
+
+    def test_in_a_scene_round_a_second_try_waits_for_the_next_turn(self) -> None:
+        """A turn has no clock to count, so the refusal says the try is spent this turn."""
+        SceneFactory(
+            room=self.room,
+            participants=[self.account_of(self.ysmay), self.account_of(self.hobb)],
+        )
+        self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
+        with ROLL_WELL:
+            self.telnet(self.ysmay, "breakfree")
+        told = self.telnet(self.ysmay, "breakfree")
+        self.assertIn("That cannot be done now. Break Free has already been tried this turn.", told)
         self.assertEqual(severity_of(self.charm), 2)
 
     def test_with_nothing_to_fight_he_is_told_so(self) -> None:
@@ -125,7 +140,9 @@ class ShakingOffACharm(JourneyCase):
         self.assertEqual(severity_of(self.charm), 3)
         # A second rally waits a minute; her own try is counted apart and goes at once.
         told = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Rally is still on cooldown for (59|60) seconds\."
+        )
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)
@@ -177,7 +194,9 @@ class ShakingOffAResonanceConflict(JourneyCase):
         self.assertTrue(self.ysmay.sheet_data.in_control)
         # A second rally waits a minute; her own try is counted apart and goes at once.
         told = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Rally is still on cooldown for (59|60) seconds\."
+        )
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)

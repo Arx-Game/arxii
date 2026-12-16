@@ -6,6 +6,7 @@ there is one, follows the line and fills its template from the values it was giv
 
 from __future__ import annotations
 
+import math
 from string import Formatter
 
 from django.test import SimpleTestCase
@@ -16,6 +17,7 @@ from actions.errors import (
     TARGET_UNAVAILABLE_MESSAGE,
     InputRefused,
     RefusalReason,
+    cooldown_refusal,
     not_found,
 )
 
@@ -56,4 +58,13 @@ class SharedRefusalLineProperties(SimpleTestCase):
         self.assertEqual(
             refusal.user_message,
             "That cannot be done now. Bob is still on cooldown for 30 seconds.",
+        )
+
+    @given(left=st.floats(min_value=0.001, max_value=100000, allow_nan=False))
+    @settings(max_examples=50, deadline=None)
+    def test_a_cooldown_names_the_seconds_left_rounded_up(self, left: float) -> None:
+        refusal = cooldown_refusal("Rally", left)
+        self.assertEqual(
+            refusal.user_message,
+            f"That cannot be done now. Rally is still on cooldown for {math.ceil(left)} seconds.",
         )

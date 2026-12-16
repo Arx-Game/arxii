@@ -12,7 +12,7 @@ from actions.constants import ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
 from actions.definitions.state_refusals import cannot_now
-from actions.errors import TARGET_NOT_HERE_MESSAGE, ActionDispatchError, RefusalReason
+from actions.errors import TARGET_NOT_HERE_MESSAGE, RefusalReason, spent_this_turn_refusal
 from actions.inputs.kinds import Flag, IdUnder, InputKind, Number, Record, Target
 from actions.inputs.shapes import NamedRow, PersonSeen, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
@@ -32,9 +32,6 @@ if TYPE_CHECKING:
 
     from actions.round_context import RoundContext
     from world.combat.round_context import CombatRoundContext
-
-_RALLY_SPENT_MESSAGE = ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message
-
 
 _NO_SCENE_MSG = "You are not in an active scene."
 _NO_IDENTITY_MSG = "You have no character identity."
@@ -603,6 +600,18 @@ def _rally_in_a_fight(actor: ObjectDB, target: ObjectDB) -> ActionResult | None:
     return ActionResult(success=True, message=f"{JOINED_FIGHT_MESSAGE} {RALLY_DECLARED_MESSAGE}")
 
 
+def _rally_spent_message(holds: Sequence[ConditionInstance], context: RoundContext | None) -> str:
+    """The shared refusal for a Rally whose holds have each had their try: the cooldown left
+    on the soonest, or the turn's limit when no clock holds it."""
+    from world.conditions.services import (  # noqa: PLC0415
+        attempt_refusal,
+        rally_attempt_wait,
+    )
+
+    waits = [rally_attempt_wait(hold, context) for hold in holds]
+    return attempt_refusal(RallyAction.name, waits).user_message
+
+
 def _spend_rally_try(actor: ObjectDB, holds: Sequence[ConditionInstance]) -> str:
     """Take the helper's one Rally try, returning the refusal when there is none (#3771).
 
@@ -624,7 +633,7 @@ def _spend_rally_try(actor: ObjectDB, holds: Sequence[ConditionInstance]) -> str
     if isinstance(context, SceneRoundContext):
         return _record_scene_rally(context, actor)
     if all(rally_attempt_spent(hold, context) for hold in holds):
-        return _RALLY_SPENT_MESSAGE
+        return _rally_spent_message(holds, context)
     for hold in holds:
         stamp_rally_attempt(hold)
     return ""
@@ -651,7 +660,7 @@ def _record_scene_rally(context: Any, actor: ObjectDB) -> str:
         "is_rally": True,
     }
     if SceneActionDeclaration.objects.filter(**this_round).exists():
-        return _RALLY_SPENT_MESSAGE
+        return spent_this_turn_refusal(RallyAction.name).user_message
     # Immediate, so it neither completes a strict round nor stands in for a declaration.
     SceneActionDeclaration.objects.create(**this_round, is_immediate=True)
     return ""
@@ -838,7 +847,8 @@ def _rally_out_of_fight(
     helper_round = None if helper_sheet is None else get_active_round_context(helper_sheet)
     available = available_rally_holds(check.holds, helper_round)
     if not available or (aimed and aimed not in available):
-        return ActionResult(success=False, message=_RALLY_SPENT_MESSAGE)
+        spent_holds = (aimed,) if aimed else check.holds
+        return ActionResult(success=False, message=_rally_spent_message(spent_holds, helper_round))
     refusal = _spend_rally_try(actor, available)
     if refusal:
         return ActionResult(success=False, message=refusal)

@@ -1,4 +1,5 @@
 from enum import StrEnum
+import math
 
 from world.magic.exceptions import (
     ResonanceBurnInvalid,
@@ -35,6 +36,7 @@ class RefusalReason(StrEnum):
     and its template in ``REASON_TEMPLATES``, never a line written at the raise site."""
 
     COOLDOWN = "cooldown"
+    SPENT_THIS_TURN = "spent_this_turn"
     NEEDS_CAPABILITY = "needs_capability"
     LACKS_PROPERTY = "lacks_property"
     CLOSED = "closed"
@@ -80,6 +82,7 @@ class RefusalReason(StrEnum):
 
 REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.COOLDOWN: "{name} is still on cooldown for {seconds} seconds.",
+    RefusalReason.SPENT_THIS_TURN: "{name} has already been tried this turn.",
     RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability}.",
     RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
     RefusalReason.CLOSED: "{target} is closed.",
@@ -153,6 +156,19 @@ def not_found(typed: str) -> InputRefused:
     return InputRefused(NOT_FOUND_TEMPLATE.format(typed=typed))
 
 
+def cooldown_refusal(name: str, seconds_left: float) -> InputRefused:
+    """The refusal for an act tried again before its wait is over: the shared "cannot be done
+    now" line with the cooldown reason. ``name`` is the act's name; a part of a second left
+    reads as one second."""
+    values = {"name": name, "seconds": str(max(1, math.ceil(seconds_left)))}
+    return InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.COOLDOWN, values)
+
+
+def spent_this_turn_refusal(name: str) -> InputRefused:
+    """The refusal for an act limited to one try a turn, when the turn has no clock to count."""
+    return InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.SPENT_THIS_TURN, {"name": name})
+
+
 def property_refusal(
     target: str, prop: str, minimum: int, value: int, *, shows: bool
 ) -> tuple[RefusalReason, dict[str, str]]:
@@ -222,7 +238,7 @@ class ActionDispatchError(Exception):
         UNKNOWN_ACTION_REF: "That action is no longer available.",
         ROUND_DECLARATION_CLOSED: "The declaration window for this round is closed.",
         TARGET_OUT_OF_REACH: "Target is out of reach for this technique.",
-        ANTI_SPAM_COOLDOWN: "You must wait before acting again.",
+        ANTI_SPAM_COOLDOWN: TARGET_UNAVAILABLE_MESSAGE,
         ROUND_REPEAT_BLOCKED: "You have already acted this round.",
         PULL_ALREADY_COMMITTED: "You have already pulled a thread this round.",
         PULL_INVALID: "That pull cannot be applied to this action.",

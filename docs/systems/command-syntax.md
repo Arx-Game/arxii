@@ -199,7 +199,11 @@ done now." plus a reason, never "Choose a target first.", which is only for a ta
 
 Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in four groups:
 
-- `COOLDOWN`, `CLOSED`, `LACKS_PROPERTY` and `PROPERTY_BELOW`.
+- `COOLDOWN`, `SPENT_THIS_TURN`, `CLOSED`, `LACKS_PROPERTY` and `PROPERTY_BELOW`. An act tried again
+  too soon is "That cannot be done now." with `COOLDOWN` ("<act> is still on cooldown for <N>
+  seconds.", N rounded up; `cooldown_refusal(name, seconds_left)`). An act limited to one try a
+  turn has no clock to count, so it reads `SPENT_THIS_TURN` ("<act> has already been tried this
+  turn.", `spent_this_turn_refusal(name)`).
 - `NEEDS_CAPABILITY`, for a capability that has no line of its own.
 - The state reasons (`NO_SCENE`, `NO_SHIP`, `NO_CROWN_VOTE`, `NO_DOMAIN` and the rest).
 - One reason for each foundational capability. Each names the lack and never a number:

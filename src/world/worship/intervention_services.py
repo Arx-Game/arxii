@@ -297,7 +297,7 @@ def _candidate_miracles(
     return [
         miracle
         for miracle in miracles
-        if not miracle_ineligibility(praying, miracle, favor=favor, on_cooldown=False, cfg=cfg)
+        if not miracle_ineligibility(praying, miracle, favor=favor, cooldown_seconds=0, cfg=cfg)
     ]
 
 

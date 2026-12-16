@@ -247,9 +247,9 @@ class SpreadingATale(JourneyCase):
         )
         # A second telling straight after the first waits out the scene's cooldown; once it
         # has passed, the tale is told again by id, in no particular form.
-        self.assertIn(
-            "You must wait before acting again.",
+        self.assertRegex(
             self.telnet(self.ysmay, f"deed spread {self.deed.pk}"),
+            r"That cannot be done now\. Spread a Tale is still on cooldown for (4|5) seconds\.",
         )
         pending_actions._LAST_ACTED.pop(self.ysmay.sheet_data.pk, None)
         with force_check_outcome(CheckOutcomeFactory(name="Told plainly", success_level=1)):

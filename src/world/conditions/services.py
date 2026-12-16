@@ -134,6 +134,7 @@ from world.mechanics.models import ModifierTarget
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from actions.errors import InputRefused
     from actions.round_context import RoundContext
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
@@ -5544,6 +5545,31 @@ def turn_started_at(context: "RoundContext | None") -> datetime | None:
     return None
 
 
+def _counts_by_clock(context: "RoundContext | None", started: datetime | None) -> bool:
+    """Whether a try's wait is measured in seconds: outside turns, and in a fight's first
+    round, whose turn has no earlier try to hold it back."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    if started is None:
+        return True
+    return (
+        isinstance(context, CombatRoundContext) and context.participant.encounter.round_number == 1
+    )
+
+
+def _attempt_clock_left(
+    last: datetime, context: "RoundContext | None", seconds: int
+) -> float | None:
+    """Seconds still to wait before a try made at ``last`` may be repeated, or None when no
+    clock holds it back: it is free, or the turn holds it (a turn has no seconds to count)."""
+    started = turn_started_at(context)
+    if not _counts_by_clock(context, started):
+        return None
+    since = timezone.now() if started is None else started
+    left = seconds - (since - last).total_seconds()
+    return left if left > 0 else None
+
+
 def _attempt_spent(
     last: datetime | None,
     context: "RoundContext | None",
@@ -5556,18 +5582,48 @@ def _attempt_spent(
     """
     if last is None:
         return False
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-
     started = turn_started_at(context)
-    if (
-        started
-        and isinstance(context, CombatRoundContext)
-        and context.participant.encounter.round_number == 1
-    ):
-        return (started - last).total_seconds() < seconds
-    if started is None:
-        return (timezone.now() - last).total_seconds() < seconds
+    if _counts_by_clock(context, started):
+        return _attempt_clock_left(last, context, seconds) is not None
     return last >= started
+
+
+def attempt_refusal(name: str, waits: "Sequence[float | None]") -> "InputRefused":
+    """The shared refusal for a try that is held back, naming the act.
+
+    ``waits`` are the seconds each limit has left (``_attempt_clock_left``); the soonest
+    decides what is told. When none has a clock, the turn holds the try back.
+    """
+    from actions.errors import cooldown_refusal, spent_this_turn_refusal  # noqa: PLC0415
+
+    clocks = [left for left in waits if left is not None]
+    if clocks:
+        return cooldown_refusal(name, min(clocks))
+    return spent_this_turn_refusal(name)
+
+
+def resist_attempt_wait(
+    instance: ConditionInstance, context: "RoundContext | None"
+) -> float | None:
+    """Seconds left on ``instance``'s Break Free try, None when a turn holds it or it is free."""
+    if instance.last_resist_attempt_at is None:
+        return None
+    return _attempt_clock_left(
+        instance.last_resist_attempt_at,
+        context,
+        severity_meters.cooldown(instance, "resist_attempt"),
+    )
+
+
+def rally_attempt_wait(instance: ConditionInstance, context: "RoundContext | None") -> float | None:
+    """Seconds left on ``instance``'s Rally try, None when a turn holds it or it is free."""
+    if instance.last_rally_attempt_at is None:
+        return None
+    return _attempt_clock_left(
+        instance.last_rally_attempt_at,
+        context,
+        severity_meters.cooldown(instance, "rally_attempt"),
+    )
 
 
 def resist_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
@@ -5735,7 +5791,6 @@ def attempt_break_free(
     Returns:
         BreakFreeResult with outcome label and severity delta.
     """
-    from actions.errors import ActionDispatchError  # noqa: PLC0415 - actions sits above
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.types import ModifierContribution  # noqa: PLC0415
 
@@ -5770,7 +5825,9 @@ def attempt_break_free(
             return BreakFreeResult(
                 attempted=False,
                 broke_free=False,
-                message=ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message,
+                message=attempt_refusal(
+                    "Break Free", [resist_attempt_wait(instance, _bearer_round_context(instance))]
+                ).user_message,
             )
         stamp_resist_attempt(instance)
 
