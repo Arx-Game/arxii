@@ -154,6 +154,14 @@ class PickingUpAndPuttingDown(JourneyCase):
         self.lantern = floor_item(self.room, "Brass Lantern")
         self.watch(self.hobb)
 
+    def test_a_typed_word_that_starts_any_word_of_a_name_finds_the_thing(self) -> None:
+        """Owner ruling 2026-12-16: ``get coin`` finds "Brass Coin" (the start of any word)."""
+        coin = floor_item(self.room, "Brass Coin")
+        self.assertIn("You pick up Brass Coin.", self.telnet(self.ysmay, "get coin"))
+        self.assertEqual(holder_of(coin), sheet_of(self.ysmay).pk)
+        self.assertEqual(where(self.lantern), self.room)
+        self.assertIn(NOT_FOUND.format("oin"), self.telnet(self.ysmay, "get oin"))
+
     def test_she_picks_it_up_carries_it_and_drops_it(self) -> None:
         self.assertIn("You are not carrying anything.", self.telnet(self.ysmay, "inventory"))
         self.assertIn("You pick up Brass Lantern.", self.telnet(self.ysmay, "get Brass Lantern"))

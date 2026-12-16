@@ -740,10 +740,13 @@ class InputShapeProperties(HypothesisTestCase):
     def test_a_closed_container_reads_the_same_whatever_it_holds(self, typed: str) -> None:
         """``look <thing> in <container>`` names a closed container as closed and never what
         is or is not inside it; an open one is asked for the thing, and a thing that is not
-        inside is not found."""
+        inside is not found (a typed name is found by the start of the name or of any word of
+        it, so ``coin`` finds "Brass Coin")."""
         assume(typed.strip() and typed.strip() == typed)
         assume(not {" in ", " on "} & {typed[i : i + 4] for i in range(len(typed))})
-        assume(not "brass coin".startswith(typed.lower()))
+        # A typed name finds a thing by the start of its name or of any one word of it.
+        name_starts = ["brass coin", "brass", "coin"]
+        assume(not any(start.startswith(typed.lower()) for start in name_starts))
         actor = self.actor()
         for thing in (typed, "Tin Coin", "Brass Coin"):
             with self.assertRaises(InputRefused) as closed:

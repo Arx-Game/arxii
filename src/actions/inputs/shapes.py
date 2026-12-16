@@ -131,7 +131,8 @@ def label_of(value: object) -> str:
 
 
 def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[str]]) -> list[T]:
-    """The rows called ``wanted`` (any case), else the rows with a name it starts."""
+    """The rows called ``wanted`` (any case), else the rows with a name it starts, else the rows
+    with a name that has a word it starts (``coin`` finds "Brass Coin")."""
     wanted = wanted.strip().lower()
     if not wanted:
         return []
@@ -139,7 +140,14 @@ def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[
     exact = [row for row, called in listed if wanted in called]
     if exact:
         return exact
-    return [row for row, called in listed if any(name.startswith(wanted) for name in called)]
+    whole = [row for row, called in listed if any(name.startswith(wanted) for name in called)]
+    if whole:
+        return whole
+    return [
+        row
+        for row, called in listed
+        if any(word.startswith(wanted) for name in called for word in name.split())
+    ]
 
 
 class Shape(ABC):

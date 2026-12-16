@@ -155,7 +155,8 @@ input the action requires (`thread imbue`), as the usage line prints it without 
 `EveryBareCommandAnswersWithItsUsageOrAStateRefusal` types the bare key of every forms command.
 
 **Finding by name and the numbered list** (`_pick`): a typed name finds the rows called exactly
-that (any case), else the rows with a name it starts (`best_named`). One match is taken. Several
+that (any case), else the rows with a name it starts, else the rows with a name that has a word it
+starts (`best_named`; `get coin` finds "Brass Coin"). One match is taken. Several
 are refused with the numbered list, `More than one match for 'flame' (please narrow target):`
 and a line ` 2-flame` for each match, numbered 1 to N across all of them. `2-flame` (or
 Evennia's `flame-2`) binds the second row printed. Only what `named` returns is counted, so a
