@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 NO_SHEET = "You have no character sheet."
 NO_ACTS = "You have no acts to mark."
-HEADER = "Acts you have not marked:"
+HEADER = "Unmarked acts:"
 FOOTER = "Mark one with: pose/reach <resonance>:<act number>=<text>"
 SHOWN_ACTS = 20
 MORE_ACTS = "  And {count} older {noun} not shown."

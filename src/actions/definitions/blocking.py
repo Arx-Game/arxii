@@ -101,7 +101,7 @@ class BlockAction(Action):
         shown = person.persona.name
         message = (
             f"You have blocked {shown} ({scope}). "
-            "A lifted block stays in force for one to two hours."
+            "After you lift the block, it stays in force for one to two hours."
         )
         if not account_level:
             message += f" Use block share {shown} to extend it account-wide."

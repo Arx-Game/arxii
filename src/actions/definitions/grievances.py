@@ -126,5 +126,5 @@ class RegisterGrievanceAction(Action):
         except SecretError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
-            success=True, message=f"Grievance registered. Your answer: |c{option.label}|n."
+            success=True, message=f"Grievance registered. Answer: |c{option.label}|n."
         )

@@ -1017,8 +1017,8 @@ export function PersonaMenu({
             <DialogTitle>Block {personaName}?</DialogTitle>
             <DialogDescription>
               This blocks their whole account: every character they play, not just this one. You
-              won't see or be targeted by them. Unblocking takes one to two hours to clear, so this
-              is deliberate: a reason is required and goes to staff.
+              won't see or be targeted by them. Unblocking takes one to two hours to clear, so block
+              only when you mean it. A reason is required and goes to staff.
             </DialogDescription>
           </DialogHeader>
           <Textarea

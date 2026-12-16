@@ -186,7 +186,8 @@ class KeepingSomeoneOut(JourneyCase):
 
         told = self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
         self.assertIn(
-            "You have blocked Hobb (account). A lifted block stays in force for one to two hours.",
+            "You have blocked Hobb (account). "
+            "After you lift the block, it stays in force for one to two hours.",
             told,
         )
         told = strip_ansi(self.telnet(self.ysmay, "block list"))
