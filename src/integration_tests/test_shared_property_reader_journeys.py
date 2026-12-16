@@ -470,8 +470,8 @@ class _HasPropertyThroughTheReaderScenes:
     "not a valid target" line with no reason.
 
     ``blessed`` is a property a hidden condition can grant (owner ruling 2026-12-16, "show all
-    as valid"): its picker offers every target as available and its refusal never says why,
-    so nobody can tell who carries it unseen. ``noble`` has no hidden source, so it shows on
+    as valid"): its picker offers every target as available, so nobody can tell who carries
+    it unseen, and a refusal on use says why. ``noble`` has no hidden source, so it shows on
     whoever holds it and a miss is named.
     """
 
@@ -516,12 +516,14 @@ class _HasPropertyThroughTheReaderScenes:
             self.assertTrue(rows[label].available, label)
             self.assertEqual([], rows[label].reasons, label)
 
-        # The one who carries it unseen and the one who has none are refused alike, in the
-        # shared line, so nobody can tell them apart by what the act says.
+        # Once tried, a miss says why (owner ruling 2026-12-16). The one who carries it
+        # unseen below the level and the one who has none read the same reason: a hidden
+        # source never shows how much of it there is.
         for who in ("Plain", "Veiled"):
-            self.assertEqual(NOT_VALID, self.telnet(self.ysmay, f"bless {who}").strip())  # ty: ignore[unresolved-attribute]
+            line = f"{NOT_VALID} {who} is not blessed."
+            self.assertEqual(line, self.telnet(self.ysmay, f"bless {who}").strip())  # ty: ignore[unresolved-attribute]
             self.assertEqual(
-                NOT_VALID,
+                line,
                 self.web(self.ysmay, "bless", item=who).detail.message,  # ty: ignore[unresolved-attribute]
             )
 

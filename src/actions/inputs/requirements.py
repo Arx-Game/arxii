@@ -174,11 +174,13 @@ class HasProperty(Requirement):
     property question asks: a stored row, a tag on the active persona, or an active condition.
 
     A property some hidden condition (``is_visible_to_others`` False) can grant is one a holder
-    may carry unseen (owner ruling 2026-12-16, "show all as valid"). For it a miss names no
-    reason and the picker greys nothing: greying only those that visibly lack it would single
-    out the hidden holder, so every target is offered and the act is refused in the shared
-    line on use. A property no hidden condition can grant shows on whoever holds it, so a miss
-    is named and greyed as before.
+    may carry unseen (owner ruling 2026-12-16, "show all as valid"). For it the picker greys
+    nothing: greying only those that visibly lack it would single out the hidden holder, so
+    every target is offered. Once the act is tried a miss still names its reason ("I think
+    revealing it on use is probably appropriate. Once you've committed using the ability and
+    it fails, it's probably appropriate to know why", 2026-12-16); a hidden source never shows
+    a level (``property_refusal``). A property no hidden condition can grant is greyed with
+    its reason as well.
     """
 
     name: str
@@ -217,8 +219,6 @@ class HasProperty(Requirement):
         reading = self._reading(value)
         if reading.value >= self.minimum:
             return None
-        if self._can_be_held_unseen():
-            return None, {}
         return property_refusal(
             label_of(value),
             self.name,

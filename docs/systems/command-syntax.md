@@ -101,9 +101,9 @@ its template. `needs=` on an input checks the found value; `Action.needs` checks
 - `HasProperty(name, minimum)`: the found thing holds a property. It reads the shared property
   reader. A property some hidden condition (`is_visible_to_others` False) can grant is one a
   holder may carry unseen (owner ruling 2026-12-16, "show all as valid"): its picker greys
-  nothing and its miss names no reason, so every target is offered and the act is refused in
-  the shared line on use. A property no hidden condition can grant shows on whoever holds it,
-  and a miss is named and greyed.
+  nothing, so every target is offered. Once the act is tried a miss names its reason, as any
+  miss does ("Veiled is not blessed."); a hidden source never shows a level. A property no
+  hidden condition can grant shows on whoever holds it, and a miss is named and greyed.
 - `Open`: a container is not closed; a closed one is refused as closed ("That cannot be done
   now. Canvas Bag is closed."). `IsItem`: the value is an item or an item's game object.
 
