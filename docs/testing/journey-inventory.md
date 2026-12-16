@@ -1117,7 +1117,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `gm ransom` |  | `commands.captivity.CmdDemandRansom` | `src/world/captivity/tests/test_ransom_project.py` |
 | `gm shade` |  | `commands.species_gm.CmdMakeShade` | `src/typeclasses/tests/test_masked_name_search.py` |
 | `gm table` |  | `commands.gm_tables.CmdGMTable` | `src/integration_tests/test_minding_the_gm_desk_journeys.py` |
-| `gm technique` |  | `commands.technique.CmdTechnique` | `src/commands/tests/test_technique_command.py`, `src/integration_tests/test_shaking_morale_journeys.py`, `src/world/magic/tests/test_technique_authoring_journey.py` |
+| `gm technique` |  | `commands.technique.CmdTechnique` | `src/integration_tests/test_shaking_morale_journeys.py`, `src/integration_tests/test_technique_workbench_journeys.py` |
 | `gm trust` |  | `commands.gmtrust.CmdGMTrust` | `src/integration_tests/test_minding_the_gm_desk_journeys.py` |
 | `goal` |  | `commands.goals.CmdGoal` | `src/integration_tests/fuzz/test_entry_name_properties.py`, `src/integration_tests/fuzz/test_entry_visibility_properties.py`, `src/integration_tests/fuzz/test_personal_journal_properties.py`, `src/integration_tests/test_earning_your_keep_journeys.py` (+11) |
 | `gossip` |  | `commands.social.gossip.CmdGossip` | `src/integration_tests/pipeline/test_gossip_telnet_e2e.py`, `src/integration_tests/test_likes_struggles_and_rumors_journeys.py`, `src/integration_tests/test_organization_reputation_journeys.py`, `src/world/scenes/tests/test_action_delivery.py` (+1) |
