@@ -125,6 +125,4 @@ class RegisterGrievanceAction(Action):
             register_secret_grievance(roster_entry=entry, secret=kwargs["secret"], option=option)
         except SecretError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(
-            success=True, message=f"Grievance registered. Answer: |c{option.label}|n."
-        )
+        return ActionResult(success=True, message=f"You answer the grievance: |c{option.label}|n.")
