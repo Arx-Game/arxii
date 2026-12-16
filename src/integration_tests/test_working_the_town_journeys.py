@@ -750,8 +750,8 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
 
     def test_a_mask_is_seen_through_or_not(self) -> None:
         for line, reply in (
-            ("identify", "Usage: identify <name>[=<guess>]"),
-            ("identify Nobody", "Could not find 'Nobody'."),
+            ("identify", "identify[/discreet][/tell] <target>"),
+            ("identify Nobody", "'Nobody' not found."),
             ("identify Ysmay", "They wear no mask."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))

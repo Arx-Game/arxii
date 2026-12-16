@@ -247,8 +247,8 @@ class CmdMissionReportSurfaceTests(TestCase):
         FunctionaryFactory(role=role, room=room)
         cmd = CmdMission()
         cmd.caller = reporter
-        cmd.args = f"report {instance.pk} accurate"
-        cmd.raw_string = f"mission report {instance.pk} accurate"
+        cmd.args = f"report {instance.pk} style=accurate"
+        cmd.raw_string = f"mission report {instance.pk} style=accurate"
         reporter.msg = MagicMock()
         with patch(_DELIVER):
             cmd.func()

@@ -101,7 +101,7 @@ class RunningAStory(_StoryTable):
         self.assertIn("You have no active stories.", self.telnet(self.hobb, "story"))
 
         self.assertIn(f"[{self.story.pk}] The Lantern Debt", self.telnet(self.ysmay, "story list"))
-        self.assertIn("Usage: story <subcommand>", self.telnet(self.ysmay, "story frobnicate"))
+        self.assertIn("story list", self.telnet(self.ysmay, "story frobnicate"))
 
         hidden = BeatFactory(
             episode=self.first, order=9, player_hint="", visibility=BeatVisibility.SECRET
@@ -115,10 +115,10 @@ class RunningAStory(_StoryTable):
             self.telnet(self.ysmay, f"story beats {self.second.pk}"),
         )
         self.assertIn(
-            "An episode must be specified by its numeric ID.",
+            "'episode' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "story beats first"),
         )
-        self.assertIn("Usage: story beats <episode-id>.", self.telnet(self.ysmay, "story beats"))
+        self.assertIn("story beats <episode>", self.telnet(self.ysmay, "story beats"))
 
         self.assertIn(
             "'beat' must be a whole number of 1 or more.",
@@ -384,7 +384,7 @@ class CallingTheCanon(_StoryTable):
             self.telnet(self.hobb, f"story review-status {self.story.pk}"),
         )
         self.assertIn(
-            "Usage: story scope <story-id>=<personal|local|city|regional|nation|world>",
+            "'tier' must be one of: personal, local, city, regional, nation, world.",
             self.telnet(self.ravenna, f"story scope {self.story.pk}=cosmic"),
         )
 
@@ -462,9 +462,7 @@ class CallingTheCanon(_StoryTable):
             "You do not own or lead this story.",
             self.telnet(self.ravenna, f"story review-status {self.story.pk}"),
         )
-        self.assertIn(
-            "Usage: story surrender <story-id>", self.telnet(self.ravenna, "story surrender")
-        )
+        self.assertIn("story surrender <story>", self.telnet(self.ravenna, "story surrender"))
 
     def test_a_starting_gm_may_not_tell_a_story_wider_than_her_level_allows(self) -> None:
         """Rule 30 (#4599): a Starting GM may not set a tier past a locality."""

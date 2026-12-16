@@ -1346,7 +1346,7 @@ class MindingTheAccount(JourneyCase):
         self.assertIn("Character Access: 1 character(s)", told)
         self.assertIn("  Ysmay", told)
         self.assertIn(
-            "Unknown account command 'frobnicate'. Try: email <address>.",
+            "@account email <address>",
             self.typed("account frobnicate"),
         )
         self.assertIn(
@@ -1399,9 +1399,7 @@ class MindingTheAccount(JourneyCase):
         self.assertIn("Pending Review", told)
         self.assertNotIn("AlreadyIn", told)
         self.assertNotIn("NotYours", told)
-        self.assertIn(
-            "Unknown roster command 'browse'. Try: roster status.", self.typed("roster browse")
-        )
+        self.assertIn("roster status", self.typed("roster browse"))
 
 
 class FundingAProject(JourneyCase):
