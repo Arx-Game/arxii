@@ -546,7 +546,7 @@ class OpeningAWindow(JourneyCase):
         self.assertIn("window close <exit>", self.telnet(self.ysmay, "window close"))
         self.assertIn("'gate' not found.", self.telnet(self.ysmay, "window open gate"))
         self.assertIn(
-            "That is not a valid target. door is not a window.",
+            "That is not a valid target. The door is not a window.",
             self.telnet(self.ysmay, "window open door"),
         )
         self.assertIn(

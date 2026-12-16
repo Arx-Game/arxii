@@ -142,7 +142,7 @@ class CoinsInHand(JourneyCase):
 
     def test_she_decides_who_may_open_her_chest(self) -> None:
         chest = held_item(self.ysmay, "Chest", is_container=True)
-        usage = "secure <target>=<open|friends|owner_only>"
+        usage = "secure <target>=<open||friends||owner_only>"
         self.assertIn(usage, self.telnet(self.ysmay, "secure"))
         self.assertIn(usage, self.telnet(self.ysmay, "secure Chest"))
         self.assertIn(

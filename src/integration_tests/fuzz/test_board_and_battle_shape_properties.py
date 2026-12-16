@@ -5,8 +5,9 @@ The rules, from the approved spec's shape list:
 - A board posting is typed as the number its listing shows: a number in the listing finds that
   posting and no other; any other typed text finds nothing.
 - A battle aim is found only for someone fighting in a battle, and only when its first word is
-  a battle action kind. Text that is no kind, or that is typed by someone in no battle, finds
-  nothing, so no half-read line reaches the action.
+  a battle action kind. Text that is no kind is refused as not found, quoting the first word,
+  and any text typed by someone in no battle is refused with "That cannot be done now.", so no
+  half-read line reaches the action.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.definitions.battle_shapes import BattleAim, BattleAimShape
 from actions.definitions.board_shapes import BoardPostNumbered
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.battles.constants import BattleActionKind
 from world.battles.factories import BattleFactory, BattleParticipantFactory, BattleSideFactory
@@ -84,7 +86,9 @@ class BattleAimShapeProperties(HypothesisTestCase):
     @settings(max_examples=60, deadline=None)
     def test_someone_in_no_battle_is_never_aimed(self, kind: str, rest: str) -> None:
         actor = ObjectDB.objects.get(pk=self.bystander_pk)
-        self.assertEqual(BattleAimShape().named(actor, f"{kind} {rest}", {}), [])
+        with self.assertRaises(InputRefused) as refused:
+            BattleAimShape().named(actor, f"{kind} {rest}", {})
+        self.assertEqual(refused.exception.line, TARGET_UNAVAILABLE_MESSAGE)
 
     @given(word=st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=10))
     @settings(max_examples=60, deadline=None)
@@ -92,7 +96,9 @@ class BattleAimShapeProperties(HypothesisTestCase):
         if word in BattleActionKind.values:
             return
         actor = ObjectDB.objects.get(pk=self.fighter_pk)
-        self.assertEqual(BattleAimShape().named(actor, f"{word} side", {}), [])
+        with self.assertRaises(InputRefused) as refused:
+            BattleAimShape().named(actor, f"{word} side", {})
+        self.assertEqual(refused.exception.user_message, f"'{word}' not found.")
 
     def test_a_kind_with_no_target_names_the_whole_battle(self) -> None:
         actor = ObjectDB.objects.get(pk=self.fighter_pk)

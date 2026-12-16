@@ -196,7 +196,7 @@ class KeepingAJournal(JourneyCase):
             self.telnet(self.hobb, "journal respond 99999=praise title=x body=y"),
         )
         self.assertIn(
-            "journal respond <parent>=<praise|retort|condemn>",
+            "journal respond <parent>=<praise||retort||condemn>",
             self.telnet(self.hobb, "journal respond"),
         )
         self.assertIn(
@@ -204,7 +204,7 @@ class KeepingAJournal(JourneyCase):
             self.telnet(self.ysmay, "journal write title=Only"),
         )
         self.assertIn(
-            "journal consent <rivals|anyone>", self.telnet(self.ysmay, "journal frobnicate")
+            "journal consent <rivals||anyone>", self.telnet(self.ysmay, "journal frobnicate")
         )
         self.assertIn(
             "'consent' must be one of: rivals, anyone.",
@@ -235,7 +235,7 @@ class KeepingAJournal(JourneyCase):
         self.assertEqual(entry.posthumous_override, "reveal")
         self.assertIn("'x' not found.", self.telnet(self.ysmay, "journal disposition x=seal"))
         self.assertIn(
-            "journal disposition <reveal|seal>", self.telnet(self.ysmay, "journal disposition")
+            "journal disposition <reveal||seal>", self.telnet(self.ysmay, "journal disposition")
         )
         self.assertIn(
             "'disposition' must be one of: reveal, seal.",
@@ -551,7 +551,7 @@ class ClaimingRewards(JourneyCase):
             self.telnet(self.ysmay, "nominate pose=x"),
         )
         self.assertIn(
-            "nominate <pose|journal|interaction>=<entry>",
+            "nominate <pose||journal||interaction>=<entry>",
             self.telnet(self.ysmay, "nominate pose"),
         )
 

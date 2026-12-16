@@ -312,7 +312,7 @@ class TurningDownTheNoise(JourneyCase):
         return sorted((row["persona"]["name"], row["is_muted"]) for row in rows)
 
     def test_a_mute_quiets_him_for_her_alone(self) -> None:
-        self.assertIn("mute[/persona] <target> [=<ic|ooc|both>]", self.telnet(self.ysmay, "mute"))
+        self.assertIn("mute[/persona] <target> [=<ic||ooc||both>]", self.telnet(self.ysmay, "mute"))
         self.assertIn("Muted Hobb (IC/OOC, account).", self.telnet(self.ysmay, "mute Hobb"))
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, True, True))
@@ -395,7 +395,7 @@ class TakingTheFloor(JourneyCase):
         self.assertIn(
             "Bram is skipped. Hobb is now up.", self.telnet(self.ysmay, "queue skip Bram")
         )
-        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "queue skip"))
+        self.assertIn("queue skip <speaker>", self.telnet(self.ysmay, "queue skip"))
         self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "queue skip Nobody"))
         self.assertIn("You leave the speaker queue.", self.telnet(self.hobb, "queue leave"))
         self.assertIn("The queue is now empty.", self.telnet(self.ysmay, "queue next"))

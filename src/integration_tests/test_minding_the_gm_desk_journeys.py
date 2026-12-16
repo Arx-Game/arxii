@@ -233,7 +233,7 @@ class TrustingAGM(JourneyCase):
         self.assertIn("Stories running: 0", evidence)
         self.assertIn("Recent level changes: none", evidence)
 
-        usage = "gm trust promote <gm>=<starting|junior|gm|experienced|senior> reason=<reason>"
+        usage = "gm trust promote <gm>=<starting||junior||gm||experienced||senior> reason=<reason>"
         self.assertIn(usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm"))
         self.assertIn(
             usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm reason=")
@@ -325,10 +325,10 @@ class AnsweringAPrompt(JourneyCase):
         self.assertNotIn(f"gm prompt dismiss {moment.pk}", listed)
         self.assertIn("Narration prompts waiting: 1", self.telnet(self.hobb, "gm dashboard"))
 
-        usage = "gm prompt send <prompt_id>\ngm prompt dismiss <prompt_id>"
+        usage = "gm prompt send <prompt>\ngm prompt dismiss <prompt>"
         self.assertIn(usage, self.telnet(self.hobb, "gm prompt frobnicate 1"))
         self.assertIn(
-            "'prompt_id' must be a whole number of 1 or more.",
+            "'prompt' must be a whole number of 1 or more.",
             self.telnet(self.hobb, "gm prompt send abc"),
         )
 
@@ -479,7 +479,7 @@ class SuggestingADramaticMoment(JourneyCase):
             self.assertIn("No pending dramatic-moment suggestions in this scene.", told)
             self.assertNotIn(str(self.suggestion.pk), told)
 
-        self.assertIn("moment confirm <suggestion_id>", self.telnet(self.hobb, "moment confirm"))
+        self.assertIn("moment confirm <suggestion>", self.telnet(self.hobb, "moment confirm"))
         self.assertIn(
             "Only the scene's GM, owner, or staff may resolve dramatic-moment suggestions.",
             self.telnet(self.ysmay, f"moment confirm {self.suggestion.pk}"),
@@ -735,9 +735,9 @@ class RunningTheTraps(JourneyCase):
 
     def test_what_the_line_refuses(self) -> None:
         for line in ("gm trap arm", "gm trap frobnicate"):
-            self.assertIn("gm trap arm <trap_id>", self.telnet(self.hobb, line), line)
+            self.assertIn("gm trap arm <trap>", self.telnet(self.hobb, line), line)
         self.assertIn(
-            "'trap_id' must be a whole number of 1 or more.",
+            "'trap' must be a whole number of 1 or more.",
             self.telnet(self.hobb, "gm trap arm banana"),
         )
         self.assertIn("There is no such trap here.", self.telnet(self.hobb, "gm trap arm 999999"))

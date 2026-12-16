@@ -4,6 +4,8 @@ was told and what rows the room now holds."""
 
 from __future__ import annotations
 
+from django.test import tag
+
 from integration_tests.harness import JourneyCase
 from world.gm.constants import CatalogSuggestionProposalKind, GMLevel
 from world.gm.factories import GMProfileFactory, SituationKindFactory
@@ -144,7 +146,11 @@ class StagingASituation(JourneyCase):
         )
         self.assertEqual(ChallengeInstance.objects.count(), 3)
 
+    @tag("regression")
     def test_the_hardest_band_refuses_to_go_harder_and_a_hidden_seam_stays_hidden(self) -> None:
+        """Regression for #5350. A setback on a challenge at the top level read the step up
+        from a level-31 row no ladder holds, and told the GM that staff had not finished
+        setting it up. It is the refusal "Already at the hardest band." """
         # The top level's baseline cannot be shifted harder: the ladder ends there.
         ChallengeTemplateFactory(name="Sealed Vault", severity_level=30)
         self.assertIn(
@@ -171,7 +177,7 @@ class StagingASituation(JourneyCase):
         self.assertEqual(suggestion.proposal_kind, CatalogSuggestionProposalKind.NEW_SITUATION)
         self.assertEqual(suggestion.proposal_text, "A dockside smuggling scene.")
         self.assertIn(
-            "gm suggest <new_situation|check_fit|difficulty_guide|pool_guide|other>=",
+            "gm suggest <new_situation||check_fit||difficulty_guide||pool_guide||other>=",
             self.telnet(self.hobb, "gm suggest not a valid grammar"),
         )
         self.assertIn(
