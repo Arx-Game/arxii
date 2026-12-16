@@ -911,6 +911,10 @@ class MoveToPositionTests(TestCase):
     def setUp(self):
         from evennia import create_object
 
+        from world.traits.factories import ensure_level_ladder
+
+        # A condition's capability effect is read as points on the check ladder (#5350).
+        ensure_level_ladder()
         self.room = create_object("typeclasses.rooms.Room", key="MoveRoom", nohome=True)
         self.room2 = create_object("typeclasses.rooms.Room", key="MoveRoom2", nohome=True)
         self.ground = create_position(self.room, "ground", kind=PositionKind.PRIMARY)

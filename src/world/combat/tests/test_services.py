@@ -68,7 +68,7 @@ from world.mechanics.constants import ManeuverEffectKey
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.scenes.constants import InteractionMode, RoundStatus
 from world.scenes.models import Interaction
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.vitals.models import CharacterVitals
 
 
@@ -266,6 +266,8 @@ class DeclareActionTest(TestCase):
     def setUpTestData(cls) -> None:
         cls.effect_type = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
+        # A condition's capability effect is read as points on the check ladder (#5350).
+        ensure_level_ladder()
 
     def setUp(self) -> None:
         super().setUp()
