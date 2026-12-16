@@ -33,7 +33,7 @@ _NO_ACTIVE_BATTLE = "There is no active battle here."
 _NO_GM_PERMISSION = "Only the battle's GM or staff can do that."
 _NO_CHARACTER_SHEET = "You have no character sheet."
 _NOT_IN_BATTLE = "You are not an active participant in a battle."
-_NO_BATTLE_STAGED = "You have no battle staged. Use 'battle create <name>' first."
+_NO_BATTLE_STAGED = "You have no battle staged."
 _NO_BEAT_PERMISSION = "Only that beat's story Lead GM or staff may route a battle onto it."
 
 

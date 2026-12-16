@@ -172,5 +172,5 @@ class ListFriendsAction(Action):
         if not names:
             return ActionResult(success=True, message="This character has no friends listed.")
         return ActionResult(
-            success=True, message="|wYour friends (this character):|n " + ", ".join(sorted(names))
+            success=True, message="|wFriends (this character):|n " + ", ".join(sorted(names))
         )

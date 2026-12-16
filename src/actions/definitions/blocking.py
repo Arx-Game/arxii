@@ -99,7 +99,10 @@ class BlockAction(Action):
             return ActionResult(success=False, message=exc.messages[0])
         scope = "account" if account_level else "this character only"
         shown = person.persona.name
-        message = f"You have blocked {shown} ({scope}). It can only be lifted after a cron cycle."
+        message = (
+            f"You have blocked {shown} ({scope}). "
+            "A lifted block stays in force for one to two hours."
+        )
         if not account_level:
             message += f" Use block share {shown} to extend it account-wide."
         return ActionResult(success=True, message=message)
@@ -107,7 +110,7 @@ class BlockAction(Action):
 
 @dataclass
 class LiftBlockAction(Action):
-    """Lift a block. It stays in effect until the next cron sweep clears it."""
+    """Lift a block. It stays in force for one to two hours."""
 
     key: str = "lift_block"
     name: str = "Lift Block"
@@ -129,7 +132,7 @@ class LiftBlockAction(Action):
         request_unblock(found.row)
         return ActionResult(
             success=True,
-            message=f"Unblocking {found.persona.name} — it clears after the next cron cycle.",
+            message=f"Unblocking {found.persona.name}. The block clears in one to two hours.",
         )
 
 
@@ -202,7 +205,7 @@ class MuteAction(Action):
         scopes = "/".join(label for label, on in (("IC", ic), ("OOC", ooc)) if on)
         account_note = "account" if account_level else "this character only"
         return ActionResult(
-            success=True, message=f"Muted {person.persona.name} ({scopes}, {account_note})."
+            success=True, message=f"Muted {person.persona.name} ({scopes}; {account_note})."
         )
 
 

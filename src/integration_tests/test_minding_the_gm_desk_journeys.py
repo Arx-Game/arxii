@@ -73,7 +73,7 @@ class KeepingATable(JourneyCase):
     def test_a_table_is_opened_seated_cleared_and_handed_on(self) -> None:
         self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "gm table"))
         self.assertIn(
-            "You own no tables. Create one with: gm table create <name>",
+            "You own no tables.",
             self.telnet(self.hobb, "gm table"),
         )
         self.assertIn("gm table create <name>", self.telnet(self.hobb, "gm table frobnicate"))
@@ -100,7 +100,7 @@ class KeepingATable(JourneyCase):
             table=table, persona=self.ysmay.sheet_data.primary_persona, left_at__isnull=True
         )
         self.assertIn(f"Added Ysmay to #{table.pk} (Round Table)", told)
-        self.assertIn(f"membership #{membership.pk}", told)
+        self.assertIn(f"Membership #{membership.pk}.", told)
         members = strip_ansi(self.telnet(self.hobb, f"gm table members {table.pk}"))
         self.assertIn(f"Members of #{table.pk} Round Table:", members)
         self.assertIn(f"membership #{membership.pk}: Ysmay", members)
@@ -396,7 +396,7 @@ class AnsweringAPrompt(JourneyCase):
         )
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
             told = self.telnet(self.hobb, f"gm prompt dismiss {prompt.pk}")
-        self.assertIn("Dismissed; the authored text goes out on its own.", told)
+        self.assertIn("Dismissed. The authored text goes out on its own.", told)
         self.assertTold(self.orla, "A vision.")
         self.assertTold(self.caddoc, "A hush.")
         self.assertEqual(Interaction.objects.filter(content="A hush.").count(), 1)

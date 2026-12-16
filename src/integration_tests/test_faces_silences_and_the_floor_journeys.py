@@ -186,7 +186,8 @@ class KeepingSomeoneOut(JourneyCase):
 
         told = self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
         self.assertIn(
-            "You have blocked Hobb (account). It can only be lifted after a cron cycle.", told
+            "You have blocked Hobb (account). A lifted block stays in force for one to two hours.",
+            told,
         )
         told = strip_ansi(self.telnet(self.ysmay, "block list"))
         self.assertIn("Blocked:\n  Hobb (all my characters)", told)
@@ -211,7 +212,7 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertEqual(self.feed_personas_for(self.ysmay, scene), ["Bram"])
 
         told = self.telnet(self.ysmay, "block lift Hobb")
-        self.assertIn("Unblocking Hobb — it clears after the next cron cycle.", told)
+        self.assertIn("Unblocking Hobb. The block clears in one to two hours.", told)
         self.assertIn(
             "Hobb (all my characters) - lifting", strip_ansi(self.telnet(self.ysmay, "block list"))
         )
@@ -313,7 +314,7 @@ class TurningDownTheNoise(JourneyCase):
 
     def test_a_mute_quiets_him_for_her_alone(self) -> None:
         self.assertIn("mute[/persona] <target> [=<ic||ooc||both>]", self.telnet(self.ysmay, "mute"))
-        self.assertIn("Muted Hobb (IC/OOC, account).", self.telnet(self.ysmay, "mute Hobb"))
+        self.assertIn("Muted Hobb (IC/OOC; account).", self.telnet(self.ysmay, "mute Hobb"))
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, True, True))
         self.assertIn(
@@ -337,13 +338,13 @@ class TurningDownTheNoise(JourneyCase):
         self.assertTold(self.ysmay, "<OOC> Hobb says: Still here.")
 
     def test_a_mute_can_be_narrowed_to_one_channel_or_one_face(self) -> None:
-        self.assertIn("Muted Hobb (OOC, account).", self.telnet(self.ysmay, "mute Hobb=ooc"))
+        self.assertIn("Muted Hobb (OOC; account).", self.telnet(self.ysmay, "mute Hobb=ooc"))
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (False, True, True))
         # A face-only mute is a fresh row; an account-wide one is never narrowed back.
         self.telnet(self.ysmay, "mute lift Hobb")
         self.assertIn(
-            "Muted Hobb (IC, this character only).",
+            "Muted Hobb (IC; this character only).",
             self.telnet(self.ysmay, "mute/persona Hobb=ic"),
         )
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
@@ -363,7 +364,7 @@ class TakingTheFloor(JourneyCase):
 
     def test_the_floor_passes_in_order(self) -> None:
         self.assertIn(
-            "There is no active speaker queue here. Use 'queue open' to start one.",
+            "There is no active speaker queue here.",
             self.telnet(self.hobb, "queue"),
         )
         self.assertIn(
@@ -373,7 +374,7 @@ class TakingTheFloor(JourneyCase):
         self.assertIn("A speaker queue is now open.", self.telnet(self.ysmay, "queue open"))
         self.assertIn("A speaker queue is already open here.", self.telnet(self.hobb, "queue open"))
         self.assertIn(
-            "The speaker queue is open but empty. Use 'queue join' to get in line.",
+            "The speaker queue is open but empty.",
             self.telnet(self.ysmay, "queue status"),
         )
 
@@ -491,11 +492,11 @@ class KeepingAFriendsList(JourneyCase):
         )
         self.assertEqual(self.friends_of(self.ysmay), 1)
         self.assertIn(
-            "Your friends (this character): Hobb", strip_ansi(self.telnet(self.ysmay, "friends"))
+            "Friends (this character): Hobb", strip_ansi(self.telnet(self.ysmay, "friends"))
         )
         # The keyed spellings (`+friends`, `+unfriend`) are the same lines.
         self.assertIn(
-            "Your friends (this character): Hobb", strip_ansi(self.telnet(self.ysmay, "+friends"))
+            "Friends (this character): Hobb", strip_ansi(self.telnet(self.ysmay, "+friends"))
         )
         self.assertIn(
             "You removed Hobb as a friend (from this character).",

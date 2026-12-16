@@ -106,7 +106,7 @@ class ListTurfAction(Action):
         held = [turf for turf in rungs if turf.controlling_org is not None]
         if not held:
             return ActionResult(
-                success=True, message=f"|w{area.name}|n is contested ground — nobody runs it."
+                success=True, message=f"|w{area.name}|n is contested ground. Nobody runs it."
             )
         lines = [
             f"|w{turf.site_name}|n is run by |c{turf.controlling_org.name}|n "

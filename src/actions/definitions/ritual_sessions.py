@@ -264,8 +264,8 @@ class DeclineRitualSessionAction(_SessionAction):
             return ActionResult(
                 success=True,
                 message=(
-                    f"You declined session #{session_id}. The session was dissolved "
-                    "; the threshold can no longer be met."
+                    f"You declined session #{session_id}. The session is dissolved because "
+                    "the threshold can no longer be met."
                 ),
             )
         return ActionResult(success=True, message=f"You declined ritual session #{session_id}.")
@@ -299,7 +299,7 @@ class FireRitualSessionAction(_SessionAction):
             return ActionResult(
                 success=False,
                 message=(
-                    f"Session #{session.pk} cannot fire yet, not all participants have responded."
+                    f"Session #{session.pk} cannot fire yet. Not all participants have responded."
                 ),
             )
         except ClassLevelAdvancementError as exc:

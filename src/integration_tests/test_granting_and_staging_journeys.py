@@ -453,7 +453,7 @@ class AnsweringAWrong(JourneyCase):
         )
 
         told = self.telnet(self.ysmay, f"+grievance {self.poisoning.pk} = Furious Revelation")
-        self.assertIn("You answer the wrong against you:", told)
+        self.assertIn("Grievance registered. Your answer:", told)
         self.assertIn("Furious Revelation", told)
         self.assertEqual(self.conflict(), 50)
 

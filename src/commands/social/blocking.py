@@ -23,9 +23,9 @@ _LOCK_ALL = "cmd:all()"
 class CmdBlock(ArxCommand):
     """Block a character's entire account so you can't see or be targeted by any of their faces.
 
-    A reason is required and goes to staff, and a block only clears a full cron cycle after you
-    lift it, so blocks are deliberate. Blocks the whole account by default (#2996) — use the
-    /persona switch for the advanced, narrower option of blocking only this one face.
+    A reason is required and goes to staff, and a block stays in force for one to two
+    hours after you lift it, so blocks are deliberate. Blocks the whole account by default
+    (#2996). Use the /persona switch to block only this one face.
     """
 
     key = "block"
@@ -34,7 +34,7 @@ class CmdBlock(ArxCommand):
 
 
 class CmdUnblock(ArxCommand):
-    """Lift a block. It stays in effect until the next cron sweep clears it."""
+    """Lift a block. It stays in force for one to two hours."""
 
     key = "block lift"
     locks = _LOCK_ALL

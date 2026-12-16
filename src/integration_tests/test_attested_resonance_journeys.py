@@ -260,7 +260,7 @@ class ListingAndMarkingActsByTelnet(_Attested):
 
         told = self.telnet(self.daven, "acts")
 
-        self.assertIn("Your acts you have not marked:", told)
+        self.assertIn("Acts you have not marked:", told)
         newest = told.index(f"{intimidated.pk}. Intimidated Hale (")
         older = told.index(f"{searched.pk}. Searched the cellar (")
         self.assertLess(newest, older)

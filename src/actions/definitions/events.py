@@ -568,8 +568,8 @@ def _tell_invitee(
         inviter = host.persona if host is not None else None
     opening = f"{inviter.name} invites you" if inviter is not None else "You are invited"
     target.character_sheet.character.msg(
-        f"{opening} to '{event.name}'. event rsvp {invitation.pk} answer=accept to attend, "
-        f"event rsvp {invitation.pk} answer=decline to refuse."
+        f"{opening} to '{event.name}'. Accept with event rsvp {invitation.pk} answer=accept. "
+        f"Decline with event rsvp {invitation.pk} answer=decline."
     )
 
 

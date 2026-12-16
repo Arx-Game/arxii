@@ -520,9 +520,7 @@ class ListDenounceableFramesAction(Action):
 
         secrets = denounceable_secrets(actor)
         if not secrets:
-            return _ActionResult(
-                success=True, message="You hold no proven fabrications to lay at anyone's feet."
-            )
+            return _ActionResult(success=True, message="You have no proven frame-ups.")
         lines = ["|wFramers you could denounce:|n"]
         lines += [f"  {index}. {secret.content}" for index, secret in enumerate(secrets, 1)]
         lines.append("Use |waccuse/denounce <#>|n at a social hub to name them.")

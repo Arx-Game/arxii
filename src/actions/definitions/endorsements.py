@@ -185,8 +185,7 @@ class PoseEndorseAction(Action):
             return ActionResult(
                 success=False,
                 message=(
-                    f"No endorseable poses from {label_of(person)} visible to you in this "
-                    "scene. Use 'endorse poses <char>' to check."
+                    f"No endorseable poses from {label_of(person)} visible to you in this scene."
                 ),
             )
         number = kwargs.get("pose") or 1

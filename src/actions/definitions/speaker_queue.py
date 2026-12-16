@@ -278,13 +278,13 @@ class ShowSpeakerQueueAction(Action):
         if queue is None:
             return ActionResult(
                 success=True,
-                message="There is no active speaker queue here. Use 'queue open' to start one.",
+                message="There is no active speaker queue here.",
             )
         entries = list(queue_entries(queue))
         if not entries:
             return ActionResult(
                 success=True,
-                message="The speaker queue is open but empty. Use 'queue join' to get in line.",
+                message="The speaker queue is open but empty.",
             )
         lines = ["Speaker queue:"]
         for entry in entries:

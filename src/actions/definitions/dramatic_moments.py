@@ -209,7 +209,7 @@ class DismissGMPromptAction(_DramaticMomentSuggestionActionBase):
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message="Dismissed; the authored text goes out on its own.",
+            message="Dismissed. The authored text goes out on its own.",
             data={"prompt_id": prompt.pk},
         )
 

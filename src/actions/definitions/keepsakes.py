@@ -91,11 +91,7 @@ class ListKeepsakesAction(Action):
         if not rows:
             return ActionResult(
                 success=True,
-                message=(
-                    f"You keep no keepsakes ({status.used} of {status.limit} kept). "
-                    "'keepsake <item> kind=<kind> subject=<subject> text=<your words>' "
-                    "keeps one."
-                ),
+                message=f"You keep no keepsakes ({status.used} of {status.limit} kept).",
             )
         lines = [f"|wKeepsakes|n ({status.used} of {status.limit} kept)"]
         for row in rows:

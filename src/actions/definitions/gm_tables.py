@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 NO_IDLE_TABLES = "No idle tables."
-NO_TABLES = "You own no tables. Create one with: gm table create <name>"
+NO_TABLES = "You own no tables."
 
 
 def _gm_profile_of(actor: ObjectDB) -> GMProfile | None:  # noqa: OBJECTDB_PARAM - the actor
@@ -270,8 +270,8 @@ class InviteToGMTableAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"Added {face.persona.name} to #{table.pk} ({table.name}) "
-                f"— membership #{membership.pk}."
+                f"Added {face.persona.name} to #{table.pk} ({table.name}). "
+                f"Membership #{membership.pk}."
             ),
         )
 

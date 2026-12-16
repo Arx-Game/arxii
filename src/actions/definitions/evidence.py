@@ -165,7 +165,7 @@ class ListEvidenceAction(Action):
             ]
         if not lines:
             return ActionResult(
-                success=True, message="No evidence of yours lies here, and you hold none."
+                success=True, message="No evidence of yours lies here. You hold none."
             )
         return ActionResult(success=True, message="\n".join(lines))
 

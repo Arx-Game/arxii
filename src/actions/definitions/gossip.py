@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.secrets.models import Secret
 
-FALLS_FLAT = "Your effort falls flat; the rumor doesn't take."
+FALLS_FLAT = "You fail. The rumor stays as it was."
 NO_GOSSIP_SKILL = "You don't have the ear for it (requires Gossip 1+)."
 
 

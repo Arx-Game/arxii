@@ -143,7 +143,7 @@ class ManufacturingAScandal(JourneyCase):
         self.assertIn("'first' not found.", self.telnet(self.hobb, "accuse/refute first"))
         self.assertIn("'3' not found.", self.telnet(self.hobb, "accuse/refute 3"))
         self.assertIn(
-            "You hold no proven fabrications to lay at anyone's feet.",
+            "You have no proven frame-ups.",
             self.telnet(self.hobb, "accuse/denounce"),
         )
         self.assertIn("'x' not found.", self.telnet(self.hobb, "accuse/denounce x"))
@@ -605,7 +605,7 @@ class GatheringTheLeavings(JourneyCase):
     def test_the_leavings_gathered_and_disposed_of(self) -> None:  # noqa: PLR0915 - one crime, read top to bottom
         usage = "evidence dispose <evidence>"
         self.assertIn(
-            "No evidence of yours lies here, and you hold none.",
+            "No evidence of yours lies here. You hold none.",
             self.telnet(self.ysmay, "evidence"),
         )
         self.assertIn(usage, self.telnet(self.ysmay, "evidence frob"))
@@ -625,7 +625,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertNotIn("Evidence you hold:", told)
         # Hobb's crime it was not: he sees nothing of it and cannot be handed it by name.
         self.assertIn(
-            "No evidence of yours lies here, and you hold none.", self.telnet(self.hobb, "evidence")
+            "No evidence of yours lies here. You hold none.", self.telnet(self.hobb, "evidence")
         )
         self.assertIn("Choose a target first.", self.telnet(self.hobb, "evidence gather"))
 
@@ -697,7 +697,7 @@ class GatheringTheLeavings(JourneyCase):
             self.telnet(self.ysmay, f"evidence dispose {evidence.pk}"),
         )
         self.assertIn(
-            "No evidence of yours lies here, and you hold none.",
+            "No evidence of yours lies here. You hold none.",
             self.telnet(self.ysmay, "evidence"),
         )
 

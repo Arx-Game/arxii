@@ -77,4 +77,4 @@ class SelectOptionAction(Action):
 
         if not resolve_weakness_selection(choice.selection, choice.option_id):
             return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
-        return ActionResult(success=True, message=f"You actualize: {choice.option_id}")
+        return ActionResult(success=True, message=f"You chose: {choice.option_id}")

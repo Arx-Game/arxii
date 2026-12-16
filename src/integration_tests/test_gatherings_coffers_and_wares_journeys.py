@@ -114,8 +114,8 @@ class HostingAGathering(JourneyCase):
         invitation = self.invitation_for(self.hobb)
         self.assertTold(
             self.hobb,
-            f"Ysmay invites you to 'The Grand Gala'. event rsvp {invitation.pk} answer=accept to "
-            f"attend, event rsvp {invitation.pk} answer=decline to refuse.",
+            f"Ysmay invites you to 'The Grand Gala'. Accept with event rsvp {invitation.pk} "
+            f"answer=accept. Decline with event rsvp {invitation.pk} answer=decline.",
         )
 
         told = self.telnet(self.hobb, f"event show {self.gala.pk}")
