@@ -16,9 +16,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from actions.base import Action
+from actions.definitions.command_lines import CommandLinesAction
 from actions.inputs.kinds import Choice, Flag, InputKind, Number, Text
-from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.utils.gm_resolution import resolve_numeric_beat_id_or_error, resolve_story_or_error
 from world.societies.constants import ImpactTier
@@ -88,34 +87,11 @@ def _require_gm_profile(account: AccountDB | None) -> GMProfile:
 
 
 @dataclass
-class StoryCommandAction(Action):
-    """The base of the story sub-verb actions: ``perform`` returns the lines, a refusal raises."""
+class StoryCommandAction(CommandLinesAction):
+    """The base of the story sub-verb actions."""
 
-    key: str = ""
-    name: str = ""
     icon: str = "book-open"
     category: str = "story"
-    target_type: TargetType = TargetType.SELF
-    costs_turn: bool = False
-
-    def execute(
-        self,
-        actor: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the acting character
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        try:
-            lines = self.perform(actor, **kwargs)
-        except CommandError as exc:
-            return ActionResult(success=False, message=str(exc))
-        return ActionResult(success=True, message="\n".join(lines))
-
-    def perform(
-        self,
-        actor: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the acting character
-        **kwargs: Any,
-    ) -> list[str]:
-        raise NotImplementedError
 
 
 # ---------------------------------------------------------------------------

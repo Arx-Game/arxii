@@ -16,12 +16,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from actions.base import Action
+from actions.definitions.command_lines import CommandLinesAction
 from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.inputs.shapes import NamedRow
 from actions.models import ConsequencePool
 from actions.prerequisites import HoldsPermissionPrerequisite, Prerequisite
-from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.parsing import parse_choice
 from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
@@ -147,37 +146,13 @@ _CATALOG_POOL = _named(ConsequencePool, _catalog_pools)
 
 
 @dataclass
-class TechniqueDraftAction(Action):
+class TechniqueDraftAction(CommandLinesAction):
     """The base of the workbench actions: a Builder's step on their own technique draft."""
 
-    key: str = ""
-    name: str = ""
-    icon: str = "scroll"
     category: str = "magic"
-    target_type: TargetType = TargetType.SELF
-    costs_turn: bool = False
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HoldsPermissionPrerequisite(_BUILDER)]
-
-    def execute(
-        self,
-        actor: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the acting character
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        try:
-            lines = self.perform(actor, **kwargs)
-        except CommandError as exc:
-            return ActionResult(success=False, message=str(exc))
-        return ActionResult(success=True, message="\n".join(lines))
-
-    def perform(
-        self,
-        actor: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the acting character
-        **kwargs: Any,
-    ) -> list[str]:
-        raise NotImplementedError
 
 
 @dataclass
