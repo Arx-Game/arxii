@@ -175,12 +175,13 @@ def ensure_lycan_blood_condition() -> ConditionTemplate:
 
     category, _ = ConditionCategory.objects.get_or_create(
         name="Instinct",
-        defaults={"description": "", "is_negative": False},
+        defaults={"description": ""},
     )
     template, _ = ConditionTemplate.objects.get_or_create(
         name=LYCAN_BLOOD_NAME,
         defaults={
             "category": category,
+            "is_negative": False,
             "default_duration_type": DurationType.PERMANENT,
             "can_be_dispelled": False,
         },

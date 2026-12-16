@@ -106,7 +106,6 @@ def _ensure_peril_category():
         ConditionCategory,
         {
             "description": ("Acute peril states: incapacitation that may escalate to death."),
-            "is_negative": True,
         },
         name="Incapacitation",
     )

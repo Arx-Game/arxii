@@ -149,7 +149,8 @@ def gear_condition(name: str, **fields: Any) -> ConditionTemplate:
     """A permanent condition, as staff author one for gear."""
     return ConditionTemplateFactory(
         name=name,
-        category=ConditionCategoryFactory(name="Gear", is_negative=False),
+        category=ConditionCategoryFactory(name="Gear"),
+        is_negative=False,
         default_duration_type=DurationType.PERMANENT,
         default_duration_value=0,
         **fields,

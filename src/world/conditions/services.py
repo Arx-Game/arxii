@@ -1067,7 +1067,7 @@ def _send_condition_line(instance: ConditionInstance, line: str) -> None:
         or instance.place_scene_id is not None
     ):
         return
-    negative = instance.condition.category.is_negative
+    negative = instance.condition.is_negative
     tone = PLACE_LINE_BAD_TONE if negative else PLACE_LINE_GOOD_TONE
     instance.target.msg(condition_change_message(line, tone=tone))
 
@@ -4253,7 +4253,7 @@ def clear_all_conditions(
     qs = ConditionInstance.objects.filter(target=target)
 
     if only_negative:
-        qs = qs.filter(condition__category__is_negative=True)
+        qs = qs.filter(condition__is_negative=True)
 
     if only_category:
         qs = qs.filter(condition__category=only_category)
@@ -7026,7 +7026,6 @@ def _ensure_poison_category() -> ConditionCategory:
         name=POISON_CATEGORY_NAME,
         defaults={
             "description": "Toxins and venoms that linger and harm over time.",
-            "is_negative": True,
         },
     )
     return obj

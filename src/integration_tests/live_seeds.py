@@ -794,7 +794,7 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
     category = ConditionCategoryFactory(
         name="Place pressure", self_shakeable=True, alters_behavior=False
     )
-    fortitude = ConditionCategoryFactory(name="Place fortitude", is_negative=False)
+    fortitude = ConditionCategoryFactory(name="Place fortitude")
     pairs = {}
     for affinity, name, worse, fortified_name, penalties in (
         (primal, "Pulled Instincts", "Overrun", "Fortified Instincts", (-5, -12)),
@@ -825,6 +825,7 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
         fortified = ConditionTemplateFactory(
             name=fortified_name,
             category=fortitude,
+            is_negative=False,
             can_be_dispelled=False,
             default_duration_type=DurationType.PERMANENT,
             player_description="You are still Fortified against this place.",
@@ -5851,7 +5852,8 @@ def _perk_condition(  # noqa: PLR0913 - one condition: its name and each effect 
 
     template = ConditionTemplateFactory(
         name=name,
-        category=ConditionCategoryFactory(name="Thread perks", is_negative=False),
+        category=ConditionCategoryFactory(name="Thread perks"),
+        is_negative=False,
         default_duration_type=DurationType.PERMANENT,
         default_duration_value=0,
     )
@@ -8073,7 +8075,6 @@ def _presence_concealed_template() -> None:
         name=CONCEALED_TEMPLATE_NAME,
         defaults={
             "description": "Conditions that make the bearer imperceptible to others.",
-            "is_negative": False,
             "display_order": 40,
             "alters_behavior": False,
             "conceals_from_perception": True,
@@ -8084,6 +8085,7 @@ def _presence_concealed_template() -> None:
         defaults={
             "description": "The bearer cannot be perceived by anyone who hasn't detected them.",
             "category": category,
+            "is_negative": False,
             "default_duration_type": DurationType.PERMANENT,
             "default_duration_value": 0,
             "max_stacks": 1,

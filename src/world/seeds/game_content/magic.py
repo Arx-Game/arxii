@@ -744,7 +744,6 @@ def _resolve_hallowed_reaction_conditions() -> dict[str, ConditionTemplate]:
         ConditionCategory,
         {
             "description": "Magical conditions arising from spellcasting and aura interactions.",
-            "is_negative": True,
             "display_order": 0,
         },
         name="Magical",
@@ -1087,9 +1086,10 @@ def _seed_resonance_alignment_boons() -> None:
     """Seed ALIGNED boon tiers for pair #5 (Abyssal source → Abyssal environment).
 
     Creates:
-    - A "Magical Boon" ConditionCategory with is_negative=False (or reuses if already present).
-      This is DISTINCT from the negative "Magical" category used by injury/reaction conditions.
-      is_negative is load-bearing: services filter positive vs negative conditions by this flag.
+    - A "Magical Boon" ConditionCategory (or reuses if already present).
+      This is DISTINCT from the "Magical" category used by injury/reaction conditions.
+    - is_negative=False on each boon template. It is load-bearing: services filter positive
+      vs negative conditions by the condition's own flag (#5568).
     - Two named buff ConditionTemplate rows (low and high band) with authored
       descriptions narrating why an abyssal place empowers an abyssal caster.
     - Two ResonanceAlignmentBoonTier rows for pair #5 with ascending min_magnitude:
@@ -1122,18 +1122,17 @@ def _seed_resonance_alignment_boons() -> None:
     )
     from world.seeds.sample_content import authored_or_sample  # noqa: PLC0415
 
-    # --- Positive "Magical Boon" ConditionCategory for buff templates ---
-    # MUST be separate from the negative "Magical" category (used by injury conditions).
-    # is_negative=False is load-bearing: services/views count and filter positive vs negative
-    # conditions by this flag (see conditions/services.py only_negative filter and
-    # conditions/views.py positive/negative counting).
+    # --- "Magical Boon" ConditionCategory for buff templates ---
+    # Separate from the "Magical" category (used by injury conditions). Each boon template
+    # below carries is_negative=False, which is load-bearing: services/views count and
+    # filter positive vs negative conditions by the condition's own flag (#5568; see
+    # conditions/services.py only_negative filter and conditions/views.py counting).
     category = authored_or_sample(
         ConditionCategory,
         {
             "description": (
                 "Positive magical conditions from resonance alignment and aura attunement."
             ),
-            "is_negative": False,
             "display_order": 10,
         },
         name=_MAGICAL_BOON_CATEGORY_NAME,
@@ -1148,6 +1147,7 @@ def _seed_resonance_alignment_boons() -> None:
             ConditionTemplate,
             {
                 "category": category,
+                "is_negative": False,
                 "description": spec["description"],
                 "player_description": spec["player_description"],
                 "observer_description": spec["observer_description"],
@@ -1400,7 +1400,6 @@ def _seed_resonance_environment_rooms() -> None:
         ConditionCategory,
         {
             "description": "Magical conditions arising from spellcasting and aura interactions.",
-            "is_negative": True,
             "display_order": 0,
         },
         name="Magical",

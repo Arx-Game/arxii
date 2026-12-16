@@ -171,8 +171,8 @@ class WardReactionConditionInstallTests(TestCase):
             ConditionTemplateFactory,
         )
 
-        category = ConditionCategoryFactory(is_negative=True)
-        return ConditionTemplateFactory(name="Burning", category=category)
+        category = ConditionCategoryFactory()
+        return ConditionTemplateFactory(name="Burning", category=category, is_negative=True)
 
     def _positive_condition(self):
         from world.conditions.factories import (
@@ -180,8 +180,8 @@ class WardReactionConditionInstallTests(TestCase):
             ConditionTemplateFactory,
         )
 
-        category = ConditionCategoryFactory(is_negative=False)
-        return ConditionTemplateFactory(name="Empowered", category=category)
+        category = ConditionCategoryFactory()
+        return ConditionTemplateFactory(name="Empowered", category=category, is_negative=False)
 
     def test_install_ward_with_condition_and_damage(self):
         from world.magic.factories import ResonanceFactory

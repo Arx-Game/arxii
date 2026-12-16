@@ -726,7 +726,7 @@ def wire_covenant_rite_content() -> CovenantRite | None:
     # Shared category for the "Oathbound *" buff family (content-repo-owned, #2698).
     oath_category = authored_or_sample(
         ConditionCategory,
-        {"description": "Buffs granted by covenant oath rites.", "is_negative": False},
+        {"description": "Buffs granted by covenant oath rites."},
         name="Covenant Oath",
     )
 
@@ -738,6 +738,7 @@ def wire_covenant_rite_content() -> CovenantRite | None:
             ConditionTemplate,
             {
                 "category": oath_category,
+                "is_negative": False,
                 "description": description,
                 "default_duration_type": DurationType.UNTIL_END_OF_COMBAT,
                 "max_stacks": 1,

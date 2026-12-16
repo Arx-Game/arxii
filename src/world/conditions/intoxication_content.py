@@ -57,7 +57,6 @@ def ensure_intoxication_content() -> None:
         name="Intoxication",
         defaults={
             "description": "Drink and drug states — impairing, social, self-inflicted.",
-            "is_negative": True,
         },
     )
     intoxicated, _ = ConditionTemplate.objects.get_or_create(

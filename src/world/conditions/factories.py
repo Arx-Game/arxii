@@ -62,7 +62,6 @@ class ConditionCategoryFactory(DjangoModelFactory):
 
     name = factory.Sequence(lambda n: f"Category {n}")
     description = "Test category"
-    is_negative = True
     display_order = factory.Sequence(lambda n: n)
 
 
