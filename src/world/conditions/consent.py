@@ -235,6 +235,7 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
         _invalidate_condition_handler,
         _refresh_room_if_concealing,
         _teardown_removed_condition_instance,
+        tell_condition_landed,
     )
 
     if not instance.awaiting_consent:
@@ -255,4 +256,6 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     instance.save(update_fields=["is_suppressed", "suppressed_until", "awaiting_consent"])
     _invalidate_condition_handler(bearer)
     _refresh_room_if_concealing(bearer, instance.condition)
+    # The line for a condition that lands was held back while she had not answered (#5560).
+    tell_condition_landed(instance)
     return ConsentAnswer(accepted=True, line=f"You accept {name}. It takes hold of you.")

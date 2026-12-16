@@ -121,6 +121,11 @@ LIKE_NAME = "A good argument"
 STRUGGLE_NAME = "Being laughed at"
 
 CRASHOUT = "world.quirks.check_context.run_crashout"
+#: Dismay's three texts (#5560, ruled 2026-12-15): the long text read on looking it up,
+#: the line told when it lands, and the line told when its first level is reached.
+ALL_ABOUT_DISMAY = "<all about Dismay>"
+DISMAY_LANDS = "<Dismay lands on her>"
+ALAS_IS_REACHED = "<Alas is reached>"
 
 
 class _TheLanternWithEntries(JourneyCase):
@@ -290,12 +295,18 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
                 trait=StatTraitFactory(name=stat, category=stat_category),
                 defaults={"value": 2000},
             )
-        self.dismay = ConditionTemplateFactory(name="Dismay", has_progression=True)
+        self.dismay = ConditionTemplateFactory(
+            name="Dismay",
+            has_progression=True,
+            description=ALL_ABOUT_DISMAY,
+            player_description=DISMAY_LANDS,
+        )
         self.alas, _alack, _woe = (
             ConditionStageFactory(
                 condition=self.dismay,
                 stage_order=order,
                 name=name,
+                description=f"<{name} is reached>",
                 severity_threshold=threshold,
                 rounds_to_next=None,
             )
@@ -335,6 +346,10 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
             .first()
         )
 
+    def lines_told(self, character: Any, line: str) -> int:
+        """How many times ``character`` has been told exactly ``line`` in this test."""
+        return self.mailbox(character).lines.count(line)
+
     def fatigue_lines(self, character: Any) -> list[str]:
         """The crashout lines stored for ``character``'s player, oldest first."""
         return [
@@ -360,6 +375,20 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
         # Two points are below Alas's 10, so she is at no level of Dismay yet.
         first = ConditionInstance.objects.get(target=self.ysmay, condition=self.dismay)
         self.assertIsNone(first.current_stage)
+        # #5560: Dismay has landed on her, so she is told its line. She has reached no
+        # level, so she is told no level's line. Nobody else is told either.
+        self.assertEqual(self.lines_told(self.ysmay, DISMAY_LANDS), 1)
+        self.assertNotTold(self.ysmay, ALAS_IS_REACHED)
+        for onlooker in (self.hobb, self.wren):
+            self.assertNotTold(onlooker, DISMAY_LANDS)
+        # #5560: what she reads on looking Dismay up is its long description.
+        listed = self.api(self.account_of(self.ysmay)).get(
+            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+        self.assertEqual(
+            [row["description"] for row in listed.json() if row["name"] == "Dismay"],
+            [ALL_ABOUT_DISMAY],
+        )
         self.assertEqual(
             self.fatigue_lines(self.ysmay), ["You become more socially fatigued. Fresh."]
         )
@@ -399,6 +428,10 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
         self.assertEqual(self.dismay_points(), 12)
         instance = ConditionInstance.objects.get(target=self.ysmay, condition=self.dismay)
         self.assertEqual(instance.current_stage, self.alas)
+        # #5560: "First time, then each stage". Dismay landed and reached Alas in one
+        # roll, so she is told Dismay's line and then Alas's.
+        told = self.mailbox(self.ysmay).lines
+        self.assertLess(told.index(DISMAY_LANDS), told.index(ALAS_IS_REACHED))
 
         # A check whose category is not social: the mental pool, and no goal this time,
         # so Hubris adds nothing.
@@ -406,6 +439,9 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
 
         self.assertEqual(about_her_struggle, (plain_lore[0], plain_lore[1] + 30, plain_lore[2]))
         self.assertEqual(self.dismay_points(), 14)
+        # #5560: two more points leave her at Alas, so neither line is told again.
+        self.assertEqual(self.lines_told(self.ysmay, DISMAY_LANDS), 1)
+        self.assertEqual(self.lines_told(self.ysmay, ALAS_IS_REACHED), 1)
         self.assertEqual(
             self.fatigue_lines(self.ysmay),
             [

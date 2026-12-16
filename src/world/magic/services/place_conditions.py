@@ -447,6 +447,8 @@ def _lay(
     stand in and held until they leave.
 
     The condition's player description is sent only when they carried no instance of it.
+    It is sent here, in the place's tone: the line ``apply_condition`` tells for a
+    condition that lands is not sent for one a place laid (``tell_condition_landed``).
     """
     character = sheet.character
     instance = get_condition_instance(character, template, include_suppressed=True)
@@ -884,10 +886,19 @@ def tell_condition_change(
     is sent once the surrounding transaction commits, so the page re-reads saved conditions
     and a rolled-back change says nothing.
     """
+    transaction.on_commit(partial(character.msg, condition_change_message(line, tone=tone)))
+
+
+def condition_change_message(line: str, *, tone: str = "") -> tuple[str, dict[str, str | bool]]:
+    """The message that carries ``line`` as a change to the reader's conditions.
+
+    ``tell_condition_change`` sends it for a place, and ``world.conditions.services`` for a
+    condition that lands or reaches a stage (#5560).
+    """
     frame: dict[str, str | bool] = {"type": PLACE_LINE_FEED_KIND, "conditions_changed": True}
     if tone:
         frame["tone"] = tone
-    transaction.on_commit(partial(character.msg, (line, frame)))
+    return line, frame
 
 
 def tell_place_resists(
