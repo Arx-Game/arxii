@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.pacts.types import PactOfferSummary
     from world.worship.models import WorshippedBeing
-    from world.worship.types import InvocationBonusRow, InvocationOption
+    from world.worship.types import InvocationBonusRow, InvocationOption, WornPiece
 
 NO_SHEET = "You have no character sheet."
 
@@ -64,6 +64,26 @@ def _worn_piece_heading(piece_name: str, source: str, being: str, facet: str) ->
     return f"    Worn: {piece_name} ({facet}, favored)"
 
 
+def _worn_piece_line(head: str, piece: WornPiece, items_counted_max: int) -> str:
+    """One worn piece's line: whether it counts toward the ease and why, or why not."""
+    if piece.counted:
+        reasons = "; ".join(
+            MeaningSignalKind(signal.kind).label.lower()
+            + (f" · {signal.detail}" if signal.detail else "")
+            for signal in piece.meaning.signals
+        )
+        return (
+            f"{head}: counts toward the ease; {reasons}"
+            if reasons
+            else f"{head}: counts toward the ease"
+        )
+    if piece.points == 0 and piece.source != InvocationPieceSource.WORN:
+        return f"{head}: not counting yet; a keepsake counts once its wait has passed"
+    if piece.points == 0:
+        return f"{head}: bought; no history beyond holding it, so it counts for nothing"
+    return f"{head}: only the {items_counted_max} pieces with the most meaning count"
+
+
 def _render_worn(option: InvocationOption) -> list[str]:
     """The worn pieces carrying a facet the being favors, for ``invoke <being>`` (#4520):
     each by name, what it means and whether it counts. It prints no ease or difficulty
@@ -76,25 +96,7 @@ def _render_worn(option: InvocationOption) -> list[str]:
         head = _worn_piece_heading(
             piece.item_name, piece.source, option.being.name, piece.facet_name
         )
-        if piece.counted:
-            reasons = "; ".join(
-                MeaningSignalKind(signal.kind).label.lower()
-                + (f" · {signal.detail}" if signal.detail else "")
-                for signal in piece.meaning.signals
-            )
-            lines.append(
-                f"{head}: counts toward the ease; {reasons}"
-                if reasons
-                else f"{head}: counts toward the ease"
-            )
-        elif piece.points == 0 and piece.source != InvocationPieceSource.WORN:
-            lines.append(f"{head}: not counting yet; a keepsake counts once its wait has passed")
-        elif piece.points == 0:
-            lines.append(f"{head}: bought; no history beyond holding it, so it counts for nothing")
-        else:
-            lines.append(
-                f"{head}: only the {worn.items_counted_max} pieces with the most meaning count"
-            )
+        lines.append(_worn_piece_line(head, piece, worn.items_counted_max))
     if worn.earning_percent:
         lines.append(
             f"    Wearing these adds {worn.earning_percent}% to your earning rate with "

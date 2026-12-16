@@ -239,21 +239,7 @@ class PoseEndorseAction(Action):
         # command again with another resonance changes it, so it commits without a preview.
         waits_for_poser = interaction.cached_resonance_reach is None
         if not confirm and not waits_for_poser:
-            author = interaction.persona.name if interaction.persona else "Unknown"
-            content = interaction.content or ""
-            preview = content[:_POSE_PREVIEW_MAX_CHARS] + (
-                "..." if len(content) > _POSE_PREVIEW_MAX_CHARS else ""
-            )
-            return ActionResult(
-                success=True,
-                message=(
-                    f"You are about to endorse this pose by {author} "
-                    f"for {resonance.name}:\n\n"
-                    f"  {preview}\n\n"
-                    "Run the same command again with the /confirm switch to commit."
-                ),
-                data={"preview": True},
-            )
+            return self._preview_result(interaction, resonance)
 
         sheet = actor.sheet_data
         if typed:
@@ -269,6 +255,25 @@ class PoseEndorseAction(Action):
             success=True,
             message=self._endorsed_line(endorsement, number),
             data={"endorsement": endorsement},
+        )
+
+    @staticmethod
+    def _preview_result(interaction: Any, resonance: Any) -> ActionResult:
+        """What the endorser reads before she commits: the pose, cut to a short preview."""
+        author = interaction.persona.name if interaction.persona else "Unknown"
+        content = interaction.content or ""
+        preview = content[:_POSE_PREVIEW_MAX_CHARS] + (
+            "..." if len(content) > _POSE_PREVIEW_MAX_CHARS else ""
+        )
+        return ActionResult(
+            success=True,
+            message=(
+                f"You are about to endorse this pose by {author} "
+                f"for {resonance.name}:\n\n"
+                f"  {preview}\n\n"
+                "Run the same command again with the /confirm switch to commit."
+            ),
+            data={"preview": True},
         )
 
     @staticmethod

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.character_sheets.models import CharacterSheet
     from world.journals.models import JournalEntry
+    from world.magic.models import Reflection
     from world.magic.types.marking import PendingMark
 
 
@@ -187,6 +188,27 @@ class _BaseJournalAction(Action):
         return resolve_actor_sheet(actor)
 
 
+def _written_result(
+    entry: JournalEntry,
+    reflection: Reflection | None,
+    mark_line: str,
+    *,
+    mark_paid: bool,
+) -> ActionResult:
+    """The result of a written entry, with the lines its reflection and its mark add."""
+    from world.magic.services.reflection import recorded_line  # noqa: PLC0415
+
+    message = f"You write a new journal entry: {entry.title}."
+    data: dict[str, Any] = {"entry_id": entry.pk}
+    if reflection is not None:
+        message += f" {recorded_line(reflection)}"
+        data["reflection_line"] = recorded_line(reflection)
+    if mark_line:
+        message += f" {mark_line}"
+        data.update(mark_line=mark_line, mark_recorded=mark_paid)
+    return ActionResult(success=True, message=message, data=data)
+
+
 def _record_journal_mark(
     sheet: CharacterSheet, pending_mark: PendingMark, entry: JournalEntry
 ) -> tuple[str, bool]:
@@ -248,7 +270,6 @@ class CreateJournalEntryAction(_BaseJournalAction):
         from world.magic.services.reflection import (  # noqa: PLC0415
             pending_reflection_from,
             record_pending_reflection,
-            recorded_line,
         )
 
         sheet = self._sheet(actor)
@@ -308,17 +329,7 @@ class CreateJournalEntryAction(_BaseJournalAction):
                     mark_line, mark_paid = _record_journal_mark(sheet, pending_mark, entry)
         except ReflectionError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(
-            success=True,
-            message=(
-                f"You write a new journal entry: {entry.title}."
-                + (f" {recorded_line(reflection)}" if reflection is not None else "")
-                + (f" {mark_line}" if mark_line else "")
-            ),
-            data={"entry_id": entry.pk}
-            | ({"reflection_line": recorded_line(reflection)} if reflection is not None else {})
-            | ({"mark_line": mark_line, "mark_recorded": mark_paid} if mark_line else {}),
-        )
+        return _written_result(entry, reflection, mark_line, mark_paid=mark_paid)
 
 
 @dataclass

@@ -180,24 +180,7 @@ def _render_view(view: StandoffView) -> list[str]:
 
 def _render_group(view: StandoffView, group: GroupView) -> list[str]:
     """Render one group's visible lines in the summary."""
-    lines = [
-        f"  {group.name} ({group.member_count}) - "
-        + _state_words(group.state, group.morale_state, emboldened=group.emboldened)
-    ]
-    lines.append(_progress_line(group))
-    if group.ready:
-        lines.append(
-            "    Choose terms."
-            if any(t.group_id == group.group_id for t in view.terms)
-            else "    No known terms fit. Read the group or withdraw."
-        )
-    if group.read_card is not None:
-        lines.append(f"    read {_card_head(group.read_card)}")
-    if group.hidden_count:
-        lines.append(f"    There is more to read here ({group.hidden_count} unread).")
-    if group.cause is not None:
-        gloss = f" {group.cause_gloss}" if group.cause_gloss else ""
-        lines.append(f"    Cause: {group.cause}.{gloss}")
+    lines = _group_status_lines(view, group)
     lines.extend(f"    Drive: {drive.label} ({drive.strength})." for drive in group.drives)
     lines.extend(f"    {line}" for line in group.revealed_faction_rules)
     lines.extend(
@@ -221,6 +204,30 @@ def _render_group(view: StandoffView, group: GroupView) -> list[str]:
         for terms in view.terms
         if terms.group_id == group.group_id
     )
+    return lines
+
+
+def _group_status_lines(view: StandoffView, group: GroupView) -> list[str]:
+    """A group's name and state, its progress, what it can be asked, what is read of it and its
+    cause."""
+    lines = [
+        f"  {group.name} ({group.member_count}) - "
+        + _state_words(group.state, group.morale_state, emboldened=group.emboldened)
+    ]
+    lines.append(_progress_line(group))
+    if group.ready:
+        lines.append(
+            "    Choose terms."
+            if any(t.group_id == group.group_id for t in view.terms)
+            else "    No known terms fit. Read the group or withdraw."
+        )
+    if group.read_card is not None:
+        lines.append(f"    read {_card_head(group.read_card)}")
+    if group.hidden_count:
+        lines.append(f"    There is more to read here ({group.hidden_count} unread).")
+    if group.cause is not None:
+        gloss = f" {group.cause_gloss}" if group.cause_gloss else ""
+        lines.append(f"    Cause: {group.cause}.{gloss}")
     return lines
 
 
