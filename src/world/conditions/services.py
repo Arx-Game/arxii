@@ -5604,9 +5604,11 @@ def _attempt_spent(
     if last is None:
         return False
     started = turn_started_at(context)
+    if started is not None and last >= started:
+        return True
     if _counts_by_clock(context, started):
         return _attempt_clock_left(last, context, seconds) is not None
-    return last >= started
+    return False
 
 
 def attempt_refusal(name: str, waits: "Sequence[float | None]") -> "InputRefused":

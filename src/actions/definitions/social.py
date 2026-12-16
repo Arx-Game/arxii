@@ -127,7 +127,7 @@ class _SocialTemplateAction(Action):
 
         scene_data = context.scene_data if context is not None else None
         attempt = None
-        target = kwargs.get("target")
+        target = character_of(kwargs.get("target"))
         if isinstance(self, PersuadeAction):
             from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
             from world.scenes.pending_actions import clean_aim  # noqa: PLC0415
