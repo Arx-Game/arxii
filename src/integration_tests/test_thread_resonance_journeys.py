@@ -204,7 +204,7 @@ class RetuningAtTheKeyboard(ThreadRetuneCase):
     def test_naming_no_resonance_lists_where_the_thread_can_go(self) -> None:
         candle = self.carry(self.ysmay, self.lumen, "Lumen Candle")
         told = self.retune(self.thread)
-        self.assertIn("Name the resonance to move it to: resonance=<id>.", told)
+        self.assertIn("Name the resonance to move it to: resonance=<resonance>.", told)
         self.assertIn(
             f"It can move to: Lumen ({self.lumen.pk}, same affinity), "
             f"Ruin ({self.ruin.pk}, Fall), Praedari ({self.praedari.pk}, Fall).",
@@ -237,7 +237,7 @@ class RetuningAtTheKeyboard(ThreadRetuneCase):
         hers = ThreadFactory(owner=self.hobb.sheet_data, resonance=self.bene, developed_points=9)
         candle = self.carry(self.ysmay, self.lumen, "Lumen Candle")
         told = self.retune(hers, self.lumen)
-        self.assertIn(NO_THREAD, told)
+        self.assertIn(f"'{hers.pk}' not found.", told)
         self.assertEqual(stored(hers)["resonance_id"], self.bene.pk)
         self.assertFalse(consumed(candle))
 
@@ -245,7 +245,7 @@ class RetuningAtTheKeyboard(ThreadRetuneCase):
         told = strip_ansi(
             self.telnet(self.ysmay, f"ritual {RITE} thread={self.thread.pk} resonance=abc")
         )
-        self.assertIn("Ritual parameter 'resonance' must be a number.", told)
+        self.assertIn("'abc' not found.", told)
         self.assertEqual(stored(self.thread)["resonance_id"], self.bene.pk)
 
     def test_a_refused_retune_leaves_her_anima_and_a_good_one_spends_it(self) -> None:
@@ -270,13 +270,13 @@ class RetuningAtTheKeyboard(ThreadRetuneCase):
 
     def test_naming_no_thread_tells_her_what_to_type(self) -> None:
         told = strip_ansi(self.telnet(self.ysmay, f"ritual {RITE} resonance={self.lumen.pk}"))
-        self.assertIn("Name the thread to move: thread=<id>.", told)
+        self.assertIn("Name the thread to move: thread=<thread>.", told)
 
     def test_an_unknown_resonance_id_is_refused_plainly(self) -> None:
         told = strip_ansi(
             self.telnet(self.ysmay, f"ritual {RITE} thread={self.thread.pk} resonance=999999")
         )
-        self.assertIn("No resonance with id 999999.", told)
+        self.assertIn("'999999' not found.", told)
 
 
 class RetuningThroughTheWebClient(ThreadRetuneCase):
