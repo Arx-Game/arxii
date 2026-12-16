@@ -163,7 +163,7 @@ class TheHeroAndTheVillainDoOneCruelAct(_Skills, _Gate):
             self.captureOnCommitCallbacks(execute=True),
             force_check_outcome(self.success, bonus_result) as capture,
         ):
-            self.telnet(character, f"mission resolve {mission.pk} 1")
+            self.telnet(character, f"mission resolve {mission.pk} option=1")
         return capture
 
     def cruelty_row(self, character) -> CharacterResonance:

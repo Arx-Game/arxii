@@ -198,7 +198,7 @@ class ATrialInTheCrypt(JourneyCase):
     def _take_the_trial(self, tier: str) -> str:
         instance = staff_assign_mission(self.template, self.ysolde)
         with force_check_outcome(self.outcomes[tier]):
-            return strip_ansi(self.telnet(self.ysolde, f"mission resolve {instance.pk} 1"))
+            return strip_ansi(self.telnet(self.ysolde, f"mission resolve {instance.pk} option=1"))
 
     def _notices(self) -> str:
         """Every message the game sent Ysolde, oldest first (the delivery rows)."""
@@ -389,7 +389,7 @@ class ATrialBuiltOnThePage(JourneyCase):
 
         instance = staff_assign_mission(self.template, self.ysolde)
         with force_check_outcome(self.success):
-            told = strip_ansi(self.telnet(self.ysolde, f"mission resolve {instance.pk} 1"))
+            told = strip_ansi(self.telnet(self.ysolde, f"mission resolve {instance.pk} option=1"))
 
         self.assertIn("[staff-authored Win text]", told)
         known = CharacterCodexKnowledge.objects.get(

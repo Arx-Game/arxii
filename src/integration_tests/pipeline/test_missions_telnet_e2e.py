@@ -136,7 +136,7 @@ class SoloMissionTelnetTests(TestCase):
         self.assertIn("take the first step", out)
 
     def test_resolve_advances_the_node_and_records_a_deed(self) -> None:
-        _run(self.pc, f"resolve {self.instance.pk} 1")
+        _run(self.pc, f"resolve {self.instance.pk} option=1")
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.current_node_id, self.second.pk)
         self.assertTrue(MissionDeedRecord.objects.filter(instance=self.instance).exists())
@@ -147,7 +147,7 @@ class SoloMissionTelnetTests(TestCase):
         self.assertEqual(self.instance.status, MissionStatus.ABANDONED)
 
     def test_resolve_out_of_range_ordinal_is_a_friendly_error(self) -> None:
-        _run(self.pc, f"resolve {self.instance.pk} 9")
+        _run(self.pc, f"resolve {self.instance.pk} option=9")
         self.assertIn("option", _said(self.pc).lower())
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.current_node_id, self.entry.pk)  # unchanged
@@ -155,10 +155,10 @@ class SoloMissionTelnetTests(TestCase):
     def test_non_participant_cannot_inspect_the_beat(self) -> None:
         intruder = _pc("Nosy")
         _run(intruder, f"beat {self.instance.pk}")
-        self.assertIn("not part of that mission", _said(intruder).lower())
+        self.assertIn(f"'{self.instance.pk}' not found.", _said(intruder))
 
     def test_pick_on_a_solo_beat_steers_to_resolve(self) -> None:
-        _run(self.pc, f"pick {self.instance.pk} 1")
+        _run(self.pc, f"pick {self.instance.pk} option=1")
         self.assertIn("resolve", _said(self.pc).lower())
 
 
@@ -172,18 +172,18 @@ class GroupMissionTelnetTests(TestCase):
 
     def test_pick_then_vote_resolves_to_the_chosen_branch(self) -> None:
         # Stage 1: both pick option 1 (Path A).
-        _run(self.holder, f"pick {self.instance.pk} 1")
-        _run(self.p2, f"pick {self.instance.pk} 1")
+        _run(self.holder, f"pick {self.instance.pk} option=1")
+        _run(self.p2, f"pick {self.instance.pk} option=1")
         self.assertTrue(MissionGroupBallot.objects.filter(instance=self.instance).count() == 2)
         # Stage 2: both vote option 1 → Path A wins → resolves to dest-a.
-        _run(self.holder, f"vote {self.instance.pk} 1")
-        _run(self.p2, f"vote {self.instance.pk} 1")
+        _run(self.holder, f"vote {self.instance.pk} option=1")
+        _run(self.p2, f"vote {self.instance.pk} option=1")
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.current_node_id, self.dest_a.pk)
         self.assertFalse(MissionGroupBallot.objects.filter(instance=self.instance).exists())
 
     def test_resolve_on_a_group_beat_steers_to_pick(self) -> None:
-        _run(self.holder, f"resolve {self.instance.pk} 1")
+        _run(self.holder, f"resolve {self.instance.pk} option=1")
         self.assertIn("pick", _said(self.holder).lower())
         # Nothing resolved.
         self.instance.refresh_from_db()
@@ -210,7 +210,7 @@ class MissionInviteTelnetTests(TestCase):
         """Holder invites; invitee accepts via 'mission accept <id>'."""
         from world.missions.models import MissionParticipant
 
-        _run(self.holder, f"invite {self.instance.pk} Invitee")
+        _run(self.holder, f"invite Invitee to {self.instance.pk}")
         out = _said(self.holder)
         self.assertIn("invite", out.lower())
 
@@ -225,7 +225,7 @@ class MissionInviteTelnetTests(TestCase):
     def test_invite_then_decline_does_not_share(self) -> None:
         from world.missions.models import MissionParticipant
 
-        _run(self.holder, f"invite {self.instance.pk} Invitee")
+        _run(self.holder, f"invite Invitee to {self.instance.pk}")
         invite = MissionInvite.objects.get(instance=self.instance)
         _run(self.invitee, f"decline {invite.pk}")
         self.assertFalse(
@@ -235,7 +235,7 @@ class MissionInviteTelnetTests(TestCase):
         )
 
     def test_pending_invite_surfaces_in_mission_list(self) -> None:
-        _run(self.holder, f"invite {self.instance.pk} Invitee")
+        _run(self.holder, f"invite Invitee to {self.instance.pk}")
         invite = MissionInvite.objects.get(instance=self.instance)
         _run(self.invitee, "")
         out = _said(self.invitee)

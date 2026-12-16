@@ -150,9 +150,9 @@ class _Gate(JourneyCase):
         instance = self.mission
         with self.captureOnCommitCallbacks(execute=True):
             if outcome is None:
-                return self.telnet(self.mira, f"mission resolve {instance.pk} {number}")
+                return self.telnet(self.mira, f"mission resolve {instance.pk} option={number}")
             with force_check_outcome(outcome):
-                return self.telnet(self.mira, f"mission resolve {instance.pk} {number}")
+                return self.telnet(self.mira, f"mission resolve {instance.pk} option={number}")
 
     def start(self) -> None:
         self.mission = staff_assign_mission(self.mission_template, self.mira)

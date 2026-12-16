@@ -309,25 +309,28 @@ class InvitingToAMission(JourneyCase):
         ).exists()
 
     def test_the_holder_invites_and_the_invitee_answers(self) -> None:
-        self.assertIn("Usage:", self.telnet(self.ysmay, "mission invite"))
         self.assertIn(
-            "Mission id must be a number.", self.telnet(self.ysmay, "mission invite letter Hobb")
+            "mission invite <target> to <mission>", self.telnet(self.ysmay, "mission invite")
         )
         self.assertIn(
-            "Invite whom? Usage: mission invite <id> <name>",
+            "'letter' not found.", self.telnet(self.ysmay, "mission invite Hobb to letter")
+        )
+        self.assertIn(
+            "mission invite <target> to <mission>",
             self.telnet(self.ysmay, f"mission invite {self.run.pk}"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
-            self.telnet(self.ysmay, f"mission invite {self.run.pk} Nobody"),
+            "'Nobody' not found.",
+            self.telnet(self.ysmay, f"mission invite Nobody to {self.run.pk}"),
         )
+        # Someone not on the mission finds no such mission, as for a number nobody holds.
         self.assertIn(
-            "You are not part of that mission.",
-            self.telnet(self.hobb, f"mission invite {self.run.pk} Ysmay"),
+            f"'{self.run.pk}' not found.",
+            self.telnet(self.hobb, f"mission invite Ysmay to {self.run.pk}"),
         )
         self.assertFalse(MissionInvite.objects.filter(instance=self.run).exists())
 
-        told = self.telnet(self.ysmay, f"mission invite {self.run.pk} Hobb")
+        told = self.telnet(self.ysmay, f"mission invite Hobb to {self.run.pk}")
         invite = MissionInvite.objects.get(
             instance=self.run, target_persona__character_sheet_id=self.hobb.pk
         )
@@ -338,13 +341,9 @@ class InvitingToAMission(JourneyCase):
 
         told = self.telnet(self.hobb, "mission")
         self.assertIn(f"[invite #{invite.pk}] Carry a letter", told)
+        self.assertIn("mission accept <invite>", self.telnet(self.hobb, "mission accept"))
         self.assertIn(
-            "Which invitation? Usage: mission accept <invite-id>",
-            self.telnet(self.hobb, "mission accept"),
-        )
-        self.assertIn(
-            "You are not part of that mission.",
-            self.telnet(self.maud, f"mission accept {invite.pk}"),
+            f"'{invite.pk}' not found.", self.telnet(self.maud, f"mission accept {invite.pk}")
         )
         self.assertFalse(self.on_the_mission(self.hobb))
 
@@ -359,18 +358,18 @@ class InvitingToAMission(JourneyCase):
         )
         self.assertIn(
             "They are already part of that mission.",
-            self.telnet(self.ysmay, f"mission invite {self.run.pk} Hobb"),
+            self.telnet(self.ysmay, f"mission invite Hobb to {self.run.pk}"),
         )
         self.assertNotIn("[invite #", self.telnet(self.hobb, "mission"))
 
         # A companion is on the mission but is not its holder.
         self.assertIn(
             "Only the contract holder may invite others.",
-            self.telnet(self.hobb, f"mission invite {self.run.pk} Maud"),
+            self.telnet(self.hobb, f"mission invite Maud to {self.run.pk}"),
         )
 
     def test_an_invitation_declined_leaves_the_party_as_it_was(self) -> None:
-        self.telnet(self.ysmay, f"mission invite {self.run.pk} Maud")
+        self.telnet(self.ysmay, f"mission invite Maud to {self.run.pk}")
         invite = MissionInvite.objects.get(instance=self.run)
         self.assertIn(
             f"You decline the invitation to mission #{self.run.pk}.",
@@ -383,9 +382,7 @@ class InvitingToAMission(JourneyCase):
             "You have already responded to that invitation.",
             self.telnet(self.maud, f"mission accept {invite.pk}"),
         )
-        self.assertIn(
-            "You are not part of that mission.", self.telnet(self.maud, "mission decline 999999")
-        )
+        self.assertIn("'999999' not found.", self.telnet(self.maud, "mission decline 999999"))
 
 
 class AnsweringAWrong(JourneyCase):

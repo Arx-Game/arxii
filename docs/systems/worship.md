@@ -588,7 +588,7 @@ or carry: <pieces>" when any carried piece counts. The picker, `invoke <being>` 
   `scenes/favor_invocation.declared_invocation_contribution` rolls it once per request and
   the contribution joins the check (`extra_contributions` on the plain path).
 - Telnet: `invoke` lists beings, difficulty and uses; a trailing
-  `/invoke <being>[=<line>]` works on `check`, `check answer`, `mission resolve`,
+  `invoke=<being>` and `line=<words>` work on `check`, `check answer`, `mission resolve`,
   `mission pick` and the social actions (`commands/utils/invocation.py`).
 
 **Admin**: Devotion config (singleton change form, the awards inline, a read-only

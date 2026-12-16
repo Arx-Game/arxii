@@ -6589,8 +6589,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   giver that mounts the pre-existing `NPCInteractionDialog` (previously only reachable from
   `OrgBooksPage`) — same dialog, no fork. The Opportunities tab is deliberately untouched
   (ADR-0094: it stays the map, never a door).
-- **Telnet:** `CmdMission` (`commands/missions.py`) — thin face over `services.play`, no
-  separate Action; `mission`/`mission beat`/`mission resolve`/`mission report`/`mission take`/
+- **Telnet:** `CmdMission` (`commands/missions.py`) — forms over the sub-verb actions in
+  `actions/definitions/mission_commands.py`, which call `services.play`; `mission`/`mission beat`/`mission resolve`/`mission report`/`mission take`/
   `mission invite`/`mission pick`/`mission vote`.
 - **Integrates with:** `npc_services` (`NPCServiceOffer(kind=MISSION)`, Notice Board givers,
   Directed Summons via `OfferSummons`), `magic` (thread weaves, technique casts),

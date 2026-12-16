@@ -656,30 +656,29 @@ read it when working on a specific command. The traps that apply to every comman
   which has not moved to forms yet.
 - **`fashion.py`**: `CmdJudgePresentation` (`showcase judge`) — telnet face of
   `JudgePresentationAction`; parses `showcase judge <presentation_id>` (#1340).
-- **`missions.py`**: `CmdMission` (`mission`, #1349) — the mission play namespace. Thin over the
-  mission play services in `world.missions.services.play` (+ `services.journal`) — the *same*
-  functions the web `MissionJournalViewSet` calls; no separate Action (mirrors `CmdRitual`'s
-  service-direct session subcommands). Bare `mission`/`mission list` shows the caller's journal
-  (+ pending invites addressed to the caller's persona, #887);
-  `mission beat <id>` renders the current beat's numbered options (routing single-vs-group on
-  `node.conflict_mode` + participant count); `mission resolve <id> <n>` / `mission abandon <id>`
-  drive the single-player path; `mission pick <id> <n>` then `mission vote <id> <n>` drive the
-  two-stage group decision. `mission invite <id> <name>` invites a co-located character to join
-  (#887); `mission accept <invite-id>` / `mission decline <invite-id>` respond to a pending
-  invitation (the invitee is not yet a participant — thin over `world.missions.services.run`'s
-  `invite_to_mission` / `respond_to_mission_invite`; the invitee's name resolves through
-  the shared input lookup, #3657 tranche 15: the loud search had said Evennia's bare "Could not
-  find" and the command then said nothing). The invitation, the acceptance into the party
-  and the refusal are typed in `integration_tests/test_granting_and_staging_journeys.py`
-  (`InvitingToAMission`; the hand-built `tests/test_mission_invite_command.py`, whose search
-  was a `MagicMock`, is gone). `mission report <id> <style>` closes out a RESOLVED run at a
-  co-located report-to **Functionary** (#1766), choosing a payout *style*
-  (`humble`/`accurate`/`embellished`, #1753) — thin over `world.missions.services.report`.
-  Options are chosen by the small ordinal shown in `mission beat`
-  (the presented list already fans out per `ChallengeApproach`, so the ordinal carries the
-  approach — no `approach=` token). Instances are participant-scoped (a non-participant gets the
-  same "not part of that mission" message whether or not the id exists). Namespaced subverbs to
-  avoid bare-key collisions. No business logic in the command.
+- **`missions.py`**: `CmdMission` (`mission`, #1349, #5350) — the mission play namespace. Every
+  sub-verb reads its line through a form and reaches an action in
+  `actions/definitions/mission_commands.py`, which calls the mission play services in
+  `world.missions.services.play` (+ `journal`, `run`, `report`, `boards`, `opportunities`),
+  the *same* functions the web `MissionJournalViewSet` calls. A mission or an invite is typed by
+  the number the journal prints and only the character's own is found (`RowByNumber`): another
+  character's number reads `'<n>' not found.` like one nobody holds. Bare `mission` and
+  `mission list` show the journal (+ pending invites and summonses); `mission beat <mission>`
+  renders the current beat's numbered options; `mission resolve <mission> option=<n>
+  [invoke=<being>] [line=<words>]` and `mission abandon <mission>` drive the single-player path;
+  `mission pick <mission> option=<n> [invoke=<being>] [line=<words>]`, `mission vote <mission>
+  option=<n>` and `mission support <mission> option=<n>` drive the two-stage group decision;
+  `mission invite <target> to <mission>` invites a co-located character (the face typed is the
+  face invited, #5403); `mission accept <invite>` / `mission decline <invite>` answer an
+  invitation; `mission report <mission> style=<humble|accurate|mostly_accurate|embellished>`
+  (#1753) closes out a RESOLVED run at a co-located report-to Functionary (#1766);
+  `mission tale <mission>=<words>` writes the epilogue; `mission take <n>` accepts a posting of
+  the room's notice board and `mission opportunities` lists what is on offer. The options are
+  the ordinal `mission beat` prints (the list already fans out per `ChallengeApproach`, so the
+  ordinal carries the approach). `/invoke <being>[=<line>]` became `invoke=<being>` and
+  `line=<words>`, as on `check`. Typed in `integration_tests/test_granting_and_staging_journeys.py`
+  (`InvitingToAMission`), `test_mission_option_results_journeys.py`, `test_trials_journeys.py`
+  and `test_mission_commands_journeys.py`.
 - **`react.py`**: `CmdReact` (`react`, #1341) — the reaction/favorite namespace. One command routes
   a leading subverb: `react favorite <char> #N` → `ToggleFavoriteAction`;
   `react emoji <char> #N <emoji>` → `ToggleReactionAction`; `react <kind> <char> #N [<choice>]`

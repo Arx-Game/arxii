@@ -1,7 +1,7 @@
 """Telnet journey: calling on a being's favor (#4333 slice 1, walkthrough B).
 
 Drives the real commands: ``invoke`` (what a character can call on and how hard),
-``mission resolve <id> <n>/invoke <being>=<line>``, ``check <name> band=<band>
+``mission resolve <id> option=<n> invoke=<being> line=<words>``, ``check <name> band=<band>
 invoke=<being>`` and ``persuade <character> /invoke <being>``. Rolls are pinned at
 ``world.checks.services.perform_check`` / the mission option's own check; the
 rest is the service path the web uses. An onlooker's telnet session is checked
@@ -155,7 +155,7 @@ class FavorInvocationTelnetTests(TestCase):
         instance = staff_assign_mission(template, self.ysmay)
 
         _run(CmdMission, self.ysmay, f"beat {instance.pk}")
-        self.assertIn("/invoke <being>[=<line>]", _said(self.ysmay))
+        self.assertIn("invoke=<being> [line=<words>]", _said(self.ysmay))
 
         with (
             patch(
@@ -167,7 +167,11 @@ class FavorInvocationTelnetTests(TestCase):
                 return_value=_result(investigation, self.success, total_points=58),
             ),
         ):
-            _run(CmdMission, self.ysmay, f"resolve {instance.pk} 1/invoke Ombrin=[player line]")
+            _run(
+                CmdMission,
+                self.ysmay,
+                f"resolve {instance.pk} option=1 invoke=Ombrin line=[player line]",
+            )
 
         out = _said(self.ysmay)
         self.assertIn("[Invocation] You: Success.", out)
@@ -184,7 +188,7 @@ class FavorInvocationTelnetTests(TestCase):
             authored_check_type=CheckTypeFactory(name="Search"),
         )
         instance = staff_assign_mission(template, self.hobb)
-        _run(CmdMission, self.hobb, f"resolve {instance.pk} 1/invoke Ombrin")
+        _run(CmdMission, self.hobb, f"resolve {instance.pk} option=1 invoke=Ombrin")
         self.assertIn("You have no favor with Ombrin to call on.", _said(self.hobb))
         self.assertFalse(FavorInvocation.objects.exists())
 

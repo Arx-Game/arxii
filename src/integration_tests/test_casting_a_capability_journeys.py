@@ -399,7 +399,7 @@ class AMissionSwimIsACast(_TheRiverbank):
         beat = self.telnet(self.nerissa, f"mission beat {self.instance.pk}")
         self.assertIn("<Swim>", beat)
         with patch("world.missions.services.resolution.perform_check", side_effect=spy):
-            self.telnet(self.nerissa, f"mission resolve {self.instance.pk} 1")
+            self.telnet(self.nerissa, f"mission resolve {self.instance.pk} option=1")
 
         self.assertEqual(self.anima(self.nerissa), ANIMA - CAST_COST)
         self.assertEqual(swims, [WATERLUNG])

@@ -1202,7 +1202,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             "network plant 1 about {} = a lie",
             "kudos death {}",
             "sheet/secrets {}",
-            "mission invite {job} {}",
+            "mission invite {} to {job}",
             "ritual draft {rite} invite={}",
         ):
             typed = line.format(name, job=job.pk, rite=rite.name)
