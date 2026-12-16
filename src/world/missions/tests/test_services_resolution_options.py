@@ -15,6 +15,7 @@ from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
     ChallengeTemplateFactory,
+    ChallengeTemplatePropertyFactory,
 )
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -169,6 +170,11 @@ class BuildOptionListChallengeTests(TestCase):
             ),
             display_name="Capability way",
         )
+        # The challenge carries the property each approach aims at.
+        for approach in (cls.default_approach, cls.gated_approach):
+            ChallengeTemplatePropertyFactory(
+                challenge_template=cls.challenge, property=approach.application.target_property
+            )
         cls.option = MissionOptionFactory(
             node=cls.node,
             order=0,

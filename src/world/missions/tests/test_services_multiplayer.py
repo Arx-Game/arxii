@@ -25,7 +25,11 @@ from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import CheckResult
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
-from world.mechanics.factories import ChallengeApproachFactory, ChallengeTemplateFactory
+from world.mechanics.factories import (
+    ChallengeApproachFactory,
+    ChallengeTemplateFactory,
+    ChallengeTemplatePropertyFactory,
+)
 from world.missions.constants import (
     ConflictMode,
     DeedRewardKind,
@@ -501,10 +505,13 @@ class GroupResolveJointTests(TestCase):
         holder, _p2 = self._setup_participants(instance)
         node = self._make_joint_node(JointCombine.ALL)
         challenge = ChallengeTemplateFactory(name="JointChallenge", severity_level=0)
-        ChallengeApproachFactory(
+        approach = ChallengeApproachFactory(
             challenge_template=challenge,
             check_type=self.sneak,
             is_default=True,
+        )
+        ChallengeTemplatePropertyFactory(
+            challenge_template=challenge, property=approach.application.target_property
         )
         opt = MissionOptionFactory(
             node=node,

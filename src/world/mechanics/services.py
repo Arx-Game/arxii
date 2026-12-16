@@ -2182,7 +2182,7 @@ def get_available_actions(
     actions: list[AvailableAction] = []
 
     for ci in challenge_instances:
-        property_ids = {row.property_id for row in ci.template.challenge_template_properties.all()}
+        property_ids = challenge_property_ids(ci.template)
         _match_approaches(character, ci, ci.template, property_ids, cap_id_to_sources, actions)
 
     actions.extend(_bare_object_actions(character, location, cap_id_to_sources))
@@ -2230,11 +2230,8 @@ def _build_action_for_source(  # noqa: PLR0913
     app: Application,
     source: CapabilitySource,
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None],
-) -> AvailableAction | None:
-    """Build the AvailableAction for one (approach, source) pair, or None if it is skipped."""
-    if not _source_meets_effect_requirements(app, approach, source):
-        return None
-
+) -> AvailableAction:
+    """Build the AvailableAction for one (approach, source) pair the gate already passed."""
     reasons: list[str] = []
     prereq_met = _evaluate_prerequisites(
         character,
@@ -2278,6 +2275,33 @@ def _build_action_for_source(  # noqa: PLR0913
     )
 
 
+def challenge_property_ids(template: ChallengeTemplate) -> set[int]:
+    """The properties a challenge carries: what an approach's target property is matched to."""
+    return {row.property_id for row in template.challenge_template_properties.all()}
+
+
+def approach_sources(
+    approach: ChallengeApproach,
+    property_ids: set[int],
+    cap_id_to_sources: dict[int, list[CapabilitySource]],
+) -> list[CapabilitySource]:
+    """The capability sources that open ``approach`` on a challenge carrying those properties.
+
+    The one gate on an approach, for a challenge in a room and for a mission's challenge option
+    alike: the approach's application has to aim at a property the challenge carries, and a
+    source of its capability (every kind the availability oracle lists, trained ability
+    included) has to meet the application's and the approach's effect-property requirements.
+    """
+    app = approach.application
+    if app.target_property_id not in property_ids:
+        return []
+    return [
+        source
+        for source in cap_id_to_sources.get(app.capability_id, [])
+        if _source_meets_effect_requirements(app, approach, source)
+    ]
+
+
 def _match_approaches(  # noqa: PLR0913
     character: ObjectDB,
     ci: ChallengeInstance,
@@ -2291,14 +2315,12 @@ def _match_approaches(  # noqa: PLR0913
 
     for approach in template.cached_approaches:
         app = approach.application
-        if app.target_property_id not in challenge_property_ids:
-            continue
-        for source in cap_id_to_sources.get(app.capability_id, []):
-            action = _build_action_for_source(
+        actions.extend(
+            _build_action_for_source(
                 character, ci, template, approach, app, source, cap_prereq_cache
             )
-            if action is not None:
-                actions.append(action)
+            for source in approach_sources(approach, challenge_property_ids, cap_id_to_sources)
+        )
 
 
 def _bare_object_actions(

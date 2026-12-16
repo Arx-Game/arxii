@@ -884,6 +884,17 @@ a target that can still defend lands as an ordinary hit, the outcome a plain suc
   (`world.conditions.services.get_effective_capability_value`) adds the best item value per
   capability (`item_capability_values`). See items.md "Capability grants".
 
+**One gate on an approach (#5350).** `approach_sources(approach, property_ids, cap_id_to_sources)`
+(`services.py`) is the only place that says whether a capability source opens an approach: the
+approach's application has to aim at a property the challenge carries
+(`challenge_property_ids(template)`), and the source has to meet the application's and the
+approach's effect-property requirements. A challenge in a room (`_match_approaches`) and a
+mission's challenge option (`world.missions.services.challenge_options`) both go through it, so
+trained ability (`TRAIT` sources) counts on a mission beat, and an approach whose property the
+challenge lacks is offered on neither. A mission also lets a character whose standing capability
+value is above 0 in, which counts the innate level and thread grants the oracle does not list,
+and offers an `is_default` approach to everyone who passes the property check.
+
 ## API Endpoints
 
 ### Modifier Categories
