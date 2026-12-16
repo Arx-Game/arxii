@@ -19,7 +19,12 @@ from typing import Any, ClassVar
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
-from actions.errors import TARGET_INVALID_MESSAGE, InputRefused, RefusalReason
+from actions.errors import (
+    TARGET_INVALID_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+    InputRefused,
+    RefusalReason,
+)
 from actions.inputs.kinds import InputKind, Target
 from actions.inputs.shapes import Shape, best_named, perceives
 from actions.kwarg_parsing import id_kwarg
@@ -318,40 +323,32 @@ class BreakExitAction(Action):
             strike_weapon_options,
         )
         from world.combat.services.thing_damage import (  # noqa: PLC0415
-            reset_thing_damage,
+            StrikeNotSetUp,
             strike_thing,
         )
         from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
         exit_profile = profile_of(exit_obj)
-        bars = (
-            ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().first()
-            if exit_profile is not None
-            else None
+        barred = (
+            exit_profile is not None
+            and ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().exists()
         )
-        was_locked = is_locked(exit_obj)
-        if not was_locked and bars is None:
+        if not is_locked(exit_obj) and not barred:
             return _not_locked(actor, exit_obj)
 
-        struck = strike_thing(
-            actor.sheet_data,
-            exit_obj,
-            weapon=strike_weapon_options(actor)[0].item_instance,
-            technique=None,
-            scene=get_active_scene(actor.location),
-            standing_level=None if bars is None else bars.level,
-        )
-
-        if struck.broken:
-            reset_thing_damage(exit_obj)
-            if bars is not None:
-                from django.utils import timezone as _tz  # noqa: PLC0415
-
-                bars.dissolved_at = _tz.now()
-                bars.save(update_fields=["dissolved_at"])
-            else:
-                set_locked(exit_obj, False)
+        # The bars' level, the dissolving of the bars and the breaking of the lock are
+        # strike_thing's, so a Strike at this exit in a fight breaks it the same way.
+        try:
+            struck = strike_thing(
+                actor.sheet_data,
+                exit_obj,
+                weapon=strike_weapon_options(actor)[0].item_instance,
+                technique=None,
+                scene=get_active_scene(actor.location),
+            )
+        except StrikeNotSetUp:
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)

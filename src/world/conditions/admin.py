@@ -251,8 +251,13 @@ def _effect_line(inline: type[ConditionEffectInline], row: ConditionOrStageEffec
     table = inline.verbose_name or inline.model._meta.verbose_name  # noqa: SLF001
     touched = str(row).partition(": ")[2]
     # The other tables put their number in the row's own text.
-    has_bare_value = isinstance(row, ConditionModifierEffect | ConditionCapabilityEffect)
-    number = f" {row.value:+d}" if has_bare_value else ""
+    if isinstance(row, ConditionCapabilityEffect):
+        # A capability effect is read in levels: its tenths column, not the retired points.
+        number = f" {row.level_tenths / 10:+g} levels"
+    elif isinstance(row, ConditionModifierEffect):
+        number = f" {row.value:+d}"
+    else:
+        number = ""
     return f"{table}: {touched}{number}"
 
 

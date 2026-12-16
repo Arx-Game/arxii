@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from django.test import override_settings
 from evennia import create_object
 
+from evennia_extensions.services.exits import is_locked, set_locked
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.barrier_content import (
     BARRIER_DURABILITY_PROPERTY_NAME,
@@ -196,3 +197,24 @@ class BreakingABarrierInARound(JourneyCase):
         near = self.web(self.hobb, "combat_strike_thing", thing_id=vase.pk)
 
         self.assertTrue(near.detail.success, near.detail.message)
+
+    def test_a_locked_door_broken_in_a_fight_is_open_and_can_be_struck_again(self) -> None:
+        """A blow in a round breaks a door the way ``break`` does: the lock gives, and its pool
+        starts over, so the door is not left broken and locked (#5350)."""
+        gate = create_object(
+            "typeclasses.exits.Exit", key="gate", location=self.yard, destination=self.yard
+        )
+        set_locked(gate, True)
+
+        for _round in range(80):
+            self.web(self.hobb, "combat_strike_thing", thing_id=gate.pk)
+            self.resolve()
+            if not is_locked(gate):
+                break
+        else:
+            self.fail("the gate never broke")
+
+        self.assertShownRow(self.bran, "Hobb breaks gate!")
+        self.assertIsNone(ObjectDamage.objects.get(objectdb=gate).broken_at)
+        again = self.web(self.hobb, "combat_strike_thing", thing_id=gate.pk)
+        self.assertTrue(again.detail.success, again.detail.message)

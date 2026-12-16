@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from world.conditions.models import DamageType
     from world.items.models import ItemInstance
     from world.magic.models import Technique
+    from world.room_features.models import ExitBarsDetails
     from world.scenes.models import Scene
 
 
@@ -203,6 +204,33 @@ def _resolve_challenges_on(thing: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - a
         challenge.save(update_fields=["is_active"])
 
 
+def _standing_bars(thing: ObjectDB) -> ExitBarsDetails | None:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """The bars standing across ``thing`` when it is an exit that has them, else None."""
+    from evennia_extensions.services.exits import profile_of  # noqa: PLC0415
+    from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
+
+    profile = profile_of(thing)
+    if profile is None:
+        return None
+    return ExitBarsDetails.objects.filter(exit_profile=profile).active().first()
+
+
+def _open_broken_exit(thing: ObjectDB, bars: ExitBarsDetails | None) -> None:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """What breaking an exit does, by any blow (a ``break`` or a Strike in a fight): its bars
+    dissolve, or with none its lock breaks, and its pool starts over for what stands behind.
+    A thing that is not an exit is left as it is."""
+    from evennia_extensions.services.exits import profile_of, set_locked  # noqa: PLC0415
+
+    if profile_of(thing) is None:
+        return
+    reset_thing_damage(thing)
+    if bars is not None:
+        bars.dissolved_at = timezone.now()
+        bars.save(update_fields=["dissolved_at"])
+    else:
+        set_locked(thing, False)
+
+
 def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM - the room
     """What a fighter in ``room`` can strike: each thing there that has not broken, and each prop
     a live challenge here is embodied by (a conjured wall's prop has no place of its own, so the
@@ -263,6 +291,9 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
         strike_weapon_for_item,
     )
 
+    bars = _standing_bars(thing)
+    if standing_level is None and bars is not None:
+        standing_level = bars.level
     if standing_level is not None:
         toughness = Decimal(standing_level)
     else:
@@ -302,6 +333,7 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
 
     if broken:
         _resolve_challenges_on(thing)
+        _open_broken_exit(thing, bars)
 
     recoil, weapon_wear = _strike_cost(sheet, weapon, toughness, damage_type)
     return ThingStrike(damage=damage, broken=broken, recoil=recoil, weapon_wear=weapon_wear)
