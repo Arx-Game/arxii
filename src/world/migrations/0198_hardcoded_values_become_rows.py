@@ -7,7 +7,7 @@ import core.table_cache
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0196_remove_scene_unseen_observer"),
+        ("arxii", "0197_condition_stage_observer_description"),
     ]
 
     operations = [

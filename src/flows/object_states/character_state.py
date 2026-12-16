@@ -334,10 +334,12 @@ class CharacterState(BaseState):
         depletion_clause = _fold_ravenous_into_depletion(visible, depletion_clause)
         if depletion_clause:
             clauses.append(depletion_clause)
+        # Each condition's clause is its current stage's own line where staff wrote one
+        # (#5563), and the condition's line otherwise.
         clauses.extend(
-            c.condition.observer_description.strip()
+            c.observer_clause
             for c in visible
-            if not _is_ravenous_condition(c) and c.condition.observer_description.strip()
+            if not _is_ravenous_condition(c) and c.observer_clause
         )
 
         if not clauses:
@@ -641,7 +643,7 @@ def _fold_ravenous_into_depletion(
     for instance in visible:
         if not _is_ravenous_condition(instance):
             continue
-        observer_text = instance.condition.observer_description.strip()
+        observer_text = instance.observer_clause
         deep_enough = not depletion_clause or instance.severity >= ravenous_deep_severity
         if observer_text and deep_enough:
             depletion_clause = observer_text

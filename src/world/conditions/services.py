@@ -16,6 +16,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from functools import partial
 import logging
 import math
 from typing import TYPE_CHECKING, Any
@@ -1084,6 +1085,92 @@ def _compute_ingame_time_expires(template: ConditionTemplate) -> datetime | None
     return timezone.now() + timedelta(seconds=real_seconds)
 
 
+def _send_condition_line(instance: ConditionInstance, line: str) -> None:
+    """Send ``line`` to ``instance``'s bearer, unless the instance as it now stands says not to.
+
+    Runs at commit, so a mark a caller puts on the instance after applying it is read.
+    Nothing is sent for an instance that is gone or resolved, one its bearer is not aware
+    of, one held for the bearer's answer (an accept tells it then,
+    ``world.conditions.consent``), or one a place laid: the place tells its own lines in
+    its own tone (``world.magic.services.place_conditions``).
+    """
+    from world.magic.constants import PLACE_LINE_BAD_TONE, PLACE_LINE_GOOD_TONE  # noqa: PLC0415
+    from world.magic.services.place_conditions import condition_change_message  # noqa: PLC0415
+
+    if (
+        instance.pk is None
+        or instance.resolved_at is not None
+        or not instance.is_aware
+        or instance.awaiting_consent
+        or instance.place_room_id is not None
+        or instance.place_scene_id is not None
+    ):
+        return
+    negative = instance.condition.category.is_negative
+    tone = PLACE_LINE_BAD_TONE if negative else PLACE_LINE_GOOD_TONE
+    instance.target.msg(condition_change_message(line, tone=tone))
+
+
+def _tell_bearer(instance: ConditionInstance, line: str) -> None:
+    """Tell ``instance``'s bearer ``line`` once the surrounding transaction commits (#5560).
+
+    The web draws it as a condition change and reads the conditions again; telnet prints
+    the text. A blank line tells nothing, and a rolled-back change tells nothing.
+    """
+    if line:
+        transaction.on_commit(partial(_send_condition_line, instance, line))
+
+
+def _stands_in_its_stage(instance: ConditionInstance) -> bool:
+    """Whether a new instance's stage is the one its severity has reached.
+
+    A new instance of a staged condition starts at the first stage whatever its severity,
+    and a caller that counts in points moves it afterwards (``set_stage_from_severity``).
+    A stage with no severity threshold is entered by time, so the instance stands in it.
+    """
+    stage = instance.current_stage
+    if stage is None:
+        return False
+    if stage.severity_threshold is None:
+        return True
+    reached = [
+        candidate
+        for candidate in instance.condition.cached_stages
+        if candidate.severity_threshold is not None
+        and candidate.severity_threshold <= instance.severity
+    ]
+    return bool(reached) and max(reached, key=lambda row: row.severity_threshold) == stage
+
+
+def tell_condition_landed(instance: ConditionInstance) -> None:
+    """Tell the bearer that a condition has landed on them (#5560, ruled 2026-12-15).
+
+    The line is the condition's ``player_description``. The description of the stage the
+    instance stands in follows it, when its severity has reached that stage. Called for a
+    new instance only: applying a condition again, by stack or refresh, tells nothing.
+    """
+    _tell_bearer(instance, instance.condition.player_description)
+    if _stands_in_its_stage(instance):
+        tell_stage_reached(instance)
+
+
+def tell_stage_reached(
+    instance: ConditionInstance,
+    previous_stage: ConditionStage | None = None,
+) -> None:
+    """Tell the bearer the description of the stage ``instance`` has risen into (#5560).
+
+    Fading into a lower stage tells nothing, and neither does a clash lock, whose stages
+    are the positions of a meter that moves every round.
+    """
+    stage = instance.current_stage
+    if stage is None or instance.condition.is_clash_lock:
+        return
+    if previous_stage is not None and stage.stage_order <= previous_stage.stage_order:
+        return
+    _tell_bearer(instance, stage.description)
+
+
 def _create_instance_from_context(
     template: ConditionTemplate,
     params: _ApplyConditionParams,
@@ -1128,6 +1215,7 @@ def _create_instance_from_context(
     if template.is_clash_lock:
         instance.severity, instance.current_stage = severity_meters.move(instance, "apply")
         instance.save(update_fields=["severity", "current_stage"])
+    tell_condition_landed(instance)
     return ApplyConditionResult(
         success=True,
         instance=instance,
@@ -1699,6 +1787,7 @@ def advance_condition_stage(*, payload: object, condition_name: str) -> int | No
     # Trigger rows, so on-entry effects are invoked directly.
     apply_stage_entry_aftermath(stage_change_payload)
     _fire_stage_entry_triggers(instance)
+    tell_stage_reached(instance, previous_stage)
 
     return next_stage.stage_order
 
@@ -4220,6 +4309,7 @@ def _process_duration_and_progression(
     # Triggers fire once every instance is saved, so a rage they apply joins a settled list.
     for instance in entered:
         _fire_stage_entry_triggers(instance)
+        tell_stage_reached(instance)
 
 
 def _get_next_stage(instance: ConditionInstance) -> ConditionStage | None:
@@ -4807,6 +4897,8 @@ def _persist_advanced_severity(instance: ConditionInstance, was_resolved: bool) 
     _invalidate_condition_handler(instance.target)
     if was_resolved and instance.resolved_at is None:
         _refresh_room_if_concealing(instance.target, instance.condition)
+        # A condition that had faded to nothing and is gained again has landed again (#5560).
+        _tell_bearer(instance, instance.condition.player_description)
 
 
 def _try_hold_stage_overflow(
@@ -4863,6 +4955,7 @@ def _emit_stage_advanced(
     # gates internally on stage_order comparison.
     apply_stage_entry_aftermath(stage_change_payload)
     _fire_stage_entry_triggers(instance)
+    tell_stage_reached(instance, previous_stage)
 
 
 def _fire_stage_entry_triggers(instance: ConditionInstance) -> None:

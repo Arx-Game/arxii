@@ -57,7 +57,7 @@ def restore_values_from_levels(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0199_capability_levels_expand"),
+        ("arxii", "0200_capability_levels_expand"),
     ]
 
     operations = [

@@ -246,7 +246,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     # Condition template info for display. A corruption condition reads "Intrusive Thoughts:
     # <resonance>" or "Compulsion: <resonance>" at its later stages (#5177).
     name = serializers.SerializerMethodField()
-    description = serializers.CharField(source="condition.player_description", read_only=True)
+    description = serializers.CharField(source="condition.description", read_only=True)
     icon = serializers.CharField(source="condition.icon", read_only=True)
     color_hex = serializers.CharField(source="condition.color_hex", read_only=True)
     display_priority = serializers.IntegerField(source="condition.display_priority", read_only=True)
@@ -461,7 +461,8 @@ class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
     """
 
     name = serializers.SerializerMethodField()
-    description = serializers.CharField(source="condition.observer_description", read_only=True)
+    # The current stage's own line where staff wrote one, else the condition's (#5563).
+    description = serializers.CharField(source="observer_clause", read_only=True)
     icon = serializers.CharField(source="condition.icon", read_only=True)
     color_hex = serializers.CharField(source="condition.color_hex", read_only=True)
     category_name = serializers.CharField(source="condition.category.name", read_only=True)

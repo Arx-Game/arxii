@@ -6,7 +6,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0207_challenge_retry_limits"),
+        ("arxii", "0208_challenge_retry_limits"),
     ]
 
     operations = [

@@ -7,7 +7,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0200_capability_levels_copy"),
+        ("arxii", "0201_capability_levels_copy"),
     ]
 
     operations = [
