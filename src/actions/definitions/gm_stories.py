@@ -334,7 +334,7 @@ class PromoteEpisodeAction(Action):
     costs_turn: bool = False
     inputs: ClassVar[dict[str, InputKind]] = {
         "episode": _EPISODE,
-        "target": Choice(StoryMaturity),
+        "maturity": Choice(StoryMaturity),
     }
 
     def execute(
@@ -353,7 +353,7 @@ class PromoteEpisodeAction(Action):
         if denial:
             return denial
 
-        target_maturity, error = _target_maturity_or_error(kwargs.get("target"))
+        target_maturity, error = _target_maturity_or_error(kwargs.get("maturity"))
         if error:
             return error
 

@@ -1114,7 +1114,7 @@ class StoryScopeAction(StoryCommandAction):
     name: str = "Set Story Scope"
     inputs: ClassVar[dict[str, InputKind]] = {
         "story": Number(minimum=1),
-        "tier": Choice(ImpactTier),
+        "scope": Choice(ImpactTier),
     }
 
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
@@ -1126,7 +1126,7 @@ class StoryScopeAction(StoryCommandAction):
         )
 
         story = _led_story(actor, kwargs)
-        new_tier = ImpactTier(_value(kwargs["tier"]))
+        new_tier = ImpactTier(_value(kwargs["scope"]))
         account = _account(actor)
         if story_is_cleared(story):
             msg = "This story's scope cannot change, because a canon review has cleared it."

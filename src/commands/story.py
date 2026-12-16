@@ -76,7 +76,7 @@ class CmdStory(ArxCommand):
         Form("<beat>=<subject>", StorySignoffAction, sub_verb="signoff"),
         Form("<story>", CompleteStoryAction, sub_verb="complete"),
         Form("<episode> [notes=<notes>]", ResolveEpisodeAction, sub_verb="resolve"),
-        Form("<episode>=<target>", PromoteEpisodeAction, sub_verb="promote"),
+        Form("<episode>=<maturity>", PromoteEpisodeAction, sub_verb="promote"),
         Form("<beat>=<outcome> [notes=<notes>]", MarkBeatAction, sub_verb="mark"),
         Form("", AdvanceClockAction, sub_verb="clock"),
         Form("<by>", AdvanceClockAction, sub_verb="clock"),
@@ -127,7 +127,7 @@ class CmdStory(ArxCommand):
         Form("withdraw <invite>", CrossoverWithdrawAction, sub_verb=_CROSSOVER),
         Form("list", CrossoverListAction, sub_verb=_CROSSOVER),
         Form("list pending", CrossoverPendingAction, sub_verb=_CROSSOVER),
-        Form("<story>=<tier>", StoryScopeAction, sub_verb="scope"),
+        Form("<story>=<scope>", StoryScopeAction, sub_verb="scope"),
         Form("<story>", StoryReviewStatusAction, sub_verb="review-status"),
         Form("<story>", StorySurrenderAction, sub_verb="surrender"),
     )

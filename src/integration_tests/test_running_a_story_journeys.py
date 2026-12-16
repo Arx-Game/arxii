@@ -199,7 +199,7 @@ class RunningAStory(_StoryTable):
         self.assertEqual(draft.maturity, StoryMaturity.PLOT)
         (
             self.assertIn(
-                "'target' must be one of: pitch, outline, plot.",
+                "'maturity' must be one of: pitch, outline, plot.",
                 self.telnet(self.ravenna, f"story promote {draft.pk}=sideways"),
             ),
         )
@@ -384,7 +384,7 @@ class CallingTheCanon(_StoryTable):
             self.telnet(self.hobb, f"story review-status {self.story.pk}"),
         )
         self.assertIn(
-            "'tier' must be one of: personal, local, city, regional, nation, world.",
+            "'scope' must be one of: personal, local, city, regional, nation, world.",
             self.telnet(self.ravenna, f"story scope {self.story.pk}=cosmic"),
         )
 
