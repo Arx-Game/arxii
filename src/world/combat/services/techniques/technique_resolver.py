@@ -45,7 +45,7 @@ from world.combat.services.damage_level import (
     roll_impact,
     toughness_level,
 )
-from world.combat.services.defenselessness import landed_as_critical, needs_no_attack_roll
+from world.combat.services.defenselessness import landed_without_roll, needs_no_attack_roll
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     _select_equipped_weapon,
@@ -631,11 +631,13 @@ class CombatTechniqueResolver:
         return technique is not None and technique.target_type == ActionTargetType.AREA
 
     def _skips_attack_roll(self, target: CombatOpponent | None) -> bool:
-        """Whether the attack at ``target`` needs no roll and lands as a critical hit (#5350).
+        """Whether the attack at ``target`` needs no roll (#5350).
 
-        True for a target that cannot defend itself and for a ranged blow at the attacker's
-        own position. An opponent with no game object carries no conditions and holds no
-        position, so it is neither. No roll means nothing the roll would have used up is spent.
+        True for a target that cannot defend itself, which lands as a critical hit, and for a
+        ranged blow at the attacker's own position, which lands as an ordinary hit unless the
+        target also cannot defend (``landed_without_roll``). An opponent with no game object
+        carries no conditions and holds no position, so it is neither. No roll means
+        nothing the roll would have used up is spent.
         """
         if target is None or target.objectdb is None:
             return False
@@ -659,7 +661,7 @@ class CombatTechniqueResolver:
         check_fn = self.offense_check_fn or _svc.perform_check
         character = self.participant.character_sheet.character
         if self._skips_attack_roll(target):
-            return landed_as_critical(self.offense_check_type)
+            return landed_without_roll(self.offense_check_type, target.objectdb)
         target_difficulty = (
             level_opposition(
                 self.offense_check_type,

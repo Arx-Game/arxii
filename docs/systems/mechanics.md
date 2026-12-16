@@ -852,9 +852,12 @@ Attribute `locked` is no longer read (migration 0206 copied it onto the columns)
 rolls against `difficulty_points(lock_level)`; unlocking leaves the level as it was, and a break
 that empties the pool clears `is_locked` only.
 
-A blow that skips the attack roll lands as a critical hit: a target that cannot defend itself
-(`cannot_defend`: awareness 0, or movement and limb use both 0) and a ranged blow from the
-target's own position (`needs_no_attack_roll`, `world.combat.services.defenselessness`).
+A blow skips the attack roll against a target that cannot defend itself (`cannot_defend`:
+awareness 0, or movement and limb use both 0) and for a ranged blow from the target's own
+position (`needs_no_attack_roll`, `world.combat.services.defenselessness`). Only the first lands
+as a critical hit (owner ruling 2026-12-16, "Critical only if defenseless"): a point-blank blow at
+a target that can still defend lands as an ordinary hit, the outcome a plain success gives
+(`landed_without_roll`, `landed_as_hit`; for an NPC's missile, `undefended_level`).
 `capability_level_from_conditions` reads a sheetless opponent's capability level.
 
 ## Capability sources [BUILT & WIRED]

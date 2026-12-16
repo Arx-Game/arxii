@@ -220,6 +220,28 @@ class NoAttackRollAgainstTheDefenseless(BossFightScenarioCase):
         self.assertEqual(from_afar, 0, "a roll was made, and it missed")
         self.assertGreater(point_blank, 0, "no roll was made, and the blow landed")
 
+    def test_a_point_blank_strike_at_a_target_that_can_defend_is_no_critical_hit(self) -> None:
+        """Owner ruling 2026-12-16, "Critical only if defenseless": the roll is skipped, but the
+        blow lands as an ordinary hit, which floors the impact roll one grade below a critical's."""
+        tank = self.tank("evasion")
+        bow = _equip_weapon(tank, archetype=GearArchetype.RANGED)
+        here = PositionFactory(room=tank.location, name="Scenario Point Blank Ruling")
+        self.place(self.boss().objectdb, here)
+        self.place(tank, here)
+
+        ordinary = self.strike_the_boss(weapon_id=bow.pk)
+        template = self.condition_zeroing(
+            "Bound hand and foot", FoundationalCapability.MOVEMENT, FoundationalCapability.LIMB_USE
+        )
+        apply_condition(self.boss().objectdb, template)
+        # The first shot wore the bow against the boss; a worn-out bow would deal less.
+        bow.durability = bow.template.max_durability
+        bow.save()
+        critical = self.strike_the_boss(weapon_id=bow.pk)
+
+        self.assertGreater(ordinary, 0, "no roll was made, and the blow landed")
+        self.assertGreater(critical, ordinary, "only the defenseless boss is struck as a critical")
+
     # -- an NPC's blow at a defender who cannot defend herself ------------------
 
     def blow_on_defender(self) -> tuple[int, int]:
@@ -361,12 +383,15 @@ class NoAttackRollAgainstTheDefenseless(BossFightScenarioCase):
         self.place(self.boss().objectdb, here)
 
         self.place(defender, there)
-        apart_lost, apart_asked = self.npc_blow_on(defender, spear)
+        apart_lost, apart_asked = self.npc_blow_on(defender, spear, toughness=2)
         self.place(defender, here)
-        near_lost, near_asked = self.npc_blow_on(defender, spear)
+        near_lost, near_asked = self.npc_blow_on(defender, spear, toughness=2)
 
         self.assertEqual((apart_asked, near_asked), (1, 0))
-        self.assertEqual(near_lost, apart_lost, "a miss by two steps is the critical it lands as")
+        # A miss by two steps is a critical, which holds the defender's toughness roll to Partial
+        # Success; a defender who can defend is hit as an ordinary hit, which holds it to Success,
+        # so a strong toughness roll turns more of the blow aside (owner ruling 2026-12-16).
+        self.assertLess(near_lost, apart_lost)
 
     def test_a_defender_with_no_awareness_is_asked_for_no_defense_roll(self) -> None:
         self.open_fight()

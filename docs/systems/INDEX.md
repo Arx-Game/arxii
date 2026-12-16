@@ -7993,7 +7993,8 @@ Unified modifier system — categories, types, sources, and per-character modifi
   `world.combat.services.thing_damage` (`strike_thing`, `damage_thing`, `thing_pool`,
   `things_to_strike`) serves `door break`, the conjured barrier and a Strike declared at a thing
   in a fight round (`declare_strike_thing`). A blow at a target that cannot defend itself lands
-  as a critical hit (`world.combat.services.defenselessness`). See `mechanics.md` "Things take
+  as a critical hit; a point-blank ranged blow at one that can lands as an ordinary hit
+  (`world.combat.services.defenselessness`). See `mechanics.md` "Things take
   damage".
 - **Repair is a project (#5350):** `StructureRepairDetails` in `world/room_features/models.py`,
   `start_structure_repair` / `complete_structure_repair` in `world/room_features/services.py`,

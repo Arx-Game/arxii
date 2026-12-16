@@ -24,7 +24,7 @@ from world.combat.models import (
     ThreatPoolEntry,
 )
 from world.combat.services.auto_pull import auto_pull_for_defense
-from world.combat.services.defenselessness import UNDEFENDED_LEVEL, needs_no_attack_roll
+from world.combat.services.defenselessness import UNDEFENDED_LEVEL, undefended_level
 from world.combat.services.npc.defense_roll import defense_result_line, record_defense_roll
 from world.combat.services.npc.npc_movement import strike_pool_key
 from world.combat.services.npc.npc_targeting import _set_npc_action_targets
@@ -372,8 +372,9 @@ def resolve_npc_attack(
     # only by landing outside it.
     covered = covered_place(opponent_action, participant)
     # A defender who cannot defend herself, or a missile at her own position, is struck with no
-    # roll to answer it: the blow lands as a critical hit (#5350).
-    undefended = needs_no_attack_roll(
+    # roll to answer it (#5350). The blow is a critical hit only when she cannot defend herself;
+    # a missile at point blank at a defender who can lands as an ordinary hit.
+    undefended = undefended_level(
         opponent_action.opponent.objectdb,
         character,
         ranged=opponent_action.threat_entry.delivery == StrikeDelivery.MISSILE,
@@ -382,9 +383,9 @@ def resolve_npc_attack(
     dodge: Dodge | None = None
     dodge_modifier = 0
     moved_out = False
-    if undefended:
-        defense_level = UNDEFENDED_LEVEL
-        grade: int | None = CRITICAL_SUCCESS_TIER_MIN_LEVEL
+    if undefended is not None:
+        defense_level = undefended
+        grade: int | None = npc_attack_grade(defense_level)
     else:
         dodge, dodge_modifier = _prepare_defense_dodge(participant, check_type, covered)
         result = perform_check_fn(
