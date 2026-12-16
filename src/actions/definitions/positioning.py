@@ -13,7 +13,7 @@ from actions.base import Action
 from actions.constants import ActionCategory
 from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
 from actions.inputs.kinds import Flag, InputKind, Record, Target
-from actions.inputs.shapes import NamedRow, Present
+from actions.inputs.shapes import NamedRow, Present, perceives
 from actions.prerequisites import (
     CombatMovementPrerequisite,
     MinimumGMLevelPrerequisite,
@@ -1202,7 +1202,11 @@ class ListPositionsAction(Action):
         for obj_pos in ObjectPosition.objects.filter(position__room=room).select_related(
             "objectdb", "position"
         ):
-            occupants_by_position.setdefault(obj_pos.position_id, []).append(obj_pos.objectdb.key)
+            # Each occupant by the face she wears to this viewer; one the viewer cannot
+            # perceive is a nameless someone, never her real name.
+            occupant = obj_pos.objectdb
+            shown = occupant.get_display_name(actor) if perceives(actor, occupant) else "someone"
+            occupants_by_position.setdefault(obj_pos.position_id, []).append(shown)
 
         # Places an enemy holds against her in a live fight, read once (#4663).
         holders = held_place_holders(actor)

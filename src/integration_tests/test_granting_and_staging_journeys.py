@@ -14,7 +14,12 @@ from integration_tests.harness import JourneyCase
 from world.areas.factories import AreaFactory
 from world.areas.positioning.factories import PositionBlueprintFactory
 from world.areas.positioning.models import ObjectPosition, Position
-from world.areas.positioning.services import add_blueprint_position
+from world.areas.positioning.services import add_blueprint_position, place_in_position
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.distinctions.factories import DistinctionFactory
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import DistinctionOrigin
@@ -29,6 +34,8 @@ from world.projects.models import Project
 from world.relationships.factories import GrievanceOptionFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterEntry
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
 from world.secrets.factories import SecretFactory, SecretVictimFactory
 from world.secrets.services import grant_secret_knowledge
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
@@ -141,6 +148,33 @@ class SettingTheStage(JourneyCase):
             self.telnet(self.hobb, f"stage positions/replace {self.lone_dais.pk}"),
         )
         self.assertTrue(Position.objects.filter(room=self.solar, name="Alley").exists())
+
+    def test_the_positions_list_names_each_occupant_as_the_viewer_sees_her(self) -> None:
+        """An occupant is named by the face she wears, and one the viewer cannot perceive is a
+        nameless someone: the list never prints a real name (#5350, on the web as on telnet)."""
+        self.telnet(self.hobb, "stage positions Lone Dais")
+        center = Position.objects.get(room=self.solar, name="Center")
+        sheet = self.ysmay.sheet_data
+        sheet.active_persona = PersonaFactory(
+            character_sheet=sheet, persona_type=PersonaType.TEMPORARY, name="A Veiled Stranger"
+        )
+        sheet.save()
+        place_in_position(self.ysmay, center)
+
+        told = self.telnet(self.hobb, "position")
+        self.assertIn("A Veiled Stranger", told)
+        self.assertNotIn("Ysmay", told)
+
+        ConditionInstanceFactory(
+            target=self.ysmay,
+            condition=ConditionTemplateFactory(
+                name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+            ),
+        )
+        told = self.telnet(self.hobb, "position")
+        self.assertIn("someone", told)
+        self.assertNotIn("Ysmay", told)
+        self.assertNotIn("A Veiled Stranger", told)
 
     def test_staff_stage_by_id_and_the_hub_names_the_room_default(self) -> None:
         self.assertIn(
