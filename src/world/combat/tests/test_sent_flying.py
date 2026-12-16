@@ -94,8 +94,8 @@ class SentFlyingContentTests(TestCase):
     def test_marker_is_non_progressive_non_stackable_permanent(self) -> None:
         ensure_sent_flying_content()
         tmpl = ConditionTemplate.get_by_name(SENT_FLYING_CONDITION_NAME)
-        self.assertFalse(tmpl.has_progression)
-        self.assertFalse(tmpl.is_stackable)
+        self.assertFalse(tmpl.stages.exists())
+        self.assertEqual(tmpl.max_stacks, 1)
         self.assertEqual(tmpl.default_duration_type, DurationType.PERMANENT)
 
     def test_is_idempotent(self) -> None:

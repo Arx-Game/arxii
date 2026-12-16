@@ -216,7 +216,6 @@ class ApplyConditionTest(TestCase):
         """Test applying stackable condition adds stacks."""
         stackable = ConditionTemplateFactory(
             name="bleeding",
-            is_stackable=True,
             max_stacks=5,
             stack_behavior=StackBehavior.INTENSITY,
         )
@@ -236,7 +235,6 @@ class ApplyConditionTest(TestCase):
         """Test that stacking respects max_stacks limit."""
         stackable = ConditionTemplateFactory(
             name="poison",
-            is_stackable=True,
             max_stacks=2,
         )
 
@@ -254,7 +252,6 @@ class ApplyConditionTest(TestCase):
         """Test that duration stacking adds to remaining rounds."""
         stackable = ConditionTemplateFactory(
             name="regenerating",
-            is_stackable=True,
             max_stacks=5,
             stack_behavior=StackBehavior.DURATION,
             default_duration_value=3,
@@ -282,7 +279,6 @@ class ApplyConditionProgressionTest(TestCase):
         CharacterSheetFactory(character=cls.target)
         cls.progressive = ConditionTemplateFactory(
             name="poison",
-            has_progression=True,
         )
         cls.stage1 = ConditionStageFactory(
             condition=cls.progressive,
@@ -395,7 +391,7 @@ class RemoveConditionTest(TestCase):
 
     def test_remove_condition_single_stack(self):
         """Test removing single stack from stackable condition."""
-        stackable = ConditionTemplateFactory(name="bleeding", is_stackable=True)
+        stackable = ConditionTemplateFactory(name="bleeding")
         instance = ConditionInstanceFactory(target=self.target, condition=stackable, stacks=3)
 
         result = remove_condition(self.target, stackable, remove_all_stacks=False)
@@ -406,7 +402,7 @@ class RemoveConditionTest(TestCase):
 
     def test_remove_condition_all_stacks(self):
         """Test removing all stacks from stackable condition."""
-        stackable = ConditionTemplateFactory(name="bleeding", is_stackable=True)
+        stackable = ConditionTemplateFactory(name="bleeding")
         ConditionInstanceFactory(target=self.target, condition=stackable, stacks=3)
 
         result = remove_condition(self.target, stackable, remove_all_stacks=True)
@@ -1032,7 +1028,7 @@ class RoundProcessingTest(TestCase):
 
     def test_process_round_end_progresses_stage(self):
         """Test round end progresses condition stage."""
-        progressive = ConditionTemplateFactory(name="poison", has_progression=True)
+        progressive = ConditionTemplateFactory(name="poison")
         stage1 = ConditionStageFactory(condition=progressive, stage_order=1, rounds_to_next=1)
         stage2 = ConditionStageFactory(condition=progressive, stage_order=2, rounds_to_next=None)
 
@@ -1147,12 +1143,10 @@ class CombatModifiersTest(TestCase):
 
         cls.hasted = ConditionTemplateFactory(
             name="hasted",
-            affects_turn_order=True,
             turn_order_modifier=5,
         )
         cls.slowed = ConditionTemplateFactory(
             name="slowed",
-            affects_turn_order=True,
             turn_order_modifier=-3,
         )
         cls.taunted = ConditionTemplateFactory(
@@ -1189,7 +1183,7 @@ class StageSpecificEffectsTest(TestCase):
         CharacterSheetFactory(character=cls.target)
         cls.movement = CapabilityTypeFactory(name="movement")
 
-        cls.poison = ConditionTemplateFactory(name="paralytic-poison", has_progression=True)
+        cls.poison = ConditionTemplateFactory(name="paralytic-poison")
         cls.stage1 = ConditionStageFactory(
             condition=cls.poison,
             stage_order=1,
@@ -1544,10 +1538,7 @@ class AdvanceConditionSeverityTests(TestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         cls.character = CharacterFactory()
-        cls.template = ConditionTemplateFactory(
-            has_progression=True,
-            is_stackable=False,
-        )
+        cls.template = ConditionTemplateFactory()
         cls.stage1 = ConditionStageFactory(
             condition=cls.template,
             stage_order=1,
@@ -1621,7 +1612,7 @@ class AdvanceConditionSeverityTests(TestCase):
 
     def test_advance_no_severity_threshold_stages_ignored(self) -> None:
         """Stages without severity_threshold are not considered."""
-        template = ConditionTemplateFactory(has_progression=True, is_stackable=False)
+        template = ConditionTemplateFactory()
         ConditionStageFactory(
             condition=template,
             stage_order=1,
@@ -1690,19 +1681,6 @@ class BuildBulkContextTest(TestCase):
         )
         ctx = _build_bulk_context([self.target], [blocker])
         assert len(ctx.prevention_interactions) >= 1
-
-    @tag("postgres")
-    def test_context_fetches_first_stages(self):
-        """PG-only: ``_build_bulk_context`` for progressive conditions
-        runs ``ConditionStage.objects.filter(...).distinct("condition_id")``
-        — DISTINCT ON is Postgres-only.
-        """
-        progressive = ConditionTemplateFactory(name="staged", has_progression=True)
-        stage1 = ConditionStageFactory(condition=progressive, stage_order=1, rounds_to_next=2)
-        ConditionStageFactory(condition=progressive, stage_order=2, rounds_to_next=None)
-
-        ctx = _build_bulk_context([self.target], [progressive])
-        assert ctx.first_stages.get(progressive.pk) == stage1
 
 
 class BulkApplyConditionsTest(TestCase):
@@ -1814,7 +1792,6 @@ class BulkApplyConditionsTest(TestCase):
 
         stackable = ConditionTemplateFactory(
             name="Stackable",
-            is_stackable=True,
             max_stacks=5,
         )
         results = bulk_apply_conditions(
@@ -2004,7 +1981,6 @@ class BulkApplyConditionsPerEntryTests(TestCase):
         """stack_count > 1 increments stacks by that amount instead of 1."""
         stackable = ConditionTemplateFactory(
             name="StackablePerEntry",
-            is_stackable=True,
             max_stacks=10,
         )
         # First application creates the instance (stack_count=1 default)

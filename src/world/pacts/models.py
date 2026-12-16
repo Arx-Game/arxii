@@ -108,8 +108,6 @@ class PactOffer(CreditedContent, SharedMemoryModel):
         if self.condition_id is None:
             return
         condition = self.condition
-        if not condition.has_progression:
-            raise ValidationError({"condition": "A pact's condition must progress through stages."})
         staged = condition.stages.filter(severity_threshold__isnull=False).count()
         if staged < MIN_PACT_CONDITION_STAGES:
             raise ValidationError(

@@ -53,7 +53,7 @@ def _make_lifecycle_character(db_key: str) -> ObjectDB:
 
 def _make_threshold(*, surge_text: str, tier_name: str):
     ConditionTemplateFactory(name=AUDERE_SEED_TEMPLATE_NAME)
-    soulfray = SoulfrayTemplateFactory(has_progression=True)
+    soulfray = SoulfrayTemplateFactory()
     ensure_soulfray_config()
     stage = ConditionStageFactory(condition=soulfray, stage_order=3, name="Ripping")
     tier = IntensityTierFactory(name=tier_name, threshold=15)

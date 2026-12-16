@@ -45,7 +45,7 @@ def _target_with_location():
 class ApplyStageEntryAftermathTests(TestCase):
     def test_ascending_applies_on_entry_aftermath(self):
         """Ascending to a stage with on_entry_conditions creates aftermath instances."""
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage1 = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=1)
         stage2 = ConditionStageFactory(condition=template, stage_order=2, severity_threshold=5)
 
@@ -87,7 +87,7 @@ class ApplyStageEntryAftermathTests(TestCase):
         Treatment is the cleanup path, not auto-removal on decay.
         This also exercises the inline wiring in advance_condition_severity.
         """
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage1 = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=1)
         _stage2 = ConditionStageFactory(condition=template, stage_order=2, severity_threshold=3)
         stage3 = ConditionStageFactory(condition=template, stage_order=3, severity_threshold=6)
@@ -151,7 +151,7 @@ class ApplyStageEntryAftermathTests(TestCase):
 
     def test_sideways_is_noop(self):
         """Payload with old_stage == new_stage does not create aftermath instances."""
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage2 = ConditionStageFactory(condition=template, stage_order=2, severity_threshold=5)
 
         aftermath_template = ConditionTemplateFactory()
@@ -187,7 +187,7 @@ class ApplyStageEntryAftermathTests(TestCase):
 
     def test_idempotent_same_stage_does_not_stack_beyond_assoc_severity(self):
         """Calling hook twice does not raise aftermath beyond assoc severity=1."""
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage1 = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=1)
         stage3 = ConditionStageFactory(condition=template, stage_order=3, severity_threshold=6)
 
@@ -225,7 +225,7 @@ class ApplyStageEntryAftermathTests(TestCase):
 
     def test_multi_condition_stage_applies_all_aftermaths_in_one_fire(self):
         """A stage with two on_entry_conditions applies both in a single hook call."""
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage1 = ConditionStageFactory(condition=template, stage_order=1, severity_threshold=1)
         stage3 = ConditionStageFactory(condition=template, stage_order=3, severity_threshold=6)
 

@@ -355,16 +355,13 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "name",
         "category",
         "default_duration_type",
-        "is_stackable",
-        "has_progression",
+        "max_stacks",
         "can_be_dispelled",
         "display_priority",
         "barrier_refill_percent",
     ]
     list_filter = [
         "category",
-        "is_stackable",
-        "has_progression",
         "can_be_dispelled",
         "default_duration_type",
         "draws_aggro",
@@ -444,14 +441,13 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Stacking",
             {
-                "fields": ["is_stackable", "max_stacks", "stack_behavior"],
+                "fields": ["max_stacks", "stack_behavior"],
             },
         ),
         (
             "Progression",
             {
-                "fields": ["has_progression", "get_stage_effects"],
-                "description": "If enabled, add stages using the inline below.",
+                "fields": ["get_stage_effects"],
             },
         ),
         (
@@ -493,7 +489,6 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             "Combat",
             {
                 "fields": [
-                    "affects_turn_order",
                     "turn_order_modifier",
                     "draws_aggro",
                     "aggro_priority",

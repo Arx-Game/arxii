@@ -71,7 +71,7 @@ class SoulfrayRevealTests(TestCase):
         cls.config = SoulfrayConfigFactory(
             resilience_check_type=CheckTypeFactory(name="Magical Endurance")
         )
-        cls.template = SoulfrayTemplateFactory(has_progression=True)
+        cls.template = SoulfrayTemplateFactory()
 
     def _stage(self, *rows: Consequence):
         pool = ConsequencePoolFactory()

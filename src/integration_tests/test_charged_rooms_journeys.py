@@ -431,7 +431,6 @@ class _PlaceWorld:
             category=ConditionCategoryFactory(
                 name="Place pressure", self_shakeable=True, alters_behavior=False
             ),
-            has_progression=True,
             can_be_dispelled=False,
             default_duration_type=DurationType.PERMANENT,
             break_free_mode=BreakFreeMode.SELF_INITIATED,
@@ -2692,9 +2691,7 @@ class StaffForms(_PlaceWorld, AdminJourneyCase):
         )[0]
 
     def test_a_dispellable_one_stage_power_condition_is_refused(self) -> None:
-        dazed = ConditionTemplateFactory(
-            name="Dazed Faith", has_progression=True, can_be_dispelled=True
-        )
+        dazed = ConditionTemplateFactory(name="Dazed Faith", can_be_dispelled=True)
         ConditionStageFactory(
             condition=dazed, stage_order=1, severity_threshold=1, rounds_to_next=None
         )

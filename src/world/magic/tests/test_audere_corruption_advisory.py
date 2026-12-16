@@ -21,7 +21,6 @@ def _make_corruption_template_with_stages(resonance):
     """Create a Corruption ConditionTemplate with 5 stages for the given resonance."""
     template = ConditionTemplateFactory(
         name=f"Corruption ({resonance.name})",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     thresholds = [50, 200, 500, 1000, 1500]

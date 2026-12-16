@@ -105,7 +105,7 @@ class ConditionEffectRowAdminTests(TestCase):
         cls.staff = get_user_model().objects.create_superuser(
             username="effect-rows-staff", email="effect-rows@example.com", password="x"
         )
-        cls.template = ConditionTemplateFactory(name="Dismay 5555", has_progression=True)
+        cls.template = ConditionTemplateFactory(name="Dismay 5555")
         cls.stage = ConditionStageFactory(
             condition=cls.template, stage_order=1, name="Alas", rounds_to_next=None
         )

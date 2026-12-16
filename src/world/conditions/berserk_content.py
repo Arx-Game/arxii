@@ -63,8 +63,6 @@ def ensure_berserk_content() -> None:
             ),
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 3,
-            "has_progression": True,
-            "is_stackable": False,
             "can_be_dispelled": False,
         },
     )

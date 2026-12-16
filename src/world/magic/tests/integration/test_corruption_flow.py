@@ -64,7 +64,6 @@ def _make_simple_template(resonance):
     """
     template = ConditionTemplateFactory(
         name=f"Corruption ({resonance.name} simple)",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     thresholds = [50, 200, 500, 1000, 1500]

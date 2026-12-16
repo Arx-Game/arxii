@@ -11,7 +11,7 @@ from world.conditions.factories import ConditionStageFactory, ConditionTemplateF
 class CachedStagesFollowStageWrites(TestCase):
     def test_a_stage_added_or_removed_after_a_read_is_seen(self) -> None:
         """Regression for #5373. The cached stage list was never cleared by a stage write."""
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         first = ConditionStageFactory(condition=template, stage_order=1)
         self.assertEqual(template.cached_stages, [first])
 

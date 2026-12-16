@@ -207,7 +207,6 @@ def _make_simple_corruption_template(resonance: object) -> tuple:
     """
     template = ConditionTemplateFactory(
         name=f"Corruption ({resonance.name} integ)",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     thresholds = [50, 200, 500, 1000, 1500]

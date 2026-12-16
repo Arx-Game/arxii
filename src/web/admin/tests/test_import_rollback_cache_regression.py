@@ -30,7 +30,7 @@ class ARolledBackReplaceKeepsTheCachedRows(TestCase):
         band = ResultChartOutcome.objects.create(
             chart=chart, outcome=CheckOutcomeFactory(), min_roll=1, max_roll=100
         )
-        template = ConditionTemplateFactory(has_progression=True)
+        template = ConditionTemplateFactory()
         stage = ConditionStageFactory(condition=template, stage_order=1)
         sheet = CharacterSheetFactory()
         level = CharacterClassLevelFactory(character=sheet, level=4)

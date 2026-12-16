@@ -22,11 +22,11 @@ class WarpStagePickerTests(TestCase):
         cls.admin_user = AccountDB.objects.create_superuser(
             "majoraadmin", "majoraadmin@example.com", "pw-123456"
         )
-        soulfray = SoulfrayTemplateFactory(has_progression=True)
+        soulfray = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         cls.sundering = ConditionStageFactory(condition=soulfray, stage_order=4, name="Sundering")
         cls.numb = ConditionStageFactory(
-            condition=ConditionTemplateFactory(name="Poison test", has_progression=True),
+            condition=ConditionTemplateFactory(name="Poison test"),
             stage_order=1,
             name="Numb",
         )

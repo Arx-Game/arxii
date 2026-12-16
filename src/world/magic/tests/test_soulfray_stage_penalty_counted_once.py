@@ -27,7 +27,7 @@ class SoulfrayStagePenaltyCountedOnceTests(TestCase):
         Soulfray condition and is not added a second time by the draw itself."""
         resilience = CheckTypeFactory(name="Magical Endurance")
         config = SoulfrayConfigFactory(resilience_check_type=resilience)
-        template = SoulfrayTemplateFactory(has_progression=True)
+        template = SoulfrayTemplateFactory()
         stage = ConditionStageFactory(
             condition=template, stage_order=1, name="Fraying", severity_multiplier=1.0
         )

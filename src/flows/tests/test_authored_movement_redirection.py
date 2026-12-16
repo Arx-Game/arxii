@@ -76,7 +76,7 @@ class AuthoredLabyrinthTests(TestCase):
         # --- Rooms are grouped by depth using a condition ON THE ROOM. --------
         # ConditionInstance.target accepts a room, so "every room at depth 2"
         # is an ordinary queryset over authored rows - no grouping model.
-        layer_tpl = ConditionTemplateFactory(name=LAYER, has_progression=True)
+        layer_tpl = ConditionTemplateFactory(name=LAYER)
         layer_stage = {
             n: ConditionStageFactory(
                 condition=layer_tpl, stage_order=n, name=f"Layer {n}", rounds_to_next=None
@@ -97,7 +97,7 @@ class AuthoredLabyrinthTests(TestCase):
         # --- The character's depth is a staged condition on the character. ----
         # current_stage IS the depth; rounds_to_next is the authored dwell
         # budget, so the arrival bound is data, not a Python rule.
-        cls.lost_tpl = ConditionTemplateFactory(name=LOST, has_progression=True)
+        cls.lost_tpl = ConditionTemplateFactory(name=LOST)
         for n in (1, 2, 3):
             ConditionStageFactory(
                 condition=cls.lost_tpl,

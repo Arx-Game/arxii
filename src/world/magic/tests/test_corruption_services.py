@@ -14,7 +14,6 @@ def _make_corruption_template(resonance):
     """Create a minimal Corruption ConditionTemplate wired to a resonance."""
     template = ConditionTemplateFactory(
         name=f"Corruption ({resonance.name})",
-        has_progression=True,
         corruption_resonance=resonance,
     )
     thresholds = [50, 200, 500, 1000, 1500]

@@ -156,7 +156,7 @@ class CharacterConditionHandlerTests(EvenniaTestCase):
 
         char = create_object("typeclasses.characters.Character", key="A", nohome=True)
         fire = DamageTypeFactory(name="Fire")
-        burning = ConditionTemplateFactory(name="Burning", has_progression=True)
+        burning = ConditionTemplateFactory(name="Burning")
         stage_1 = ConditionStageFactory(condition=burning, stage_order=1)
         ConditionResistanceModifierFactory(
             condition=None,

@@ -403,7 +403,7 @@ class BreakBarPacingFloorTests(TestCase):
         self.assertEqual(minimum_break_bar_threshold(), 0)
 
     def test_authored_soulfray_stages_set_the_floor(self):
-        soulfray = SoulfrayTemplateFactory(has_progression=True)
+        soulfray = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         ConditionStageFactory.create_batch(3, condition=soulfray)
         # (3 + 2) * BAR_UNITS_PER_ROUND(=2) = 10.

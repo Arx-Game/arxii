@@ -557,7 +557,6 @@ def _make_corruption_condition_with_resist(
     check_type = CheckTypeFactory()
     category = ConditionCategoryFactory()
     template = ConditionTemplateFactory(
-        has_progression=True,
         corruption_resonance=resonance,
         category=category,
     )
@@ -753,7 +752,6 @@ class StageAdvancePromptNonCorruptionConditionTests(TestCase):
 
         category = ConditionCategoryFactory()
         self.template = ConditionTemplateFactory(
-            has_progression=True,
             corruption_resonance=None,  # Not a Corruption condition
             category=category,
         )

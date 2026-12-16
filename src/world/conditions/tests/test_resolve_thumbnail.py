@@ -49,7 +49,6 @@ class ResolveThumbnailPriorityTest(TestCase):
         template_media = MediaFactory()
         template = ConditionTemplateFactory(
             thumbnail=template_media,
-            has_progression=True,
         )
         stage = ConditionStageFactory(condition=template, thumbnail=stage_media)
         ConditionInstanceFactory(target=self.obj, condition=template, current_stage=stage)

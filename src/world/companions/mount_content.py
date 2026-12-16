@@ -47,9 +47,7 @@ def ensure_mount_conditions() -> None:
             "category": category,
             "default_duration_type": DurationType.PERMANENT,
             "default_duration_value": 0,
-            "is_stackable": False,
             "max_stacks": 1,
-            "has_progression": False,
             "can_be_dispelled": False,
         },
     )
@@ -60,9 +58,7 @@ def ensure_mount_conditions() -> None:
             "category": category,
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
-            "is_stackable": False,
             "max_stacks": 1,
-            "has_progression": False,
             "can_be_dispelled": True,
         },
     )

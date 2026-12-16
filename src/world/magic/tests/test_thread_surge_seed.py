@@ -14,7 +14,7 @@ class ThreadSurgeSeedTest(TestCase):
         self.assertIsNotNone(template)
         self.assertEqual(template.name, "Thread Surge")
         self.assertEqual(template.default_duration_type, DurationType.SCENE)
-        self.assertFalse(template.is_stackable)
+        self.assertEqual(template.max_stacks, 1)
         self.assertTrue(template.can_be_dispelled)
 
     @override_settings(SEED_SAMPLE_CONTENT=True)

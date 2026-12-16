@@ -102,8 +102,6 @@ def ensure_sent_flying_content() -> None:
             ),
             # Non-progressive, non-expiring marker: see the module docstring for
             # why PERMANENT (not a literal ROUNDS/1) is the deliberate choice.
-            "has_progression": False,
-            "is_stackable": False,
             "default_duration_type": DurationType.PERMANENT,
         },
         name=SENT_FLYING_CONDITION_NAME,

@@ -35,7 +35,6 @@ class GripTests(TestCase):
         self.template = ConditionTemplateFactory(
             is_clash_lock=True,
             clash_lock_strength=12,
-            has_progression=True,
             is_visible_to_others=True,
         )
         self.first = ConditionStageFactory(

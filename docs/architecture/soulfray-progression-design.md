@@ -217,7 +217,7 @@ called first to create one, then `severity` is set to the
 calculated amount and stage is resolved.
 
 **Note:** The Soulfray `ConditionTemplate` must have
-`is_stackable=False`. The `unique_together` constraint on
+`max_stacks=1`. The `unique_together` constraint on
 `ConditionInstance` (`target`, `condition`) ensures one Soulfray instance per
 character. `apply_condition()` will refresh rather than stack on
 subsequent applications.

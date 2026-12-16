@@ -368,9 +368,7 @@ class CapabilityEffectSeverityScalingTests(TestCase):
         multiplier on top of effective_severity (which already folds it in).
         """
         cap = CapabilityTypeFactory(name="sev_scale_precedence")
-        progressive = ConditionTemplateFactory(
-            name="sev_scale_precedence_cond", has_progression=True
-        )
+        progressive = ConditionTemplateFactory(name="sev_scale_precedence_cond")
         stage = ConditionStageFactory(
             condition=progressive, stage_order=2, severity_multiplier=Decimal("2.0")
         )

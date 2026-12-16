@@ -55,7 +55,7 @@ class ThreeLevelsAlone(TestCase):
     """Thresholds 10, 30 and 90 and nothing below them."""
 
     def setUp(self) -> None:
-        self.dismay = ConditionTemplateFactory(name="Dismay", has_progression=True)
+        self.dismay = ConditionTemplateFactory(name="Dismay")
         self.alas, self.alack, self.woe = _stages(self.dismay, ALAS, ALACK, WOE)
 
     def _first_application(self, points: int) -> ConditionInstance:
@@ -154,7 +154,7 @@ class ASilentFirstLevel(TestCase):
     """A first level at 1 point with no effects, before the three named levels."""
 
     def setUp(self) -> None:
-        self.dismay = ConditionTemplateFactory(name="Dismay", has_progression=True)
+        self.dismay = ConditionTemplateFactory(name="Dismay")
         self.silent, self.alas, self.alack, self.woe = _stages(self.dismay, 1, ALAS, ALACK, WOE)
 
     def test_a_first_crashouts_points_are_at_the_silent_level(self) -> None:
@@ -183,7 +183,7 @@ class AConditionThatMovesByTime(TestCase):
 
     def test_its_stage_is_left_as_it_is(self) -> None:
         """Regression for #5381. No threshold exists to read, so the first stage stays."""
-        poison = ConditionTemplateFactory(name="Slow poison", has_progression=True)
+        poison = ConditionTemplateFactory(name="Slow poison")
         onset, _crisis = _stages(poison, None, None)
         instance = ConditionInstanceFactory(
             condition=poison, current_stage=onset, severity=50, stage_rounds_remaining=2

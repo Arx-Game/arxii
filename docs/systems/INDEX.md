@@ -1838,7 +1838,7 @@ Persistent states that modify capabilities, checks, and resistances with stage p
 - **Combat reads condition effects for both sides (#4572) [BUILT & WIRED]:** NPC target
   selection adds a PC's `draws_aggro` / `aggro_priority` conditions to its threat
   (`aggro_priority_by_target`), round order and the initiative chips subtract the
-  `affects_turn_order` / `turn_order_modifier` total from a combatant's speed rank
+  `turn_order_modifier` total from a combatant's speed rank
   (`turn_order_modifier_by_target` via `effective_speed_ranks`), DoT ticks reach NPC
   opponents, and `absorb_pool` / `reflect_damage` find their condition by field, not by name.
   See `docs/systems/conditions.md` "Condition effects combat reads".

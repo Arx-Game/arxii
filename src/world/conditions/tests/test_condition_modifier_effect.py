@@ -131,7 +131,7 @@ class GetConditionModifierBreakdownTests(TestCase):
 
     def test_staged_condition_scales_by_severity_multiplier(self):
         """A staged condition's row value reflects severity_multiplier scaling."""
-        progressive = ConditionTemplateFactory(name="breakdown_staged", has_progression=True)
+        progressive = ConditionTemplateFactory(name="breakdown_staged")
         stage = ConditionStageFactory(
             condition=progressive,
             stage_order=2,
@@ -168,7 +168,7 @@ class GetConditionModifierBreakdownTests(TestCase):
 
     def test_sum_equals_total_scenario_staged_condition(self):
         """Sum of breakdown rows equals get_condition_modifier_total (staged condition)."""
-        progressive = ConditionTemplateFactory(name="breakdown_inv_staged", has_progression=True)
+        progressive = ConditionTemplateFactory(name="breakdown_inv_staged")
         stage = ConditionStageFactory(
             condition=progressive,
             stage_order=3,
