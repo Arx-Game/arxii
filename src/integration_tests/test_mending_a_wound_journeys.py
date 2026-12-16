@@ -61,6 +61,7 @@ from world.traits.factories import (
     CharacterTraitValueFactory,
     CheckSystemSetupFactory,
     StatTraitFactory,
+    ensure_level_ladder,
 )
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
@@ -101,6 +102,8 @@ class TwoHealersTendOneWound(JourneyCase):
         super().setUp()
         # A heal reads its amount from the healing range at its level (#5424).
         seed_level_seam_tables()
+        # A heal's level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)
@@ -253,6 +256,8 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
         super().setUp()
         # A heal reads its amount from the healing range at its level (#5424).
         seed_level_seam_tables()
+        # A heal's level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         CheckSystemSetupFactory.create()
         celestial, _primal, self.abyssal = ensure_conversion_pairs()
         AuraPowerConfigFactory(affinity_edge_percent=25)
