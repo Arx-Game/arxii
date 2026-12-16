@@ -241,7 +241,8 @@ class SpeakingInTheRoom(JourneyCase):
 
         self.assertIn("You leave The Hearth.", self.telnet(self.ysmay, "places leave"))
         self.assertIn("That cannot be done now.", self.telnet(self.ysmay, "places leave"))
-        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "places join"))
+        # A bare join names no place, so the player sees the generated usage line.
+        self.assertIn("places join <place>", self.telnet(self.ysmay, "places join"))
 
     def test_the_web_poses_the_same_line(self) -> None:
         result = self.web(self.ysmay, "pose", text="waves.")
