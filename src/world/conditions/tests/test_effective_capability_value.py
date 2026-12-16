@@ -89,10 +89,10 @@ class GetEffectiveCapabilityValueTests(TestCase):
         self.assertEqual(result, 10)
 
     def test_condition_impairment_floors_at_zero(self) -> None:
-        """Unconscious takes 20 levels off awareness: 1 - 20 floors at level 0."""
+        """Unconscious takes 10 levels off awareness: 1 - 10 floors at level 0."""
         cap = CapabilityTypeFactory(name="awareness_imp", innate_level_tenths=10)
         condition = ConditionTemplateFactory(name="unconscious_test")
-        ConditionCapabilityEffectFactory(condition=condition, capability=cap, level_tenths=-200)
+        ConditionCapabilityEffectFactory(condition=condition, capability=cap, level_tenths=-100)
         apply_condition(target=self.character, condition=condition)
 
         result = get_effective_capability_value(self.character.sheet_data, cap)

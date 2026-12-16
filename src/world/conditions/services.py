@@ -2795,10 +2795,10 @@ def capability_level_from_conditions(
     status = _capability_status_of(target, capability)
     condition_tenths = sum(modifier for _instance, modifier in status.condition_contributions)
     lighting_tenths = lighting_level_tenths(target.location, capability)
-    return max(
-        Decimal(0),
-        Decimal(capability.innate_level_tenths + condition_tenths + lighting_tenths)
-        / TENTHS_PER_LEVEL,
+    return capability_level_from_points(
+        capability,
+        capability_points_for_tenths(condition_tenths)
+        + capability_points_for_tenths(lighting_tenths),
     )
 
 
@@ -3244,6 +3244,21 @@ def capability_points_for_tenths(tenths: int) -> int:
     return magnitude if tenths > 0 else -magnitude
 
 
+def capability_level_from_points(capability: CapabilityType, points: int) -> Decimal:
+    """A capability's level: its innate level plus the level ``points`` reach, floored at 0.
+
+    The one place a capability's summed check points become a level (#5350, owner ruling
+    2026-12-16: "Every source of a capability adds points, and the total is turned into a level
+    once"). Every source (a condition effect, a lighting row, a distinction, a thread, a pull, a
+    carried item) adds points first; ``points_to_level`` reads the sum, and a negative sum is a
+    negative level that mirrors the positive one.
+    """
+    level = Decimal(capability.innate_level_tenths) / TENTHS_PER_LEVEL
+    if points:
+        level += points_to_level(points)
+    return max(Decimal(0), level)
+
+
 def get_capability_value(
     character_sheet: "CharacterSheet",
     capability: CapabilityType,
@@ -3271,19 +3286,20 @@ def get_effective_capability_level(
     *,
     action_ctx: "PullActionContext | None" = None,  # noqa: ARG001 - see docstring
 ) -> Decimal:
-    """Effective capability level = the innate level, plus every active condition effect's
-    ``level_tenths / 10``, plus the room's lighting row for it (``lighting_level_tenths``),
-    plus the point sources read as a share of a level, floored at 0
-    (#5350).
+    """Effective capability level = the innate level, plus the level the summed points of every
+    source reach, floored at 0 (#5350).
 
-    The point sources keep their own columns and are read as check points: a
-    CharacterModifier (distinctions, species gifts and alternate forms via
-    ModifierTarget.target_capability), a thread grant, a combat pull and the best
-    carried-item grant. They are summed, then read once as the level those points reach on
-    the CHECK curve (``points_to_level``: below level 1 a fraction of the first step, and a
-    negative sum a negative level). So a one-level penalty from a condition is one step down
-    the curve, and a capability with no innate level and 12 points of grant reads as the level
-    12 points are, and its value is those 12 points again.
+    One path, ruled 2026-12-16: "Every source of a capability adds points, and the total is
+    turned into a level once." The sources keep their own columns and each adds check points:
+    a CharacterModifier (distinctions, species gifts and alternate forms via
+    ModifierTarget.target_capability), a thread grant, a combat pull, the best carried-item
+    grant, the active condition effects (their ``level_tenths`` turned into points by
+    ``capability_points_for_tenths``) and the room's lighting row for it
+    (``lighting_level_tenths``, turned the same way). They are summed, then read once as the
+    level those points reach on the CHECK curve (``capability_level_from_points``: below level 1
+    a fraction of the first step, and a negative sum a negative level). So a one-level penalty
+    from a condition is one step down the curve, and a capability with no innate level and 12
+    points of grant reads as the level 12 points are, and its value is those 12 points again.
 
     **Items (#4445):** the item term is the best value among the ``ITEM`` sources the
     availability oracle reads (``world.mechanics.services.item_capability_values``), so both
@@ -3335,19 +3351,21 @@ def get_effective_capability_level(
     from world.mechanics.services import item_capability_values  # noqa: PLC0415
 
     item_value = item_capability_values(character_sheet.character).get(capability.pk, 0)
-    points = modifier_total + grant_floor + pull_value + item_value
     # The room she stands in lights or darkens it (#5350): a lighting row moves the capability
-    # by tenths of a level, and the floor below keeps it from going under 0.
+    # by tenths of a level, and the floor in ``capability_level_from_points`` keeps it from
+    # going under 0.
     from world.locations.capability_effects import lighting_level_tenths  # noqa: PLC0415
 
     lighting_tenths = lighting_level_tenths(character_sheet.character.location, capability)
-    level = (
-        Decimal(capability.innate_level_tenths + condition_tenths + lighting_tenths)
-        / TENTHS_PER_LEVEL
+    points = (
+        modifier_total
+        + grant_floor
+        + pull_value
+        + item_value
+        + capability_points_for_tenths(condition_tenths)
+        + capability_points_for_tenths(lighting_tenths)
     )
-    if points:
-        level += points_to_level(points)
-    return max(Decimal(0), level)
+    return capability_level_from_points(capability, points)
 
 
 def get_effective_capability_value(

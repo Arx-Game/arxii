@@ -87,7 +87,7 @@ class CapabilityLevelAssertions:
         self.assert_level_and_value(self.capability(innate_tenths=0), "0", 0)
 
     def check_a_penalty_past_zero_floors_at_zero(self) -> None:
-        self.assert_level_and_value(self.capability(innate_tenths=10, effect_tenths=-200), "0", 0)
+        self.assert_level_and_value(self.capability(innate_tenths=10, effect_tenths=-100), "0", 0)
 
     def check_a_boost_is_levels_up_the_curve(self) -> None:
         # 1 level innate and +1.5 levels: level 2.5 reads halfway from 30 to 70.

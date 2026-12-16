@@ -609,10 +609,16 @@ superseded in part.
 | `LightingCapabilityEffect.level_tenths` | What the room's felt lighting adds, per lighting and capability. |
 | `CapabilityPowerConfig.power_per_level` | Power that adds one level to a technique or thread grant. |
 
-`get_effective_capability_level` is the one sum: the innate level, the conditions' tenths, the
-room's lighting tenths, and the point sources (`CharacterModifier`, thread grants, a pull, the
-best carried item) read as check points and turned into levels by
-`world.checks.levels.points_to_level`. It floors at 0. `get_effective_capability_value` reads
+`get_effective_capability_level` is the one sum, and every source adds points (owner ruling
+2026-12-16: "Every source of a capability adds points, and the total is turned into a level
+once"). The conditions' `level_tenths` and the room's lighting tenths are turned into points by
+`capability_points_for_tenths` (a negative number is the mirror of the positive one); the
+`CharacterModifier` rows, thread grants, a pull and the best carried item already are points. The
+sum is read once, by `capability_level_from_points`: the innate level plus
+`world.checks.levels.points_to_level` of the sum, floored at 0. A sheetless opponent
+(`capability_level_from_conditions`) runs through the same function. Because the curve is not a
+straight line, a condition of +1 level next to 5 points of distinction reads as the level 15
+points reach, not as one level plus half a step. `get_effective_capability_value` reads
 that level back as check points with `capability_value_at_level`, so "above 0" still means "can
 attempt" and `HasCapability(name, minimum=1)` is unchanged. A level that needs a CHECK row the
 table lacks raises `ModifierConfigError` (ADR-5350-C).
