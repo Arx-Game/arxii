@@ -9,14 +9,13 @@ task is the exception: its mark need not be present, so it may name a face not w
 
 from django.test import tag
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE as NOT_VISIBLE_LINE
 from actions.factories import ActionTemplateFactory
 from integration_tests.test_look_and_glance_journeys import DESCRIPTION, _LookCase
 from world.societies.factories import OrganizationFactory
 
 # challenge and rally have their own line for somebody elsewhere, and read as
-# that (``OldFaceReadsAsElsewhereJourneyTests``). Persuade answers with the line for a face that
-# is not here; a look, a glance and a study name what was sent, as every input does.
+# that (``OldFaceReadsAsElsewhereJourneyTests``). A look, a study and a persuade name what was
+# sent, as every input does.
 FOX_ACTIONS = ("persuade", "study")
 
 
@@ -31,8 +30,7 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
         for key in ("look", *FOX_ACTIONS):
             result = self.web(self.wren, key, target_persona_id=self.mask.pk).detail
             self.assertFalse(result.success, key)
-            found = f"'{self.mask.pk}' not found."
-            self.assertEqual(result.message, NOT_VISIBLE_LINE if key == "persuade" else found, key)
+            self.assertEqual(result.message, f"'{self.mask.pk}' not found.", key)
             self.assertFalse(result.data, key)
 
     def test_an_invitation_to_an_organization_reads_the_mask_as_somebody_elsewhere(self) -> None:
@@ -86,7 +84,9 @@ class OldFaceReadsAsElsewhereJourneyTests(_LookCase):
         for persona_id in (999999, self.away.pk, self.mask.pk):
             with self.subTest(persona_id=persona_id):
                 reply = sent(persona_id)
-                self.assertEqual((reply["success"], reply["message"]), (False, NOT_VISIBLE_LINE))
+                self.assertEqual(
+                    (reply["success"], reply["message"]), (False, f"'{persona_id}' not found.")
+                )
         # Somebody standing here is rolled against, and the reply reaches the browser.
         self.assertFalse(sent(self.rook_sheet.primary_persona.pk)["deferred"])
 

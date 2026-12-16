@@ -24,9 +24,9 @@ from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKin
 from actions.definitions.magic_shapes import AnyResonance, ScenePersona
 from actions.definitions.maneuver_inputs import AnyFighter, fighter_wire
 from actions.inputs.kinds import IdUnder, InputKind, Record, Target, Tool
-from actions.inputs.shapes import KnownTechnique
+from actions.inputs.shapes import KnownTechnique, PersonSeen
 from actions.target_resolution import character_in_front_of
-from actions.types import ActionResult, TargetFilters, TargetType
+from actions.types import ActionResult, TargetFilters, TargetType, character_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -69,6 +69,9 @@ def _maybe_fire_decisive_for_direct_action(
     )
 
 
+_TARGET_PERSONA_ID = "target_persona_id"
+
+
 @dataclass
 class _SocialTemplateAction(Action):
     """Base for social ActionTemplate-driven actions.
@@ -95,8 +98,16 @@ class _SocialTemplateAction(Action):
     def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
         """Refuse a persona id that reaches nobody here (#5403).
 
-        An unused number, somebody elsewhere and a face not worn now read the same.
+        An unused number, somebody elsewhere and a face not worn now read the same. An action
+        that declares the persona id as an input leaves it to the input, which answers in the
+        shared not-found line (#5350).
         """
+        if any(
+            _TARGET_PERSONA_ID in kind.web_keys(name)
+            for name, kind in self.inputs.items()
+            if hasattr(kind, "web_keys")
+        ):
+            return None
         persona_id = kwargs.get("target_persona_id")
         if persona_id is None or character_in_front_of(actor, persona_id) is not None:
             return None
@@ -332,7 +343,7 @@ def _taunt_target_character(kwargs: dict[str, Any]) -> ObjectDB | None:
 
     target = kwargs.get("target")
     if target is not None and not isinstance(target, int):
-        return target
+        return character_of(target)
     persona_id = target if isinstance(target, int) else kwargs.get("target_persona_id")
     if persona_id is None:
         return None
@@ -521,6 +532,14 @@ def _lay_taunted_after_roll(actor: ObjectDB, kwargs: dict[str, Any], result: Act
 
 @dataclass
 class PersuadeAction(_SocialTemplateAction):
+    # The person persuaded, found as every input finds a person, so a face the target is not
+    # wearing now, or somebody who is not here, answers ``'<what was sent>' not found.`` as a
+    # look, a glance and a study do (#5350).
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen())}
+    # The input's shared not-found line answers a face not worn now, so the pre-check of
+    # ``persona_target_kwargs`` has nothing to add.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
