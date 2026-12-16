@@ -214,7 +214,8 @@ class DepletionFoldingTest(TestCase):
         condition = SimpleNamespace(
             name=name, observer_description=observer, is_visible_to_others=True
         )
-        return SimpleNamespace(condition=condition, severity=severity)
+        # A stand-in for an instance with no stage: what others see is the condition's line.
+        return SimpleNamespace(condition=condition, severity=severity, observer_clause=observer)
 
     def test_deep_ravenous_outranks_tiredness(self):
         from flows.object_states.character_state import _fold_ravenous_into_depletion
