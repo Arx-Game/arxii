@@ -364,6 +364,10 @@ class APlateBreakerStrikesWithAWeapon(_StrikeField):
             before, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
         begin_declaration_phase(self.encounter)
         _grant_plate_breaker(self.sheet, target)
+        # The first blow wore the sword against the tougher bandit (recoil, #5350); a worn-out
+        # sword would deal less, so it is whole again for the second.
+        sword.durability = sword.template.max_durability
+        sword.save()
         with middle_of_the_range():
             after, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
         return before, after
