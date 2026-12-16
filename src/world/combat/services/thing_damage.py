@@ -262,8 +262,6 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
         strike_check_type,
         strike_weapon_for_item,
     )
-    from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
-    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
 
     if standing_level is not None:
         toughness = Decimal(standing_level)
@@ -305,8 +303,21 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     if broken:
         _resolve_challenges_on(thing)
 
-    recoil = 0
-    weapon_wear = 0
+    recoil, weapon_wear = _strike_cost(sheet, weapon, toughness, damage_type)
+    return ThingStrike(damage=damage, broken=broken, recoil=recoil, weapon_wear=weapon_wear)
+
+
+def _strike_cost(
+    sheet: CharacterSheet,
+    weapon: ItemInstance | None,
+    toughness: Decimal,
+    damage_type: DamageType | None,
+) -> tuple[int, int]:
+    """What a strike costs the striker: the recoil a bare hand takes into her health, or the
+    wear a weapon takes in its durability."""
+    from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
+    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
+
     if weapon is None:
         recoil = recoil_damage(
             striking_toughness=toughness_level(sheet, damage_type=damage_type),
@@ -314,11 +325,11 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
         )
         if recoil:
             recoil = apply_resolved_damage(sheet.character, recoil, damage_type, lethal=False)
-    else:
-        weapon_wear = recoil_damage(
-            striking_toughness=Decimal(weapon.template.item_level or 0),
-            struck_toughness=toughness,
-        )
-        if weapon_wear:
-            decrement_item_durability(item_instance=weapon, amount=weapon_wear)
-    return ThingStrike(damage=damage, broken=broken, recoil=recoil, weapon_wear=weapon_wear)
+        return recoil, 0
+    weapon_wear = recoil_damage(
+        striking_toughness=Decimal(weapon.template.item_level or 0),
+        struck_toughness=toughness,
+    )
+    if weapon_wear:
+        decrement_item_durability(item_instance=weapon, amount=weapon_wear)
+    return 0, weapon_wear
