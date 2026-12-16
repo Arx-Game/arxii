@@ -32,7 +32,10 @@ class AccountFormCommand(ArxCommand):
             parsed = parse_line(self.caller, self, self.args or "", self.switches)
         except InputRefused as refused:
             raise CommandError(refused.user_message, plain=True) from refused
-        result = parsed.action().run(
+        # A form names a concrete action, whose dataclass fields all carry defaults; ty reads
+        # ``type[Action]`` and sees the base's required fields.
+        action = parsed.action()  # ty: ignore[missing-argument]
+        result = action.run(
             actor=None,
             account=self._account(),
             viewer=self.caller,
