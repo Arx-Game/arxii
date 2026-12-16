@@ -10,7 +10,8 @@ can't drift. ``CmdSheet`` dispatches ``sheet/<section>`` here; bare ``sheet`` sh
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
 
@@ -20,7 +21,6 @@ from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
-    from evennia import Command
 
     from world.character_sheets.models import CharacterSheet
     from world.character_sheets.types import (
@@ -40,11 +40,22 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
     from world.secrets.models import Secret, SecretKnowledge
 
+
+@dataclass(frozen=True)
+class SheetRequest:
+    """What a section is asked about: the object the line was typed at, the account behind it
+    and the text after the section (a character's name, or a request's own words)."""
+
+    caller: Any
+    account: Any
+    args: str = ""
+
+
 _UNKNOWN = "Unknown"
 _NO_IDENTITY = "You have no active character to view sections with."
 
 
-def _viewer_sheet(command: Command) -> CharacterSheet:
+def _viewer_sheet(command: SheetRequest) -> CharacterSheet:
     """The viewing character's sheet: the puppet when the command runs as one, else the
     character the account has selected (#5288; ``account.puppet`` is a list under
     multisession mode). Raises ``CommandError`` when there is neither."""
@@ -64,7 +75,9 @@ def _viewer_sheet(command: Command) -> CharacterSheet:
         raise CommandError(_NO_IDENTITY) from exc
 
 
-def _resolve_target(command: Command, name: str) -> tuple[CharacterSheet | None, Persona | None]:
+def _resolve_target(
+    command: SheetRequest, name: str
+) -> tuple[CharacterSheet | None, Persona | None]:
     """The sheet a typed name asks about, and the face when only the face was found.
 
     ``(None, None)`` when the search fails (already notified). A face is given back when the
@@ -83,7 +96,7 @@ def _resolve_target(command: Command, name: str) -> tuple[CharacterSheet | None,
         return None, None
 
 
-def _render_secret_section(command: Command) -> list[str]:
+def _render_secret_section(command: SheetRequest) -> list[str]:
     """The secrets section: your own secrets, or the ones you know about another character (#1334).
 
     Mirrors the web Secrets tab. Your own show in full; secrets about others render any layer you
@@ -163,7 +176,7 @@ def _render_known(held_rows: QuerySet[SecretKnowledge]) -> list[str]:
     return lines
 
 
-def _render_renown_section(command: Command) -> list[str]:
+def _render_renown_section(command: SheetRequest) -> list[str]:
     """The renown section: your standing — prestige, fame tier, society reputations (#676).
 
     Mirrors the web Renown tab (the owner's ``RenownPanel``) for your active character. Viewing
@@ -196,7 +209,7 @@ def _format_renown(payload: dict) -> list[str]:
     return lines
 
 
-def _render_relationships_section(command: Command) -> list[str]:
+def _render_relationships_section(command: SheetRequest) -> list[str]:
     """The relationships section: your side of each tie (#3957).
 
     Mirrors the telnet ``relationship list`` read: one line per side, its labels,
@@ -249,7 +262,7 @@ def _format_relationships(relationships: list) -> list[str]:
     return lines
 
 
-def _render_standing_section(command: Command) -> list[str]:
+def _render_standing_section(command: SheetRequest) -> list[str]:
     """The standing section: your formal positions in organizations (societies app).
 
     Your **organizational** standing — org memberships (with rank titles) and org reputations —
@@ -296,7 +309,7 @@ def _format_standing(memberships: list, reputations: list) -> list[str]:
     return lines
 
 
-def _render_covenant_section(command: Command) -> list[str]:
+def _render_covenant_section(command: SheetRequest) -> list[str]:
     """The covenant section: your covenant membership(s) and role (covenants app).
 
     Each active covenant assignment with its role, rank, and which one you're currently *engaged*
@@ -332,7 +345,7 @@ def _format_covenant(assignments: list) -> list[str]:
     return lines
 
 
-def _render_titles_section(command: Command) -> list[str]:
+def _render_titles_section(command: SheetRequest) -> list[str]:
     """The titles section: the earned, displayable titles your active character holds (#1522).
 
     Mirrors the web Titles tab. Titles are cosmetic — the mechanical reward attached to the
@@ -357,7 +370,7 @@ def _format_titles(titles: list) -> list[str]:
     return lines
 
 
-def _render_crime_section(command: Command) -> list[str]:
+def _render_crime_section(command: SheetRequest) -> list[str]:
     """The crime section (#1765): where your active persona is wanted, and for what.
 
     Mirrors the web Crime tab. Self-only by construction — it renders the *viewing*
@@ -387,7 +400,7 @@ def _render_crime_section(command: Command) -> list[str]:
     return lines
 
 
-def _render_distinction_section(command: Command) -> list[str]:
+def _render_distinction_section(command: SheetRequest) -> list[str]:
     """The distinctions section (#1446): the active character's distinctions.
 
     Mirrors the web Distinctions tab — both faces read ``_build_distinctions``. Self-only
@@ -496,7 +509,7 @@ def _render_perk(perk: TechniquePerkPayload) -> list[str]:
     return lines
 
 
-def _render_magic_section(command: Command) -> list[str]:
+def _render_magic_section(command: SheetRequest) -> list[str]:
     """The magic section (#1446): the active character's spellbook/status view.
 
     Mirrors the web Magic tab — both faces read ``_build_magic``. The sheet describes; the
@@ -569,7 +582,7 @@ def _render_magic_resonances(resonances: list[ResonanceBalanceEntry]) -> list[st
     ]
 
 
-def _render_status_section(command: Command) -> list[str]:
+def _render_status_section(command: SheetRequest) -> list[str]:
     """The status section (#1446): condition, purse, and AP for the active character.
 
     Mirrors the web Status panel — health/stamina/anima render as WORDS (wound bands,
@@ -626,7 +639,7 @@ def _parent_line(edge: ParentageEdgeType) -> str:
     return f"  {label}: {edge.parent.display_name}{qualifier}"
 
 
-def _render_family_section(command: object) -> list[str]:
+def _render_family_section(command: SheetRequest) -> list[str]:
     """``sheet/family`` (#2062) — the viewer's own visible kin, walked live.
 
     Shows what THIS character knows: the public record plus hidden truths
@@ -692,7 +705,7 @@ def _render_family_section(command: object) -> list[str]:
 # SECTION_NAMES for the overview footer). Aliases (secret/secrets) map to the same renderer.
 
 
-def _render_house_section(command: object) -> list[str]:
+def _render_house_section(command: SheetRequest) -> list[str]:
     """``sheet/house`` (#1884) — the character's house: fealty, titles, tidings."""
     character = command.caller
     sheet = character.character_sheet
@@ -737,7 +750,7 @@ def _render_house_section(command: object) -> list[str]:
 
 
 def _identity_revealed_to(
-    command: Command, viewer: CharacterSheet, target: CharacterSheet, face: Persona | None
+    command: SheetRequest, viewer: CharacterSheet, target: CharacterSheet, face: Persona | None
 ) -> bool:
     """Whether the viewing character may see who is behind the face asked about.
 
@@ -763,7 +776,7 @@ def _identity_revealed_to(
     )
 
 
-def _render_known_section(command: Command) -> list[str]:
+def _render_known_section(command: SheetRequest) -> list[str]:
     """``sheet/known [character]`` (#5381): the likes, struggles and goals a character is
     known for, as someone who is neither their player nor staff reads them.
 
@@ -803,7 +816,7 @@ def _render_known_section(command: Command) -> list[str]:
     return lines
 
 
-def _render_request_section(command: Command) -> list[str]:
+def _render_request_section(command: SheetRequest) -> list[str]:
     """``sheet/request``: submit, cancel, approve or deny sheet-update requests (#2628)."""
     from commands.sheet_request import SheetRequestDesk  # noqa: PLC0415
 

@@ -268,10 +268,11 @@ action" alone is not one: a listing gets a thin listing action (`Form("", ListXA
 family with five or fewer service-calling sub-verbs gets a thin action per sub-verb. These
 stay, with the reason each carries:
 
-- **Account commands, no acting character** (`conversion`, `seance`, `wedding`, `petition`,
-  `account`, `roster`, `sheet`, `page`, `prompt reply`, `reboot`, `ic`, `characters`,
+- **Account commands, no acting character** (`conversion`, `seance`, `wedding`, `page`,
   `channel`, `CmdAccounts`): they answer for the account before or without any character, so
-  there is no actor for an action to run as.
+  there is no actor for an action to run as. The account commands in `commands/account/`
+  (`account`, `roster`, `petition`, `@ic`, `@characters`, `sheet`, `prompt reply`, `@reboot`)
+  do declare forms: see "Account commands" below.
 - **`CmdExit`**: an exit's command takes no typed input; the exit it belongs to is the target.
 - **`CmdNoMatch`**: the system command that answers a line no command matched, so there is no
   line of its own to read.
@@ -284,10 +285,39 @@ stay, with the reason each carries:
   `CmdDig`, `CmdOpen`, `CmdLink`, `CmdUnlink`, `CmdSetHelp`): staff commands on Evennia's own
   lhs/rhs parser that write through Arx services; every behaviour in `commands/CLAUDE.md` is
   kept.
-- **`story`** (21 sub-verbs), **`technique`** (10 draft sub-verbs) and **`mission`**
-  (report, invite, respond, take): no action yet; each sub-verb calls its services directly,
-  with the permission check in the command. Moving those checks out is older debt and would
-  touch REST permission classes the spec leaves alone.
+
+## Account commands
+
+An account command in `commands/account/` subclasses `AccountFormCommand`
+(`commands/account/base.py`). It declares forms like any other command, so its line is read by
+the same rules and `help` prints the generated usage lines. The form's action runs
+account-authorized, `run(actor=None, account=<the account>)`, with the object the line was typed
+at as `viewer` and the session; those come from the command, never a client, and these actions
+(`actions/definitions/account_commands.py`, `sheet_commands.py`) are not in the registry, so the
+web never dispatches them. `petition` and `roster` read `status` as a sub-verb, `account email
+<address>` as another; `sheet/<section>` is one form per section switch with the section preset.
+`prompt reply` is typed `prompt reply key=<prompt> answer=<answer>`: two free-text inputs cannot
+sit side by side in a head, so each takes a named clause.
+
+## `story`, `gm technique` and `mission`
+
+Each sub-verb reads its line through a form and reaches an action that holds the permission
+check and calls the same services as before: `actions/definitions/story_commands.py`,
+`gm_technique.py` and `mission_commands.py`, all on `CommandLinesAction`
+(`command_lines.py`), whose `perform()` returns the lines the player is told and whose
+`CommandError` is the refusal. Typed words that changed so every form could be read:
+
+- `story signoff <beat>=<subject>` with `/withdraw` (it was `signoff <beat> <subject> [withdraw]`),
+  and a subject kind is `kind=<kind> subject=<text>` (`story protect 3 add kind=npc_fate
+  subject=Ysmay`, `story clearance request kind=personal_jeopardy subject=Ysmay scope=harm`).
+- `story clearance resolve <id> grant` and `deny` are two forms, and `story clearance list pending`
+  and `story crossover list pending` are forms of their own.
+- `gm technique set` words: `effect=`, `category=`, `anima=` and `pool=` (they were
+  `effect_type=`, `action_category=`, `anima_cost=` and `consequence_pool=`; no typed word holds
+  an underscore).
+- `mission` reads a mission and an invite by the number the journal prints, an option by the
+  number `mission beat` prints (`mission resolve 12 option=1 invoke=Ombrin line=A hush falls`,
+  `mission invite Ysmay to 12`, `mission tale 12=<words>`, `mission report 12 style=humble`).
 
 ## Tests
 

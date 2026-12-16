@@ -468,7 +468,7 @@ When the Sineater `prompt reply`s with their commitment, the bonus is added to t
 
 ### 8.2 Decline path
 
-If the Sineater declines (`prompt reply <key> 0`) or isn't reachable, the resist check proceeds unchanged. The Sinner's stage advance fires per Scope 7's normal logic. This is by design — the dramatic prompt is opt-in, and a decline produces a real narrative consequence (the Sinner advances). Both choices have IC weight.
+If the Sineater declines (`prompt reply key=<key> answer=0`) or isn't reachable, the resist check proceeds unchanged. The Sinner's stage advance fires per Scope 7's normal logic. This is by design — the dramatic prompt is opt-in, and a decline produces a real narrative consequence (the Sinner advances). Both choices have IC weight.
 
 ---
 

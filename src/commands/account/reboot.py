@@ -2,16 +2,14 @@
 
 from typing import ClassVar
 
-from commands.command import Command
-from evennia_extensions.reboot import request_reboot
+from actions.definitions.account_commands import RebootAction
+from commands.account.base import AccountFormCommand
+from commands.syntax.forms import Form
 
 
-class CmdReboot(Command):  # noqa: COMMAND_FORMS - an account command: a staffer restarts the game before any character acts, so there is no actor
+class CmdReboot(AccountFormCommand):
     """
     Restart the whole game: both the Server and the Portal.
-
-    Usage:
-        @reboot
 
     Everyone is told, both daemons stop, and the box's watchdog starts the
     game again within about a minute. Use this when the Portal has to reload
@@ -27,11 +25,4 @@ class CmdReboot(Command):  # noqa: COMMAND_FORMS - an account command: a staffer
     aliases: ClassVar[list[str]] = []
     locks = "cmd:perm(reboot) or perm(Developer)"
     help_category = "System"
-
-    def func(self) -> None:
-        """Record the request, announce it, and shut both daemons down."""
-        # Same guard as Evennia's @shutdown: only a connected staffer reboots.
-        if not self.caller.sessions.get():
-            return
-        self.caller.msg("Restarting the game: both daemons stop now and come back shortly.")
-        request_reboot(requested_by=self.caller.name)
+    forms = (Form("", RebootAction),)

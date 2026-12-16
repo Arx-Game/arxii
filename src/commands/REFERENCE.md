@@ -1587,6 +1587,15 @@ read it when working on a specific command. The traps that apply to every comman
   #3657 tranche 13); the hand-built `tests/test_desc_command.py` and
 
 ### Account Commands (`account/`)
+Every command here is an `AccountFormCommand` (`account/base.py`): forms for parsing and help,
+and a thin account-authorized action (`actions/definitions/account_commands.py`,
+`sheet_commands.py`) that runs with `actor=None` and the account passed by the command. They are
+typed in `integration_tests/test_account_commands_journeys.py`; the hand-built
+`account/tests/test_staff_contact.py` and `test_prompt_reply.py` are gone, and `test_reboot.py`
+keeps only the lock and cmdset checks. `prompt reply` is `prompt reply key=<prompt>
+answer=<answer>`. `sheet`'s overview and sections run in `SheetView` (`account/sheet.py`), which
+`SheetAction` builds; `sheet/<section>` is one form per switch, so an unknown section shows the
+generated usage lines.
 - **`account_info.py`**: `CmdAccount` (`@account`/`account`) — bare shows account information
   display; `account email <address>` (#2122) sets/updates the account's primary allauth
   `EmailAddress` and (re)sends the confirmation email — the telnet path to satisfy
@@ -1614,7 +1623,8 @@ read it when working on a specific command. The traps that apply to every comman
   collision noted under `evennia_overrides/system.py` came to light. An account command
   reached through a character answers the account (`self.caller.msg` goes to the account's
   sessions, the same screen on telnet).
-- **`character_switching.py`**: `CmdIC`, `CmdCharacters` — character switching
+- **`character_switching.py`**: `CmdIC` (`@ic <character>`, the whole name or the start of one) and
+  `CmdCharacters` — character switching, both over `PuppetCharacterAction` and `CharacterListAction`
 - **`reboot.py`**: `CmdReboot` (`@reboot`, `perm(reboot) or perm(Developer)`, #4001) — stop
   and restart BOTH Evennia daemons from inside the game. Thin over
   `evennia_extensions.reboot.request_reboot`: announce, write

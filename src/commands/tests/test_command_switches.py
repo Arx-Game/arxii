@@ -154,8 +154,9 @@ class TypedSwitchTests(TestCase):
         """A mistyped section is refused, never answered with the overview instead."""
         replies = _typed(self.speaker.account, "sheet/typo")
 
-        assert len(replies) == 1
-        assert replies[0].startswith("No sheet section 'typo'.")
+        text, options = replies[0]
+        assert "@sheet secret <character>" in text
+        assert options == {"type": "error"}
 
 
 _READS_SWITCHES = re.compile(r"\.switches\b")
