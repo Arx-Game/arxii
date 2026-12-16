@@ -21,9 +21,9 @@ holder's level; every other kind takes flat amounts only.
   same Large distinction counts its flat +1, so it does what the unsized one does.
 * Succor's partial stops 50% of the hazard's 40; a Large protection distinction makes it 60%,
   so 16 reaches Hobb. That flat 16 then meets his toughness as every flat amount does: it reads
-  as a damage level of 1.58 (between the middles of levels 1 and 2), his toughness is level 0,
-  the gap of 1.58 takes 19.17 percent off, and 13 lands. Without the distinction 20 reaches him,
-  reads as level 2.16, the gap takes 13.4 percent off, and 17 lands. With the base raised to 95,
+  as a damage level of 1.58 (between the middles of levels 1 and 2), his toughness is half a
+  level (a level 1 character's own, 18 points on the seeded ladder), the gap of 1.08 takes 24.17
+  percent off (25 at a gap of 1, 15 at a gap of 2), and 12 lands. With the base raised to 95,
   the same distinction stops everything: 100% is the cap.
 """
 
@@ -54,9 +54,9 @@ from world.seeds.modifier_values import seed_modifier_value_tables
 LEVEL = 11
 LARGE_TO_HIT_AT_11 = 16
 LARGE_PROTECTION_AT_11 = 10
-#: What lands of the hazard's 16 after Large protection: the amount's 19.17 percent mitigation
-#: (see the module docstring) leaves 12.93, which rounds to 13.
-LANDS_WITH_LARGE_PROTECTION = 13
+#: What lands of the hazard's 16 after Large protection: the amount's 24.17 percent mitigation
+#: (see the module docstring) leaves 12.13, which rounds to 12.
+LANDS_WITH_LARGE_PROTECTION = 12
 BIG_HEALTH = 100_000
 
 
