@@ -103019,23 +103019,6 @@ components:
         * `condition` - condition
         * `alteration` - alteration
         * `wound` - wound
-    TargetFilters:
-      type: object
-      description: Read-only serializer for TargetFilters — boolean filter flags.
-      properties:
-        in_same_scene:
-          type: boolean
-          readOnly: true
-        exclude_self:
-          type: boolean
-          readOnly: true
-        must_be_conscious:
-          type: boolean
-          readOnly: true
-      required:
-      - exclude_self
-      - in_same_scene
-      - must_be_conscious
     TargetKindDdaEnum:
       enum:
       - none
@@ -103079,8 +103062,7 @@ components:
       - target
     TargetSpec:
       type: object
-      description: Read-only serializer for TargetSpec — entity kind + cardinality
-        + filters.
+      description: Read-only serializer for TargetSpec — entity kind + cardinality.
       properties:
         kind:
           type: string
@@ -103088,13 +103070,8 @@ components:
         cardinality:
           type: string
           readOnly: true
-        filters:
-          allOf:
-          - $ref: '#/components/schemas/TargetFilters'
-          readOnly: true
       required:
       - cardinality
-      - filters
       - kind
     TargetTypeFedEnum:
       enum:

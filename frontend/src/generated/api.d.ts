@@ -56762,12 +56762,6 @@ export interface components {
      * @enum {string}
      */
     TargetEffectTypeEnum: 'condition' | 'alteration' | 'wound';
-    /** @description Read-only serializer for TargetFilters — boolean filter flags. */
-    TargetFilters: {
-      readonly in_same_scene: boolean;
-      readonly exclude_self: boolean;
-      readonly must_be_conscious: boolean;
-    };
     /**
      * @description * `none` - None
      *     * `room` - Room
@@ -56786,11 +56780,10 @@ export interface components {
       groups: components['schemas']['MenuGroup'][];
       entries: components['schemas']['MenuEntry'][];
     };
-    /** @description Read-only serializer for TargetSpec — entity kind + cardinality + filters. */
+    /** @description Read-only serializer for TargetSpec — entity kind + cardinality. */
     TargetSpec: {
       readonly kind: string;
       readonly cardinality: string;
-      readonly filters: components['schemas']['TargetFilters'];
     };
     /**
      * @description * `persona` - Persona
