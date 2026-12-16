@@ -29,6 +29,7 @@ from world.checks.test_helpers import force_check_outcome, force_every_check_out
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionInstanceFactory,
+    ConditionStageFactory,
     ConditionTemplateFactory,
 )
 from world.forms.constants import MarkingKind
@@ -75,6 +76,9 @@ SIGHT_TECHNIQUE = "<placeholder sight>"
 AURA = "Primal (most), Abyssal (a fifth)."
 NOT_VISIBLE_LINE = "You can't see them from here."
 RESOLVES_LINE = "Your technique resolves."
+#: #5563: what others see of a staged condition, and of its second stage.
+DRINK_SEEN = "<is the worse for drink>"
+DRUNK_SEEN = "<cannot stand straight>"
 
 
 class _LookCase(JourneyCase):
@@ -202,6 +206,71 @@ class GlanceAndLookJourneyTests(_LookCase):
         self.assertIn(f"Oddities\n{SCAR_EYE}", self.told("glance Stag Mask"))
         # Under Oddities only: the status line does not print it again.
         self.assertEqual(self.told("look Stag Mask").count(SCAR_EYE), 1)
+
+
+class AStageShowsItsOwnLineJourneyTests(_LookCase):
+    """#5563: a look shows the line of the stage the bearer is in, when staff wrote one.
+
+    Rook carries a condition of two stages. The condition has a line for onlookers. Its
+    first stage has none of its own and its second stage has one.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        drink = ConditionTemplateFactory(
+            name="<drink>", is_visible_to_others=True, observer_description=DRINK_SEEN
+        )
+        self.tipsy = ConditionStageFactory(condition=drink, stage_order=1, severity_threshold=1)
+        self.drunk = ConditionStageFactory(
+            condition=drink, stage_order=2, severity_threshold=5, observer_description=DRUNK_SEEN
+        )
+        self.carried = ConditionInstanceFactory(
+            target=self.rook, condition=drink, current_stage=self.tipsy, severity=1
+        )
+
+    def reach(self, stage) -> None:
+        self.carried.current_stage = stage
+        self.carried.save(update_fields=["current_stage"])
+
+    def looked(self) -> str:
+        with force_every_check_outcome(self.success):
+            return self.told("look Stag Mask")
+
+    def seen_on_the_web(self) -> list[str]:
+        """What the web shows Wren of the conditions on the face she looks at."""
+        response = self.api(self.account_of(self.wren)).get(
+            "/api/conditions/character/observed/",
+            {"target_persona_id": self.mask.pk},
+            HTTP_X_CHARACTER_ID=str(self.wren.pk),
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row["description"] for row in response.json()]
+
+    def test_a_stage_with_no_line_of_its_own_shows_the_conditions_line(self) -> None:
+        looked = self.looked()
+
+        self.assertIn(DRINK_SEEN, looked)
+        self.assertNotIn(DRUNK_SEEN, looked)
+        self.assertEqual(self.seen_on_the_web(), [DRINK_SEEN])
+
+    def test_a_stage_with_its_own_line_shows_that_line_in_place_of_the_conditions(self) -> None:
+        self.reach(self.drunk)
+
+        looked = self.looked()
+
+        self.assertIn(DRUNK_SEEN, looked)
+        self.assertNotIn(DRINK_SEEN, looked)
+        self.assertIn(DRUNK_SEEN, strip_ansi(self.telnet(self.rook, "look me")))
+        self.assertEqual(self.seen_on_the_web(), [DRUNK_SEEN])
+
+    def test_falling_back_a_stage_shows_the_conditions_line_again(self) -> None:
+        self.reach(self.drunk)
+        self.reach(self.tipsy)
+
+        looked = self.looked()
+
+        self.assertIn(DRINK_SEEN, looked)
+        self.assertNotIn(DRUNK_SEEN, looked)
 
 
 class CastSightJourneyTests(_LookCase):
