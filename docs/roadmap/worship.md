@@ -186,7 +186,7 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
   never spent; three uses per being per game week, failures included. Room and mission log
   lines name the being (a secret faith's do not). Every favor source now earns at the earning
   rate (100% + 100% for the being's Chosen + favor earning modifiers). Web picker beside each
-  check, telnet `invoke` and `/invoke <being>[=<line>]`, Devotion config admin, the
+  check, telnet `invoke` and `invoke=<being> [line=<line>]`, Devotion config admin, the
   Distinction Builder's favor targets. ADR-4333-A.
 - **Favor with beings, slice 2: pledges and sacrifices (#4333, #4362):** a character pledges
   to a being (one of its authored pledge types: a favor target within a span of game weeks,

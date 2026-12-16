@@ -11395,7 +11395,7 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `invocation_services.invocation_difficulty`, `invocation_refusal`, `invoke_favor`
   (returns the FAVOR `ModifierContribution`), `invocation_options`. Wired into mission option
   checks, scene self-checks and scene action requests; `GET /api/worship/beings/
-  invocation-options/`; telnet `invoke` and `/invoke <being>[=<line>]`.
+  invocation-options/`; telnet `invoke` and `invoke=<being> [line=<line>]`.
 - **Pledges and sacrifices** (#4333 slice 2, ADR-4362): `Pledge` (a being's pledge type:
   favor target, span in game weeks, a tier 1 or 2 closing rite; credited content),
   `PledgeDetails` (the PLEDGE `Project`'s sidecar: sheet, pledge, prayer, closing

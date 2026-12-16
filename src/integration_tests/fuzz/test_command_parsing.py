@@ -1038,7 +1038,7 @@ def _printed_line_filled(command: type[ArxCommand], form: Form) -> tuple[str, di
     shown on it is given: ``<name>`` becomes a word made from the name, a choice its first
     member, a number ``1``. Brackets are dropped, as a player drops them."""
     printed = usage_line(command, form)
-    typed = printed[len(command.key) + sum(len(f"[/{flag}]") for flag in form.flags) :]
+    typed = printed[len(form.verb or command.key) + sum(len(f"[/{flag}]") for flag in form.flags) :]
     given: dict[str, str] = {}
 
     def fill(found: re.Match[str]) -> str:

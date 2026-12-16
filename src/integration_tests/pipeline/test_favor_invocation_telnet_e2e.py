@@ -2,7 +2,7 @@
 
 Drives the real commands: ``invoke`` (what a character can call on and how hard),
 ``mission resolve <id> option=<n> invoke=<being> line=<words>``, ``check <name> band=<band>
-invoke=<being>`` and ``persuade <character> /invoke <being>``. Rolls are pinned at
+invoke=<being>`` and ``persuade <character> invoke=<being>``. Rolls are pinned at
 ``world.checks.services.perform_check`` / the mission option's own check; the
 rest is the service path the web uses. An onlooker's telnet session is checked
 for exactly the room lines.

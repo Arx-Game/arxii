@@ -64,12 +64,12 @@ class CmdInvoke(ArxCommand):
     a bonus to the check you declared it on. Favor is not spent, but each call
     uses one of the week's invocations for that being, even a failed one.
 
-    To call on a being, add '/invoke <being>[=<line>]' to the check:
-        check <name> [at <band>] /invoke <being>[=<line>]
-        check answer <call-id> /invoke <being>[=<line>]
-        mission resolve <id> <n>/invoke <being>[=<line>]
-        mission pick <id> <n>/invoke <being>[=<line>]
-        persuade <character> invoke=<being> [line=<line>]   (and the other social actions)
+    To call on a being, add 'invoke=<being> [line=<words>]' to the check:
+        check <name> invoke=<being> [line=<words>] [band=<band>]
+        check answer <call-id> invoke=<being> [line=<words>]
+        mission resolve <mission> invoke=<being> [line=<words>] option=<n>
+        mission pick <mission> invoke=<being> [line=<words>] option=<n>
+        persuade <character> invoke=<being> [line=<words>]   (and the other social actions)
 
     The line is optional and describes how it shows; the room sees it, except
     for a secret faith, where the room hears only that you call on something.

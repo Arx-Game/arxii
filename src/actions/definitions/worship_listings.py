@@ -256,7 +256,7 @@ class InvocationOptionsAction(Action):
             lines.extend(_render_invocation_option(option, detailed=being is not None))
         bonuses = " · ".join(_bonus_text(row) for row in invocation_bonus_table(sheet))
         lines.append(f"Bonus to the next check for each result: {bonuses}")
-        lines.append("Add '/invoke <being>[=<line>]' to a check to call on one.")
+        lines.append("Add 'invoke=<being> [line=<words>]' to a check to call on one.")
         return ActionResult(success=True, message="\n".join(lines))
 
 

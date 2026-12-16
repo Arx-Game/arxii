@@ -5,7 +5,7 @@ she has shared scenes with for months, makes her a riding coat marked as made fo
 commissions his Kestrel work and writes the coat's name herself. She also wears a Kestrel
 brooch bought off a stall for a great deal of silver. Every step goes through the real
 commands and actions (`craft create`, `give`, `market/commission`, `wear`, `invoke`,
-`check ... /invoke`, `sacrifice`) and reads back the ease, the record the GM's page shows,
+`check ... invoke=`, `sacrifice`) and reads back the ease, the record the GM's page shows,
 the earning rate, and what the pieces fed her once the trickle has run.
 """
 
