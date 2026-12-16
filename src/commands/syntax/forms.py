@@ -153,12 +153,19 @@ class Form:
 
     ``sub_verb`` is a word after the verb (``org invite ...``) or a switch of it
     (``market/finish ...``): either spelling reaches the form.
+
+    ``verb`` is an alias of the command that has forms of its own (``identify`` for ``study``):
+    a line typed under that alias reads only the forms that name it, and a line typed under any
+    other verb never reads them. ``sets`` presets inputs as if the player had typed them
+    (``study``'s ``purpose`` for ``sense``), so a preset is found and checked by the same shape.
     """
 
     pattern: str
     action: type[Action]
     _: KW_ONLY
     sub_verb: str | None = None
+    verb: str | None = None
+    sets: tuple[tuple[str, str], ...] = ()
     head: tuple[Slot | Word, ...] = field(init=False, repr=False, compare=False)
     clauses: tuple[Clause, ...] = field(init=False, repr=False, compare=False)
 
@@ -199,6 +206,10 @@ class Form:
             kind = self.action.inputs.get(name)
             if kind is None or isinstance(kind, Flag):
                 msg = f"Form {self.pattern!r}: {name!r} is not an input a line can place."
+                raise ValueError(msg)
+        for name, _typed in self.sets:
+            if name not in self.action.inputs or name in placed:
+                msg = f"Form {self.pattern!r}: {name!r} is not an input to preset."
                 raise ValueError(msg)
         self._validate_text()
         self._validate_head_reads()
@@ -573,7 +584,7 @@ def _read_form(
     seen: dict[str, bool] = {}
     leftmost: _Read | None = None
     for typed in _reads(form, text):
-        read = _Read(form, {**typed, **options, **flags})
+        read = _Read(form, {**typed, **options, **flags, **dict(form.sets)})
         leftmost = leftmost or read
         if first is None or first not in typed:
             return read, True
@@ -613,7 +624,7 @@ def parse_line(
     text = (args or "").strip()
     last: _Read | None = None
     unread: list[Form] = []
-    for form in command.forms:
+    for form in _forms_for_verb(command):
         outcome = _read_form(actor, form, text, switches)
         if outcome is None:
             if _sub_verb_unread(form, switches, text):
@@ -631,6 +642,15 @@ def parse_line(
     _bind(actor, last)
     first = last.form.deciding_input
     raise not_found(str(last.typed.get(first or "", text)))
+
+
+def _forms_for_verb(command: ArxCommand) -> tuple[Form, ...]:
+    """The forms the verb the player typed reads: an alias that has forms of its own reads
+    only those, and every other verb reads the forms that name none."""
+    claimed = {form.verb for form in command.forms if form.verb}
+    typed = (command.cmdname or command.key).lower()
+    wanted = typed if typed in claimed else None
+    return tuple(form for form in command.forms if form.verb == wanted)
 
 
 def _sub_verb_unread(form: Form, switches: Sequence[str], text: str) -> bool:
@@ -668,4 +688,4 @@ def _usage_shown(command: ArxCommand, unread: list[Form]) -> str:
     shown = [form for form in unread if form.sub_verb == unread[0].sub_verb]
     if shown:
         return "\n".join(usage_line(type(command), form) for form in shown)
-    return "\n".join(usage_lines(type(command)))
+    return "\n".join(usage_lines(type(command), _forms_for_verb(command)))

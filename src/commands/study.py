@@ -2,7 +2,8 @@
 
 ``study`` reads its line through its forms. ``identify`` and ``sense`` are aliases that ask a
 named question: ``identify <name>[=<guess>]`` studies for identity, ``sense <name>`` for mood.
-They keep their own reading of the line, which presets the question.
+Each has forms of its own that preset the question, so a name that is not there is refused
+with the one shared line, as ``study`` refuses it.
 
 Forms:
 
@@ -19,19 +20,10 @@ Forms:
 
 from __future__ import annotations
 
-from typing import Any
-
-from actions.constants import ActionBackend
 from actions.definitions.study import StudyAction, StudyItemAction
-from actions.player_interface import dispatch_player_action
-from actions.types import ActionRef, ActionResult
 from commands.command import ArxCommand
-from commands.exceptions import CommandError
 from commands.syntax.forms import Form
 from world.forms.constants import StudyKind
-
-_IDENTIFY_WHOM = "Usage: identify <name>[=<guess>]"
-_SENSE_WHOM = "Usage: sense <name>"
 
 # The verbs this command answers to.
 _STUDY_VERB = "study"
@@ -59,37 +51,12 @@ class CmdStudy(ArxCommand):
         Form("<opponent> for threat", StudyAction),
         Form("<target> [with <sight>] [for <purpose>]", StudyAction),
         Form("<item> [for <purpose>]", StudyItemAction),
+        Form("<target>", StudyAction, verb=_IDENTIFY_VERB, sets=(("purpose", StudyKind.IDENTITY),)),
+        Form(
+            "<target>=<guess>",
+            StudyAction,
+            verb=_IDENTIFY_VERB,
+            sets=(("purpose", StudyKind.IDENTITY),),
+        ),
+        Form("<target>", StudyAction, verb=_SENSE_VERB, sets=(("purpose", StudyKind.MOOD),)),
     )
-
-    def _execute(self) -> None:
-        if (self.cmdname or _STUDY_VERB).lower() == _STUDY_VERB:
-            super()._execute()
-            return
-        # Through the dispatcher the web uses, so a study takes its turn in a scene round
-        # (``costs_turn``) on telnet too (#5350).
-        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=self.action.key)
-        result = dispatch_player_action(
-            self.caller, ref, self.resolve_action_args(), from_telnet=True
-        ).detail
-        if isinstance(result, ActionResult) and result.message:
-            self.send_result(result.message, failed=not result.success)
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        """The kwargs of ``identify`` and ``sense``, which preset the question."""
-        if (self.cmdname or _STUDY_VERB).lower() == _IDENTIFY_VERB:
-            return self._identify_args()
-        target = self.search_or_raise(self.require_args(_SENSE_WHOM))
-        return {"target": target, "purpose": StudyKind.MOOD}
-
-    def _identify_args(self) -> dict[str, Any]:
-        args = self.require_args(_IDENTIFY_WHOM)
-        target_name, _sep, guess = args.partition("=")
-        if not target_name.strip():
-            raise CommandError(_IDENTIFY_WHOM)
-        kwargs: dict[str, Any] = {
-            "target": self.search_or_raise(target_name.strip()),
-            "purpose": StudyKind.IDENTITY,
-        }
-        if guess.strip():
-            kwargs["guess"] = guess.strip()
-        return kwargs

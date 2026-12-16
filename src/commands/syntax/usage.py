@@ -8,6 +8,7 @@ out.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import inspect
 from typing import TYPE_CHECKING
 
@@ -74,7 +75,7 @@ def _option_text(form: Form) -> str:
 def usage_line(command: type[ArxCommand], form: Form) -> str:
     """The line one form is typed as: the switches, the words, the options."""
     flags = "".join(f"[/{flag}]" for flag in form.flags)
-    line = command.key + flags
+    line = (form.verb or command.key) + flags
     if form.sub_verb:
         line += f" {form.sub_verb}"
     head = _head_text(form)
@@ -88,13 +89,14 @@ def usage_line(command: type[ArxCommand], form: Form) -> str:
     return line + _clause_text(form) + _option_text(form)
 
 
-def usage_lines(command: type[ArxCommand]) -> list[str]:
+def usage_lines(command: type[ArxCommand], forms: Sequence[Form] | None = None) -> list[str]:
     """One usage line per form, as the player types it: the switches, the words, the options.
 
-    Two forms that read the same are listed once.
+    Two forms that read the same are listed once. ``forms`` narrows the list to the forms a
+    typed verb reads; left out, every form of the command is listed.
     """
     lines: list[str] = []
-    for form in command.forms:
+    for form in command.forms if forms is None else forms:
         line = usage_line(command, form)
         if line not in lines:
             lines.append(line)

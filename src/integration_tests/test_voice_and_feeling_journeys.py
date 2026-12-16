@@ -118,8 +118,8 @@ class FeelingAndSensing(JourneyCase):
         self.assertIsNone(self.mood_of(self.ysmay))
 
     def test_sensing_a_mood_needs_the_empathy_and_a_check_and_names_its_target(self) -> None:
-        self.assertIn("Usage: sense <name>", self.telnet(self.wren, "sense"))
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.wren, "sense Nobody"))
+        self.assertIn("sense[/discreet][/tell] <target>", self.telnet(self.wren, "sense"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.wren, "sense Nobody"))
         self.assertIn("You lack the empathy to read others.", self.telnet(self.wren, "sense Ysmay"))
 
         self.give_empathy(self.wren)
@@ -129,7 +129,7 @@ class FeelingAndSensing(JourneyCase):
         # Someone who is not here is not read.
         elsewhere = self.make_room("The Cellar")
         self.make_player("Bram", room=elsewhere)
-        self.assertIn("Could not find 'Bram'.", self.telnet(self.wren, "sense Bram"))
+        self.assertIn("'Bram' not found.", self.telnet(self.wren, "sense Bram"))
 
     def test_a_sense_reads_the_mood_on_a_success_and_misses_on_a_failure(self) -> None:
         """A mood is a purpose of study (#5423): it reads the scene's one roll against the

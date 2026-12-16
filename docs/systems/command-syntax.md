@@ -136,6 +136,11 @@ verb with an optional sub-verb, the head, the clauses, then switches and `name=v
   form or the end of the line and keeps its spacing. Every clause of that form is then a
   `name=` word, so nothing a person writes in a sentence can cut the text short.
 - `sub_verb` is a word after the verb (`org invite ...`) or a switch of it (`market/finish`).
+- `verb` names an alias of the command that has forms of its own (`identify` and `sense` of
+  `study`). A line typed under that alias reads only the forms that name it, and is shown only
+  their usage; any other verb never reads them. `sets` presets inputs as if typed
+  (`sets=(("purpose", "mood"),)`), so a preset is found and checked by the input's own shape and
+  a name that is not there is refused with the same shared line `study` gives.
 - Typed words are plain words. No clause word, switch, option or sub-verb holds an underscore
   (`there=`, `/noabout`), and no input is named for a column or a number. An input that must
   keep a structured name carries a `label`, the word refusals and usage lines print, and a

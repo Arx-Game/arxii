@@ -371,6 +371,39 @@ class ASubVerbFormOwnsTheRefusalOfItsLine(unittest.TestCase):
         self.assertEqual(refusal_of(self.COMMAND, "Low Tide"), "'Low Tide' not found.")
 
 
+class AnAliasWithFormsOfItsOwnReadsOnlyThose(unittest.TestCase):
+    """Spec (the forms module): a line typed under an alias that names forms reads only those
+    forms, presets the inputs they set, and is shown only their usage; every other verb never
+    reads them."""
+
+    ASK = fake_action("ask", {"target": Target(called("Gate")), "purpose": Text(optional=True)})
+    COMMAND = fake_command(
+        Form("<target>", ASK),
+        Form("<target>", ASK, verb="sense", sets=(("purpose", "mood"),)),
+        key="study",
+    )
+
+    def read(self, verb: str, line: str) -> ParsedLine:
+        command = self.COMMAND()
+        command.cmdname = verb
+        return parse_line(ACTOR, command, line, [])
+
+    @given(verb=st.sampled_from(["study", "STUDY", "other"]))
+    def test_another_verb_reads_the_plain_forms_and_presets_nothing(self, verb: str) -> None:
+        self.assertEqual(self.read(verb, "Gate").kwargs, {"target": "Gate"})
+
+    def test_the_alias_presets_the_input_it_sets(self) -> None:
+        self.assertEqual(self.read("Sense", "Gate").kwargs, {"target": "Gate", "purpose": "mood"})
+
+    def test_the_alias_refuses_a_missing_name_and_a_bare_line_by_its_own_forms(self) -> None:
+        with self.assertRaises(InputRefused) as missing:
+            self.read("sense", "Moat")
+        self.assertEqual(missing.exception.user_message, "'Moat' not found.")
+        with self.assertRaises(InputRefused) as bare:
+            self.read("sense", "")
+        self.assertEqual(bare.exception.user_message, "sense <target>")
+
+
 class ClausesComeInAnyOrder(unittest.TestCase):
     """Spec: "Clauses. Each is a word and an input, and they come in any order." """
 

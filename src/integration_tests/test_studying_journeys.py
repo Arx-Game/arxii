@@ -456,6 +456,14 @@ class StudyingAPerson(StudyingScenario):
         self.assertEqual(capture.calls, [])
         self.assertEqual(PersonaDiscovery.objects.count(), 1)
 
+        # Nobody by that name is told as ``study`` tells it, with or without a guess.
+        for line in ("identify Nobody", "identify Nobody=Hobb", "study Nobody for identity"):
+            self.assertEqual("'Nobody' not found.", self.told(self.mira, line))
+        self.assertIn(
+            "identify[/discreet][/tell] <target>=<guess>", self.told(self.mira, "identify")
+        )
+        self.assertNotIn("study", self.told(self.mira, "identify"))
+
 
 class StudyingAThing(StudyingScenario):
     def test_only_the_people_a_credit_names_read_it_and_a_study_reads_it(self) -> None:

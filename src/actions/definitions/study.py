@@ -39,7 +39,7 @@ from actions.definitions.item_helpers import (
 )
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.errors import TARGET_UNAVAILABLE_MESSAGE, not_found_by_id
-from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Tool
+from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Text, Tool
 from actions.inputs.shapes import ItemSeen, KnownTechnique, OpponentInFight, PersonSeen, Shape
 from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.prerequisites import Prerequisite, resolve_actor_sheet
@@ -310,6 +310,8 @@ class StudyAction(Action):
         "opponent": Target(OpponentInFight(), optional=True),
         "sight": Tool(KnownTechnique(sight_only=True), optional=True, kwarg_for_web="technique_id"),
         "purpose": Record(StudyQuestion("target"), optional=True),
+        # What ``identify <name>=<guess>`` guesses the person is.
+        "guess": Text(optional=True),
         "discreet": Flag(),
         "tell": Flag(),
     }
