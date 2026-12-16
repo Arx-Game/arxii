@@ -201,6 +201,14 @@ class Form:
                 msg = f"Form {self.pattern!r}: {name!r} is not an input a line can place."
                 raise ValueError(msg)
         self._validate_text()
+        self._validate_head_reads()
+        for before, after in zip(self.head, self.head[1:], strict=False):
+            if isinstance(before, Slot) and isinstance(after, Slot):
+                msg = f"Form {self.pattern!r}: two inputs need a word between them."
+                raise ValueError(msg)
+
+    def _validate_head_reads(self) -> None:
+        """A head input reads no clause, since a clause may be left out."""
         clause_names = {clause.name for clause in self.clauses}
         for part in self.head:
             if not isinstance(part, Slot):
@@ -213,13 +221,9 @@ class Form:
             )
             if waits_on:
                 msg = (
-                    f"Form {self.pattern!r}: {part.name!r} reads {sorted(waits_on)[0]!r}, "
+                    f"Form {self.pattern!r}: {part.name!r} reads {min(waits_on)!r}, "
                     "which is a clause and may be left out."
                 )
-                raise ValueError(msg)
-        for before, after in zip(self.head, self.head[1:], strict=False):
-            if isinstance(before, Slot) and isinstance(after, Slot):
-                msg = f"Form {self.pattern!r}: two inputs need a word between them."
                 raise ValueError(msg)
 
     def _validate_text(self) -> None:
@@ -450,15 +454,21 @@ def _take_options(form: Form, text: str) -> tuple[dict[str, str], str]:
     if form.head_ends_in_text:
         return options, ""
     for start, end in reversed(cuts):
-        before = start
-        while before > 0 and text[before - 1].isspace():
-            before -= 1
-        after = end
-        if before == 0:
-            while after < len(text) and text[after].isspace():
-                after += 1
-        text = text[:before] + text[after:]
+        text = _without_span(text, start, end)
     return options, text
+
+
+def _without_span(text: str, start: int, end: int) -> str:
+    """``text`` with the token at ``start:end`` cut out, with the space before it. A token at
+    the very start takes the space after it instead."""
+    before = start
+    while before > 0 and text[before - 1].isspace():
+        before -= 1
+    after = end
+    if before == 0:
+        while after < len(text) and text[after].isspace():
+            after += 1
+    return text[:before] + text[after:]
 
 
 def _stray_name_word(read: _Read) -> bool:
@@ -600,35 +610,62 @@ def parse_line(
         InputRefused: With the generated usage lines when no form's words match, else with
             the shared refusal of the form the rule picked.
     """
-    from commands.syntax.usage import usage_line, usage_lines  # noqa: PLC0415 - usage reads forms
-
     text = (args or "").strip()
     last: _Read | None = None
     unread: list[Form] = []
     for form in command.forms:
         outcome = _read_form(actor, form, text, switches)
         if outcome is None:
-            if form.sub_verb and _split_switches(form, switches, text):
+            if _sub_verb_unread(form, switches, text):
                 unread.append(form)
             continue
         read, taken = outcome
         if taken:
-            if _missing_clause(read, bare=not text) is not None or _stray_name_word(read):
-                raise InputRefused(usage_line(type(command), form))
-            return ParsedLine(form.action, _bind(actor, read))
-        if last is None or form.sub_verb is not None or last.form.sub_verb is None:
+            return _taken_line(actor, command, read, text)
+        if _outranks(last, form):
             # A form named by a sub-verb the line began with outranks a plain form that read
             # the same line whole, so the refusal names the part the sub-verb was given.
             last = read
     if last is None or (unread and last.form.sub_verb is None):
-        # A line that began with a sub-verb but gave it nothing to read is shown the usage of
-        # every form under that sub-verb, not read whole by a plain form after it.
-        shown = [form for form in unread if form.sub_verb == unread[0].sub_verb]
-        raise InputRefused(
-            "\n".join(usage_line(type(command), form) for form in shown)
-            if shown
-            else "\n".join(usage_lines(type(command)))
-        )
+        raise InputRefused(_usage_shown(command, unread))
     _bind(actor, last)
     first = last.form.deciding_input
     raise not_found(str(last.typed.get(first or "", text)))
+
+
+def _sub_verb_unread(form: Form, switches: Sequence[str], text: str) -> bool:
+    """Whether the line began with the form's sub-verb but gave it nothing the form reads."""
+    return bool(form.sub_verb) and _split_switches(form, switches, text) is not None
+
+
+def _outranks(last: _Read | None, form: Form) -> bool:
+    """Whether a form that read the line whole replaces the one kept so far."""
+    return last is None or form.sub_verb is not None or last.form.sub_verb is None
+
+
+def _taken_line(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    command: ArxCommand,
+    read: _Read,
+    text: str,
+) -> ParsedLine:
+    """The line a taken form reads, bound; a clause or word it must have is refused as usage."""
+    from commands.syntax.usage import usage_line  # noqa: PLC0415 - usage reads forms
+
+    if _missing_clause(read, bare=not text) is not None or _stray_name_word(read):
+        raise InputRefused(usage_line(type(command), read.form))
+    return ParsedLine(read.form.action, _bind(actor, read))
+
+
+def _usage_shown(command: ArxCommand, unread: list[Form]) -> str:
+    """The usage a line that matched no form is refused with.
+
+    A line that began with a sub-verb but gave it nothing to read is shown the usage of every
+    form under that sub-verb, not read whole by a plain form after it.
+    """
+    from commands.syntax.usage import usage_line, usage_lines  # noqa: PLC0415 - usage reads forms
+
+    shown = [form for form in unread if form.sub_verb == unread[0].sub_verb]
+    if shown:
+        return "\n".join(usage_line(type(command), form) for form in shown)
+    return "\n".join(usage_lines(type(command)))
