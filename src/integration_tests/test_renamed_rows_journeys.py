@@ -82,7 +82,9 @@ from world.vitals.models import CharacterVitals
 from world.vitals.peril_designations import designate_unset_peril_conditions
 from world.vitals.services import get_vitals_consequence_config
 
-TOMAS_LAST_HEALTH = 10
+# The captain's blow is 13 (the middle of level 1's 10 to 15 range) less the 32.5 percent a level 1
+# character's half level of toughness takes off: 9. At 5 health it takes him to -4.
+TOMAS_LAST_HEALTH = 5
 
 DESIGNATION_KEYS = (
     "audere-condition",
