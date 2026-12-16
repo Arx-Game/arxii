@@ -33,6 +33,7 @@ from world.magic.models.techniques import ConditionTargetKind, TechniqueTreatmen
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.tests.cast_test_helpers import CastScenarioMixin, grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
+from world.traits.factories import ensure_level_ladder
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
 from world.vitals.models import CharacterVitals, Wound
@@ -53,6 +54,8 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
     def setUp(self) -> None:
         super().setUp()
         seed_level_seam_tables()
+        # A caster's heal level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         # Plenty of headroom under both mend_wound() bounds (fraction cap +
         # max_health clamp) so the power difference isn't cap-masked.
         self._set_vitals(health=10, max_health=1_000_000)
