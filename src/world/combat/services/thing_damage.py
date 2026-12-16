@@ -8,7 +8,8 @@ until the pool is spent and the thing breaks. A strike at a thing makes no attac
 cannot defend itself, so the blow lands as a critical hit (``landed_as_critical``) and only the
 impact roll is made, against the thing's toughness.
 
-Striking something harder than the striker costs the striker. A bare hand strikes with the
+Striking something harder than the striker costs the striker, unless the strike is magically
+enhanced (made with a technique), which never does. A bare hand strikes with the
 striker's own toughness and takes the recoil as damage to its health; a weapon strikes with its
 own level and takes the recoil as wear. Nothing is immune: a blow does at least 1.
 
@@ -335,18 +336,22 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
         _resolve_challenges_on(thing)
         _open_broken_exit(thing, bars)
 
-    recoil, weapon_wear = _strike_cost(sheet, weapon, toughness, damage_type)
+    recoil = weapon_wear = 0
+    if technique is None:  # a magically enhanced strike takes no recoil
+        recoil, weapon_wear = strike_cost(sheet, weapon, toughness, damage_type)
     return ThingStrike(damage=damage, broken=broken, recoil=recoil, weapon_wear=weapon_wear)
 
 
-def _strike_cost(
+def strike_cost(
     sheet: CharacterSheet,
     weapon: ItemInstance | None,
     toughness: Decimal,
     damage_type: DamageType | None,
 ) -> tuple[int, int]:
-    """What a strike costs the striker: the recoil a bare hand takes into her health, or the
-    wear a weapon takes in its durability."""
+    """What a mundane strike costs the striker against a target of ``toughness``: the recoil a
+    bare hand takes into her health, or the wear a weapon takes in its durability. Nothing
+    against a target no tougher than she is. A strike made with a technique never costs
+    anything: its caller does not ask."""
     from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
     from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
 

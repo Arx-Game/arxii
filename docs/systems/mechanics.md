@@ -806,7 +806,10 @@ range at the gap), `things_to_strike(room)` (what a fight may name) and `strike_
 `strike_thing` makes no attack roll (a thing cannot defend itself, so the blow lands as a
 critical hit, `landed_as_critical`) and rolls the impact against the thing's toughness; damage
 is never below 1. A bare hand pays recoil as health (`apply_resolved_damage(..., lethal=False)`),
-a weapon pays it as durability wear. A strike that empties the pool resolves each live
+a weapon pays it as durability wear (`strike_cost`). A mundane Strike that lands on an opponent
+tougher than the striker costs her the same way (`land_strike`, toughness read as the impact roll
+reads it); a strike made with a technique, at a thing or a person, never does (owner ruling
+2026-12-16). A strike that empties the pool resolves each live
 `ChallengeInstance` embodied by the thing (`is_active` cleared), which opens a conjured wall.
 `standing_level` lets something else hold the toughness: an exit's `ExitBarsDetails.level`.
 `toughness_level(target, ..., is_area=)` takes a `CombatOpponent`, a `CharacterSheet` or a thing.

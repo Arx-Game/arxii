@@ -640,6 +640,10 @@ class StrikeLanding:
     rolls: list[StrikeRoll] = field(default_factory=list)
     damage_results: list[OpponentDamageResult] = field(default_factory=list)
     part_labels: list[str] = field(default_factory=list)
+    #: What the blow cost the striker against a tougher target (#5350): health taken by a bare
+    #: hand, wear taken by a weapon. Both 0 for a strike made with a technique.
+    recoil: int = 0
+    weapon_wear: int = 0
 
     @property
     def landed(self) -> bool:
@@ -751,7 +755,20 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
         return
     sessions = non_web_sessions(character)
     if sessions:
-        character.msg(narrate(second_person=True), session=sessions)
+        character.msg(
+            narrate(second_person=True) + recoil_note(landing.recoil, landing.weapon_wear, weapon),
+            session=sessions,
+        )
+
+
+def recoil_note(recoil: int, weapon_wear: int, weapon: StrikeWeapon) -> str:
+    """The sentence a striker hears when her blow cost her: a bare hand's recoil or a weapon's
+    wear. Empty when it cost nothing."""
+    if recoil:
+        return " The blow hurts you."
+    if weapon_wear:
+        return f" Your {weapon.name} is worn by it."
+    return ""
 
 
 def _damage_type_word(damage_type: DamageType | None) -> str:
@@ -890,6 +907,18 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
 
         decrement_item_durability(item_instance=weapon.item_instance)
+    if enchantment is None:
+        # A mundane blow at something tougher than the striker costs her, as one at a thing does;
+        # a magically enhanced strike never does (#5350).
+        from world.combat.services.damage_level import toughness_level  # noqa: PLC0415
+        from world.combat.services.thing_damage import strike_cost  # noqa: PLC0415
+
+        landing.recoil, landing.weapon_wear = strike_cost(
+            sheet,
+            weapon.item_instance,
+            toughness_level(target, damage_type=weapon_type, encounter=participant.encounter),
+            None,  # the recoil is untyped, as a blow at a thing's is
+        )
     landing.rolls.append(
         (
             check_type,
@@ -1091,11 +1120,7 @@ def _resolve_strike_thing(participant: CombatParticipant, action: CombatRoundAct
 
     verb = ("break", "breaks") if struck.broken else ("batter", "batters")
     ending = "!" if struck.broken else "."
-    hurt = ""
-    if struck.recoil:
-        hurt = " The blow hurts you."
-    elif struck.weapon_wear:
-        hurt = f" Your {weapon.name} is worn by it."
+    hurt = recoil_note(struck.recoil, struck.weapon_wear, weapon)
     actor_name = active_persona_for_sheet(sheet).name
     broadcast_action_outcome(
         encounter=participant.encounter,

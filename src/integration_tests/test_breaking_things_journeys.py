@@ -228,6 +228,22 @@ class StrikingAThing(JourneyCase):
         self.assertGreater(result.recoil, 0)
         self.assertEqual(self.health(), 100 - result.recoil)
 
+    def test_a_strike_with_a_technique_takes_no_recoil(self) -> None:
+        """A magically enhanced strike never costs the striker (owner ruling 2026-12-16)."""
+        from world.magic.factories import TechniqueFactory
+
+        result = strike_thing(
+            self.striker().sheet_data,
+            self.wall(),
+            weapon=None,
+            technique=TechniqueFactory(),
+            scene=None,
+        )
+
+        self.assertGreaterEqual(result.damage, 1)
+        self.assertEqual((result.recoil, result.weapon_wear), (0, 0))
+        self.assertEqual(self.health(), 100)
+
     def test_a_striker_toughened_past_the_wall_takes_no_recoil(self) -> None:
         template = ConditionTemplateFactory(name="Stone skin")
         # Resistance to Physical, which the untyped blow is, worth several levels at level 1.
