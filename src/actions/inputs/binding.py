@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 import logging
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.db.models import Choices
@@ -57,7 +57,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # ``2-lantern``: the number first, the way the numbered list prints it.
-_NUMBER_FIRST = re.compile(r"(?P<number>[0-9]+)-(?P<name>.*)")
+_NUMBER_FIRST = re.compile(r"(?P<number>\d+)-(?P<name>.*)", re.ASCII)
 
 # What an input that was not given is bound to: nothing, so its key stays out of the kwargs.
 _ABSENT = object()
@@ -298,10 +298,16 @@ def _bind_many(  # noqa: PLR0913 - one input needs the actor, the action and wha
     return [each for each in values if each is not _ABSENT]
 
 
+def _replaced(kind: InputKind, **changes: Any) -> InputKind:
+    """``kind`` with ``changes`` made, as the kind it is (SonarCloud reads ``replace`` as
+    returning any dataclass, so the cast states what ``ty`` already knows)."""
+    return cast("InputKind", replace(kind, **changes))  # ty: ignore[redundant-cast]
+
+
 def _missing_half(name: str, half: InputKind) -> InputRefused:
     """The line a half left out is refused with: the half's own, as when it is left out alone."""
     try:
-        _absent_option(name, replace(half, optional=False))
+        _absent_option(name, _replaced(half, optional=False))
     except InputRefused as refused:
         return refused
     return InputRefused(TARGET_MISSING_MESSAGE)
@@ -318,7 +324,7 @@ def _half(  # noqa: PLR0913 - one input needs the actor, the action and what is 
     """One half of a pair, bound as the input it is. Never optional here: a half that may be
     left out is the pair's ``optional_second``."""
     if isinstance(half, ShapedInput):
-        half = replace(half, optional=False)
+        half = _replaced(half, optional=False)
     value = _bind_single(action, actor, name, half, kwargs, bound, {})
     if value is _ABSENT:
         raise _missing_half(name, half)
@@ -358,7 +364,7 @@ def _pair_of_values(  # noqa: PLR0913 - one input needs the actor, the action an
 def _web_half(half: InputKind, key: str) -> InputKind:
     """``half`` sent under ``key`` (a shaped half's id key) when the half names no key."""
     if isinstance(half, ShapedInput) and half.kwarg_for_web is None:
-        return replace(half, kwarg_for_web=key)
+        return _replaced(half, kwarg_for_web=key)
     return half
 
 
@@ -417,20 +423,18 @@ def _try_first_half(  # noqa: PLR0913 - one input needs the actor, the action an
         return None, refused, found
 
 
-def _pair_from_text(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+def _first_half_and_rest(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
     action: Action,
     actor: ObjectDB,
     name: str,
     kind: Pair,
     text: str,
     bound: dict[str, Any],
-) -> PairValue:
-    """A pair typed ``a:b``. The whole entry is tried as one name first, then each colon from
-    the left; the first split whose first half is found is kept. With none found, the first
-    colon splits and the first half refuses as not found."""
-    text = text.strip()
+) -> tuple[Any, str | None]:
+    """The first half and the text left after it. The whole entry is tried as one name first,
+    then each colon from the left; the first split whose first half is found is kept. With none
+    found, the first colon splits and the first half refuses as not found."""
     cuts = [len(text), *(at for at, char in enumerate(text) if char == ":")]
-    chosen: tuple[Any, str | None] | None = None
     refusals: list[InputRefused | None] = []
     for cut in cuts:
         value, refused, found = _try_first_half(
@@ -440,15 +444,24 @@ def _pair_from_text(  # noqa: PLR0913 - one input needs the actor, the action an
         if found:
             if refused is not None:
                 raise refused
-            chosen = (value, text[cut + 1 :] if cut < len(text) else None)
-            break
-    if chosen is None:
-        if len(cuts) == 1 and not kind.optional_second:
-            # No colon at all: the half the entry lacks is named before a name that finds nothing
-            # (``burn=5`` is points with no resonance, and is asked for the pair, not '5').
-            raise _missing_half(name, kind.second)
-        raise (refusals[1] if len(refusals) > 1 else refusals[0]) or not_found(text)
-    first, rest = chosen
+            return value, text[cut + 1 :] if cut < len(text) else None
+    if len(cuts) == 1 and not kind.optional_second:
+        # No colon at all: the half the entry lacks is named before a name that finds nothing
+        # (``burn=5`` is points with no resonance, and is asked for the pair, not '5').
+        raise _missing_half(name, kind.second)
+    raise (refusals[1] if len(refusals) > 1 else refusals[0]) or not_found(text)
+
+
+def _pair_from_text(  # noqa: PLR0913 - one input needs the actor, the action and what is bound
+    action: Action,
+    actor: ObjectDB,
+    name: str,
+    kind: Pair,
+    text: str,
+    bound: dict[str, Any],
+) -> PairValue:
+    """A pair typed ``a:b``, split where the first half is found (``_first_half_and_rest``)."""
+    first, rest = _first_half_and_rest(action, actor, name, kind, text.strip(), bound)
     if rest is None or not rest.strip():
         if kind.optional_second:
             return PairValue(first)
@@ -534,7 +547,6 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
     # An input that lists its own name among its ``id_keys`` is sent the row's number under it.
     by_number = name in kind.id_keys and _is_number(raw)
     sent = _sent_id(kind, name, kwargs) if _blank(raw) or by_number else None
-    raw_id = sent[1] if sent is not None else None
     if _blank(raw) and sent is None:
         default = kind.default if isinstance(kind, Target) else None
         if kind.optional and default is None:
@@ -542,6 +554,28 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
         return _default_or_missing(actor, kind, default, bound)
     if shape.needs_room and actor.location is None:
         raise InputRefused(NOT_IN_ROOM_MESSAGE)
+    found = _found_and_admitted(actor, shape, name, raw, sent, bound, labels)
+    # An object a caller passed in process is bound as a typed name or an id would be; what a
+    # name or an id found is already that value.
+    found = shape.as_value(found)
+    if isinstance(shape, PersonSeen) and shape.not_self and _is_actor(actor, found):
+        raise InputRefused(TARGET_INVALID_MESSAGE)
+    for requirement in kind.needs:
+        _require(action, actor, requirement, found)
+    return found
+
+
+def _found_and_admitted(  # noqa: PLR0913 - one input needs the actor, what it was sent and bound
+    actor: ObjectDB,
+    shape: Shape,
+    name: str,
+    raw: object,
+    sent: tuple[str, object, str] | None,
+    bound: dict[str, Any],
+    labels: Mapping[str, str],
+) -> Any:
+    """The thing a web id, typed text or a passed object names, once the shape admits it."""
+    raw_id = sent[1] if sent is not None else None
     quoted = labels.get(sent[0] if sent is not None else "") or labels.get(name)
     if sent is not None:
         found = shape.lookup_id(actor, raw_id, sent[2])
@@ -554,13 +588,6 @@ def _bind_shaped(  # noqa: PLR0913 - the one place a shaped input is read and ch
         quoted = quoted or label_of(found)
     if not shape.admits(actor, found, bound):
         raise _unfound(actor, quoted, raw_id, found)
-    # An object a caller passed in process is bound as a typed name or an id would be; what a
-    # name or an id found is already that value.
-    found = shape.as_value(found)
-    if isinstance(shape, PersonSeen) and shape.not_self and _is_actor(actor, found):
-        raise InputRefused(TARGET_INVALID_MESSAGE)
-    for requirement in kind.needs:
-        _require(action, actor, requirement, found)
     return found
 
 
@@ -760,24 +787,35 @@ def offered_rows(
     entries = kind.shape.offered(actor, bound or {}) or []
     rows: list[OfferedRow] = []
     for entry in entries:
-        reasons: list[str] = []
-        available = True
-        for requirement in kind.needs:
-            try:
-                miss = _checked(requirement, actor, entry, action)
-            except InputRefused as refused:
-                available = False
-                reasons.append(refused.user_message)
-                continue
-            # A miss whose reason would show what she may not see lists the entry as any
-            # other, and the attempt is refused in the shared line.
-            if miss is not None and requirement.greys(actor, entry):
-                available = False
-                reason, values = miss
-                values.setdefault("act", action.name)
-                if reason is not None:
-                    reasons.append(REASON_TEMPLATES[reason].format(**values))
+        available, reasons = _availability(action, actor, kind, entry)
         rows.append(
             OfferedRow(entry, kind.shape.label(entry), available=available, reasons=reasons)
         )
     return rows
+
+
+def _availability(
+    action: Action,
+    actor: ObjectDB,
+    kind: ShapedInput,
+    entry: Any,
+) -> tuple[bool, list[str]]:
+    """Whether ``entry`` meets every requirement of the input, and the reasons it does not."""
+    reasons: list[str] = []
+    available = True
+    for requirement in kind.needs:
+        try:
+            miss = _checked(requirement, actor, entry, action)
+        except InputRefused as refused:
+            available = False
+            reasons.append(refused.user_message)
+            continue
+        # A miss whose reason would show what she may not see lists the entry as any
+        # other, and the attempt is refused in the shared line.
+        if miss is not None and requirement.greys(actor, entry):
+            available = False
+            reason, values = miss
+            values.setdefault("act", action.name)
+            if reason is not None:
+                reasons.append(REASON_TEMPLATES[reason].format(**values))
+    return available, reasons
