@@ -137,7 +137,7 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
   or a minor wound still filling); a wound named with no target is `TARGET_MISSING` ("Choose a target
   first."). The fight declaration, the scene cast and the telnet `wound=<n>` parsing all use them, and
   `WoundNotThePatients` / `WoundNotOpen` carry the same lines. A character not at the table is the
-  shared "They aren't here." (`actions.errors.TARGET_NOT_HERE_MESSAGE`).
+  the shared not-found line, `'Garrick' not found.`, quoting what was typed.
 
 ### `peril_designations.py` (#4739)
 Bleeding Out, Plummeting and Surrounded are whichever templates

@@ -189,10 +189,10 @@ never with a line of its own.
 | `TARGET_MISSING_MESSAGE` | Choose a target first. | a target was left out |
 | `TARGET_INVALID_MESSAGE` | That is not a valid target. | a found thing the act cannot use |
 | `TARGET_UNAVAILABLE_MESSAGE` | That cannot be done now. | the state of things refuses the act; a reason follows |
-| `TARGET_NOT_HERE_MESSAGE` | They aren't here. | a character not in the scene or fight |
 | `NOT_ABLE_MESSAGE` | You are not able to do that. | the actor lacks a capability or holds it too low; a reason follows |
 | `NOT_IN_ROOM_MESSAGE` | You must be in a room to do that. | the actor has no room |
 
+A character who is not in the scene or fight, and a thing out of sight, read "not found." too.
 A thing the actor cannot see or reach reads "not found." and one that is seen but ineligible
 reads "not a valid target.". A missing state (no vote open, no domain run) is "That cannot be
 done now." plus a reason, never "Choose a target first.", which is only for a target left out.
@@ -203,7 +203,8 @@ Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in
   too soon is "That cannot be done now." with `COOLDOWN` ("<act> is still on cooldown for <N>
   seconds.", N rounded up; `cooldown_refusal(name, seconds_left)`). An act limited to one try a
   turn has no clock to count, so it reads `SPENT_THIS_TURN` ("<act> has already been tried this
-  turn.", `spent_this_turn_refusal(name)`).
+  turn.", `spent_this_turn_refusal(name)`). A client that names a thing by id is refused with
+  `not_found_by_id(sent)`, which quotes the id it sent.
 - `NEEDS_CAPABILITY`, for a capability that has no line of its own.
 - The state reasons (`NO_SCENE`, `NO_SHIP`, `NO_CROWN_VOTE`, `NO_DOMAIN` and the rest).
 - One reason for each foundational capability. Each names the lack and never a number:

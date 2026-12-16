@@ -34,6 +34,7 @@ from actions.definitions.progression_rewards import (
     SetPathIntentAction,
     WithdrawNominationAction,
 )
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from web.api.mixins import CharacterContextMixin
@@ -862,7 +863,7 @@ class DuranceConveneView(APIView):
         puppet, sheet = _resolve_puppet_sheet(request)
         if puppet.location is None:
             return Response(
-                {"detail": "You are not in a room."},
+                {"detail": NOT_IN_ROOM_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         try:

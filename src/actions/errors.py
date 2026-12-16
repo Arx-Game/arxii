@@ -12,8 +12,6 @@ from world.magic.exceptions import (
 # failure modes, worded once here: a command, an action or a treatment names the situation by
 # raising one of these, never with a line of its own. Module-level so the treatment layer
 # (``world.conditions.exceptions``) can reuse them without importing the error class.
-# A character not in the scene or fight with the actor.
-TARGET_NOT_HERE_MESSAGE = "They aren't here."
 # A part of a target (a wound) named without the target.
 TARGET_MISSING_MESSAGE = "Choose a target first."
 # An unknown id, an out-of-range number, or a part that is not the aimed-at target's.
@@ -154,6 +152,17 @@ class InputRefused(Exception):
 def not_found(typed: str) -> InputRefused:
     """The not-found refusal. It quotes only what was typed and never carries a reason."""
     return InputRefused(NOT_FOUND_TEMPLATE.format(typed=typed))
+
+
+def not_found_by_id(sent: object | None) -> InputRefused:
+    """The not-found refusal for a thing a client named by its id and the actor may not use.
+
+    It quotes the id the client itself sent, never a name the server looked up, so a thing out
+    of sight gives nothing away. With no id sent there is nothing to quote, and the line is
+    the invalid-target one."""
+    if sent is None:
+        return InputRefused(TARGET_INVALID_MESSAGE)
+    return not_found(str(sent))
 
 
 def cooldown_refusal(name: str, seconds_left: float) -> InputRefused:

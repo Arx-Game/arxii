@@ -723,7 +723,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         for scene in Scene.objects.filter(is_active=True):
             scene.is_active = False
             scene.save(update_fields=["is_active"])
-        self.assertEqual(self.telnet(brin, "wounds Garrick"), "They aren't here.")
+        self.assertEqual(self.telnet(brin, "wounds Garrick"), "'Garrick' not found.")
         self.assertIn("Major wound", self.telnet(self.healer(self.cade_pk), "wounds Garrick"))
         # Mallory stands in another room, so she cannot even find Garrick to look at.
         self.assertIn("'Garrick' not found.", self.telnet(mallory, "wounds Garrick"))

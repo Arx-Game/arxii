@@ -27,7 +27,7 @@ from actions.target_resolution import (
     character_for_web_ref,
     resolve_menu_target,
 )
-from actions.types import character_of
+from actions.types import PersonInput, character_of
 from flows.events.payloads import ActionIntentPayload
 from flows.object_states.item_state import ItemState
 from world.conditions.services import can_perceive
@@ -314,6 +314,19 @@ class _UseBound(Prerequisite):
         return not failures, "; ".join(failures)
 
 
+def _typed_use_target(kwargs: dict[str, Any], effect_target: ObjectDB) -> str:
+    """What the actor typed or her client sent to name the effect target, for the not-found
+    refusal: the id on the web, the face she named by typing. Otherwise the target's number,
+    which names nothing."""
+    wire = kwargs.get(USE_TARGET_KEY)
+    if isinstance(wire, dict) and wire.get("target_id") is not None:
+        return str(wire["target_id"])
+    value = kwargs.get("target")
+    if isinstance(value, PersonInput):
+        return value.persona.name
+    return str(effect_target.pk)
+
+
 @dataclass
 class _UseTarget(Prerequisite):
     required_input_names: ClassVar[frozenset[str]] = frozenset({"use_target"})
@@ -328,8 +341,9 @@ class _UseTarget(Prerequisite):
         effect_target, reason = use_target(actor, kwargs, item)
         if reason:
             return False, reason
+        typed = None if effect_target is None else _typed_use_target(kwargs, effect_target)
         met, reason = OnUseTargetPrerequisite().is_met(
-            actor, effect_target, {"kwargs": {"item": item}}
+            actor, effect_target, {"kwargs": {"item": item}, "typed": typed}
         )
         if not met:
             return False, reason

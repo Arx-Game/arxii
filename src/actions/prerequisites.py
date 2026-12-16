@@ -11,14 +11,13 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.errors import (
     NOT_ABLE_MESSAGE,
-    TARGET_NOT_HERE_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
     InputRefused,
     RefusalReason,
+    not_found,
 )
 
 CANNOT_BE_USED_MESSAGE = "That can't be used."
-CANNOT_SEE_MESSAGE = "You can't see that."
 NO_ACTIVE_CHARACTER_MESSAGE = "No active character."
 ONLY_CHARACTERS_MESSAGE = "Only characters can do that."
 NOT_HOLDING_MESSAGE = "You aren't holding that."
@@ -945,8 +944,11 @@ class ItemUsablePrerequisite(Prerequisite):
         return True, ""
 
 
-def _check_item_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
-    """Validate an ITEM-kind on-use target: must be a resolvable, reachable, visible item."""
+def _check_item_target(actor: ObjectDB, target: ObjectDB, typed: str) -> tuple[bool, str]:
+    """Validate an ITEM-kind on-use target: must be a resolvable, reachable, visible item.
+
+    ``typed`` is what the actor typed or her client sent, which a refusal for a target out of
+    sight quotes as not found."""
     from actions.definitions.item_helpers import resolve_item_instance  # noqa: PLC0415
     from flows.object_states.item_state import ItemState  # noqa: PLC0415
 
@@ -956,18 +958,18 @@ def _check_item_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
     if not ItemState(target_instance, context=None).is_reachable_by(actor):
         return False, "That isn't within reach."
     if not _is_visible_to(actor, target):
-        return False, CANNOT_SEE_MESSAGE
+        return False, not_found(typed).user_message
     return True, ""
 
 
-def _check_character_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
+def _check_character_target(actor: ObjectDB, target: ObjectDB, typed: str) -> tuple[bool, str]:
     """Validate a CHARACTER-kind on-use target: must be a character present and visible."""
     if not target.is_typeclass("typeclasses.characters.Character", exact=False):
         return False, "That can only be used on a character."
     if target.location != actor.location:
-        return False, TARGET_NOT_HERE_MESSAGE
+        return False, not_found(typed).user_message
     if not _is_visible_to(actor, target):
-        return False, CANNOT_SEE_MESSAGE
+        return False, not_found(typed).user_message
     return True, ""
 
 
@@ -983,14 +985,14 @@ def room_use_is_visible(actor: ObjectDB, target: ObjectDB) -> bool:
     )
 
 
-def _check_room_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
+def _check_room_target(actor: ObjectDB, target: ObjectDB, typed: str) -> tuple[bool, str]:
     """Validate a ROOM-kind on-use target: must be a room the actor occupies and can see."""
     if not target.is_typeclass("typeclasses.rooms.Room", exact=False):
         return False, "That can only be used on a place."
     if actor.location != target:
-        return False, TARGET_NOT_HERE_MESSAGE
+        return False, not_found(typed).user_message
     if not room_use_is_visible(actor, target):
-        return False, CANNOT_SEE_MESSAGE
+        return False, not_found(typed).user_message
     return True, ""
 
 
@@ -1025,12 +1027,15 @@ class OnUseTargetPrerequisite(Prerequisite):
         if target is None:
             return False, "Use it on what?"
 
+        # What the actor typed or her client sent, as ``_UseTarget`` reads it; the target's
+        # number when a caller gave none, which names nothing.
+        typed = str((context or {}).get("typed") or target.pk)
         if kind == TargetKind.ITEM:
-            return _check_item_target(actor, target)
+            return _check_item_target(actor, target, typed)
         if kind == TargetKind.CHARACTER:
-            return _check_character_target(actor, target)
+            return _check_character_target(actor, target, typed)
         if kind == TargetKind.ROOM:
-            return _check_room_target(actor, target)
+            return _check_room_target(actor, target, typed)
 
         # TargetKind.PERSONA and any future unhandled kinds — fail closed.
         return False, "That can't be used on that."

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.utils.invocation import invocation_choice_for, split_invocation
@@ -628,8 +629,7 @@ class CmdMission(ArxCommand):  # noqa: COMMAND_FORMS - no action yet: report, in
         ordinal = int(token)
         room = self.caller.location
         if room is None:
-            msg = "You are not in a room."
-            raise CommandError(msg)
+            raise CommandError(NOT_IN_ROOM_MESSAGE)
         giver = (
             MissionGiver.objects.filter(
                 target__db_location=room, giver_kind=GiverKind.BOARD, is_active=True

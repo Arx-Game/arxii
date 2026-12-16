@@ -42,10 +42,11 @@ BY_TARGET_PERSONA_ID = (
     "invite_to_voyage",
 )
 
-# These answer such a face with what they say of anybody who is not there, so that the reply
-# never says the person is in front of the asker under another face.
+# These answer such a face with what they say of anybody who is not there (not found, quoting
+# the id they were sent), so that the reply never says the person is in front of the asker
+# under another face.
 ANSWERED_AS_ELSEWHERE = {
-    "rally": "They are not here.",
+    "rally": "'{sent}' not found.",
 }
 
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
@@ -103,10 +104,12 @@ class OldFaceAcrossActionsTests(TestCase):
                 organization_id=organization.pk,
                 role_context="contact",
             )
-            self.assertEqual((result.success, result.message), (False, said), key)
+            self.assertEqual(
+                (result.success, result.message), (False, said.format(sent=persona.pk)), key
+            )
         for key, said in BY_TARGET.items():
             result = get_action(key).run(actor, target=persona.pk)
-            self.assertEqual(result.message, said, key)
+            self.assertEqual(result.message, said.format(sent=persona.pk), key)
 
     def _assert_not_refused(self, actor, persona) -> None:
         for key in (*BY_TARGET_PERSONA_ID, *ANSWERED_AS_ELSEWHERE):

@@ -38,10 +38,11 @@ from actions.definitions.item_helpers import (
     resolve_typed_item,
 )
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE, not_found_by_id
 from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, Tool
 from actions.inputs.shapes import ItemSeen, KnownTechnique, OpponentInFight, PersonSeen, Shape
 from actions.kwarg_parsing import id_kwarg, truthy_kwarg
-from actions.prerequisites import CANNOT_SEE_MESSAGE, Prerequisite, resolve_actor_sheet
+from actions.prerequisites import Prerequisite, resolve_actor_sheet
 from actions.target_menu_types import MENU_TARGET_KEY
 from actions.target_resolution import persona_answers_for, resolve_persona_pk_to_character
 from actions.types import ActionResult, PersonInput, TargetFilters, TargetType, character_of
@@ -248,7 +249,7 @@ def _cast_first(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | _Defe
     detail = dispatched.detail
     if isinstance(detail, ActionResult):
         return detail
-    return ActionResult(success=False, message=CANNOT_SEE_MESSAGE)
+    return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
 
 
 def _hold_for_round(actor: ObjectDB, viewer_pk: int, study: StudyAfterCast) -> ActionResult:
@@ -409,6 +410,14 @@ def _study_item_target(actor: ObjectDB, kwargs: dict[str, Any]) -> ItemInstance 
     return resolve_item_instance(kwargs.get("target"))
 
 
+def _study_item_not_found(kwargs: dict[str, Any]) -> str:
+    """The refusal for a thing studied that the actor cannot see now: not found, quoting the
+    id her client sent, never a name the server looked up."""
+    wire = kwargs.get(MENU_TARGET_KEY)
+    sent = wire.get("target_id") if isinstance(wire, dict) else None
+    return not_found_by_id(sent).user_message
+
+
 @dataclass
 class _StudyItemPrerequisite(Prerequisite):
     """The thing must be one the actor can see now."""
@@ -417,7 +426,7 @@ class _StudyItemPrerequisite(Prerequisite):
         del target
         kwargs = (context or {}).get("kwargs", {})
         if _study_item_target(actor, kwargs) is None:
-            return False, CANNOT_SEE_MESSAGE
+            return False, _study_item_not_found(kwargs)
         return True, ""
 
 
@@ -458,8 +467,10 @@ class StudyItemAction(Action):
 
         item = _study_item_target(actor, kwargs)
         viewer = resolve_actor_sheet(actor)
-        if item is None or viewer is None:
-            return ActionResult(success=False, message=CANNOT_SEE_MESSAGE)
+        if item is None:
+            return ActionResult(success=False, message=_study_item_not_found(kwargs))
+        if viewer is None:
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
         purpose = _purpose(kwargs)
         discreet = truthy_kwarg(kwargs.get("discreet"))
         cast = _cast_first(actor, kwargs)

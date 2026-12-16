@@ -7,15 +7,13 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions.row_inputs import RowByNumber
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from world.scenes.constants import SceneAction
 from world.scenes.services import broadcast_scene_message
 from world.stories.models import Beat
-
-# Re-use the same NOT_IN_A_ROOM_MESSAGE constant (defined in rounds.py and checked here).
-NOT_IN_A_ROOM_MESSAGE = "You are not in a room."
 
 # Repeated failure messages, extracted to satisfy S1192 (duplicate string literals).
 _NO_ACTIVE_SCENE_MSG = "There is no active scene here."
@@ -67,7 +65,7 @@ class StartSceneAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -139,7 +137,7 @@ class FinishSceneAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -233,7 +231,7 @@ class GrantSceneGMAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -294,7 +292,7 @@ class MarkDecisiveCheckAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -459,7 +457,7 @@ class TruncatePrecaptureAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         scene = _active_scene_for_room(room)
         if scene is None:
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
@@ -603,7 +601,7 @@ class SceneStatusAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         scene = _active_scene_for_room(room)
         if scene is None:
             return ActionResult(success=True, message="No active scene here.")

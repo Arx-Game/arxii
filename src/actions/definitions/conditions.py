@@ -12,7 +12,11 @@ from actions.constants import ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
 from actions.definitions.state_refusals import cannot_now
-from actions.errors import TARGET_NOT_HERE_MESSAGE, RefusalReason, spent_this_turn_refusal
+from actions.errors import (
+    RefusalReason,
+    not_found,
+    spent_this_turn_refusal,
+)
 from actions.inputs.kinds import Flag, IdUnder, InputKind, Number, Record, Target
 from actions.inputs.shapes import NamedRow, PersonSeen, Shape, best_named
 from actions.kwarg_parsing import id_kwarg
@@ -177,7 +181,10 @@ class ShowWoundsAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_TARGET_NO_IDENTITY_MSG.format(target))
         if not shares_scene_or_fight(actor, sheet.pk):
-            return ActionResult(success=False, message=TARGET_NOT_HERE_MESSAGE)
+            # Called by the face she named, as the not-found refusal quotes what was typed.
+            return ActionResult(
+                success=False, message=not_found(kwargs["target"].persona.name).user_message
+            )
         wounds = listed_wounds_of(sheet)
         lines = [f"Wounds on {target.get_display_name(actor)}:"]
         if not wounds:
@@ -499,9 +506,6 @@ class DeclineNudgeAction(AnswerConditionConsentAction):
         return super().execute(actor, context, **{**kwargs, "accept": False})
 
 
-_RALLY_NOT_HERE = "They are not here."
-
-
 def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | None, str]:
     """Who is being rallied and the name to call them, or None and why not.
 
@@ -526,7 +530,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
             return None, "You must specify a target."
         target = resolve_persona_pk_to_character(persona_id)
         if target is None or not can_perceive(actor, target):
-            return None, _RALLY_NOT_HERE
+            return None, not_found(str(persona_id)).user_message
         name = known_persona(persona_id).name
     else:
         name = target.get_display_name(actor)
@@ -723,7 +727,8 @@ class RallyAction(Action):
         """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
         if super().persona_not_worn_refusal(actor, kwargs) is None:
             return None
-        return _RALLY_NOT_HERE
+        sent = kwargs.get("target_persona_id", kwargs.get("target"))
+        return not_found(str(sent)).user_message
 
     def execute(
         self,

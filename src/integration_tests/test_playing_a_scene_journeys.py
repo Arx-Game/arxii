@@ -146,7 +146,7 @@ class RunningAScene(JourneyCase):
     def test_nowhere_is_not_a_room_and_the_street_has_no_scene(self) -> None:
         self.ysmay.location = None
         for line in ("scene start", "scene finish", "scene gm Hobb", "scene round open"):
-            self.assertIn("You are not in a room.", self.telnet(self.ysmay, line), line)
+            self.assertIn("You must be in a room to do that.", self.telnet(self.ysmay, line), line)
         self.ysmay.location = self.street
         self.assertIn("There is no active scene here.", self.telnet(self.ysmay, "scene gm Bram"))
 

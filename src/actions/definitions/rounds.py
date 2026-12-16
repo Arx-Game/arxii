@@ -9,6 +9,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 
 from actions.base import Action
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import Choice, InputKind, Number, Target
 from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
@@ -30,7 +31,6 @@ from world.scenes.round_services import (
 )
 
 # Repeated ActionResult failure messages, extracted to satisfy S1192.
-NOT_IN_A_ROOM_MESSAGE = "You are not in a room."
 NO_CHARACTER_SHEET_MESSAGE = "No character sheet found."
 NO_ACTIVE_ROUND_MESSAGE = "There is no active round here."
 
@@ -70,7 +70,7 @@ def _resolve_guard_and_ally(
     """
     room = actor.db_location
     if room is None:
-        return NOT_IN_A_ROOM_MESSAGE
+        return NOT_IN_ROOM_MESSAGE
     scene_round = _active_round_for_room(room)
     if scene_round is None:
         return NO_ACTIVE_ROUND_MESSAGE
@@ -269,7 +269,7 @@ class StartRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -331,7 +331,7 @@ class SetRoundModeAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _Scene.objects.active_for_room(room).first()
         if scene is None:
@@ -391,7 +391,7 @@ class JoinRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -426,7 +426,7 @@ class LeaveRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -461,7 +461,7 @@ class EndRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         rnd = _active_round_for_room(room)
         if rnd is None:
@@ -497,7 +497,7 @@ class PassRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -550,7 +550,7 @@ class ForceResolveRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         rnd = _active_round_for_room(room)
         if rnd is None:

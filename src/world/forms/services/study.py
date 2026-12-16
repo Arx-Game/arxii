@@ -868,7 +868,8 @@ def study_after_cast(participant: CombatParticipant, action: CombatRoundAction) 
 
     from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
     from actions.definitions.perception import look_target_visible  # noqa: PLC0415
-    from actions.prerequisites import CANNOT_SEE_MESSAGE, resolve_actor_sheet  # noqa: PLC0415
+    from actions.errors import TARGET_UNAVAILABLE_MESSAGE  # noqa: PLC0415
+    from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     room = participant.encounter.room
@@ -884,7 +885,7 @@ def study_after_cast(participant: CombatParticipant, action: CombatRoundAction) 
         outcome = (
             study_item(sheet, item, purpose=study.purpose, discreet=study.discreet)
             if item is not None
-            else StudyResult(success=False, message=CANNOT_SEE_MESSAGE)
+            else StudyResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
         )
     else:
         target = ObjectDB.objects.filter(pk=study.target_pk).first()
