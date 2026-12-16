@@ -32,6 +32,7 @@ from world.conditions.factories import (
     ConditionStageFactory,
     ConditionTemplateFactory,
 )
+from world.fatigue.models import FatiguePool
 from world.forms.constants import MarkingKind
 from world.forms.models import DetailsBox, HiddenFeature, LookOutcomeAward, LookResult
 from world.forms.services.markings import grant_marking
@@ -57,6 +58,7 @@ from world.player_submissions.models import PlayerReport
 from world.scenes.factories import SceneFactory
 from world.scenes.services import create_mask, record_persona_discovery
 from world.scenes.tests.cast_test_helpers import grant_technique
+from world.species.appetites import RAVENOUS_NAME
 from world.species.factories import SpeciesFactory
 from world.traits.factories import (
     CheckSystemSetupFactory,
@@ -79,6 +81,8 @@ RESOLVES_LINE = "Your technique resolves."
 #: #5563: what others see of a staged condition, and of its second stage.
 DRINK_SEEN = "<is the worse for drink>"
 DRUNK_SEEN = "<cannot stand straight>"
+HUNGRY_SEEN = "<looks hungry>"
+STARVING_SEEN = "<looks half starved>"
 
 
 class _LookCase(JourneyCase):
@@ -271,6 +275,67 @@ class AStageShowsItsOwnLineJourneyTests(_LookCase):
 
         self.assertIn(DRINK_SEEN, looked)
         self.assertNotIn(DRUNK_SEEN, looked)
+
+
+class HungerShowsItsStagesLineJourneyTests(_LookCase):
+    """#5563: the one clause for hunger and tiredness reads a stage's own line too.
+
+    A look gives one clause for the tired and hungry family, and the worst wins (#2853):
+    hunger at severity 3 or more outranks tiredness, and below that tiredness stays. Rook
+    is Ravenous in a stage with its own line, and worn out.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        hunger = ConditionTemplateFactory(
+            name=RAVENOUS_NAME, is_visible_to_others=True, observer_description=HUNGRY_SEEN
+        )
+        starving = ConditionStageFactory(
+            condition=hunger,
+            stage_order=1,
+            severity_threshold=1,
+            observer_description=STARVING_SEEN,
+        )
+        self.hunger = ConditionInstanceFactory(
+            target=self.rook, condition=hunger, current_stage=starving, severity=4
+        )
+
+    def wear_rook_out(self) -> None:
+        FatiguePool.objects.create(
+            character_sheet=self.rook_sheet,
+            physical_current=10_000,
+            social_current=10_000,
+            mental_current=10_000,
+        )
+
+    def looked(self) -> str:
+        with force_every_check_outcome(self.success):
+            return self.told("look Stag Mask")
+
+    def test_deep_hunger_shows_its_stages_line_once_and_not_the_conditions(self) -> None:
+        looked = self.looked()
+
+        self.assertEqual(looked.count(STARVING_SEEN), 1)
+        self.assertNotIn(HUNGRY_SEEN, looked)
+
+    def test_deep_hunger_outranks_tiredness_with_its_stages_line(self) -> None:
+        self.wear_rook_out()
+
+        looked = self.looked()
+
+        self.assertIn(STARVING_SEEN, looked)
+        self.assertNotIn("exhausted", looked)
+
+    def test_shallow_hunger_leaves_tiredness_in_the_clause(self) -> None:
+        self.wear_rook_out()
+        self.hunger.severity = 1
+        self.hunger.save(update_fields=["severity"])
+
+        looked = self.looked()
+
+        self.assertIn("exhausted", looked)
+        self.assertNotIn(STARVING_SEEN, looked)
+        self.assertNotIn(HUNGRY_SEEN, looked)
 
 
 class CastSightJourneyTests(_LookCase):
