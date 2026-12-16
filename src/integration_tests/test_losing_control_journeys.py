@@ -219,6 +219,11 @@ def _identity_values(payload: object) -> list[int]:
     return found
 
 
+#: The lines of the timed curse's two stages (#5560): each is told when she reaches it.
+CURSE_BEGINS = "<the curse begins>"
+CURSE_DEEPENS = "<the curse deepens>"
+
+
 class _ControlLossCase(JourneyCase):
     @classmethod
     def setUpTestData(cls) -> None:
@@ -705,8 +710,12 @@ class StageTriggers(_ControlLossCase):
     def _timed_curse(self):
         """A curse that moves from stage 1 to stage 2 after one round; stage 2 triggers."""
         curse = ConditionTemplateFactory(name="Creeping curse")
-        ConditionStageFactory(condition=curse, stage_order=1, rounds_to_next=1)
-        second = ConditionStageFactory(condition=curse, stage_order=2, rounds_to_next=None)
+        ConditionStageFactory(
+            condition=curse, stage_order=1, rounds_to_next=1, description=CURSE_BEGINS
+        )
+        second = ConditionStageFactory(
+            condition=curse, stage_order=2, rounds_to_next=None, description=CURSE_DEEPENS
+        )
         trigger = ControlLossTriggerFactory(
             vulnerability=curse, fires_on=ControlLossFiresOn.CONDITION_STAGE, stage=second,
             base_difficulty_level=2,
@@ -740,6 +749,10 @@ class StageTriggers(_ControlLossCase):
         # Inside the round the line is one of the round's narration rows (R1).
         self.assertShownRow(maren, "Maren loses control: Berserk, severity 3, for 3 rounds.")
         self.assertNotTold(maren, "You lose control")
+        # #5560: the round tick moved her into the curse's second stage, so she is told
+        # that stage's line, once.
+        self.assertEqual(self.mailbox(maren).lines.count(CURSE_DEEPENS), 1)
+        self.assertNotTold(maren, CURSE_BEGINS)
 
     def test_a_rage_that_runs_out_in_the_same_tick_does_not_suppress_the_trigger(self) -> None:
         """N3: Maren's one-round Berserk runs out as the round ends, the same tick the curse
@@ -774,6 +787,7 @@ class StageTriggers(_ControlLossCase):
         maren = self.make_player("Maren", room=room)
         curse = self._timed_curse()
         apply_condition(maren, curse)
+        self.watch(maren)
 
         with (
             self.captureOnCommitCallbacks(execute=True),
@@ -784,6 +798,8 @@ class StageTriggers(_ControlLossCase):
             )
 
         self.assertIsNotNone(_berserk_of(maren))
+        # #5560: the flow moved her into the second stage, so she is told its line, once.
+        self.assertEqual(self.mailbox(maren).lines.count(CURSE_DEEPENS), 1)
 
     def test_an_npc_carrying_the_curse_never_rolls(self) -> None:
         from evennia_extensions.factories import CharacterFactory

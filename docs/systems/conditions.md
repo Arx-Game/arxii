@@ -59,7 +59,7 @@ from world.conditions.types import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `ConditionTemplate` | Condition definition (e.g., Burning, Frozen) | `name`, `category`, `description`, `player_description`, `observer_description`, duration settings, stacking settings (`max_stacks` above 1 means the condition stacks; there is no separate flag since #5559), removal settings (`cure_check_type`/`cure_difficulty_level`), apply-time resist-check (`resist_check_type`/`resist_difficulty_level`, #1738), combat settings (`turn_order_modifier`, `draws_aggro`, and the #4584 reactive fields `forces_attack_on_source`, `source_guards_bearer`, `prevents_knockout`, and #4759's `spares_source`: an NPC carrying it spares the condition's source and that source's wards, read by NPC targeting since #4811), `sight_text` (what a study reads of this condition on its bearer, #5403, #5423; a sight itself is a capability effect, see "Magical sight"), reactive-effect settings (`reactive_anima_cost`, and the strike-back trio `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition`, #4584), the five authored reactive lines (`retaliation_narration`, `guard_narration`, `provoke_narration`, `grace_narration`, `spent_narration`, #4587, see "Narration of reactive moments"), display settings, allegiance settings (`sets_allegiance`, `allegiance_break_check_type`, `settle_consequence_pool`, #4091, see below) |
-| `ConditionStage` | Stage of a condition. A condition with stage rows starts a new instance at the first one; there is no separate flag since #5559 | `condition`, `stage_order`, `name`, `rounds_to_next`, `resist_check_type`, `resist_difficulty_level`, `severity_multiplier`, `settle_consequence_pool` (#4091, overrides the template's pool at this stage), `intensity_per_round` (#4739, intensity this stage adds to the bearer's combat engagement each round; default 0. `clean()` refuses a positive value when a `SurgeDegreeBand` with an outcome below success level 1 carries the template - emotional conditions come only from a success or a choice; the Required content row `emotional-condition-on-failure-band` lists stored violations, and `world.combat.surge_bands.validate_surge_bands` refuses the band side in the admin; combat feeds it at each round opening through `world.combat.condition_surges.apply_condition_intensity_surges`, one `CONDITION_FED` surge per player character for the plain sum over active, unsuppressed, unresolved instances, ADR-4737 amendment) |
+| `ConditionStage` | Stage of a condition. A condition with stage rows starts a new instance at the first one; there is no separate flag since #5559 | `condition`, `stage_order`, `name`, `observer_description` (#5563, what others see while the bearer is in this stage; empty uses the template's. `ConditionInstance.observer_clause` gives that answer, and the Status line of a look and the observed-conditions endpoint both read it), `rounds_to_next`, `resist_check_type`, `resist_difficulty_level`, `severity_multiplier`, `settle_consequence_pool` (#4091, overrides the template's pool at this stage), `intensity_per_round` (#4739, intensity this stage adds to the bearer's combat engagement each round; default 0. `clean()` refuses a positive value when a `SurgeDegreeBand` with an outcome below success level 1 carries the template - emotional conditions come only from a success or a choice; the Required content row `emotional-condition-on-failure-band` lists stored violations, and `world.combat.surge_bands.validate_surge_bands` refuses the band side in the admin; combat feeds it at each round opening through `world.combat.condition_surges.apply_condition_intensity_surges`, one `CONDITION_FED` surge per player character for the plain sum over active, unsuppressed, unresolved instances, ADR-4737 amendment) |
 
 **Charm / Calm content (#1590).** The `Charm` `ConditionCategory` (`alters_behavior=True`) and
 `Charmed` / `Calm` templates are seeded idempotently by `ensure_charm_content()` in
@@ -373,6 +373,43 @@ result = apply_condition(
 )
 # result.success, result.instance, result.was_prevented, result.removed_conditions
 ```
+
+### A condition's texts, by moment (#5560) [BUILT & WIRED]
+
+Each text has one moment (ApostateCD, 2026-12-15: "I want split by moment").
+
+| Text | Moment | Who reads it | Sent or read by |
+| --- | --- | --- | --- |
+| `ConditionTemplate.player_description` | The condition lands on a character | The bearer | `tell_condition_landed`, called for every new instance; the hazard prompt (`hazard_prompt.py`) |
+| `ConditionStage.description` | The character rises into that stage | The bearer | `tell_stage_reached`, from the severity gain (`_emit_stage_advanced`), the round tick and `advance_condition_stage` |
+| `ConditionTemplate.description` | A player looks the condition up | Any player who can see the condition | `ConditionInstanceSerializer.description`, shown by the condition box (`ConditionDetailModal`), which the "Your conditions" row opens; a technique's effect summary (`technique_effects.condition_payload`) |
+| `ConditionTemplate.observer_description` | Someone looks at the bearer | Onlookers and the bearer | The Status line of a look |
+| `ConditionTemplate.sight_text` | Someone studies the bearer with a sight | The one who studies | `world/forms/services/study.py` |
+
+Rules of the two lines (`world/conditions/services.py`):
+
+- **First time, then each stage.** A new instance tells the player description, and so does
+  an instance that had faded to nothing and is gained again. A stage's
+  description is told when the instance rises into that stage, including a new instance
+  whose severity has already reached a stage. Applying the condition again (stack or
+  refresh), a gain that stays in the same stage and a fade into a lower stage tell nothing.
+- **Who is not told.** A bearer who is not aware of the condition (`is_aware`), a
+  condition held for the bearer's answer (the line is told when she accepts,
+  `consent.answer_condition_consent`), a condition a place laid (the place tells its own
+  line in its own tone, `world.magic.services.place_conditions._lay`), and the stages of a
+  clash lock. These are read when the transaction commits (`_send_condition_line`), so a
+  caller that marks the instance after applying it is respected.
+- **How it is sent.** One private message to the bearer on commit, with the frame a place's
+  line uses (`condition_change_message`): the web draws it red for a condition in a negative
+  category and green otherwise, and reads the bearer's conditions again.
+- **A first stage below its points.** A new instance of a staged condition starts at its
+  first stage whatever its severity. That stage's line is told only when the severity has
+  reached the stage's threshold, or the stage has none. A caller that counts in points
+  moves the instance afterwards (`set_stage_from_severity`), and the stage it rises into
+  tells its line then.
+- **Not covered.** A stage set directly by `world/vitals/services.py` (bleeding out,
+  surrounded) and a corruption condition made by `world/magic/services/corruption.py` do not
+  go through these seams and tell nothing here.
 
 ### Resisting Application (#1738)
 
@@ -1374,8 +1411,10 @@ separate staff-authored `APPLY_CONDITION` effect on its Success consequence.
 
 All models registered with comprehensive admin interfaces:
 
-- `ConditionTemplateAdmin` - `sight_text` sits in the Display section, and the form refuses braces that cannot be filled (#5403); a sight is authored as a capability effect inline (#5423). The category admin carries `revealed_by`. Full editing with 10 inlines (compulsion, stages, stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, DoT, damage interactions, condition interactions). The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
-- `ConditionStageAdmin` - Stage management with autocomplete
+- `ConditionTemplateAdmin` - `sight_text` sits in the Player Descriptions section, and the form refuses braces that cannot be filled (#5403); a sight is authored as a capability effect inline (#5423). The category admin carries `revealed_by`. The inlines are the compulsion, the stages, the seven effect tables (stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, damage over time, resonance effects), the Break Free outcomes and the two interaction tables. The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
+- **An effect row has one owner, and each page enters only its own** (#5555). A row in an effect table belongs to a condition or to one stage (`ConditionOrStageEffect`'s `exactly_one_target` check). The Condition template page holds the rows that apply at every stage and has no "Stage" box (`ConditionEffectInline`). A stage's own rows are entered on the Condition stage page (`for_stage(...)` builds the same table with the stage as its parent), reached by the change link on each row of the stages table; the template page lists them read-only under "Effects of each stage". Both pages use `EffectRowsFormSet`, which names a doubled row, because neither Django nor `OneRowPerFormSet` reads the tables' partial unique rules. `conditions/tests/test_admin_effect_rows.py` fails for an effect table that is missing from either page or offers the other owner. Reviewer: `tools/agents/inline-parent-constraint-reviewer.md`
+- **A stored value that is no longer a choice** is shown by `ConditionTemplateAdminForm` as "Choose one. This row holds '<value>'..." and the save is refused until a choice is made (#5555). Before, the select box showed its first option and a save stored it
+- `ConditionStageAdmin` - Stage management with autocomplete, and the seven effect tables for that stage's own rows
 - `ConditionInstanceAdmin` - Runtime debugging with state/timing/source fieldsets
 - Lookup table admins for categories, capabilities, check types, damage types
 - Standalone interaction admins for damage and condition interactions

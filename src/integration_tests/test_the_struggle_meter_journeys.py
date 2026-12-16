@@ -81,6 +81,11 @@ def severity_of(instance: ConditionInstance) -> int | None:
     return row.severity if row is not None else None
 
 
+#: The lines of a staged hold's two stages (#5560).
+HELD = "<held>"
+HELD_FAST = "<held fast>"
+
+
 class _HeldByACharm(JourneyCase):
     """Ysmay under Honeyed Words at severity 5; Hobb beside her in the Lantern."""
 
@@ -150,6 +155,47 @@ class BreakingFreeReadsTheMeter(_HeldByACharm):
 
         self.assertEqual(severity_of(self.hold), 7)
         self.assertIn("Your attempt to break free only tightens the effect's grip!", told)
+
+    def staged(self) -> None:
+        """Give the hold two stages, the second from 7 points, and stand her in the first."""
+        first = ConditionStageFactory(
+            condition=self.charm, stage_order=1, severity_threshold=1, description=HELD
+        )
+        ConditionStageFactory(
+            condition=self.charm, stage_order=2, severity_threshold=7, description=HELD_FAST
+        )
+        self.hold.current_stage = first
+        self.hold.save(update_fields=["current_stage"])
+
+    def test_a_hold_that_tightens_into_its_next_stage_tells_that_stages_line(self) -> None:
+        """#5560: a failed struggle takes her from 5 to 7, into the second stage."""
+        self.staged()
+        self.staff_set_break_free("Failure", BreakFreeOutcome.STRENGTHENED, 2)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.break_free_at("Failure")
+
+        self.assertEqual(severity_of(self.hold), 7)
+        self.assertEqual(self.mailbox(self.ysmay).lines.count(HELD_FAST), 1)
+
+    def test_a_clash_lock_that_tightens_into_its_next_stage_tells_no_stage_line(self) -> None:
+        """#5560: a clash lock's stages are the positions of its meter, which the struggle
+        line already reports, so the same failed struggle tells her no stage line."""
+        self.charm.is_clash_lock = True
+        self.charm.clash_lock_strength = 12
+        self.charm.save(update_fields=["is_clash_lock", "clash_lock_strength"])
+        self.staged()
+        self.staff_set_break_free("Failure", BreakFreeOutcome.STRENGTHENED, 2)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            told = self.break_free_at("Failure")
+
+        # She did move into the second stage. How far a lock's meter moves is its own rule.
+        now = ConditionInstance.objects.get(pk=self.hold.pk)
+        self.assertEqual(now.current_stage.stage_order, 2)
+        self.assertIn("Your attempt to break free only tightens the effect's grip!", told)
+        self.assertNotTold(self.ysmay, HELD_FAST)
+        self.assertNotTold(self.ysmay, HELD)
 
     def test_the_difficulty_climbs_with_severity(self) -> None:
         """Rule 1: 10 tenths per point of severity at severity 5 is 50 tenths more, the same

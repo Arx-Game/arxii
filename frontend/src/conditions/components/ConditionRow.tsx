@@ -2,10 +2,17 @@
  * One of the acting character's conditions (#3771): its chip, "<name> · <stage>", and a
  * Break Free button where the server says one would roll (`can_break_free`). Used by the
  * "Your conditions" panel and the combat turn.
+ *
+ * The chip opens the condition box (#5560): the condition's long description, its stage
+ * and its meter. The row holds the dialog itself, because the combat rail's deep-link host
+ * is not mounted outside a fight.
  */
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ConditionDetailModal } from '@/combat/modals/ConditionDetailModal';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure, type DispatchResult } from '@/combat/types';
 import { extractErrorMessage } from '@/lib/errors';
@@ -34,6 +41,7 @@ function placeResult(data: DispatchResult['data']): { name: string; lines: strin
 export function ConditionRow({ characterId, condition, disabled = false, onAttempted }: Props) {
   const queryClient = useQueryClient();
   const { mutateAsync: dispatch, isPending } = useDispatchPlayerAction(characterId);
+  const [detailOpen, setDetailOpen] = useState(false);
 
   function breakFree() {
     dispatch({
@@ -60,17 +68,26 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
 
   return (
     <div className="flex items-center gap-2" data-testid={`condition-${condition.id}`}>
-      <span
+      <button
+        type="button"
         className={cn(
-          'min-w-0 rounded-xl border px-2.5 py-0.5 text-xs font-semibold',
+          'min-w-0 rounded-xl border px-2.5 py-0.5 text-left text-xs font-semibold',
+          'hover:underline focus-visible:outline focus-visible:outline-2',
           condition.is_negative
             ? 'border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-300'
             : 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
         )}
+        onClick={() => setDetailOpen(true)}
+        data-testid={`condition-detail-${condition.id}`}
       >
         {condition.name}
         {condition.stage_name ? ` · ${condition.stage_name}` : ''}
-      </span>
+      </button>
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="max-w-md" data-testid={`condition-box-${condition.id}`}>
+          {detailOpen && <ConditionDetailModal id={condition.id} />}
+        </DialogContent>
+      </Dialog>
       {condition.can_break_free && (
         <Button
           type="button"

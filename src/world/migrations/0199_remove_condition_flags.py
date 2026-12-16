@@ -4,9 +4,7 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0197_condition_values_follow_their_flags"),
-    ]
+    dependencies = [("arxii", "0198_condition_values_follow_their_flags")]
 
     operations = [
         migrations.RemoveField(

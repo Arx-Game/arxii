@@ -30,10 +30,10 @@ def tick_flags_from_values(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    """Data only: runs before 0198 removes the three ConditionTemplate tick boxes."""
+    """Data only: runs before 0199 removes the three ConditionTemplate tick boxes."""
 
     dependencies = [
-        ("arxii", "0196_remove_scene_unseen_observer"),
+        ("arxii", "0197_condition_stage_observer_description"),
     ]
 
     operations = [

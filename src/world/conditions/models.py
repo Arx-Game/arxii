@@ -907,6 +907,16 @@ class ConditionStage(
     )
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
+    # What others see while the bearer is in this stage (#5563)
+    observer_description = models.TextField(
+        blank=True,
+        default="",
+        db_default="",
+        help_text=(
+            "Description shown to others observing the affected target in this stage. "
+            "Empty uses the condition's own observer description."
+        ),
+    )
 
     # Timing
     rounds_to_next = models.PositiveIntegerField(
@@ -2402,6 +2412,26 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         if self.rounds_remaining is not None:
             return self.rounds_remaining <= 0
         return False
+
+    @property
+    def observer_clause(self) -> str:
+        """What others see of this condition (#5563).
+
+        The current stage's own observer description when staff wrote one, and the
+        condition's otherwise. The stage is found among the condition's cached stage rows,
+        so a look that lists many conditions runs no query for each.
+        """
+        own = ""
+        if self.current_stage_id is not None:
+            own = next(
+                (
+                    stage.observer_description.strip()
+                    for stage in self.condition.cached_stages
+                    if stage.pk == self.current_stage_id
+                ),
+                "",
+            )
+        return own or self.condition.observer_description.strip()
 
     @property
     def effective_severity(self) -> int:

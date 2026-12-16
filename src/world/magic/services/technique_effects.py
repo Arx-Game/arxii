@@ -245,7 +245,7 @@ def render_technique_effect_sentence(  # noqa: PLR0913
 def condition_payload(row: AbstractAppliedCondition) -> ConditionEffectPayload:
     return ConditionEffectPayload(
         name=row.condition.name,
-        description=row.condition.player_description or row.condition.description,
+        description=row.condition.description or row.condition.player_description,
         target_kind=row.target_kind,
         minimum_success_level=row.minimum_success_level,
         stack_count=row.stack_count,

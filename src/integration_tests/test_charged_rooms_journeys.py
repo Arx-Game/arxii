@@ -818,6 +818,9 @@ class ArrivingInAnAbyssalPlace(_AbyssalPlace):
         self.walk_in(sefa)
 
         self.assertTold(sefa, PRIMAL_WARNING)
+        # #5560: the place tells its own line, so the line a condition tells when it lands
+        # is not sent as well. She reads the warning once.
+        self.assertEqual(self.mailbox(sefa).lines.count(PRIMAL_WARNING), 1)
         self.assertNotTold(sefa, CELESTIAL_WARNING)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertIsNone(self.stage_of(sefa, self.beset))
@@ -1685,6 +1688,8 @@ class TheSceneRemembers(_AbyssalPlace):
         self.arrive_and_start_a_scene(hollis)
         self.assertIn(FORTIFIED_LINE, self.break_free_resisting(hollis, "Critical Success"))
         self.assertEqual(self.carried(hollis), {"Fortified Instincts"})
+        # #5560: Fortified is the place's to announce. Landing it tells no line of its own.
+        self.assertNotTold(hollis, STILL_FORTIFIED)
         self.assertIn(CARD_FORTIFIED, self.card_lines(hollis, self.briar))
 
         self.telnet(hollis, "yard")
@@ -1692,6 +1697,7 @@ class TheSceneRemembers(_AbyssalPlace):
         self.telnet(hollis, "reliquary")
 
         self.assertTold(hollis, STILL_FORTIFIED)
+        self.assertEqual(self.mailbox(hollis).lines.count(STILL_FORTIFIED), 1)
         self.assertEqual(self.carried(hollis), {"Fortified Instincts"})
         with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
             self.telnet(hollis, "cast Briar Snare")
