@@ -305,9 +305,6 @@ class StartFrameJobAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.MENTAL
     target_type: TargetType = TargetType.SINGLE
-    # The frame is pinned on the face named, worn now or not; the culprit check compares faces,
-    # so nothing it hands back ties that face to the character behind it (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # PLACEHOLDER cost magnitudes — a heavier lift than the light smear.
     ap_cost: int = 2

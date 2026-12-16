@@ -1,6 +1,6 @@
 ---
 name: server-supplied-kwarg-reviewer
-description: Checks that an Action reachable through player dispatch never trusts a kwarg only the server may set (the acting `account`, a staff flag, a resolved owner or sheet). Use when a diff adds or changes a REGISTRY action that reads `kwargs["account"]` or `kwargs.get("account")` (or any kwarg that names who is acting or what they own), adds an account-authorized action run with `actor=None`, or changes `dispatch_player_action`, `_resolve_registry_kwargs` or `DispatchActionView`, and when reviewing one. Catches the action that acts as whichever account a websocket or REST client names in its kwargs.
+description: Checks that an Action reachable through player dispatch never trusts a kwarg only the server may set (the acting `account`, a staff flag, a resolved owner or sheet). Use when a diff adds or changes a REGISTRY action that reads `kwargs["account"]` or `kwargs.get("account")` (or any kwarg that names who is acting or what they own), adds an account-authorized action run with `actor=None`, or changes `dispatch_player_action`, the `execute_action` inputfunc or `DispatchActionView`, and when reviewing one. Catches the action that acts as whichever account a websocket or REST client names in its kwargs.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -13,7 +13,7 @@ the value it reads can come from the wire.
 own views and commands as `.run(actor=None, account=request.user)` or
 `.run(actor=..., account=self.account)`. The same actions are also registered for player
 dispatch, and dispatch kwargs are client data: the websocket `execute_action` inputfunc
-(`server/conf/inputfuncs.py`, `_resolve_registry_kwargs`) passes unknown keys through, and
+(`server/conf/inputfuncs.py`) passes unknown keys through, and
 REST `DispatchActionView` (`actions/views.py`) hands its validated `kwargs` dict to
 `dispatch_player_action` unchanged. Until #3299, nothing removed `account`, so a client
 could dispatch `event_schedule` with `{"account": <someone else's pk>, "event_id": ...}`

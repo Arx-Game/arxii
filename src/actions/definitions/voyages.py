@@ -101,8 +101,6 @@ class StartVoyageAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"destination_id"})
-
     inputs: ClassVar[dict[str, InputKind]] = {
         "destination": _DESTINATION,
         "method": Record(_METHOD_SHAPE, optional=True, kwarg_for_web="travel_method_id"),
@@ -262,9 +260,6 @@ class AbandonVoyageAction(Action):
 class InviteToVoyageAction(Action):
     """Invite a co-located character to join your voyage."""
 
-    # The person input answers a face not worn now as it answers anybody who is not here, in the
-    # shared not-found line, so the pre-check of ``persona_target_kwargs`` has nothing to add.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "invite_to_voyage"
     name: str = "Invite to Voyage"
     icon: str = "user-plus"

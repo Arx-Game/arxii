@@ -104,8 +104,6 @@ class _InviteToTetherAction(Action):
     category: str = "magic"
     icon: str = "link"
     target_type: TargetType = TargetType.SINGLE
-    # The invitation is for the face the actor named (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     # The role the actor takes in the bond, read by the ritual's fire handler.
     role: ClassVar[str] = ""
 
@@ -209,7 +207,6 @@ class DissolveTetherAction(Action):
     icon: str = "link-2-off"
     category: str = "magic"
     target_type: TargetType = TargetType.SINGLE
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "partner": Target(PersonSeen(not_self=True), optional=True),

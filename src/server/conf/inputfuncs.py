@@ -286,58 +286,6 @@ def _build_action_ref(kwargs: dict) -> object:
     return "No action specified."
 
 
-def _resolve_registry_kwargs(ref: object, raw_kwargs: dict, actor: object) -> "dict | str":
-    """Resolve ObjectDB ``*_id`` kwargs for a REGISTRY ref.
-
-    For REGISTRY refs the ``Action`` object is interrogated for its
-    ``objectdb_target_kwargs`` set; matching ``<name>_id`` integer kwargs are
-    resolved to ``ObjectDB`` instances.  Non-REGISTRY refs pass kwargs through
-    unchanged (no contract).
-
-    Resolution is **scoped to objects the actor can perceive** — the same
-    perception/concealment gate the actions' prerequisites enforce
-    (``_is_visible_to``, which delegates to ``can_perceive``, #1225). A pk the
-    actor can't perceive returns the *same* "Object not found" error as a
-    non-existent pk, so a client cannot probe arbitrary object existence by pk
-    (#1226). Every registry objectdb-target is a co-located-and-perceivable or
-    held object, so this rejects nothing a prerequisite would have let through.
-
-    Returns the resolved kwargs dict on success, or an error string on failure
-    (action not found, or a target pk that doesn't exist / isn't perceivable).
-
-    ``ref`` is typed as ``object`` because all ``actions.*`` imports are deferred
-    in this Evennia conf module; the concrete type is ``ActionRef``.
-    """
-    from actions.constants import ActionBackend  # noqa: PLC0415
-    from actions.prerequisites import _is_visible_to  # noqa: PLC0415
-    from actions.registry import get_action  # noqa: PLC0415
-    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
-    from actions.types import ActionRef  # noqa: PLC0415
-
-    typed_ref = cast("ActionRef", ref)
-    if typed_ref.backend != ActionBackend.REGISTRY:
-        return dict(raw_kwargs)
-
-    registry_key: str = typed_ref.registry_key or ""
-    action_obj = get_action(registry_key)
-    if action_obj is None:
-        return f"Unknown action: {registry_key}."
-
-    objectdb_targets = action_obj.objectdb_target_kwargs
-    resolved: dict = {}
-    for key, value in raw_kwargs.items():
-        if key.endswith("_id") and isinstance(value, int) and key[:-3] in objectdb_targets:
-            obj = character_for_web_ref(actor, object_id=value)
-            # Out-of-scope, non-existent and a character the actor may not name by number
-            # (#5403) collapse to one error, so none of them can be probed.
-            if obj is None or not _is_visible_to(actor, obj):
-                return f"Object not found: {key}={value}."
-            resolved[key[:-3]] = obj
-        else:
-            resolved[key] = value
-    return resolved
-
-
 def _result_from_dispatch(dispatch_result: object) -> "tuple[str | None, dict | None]":
     """Extract ``(message, data)`` from a ``DispatchResult`` detail object.
 
@@ -373,9 +321,9 @@ def execute_action(session, *args, **kwargs):  # noqa: ARG001
         action: str — the registry action key (e.g. "equip", "give").
         kwargs: dict — action kwargs.
 
-    For REGISTRY refs (both shapes), keys whose stripped name (``foo_id`` → ``foo``)
-    appears in the action's ``objectdb_target_kwargs`` set are resolved from
-    int → ObjectDB before dispatch.  All other kwargs pass through unchanged.
+    The kwargs go to ``dispatch_player_action`` as the client sent them: an action that
+    declares ``inputs`` finds and checks each id in ``bind_inputs``, the same as for a REST
+    dispatch.
 
     Outbound: one ``["action_result", [], {...}]`` frame, sent as
         ``session.msg(action_result=((), payload))`` with a payload of
@@ -420,14 +368,8 @@ def execute_action(session, *args, **kwargs):  # noqa: ARG001
         return
     ref = ref_or_err
 
-    resolved_or_err = _resolve_registry_kwargs(ref, raw_kwargs, actor)
-    if isinstance(resolved_or_err, str):
-        _send(False, resolved_or_err)
-        return
-    resolved: dict = resolved_or_err
-
     try:
-        dispatch_result = dispatch_player_action(actor, ref, resolved)
+        dispatch_result = dispatch_player_action(actor, ref, raw_kwargs)
     except ActionDispatchError as exc:
         _send(False, exc.user_message)
         return

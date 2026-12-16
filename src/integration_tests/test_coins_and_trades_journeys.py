@@ -220,7 +220,7 @@ class TradingAcrossTheTable(JourneyCase):
         self.assertIn("Propose a trade with whom?", result.detail.message)
         result = self.web(self.ysmay, "propose_trade", target=self.ysmay.pk)
         self.assertFalse(result.detail.success)
-        self.assertIn("You cannot trade with yourself.", result.detail.message)
+        self.assertEqual(result.detail.message, "That is not a valid target.")
 
         session_id = self.propose()
         result = self.web(self.ysmay, "propose_trade", target=self.hobb.pk)

@@ -1838,8 +1838,8 @@ pre-existing `challenge`/`identify` items rather than adding a
 `_gm_adjudication_actions`-style availability adapter.
 
 **Target resolution:** the REST dispatch path (`dispatch_player_action` ->
-`_dispatch_registry`) does no ObjectDB resolution of its own — `objectdb_target_kwargs`
-only helps the *websocket* inputfunc. `_resolve_gm_target`
+`_dispatch_registry`) does no ObjectDB resolution of its own, and neither does the websocket
+inputfunc. `_resolve_gm_target`
 (`actions/definitions/gm_adjudication.py`) now resolves the `target` kwarg from either
 an already-resolved `ObjectDB` (telnet) or a plain int pk; the panel's participant
 picker reads `scene.personas[].character_sheet` (a `CharacterSheet`'s pk equals its

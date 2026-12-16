@@ -173,8 +173,7 @@ class MoveToPositionAction(Action):
 
     Position is NOT an ObjectDB, so this action does not use the ObjectDB
     target resolution path. The destination is passed as ``position_id``
-    (an int pk) in the action kwargs. ``objectdb_target_kwargs`` is left
-    empty — the inputfunc resolver would not know how to handle a Position pk.
+    (an int pk) in the action kwargs.
 
     Dispatch convention
     -------------------

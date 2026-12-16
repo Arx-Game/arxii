@@ -89,7 +89,6 @@ from actions.target_resolution import (
     LABELS_KWARG,
     character_in_front_of,
     clean_labels,
-    persona_not_worn_refusal,
     web_action_kwargs,
     web_object_ref_passes,
 )
@@ -316,8 +315,6 @@ def _web_dispatch_kwargs(
     if declares:
         return ref, kwargs, action_obj.web_refusal(character, kwargs)
     checked = web_action_kwargs(character, action_obj, kwargs)
-    if checked is None:
-        return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
     return ref, checked, action_obj.web_refusal(character, checked)
 
 
@@ -520,12 +517,6 @@ def _dispatch_scene_adaptive(
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
-
-    # A round declaration skips ``run()``, so the not-worn face is refused here as well (#5403).
-    not_worn = persona_not_worn_refusal(character, kwargs, action_obj.persona_target_kwargs)
-    if not_worn is not None:
-        refusal = ActionResult(success=False, message=not_worn)
-        return DispatchResult(backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal)
 
     target_persona = _scene_adaptive_target(kwargs)
     run_kwargs = dict(kwargs)

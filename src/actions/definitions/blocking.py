@@ -68,8 +68,6 @@ class BlockAction(Action):
     icon: str = "ban"
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
-    # The block is about the face she named, worn now or not (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(PersonSeen()),
@@ -172,7 +170,6 @@ class MuteAction(Action):
     icon: str = "volume-x"
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(PersonSeen()),

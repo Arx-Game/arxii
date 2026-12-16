@@ -100,9 +100,6 @@ class MintAccusationAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
-    # The accusation is about the face named, worn now or not, and nothing it hands back ties
-    # that face to the character behind it, so any face may be named (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # The face accused, and the claim: the web sends the face as ``target_persona_id``.
     inputs: ClassVar[dict[str, InputKind]] = {
@@ -185,7 +182,6 @@ class FileCriminalAccusationAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # The web sends the crime kind's id and the claim as ``{"crime_kind_id": ..., "content": ...}``.
     inputs: ClassVar[dict[str, InputKind]] = {
@@ -300,9 +296,6 @@ class SmearAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
-    # The accusation is about the face named, worn now or not, and nothing it hands back ties
-    # that face to the character behind it, so any face may be named (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # PLACEHOLDER cost magnitudes — tuned in a later author pass.
     ap_cost: int = 1

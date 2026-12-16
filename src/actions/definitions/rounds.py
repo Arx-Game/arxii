@@ -624,6 +624,10 @@ class SuccorSceneAction(Action):
     icon: str = "umbrella"
     category: str = "scene"
     target_type: TargetType = TargetType.SINGLE
+    # The web persona menu sends the ally as ``target_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(PersonSeen(), optional=True, kwarg_for_web="target_persona_id")
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [GuardAllyPrerequisite(no_ally_message=SUCCOR_NO_ALLY_MESSAGE)]
@@ -668,6 +672,10 @@ class InterposeSceneAction(Action):
     icon: str = "shield"
     category: str = "scene"
     target_type: TargetType = TargetType.SINGLE
+    # The web persona menu sends the ally as ``target_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(PersonSeen(), optional=True, kwarg_for_web="target_persona_id")
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [GuardAllyPrerequisite(no_ally_message=INTERPOSE_NO_ALLY_MESSAGE)]

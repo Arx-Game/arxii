@@ -185,7 +185,8 @@ class SceneAdaptiveDispatchStrictDeferTest(django.test.TestCase):
 
 
 class SceneAdaptiveOldFaceTest(django.test.TestCase):
-    """A round declaration skips ``run()``, so the dispatch itself refuses a face not worn."""
+    """A round declaration skips ``run()``, so the dispatch itself binds the inputs and refuses
+    a face not worn."""
 
     def setUp(self):
         import commands.pending_actions as pa
@@ -195,17 +196,22 @@ class SceneAdaptiveOldFaceTest(django.test.TestCase):
     @django.test.tag("regression")
     def test_a_declaration_aimed_at_a_face_not_worn_is_refused(self):
         """Regression for #5403."""
-        from actions.base import Action
-        from actions.constants import CANNOT_SEE_THEM_MESSAGE
+        from actions.inputs.kinds import Target
+        from actions.inputs.shapes import PersonSeen
         from actions.player_interface import dispatch_player_action
+        from evennia_extensions.factories import RoomProfileFactory
 
+        room = RoomProfileFactory().objectdb
         actor = CharacterSheetFactory().character
+        actor.move_to(room, quiet=True)
         mask = create_mask(CharacterSheetFactory(), name="Grey Fox")
+        mask.character_sheet.character.move_to(room, quiet=True)
         set_active_persona(mask.character_sheet, mask.character_sheet.primary_persona)
         ctx = MagicMock()
         ctx.is_declaration_open = True
         action_mock = MagicMock()
-        action_mock.persona_target_kwargs = Action.persona_target_kwargs
+        action_mock.inputs = {"target": Target(PersonSeen())}
+        action_mock.needs = ()
         action_mock.web_refusal.return_value = None
         action_mock.round_declaration.return_value = (MagicMock(), {})
 
@@ -218,7 +224,7 @@ class SceneAdaptiveOldFaceTest(django.test.TestCase):
             )
 
         self.assertFalse(result.deferred)
-        self.assertEqual(result.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        self.assertEqual(result.detail.message, f"'{mask.pk}' not found.")
         ctx.record_declaration.assert_not_called()
 
 

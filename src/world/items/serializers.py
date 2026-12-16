@@ -500,8 +500,8 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
     contained_in = serializers.PrimaryKeyRelatedField(read_only=True)
     # #1909: the underlying ObjectDB pk — distinct from ``id`` (the
     # ItemInstance pk). Actions dispatched via the websocket action
-    # dispatcher target ObjectDB instances (``objectdb_target_kwargs``
-    # resolves ``<name>_id`` kwargs against ``ObjectDB.pk``), so the
+    # dispatcher target ObjectDB instances (an input's ``object_id_keys`` read
+    # ``<name>_id`` kwargs against ``ObjectDB.pk``), so the
     # frontend needs this to send e.g. ``target_id`` for drop/give/steal.
     game_object_id = serializers.IntegerField(read_only=True, allow_null=True)
     # #1909: container-only; non-containers ignore it (default "open").

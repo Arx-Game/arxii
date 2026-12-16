@@ -489,7 +489,9 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(hobb_post.json(), {"detail": CANNOT_SEE_THEM_MESSAGE})
         self.assertEqual(hobb_post.json(), wat_post.json())
-        self.assertEqual(hobb_dispatch.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        # The dispatch reads the id through the person input: the shared not-found line, quoting
+        # what was sent.
+        self.assertEqual(hobb_dispatch.detail.message, f"'{own_face.pk}' not found.")
         self.assertEqual(hobb_dispatch.detail.message, wat_dispatch.detail.message)
         self.assertEqual(self.requests(), 0)
 
@@ -513,7 +515,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(listed, set())
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.json(), {"detail": CANNOT_SEE_THEM_MESSAGE})
-        self.assertEqual(dispatch.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        self.assertEqual(dispatch.detail.message, f"'{mask.pk}' not found.")
         self.assertEqual(self.listed_for(self.hobb, mask), set())
         self.assertEqual(self.post_request(self.hobb, mask, "flirt").json(), response.json())
         self.assertEqual(self.requests(), 0)

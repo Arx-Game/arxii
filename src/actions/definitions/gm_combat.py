@@ -1089,9 +1089,8 @@ class PreviewOpponentDefaultsAction(Action):
 def _resolve_dramatic_beat_target(kwargs: dict[str, Any]) -> ObjectDB | None:
     """Resolve the ``target`` kwarg to an ``ObjectDB`` character (#3387).
 
-    Mirrors ``gm_adjudication._resolve_gm_target``: telnet always passes an
-    already-resolved ``ObjectDB``; the web REST dispatch path does no ObjectDB
-    resolution of its own, so a plain int pk must be resolved here too.
+    Mirrors ``gm_adjudication._resolve_gm_target``: telnet's ``character``
+    input binds the character under ``target``; the web sends a plain int pk, resolved here.
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
@@ -1147,8 +1146,6 @@ class GMTriggerDramaticBeatAction(Action):
         ),
         "reason": Text(),
     }
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     _DEFAULT_SURGE_AMOUNT = 2
 

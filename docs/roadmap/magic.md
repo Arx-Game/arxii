@@ -116,7 +116,7 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    - **Frontend target picker:** the existing `TargetPicker.tsx` (multi-select capable) is now
      driven by a technique's `target_spec`. `_target_spec_for_technique_action` in
      `actions/player_interface.py` builds the spec from `Technique.target_type` and
-     `derive_target_relationship`. The `TargetSpec`/`TargetType`/`TargetKind`/`TargetFilters`
+     `derive_target_relationship`. The `TargetSpec`/`TargetType`/`TargetKind`
      model in `actions/` was **reused** (already existed and wired) — not reinvented.
    - **Standalone condition application:** `apply_technique_conditions`
      (`world/magic/services/condition_application.py`) extracted from combat's

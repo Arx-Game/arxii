@@ -29,12 +29,11 @@ from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend, ActionTargetType
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
 from actions.errors import TARGET_MISSING_MESSAGE, ActionDispatchError
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
 from actions.registry import get_action
 from actions.target_resolution import character_for_web_ref
-from actions.types import ActionRef
 from evennia_extensions.factories import ObjectDBFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
@@ -46,7 +45,6 @@ from integration_tests.route_sweep import (
     Sweep,
     all_routes,
 )
-from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.achievements.factories import AchievementFactory, PersonaTitleFactory
 from world.achievements.services import grant_achievement
 from world.areas.positioning.services import create_position, place_in_position
@@ -517,13 +515,6 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         by_face = sent(aimed["ref"])
         self.assertEqual(by_face.status_code, 200, by_face.content)
         self.assertNotEqual(by_face.json()["message"], CANNOT_SEE_THEM_MESSAGE)
-
-    def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
-        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
-        self.assertEqual(
-            _resolve_registry_kwargs(ref, {"target_id": self.alice.pk}, self.bob),
-            f"Object not found: target_id={self.alice.pk}.",
-        )
 
     def test_the_face_in_front_of_him_still_works(self) -> None:
         self.assertTrue(self.said_to_bob("look", target_persona_id=self.mask.pk)[0])

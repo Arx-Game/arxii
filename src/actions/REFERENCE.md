@@ -392,7 +392,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `membership` kwarg) and the web `TreasuryPanel` (`frontend/src/covenants/components/
   TreasuryPanel.tsx`), which dispatches through the generic action-dispatch endpoint with
   only `covenant_id`/`amount` (no membership id on the wire — REST kwargs are JSON-only,
-  see the `objectdb_target_kwargs`/REST-dispatch note above). Both actions' shared
+  see the raw-id note in `CLAUDE.md`). Both actions' shared
   `_resolve_actor_membership(actor, kwargs)` helper handles this dual shape: a genuine
   `CharacterCovenantRole` instance under `kwargs["membership"]` (telnet) is used as-is —
   gated by `isinstance()`, so a bare id under that same key (a malformed/forged web POST)

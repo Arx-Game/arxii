@@ -1802,7 +1802,7 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   distinguish "concealed" from "never there"). Typed-name search itself is filtered too
   (#5350): `ObjectParent.get_search_result` (`typeclasses/mixins.py`) drops from a
   character's local search any match failing `passes_concealment_check`, so every verb that
-  resolves a name through `search` / `search_or_raise` answers a concealed target with the
+  resolves a name through `search` or an input's shape answers a concealed target with the
   same "Could not find" line an unknown name gets, never a numbered list naming it; global and
   `#dbref` searches, searches by rooms or things, and searches by staff or a GM acting as one
   (`finds_by_real_name`) are unfiltered. The global presence directories (`where_listing`,
@@ -4428,8 +4428,8 @@ GM at a given level may author (#2000, ADR-0097).
   `POST /api/actions/characters/{id}/dispatch/`) — mirroring
   `PersonaContextMenu.tsx`'s `challenge`/`identify` items, since none of these five
   actions carry an `ActionTemplate` and so are absent from `get_player_actions`. The
-  REST dispatch path does no ObjectDB resolution of its own (`objectdb_target_kwargs`
-  only helps the websocket inputfunc), so `_resolve_gm_target`
+  REST dispatch path does no ObjectDB resolution of its own (nor does the websocket
+  inputfunc), so `_resolve_gm_target`
   (`actions/definitions/gm_adjudication.py`) resolves the `target` kwarg from either
   an already-resolved `ObjectDB` (telnet) or a plain int pk (the web panel sends the
   target character's id — a `CharacterSheet`'s pk equals its owning `ObjectDB`'s pk).

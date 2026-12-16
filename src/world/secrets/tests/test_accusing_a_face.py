@@ -38,13 +38,6 @@ from world.societies.factories import LegendEntryFactory, SocietyFactory
 from world.tidings.services import public_feed_for_societies
 
 KNOWN_URL = "/api/secrets/known/"
-FOUR_ACTIONS = (
-    "mint_accusation",
-    "accuse_of_crime",
-    "smear_accusation",
-    "start_frame_job",
-    "coerce",
-)
 
 
 @tag("regression")
@@ -126,15 +119,6 @@ class AccusingTheGreyFoxTests(APITestCase):
         expose_secret(secret, societies=[self.crown])
         feed = public_feed_for_societies([self.crown.pk])
         self.assertEqual([item.subject for item in feed], ["Grey Fox"])
-
-    def test_the_four_actions_may_name_a_face_not_worn_now(self) -> None:
-        """Regression for #5403."""
-        self._wear(self.alice_face)
-        for key in FOUR_ACTIONS:
-            gate = get_action(key).persona_not_worn_refusal(
-                self.bob, {"target_persona_id": self.fox.pk}
-            )
-            self.assertIsNone(gate, key)
 
     def test_an_accusation_at_the_worn_mask_is_about_the_mask(self) -> None:
         """Regression for #5403."""

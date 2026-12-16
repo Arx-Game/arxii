@@ -242,8 +242,7 @@ def _resolve_pose_place(actor: ObjectDB, place: object) -> tuple[Place | None, A
     server-side (`_get_current_place`, `commands/evennia_overrides/
     communication.py`) -- it never accepts a place by id from the client. The
     web composer has no equivalent command-layer resolution step
-    (`execute_action`'s generic `_resolve_registry_kwargs`,
-    `server/conf/inputfuncs.py`, only resolves ObjectDB `<field>_id` kwargs;
+    (`execute_action` passes a client's ids through as sent;
     `Place` isn't an ObjectDB), so this mirrors the established
     `_resolve_room()` REST/WS-dispatch pattern (`actions/definitions/
     locations.py`, see `src/actions/CLAUDE.md`): an already-resolved `Place`
@@ -256,9 +255,8 @@ def _resolve_pose_place(actor: ObjectDB, place: object) -> tuple[Place | None, A
     guessing its id, which the telnet path never allows (it only ever
     resolves wherever the caller actually is). Returns `(place, None)` on
     success, or `(None, error_result)` on any failure -- not-found and
-    not-present collapse to the same message, mirroring
-    `_resolve_registry_kwargs`'s "Object not found" collapse for ObjectDB
-    targets (no existence probe).
+    not-present collapse to the same message, so a
+    place nobody is at answers as one that does not exist (no existence probe).
     """
     if place is None or hasattr(place, "pk"):
         return place, None  # type: ignore[return-value]
@@ -1475,10 +1473,10 @@ class WhisperAction(Action):
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(PersonSeen()),
+        # The composer sends a room row that wears no face as the number of its character.
+        "target": Target(PersonSeen(), object_id_keys=("target_id",)),
         "text": Text(optional=True),
     }
 

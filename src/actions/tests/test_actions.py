@@ -1381,8 +1381,8 @@ class TravelActionTests(TestCase):
     # which walks the areas_areaclosure materialized view (PG-only).
     def test_travel_resolves_int_target_like_a_rest_dispatch_would(self):
         """Regression test for the web dispatch path (#2163 final-review Critical
-        finding): REST dispatch (`_dispatch_registry`) does NOT resolve
-        objectdb_target_kwargs — it passes kwargs straight to execute(). This test
+        finding): REST dispatch (`_dispatch_registry`) does NOT resolve an
+        undeclared ``target`` — it passes kwargs straight to execute(). This test
         calls TravelAction exactly as the REST path does: target as a raw int, not
         a pre-resolved ObjectDB, mirroring what `dispatch_player_action` /
         `_dispatch_registry` actually does (see `src/actions/player_interface.py`).

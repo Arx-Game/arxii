@@ -685,14 +685,18 @@ class RallyAction(Action):
     resonances to kindle (a fight only).
     """
 
-    # The web persona menu sends the face as an integer ``target`` (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
-
     # What ``combat rally <ally>[=<resonance>]`` types; the web sends the ids these read as
     # ``ally_participant_id`` and ``resonance_id``. Both are optional: a rally out of a fight
     # names its target as ``target``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "person": Target(PersonSeen(not_self=True), optional=True),
+        # The web persona menu sends the face as ``target_persona_id``, or as an integer
+        # ``target`` (#5403).
+        "person": Target(
+            PersonSeen(not_self=True),
+            optional=True,
+            kwarg_for_web="target_persona_id",
+            id_keys=("target",),
+        ),
         "ally": Target(
             ActiveAlly(),
             optional=True,
@@ -714,13 +718,6 @@ class RallyAction(Action):
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
     action_category: ActionCategory | None = ActionCategory.SOCIAL
-
-    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
-        if super().persona_not_worn_refusal(actor, kwargs) is None:
-            return None
-        sent = kwargs.get("target_persona_id", kwargs.get("target"))
-        return not_found(str(sent)).user_message
 
     def execute(
         self,

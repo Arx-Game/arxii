@@ -15,9 +15,9 @@ reconciliation notes below).
 This section documents the state of surfaces described in this doc against the shipped code.
 Labels follow the `verify-against-code` convention.
 
-### TargetSpec / TargetType / TargetFilters / TargetKind
-**[BUILT & WIRED]** All four surfaces shipped in the original #547 PR and remain in production:
-- `TargetSpec`, `TargetFilters`, `StrainAvailability`, `PlayerAction.target_spec` — `src/actions/types.py`
+### TargetSpec / TargetType / TargetKind
+**[BUILT & WIRED]** These surfaces shipped in the original #547 PR and remain in production (`TargetFilters`, the fourth, was removed in #5350: nothing the picker sent or read depended on it, and each action's input shape decides who is offered):
+- `TargetSpec`, `StrainAvailability`, `PlayerAction.target_spec` — `src/actions/types.py`
 - `TargetType` StrEnum — `src/actions/types.py`
 - `ActionTargetType` TextChoices — `src/actions/constants.py`
 - `TargetKind` TextChoices — `src/actions/constants.py`
@@ -190,17 +190,9 @@ Location: `src/actions/types.py`
 
 ```python
 @dataclass(frozen=True)
-class TargetFilters:
-    in_same_scene: bool = False
-    in_same_zone: bool = False
-    exclude_self: bool = False
-    must_be_conscious: bool = False
-
-@dataclass(frozen=True)
 class TargetSpec:
     kind: TargetKind          # entity type axis — PERSONA / CHARACTER / ITEM / ROOM
     cardinality: TargetType   # SELF / SINGLE / AREA / FILTERED_GROUP
-    filters: TargetFilters
 
 @dataclass(frozen=True)
 class StrainAvailability:
@@ -270,13 +262,7 @@ All numbered chronologically; only AddField operations. No data migrations.
 
       "target_spec": {
         "kind": "persona",
-        "cardinality": "single",
-        "filters": {
-          "in_same_scene": true,
-          "in_same_zone": false,
-          "exclude_self": true,
-          "must_be_conscious": true
-        }
+        "cardinality": "single"
       },
 
       "enhancements": [
@@ -400,20 +386,15 @@ Location: `src/world/combat/interaction_services.py`. Same pattern as `_create_r
 
 ### `Action` subclass extensions — class fields, not methods
 
-Existing pattern: `Action` base class at `src/actions/base.py` already has `target_type` as a class field. Mirror that — add `target_kind` and `target_filters` as class fields on action subclasses that target other entities. No new method introduced.
+Existing pattern: `Action` base class at `src/actions/base.py` already has `target_type` as a class field. Mirror that — add `target_kind` as a class field on action subclasses that target other entities. No new method introduced.
 
 ```python
 class IntimidateAction(Action):
     target_type = TargetType.SINGLE         # existing class field, reused
     target_kind = TargetKind.PERSONA        # NEW class field
-    target_filters = TargetFilters(         # NEW class field
-        in_same_scene=True,
-        exclude_self=True,
-        must_be_conscious=True,
-    )
 ```
 
-Self-actions leave `target_kind` and `target_filters` at their defaults (`None`). `get_player_actions(character)` reads the three class fields; if `target_type == SELF` (or `target_kind is None`), the descriptor's `target_spec` is `None`. Otherwise it assembles `TargetSpec(kind=target_kind, cardinality=target_type, filters=target_filters)`.
+Self-actions leave `target_kind` at its default (`None`). `get_player_actions(character)` reads the two class fields; if `target_type == SELF` (or `target_kind is None`), the descriptor's `target_spec` is `None`. Otherwise it assembles `TargetSpec(kind=target_kind, cardinality=target_type)`.
 
 ### Performance budget
 
@@ -446,7 +427,7 @@ Location: `frontend/src/scenes/components/TargetPicker.tsx`
 
 - Popover anchored to action button (Dialog fallback on small screens).
 - Reads scene members from existing React Query cache (`useScene(sceneId)`).
-- Filters by `target_spec.kind` + `target_spec.filters` client-side.
+- Lists scene members by `target_spec.kind`; the action's input shape decides who may be chosen.
 - For `kind="persona"`: lists scene-present personas with avatar + display name.
 - Keyboard nav: arrow keys + Enter. Search-on-typing if >10 candidates.
 - Single-select (`cardinality === "single"`): click → `dispatchAction(playerAction, { target_persona_id })` and closes.
@@ -559,7 +540,7 @@ Scan executed 2026-05-28 against the codebase. Outcome:
 - `computeEffectiveCost` utility — no shared util for dynamic cost recomputation client-side
 - `Interaction.strain_committed` field — no canonical audit column today (clash uses `anima_committed` for total spent, not strain isolated)
 - `SceneActionRequest.strain_commitment` field — inherited via the new mixin
-- `Action.target_kind` + `Action.target_filters` class fields — pattern mirrors existing `target_type`; declared on action subclasses
+- `Action.target_kind` class field — pattern mirrors existing `target_type`; declared on action subclasses
 
 **Surfaces removed in this PR (reuse-by-deletion):**
 - `SceneActionRequestViewSet.available` method

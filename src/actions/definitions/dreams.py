@@ -1,7 +1,7 @@
 """Dream realm actions — sleep, dreamwalk, descend, ascend (#2290)."""
 
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any
 
 from actions.base import Action
 from actions.types import ActionContext, ActionResult, TargetType
@@ -216,8 +216,6 @@ class DreamwalkAction(Action):
     at wake time, so it still follows the host if they've moved.
     """
 
-    # A dreamer is named from anywhere; ``execute`` answers a face not worn now.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "dreamwalk"
     name: str = "Dreamwalk"
     icon: str = "wind"
@@ -255,14 +253,12 @@ class DreamwalkAction(Action):
             )
 
         # Resolve the target character. Telnet passes an already-resolved
-        # ObjectDB; the web dispatcher's websocket resolver never touches a
-        # bare ``target`` kwarg (only ``<field>_id`` names route through
-        # ``_resolve_registry_kwargs``), and co-location-scoped visibility
+        # ObjectDB; the web dispatcher never resolves a bare ``target`` kwarg
+        # (the action declares no inputs), and co-location-scoped visibility
         # (``_is_visible_to``/``can_perceive``) is the wrong gate here anyway —
         # a dreamwalk target is by definition NOT co-located (see the
         # same-room short-circuit below). So resolve a plain pk ourselves,
-        # mirroring ``_resolve_room()`` (definitions/locations.py:92-100)
-        # rather than declaring ``objectdb_target_kwargs``.
+        # mirroring ``_resolve_room()`` (definitions/locations.py:92-100).
         persona_id = kwargs.get("target_persona_id")
         target = kwargs.get("target")
         if persona_id is None and target is None:

@@ -666,8 +666,7 @@ describe('CommandInput', () => {
 
     expect(sendMock).not.toHaveBeenCalled();
     // Bob's dbref (#501, from the @/store/hooks mock) resolves to target_id
-    // 501 -- the WS wire's `_resolve_registry_kwargs` only auto-resolves
-    // `<field>_id` int kwargs, never a bare name.
+    // 501 -- the wire carries ids, never a bare name.
     expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
       text: 'secret message',
       target_id: 501,

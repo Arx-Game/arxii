@@ -550,7 +550,6 @@ class TraverseExitAction(Action):
     category: str = "movement"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset({MenuTargetKind.EXITS})
 
@@ -664,12 +663,7 @@ class TravelAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    # Tells the dispatch layer to resolve kwargs["target"] from a raw id
-    # into an ObjectDB before execute() runs — same declaration
-    # TraverseExitAction uses (actions/definitions/movement.py existing
-    # code). Without this, a web dispatch's kwargs={"target": <room_id>}
-    # would arrive at execute() as a bare int, not a Room ObjectDB.
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    # ``execute`` resolves ``kwargs["target"]``, the room a web dispatch sends as a bare id.
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
 
     # Seconds paused between each hop of the auto-walk.

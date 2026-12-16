@@ -171,9 +171,8 @@ class ActionIntentEventTests(TestCase):
         """MODIFY_PAYLOAD's raw JSON ``value`` lands in ``execute()`` unresolved.
 
         ``target`` arrives as a raw pk int, not an ``ObjectDB`` instance — the
-        same shape REST dispatch already sends for ``objectdb_target_kwargs``
-        actions that resolve the id themselves (see ``actions/CLAUDE.md``'s
-        ``objectdb_target_kwargs`` note). An action whose ``execute()`` expects
+        same shape REST dispatch sends for an action that declares no inputs and
+        resolves the id itself. An action whose ``execute()`` expects
         a real object (e.g. calling ``target.location``) needs
         ``redirect_action_target`` instead — see
         ``test_call_service_function_redirects_to_a_real_object`` below.

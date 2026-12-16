@@ -21,11 +21,11 @@ from django.db import transaction
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
+from actions.definitions.gm_inputs import as_target
 from actions.definitions.magic_shapes import AnyResonance, ScenePersona
 from actions.definitions.maneuver_inputs import AnyFighter, fighter_wire
 from actions.inputs.kinds import IdUnder, InputKind, Record, Target, Tool
 from actions.inputs.shapes import KnownTechnique, PersonSeen
-from actions.target_resolution import character_in_front_of
 from actions.types import ActionResult, TargetType, character_of
 
 if TYPE_CHECKING:
@@ -81,6 +81,11 @@ class _SocialTemplateAction(Action):
     are supplied here so concrete classes only declare what differs.
     """
 
+    # The person aimed at, found as every input finds a person, so a face not worn now, or
+    # somebody who is not here, answers ``'<what was sent>' not found.`` as a look, a glance
+    # and a study do (#5350). Left out, the action is a check with no one to aim at.
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(), optional=True)}
+
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
@@ -91,24 +96,6 @@ class _SocialTemplateAction(Action):
         from actions.prerequisites import SocialConsentPrerequisite  # noqa: PLC0415
 
         return [SocialConsentPrerequisite(action=self)]
-
-    def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """Refuse a persona id that reaches nobody here (#5403).
-
-        An unused number, somebody elsewhere and a face not worn now read the same. An action
-        that declares the persona id as an input leaves it to the input, which answers in the
-        shared not-found line (#5350).
-        """
-        if any(
-            _TARGET_PERSONA_ID in kind.web_keys(name)
-            for name, kind in self.inputs.items()
-            if hasattr(kind, "web_keys")
-        ):
-            return None
-        persona_id = kwargs.get("target_persona_id")
-        if persona_id is None or character_in_front_of(actor, persona_id) is not None:
-            return None
-        return CANNOT_SEE_THEM_MESSAGE
 
     def execute(
         self,
@@ -276,8 +263,16 @@ class TauntAction(_SocialTemplateAction):
 
     # What ``combat taunt <name>`` types: an ally or an opponent of her fight. Optional: a taunt
     # out of a fight names its target as ``target``.
+    # The web persona menu sends the face as ``target_persona_id``, or as an integer ``target``.
     inputs: ClassVar[dict[str, InputKind]] = {
-        "who": Target(AnyFighter(), optional=True, wire=fighter_wire)
+        "who": Target(AnyFighter(), optional=True, wire=fighter_wire),
+        "person": Target(
+            PersonSeen(not_self=True),
+            optional=True,
+            kwarg_for_web="target_persona_id",
+            id_keys=("target",),
+            wire=as_target,
+        ),
     }
 
     key: str = "taunt"
@@ -529,13 +524,8 @@ def _lay_taunted_after_roll(actor: ObjectDB, kwargs: dict[str, Any], result: Act
 
 @dataclass
 class PersuadeAction(_SocialTemplateAction):
-    # The person persuaded, found as every input finds a person, so a face the target is not
-    # wearing now, or somebody who is not here, answers ``'<what was sent>' not found.`` as a
-    # look, a glance and a study do (#5350).
+    # The person persuaded: unlike the other social actions, one must be named.
     inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen())}
-    # The input's shared not-found line answers a face not worn now, so the pre-check of
-    # ``persona_target_kwargs`` has nothing to add.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any

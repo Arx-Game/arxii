@@ -40,33 +40,28 @@ Band-shift resolution + bounds live in `actions/definitions/gm_shift.py`, shared
 
 Every refused target, absent, concealed or an unanswered persona, gets one message that never says why. `look` declares its target as an input, so it answers `'<what was typed, or the label the web showed>' not found.`; `glance` answers `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`).
 
-  **An action does not reach a character through a face not worn now (#5403).** `Action.check_availability`
-  asks `persona_answers_for` for every kwarg named in `Action.persona_target_kwargs` (default
-  `target_persona_id`; `challenge` and `rally` add an integer `target`,
-  which the persona menu sends as a persona id) and, on a face not worn,
-  refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
-  availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
-  `run()`. An action with its own line for somebody elsewhere (`challenge`, `rally`,
-  `send_away`) overrides `Action.persona_not_worn_refusal` and answers with
-  that line, so the two cannot be told apart. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
-  never reach `run()` either and ask it before they read the character behind a target. A new action that takes a persona id needs nothing; one that reads a persona id under
-  another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
-  because a task acts on a face's standing and its mark need not be present. The organisation
-  invite, promote, demote and expel actions, `charm_asset`, `invite_to_voyage` and `dreamwalk`
-  empty it because the shared line would differ from what they say of a person who is not there:
-  each asks `face_reaches` itself and answers with its own absent-person reply. An action may empty it
-  only if nothing the actor gets back (a message, a refusal, a row it lets them read) ties the face
-  aimed at to the character behind it. `mint_accusation`, `smear_accusation`, `start_frame_job` and
-  `coerce` empty it too, because they act on the persona named (owner ruling 2026-12-07: "It needs
-  to target the *persona*"): the secret they mint records that face (`Secret.subject_persona`) and
-  every reader names it, the frame job compares faces, and leverage is over the face its secret is
-  about (`has_leverage`, `world.scenes.services.same_face_for`). See `docs/systems/secrets.md`. A resolved character (telnet resolves a
-  typed name first, see `world.scenes.name_search`) is never checked here. Not covered: kwargs that
-  name a role other than "who the action is aimed at" (`persona_id` for the actor's own face,
-  `sender_persona_id`, `holder_persona_id`, `mentor_persona_id`, `tenant_persona_id`,
-  `npc_persona_id`, `invited_by_persona_id`, `on_behalf_of_persona_id`), a missive's `recipient_persona_id` (a letter is addressed to a
-  face, `world.messengers`) and `give`'s `recipient_persona_id`, which checks the worn face itself and
-  answers with its own neutral line.
+  **An action does not reach a character through a face not worn now (#5403).** The input
+  that reads the persona id answers it: `PersonSeen` (and the other person shapes) find the
+  face only while it is worn now, or for someone cleared to know who wears it, and refuse any
+  other as `'<what was sent>' not found.`, the line a person who is somewhere else gets. A new
+  action that takes a persona id declares an input for it, so `bind_inputs` does the check on
+  `run()`, on a web dispatch and on a round declaration. An action that acts on the face
+  itself, worn now or not, declares no input for it and reads the id itself (`issue_org_task`,
+  `mint_accusation`, `smear_accusation`, `start_frame_job`, `coerce`: they act on the persona
+  named, owner ruling 2026-12-07, see `docs/systems/secrets.md`), and nothing it hands back
+  may tie that face to the character behind it. An action
+  that may only say its own neutral line asks `face_reaches` itself (the organisation invite,
+  promote, demote and expel actions, `charm_asset`, `dreamwalk`). The persona menu pre-gates on
+  the Look item, `CastTechniqueAction.web_refusal` and the scene's REST request, cast and
+  boon-options endpoints (`world.scenes.action_views`) ask `persona_answers_for` before they
+  read the character behind a target, since none reaches `bind_inputs`. A resolved character
+  (telnet resolves a typed name first, see `world.scenes.name_search`) is never checked here.
+  Not covered: kwargs that name a role other than "who the action is aimed at" (`persona_id`
+  for the actor's own face, `sender_persona_id`, `holder_persona_id`, `mentor_persona_id`,
+  `tenant_persona_id`, `npc_persona_id`, `invited_by_persona_id`, `on_behalf_of_persona_id`), a
+  missive's `recipient_persona_id` (a letter is addressed to a face, `world.messengers`) and
+  `give`'s `recipient_persona_id`, which checks the worn face itself and answers with its own
+  neutral line.
 
 ## Prerequisites
 
@@ -185,18 +180,15 @@ also their sheet id, so one sent to or taken from a browser joins a mask to its 
 Never put a character's id in a payload without `sheet_id_for_request` or the persona id. A
 web dispatch of an action that declares no inputs passes `target_resolution.web_action_kwargs`
 first; telnet does not. An action that declares inputs skips it, and its shapes do that work in
-`bind_inputs`. A new action that declares no inputs and takes a character declares how:
+`bind_inputs`. A new action takes a character through an input, and an input names each key
+the web sends the id under (`kwarg_for_web`, `id_keys`, `object_id_keys`). An action that
+declares no inputs and must read a number of someone who need not be here declares it:
 
-- `objectdb_target_kwargs`: someone in front of the actor. `<name>_persona_id` arrives as the
-  character under `<name>`, and an object id the actor may not use, or for someone they cannot
-  perceive, is refused with `CANNOT_SEE_THEM_MESSAGE`. `persona_ids_it_reads` names a
-  `_persona_id` kwarg the action resolves itself.
 - `unplaced_character_kwargs`: sheet number(s) of someone the action needs here but reads for
   itself (`train_language`'s teacher, a GM's check targets). A number the actor may not use is
   replaced by one nobody has, so the action answers its own "not found". A number that names
   somebody from anywhere (a death honoured, materials granted, a planted lie) is taken as it is:
   "not found" there would say the person is near under another face.
-- `gm_gated_targets`: a GM tool whose GM gate runs before it reads a target.
 - `Action.web_refusal(actor, kwargs)`: a web-only refusal for a number the generic rules cannot
   see (a wound, a cast's target).
 
@@ -207,27 +199,20 @@ pair for a payload that lists things and characters together. A fight's object t
 (`volatile_object_target`, `redirect_object_target`) are read by combat declarations as well as
 registry actions, so `player_interface._fight_object_kwargs` checks them for every dispatch.
 
-**`objectdb_target_kwargs` does NOT auto-resolve on the REST dispatch path** (#2163,
-a real bug that shipped past all per-task tests because they mocked the dispatch
-hook). `objectdb_target_kwargs: ClassVar[frozenset[str]]` (declared on e.g.
-`TraverseExitAction`, `items.py`'s several actions) is consumed **only** by the
-websocket `execute_action` inputfunc's `_resolve_registry_kwargs`
-(`server/conf/inputfuncs.py`) — and even there, only for kwargs whose wire key ends
-in `_id` (`key.endswith("_id") and key[:-3] in objectdb_targets`), so the kwarg must
-be named `<field>_id` (e.g. `target_id`), not the bare field name. The REST dispatch
-path (`dispatch_player_action` → `_dispatch_registry`,
-`actions/player_interface.py`) does **no** resolution of a raw object id: after the
-checks above it passes the id straight to `action_obj.run()`. If your action takes an ObjectDB-typed
-kwarg and is dispatched from the web via `useDispatchPlayerAction`/`postDispatchAction`
-(REST, not the websocket), **resolve the id yourself inside `execute()`** — see
+**An action that declares no inputs gets raw ids on every dispatch path** (#2163, a real bug
+that shipped past all per-task tests because they mocked the dispatch hook). Neither the
+websocket `execute_action` inputfunc nor REST dispatch (`dispatch_player_action` ->
+`_dispatch_registry`, `actions/player_interface.py`) resolves an id into an object for it: the
+client's kwargs are passed to `action_obj.run()` as sent. An action that takes an ObjectDB-typed
+kwarg without declaring an input **resolves the id itself inside `execute()`**: see
 `_resolve_room()` in `definitions/locations.py:92-100` for the established pattern
-(`ObjectDB.objects.filter(pk=kwargs.get("foo")).first()` when the value is an int,
-falling through unchanged when it's already an ObjectDB, so the same `execute()`
-works for both a telnet `.run()` call passing a resolved object and a REST dispatch
-passing a raw id). Declaring `objectdb_target_kwargs` resolves no raw id on that path (it only
-checks the id and resolves `<name>_persona_id`, see above), so don't rely on it, and
-write at least one test that calls `.run()` with a plain int in that kwarg (not a
-mock, not a pre-resolved object) to prove the REST shape actually works.
+(`ObjectDB.objects.filter(pk=kwargs.get("foo")).first()` when the value is an int, falling
+through unchanged when it's already an ObjectDB, so the same `execute()` works for both a
+telnet `.run()` call passing a resolved object and a web dispatch passing a raw id). Write at
+least one test that calls `.run()` with a plain int in that kwarg (not a mock, not a
+pre-resolved object) to prove the web shape actually works. Better, declare an input over a
+shape: `bind_inputs` then finds the object for both clients and refuses what the actor may not
+use.
 
 ## Enhancement System
 
@@ -257,8 +242,8 @@ Sources only answer "does this actor have me right now?" The *effect* of the enh
    flow's `cancel_message` or a generic fallback — no prerequisite check, no AP
    charge, no `execute()`. A `MODIFY_PAYLOAD` step on the `target` field writes
    `context.kwargs["target"]` straight from the step's JSON `value` — correct
-   only for a pk-shaped kwarg the action itself resolves (the
-   `objectdb_target_kwargs` REST-dispatch shape, see above). Redirecting
+   only for a pk-shaped kwarg the action itself resolves (the raw-id shape of an
+   action with no inputs, see above). Redirecting
    `target` to a real `ObjectDB` instance (so a real `execute()` body can call
    `target.location` etc.) goes through the resolving service function
    instead — `redirect_action_target`
@@ -292,7 +277,7 @@ instead of a per-action event name.
 
 A web dispatch of one drops the `PendingActionResolution` from the reply
 (`result_extraction.extract_dispatch_message_data`; it is not JSON), and a `target_persona_id`
-that reaches nobody here is refused by `_SocialTemplateAction.web_refusal` (#5403).
+that reaches nobody here is refused by the template actions' `target` input (#5403).
 
 `_SocialTemplateAction.execute()` (and subclasses like `EntranceAction`, in
 `definitions/social.py`) return a plain `ActionResult` (success/message/data)

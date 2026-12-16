@@ -315,8 +315,6 @@ class LookAction(Action):
     category: str = "perception"
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset(
         {MenuTargetKind.OBJECTS, MenuTargetKind.EXITS}
     )
@@ -390,8 +388,6 @@ class GlanceAction(Action):
     category: str = "perception"
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
     # The same input as a look: a thing here or what she holds, a person, or the room itself.
     inputs: ClassVar[dict[str, InputKind]] = {
         # A bare number as ``target`` is an object's number: what a tab opened before the move

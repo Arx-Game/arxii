@@ -97,17 +97,12 @@ def _resolve_gm_profile(actor: ObjectDB) -> Any | None:
 
 
 def _resolve_gm_target(kwargs: dict[str, Any]) -> ObjectDB | None:
-    """Resolve the ``target`` kwarg to an ``ObjectDB`` character (#3070).
+    """Resolve the ``target`` kwarg to an ``ObjectDB`` (#3070).
 
-    Telnet always passes an already-resolved ``ObjectDB``. The web REST dispatch
-    path (``dispatch_player_action`` -> ``_dispatch_registry``) does no ObjectDB
-    resolution of its own -- ``objectdb_target_kwargs`` only helps the *websocket*
-    inputfunc, and only for wire keys ending in ``_id`` (see ``actions/CLAUDE.md``).
-    Resolve a plain int pk here too, mirroring ``identification._resolve_identify_target``.
-    Unlike that resolver, no persona indirection is needed: a ``CharacterSheet``'s pk
-    equals its ``ObjectDB``'s pk (shared-pk O2O), so the web GM panel sends the
-    target character's id directly -- the same id the scene payload's
-    ``personas[].character_sheet`` field already carries.
+    Telnet's ``character`` input binds the character it found under ``target``. The web GM
+    panel sends the number of the character, or of a prop, as ``target`` and no input reads
+    it, so the number is resolved here; the GM gate has already run, so a GM names people and
+    props wherever they are.
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
@@ -174,8 +169,6 @@ class InvokeCatalogCheckAction(Action):
         "setback_reason": Text(optional=True, label="setback"),
         "query": Text(optional=True),
     }
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.SENIOR)]
@@ -357,8 +350,6 @@ class GMAwardAction(Action):
         "technique": Text(optional=True),
         "reason": Text(optional=True),
     }
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -854,8 +845,6 @@ class GMApplyConditionAction(Action):
         "duration": Number(minimum=1, optional=True),
         "note": Text(optional=True),
     }
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -967,8 +956,6 @@ class GMRemoveConditionAction(Action):
         "condition": Text(),
         "reason": Text(),
     }
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -1025,8 +1012,6 @@ class GMListConditionsAction(Action):
     icon: str = "list"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -1094,8 +1079,6 @@ class SummonPlayerAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "character": Target(RealPerson(GMLevel.JUNIOR), optional=True, wire=as_target),
     }
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]

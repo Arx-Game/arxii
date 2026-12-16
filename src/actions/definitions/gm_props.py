@@ -161,8 +161,6 @@ class StagePropertyAction(Action):
     icon: str = "tag"
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "property": Record(_PROPERTY),
@@ -381,8 +379,6 @@ class KindleResonanceAction(Action):
     icon: str = "flame"
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(Present()),
@@ -437,8 +433,6 @@ class GMListKindlingAction(Action):
     icon: str = "list"
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [RoomGMPrerequisite()]

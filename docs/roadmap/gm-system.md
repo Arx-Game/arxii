@@ -177,7 +177,7 @@ unlocks, never grants" makes XP scarce, so this is the pull). Built:
   mirroring `PersonaContextMenu.tsx`'s pre-existing `challenge`/`identify` items —
   none of these five actions carry an `ActionTemplate`, so they never appear in the
   generic `get_player_actions` listing. The REST dispatch path does no ObjectDB
-  resolution of its own (`objectdb_target_kwargs` only helps the websocket
+  resolution of its own (nor does the websocket
   inputfunc), so `_resolve_gm_target` (`actions/definitions/gm_adjudication.py`) now
   resolves the `target` kwarg from either an already-resolved `ObjectDB` (telnet) or
   a plain int pk (the web panel sends the target character's id directly — a

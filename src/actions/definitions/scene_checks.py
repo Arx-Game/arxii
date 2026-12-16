@@ -72,9 +72,8 @@ def _resolve_target_sheets(raw_targets: Any) -> list[CharacterSheet]:
 
     Mirrors ``_resolve_gm_target`` (``gm_adjudication.py``)'s dual-shape handling but
     for a list: telnet always passes resolved ``ObjectDB``s; the REST dispatch path
-    passes raw ints (#2163/#3070 note -- ``objectdb_target_kwargs`` only auto-resolves
-    a single websocket ``_id``-suffixed kwarg, never a list). Deduplicates by sheet pk
-    and silently drops anything that doesn't resolve to a sheeted character.
+    passes raw ints (#2163/#3070 note -- a list of numbers is not an input). Deduplicates by
+    sheet pk and silently drops anything that doesn't resolve to a sheeted character.
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 

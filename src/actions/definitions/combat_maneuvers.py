@@ -137,8 +137,7 @@ def _resolve_opponent(
 def _resolve_object(object_id: int | None) -> ObjectDB | None:
     """Resolve an ObjectDB pk (#2210 redirect_object_target_id) to an instance.
 
-    The REST dispatch path passes raw ids straight to ``execute()`` (see
-    ``objectdb_target_kwargs`` note, actions/CLAUDE.md) — this is the id
+    The REST dispatch path passes raw ids straight to ``execute()`` — this is the id
     resolver both the telnet command and web dispatch converge on.
     """
     if object_id is None:
@@ -696,7 +695,7 @@ def _resolve_held_item_instance(
 
     ``item_instance_id`` (web) is looked up directly; ``item_name`` (telnet) is
     resolved by searching only the actor's own held items -- mirrors ``CmdUse``'s
-    ``self.search_or_raise`` (``evennia_overrides/items.py``), but scoped to
+    held-item input (``evennia_overrides/items.py``), but scoped to
     ``location=actor`` rather than the room+inventory default, since a used item
     must be held. Returns ``None`` when nothing resolves; actual possession is
     re-validated by ``declare_use_item``.

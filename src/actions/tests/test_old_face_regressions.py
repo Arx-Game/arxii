@@ -2,8 +2,8 @@
 
 Bob met Alice as the Grey Fox. She has taken the mask off. A look at the Fox already answers
 "You can't see them from here."; the other actions that take a persona id are refused by the
-one gate in ``Action.check_availability``, with that line or with their own line for somebody
-elsewhere, so none of them tells Bob that the Fox is whoever stands there now.
+input that reads the id, with that line or with their own line for somebody elsewhere, so none
+of them tells Bob that the Fox is whoever stands there now.
 """
 
 from django.test import TestCase, tag
@@ -29,7 +29,6 @@ BY_TARGET_PERSONA_ID = (
     "look",
     "glance",
     "study",
-    "cast_technique",
     "persuade",
     "challenge",
     "flirt",
@@ -96,6 +95,10 @@ class OldFaceAcrossActionsTests(TestCase):
             said = f"'{persona.pk}' not found." if declares else LOOK_NOT_VISIBLE_MESSAGE
             self.assertEqual(result.message, said, key)
             self.assertFalse(result.data, key)
+        self.assertEqual(
+            get_action("cast_technique").web_refusal(actor, {"target_persona_id": persona.pk}),
+            CANNOT_SEE_THEM_MESSAGE,
+        )
         organization = OrganizationFactory()
         for key, said in ANSWERED_AS_ELSEWHERE.items():
             result = get_action(key).run(
@@ -112,11 +115,28 @@ class OldFaceAcrossActionsTests(TestCase):
             self.assertEqual(result.message, said.format(sent=persona.pk), key)
 
     def _assert_not_refused(self, actor, persona) -> None:
-        for key in (*BY_TARGET_PERSONA_ID, *ANSWERED_AS_ELSEWHERE):
-            gate = get_action(key).persona_not_worn_refusal(
-                actor, {"target_persona_id": persona.pk}
-            )
-            self.assertIsNone(gate, key)
+        from actions.errors import InputRefused
+        from actions.inputs.binding import bind_inputs
+
+        for key in BY_TARGET_PERSONA_ID:
+            action = get_action(key)
+            if not any(
+                "target_persona_id" in kind.web_keys(name)
+                for name, kind in action.inputs.items()
+                if hasattr(kind, "web_keys")
+            ):
+                continue
+            try:
+                bind_inputs(action, actor, {"target_persona_id": persona.pk})
+            except InputRefused as refused:
+                # Another input may be missing, or the actor may be the target; only the
+                # answer for a face that cannot be reached is the one in question.
+                self.assertNotIn(
+                    str(refused), (LOOK_NOT_VISIBLE_MESSAGE, f"'{persona.pk}' not found."), key
+                )
+        self.assertIsNone(
+            get_action("cast_technique").web_refusal(actor, {"target_persona_id": persona.pk})
+        )
 
     def test_the_one_refusal_line_is_the_look_line(self) -> None:
         self.assertEqual(LOOK_NOT_VISIBLE_MESSAGE, CANNOT_SEE_THEM_MESSAGE)

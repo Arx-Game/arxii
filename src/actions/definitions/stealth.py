@@ -160,7 +160,6 @@ class RevealToAction(Action):
     icon: str = "eye"
     category: str = "movement"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
 

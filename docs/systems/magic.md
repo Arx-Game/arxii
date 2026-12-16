@@ -1883,7 +1883,7 @@ to read `CombatRoundAction.focused_opponent_target`.
 
 **Frontend** — the existing `TargetPicker.tsx` (multi-select capable) is driven by each
 technique's `target_spec`, built by `_target_spec_for_technique_action` in
-`actions/player_interface.py`. `TargetSpec`/`TargetType`/`TargetKind`/`TargetFilters`
+`actions/player_interface.py`. `TargetSpec`/`TargetType`/`TargetKind`
 (all in `actions/types.py` and `actions/constants.py`) were **reused** — not reinvented.
 
 **Scope notes:** standalone behavior-altering multi-target casts stay guarded by

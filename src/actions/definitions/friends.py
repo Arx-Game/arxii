@@ -68,8 +68,6 @@ class AddFriendAction(Action):
     icon: str = "user-plus"
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
-    # The friend is the face she named, worn now or not (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     inputs: ClassVar[dict[str, InputKind]] = {
         "target": Target(PersonSeen()),
