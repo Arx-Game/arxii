@@ -13,6 +13,7 @@ from world.checks.consequence_resolution import (
     apply_resolution,
     select_consequence_from_result,
 )
+from world.checks.constants import ModifierSourceKind
 from world.checks.models import Consequence
 from world.checks.outcome_utils import build_outcome_display
 from world.checks.services import collect_check_modifiers, perform_check
@@ -20,6 +21,7 @@ from world.checks.text import result_text
 from world.checks.theater import deliver_wheel
 from world.checks.types import (
     ModifierBreakdown,
+    ModifierContribution,
     ResolutionContext,
 )
 from world.mechanics.constants import CapabilitySourceType, DiscoveryType, ResolutionType
@@ -163,6 +165,7 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
                 outcome_text=outcome_text,
                 target_difficulty=target_difficulty,
                 style_fit=style_fit,
+                cast_link=_cast_link_row(capability_source, linked),
             )
 
         return cast_for_roll(
@@ -190,8 +193,14 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
     outcome_text: Callable[[CheckResult], str] | None,
     target_difficulty: int | None,
     style_fit: StyleFit | None,
+    cast_link: ModifierContribution | None = None,
 ) -> ChallengeResolutionResult:
-    """Steps 2 to 8 of :func:`resolve_challenge`: the roll and everything after it."""
+    """Steps 2 to 8 of :func:`resolve_challenge`: the roll and everything after it.
+
+    ``cast_link`` is the points a technique cast's capability adds through the check's
+    authored links. They are already inside ``extra_modifiers``; the row only lets the stored
+    breakdown add up to the roll (#5350).
+    """
     extra_traits = capability_skill_terms(character, capability_source)
     if style_fit is not None:
         roll_check_type = (
@@ -217,6 +226,7 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
             outcome_text=outcome_text,
             target_difficulty=difficulty,
             used_item=_used_item(capability_source),
+            cast_link=cast_link,
         )
 
     template = challenge_instance.template
@@ -230,6 +240,7 @@ def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
         challenge_instance,
         extra_traits=extra_traits,
     )
+    breakdown = _with_cast_link(breakdown, cast_link)
     check_result = perform_check(
         character,
         approach.check_type,
@@ -392,6 +403,36 @@ def _gather_challenge_modifiers(
         if bases is not None:
             bases[key] = base
     return base
+
+
+def _cast_link_row(capability_source: CapabilitySource, points: int) -> ModifierContribution | None:
+    """The stored row for the points a cast's capability adds through the check's links.
+
+    None when the links add nothing, so a roll with no link stores no capability row.
+    """
+    if not points:
+        return None
+    return ModifierContribution(
+        source_kind=ModifierSourceKind.CAPABILITY,
+        source_label=capability_source.capability_name,
+        value=points,
+    )
+
+
+def _with_cast_link(
+    breakdown: ModifierBreakdown | None, cast_link: ModifierContribution | None
+) -> ModifierBreakdown | None:
+    """``breakdown`` with the cast's linked capability points recorded beside the rest (#5350).
+
+    The points are counted by the roll through ``extra_modifiers``; a CAPABILITY row is left
+    out of ``extra_modifiers_total``, so recording it here cannot count it twice and the
+    stored modifiers add up to the roll. A sheet-less roller has no breakdown and stores none.
+    """
+    if breakdown is None or cast_link is None:
+        return breakdown
+    return ModifierBreakdown(
+        contributions=[*breakdown.contributions, cast_link], tapers=breakdown.tapers
+    )
 
 
 def _roll_modifiers(breakdown: ModifierBreakdown | None, extra_modifiers: int) -> int:
@@ -858,6 +899,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     outcome_text: Callable[[CheckResult], str] | None = None,
     target_difficulty: int,
     used_item: ItemInstance | None = None,
+    cast_link: ModifierContribution | None = None,
 ) -> ChallengeResolutionResult:
     """Resolve challenge using the approach's ActionTemplate pipeline.
 
@@ -885,6 +927,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         challenge_instance,
         extra_traits=extra_traits,
     )
+    breakdown = _with_cast_link(breakdown, cast_link)
     pending = start_action_resolution(
         character=character,
         template=action_template,

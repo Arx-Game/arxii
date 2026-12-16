@@ -351,9 +351,12 @@ class AChallengeCountsHerGear(_TheOldQuarry):
 
         self.assertEqual(roll.total_points, GEARED + CAPABILITY)
         outcome = self.stored()
-        # The stored breakdown holds what was gathered before the roll: the gear and the buff.
-        self.assertEqual(self.rows(outcome), sorted([GLOVES, BUFF]))
-        self.assertEqual(outcome.modifier_total, 10)
+        # The stored breakdown holds the gear, the buff and the cast's linked 5, so what it
+        # adds up to and her own 9 are the roll's 24 (#5350).
+        self.assertEqual(
+            self.rows(outcome), sorted([GLOVES, BUFF, ("capability", "Scaling", CAPABILITY)])
+        )
+        self.assertEqual(outcome.modifier_total, GEARED + CAPABILITY - OWN)
 
     def test_an_approach_with_an_action_template_counts_them_too(self) -> None:
         self.approach.action_template = ActionTemplateFactory(
