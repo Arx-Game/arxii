@@ -122,7 +122,9 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
         )
         self.assertIn(
             "You do not own or lead this story.",
-            self.telnet(self.hobb, f"story protect {self.story.pk} add personal_jeopardy=Ysmay"),
+            self.telnet(
+                self.hobb, f"story protect {self.story.pk} add kind=personal_jeopardy subject=Ysmay"
+            ),
         )
         # Staff, and a plain owner of the story, stand where the Lead GM stands.
         empty = f"No protected subjects for story #{self.story.pk}."
@@ -133,7 +135,8 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
 
         told = self.telnet(
             self.ravenna,
-            f"story protect {self.story.pk} add personal_jeopardy=Ysmay notes=Hers to lose",
+            f"story protect {self.story.pk} add kind=personal_jeopardy subject=Ysmay "
+            "notes=Hers to lose",
         )
         protected = StoryProtectedSubject.objects.get(story=self.story)
         self.assertIn(f"Protected #{protected.pk}: Ysmay (Personal jeopardy).", told)
@@ -145,11 +148,14 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
 
         self.assertIn(
             "You must have a GM profile to do that.",
-            self.telnet(self.ysmay, "story clearance request personal_jeopardy=Ysmay scope=harm"),
+            self.telnet(
+                self.ysmay,
+                "story clearance request kind=personal_jeopardy subject=Ysmay scope=harm",
+            ),
         )
         told = self.telnet(
             self.hobb,
-            "story clearance request personal_jeopardy=Ysmay scope=harm "
+            "story clearance request kind=personal_jeopardy subject=Ysmay scope=harm "
             f"story={self.ledger.pk} message=The ledger names her",
         )
         clearance = CustodyClearance.objects.get(protected_subject=protected)
@@ -161,7 +167,9 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
         )
         self.assertIn(
             "You already have a live clearance request for every matching subject at this scope.",
-            self.telnet(self.hobb, "story clearance request personal_jeopardy=Ysmay scope=harm"),
+            self.telnet(
+                self.hobb, "story clearance request kind=personal_jeopardy subject=Ysmay scope=harm"
+            ),
         )
 
         row = f"  [{clearance.pk}] harm — Ysmay — pending (requested by {hobb_name})"
@@ -226,7 +234,7 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
             self.telnet(self.ravenna, f"story clearance resolve {clearance.pk} grant"),
         )
         self.assertIn(
-            "Usage: story clearance resolve <id> grant|deny [note=<text>]",
+            "story clearance resolve <clearance> grant [note=<note>]",
             self.telnet(self.marrow, f"story clearance resolve {clearance.pk}"),
         )
         self.assertIn(
@@ -274,24 +282,35 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
         )
         self.assertIn(
             "No active protected subject matches that identity.",
-            self.telnet(self.hobb, "story clearance request personal_jeopardy=Ysmay scope=appear"),
+            self.telnet(
+                self.hobb,
+                "story clearance request kind=personal_jeopardy subject=Ysmay scope=appear",
+            ),
         )
 
     def test_the_refusals_name_what_was_wrong(self) -> None:
-        self.assertIn("Usage:", self.telnet(self.ravenna, f"story protect {self.story.pk}"))
         self.assertIn(
-            "No character found named 'Nobody'.",
-            self.telnet(self.ravenna, f"story protect {self.story.pk} add npc_fate=Nobody"),
+            "story protect <story> list",
+            self.telnet(self.ravenna, f"story protect {self.story.pk}"),
         )
         self.assertIn(
-            "Provide exactly one subject kind",
+            "No character found named 'Nobody'.",
+            self.telnet(
+                self.ravenna, f"story protect {self.story.pk} add kind=npc_fate subject=Nobody"
+            ),
+        )
+        self.assertIn(
+            "story protect <story> add subject=<subject>",
             self.telnet(self.ravenna, f"story protect {self.story.pk} add notes=Nothing named"),
         )
         self.assertIn(
             "No protected subject with that ID exists for this story.",
             self.telnet(self.ravenna, f"story protect {self.story.pk} remove 999999"),
         )
-        self.telnet(self.ravenna, f"story protect {self.story.pk} add custom=The Lantern's lamp")
+        self.telnet(
+            self.ravenna,
+            f"story protect {self.story.pk} add kind=custom subject=The Lantern's lamp",
+        )
         protected = StoryProtectedSubject.objects.get(story=self.story)
         self.assertEqual(protected.subject_kind, StakeSubjectKind.CUSTOM)
 
@@ -300,15 +319,15 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
             self.telnet(self.hobb, f"story clearance request protected={protected.pk} scope=fly"),
         )
         self.assertIn(
-            "Provide exactly one of protected=<id>, or a subject kind",
+            "story clearance request subject=<subject>",
             self.telnet(self.hobb, "story clearance request scope=appear"),
         )
         self.assertIn(
-            "Provide exactly one of protected=<id>, or a subject kind",
+            "story clearance request protected=<protected> [story=<story>]",
             self.telnet(
                 self.hobb,
-                f"story clearance request protected={protected.pk} custom=The Lantern's lamp "
-                "scope=appear",
+                f"story clearance request protected={protected.pk} kind=custom "
+                "subject=The Lantern's lamp scope=appear",
             ),
         )
         told = self.telnet(
@@ -325,7 +344,7 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
             ),
         )
         self.assertIn(
-            "Usage: story clearance grant|deny <id> [note=<text>]",
+            "'clearance' must be a whole number of 1 or more.",
             self.telnet(self.ravenna, "story clearance grant soon"),
         )
         self.assertIn(
@@ -359,32 +378,39 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
         def add(args: str) -> str:
             return self.telnet(self.ravenna, f"story protect {self.story.pk} add {args}")
 
-        self.assertIn("Protected #", add(f"item={lamp.pk}"))
-        self.assertIn("No item instance with that ID exists.", add("item=999999"))
-        self.assertIn("item=<subject-ref> must be an item instance ID.", add("item=lamp"))
-        self.assertIn("The Silver Rose (Faction relationship).", add("faction=The Silver Rose"))
+        self.assertIn("Protected #", add(f"kind=item subject={lamp.pk}"))
+        self.assertIn("No item instance with that ID exists.", add("kind=item subject=999999"))
+        self.assertIn("An item subject must be an item instance ID.", add("kind=item subject=lamp"))
         self.assertIn(
-            "The Undersea Court (Faction relationship).", add("faction=The Undersea Court")
+            "The Silver Rose (Faction relationship).", add("kind=faction subject=The Silver Rose")
         )
         self.assertIn(
-            "No organization or society named 'The Nobodies'.", add("faction=The Nobodies")
+            "The Undersea Court (Faction relationship).",
+            add("kind=faction subject=The Undersea Court"),
+        )
+        self.assertIn(
+            "No organization or society named 'The Nobodies'.",
+            add("kind=faction subject=The Nobodies"),
         )
         self.assertIn(
             "'The Ashfall Concord' matches both an organization and a society — specify "
-            "org=<name> or society=<name>.",
-            add("faction=The Ashfall Concord"),
+            "kind=org or kind=society.",
+            add("kind=faction subject=The Ashfall Concord"),
         )
-        self.assertIn("Protected #", add("org=The Ashfall Concord"))
-        self.assertIn("Protected #", add("society=The Ashfall Concord"))
-        self.assertIn("No society named 'The Silver Rose'.", add("society=The Silver Rose"))
-        self.assertIn("The Old Well (Location).", add("location=The Old Well"))
-        self.assertIn("Provide exactly one subject kind", add("custom=Ring location=Well"))
+        self.assertIn("Protected #", add("kind=org subject=The Ashfall Concord"))
+        self.assertIn("Protected #", add("kind=society subject=The Ashfall Concord"))
+        self.assertIn(
+            "No society named 'The Silver Rose'.", add("kind=society subject=The Silver Rose")
+        )
+        self.assertIn("The Old Well (Location).", add("kind=location subject=The Old Well"))
         self.assertIn(
             "That beat does not belong to this story.",
-            add(f"custom=A Ring beat={other_beat.pk}"),
+            add(f"kind=custom subject=A Ring beat={other_beat.pk}"),
         )
-        self.assertIn("No beat with that ID exists.", add("custom=A Ring beat=999999"))
-        told = add(f"custom=A Ring beat={self.beat.pk} notes=Load-bearing for the finale")
+        self.assertIn("No beat with that ID exists.", add("kind=custom subject=A Ring beat=999999"))
+        told = add(
+            f"kind=custom subject=A Ring beat={self.beat.pk} notes=Load-bearing for the finale"
+        )
         ring = StoryProtectedSubject.objects.get(story=self.story, subject_label="A Ring")
         self.assertIn(f"Protected #{ring.pk}: A Ring (Custom (trust-gated)).", told)
         self.assertEqual(ring.beat_id, self.beat.pk)
@@ -410,15 +436,19 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
 
         # Two stories protect the same person; one request by identity reaches both
         # custodians, and a second request skips the one already asked.
-        self.telnet(self.ravenna, f"story protect {self.story.pk} add personal_jeopardy=Ysmay")
+        self.telnet(
+            self.ravenna, f"story protect {self.story.pk} add kind=personal_jeopardy subject=Ysmay"
+        )
         asker = GMProfileFactory(account=self.marrow.db_account, level=GMLevel.JUNIOR)
         told = self.telnet(
-            self.marrow, "story clearance request personal_jeopardy=Ysmay scope=appear"
+            self.marrow, "story clearance request kind=personal_jeopardy subject=Ysmay scope=appear"
         )
         self.assertIn("Requested appear clearance (1 new):", told)
-        self.telnet(self.hobb, f"story protect {self.ledger.pk} add personal_jeopardy=Ysmay")
+        self.telnet(
+            self.hobb, f"story protect {self.ledger.pk} add kind=personal_jeopardy subject=Ysmay"
+        )
         told = self.telnet(
-            self.marrow, "story clearance request personal_jeopardy=Ysmay scope=appear"
+            self.marrow, "story clearance request kind=personal_jeopardy subject=Ysmay scope=appear"
         )
         self.assertIn("Requested appear clearance (1 new):", told)
         self.assertIn("(1 already had a live request, skipped)", told)
@@ -747,21 +777,21 @@ class SigningOffOnATreasure(_TwoTables):
         self.assertIn(needed, self.telnet(self.ysmay, f"story beats {self.episode.pk}"))
 
         self.assertIn(
-            "Usage: story signoff <beat-id> <subject> [withdraw].",
+            "story[/withdraw] signoff <beat>=<subject>",
             self.telnet(self.ysmay, f"story signoff {self.beat.pk}"),
         )
         self.assertIn(
             "No beat with that ID exists.",
-            self.telnet(self.ysmay, "story signoff 999999 The Lantern"),
+            self.telnet(self.ysmay, "story signoff 999999=The Lantern"),
         )
         # Not his treasure, so nothing of his is pending on the beat.
         self.assertIn(
             f"No pending sign-off for 'The Lantern' on beat {self.beat.pk}.",
-            self.telnet(self.hobb, f"story signoff {self.beat.pk} The Lantern"),
+            self.telnet(self.hobb, f"story signoff {self.beat.pk}=The Lantern"),
         )
         self.assertIn(
             f"Signed off: The Lantern on beat {self.beat.pk}.",
-            self.telnet(self.ysmay, f"story signoff {self.beat.pk} the lantern"),
+            self.telnet(self.ysmay, f"story signoff {self.beat.pk}=the lantern"),
         )
         signoff = TreasuredSignoff.objects.get(beat=self.beat)
         self.assertTrue(signoff.active)
@@ -771,19 +801,19 @@ class SigningOffOnATreasure(_TwoTables):
         # Nobody else can take her sign-off back, not even by its exact name.
         self.assertIn(
             f"No active sign-off for 'The Lantern' on beat {self.beat.pk}.",
-            self.telnet(self.hobb, f"story signoff {self.beat.pk} The Lantern withdraw"),
+            self.telnet(self.hobb, f"story/withdraw signoff {self.beat.pk}=The Lantern"),
         )
         signoff.refresh_from_db()
         self.assertTrue(signoff.active)
 
         self.assertIn(
             f"Withdrawn: The Lantern on beat {self.beat.pk}.",
-            self.telnet(self.ysmay, f"story signoff {self.beat.pk} The Lantern withdraw"),
+            self.telnet(self.ysmay, f"story/withdraw signoff {self.beat.pk}=The Lantern"),
         )
         self.assertIn(needed, self.telnet(self.ysmay, f"story beats {self.episode.pk}"))
         self.assertIn(
             f"No active sign-off for 'The Lantern' on beat {self.beat.pk}.",
-            self.telnet(self.ysmay, f"story signoff {self.beat.pk} The Lantern withdraw"),
+            self.telnet(self.ysmay, f"story/withdraw signoff {self.beat.pk}=The Lantern"),
         )
 
         # With her sign-off in place (this time by its id), running the beat locks
@@ -792,7 +822,7 @@ class SigningOffOnATreasure(_TwoTables):
         self.telnet(self.ysmay, "say I am here for it.")
         self.assertIn(
             f"Signed off: The Lantern on beat {self.beat.pk}.",
-            self.telnet(self.ysmay, f"story signoff {self.beat.pk} {treasure.pk}"),
+            self.telnet(self.ysmay, f"story signoff {self.beat.pk}={treasure.pk}"),
         )
         run = self.web(self.ravenna, "run_beat", beat_id=self.beat.pk).detail
         self.assertTrue(run.success, run.message)
