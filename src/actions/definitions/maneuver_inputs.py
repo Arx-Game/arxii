@@ -10,7 +10,7 @@ under the id key, so each body reads one id from either client, as it always has
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.definitions.fight_shapes import ActiveAlly, ActiveOpponent, pk_of
 from actions.inputs.kinds import IdUnder
@@ -123,7 +123,7 @@ class RedirectDestination(Shape):
     The value is ``AWAY``, a ``CombatOpponent`` or an object of the room.
     """
 
-    needs_room = True
+    needs_room: ClassVar[bool] = True
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         if value == AWAY:

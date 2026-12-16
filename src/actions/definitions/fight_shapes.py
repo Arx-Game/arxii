@@ -8,7 +8,7 @@ they live beside those actions and not in ``actions.inputs``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.inputs.shapes import Present, Shape, best_named, label_of, perceives
 from actions.kwarg_parsing import id_kwarg
@@ -156,7 +156,7 @@ class VolatileObject(Shape):
     the property that lets it detonate counts. The value is the object.
     """
 
-    needs_room = True
+    needs_room: ClassVar[bool] = True
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
         from evennia.objects.models import ObjectDB  # noqa: PLC0415
@@ -208,7 +208,7 @@ class StrikeableThing(Shape):
     only what can take damage, and a thing the fighter cannot perceive is not found.
     """
 
-    needs_room = True
+    needs_room: ClassVar[bool] = True
 
     def _things(self, actor: ObjectDB) -> list[ObjectDB]:
         from world.combat.services.thing_damage import things_to_strike  # noqa: PLC0415

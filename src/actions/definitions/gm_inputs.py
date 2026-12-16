@@ -8,7 +8,7 @@ the same rows by number under the input's usual key.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.inputs.shapes import Shape, best_named
 from actions.kwarg_parsing import acting_account, id_kwarg
@@ -43,7 +43,7 @@ def _groups_run_by(actor: ObjectDB) -> list[StandoffGroup]:  # noqa: OBJECTDB_PA
 class GMStandoffGroup(Shape):
     """A group of the standoff here, by its number or its creature's name."""
 
-    needs_room = True
+    needs_room: ClassVar[bool] = True
 
     def admits(
         self,
