@@ -59,7 +59,7 @@ from world.contributors.admin import CREDIT_FIELDSET
 
 @admin.register(ConditionCategory)
 class ConditionCategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "is_negative", "self_shakeable", "revealed_by", "display_order"]
+    list_display = ["name", "self_shakeable", "revealed_by", "display_order"]
     list_editable = ["display_order"]
     search_fields = ["name"]
     # The sight that finds a hidden condition of this category (#5423).
@@ -354,6 +354,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
     list_display = [
         "name",
         "category",
+        "is_negative",
         "default_duration_type",
         "max_stacks",
         "can_be_dispelled",
@@ -362,6 +363,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
     ]
     list_filter = [
         "category",
+        "is_negative",
         "can_be_dispelled",
         "default_duration_type",
         "draws_aggro",
@@ -403,7 +405,15 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
     fieldsets = [
         (
             None,
-            {"fields": ["name", "category", "description", "get_mechanics_diagnostic"]},
+            {
+                "fields": [
+                    "name",
+                    "category",
+                    "is_negative",
+                    "description",
+                    "get_mechanics_diagnostic",
+                ]
+            },
         ),
         ("Properties", {"fields": ["properties"]}),
         (

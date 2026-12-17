@@ -28,7 +28,7 @@ from world.mechanics.factories import PropertyFactory
 class ConditionMechanicsInspectionTests(TestCase):
     def test_empty_condition_requires_manual_verification(self):
         template = ConditionTemplateFactory(
-            category=ConditionCategoryFactory(is_negative=False),
+            is_negative=False,
             name="Uncatalogued condition",
         )
 
@@ -51,7 +51,8 @@ class ConditionMechanicsInspectionTests(TestCase):
 
     def test_behavior_category_is_recognized_without_modifier_rows(self):
         template = ConditionTemplateFactory(
-            category=ConditionCategoryFactory(alters_behavior=True, is_negative=False),
+            category=ConditionCategoryFactory(alters_behavior=True),
+            is_negative=False,
             name="Charmed shape",
         )
 
@@ -66,8 +67,8 @@ class ConditionMechanicsInspectionTests(TestCase):
                 alters_behavior=True,
                 grants_intangibility=True,
                 conceals_from_perception=True,
-                is_negative=False,
             ),
+            is_negative=False,
             turn_order_modifier=1,
             draws_aggro=True,
             break_free_mode="periodic",
@@ -88,7 +89,7 @@ class ConditionMechanicsInspectionTests(TestCase):
         template.properties.add(PropertyFactory())
         template.reactive_triggers.add(TriggerDefinitionFactory())
         ConditionDamageInteractionFactory(condition=template, damage_type=DamageTypeFactory())
-        other = ConditionTemplateFactory(category=ConditionCategoryFactory(is_negative=False))
+        other = ConditionTemplateFactory(is_negative=False)
         ConditionConditionInteractionFactory(
             condition=template,
             other_condition=other,
@@ -133,9 +134,7 @@ class ConditionMechanicsInspectionTests(TestCase):
         self.assertTrue(expected.issubset(set(diagnostic.channels)))
 
     def test_prefetches_make_inspection_query_free(self):
-        template = ConditionTemplateFactory(
-            category=ConditionCategoryFactory(is_negative=False),
-        )
+        template = ConditionTemplateFactory(is_negative=False)
         loaded = (
             ConditionTemplateFactory._meta.model.objects.select_related("category")
             .prefetch_related(*condition_template_prefetches())

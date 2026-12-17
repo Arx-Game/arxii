@@ -9,8 +9,8 @@ Asserts that:
 6. Band-selection mirrors the service logic: max(t for t if t.min_magnitude <= magnitude).
 7. Idempotency: running the helper twice produces no duplicate rows.
 8. full_clean() guard: constructing a tier against a non-ALIGNED interaction raises ValidationError.
-9. Boon templates are in a POSITIVE ConditionCategory (is_negative=False).
-10. Injury/reaction templates remain in the NEGATIVE "Magical" category (is_negative=True).
+9. Boon templates are POSITIVE (is_negative=False on the template, #5568).
+10. Injury/reaction templates remain in the "Magical" category and NEGATIVE (is_negative=True).
 
 Test pattern: call seed_starter_magic_story() (master orchestrator), then assert via
 real ORM rows. Inherits ResonanceCacheIsolationMixin so manager caches are flushed
@@ -74,23 +74,22 @@ class ResonanceAlignmentBoonConditionTemplateTests(ResonanceCacheIsolationMixin,
             )
 
     def test_boon_templates_category_is_positive(self) -> None:
-        """Boon ConditionTemplates must be in a POSITIVE category (is_negative=False)."""
+        """Boon ConditionTemplates must be POSITIVE (is_negative=False, on the template #5568)."""
         templates = self._get_boon_templates()
         for tpl in templates:
             self.assertFalse(
-                tpl.category.is_negative,
-                f"Boon template '{tpl.name}' is in a negative category "
-                f"'{tpl.category.name}' — boons must be positive.",
+                tpl.is_negative,
+                f"Boon template '{tpl.name}' is marked negative — boons must be positive.",
             )
 
     def test_magical_boon_category_exists_and_is_positive(self) -> None:
-        """The 'Magical Boon' ConditionCategory exists with is_negative=False."""
+        """The 'Magical Boon' ConditionCategory exists and holds only positive conditions."""
         from world.conditions.models import ConditionCategory
 
         cat = ConditionCategory.objects.get(name="Magical Boon")
         self.assertFalse(
-            cat.is_negative,
-            "ConditionCategory 'Magical Boon' must have is_negative=False.",
+            cat.conditions.filter(is_negative=True).exists(),
+            "ConditionCategory 'Magical Boon' must hold no negative condition.",
         )
 
     def test_injury_templates_remain_in_negative_magical_category(self) -> None:
@@ -106,8 +105,8 @@ class ResonanceAlignmentBoonConditionTemplateTests(ResonanceCacheIsolationMixin,
                 f"Injury template '{injury_name}' moved out of 'Magical' category.",
             )
             self.assertTrue(
-                tpl.category.is_negative,
-                f"Injury template '{injury_name}' is no longer in a negative category.",
+                tpl.is_negative,
+                f"Injury template '{injury_name}' is no longer marked negative.",
             )
 
     def test_boon_templates_have_distinct_names(self) -> None:

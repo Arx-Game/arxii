@@ -19,7 +19,7 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
-from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect, ConditionTemplate
 from world.magic.admin import wire_technique_cast_templates
 from world.magic.factories import TechniqueFactory
@@ -93,7 +93,7 @@ class TechniqueChangeFormRendersPayloadInlinesTests(TestCase):
         self.client.force_login(self.super)
         condition = ConditionTemplateFactory(
             name="Manual review condition",
-            category=ConditionCategoryFactory(is_negative=False),
+            is_negative=False,
         )
 
         resp = self.client.get(reverse("admin:arxii_conditiontemplate_change", args=[condition.pk]))
@@ -118,7 +118,7 @@ class TechniqueConditionDiagnosticTests(TestCase):
         )
         condition = ConditionTemplateFactory(
             name="Unwired applied condition",
-            category=ConditionCategoryFactory(is_negative=False),
+            is_negative=False,
         )
         TechniqueAppliedConditionFactory(technique=technique, condition=condition)
 

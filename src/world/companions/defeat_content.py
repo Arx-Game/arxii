@@ -33,7 +33,6 @@ def ensure_companion_defeat_conditions() -> None:
         ConditionCategory,
         {
             "description": "States a bound companion carries out of a fight.",
-            "is_negative": True,
             "display_order": 55,
         },
         name="Companion Injury",

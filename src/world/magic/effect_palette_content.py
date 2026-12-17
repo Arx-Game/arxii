@@ -346,7 +346,6 @@ def ensure_summon_content() -> None:
         name="Defensive",
         defaults={
             "description": "Protective conditions granted by allies.",
-            "is_negative": False,
             "display_order": 10,
         },
     )
@@ -358,6 +357,7 @@ def ensure_summon_content() -> None:
                 "its reactive trigger creates the ally combatant on application."
             ),
             "category": condition_category,
+            "is_negative": False,
             "default_duration_type": DurationType.UNTIL_USED,
             "default_duration_value": 1,
             "max_stacks": 1,
@@ -431,7 +431,6 @@ def _seed_reactive_condition(
         name="Reactive",
         defaults={
             "description": "Self-defensive reactive conditions.",
-            "is_negative": False,
             "display_order": 20,
         },
     )
@@ -440,6 +439,7 @@ def _seed_reactive_condition(
         defaults={
             "description": description,
             "category": reactive_category,
+            "is_negative": False,
             "default_duration_type": DurationType.UNTIL_END_OF_COMBAT,
             "default_duration_value": 1,
             "max_stacks": 1,
@@ -868,7 +868,7 @@ def ensure_blink_content() -> None:
 def _seed_active_condition(
     condition_name: str,
     category_name: str,
-    category_is_negative: bool,
+    is_negative: bool,
     category_display_order: int,
     description: str,
 ) -> ConditionTemplate:
@@ -888,7 +888,6 @@ def _seed_active_condition(
         name=category_name,
         defaults={
             "description": f"Conditions related to {category_name.lower()} effects.",
-            "is_negative": category_is_negative,
             "display_order": category_display_order,
         },
     )
@@ -897,6 +896,7 @@ def _seed_active_condition(
         defaults={
             "description": description,
             "category": category,
+            "is_negative": is_negative,
             "default_duration_type": DurationType.UNTIL_USED,
             "default_duration_value": 1,
             "max_stacks": 1,
@@ -929,7 +929,6 @@ def _seed_intangibility_condition(
                 "Conditions that phase the bearer out of the physical plane (incorporeal "
                 "flight, earthbound sink, etc.): physical harm mostly passes through."
             ),
-            "is_negative": False,
             "display_order": 30,
             "grants_intangibility": True,
         },
@@ -939,6 +938,7 @@ def _seed_intangibility_condition(
         defaults={
             "description": description,
             "category": intangible_cat,
+            "is_negative": False,
             "default_duration_type": default_duration_type,
             "default_duration_value": default_duration_value,
             "max_stacks": 1,
@@ -1022,7 +1022,7 @@ def ensure_teleport_content() -> None:
     condition = _seed_active_condition(
         TELEPORT_CONDITION_NAME,
         category_name="Movement",
-        category_is_negative=False,
+        is_negative=False,
         category_display_order=40,
         description=(
             "A transient teleportation marker applied when the caster invokes Phase Jump.  "
@@ -1090,7 +1090,7 @@ def ensure_obstacle_content() -> None:
     condition = _seed_active_condition(
         OBSTACLE_CONDITION_NAME,
         category_name="Movement",
-        category_is_negative=False,
+        is_negative=False,
         category_display_order=40,
         description=(
             "A transient barrier marker applied when the caster invokes Barricade.  "
@@ -1232,7 +1232,7 @@ def ensure_telekinesis_content() -> None:
     condition = _seed_active_condition(
         TELEKINESIS_CONDITION_NAME,
         category_name="Control",
-        category_is_negative=True,  # applied to enemies
+        is_negative=True,  # applied to enemies
         category_display_order=50,
         description=(
             "An invisible telekinetic grip applied to an enemy.  The CONDITION_APPLIED "
@@ -1307,7 +1307,6 @@ def ensure_rampart_content() -> None:
                 name="Restrained",
                 defaults={
                     "description": "Conditions that bind or immobilize the bearer.",
-                    "is_negative": True,
                     "display_order": 45,
                 },
             )
@@ -1376,7 +1375,7 @@ def ensure_rampart_content() -> None:
         condition = _seed_active_condition(
             f"{element_name} Rampart",
             category_name="Fortification",
-            category_is_negative=False,
+            is_negative=False,
             category_display_order=41,
             description=(
                 f"A transient marker applied when the caster invokes Raise Rampart "

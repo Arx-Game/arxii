@@ -197,7 +197,7 @@ class DefenseCommandKwargsTests(TestCase):
         cmd._rest = "ward resonance=Fire condition=Burning damage=5"
         mock_resonance = MagicMock()
         mock_condition = MagicMock()
-        mock_condition.category.is_negative = True
+        mock_condition.is_negative = True
         with (
             patch(_RESONANCE_OBJECTS) as res_obj,
             patch("world.conditions.models.ConditionTemplate.objects") as cond_obj,
@@ -231,7 +231,7 @@ class DefenseCommandKwargsTests(TestCase):
         cmd._rest = "ward resonance=Fire condition=Empowered"
         mock_resonance = MagicMock()
         mock_condition = MagicMock()
-        mock_condition.category.is_negative = False
+        mock_condition.is_negative = False
         with (
             patch(_RESONANCE_OBJECTS) as res_obj,
             patch("world.conditions.models.ConditionTemplate.objects") as cond_obj,

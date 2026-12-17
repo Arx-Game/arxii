@@ -86,11 +86,6 @@ class ConditionCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     description = models.TextField(blank=True)
     display_order = models.PositiveIntegerField(default=0)
 
-    is_negative = models.BooleanField(
-        default=True,
-        help_text="Are conditions in this category generally harmful?",
-    )
-
     alters_behavior = models.BooleanField(
         default=False,
         help_text=(
@@ -285,6 +280,13 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         ConditionCategory,
         on_delete=models.PROTECT,
         related_name="conditions",
+    )
+    # Helpful or harmful is the condition's own (#5568). It was the category's, which made
+    # a category that holds both kinds wrong for some of its conditions.
+    is_negative = models.BooleanField(
+        default=True,
+        db_default=True,
+        help_text="Is this condition harmful to its bearer?",
     )
     description = models.TextField(blank=True)
 

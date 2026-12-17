@@ -212,8 +212,6 @@ def inspect_condition_template(template: ConditionTemplate) -> ConditionMechanic
         (category.alters_behavior, "category.alters_behavior"),
         (category.grants_intangibility, "category.grants_intangibility"),
         (category.conceals_from_perception, "category.conceals_from_perception"),
-        # ``is_negative`` is presentation/filter metadata, not a bearer effect.
-        # It must not make an otherwise empty condition appear wired.
     )
     for enabled, channel in category_flags:
         if enabled:

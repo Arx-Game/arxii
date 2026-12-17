@@ -39,7 +39,7 @@ _MSG_NO_WARD = "There is no ward here to fund."
 _MSG_INSUFFICIENT_RESONANCE = "You don't have enough resonance."
 _MSG_INVALID_AMOUNT = "Amount must be positive."
 _MSG_CONDITION_NOT_FOUND = "No such condition template: {name}."
-_MSG_CONDITION_NOT_NEGATIVE = "A ward reaction condition must be from a harmful category."
+_MSG_CONDITION_NOT_NEGATIVE = "A ward reaction condition must be a harmful condition."
 
 
 def _resolve_exit_obj_for_defense(actor: ObjectDB, kwargs: dict) -> ObjectDB | None:
@@ -402,7 +402,7 @@ class StartDefenseInstallationAction(Action):
                 if condition is None:
                     return None, _MSG_CONDITION_NOT_FOUND.format(name=condition_id)
 
-        if condition is not None and not condition.category.is_negative:
+        if condition is not None and not condition.is_negative:
             return None, _MSG_CONDITION_NOT_NEGATIVE
 
         return condition, None

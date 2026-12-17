@@ -27,7 +27,6 @@ def ensure_charm_content() -> None:
         ConditionCategory,
         {
             "description": "Compulsion/charm effects that alter an NPC's behavior.",
-            "is_negative": True,
             "alters_behavior": True,
         },
         name="Charm",

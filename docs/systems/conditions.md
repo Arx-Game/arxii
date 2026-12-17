@@ -49,7 +49,7 @@ from world.conditions.types import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ConditionCategory` | High-level groupings (damage-over-time, buff, debuff, etc.) | `name`, `description`, `display_order`, `is_negative`, `alters_behavior`, `self_shakeable` |
+| `ConditionCategory` | High-level groupings (damage-over-time, buff, debuff, etc.) | `name`, `description`, `display_order`, `alters_behavior`, `self_shakeable`. Helpful or harmful is not the category's. Each `ConditionTemplate` carries its own `is_negative` (#5568): whether the condition is harmful to its bearer. It sets the colour of the bearer's row and the tone of the line they are told, and it is what a ward's reaction condition and the `only_negative` option of `clear_all_conditions` check |
 | `CapabilityType` | Actions that conditions can restrict/enhance | `name`, `description`, `innate_baseline` (int, default 0 — the ladder position every character starts from before modifiers/conditions; #2704, ADR-0164) |
 | `CheckType` | Check types that receive bonuses/penalties | `name`, `description` |
 | `DamageType` | Damage types for dealing/resisting | `name`, `description`, `resonance` (OneToOne to `mechanics.ModifierTarget`), `color_hex`, `icon` |

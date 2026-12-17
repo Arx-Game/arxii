@@ -2411,7 +2411,6 @@ class _SoulfrayContentFactory:
                 "description": (
                     "Magical conditions arising from spellcasting and aura interactions."
                 ),
-                "is_negative": True,
                 "display_order": 0,
             },
             name="Magical",
@@ -2614,7 +2613,6 @@ def ensure_thread_surge_content() -> object:
         ConditionCategory,
         {
             "description": "Transient magical surges from thread pulls.",
-            "is_negative": False,
             "alters_behavior": False,
             "display_order": 50,
         },
@@ -2624,6 +2622,7 @@ def ensure_thread_surge_content() -> object:
         ConditionTemplate,
         {
             "category": category,
+            "is_negative": False,
             "default_duration_type": DurationType.SCENE,
             "default_duration_value": 0,
             "can_be_dispelled": True,
@@ -3511,7 +3510,6 @@ def wire_soul_tether_content() -> object:
         ConditionCategory,
         {
             "description": "Markers and burdens carried by Soul Tether participants.",
-            "is_negative": False,
         },
         name="Soul Tether",
     )
@@ -3519,6 +3517,7 @@ def wire_soul_tether_content() -> object:
         ConditionTemplate,
         {
             "category": soul_tether_category,
+            "is_negative": False,
             "description": "The wear of carrying another soul's sins. Decays with rest.",
             "passive_decay_per_day": 1,
             "passive_decay_max_severity": None,
@@ -3539,6 +3538,7 @@ def wire_soul_tether_content() -> object:
         ConditionTemplate,
         {
             "category": soul_tether_category,
+            "is_negative": False,
             "description": (
                 "Marker condition installed on Sinners with an active Soul Tether. "
                 "Carries the reactive subscriber triggers."
@@ -4205,7 +4205,7 @@ def author_reference_corruption_content() -> None:
     # ConditionTemplateFactory()'s auto-sequenced "Condition N" default).
     twist_category = authored_or_sample(
         ConditionCategory,
-        {"description": "Corruption twist alteration markers.", "is_negative": True},
+        {"description": "Corruption twist alteration markers."},
         name="Corruption Twist",
     )
 
@@ -4972,7 +4972,6 @@ class _BerserkConditionTemplateFactory:
                     "Conditions that change how a character behaves — compulsion, "
                     "charm, fear, rage — rather than only their capabilities or stats."
                 ),
-                "is_negative": True,
                 "alters_behavior": True,
                 "display_order": 20,
             },

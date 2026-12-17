@@ -40,7 +40,6 @@ def ensure_gm_edge_content() -> None:
                 "through the existing condition-adjudication lever (#3387). Not inherently "
                 "negative: the category hosts both directions."
             ),
-            "is_negative": False,
             "display_order": 90,
         },
     )
@@ -49,6 +48,7 @@ def ensure_gm_edge_content() -> None:
         name=EDGE_CONDITION_NAME,
         defaults={
             "category": category,
+            "is_negative": False,
             "description": (
                 "A GM-granted edge — clever positioning or a lucky break, felt for one round."
             ),
@@ -63,6 +63,7 @@ def ensure_gm_edge_content() -> None:
         name=SETBACK_CONDITION_NAME,
         defaults={
             "category": category,
+            "is_negative": False,
             "description": "A GM-imposed setback — a costly misstep, felt for one round.",
             "player_description": "Something is working against you this round.",
             "observer_description": "falters, thrown off for the moment.",

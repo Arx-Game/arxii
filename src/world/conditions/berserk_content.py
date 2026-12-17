@@ -44,7 +44,6 @@ def ensure_berserk_content() -> None:
                 "Conditions that change how a character behaves — compulsion, "
                 "charm, fear, rage — rather than only their capabilities or stats."
             ),
-            "is_negative": True,
             "alters_behavior": True,
             "display_order": 20,
         },

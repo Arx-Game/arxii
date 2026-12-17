@@ -9,7 +9,7 @@ Idempotently seeds the content the "sent flying" consequence needs:
 * a simple non-expiring "Sent Flying" :class:`~world.conditions.models.ConditionTemplate`
   marker, reusing Plummeting's own "Falling" :class:`~world.conditions.models.ConditionCategory`
   (#1228) rather than authoring a new one — sent-flying and falling are the same
-  is_negative airborne-hazard family, and an unanswered Sent Flying marker's
+  harmful airborne-hazard family, and an unanswered Sent Flying marker's
   explicit resolution may hand the victim straight into an actual Plummeting
   condition (world.combat.services._resolve_sent_flying_markers).
 
@@ -86,7 +86,6 @@ def ensure_sent_flying_content() -> None:
         ConditionCategory,
         {
             "description": "Uncontrolled descent through the air toward an impact.",
-            "is_negative": True,
         },
         name=FALLING_CATEGORY_NAME,
     )

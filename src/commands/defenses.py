@@ -162,8 +162,8 @@ class CmdDefense(DispatchCommand):
             if condition is None:
                 msg = f"No such condition: {condition_name}."
                 raise CommandError(msg)
-            if not condition.category.is_negative:
-                msg = "A ward reaction condition must be from a harmful category."
+            if not condition.is_negative:
+                msg = "A ward reaction condition must be a harmful condition."
                 raise CommandError(msg)
             kwargs["reaction_condition"] = condition
 

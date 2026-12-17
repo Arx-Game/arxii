@@ -401,7 +401,7 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             )
         )
 
-        negative_count = sum(1 for c in conditions if c.condition.category.is_negative)
+        negative_count = sum(1 for c in conditions if c.condition.is_negative)
         positive_count = len(conditions) - negative_count
 
         # Batch-query all effects in 3 queries instead of N per type
