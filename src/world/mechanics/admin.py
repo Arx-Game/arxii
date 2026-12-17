@@ -48,6 +48,7 @@ from world.mechanics.models import (
     PropertyCategory,
     PropertyDamageModifier,
     PropertyDetonation,
+    PropertyDurability,
     SituationChallengeLink,
     SituationInstance,
     SituationTemplate,
@@ -380,6 +381,26 @@ class PropertyAdmin(admin.ModelAdmin):
     list_filter = ["category"]
     search_fields = ["name"]
     list_select_related = ["category"]
+
+
+@admin.register(PropertyDurability)
+class PropertyDurabilityAdmin(admin.ModelAdmin):
+    """How tough a thing holding a property is, and what repairing it costs (#5350, #5570).
+
+    The "Unreinforced Thing" row, with a default level, is the one every thing without a
+    durable property of its own is tough by; the Required content page asks for it.
+    """
+
+    list_display = [
+        "property",
+        "default_level",
+        "resistance_profile",
+        "repair_threshold",
+        "repair_days",
+    ]
+    search_fields = ["property__name"]
+    autocomplete_fields = ["property", "resistance_profile"]
+    list_select_related = ["property", "resistance_profile"]
 
 
 @admin.register(Application)

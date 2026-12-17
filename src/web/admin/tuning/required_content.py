@@ -4667,8 +4667,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.REQUIRED,
             consumer="world/magic/services/effect_handlers.py _barrier_prop()",
             consequence=(
-                "A conjured wall's prop holds no durability property, so no strike can wear "
-                "it down: the wall can be climbed but never broken."
+                "A conjured wall's prop holds no durability row of its own, so a strike at it "
+                "meets the Unreinforced Thing row's toughness instead of a wall's."
             ),
             probe=FilteredRowProbe(
                 label="PropertyDurability",
