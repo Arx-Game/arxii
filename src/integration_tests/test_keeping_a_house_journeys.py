@@ -9,6 +9,8 @@ and what the rows hold.
 
 from __future__ import annotations
 
+from django.test import tag
+from django.urls import reverse
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.create import create_object
 
@@ -39,7 +41,7 @@ from world.magic.factories import PortalAnchorKindFactory
 from world.magic.models import PortalAnchor
 from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
-from world.mechanics.models import ObjectDamage, PropertyDurability
+from world.mechanics.models import ObjectDamage, ObjectProperty, PropertyDurability
 from world.npc_services.factories import NPCRoleFactory
 from world.npc_services.functionaries import functionaries_in_room
 from world.npc_services.models import Functionary
@@ -75,10 +77,9 @@ def description_of(obj) -> str:
     return SceneDataManagerFactory().initialize_state_for_object(obj).description
 
 
-class LockingTheDoor(JourneyCase):
-    """Hobb, a tenant of the Lantern, locks its gate; Ysmay finds her own way through:
-    the "lock_exit", "unlock_exit", "pick_lock" and "break_exit" actions, typed. The
-    Lantern is a building in excellent condition, and every break wears it."""
+class _TheLanternsGate(JourneyCase):
+    """The Lantern, a building in excellent condition, its gate to the yard, Hobb its tenant
+    and Ysmay with a strong arm; the gate is an oak, level-1 durable thing."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -131,6 +132,12 @@ class LockingTheDoor(JourneyCase):
             self.assertIn(f"You batter {name} and it holds.", told)
         self.fail(f"nothing gave in {limit} strikes")
         return limit
+
+
+class LockingTheDoor(_TheLanternsGate):
+    """Hobb, a tenant of the Lantern, locks its gate; Ysmay finds her own way through:
+    the "lock_exit", "unlock_exit", "pick_lock" and "break_exit" actions, typed. The
+    Lantern is a building in excellent condition, and every break wears it."""
 
     def test_a_tenant_locks_the_gate_and_a_guest_is_kept_out(self) -> None:
         self.assertIn("You don't have standing in that room.", self.telnet(self.ysmay, "lock gate"))
@@ -706,3 +713,45 @@ class KeepingAFunctionary(JourneyCase):
         self.assertIn(
             "functionary place <role>", self.telnet(self.marrow, "functionary frobnicate")
         )
+
+
+class StaffAuthorTheDefaultDurability(_TheLanternsGate):
+    """Staff set how tough an ordinary thing is in the admin, and the gate can then be broken.
+
+    The gate here holds no durable property, so it is tough by the "Unreinforced Thing" row,
+    which production can only get from staff.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        ObjectProperty.objects.filter(object=self.gate).delete()
+        default = PropertyDurability.objects.get(property__name=DEFAULT_DURABILITY_PROPERTY_NAME)
+        self.default_property = default.property
+        default.delete()
+        self.sign_in_staff()
+
+    @tag("regression")
+    def test_staff_create_the_row_in_the_admin_and_a_locked_gate_breaks(self) -> None:
+        """Regression for #5570. The durability rows had no admin page, so staff could not
+        make the "Unreinforced Thing" row and every break raised a configuration error."""
+        add_url = reverse("admin:arxii_propertydurability_add")
+        self.assertEqual(self.client.get(add_url).status_code, 200)
+
+        saved = self.client.post(
+            add_url,
+            {
+                "property": self.default_property.pk,
+                "resistance_profile": "",
+                "default_level": "1",
+                "repair_threshold": "500",
+                "repair_days": "14",
+            },
+        )
+
+        self.assertEqual(saved.status_code, 302, saved.content[:2000])
+        self.assertEqual(
+            PropertyDurability.objects.get(property=self.default_property).default_level, 1
+        )
+        self.telnet(self.hobb, "lock gate")
+        self.assertGreater(self.break_through(), 0)
+        self.assertFalse(is_locked(self.gate))
