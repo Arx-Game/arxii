@@ -19,6 +19,7 @@ from evennia_extensions.factories import (
     RoomProfileFactory,
     StaffCharacterFactory,
 )
+from evennia_extensions.services.exits import set_locked
 from flows.object_states.base_state import BaseState, project_display_name, select_display_name
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.serializers.room_state import (
@@ -168,7 +169,7 @@ class ObjectPlaceExitTargetTests(TestCase):
     def test_exit_scope_null_destination_and_lock_are_not_traversal_checks(self):
         assert self._resolve(MenuTargetKind.EXITS, self.obj) is None
         assert self._resolve(MenuTargetKind.EXITS, self.actor) is None
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
         assert self._resolve(MenuTargetKind.EXITS, self.exit) is not None
         self.exit.destination = None
         assert self._resolve(MenuTargetKind.EXITS, self.exit) is not None

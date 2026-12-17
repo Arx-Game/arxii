@@ -1,63 +1,39 @@
-"""Smoke tests for CmdTether dispatch — verifies argument routing before the E2E."""
+"""Smoke tests for the tether line through the command handler: what a mistyped line says."""
 
-from unittest.mock import MagicMock
+from unittest.mock import patch
 
 from django.test import TestCase
 
-from commands.social.soul_tether import CmdTether
+from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
+from world.character_sheets.factories import CharacterSheetFactory
 
 
 class TetherDispatchTests(TestCase):
-    def _run(self, args):
-        cmd = CmdTether()
-        cmd.caller = MagicMock()
-        cmd.caller.search.return_value = []
-        cmd.args = args
-        cmd.func()
-        return cmd
+    @classmethod
+    def setUpTestData(cls) -> None:
+        room = RoomProfileFactory().objectdb
+        cls.caller_pk = CharacterSheetFactory(
+            character=CharacterFactory(db_key="Tamsin", location=room)
+        ).pk
+        CharacterSheetFactory(character=CharacterFactory(db_key="Bobby", location=room))
 
-    def test_unknown_subcommand_sends_usage(self):
-        cmd = self._run("unknown")
-        cmd.caller.msg.assert_called()
-        assert "tether" in cmd.caller.msg.call_args[0][0].lower()
+    def _typed(self, line: str) -> str:
+        from evennia.objects.models import ObjectDB
 
-    def test_burden_search_miss_sends_error(self):
-        cmd = self._run("burden Nobody resonance=Embers")
-        cmd.caller.msg.assert_called()
-        msg = cmd.caller.msg.call_args[0][0]
-        assert "Could not find" in msg or "could not find" in msg.lower()
+        caller = ObjectDB.objects.get(pk=self.caller_pk)
+        with patch.object(caller, "msg") as heard:
+            caller.execute_cmd(line)
+        return " ".join(str(call.args[0]) for call in heard.call_args_list if call.args)
 
-    def test_burden_missing_resonance_sends_error(self):
-        cmd = CmdTether()
-        cmd.caller = MagicMock()
-        target = MagicMock()
-        target.sheet_data = MagicMock()
-        cmd.caller.search.return_value = [target]
-        cmd.args = "burden Bob"
-        cmd.func()
-        msg = cmd.caller.msg.call_args[0][0]
-        assert "resonance" in msg.lower()
+    def test_unknown_subcommand_sends_usage(self) -> None:
+        assert "tether burden" in self._typed("tether unknown")
 
-    def test_dissolve_no_tether_sends_error(self):
-        from evennia_extensions.factories import ObjectDBFactory
-        from world.character_sheets.factories import CharacterSheetFactory
+    def test_burden_search_miss_sends_error(self) -> None:
+        assert "'Nobody' not found." in self._typed("tether burden Nobody resonance=Embers")
 
-        room = ObjectDBFactory(db_key="DR", db_typeclass_path="typeclasses.rooms.Room")
-        caller_char = ObjectDBFactory(
-            db_key="DC", db_typeclass_path="typeclasses.characters.Character", location=room
-        )
-        _caller_sheet = CharacterSheetFactory(character=caller_char)
-        target_char = ObjectDBFactory(
-            db_key="DT", db_typeclass_path="typeclasses.characters.Character", location=room
-        )
-        _target_sheet = CharacterSheetFactory(character=target_char)
+    def test_burden_missing_resonance_sends_error(self) -> None:
+        assert "Choose a target first." in self._typed("tether burden Bobby")
 
-        cmd = CmdTether()
-        cmd.caller = caller_char
-        caller_char.msg = MagicMock()
-        caller_char.search = MagicMock(return_value=[target_char])
-        cmd.args = f"dissolve {target_char.db_key}"
-        cmd.func()
-        caller_char.msg.assert_called()
-        msg = caller_char.msg.call_args[0][0]
-        assert "soul tether" in msg.lower()
+    def test_dissolve_no_tether_sends_error(self) -> None:
+        told = self._typed("tether dissolve Bobby")
+        assert "No Soul Tether binds you." in told

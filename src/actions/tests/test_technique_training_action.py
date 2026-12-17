@@ -149,7 +149,7 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
     def test_happy_session_advances_meter(self):
         progress = self._make_progress(total_required=50)
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
         self.assertTrue(result.success, result.message)
         progress.refresh_from_db()
         self.assertEqual(progress.points_accumulated, 20)
@@ -163,7 +163,7 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
         affinity.save()
         progress = self._make_progress(total_required=500)
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
         self.assertTrue(result.success, result.message)
         progress.refresh_from_db()
         self.assertEqual(progress.points_accumulated, 30)
@@ -173,7 +173,7 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
     def test_completion_mints_character_technique(self):
         progress = self._make_progress(total_required=20)
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
         self.assertTrue(result.success, result.message)
         self.assertTrue(result.data["technique_acquired"])
         self.assertTrue(
@@ -186,7 +186,7 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
     def test_self_study_with_no_teacher_tenure(self):
         self._make_progress(total_required=50)
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
         self.assertTrue(result.success, result.message)
         self.assertTrue(result.data["self_study"])
 
@@ -201,7 +201,7 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
         self._make_progress(total_required=50, teacher_tenure=teacher_tenure)
 
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
 
         self.assertTrue(result.success, result.message)
         self.assertTrue(result.data["self_study"])
@@ -213,7 +213,7 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
         self._make_progress(total_required=50, teacher_tenure=teacher_tenure)
 
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
 
         self.assertTrue(result.success, result.message)
         self.assertFalse(result.data["self_study"])
@@ -227,13 +227,13 @@ class TrainTechniqueActionHappyPathTests(TrainTechniqueActionTestBase):
 
 class TrainTechniqueActionFailureTests(TrainTechniqueActionTestBase):
     def test_no_meter_fails_cleanly(self):
-        result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+        result = self._run(technique_id=self.technique.pk, ap=20)
         self.assertFalse(result.success)
         self.assertTrue(result.message)
 
     def test_non_positive_ap_rejected(self):
         self._make_progress(total_required=50)
-        result = self._run(technique_id=self.technique.pk, ap_to_invest=0)
+        result = self._run(technique_id=self.technique.pk, ap=0)
         self.assertFalse(result.success)
 
     def test_cap_exceeded_maps_to_failure_result_not_raise(self):
@@ -245,8 +245,8 @@ class TrainTechniqueActionFailureTests(TrainTechniqueActionTestBase):
         config.save()
 
         with force_check_outcome(self.outcomes["Success"]):
-            first = self._run(technique_id=self.technique.pk, ap_to_invest=5)
-            second = self._run(technique_id=self.technique.pk, ap_to_invest=5)
+            first = self._run(technique_id=self.technique.pk, ap=5)
+            second = self._run(technique_id=self.technique.pk, ap=5)
 
         self.assertTrue(first.success, first.message)
         self.assertFalse(second.success)
@@ -258,7 +258,7 @@ class TrainTechniqueActionFailureTests(TrainTechniqueActionTestBase):
         self.pool.save()
 
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
 
         self.assertFalse(result.success)
         self.assertTrue(result.message)
@@ -274,7 +274,7 @@ class TrainTechniqueActionFailureTests(TrainTechniqueActionTestBase):
         CharacterTechnique.objects.create(character=self.learner, technique=self.technique)
 
         with force_check_outcome(self.outcomes["Success"]):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
 
         self.assertFalse(result.success)
         self.assertIn("already knows", result.message)
@@ -316,7 +316,7 @@ class TrainTechniqueActionFailureTests(TrainTechniqueActionTestBase):
             "world.magic.services.technique_training.resolve_training_check",
             side_effect=TechniqueProgress.DoesNotExist,
         ):
-            result = self._run(technique_id=self.technique.pk, ap_to_invest=20)
+            result = self._run(technique_id=self.technique.pk, ap=20)
 
         self.assertFalse(result.success)
         self.assertTrue(result.message)
@@ -359,7 +359,7 @@ class TrainTechniqueActionMissingCheckTypeTests(TestCase):
 
     def test_missing_check_type_surfaces_as_clean_failure_result(self):
         result = TrainTechniqueAction().run(
-            self.learner.character, technique_id=self.technique.pk, ap_to_invest=20
+            self.learner.character, technique_id=self.technique.pk, ap=20
         )
         self.assertFalse(result.success)
         self.assertEqual(result.message, "Technique training is not configured on this server yet.")

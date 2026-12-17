@@ -23,8 +23,7 @@ from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from commands.exceptions import CommandError
-from commands.quirks import RECORD_LIST_LIMIT, record_lines, write_record_note
+from commands.quirks import RECORD_LIST_LIMIT, record_lines
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
@@ -394,32 +393,6 @@ class TheRecordOnTelnet(RecordCase):
 
         assert len(lines) == RECORD_LIST_LIMIT + 2
         assert lines[-1] == "  3 earlier not shown."
-
-    def test_the_note_is_written_replaced_and_cleared(self) -> None:
-        record = self.record()
-        character = self.sheet.character
-
-        written = write_record_note(character, f"{record.pk}= She did not flinch. ")
-        record.refresh_from_db()
-        assert (written, record.note) == ("Note written.", "She did not flinch.")
-
-        cleared = write_record_note(character, f"{record.pk}=")
-        record.refresh_from_db()
-        assert (cleared, record.note) == ("Note cleared.", "")
-
-    def test_another_players_record_is_not_found_and_keeps_its_note(self) -> None:
-        record = self.record()
-        set_tagged_check_note(record, "Hers.")
-
-        told = write_record_note(self.hobb.character, f"{record.pk}=Mine now.")
-
-        record.refresh_from_db()
-        assert (told, record.note) == ("No such record found.", "Hers.")
-
-    def test_a_line_that_names_no_record_reads_the_usage(self) -> None:
-        for line in ("", "She did not flinch.", "seven=words", "=words"):
-            with self.assertRaisesMessage(CommandError, "Usage: note <record number>=<text>"):
-                write_record_note(self.sheet.character, line)
 
 
 class ATagOnAPose(RecordCase):

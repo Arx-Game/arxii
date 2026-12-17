@@ -1,13 +1,13 @@
 """Telnet E2E: weaving a RELATIONSHIP_TRACK thread + imbuing it (#2033, #3957).
 
-Proves the ``weave track=<partner>/<type name>`` grammar added by #2033 reaches
+Proves the ``weave track=<partner>:<type name>`` grammar added by #2033 reaches
 the real ``WeaveThreadAction`` → ``weave_thread`` seam exactly like the
 TRAIT-anchored reference grammar (#1337), and that the kind-agnostic
 ``imbue`` finisher accepts the resulting thread with no special-casing.
 
 Steps:
   1. CmdRitual → Rite of Weaving ceremony  → PendingRitualEffect (weaving)
-  2. CmdWeaveThread → ``thread weave resonance=<r> track=<partner>/<type>``
+  2. CmdWeaveThread → ``thread weave resonance=<r> track=<partner>:<type>``
      → RELATIONSHIP_TRACK Thread row created, anchored to the caller's OWN
        ``CharacterRelationship`` side toward the partner, effect consumed
   3. CmdRitual → Rite of Imbuing ceremony  → PendingRitualEffect (imbuing)
@@ -25,6 +25,7 @@ from django.test import TestCase
 from commands.imbue import CmdImbue
 from commands.ritual import CmdRitual
 from commands.weave import CmdWeaveThread
+from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -73,6 +74,13 @@ class WeaveRelationshipTrackImbueE2ETests(TestCase):
         )
         CharacterThreadWeavingUnlockFactory(character=cls.sheet, unlock=unlock, xp_spent=100)
 
+        # The partner stands in the room, where a track names her (``track=Partner:Trust``).
+        room = RoomProfileFactory().objectdb
+        for each, name in ((cls.sheet, None), (cls.partner_sheet, "Partner")):
+            each.character.db_key = name or each.character.db_key
+            each.character.location = room
+            each.character.save()
+
         cls.weaving_ritual = WeavingCeremonyFactory()
         cls.imbuing_ritual = ImbuingRitualFactory()
 
@@ -94,7 +102,6 @@ class WeaveRelationshipTrackImbueE2ETests(TestCase):
     def test_weave_relationship_track_then_imbue(self) -> None:
         character = self.sheet.character
         character.msg = MagicMock()
-        character.search = MagicMock(return_value=[self.partner_sheet.character])
 
         # Step 1: Rite of Weaving ceremony.
         self._cmd_ritual(character, self.weaving_ritual.name)
@@ -108,7 +115,7 @@ class WeaveRelationshipTrackImbueE2ETests(TestCase):
         # Step 2: weave the RELATIONSHIP_TRACK thread via the real telnet command.
         cmd = CmdWeaveThread()
         cmd.caller = character
-        cmd.args = "resonance=Embers track=Partner/Trust name=Bound to Partner"
+        cmd.args = "resonance=Embers track=Partner:Trust name=Bound to Partner"
         cmd.raw_string = f"thread weave {cmd.args}"
         cmd.func()
 

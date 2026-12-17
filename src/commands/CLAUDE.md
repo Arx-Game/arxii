@@ -38,15 +38,10 @@ replaces what was waiting. The web is unchanged.
 - **`ArxCommand`**: Base command class for REGISTRY actions
   - `action`: The Action instance this command delegates to
   - `resolve_action_args()`: Override to parse telnet text into action kwargs
-  - `search_or_raise(name, location=, not_found_msg=)`: the one name-to-object lookup
-    commands use. It searches quietly and says "Could not find '<name>'." once as the
-    command's own error (#3657 tranche 8: Evennia's search had said it too, so every
-    mistyped name came back twice, and the web saw the untyped one not at all); several
-    matches raise Evennia's numbered list as the command's own error, numbered within each
-    display name the way Evennia's `2-lantern` narrowing reads it. A test that mocks
-    `caller.search` returns a list, as the quiet search does. `global_search=True` (#3657
-    tranche 15) searches the whole game for the verbs that name someone who need not be
-    present (`domain appoint`).
+  - There is no name-to-object lookup on the command (`search_or_raise` was removed, #5350).
+    An input's shape finds the name. A command that must read the name before its action is
+    known (`apply`) calls `actions.inputs.binding.find_named(actor, shape, typed)`, which
+    refuses as a bound input does.
   - `func()`: Calls `resolve_action_args()` → `action.run()` → sends result to caller
   - **Switches are opt-in: a command that reads `self.switches` sets
     `takes_switches = True`.** `parse()` then splits them off the arguments through
@@ -216,17 +211,39 @@ excerpts from them are the traps that apply to any command in this folder:
   `say`, `pose` and `emit` read, resolved by key against the room's contents. The list
   is stripped even when no name resolves (telnet keeps that, per the #4346 ruling; the
   web composer holds such a line before it is sent). A leading `@@` is the escape
-  (#4346): one `@` is kept and nobody is targeted. `parse_kv_and_flags` — the shared
-  `key=value` / bare-flag tokenizer.
+  (#4346): one `@` is kept and nobody is targeted. `parse_key_values` — the shared
+  `key=value` tokenizer.
 - **`descriptors.py`**: Serializable command/dispatcher descriptors
 
 ## Adding a New Command
 
-1. Create the Action first (see `src/actions/CLAUDE.md`)
-2. Create a command class inheriting from `ArxCommand`
-3. Set `key`, `aliases`, `locks`, and `action`
-4. Override `resolve_action_args()` to parse telnet text into action kwargs
-5. Add to the appropriate cmdset in `default_cmdsets.py`
+**A command declares `forms`; it parses nothing itself (#5350, ADR-5350).** The
+`command-forms` hook (`tools/lint_command_forms.py`) rejects a class that sets a `key` and
+has no `forms`.
+
+1. Create the Action first (see `src/actions/CLAUDE.md`) and declare its `inputs` (and `needs`).
+   The kinds, shapes, forms and shared refusals are in `docs/systems/command-syntax.md`.
+2. Create a command class inheriting from `ArxCommand`.
+3. Set `key`, `aliases`, `locks`, and `forms = (Form("<pattern>", ActionClass, sub_verb=...), ...)`.
+   The usage line is generated from them; never write a `Usage:` block, and never override
+   `resolve_action_args()` to read text.
+4. Add to the appropriate cmdset in `default_cmdsets.py`.
+
+Rules that hold for every form:
+
+- Typed words are plain words: no clause word, switch, option or sub-verb holds an underscore
+  (`there=`, `/noabout`). A client that sends another key keeps it through `kwarg_for_web`,
+  `sent_as`, `text_keys` or `id_keys` on the input.
+- A flag is a switch (`cast/openly`). A `Choice` or `Number` is typed `name=value`. A `Text` takes
+  the rest of the line, or sits in a named clause (`note=<words>`) that runs to the next `name=`
+  word.
+- Never find a person, item or row by name in a command: the input's shape does it, and several
+  matches give the one numbered list.
+- Never write a refusal for a target that cannot be used: raise the shared line (`not_found`,
+  "That is not a valid target.", "That cannot be done now." with a `RefusalReason`).
+- A command that truly cannot fit carries `# noqa: COMMAND_FORMS - <reason>` on its class line.
+  "No action" is not a reason (a listing gets a thin listing action); no acting character,
+  Evennia's own builder grammar, and a family whose sub-verbs call services with no action yet are.
 
 ## Telnet input markup (`%r` / `%t`)
 

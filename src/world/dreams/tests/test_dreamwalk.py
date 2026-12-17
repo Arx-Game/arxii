@@ -92,9 +92,8 @@ class DreamwalkActionTests(TestCase):
 
     def test_dreamwalk_resolves_plain_int_target(self):
         """The web dispatcher sends ``target`` as a bare pk int, never an
-        ObjectDB (#3003 finding 1) — ``_resolve_registry_kwargs`` only
-        resolves ``<field>_id``-named kwargs, so ``execute()`` must resolve
-        a plain int itself. This is the regression test
+        ObjectDB (#3003 finding 1), and dreamwalk declares no inputs, so
+        ``execute()`` must resolve a plain int itself. This is the regression test
         ``src/actions/CLAUDE.md`` requires: call ``.run()`` with a plain int,
         not a mock, not a pre-resolved object.
         """

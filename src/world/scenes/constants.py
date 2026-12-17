@@ -30,6 +30,13 @@ class InteractionMode(models.TextChoices):
     OUTCOME = "outcome", "Outcome"
 
 
+# What a listener follows by ear (#5350): her hearing grades these through ``render_speech``.
+# A pose or an emit is read, not heard.
+FOLLOWED_BY_EAR_MODES: frozenset[str] = frozenset(
+    {InteractionMode.SAY, InteractionMode.WHISPER, InteractionMode.MUTTER}
+)
+
+
 class InteractionVisibility(models.TextChoices):
     """Per-interaction privacy override. Can only escalate, never reduce.
 
@@ -212,3 +219,12 @@ class PlayedByRole(models.TextChoices):
     GM = "gm", "GM"
     GUIDE = "guide", "Guide"
     STAFF = "staff", "Staff"
+
+
+class MuteScope(models.TextChoices):
+    """What a mute filters out of the muter's feed (#1278): in-character, out-of-character, or
+    both."""
+
+    IC = "ic", "IC"
+    OOC = "ooc", "OOC"
+    BOTH = "both", "Both"

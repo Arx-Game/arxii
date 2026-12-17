@@ -1,8 +1,8 @@
 """Journeys through the Ritual of Falling by affinity id (#4681).
 
-A player with a drifting aura types ``ritual Ritual of Falling target_affinity=<id>``.
-The command resolves the id to an ``Affinity`` row and the ritual converts her
-resonance along the authored pair. An unknown id is refused in plain words.
+A player with a drifting aura types ``ritual Ritual of Falling affinity=<id>`` (the web sends
+``target_affinity``). The command resolves the id to an ``Affinity`` row and the ritual converts
+her resonance along the authored pair. An unknown id is refused in the shared not-found line.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ class _AFalling(JourneyCase):
 
 class FallingByAffinityId(_AFalling):
     def test_she_falls_to_primal_by_its_id(self) -> None:
-        told = self.telnet(self.ysmay, f"ritual Ritual of Falling target_affinity={self.primal.pk}")
+        told = self.telnet(self.ysmay, f"ritual Ritual of Falling affinity={self.primal.pk}")
         self.assertIn("You perform Ritual of Falling.", told)
         record = FallRedemptionRecord.objects.get(character_sheet=self.sheet)
         self.assertEqual(record.from_affinity, self.celestial)
@@ -71,14 +71,12 @@ class FallingByAffinityId(_AFalling):
         self.assertEqual(primal_row.balance, 200)
 
     def test_an_unknown_affinity_id_is_refused_plainly(self) -> None:
-        told = self.telnet(self.ysmay, "ritual Ritual of Falling target_affinity=999999")
-        self.assertIn("No affinity with id 999999.", told)
+        told = self.telnet(self.ysmay, "ritual Ritual of Falling affinity=999999")
+        self.assertIn("'999999' not found.", told)
         self.assertFalse(FallRedemptionRecord.objects.filter(character_sheet=self.sheet).exists())
 
     def test_falling_to_the_affinity_she_already_holds_is_refused_plainly(self) -> None:
-        told = self.telnet(
-            self.ysmay, f"ritual Ritual of Falling target_affinity={self.celestial.pk}"
-        )
+        told = self.telnet(self.ysmay, f"ritual Ritual of Falling affinity={self.celestial.pk}")
         self.assertIn("already dominant", told)
         self.assertFalse(FallRedemptionRecord.objects.filter(character_sheet=self.sheet).exists())
 

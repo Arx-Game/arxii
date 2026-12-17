@@ -316,6 +316,17 @@ repos:
         types: [python]
         files: ^src/.*\.py$
         exclude: (/tests/|/test_[^/]*\.py$|factories|/migrations/|^src/integration_tests/)
+      # Every command declares its typed line as `forms` (#5350, ADR-5350): one parser, one
+      # usage line, one set of refusals. A command that cannot fit says why on its class line
+      # with `# noqa: COMMAND_FORMS - <reason>`; the reason is required.
+      - id: command-forms
+        name: Reject a command that declares no forms
+        entry: uv run python tools/lint_command_forms.py
+        language: system
+        pass_filenames: true
+        types: [python]
+        files: ^src/commands/.*\.py$
+        exclude: (/tests/|/test_[^/]*\.py$)
       - id: view-memo
         name: Reject per-request memos on views and serializers
         entry: uv run python tools/lint_view_memo.py

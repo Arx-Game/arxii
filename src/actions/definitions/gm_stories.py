@@ -10,19 +10,23 @@ Assistant GM Claim.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Model
 
 from actions.base import Action
+from actions.definitions.covenant_inputs import OwnCovenant, acting_membership
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Text, sent_as
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
-from world.covenants.models import Covenant
 from world.gm.models import GMProfile
+from world.societies.constants import RenownRisk
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatOutcome,
+    GroupStoryRequestStatus,
     StoryMaturity,
 )
 from world.stories.exceptions import GroupStoryRequestError, StoryError
@@ -60,6 +64,7 @@ _NO_PROGRESS = "No active progress record found for this story."
 _NO_REQUEST_GM_PERMISSION = "You lack the authority to request a GM for this covenant."
 _NO_CLAIM_PERMISSION = "You must have a GM profile to claim a group story request."
 _NO_WITHDRAW_REQUEST_PERMISSION = "You lack the authority to withdraw this covenant's GM request."
+_NO_OPEN_REQUEST = "That covenant has no open request for a GM."
 
 
 def _story_for_object(instance: Story | Episode | Beat) -> Story:
@@ -163,16 +168,6 @@ def _episode_or_error(episode_id: Any) -> tuple[Episode | None, ActionResult | N
     )
 
 
-def _covenant_or_error(covenant_id: Any) -> tuple[Covenant | None, ActionResult | None]:
-    """Fetch a ``Covenant`` by id, returning ``(covenant, error_result)``."""
-    return _load_or_error(
-        Covenant,
-        covenant_id,
-        missing_msg="A covenant is required.",
-        not_found_msg="No covenant with that ID exists.",
-    )
-
-
 def _group_story_request_or_error(
     request_id: Any,
 ) -> tuple[GroupStoryRequest | None, ActionResult | None]:
@@ -215,6 +210,27 @@ def _beat_outcome_or_error(outcome: Any) -> tuple[BeatOutcome | None, ActionResu
     )
 
 
+def _all_stories(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """Every story; the Lead GM gate runs inside each action."""
+    return Story.objects.all()
+
+
+def _all_episodes(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """Every episode; the Lead GM gate runs inside each action."""
+    return Episode.objects.all()
+
+
+# A story or an episode is typed by its number or its title. The web sends the number under
+# ``story_id`` and ``episode_id``, which are the keys the bodies read.
+_STORY = Record(NamedRow(Story, _all_stories, name_field="title"), wire=IdUnder("story_id"))
+_EPISODE = Record(NamedRow(Episode, _all_episodes, name_field="title"), wire=IdUnder("episode_id"))
+
+
+def _notes(kwargs: dict[str, Any]) -> str:
+    """The GM's notes: typed ``notes=``, or ``gm_notes`` from the web."""
+    return str(kwargs.get("gm_notes") or kwargs.get("notes") or "")
+
+
 @dataclass
 class CompleteStoryAction(Action):
     """Explicitly conclude a story."""
@@ -225,6 +241,7 @@ class CompleteStoryAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {"story": _STORY}
 
     def execute(
         self,
@@ -263,6 +280,10 @@ class ResolveEpisodeAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "episode": _EPISODE,
+        "notes": Text(optional=True),
+    }
 
     def execute(
         self,
@@ -292,7 +313,7 @@ class ResolveEpisodeAction(Action):
         try:
             resolve_episode(
                 progress=progress,
-                gm_notes=kwargs.get("gm_notes", ""),
+                gm_notes=_notes(kwargs),
                 resolved_by=gm_profile,
             )
         except StoryError as exc:
@@ -311,6 +332,10 @@ class PromoteEpisodeAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "episode": _EPISODE,
+        "maturity": Choice(StoryMaturity),
+    }
 
     def execute(
         self,
@@ -328,7 +353,7 @@ class PromoteEpisodeAction(Action):
         if denial:
             return denial
 
-        target_maturity, error = _target_maturity_or_error(kwargs.get("target"))
+        target_maturity, error = _target_maturity_or_error(kwargs.get("maturity"))
         if error:
             return error
 
@@ -353,7 +378,6 @@ def _declared_danger_or_error(
     GM's own cap is refused.
     """
     from world.gm.services import danger_problem  # noqa: PLC0415
-    from world.societies.constants import RenownRisk  # noqa: PLC0415
 
     if raw is None or raw == "":
         return RenownRisk.NONE, None
@@ -376,6 +400,13 @@ class MarkBeatAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    # A beat has no title, so it is typed by its number alone.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "beat": sent_as("beat_id", Number(minimum=1)),
+        "outcome": Choice(BeatOutcome),
+        "danger": Choice(RenownRisk, optional=True),
+        "notes": Text(optional=True),
+    }
 
     def execute(
         self,
@@ -395,7 +426,9 @@ class MarkBeatAction(Action):
         if error:
             return error
 
-        danger, error = _declared_danger_or_error(account, kwargs.get("danger_declared_after"))
+        danger, error = _declared_danger_or_error(
+            account, kwargs.get("danger_declared_after") or kwargs.get("danger")
+        )
         if error:
             return error
 
@@ -417,7 +450,7 @@ class MarkBeatAction(Action):
                 progress=progress,
                 beat=beat,
                 outcome=outcome,
-                gm_notes=kwargs.get("gm_notes", ""),
+                gm_notes=_notes(kwargs),
                 resolved_by=gm_profile,
                 danger_declared_after=danger,
             )
@@ -433,8 +466,6 @@ def _stakes_declaration_text(beat: Beat, activation: StakeContractActivation) ->
     Lists each stake's severity label + player_summary and the effective
     risk the activation locked in. Branch contents are never included.
     """
-    from world.societies.constants import RenownRisk  # noqa: PLC0415
-
     effective_label = RenownRisk(activation.effective_risk).label
     lines = [f"|wStakes are declared|n (effective risk: {effective_label}):"]
     lines.extend(
@@ -591,6 +622,11 @@ class RequestGMForCovenantAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "covenant": Record(OwnCovenant(), optional=True),
+        "message": Text(optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -601,9 +637,10 @@ class RequestGMForCovenantAction(Action):
         from world.stories.services.tables import request_gm_for_covenant  # noqa: PLC0415
 
         account = resolve_account_or_none(actor)
-        covenant, error = _covenant_or_error(kwargs.get("covenant_id"))
+        membership, error = acting_membership(actor, kwargs)
         if error:
             return error
+        covenant = membership.covenant
 
         sheet = _acting_sheet_or_none(actor)
         allowed = account is not None and (
@@ -638,6 +675,8 @@ class ClaimGroupStoryRequestAction(Action):
     category: str = "story"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {"request": sent_as("request_id", Number(minimum=1))}
 
     def execute(
         self,
@@ -699,6 +738,10 @@ class WithdrawGroupStoryRequestAction(Action):
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
 
+    # The web names the request by its number under ``request_id``; a typed line names the
+    # covenant, whose open request is the one withdrawn.
+    inputs: ClassVar[dict[str, InputKind]] = {"covenant": Record(OwnCovenant(), optional=True)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -709,7 +752,18 @@ class WithdrawGroupStoryRequestAction(Action):
         from world.stories.services.tables import withdraw_group_story_request  # noqa: PLC0415
 
         account = resolve_account_or_none(actor)
-        request, error = _group_story_request_or_error(kwargs.get("request_id"))
+        request_id = kwargs.get("request_id")
+        if request_id is None:
+            membership, error = acting_membership(actor, kwargs)
+            if error:
+                return error
+            pending = GroupStoryRequest.objects.filter(
+                covenant=membership.covenant, status=GroupStoryRequestStatus.PENDING
+            ).first()
+            if pending is None:
+                return ActionResult(success=False, message=_NO_OPEN_REQUEST)
+            request_id = pending.pk
+        request, error = _group_story_request_or_error(request_id)
         if error:
             return error
 

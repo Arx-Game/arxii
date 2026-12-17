@@ -157,7 +157,7 @@ const MOCK_SCENE = {
       position_a_id: 101,
       position_b_id: 102,
       is_passable: true,
-      blocks_flight: false,
+      flight_ward_level: 0,
       gating_challenge_name: null,
       integrity: null,
       max_integrity: null,

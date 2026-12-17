@@ -177,7 +177,6 @@ class WitnessedDuranceTelnetTests(TestCase):
         with mock.patch(_CHECK, return_value=(True, [])):
             # -- Draft --
             cmd = _run(CmdRitual, self.officiant, "draft Ritual of the Durance invite=Inductee")
-            cmd.caller.search = MagicMock(return_value=self.inductee)
             cmd.func()
             session_pk = RitualSession.objects.get(ritual=self.ritual).pk
 
@@ -413,7 +412,6 @@ class DuranceRegistrationTelnetTests(TestCase):
             self.officiant,
             "draft Ritual of the Durance: Registration invite=IntakeInductee",
         )
-        cmd.caller.search = MagicMock(return_value=self.inductee)
         cmd.func()
         session_pk = RitualSession.objects.get(ritual=self.ritual).pk
         _run(CmdRitual, self.inductee, f"join {session_pk}").func()
@@ -523,6 +521,7 @@ class DuranceErrorTelnetTests(TestCase):
         # No _CHECK patch needed: tier-boundary check fires before check_requirements_for_unlock.
         cmd = _run(CmdDurance, self.inductee, "convene")
         cmd.func()
-        output = self.inductee.msg.call_args[0][0]
+        # The command sends a refusal typed ``error``: the line and its type, as a tuple.
+        output = self.inductee.msg.call_args[0][0][0]
         # TierBoundaryRequiresCrossing.user_message contains "Audere Majora" and "Crossing".
         self.assertIn("Audere Majora", output)

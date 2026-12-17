@@ -54,12 +54,14 @@ def _carry(holder, name: str, *, days: int, value: int = 1) -> ItemInstance:
     obj = ObjectDBFactory(db_key=name, db_typeclass_path="typeclasses.objects.Object")
     obj.db_location = holder
     obj.save(update_fields=["db_location"])
-    return ItemInstanceFactory(
+    item = ItemInstanceFactory(
         template=ItemTemplateFactory(name=name, value=value),
         game_object=obj,
         holder_character_sheet=holder.sheet_data,
         held_since=timezone.now() - timedelta(days=days),
     )
+    holder.carried_items.invalidate()
+    return item
 
 
 def _wait_passed(keepsake: Keepsake, days: int = 15) -> None:
@@ -100,7 +102,7 @@ class KeepingWhatMatters(JourneyCase):
 
     def test_a_keepsake_of_a_deed_counts_after_the_wait_and_never_by_her_words(self) -> None:
         told = self.telnet(
-            self.wenna, f"keepsake frayed climbing rope = deed Cliff rescue ; {WORDS}"
+            self.wenna, f"keepsake frayed climbing rope kind=deed subject=Cliff rescue text={WORDS}"
         )
 
         self.assertIn("You keep frayed climbing rope as a keepsake of the deed Cliff rescue.", told)
@@ -122,7 +124,9 @@ class KeepingWhatMatters(JourneyCase):
         self.assertEqual(self._points(), 3 + 1)
 
     def test_a_keepsake_of_the_being_she_carries_eases_her_call(self) -> None:
-        self.telnet(self.wenna, f"keepsake frayed climbing rope = being Highwind ; {WORDS}")
+        self.telnet(
+            self.wenna, f"keepsake frayed climbing rope kind=being subject=Highwind text={WORDS}"
+        )
 
         waiting = self.telnet(self.wenna, "invoke Highwind")
         self.assertIn(
@@ -160,36 +164,46 @@ class KeepingWhatMatters(JourneyCase):
         for number in range(5):
             item = _carry(self.wenna, f"token {number}", days=20)
             told = self.telnet(
-                self.wenna, f"keepsake token {number} = place the harbor ; [player words]"
+                self.wenna,
+                f"keepsake token {number} kind=place subject=the harbor text=[player words]",
             )
             self.assertIn("as a keepsake of the harbor", told)
             self.assertTrue(Keepsake.objects.filter(item_instance=item).exists())
 
         sixth = self.telnet(
-            self.wenna, "keepsake frayed climbing rope = place the harbor ; [player words]"
+            self.wenna,
+            "keepsake frayed climbing rope kind=place subject=the harbor text=[player words]",
         )
         self.assertIn("You keep 5 keepsakes already; release one first.", sixth)
         self.assertIn(
-            "You have no 'Nobody' to keep it for.",
-            self.telnet(self.wenna, "keepsake token 0 = being Nobody ; [words]"),
+            "'Nobody' not found.",
+            self.telnet(self.wenna, "keepsake token 0 kind=being subject=Nobody text=[words]"),
         )
         self.assertIn(
-            "Usage: keepsake", self.telnet(self.wenna, "keepsake token 0 = harbor ; [words]")
+            "'kind' must be one of: tie, deed, being, organization, person, place.",
+            self.telnet(self.wenna, "keepsake token 0 kind=harbor text=[words]"),
         )
         self.assertEqual(Keepsake.objects.count(), 5)
 
     def test_examine_shows_her_words_only_when_she_chose_to_show_them(self) -> None:
-        self.telnet(self.wenna, f"keepsake frayed climbing rope = place the harbor ; {WORDS}")
+        self.telnet(
+            self.wenna, f"keepsake frayed climbing rope kind=place subject=the harbor text={WORDS}"
+        )
         self.assertNotIn(WORDS, self.telnet(self.wenna, "look frayed climbing rope"))
 
         self.telnet(self.wenna, "keepsake/release frayed climbing rope")
-        self.telnet(self.wenna, f"keepsake/show frayed climbing rope = place the harbor ; {WORDS}")
+        self.telnet(
+            self.wenna,
+            f"keepsake/show frayed climbing rope kind=place subject=the harbor text={WORDS}",
+        )
         looked = self.telnet(self.wenna, "look frayed climbing rope")
 
         self.assertIn(f"Kept as a keepsake by Wenna: {WORDS}", looked)
 
     def test_giving_a_keepsake_up_keeps_what_it_stood_for_and_not_her_words(self) -> None:
-        self.telnet(self.wenna, f"keepsake frayed climbing rope = being Highwind ; {WORDS}")
+        self.telnet(
+            self.wenna, f"keepsake frayed climbing rope kind=being subject=Highwind text={WORDS}"
+        )
         _wait_passed(self._keepsake())
 
         with force_check_outcome(self.success):
@@ -212,13 +226,16 @@ class KeepingWhatMatters(JourneyCase):
         self.assertIsNotNone(ItemInstance.objects.get(pk=self.rope.pk).destroyed_at)
 
     def test_her_own_line_follows_the_system_line_in_the_room_and_is_kept(self) -> None:
-        self.telnet(self.wenna, f"keepsake frayed climbing rope = being Highwind ; {WORDS}")
+        self.telnet(
+            self.wenna, f"keepsake frayed climbing rope kind=being subject=Highwind text={WORDS}"
+        )
         _wait_passed(self._keepsake())
 
         with force_check_outcome(self.success):
             self.telnet(
                 self.wenna,
-                "sacrifice frayed climbing rope ; The wind keeps what it is given. [player line]",
+                "sacrifice frayed climbing rope"
+                " line=The wind keeps what it is given. [player line]",
             )
 
         heard = list(
@@ -240,7 +257,9 @@ class KeepingWhatMatters(JourneyCase):
 
     def test_the_item_panel_reads_its_keepsake_and_the_deeds_it_is_a_trophy_of(self) -> None:
         self.rope.legend_deeds.add(self.deed)
-        self.telnet(self.wenna, f"keepsake frayed climbing rope = deed Cliff rescue ; {WORDS}")
+        self.telnet(
+            self.wenna, f"keepsake frayed climbing rope kind=deed subject=Cliff rescue text={WORDS}"
+        )
         client = self.api(self.account_of(self.wenna))
 
         response = client.get(f"/api/items/inventory/{self.rope.pk}/keepsake/")
@@ -264,15 +283,15 @@ class KeepingWhatMatters(JourneyCase):
             self.wenna,
             "keepsake_declare",
             item_id=self.rope.pk,
-            subject_kind=KeepsakeSubject.DEED,
+            kind=KeepsakeSubject.DEED,
             subject_id=self.deed.pk,
             text=WORDS,
-            shown_on_examine=True,
+            show=True,
         )
         self.assertTrue(kept.detail.success, kept.detail.message)
         self.assertEqual(self._keepsake().subject_deed, self.deed)
         stranger = self.web(
-            self.wenna, "keepsake_declare", item_id=self.rope.pk, subject_kind="place", text="x"
+            self.wenna, "keepsake_declare", item_id=self.rope.pk, kind="place", text="x"
         )
         self.assertFalse(stranger.detail.success)
 
@@ -410,7 +429,7 @@ class WhatTheBeingAsksFor(JourneyCase):
         self,
     ) -> None:
         request = self._staff_writes_the_request()
-        self.telnet(self.ysmay, "pledge Ombrin/Keep the lamp")
+        self.telnet(self.ysmay, "pledge Keep the lamp to Ombrin")
         card = self.telnet(self.ysmay, "pledge")
         self.assertIn("Ombrin asks for:", card)
         self.assertIn(
@@ -437,7 +456,7 @@ class WhatTheBeingAsksFor(JourneyCase):
         self.assertIn("weathervane pin: 1 of 1 given", after)
 
     def test_the_same_pin_when_nothing_asked_for_it_is_given_up_for_nothing(self) -> None:
-        self.telnet(self.ysmay, "pledge Ombrin/Keep the lamp")
+        self.telnet(self.ysmay, "pledge Keep the lamp to Ombrin")
         pin = _carry(self.ysmay, "weathervane pin", days=1, value=2)
 
         with force_check_outcome(self.success) as capture:

@@ -49,19 +49,15 @@ class BandPositionTests(SlideTestBase):
         self.assertEqual(band_position(34).text, "Competent (rank 3)")
 
     def test_the_top_rank_has_no_next_rank(self):
-        # The seeded tiers add 120 points to level 30's 250 (rank 45), and the ladder keeps
-        # five ranks above that, to rank 50 (starting at 410), named by its number because no
-        # row names it (#5093, #5405).
-        position = band_position(440)
-        self.assertEqual(position.rank.rank, 50)
-        self.assertEqual(position.share, 0.0)
-        self.assertEqual(position.text, "Rank 50")
-
-    def test_the_old_top_rank_now_has_a_next_rank(self):
-        position = band_position(250)
-        self.assertEqual(position.rank.rank, 30)
-        self.assertEqual(position.text, "Mythic (rank 30)")
-        self.assertEqual(position.next_rank.rank, 31)
+        # The ladder is the authored levels and nothing past them (#5350): level 30's 250 is
+        # the top rank, and a total far above it stays there with no next rank.
+        for points in (250, 440):
+            with self.subTest(points=points):
+                position = band_position(points)
+                self.assertEqual(position.rank.rank, 30)
+                self.assertIsNone(position.next_rank)
+                self.assertEqual(position.share, 0.0)
+                self.assertEqual(position.text, "Mythic (rank 30)")
 
 
 class SlideTests(SlideTestBase):

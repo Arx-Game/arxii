@@ -64,7 +64,11 @@ def start_fortification_upgrade(
         The newly created Project.
     """
     from world.buildings.models import FortificationUpgradeDetails  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
 
     if target_level > MAX_FORTIFICATION_LEVEL:
@@ -79,6 +83,7 @@ def start_fortification_upgrade(
         project = Project.objects.create(
             kind=ProjectKind.FORTIFICATION_UPGRADE,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),

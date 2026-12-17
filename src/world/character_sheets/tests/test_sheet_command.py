@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
-from commands.account.sheet import CmdSheet
+from commands.account.sheet import CmdSheet, SheetView
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import (
     CharacterFactory,
@@ -348,7 +348,7 @@ class SheetCommandTests(TestCase):
 
     def test_wrap_text_method(self):
         """Test the _wrap_text helper method."""
-        cmd = CmdSheet()
+        cmd = SheetView(caller=None, account=None)
 
         # Test normal wrapping
         text = "This is a test string that should be wrapped at appropriate points"
@@ -364,7 +364,7 @@ class SheetCommandTests(TestCase):
 
     def test_wrap_text_empty_input(self):
         """Test _wrap_text with empty input."""
-        cmd = CmdSheet()
+        cmd = SheetView(caller=None, account=None)
 
         result = cmd._wrap_text("")
         assert result == []

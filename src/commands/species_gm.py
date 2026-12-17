@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from actions.definitions.species_gm import ApplyShadeUndeathAction
 from commands.command import ArxCommand
+from commands.syntax.forms import Form
 
 
 class CmdMakeShade(ArxCommand):
     """Make a character a Shade (GM tool).
-
-    Usage:
-      gm shade <character>
 
     Grants the undead condition and its economy anchor: no natural anima
     recovery, a daily leak, and the ability to drain essence from others.
@@ -23,6 +21,4 @@ class CmdMakeShade(ArxCommand):
     locks = "cmd:all()"
     help_category = "GM"
     action = ApplyShadeUndeathAction()
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        return {"target_name": self.args.strip()}
+    forms = (Form("<target>", ApplyShadeUndeathAction),)

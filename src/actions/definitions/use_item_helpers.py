@@ -14,6 +14,7 @@ from actions.definitions.item_helpers import (
     resolve_item_instance,
     resolve_typed_item,
 )
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.prerequisites import (
     NOT_HOLDING_MESSAGE,
     OnUseTargetPrerequisite,
@@ -26,6 +27,7 @@ from actions.target_resolution import (
     character_for_web_ref,
     resolve_menu_target,
 )
+from actions.types import PersonInput, character_of
 from flows.events.payloads import ActionIntentPayload
 from flows.object_states.item_state import ItemState
 from world.conditions.services import can_perceive
@@ -102,7 +104,8 @@ def use_target(
 ) -> tuple[ObjectDB | None, str]:
     """Resolve explicit effect-target identity in this action's actual scope."""
     if MENU_TARGET_KEY not in kwargs:
-        value = kwargs.get("target")
+        # A typed line binds a person as a ``PersonInput``: the effect lands on the character.
+        value = character_of(kwargs.get("target"))
         return (value, "") if value is None or isinstance(value, ObjectDB) else (None, UNAVAILABLE)
     kind = item.template.on_use_target_kind
     if kind is None:
@@ -284,7 +287,7 @@ class _UseBound(Prerequisite):
             failures.append(str(exc))
         item = use_source(actor, kwargs)
         if item is None:
-            failures.append(UNAVAILABLE if MENU_TARGET_KEY in kwargs else "Use what?")
+            failures.append(UNAVAILABLE if MENU_TARGET_KEY in kwargs else TARGET_MISSING_MESSAGE)
             return False, "; ".join(failures)
         typed = MENU_TARGET_KEY in kwargs
         if (
@@ -311,6 +314,19 @@ class _UseBound(Prerequisite):
         return not failures, "; ".join(failures)
 
 
+def _typed_use_target(kwargs: dict[str, Any], effect_target: ObjectDB) -> str:
+    """What the actor typed or her client sent to name the effect target, for the not-found
+    refusal: the id on the web, the face she named by typing. Otherwise the target's number,
+    which names nothing."""
+    wire = kwargs.get(USE_TARGET_KEY)
+    if isinstance(wire, dict) and wire.get("target_id") is not None:
+        return str(wire["target_id"])
+    value = kwargs.get("target")
+    if isinstance(value, PersonInput):
+        return value.persona.name
+    return str(effect_target.pk)
+
+
 @dataclass
 class _UseTarget(Prerequisite):
     required_input_names: ClassVar[frozenset[str]] = frozenset({"use_target"})
@@ -325,8 +341,9 @@ class _UseTarget(Prerequisite):
         effect_target, reason = use_target(actor, kwargs, item)
         if reason:
             return False, reason
+        typed = None if effect_target is None else _typed_use_target(kwargs, effect_target)
         met, reason = OnUseTargetPrerequisite().is_met(
-            actor, effect_target, {"kwargs": {"item": item}}
+            actor, effect_target, {"kwargs": {"item": item}, "typed": typed}
         )
         if not met:
             return False, reason

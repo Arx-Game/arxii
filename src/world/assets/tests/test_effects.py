@@ -194,13 +194,15 @@ class PromotionCapabilityModifierEffectTests(EvenniaTestCase):
         self.persona = persona_for_character(self.character)
         self.room_profile = get_room_profile(self.room)
 
-        # Rank 0 (0+ pts) vs rank 1 (10+ pts, exactly what the authored row's
-        # weight * (value - innate_baseline) contributes below). Target difficulty
-        # is pinned at rank 1's threshold, so: capability_points=0 -> rank 0 ->
-        # rank_difference -1 -> guaranteed-failure chart; capability_points=10
-        # -> rank 1 -> rank_difference 0 -> guaranteed-success chart.
+        # Rank 0 (0+ pts) vs rank 1 (10+ pts; the authored row contributes 20 below: +5 points
+        # on a capability with no innate level is half a step, 10 + 0.5 * 20 - 10 = 10 points
+        # from level 1, times weight 2.0). Target difficulty is pinned at rank 1's threshold,
+        # so: capability_points=0 -> rank 0 -> rank_difference -1 -> guaranteed-failure chart;
+        # capability_points=20 -> rank 1 -> rank_difference 0 -> guaranteed-success chart.
         ensure_check_rank(0, 0, "AssetPromoCapabilityNone")
         ensure_check_rank(1, 10, "AssetPromoCapabilityReady")
+        # Level 2 (30 pts) gives level 1 a width, so the capability's gap walks a fraction of it.
+        ensure_check_rank(2, 30, "AssetPromoCapabilityHigh")
         failure_outcome = CheckOutcomeFactory(name="Capability Promo Failure", success_level=-1)
         success_outcome = CheckOutcomeFactory(name="Capability Promo Success", success_level=1)
         below_chart, _ = ResultChart.objects.get_or_create(
@@ -224,7 +226,7 @@ class PromotionCapabilityModifierEffectTests(EvenniaTestCase):
         category, _ = CheckCategory.objects.get_or_create(
             name="Test Capability Category", defaults={"display_order": 0}
         )
-        self.capability = CapabilityTypeFactory(name="test_promo_charm", innate_baseline=0)
+        self.capability = CapabilityTypeFactory(name="test_promo_charm", innate_level_tenths=0)
 
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 

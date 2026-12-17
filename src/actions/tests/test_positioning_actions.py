@@ -148,7 +148,7 @@ class TestSetTheStageActionExecute(django.test.TestCase):
     def test_execute_creates_positions_in_room(self) -> None:
         """Staff actor with a valid blueprint_id → Positions created in the actor's room."""
         action = SetTheStageAction()
-        result = action.execute(self.staff_char, blueprint_id=self.blueprint.pk)
+        result = action.run(self.staff_char, blueprint_id=self.blueprint.pk)
         self.assertTrue(result.success, f"Execute failed: {result.message}")
         created = list(Position.objects.filter(room=self.room))
         self.assertGreater(len(created), 0, "Expected at least one Position in the room")
@@ -156,25 +156,25 @@ class TestSetTheStageActionExecute(django.test.TestCase):
     def test_missing_blueprint_id_returns_failure(self) -> None:
         """execute() with no blueprint_id → ActionResult(success=False)."""
         action = SetTheStageAction()
-        result = action.execute(self.staff_char)
+        result = action.run(self.staff_char)
         self.assertFalse(result.success)
-        self.assertIn("blueprint", result.message.lower())
+        self.assertEqual(result.message, "Choose a target first.")
 
     def test_nonexistent_blueprint_id_returns_failure(self) -> None:
         """execute() with a nonexistent blueprint pk → ActionResult(success=False)."""
         action = SetTheStageAction()
-        result = action.execute(self.staff_char, blueprint_id=999999)
+        result = action.run(self.staff_char, blueprint_id=999999)
         self.assertFalse(result.success)
-        self.assertIn("blueprint", result.message.lower())
+        self.assertEqual(result.message, "'999999' not found.")
 
     def test_replace_false_raises_when_already_staged(self) -> None:
         """execute() on an already-staged room with replace=False → ActionResult(success=False)."""
         action = SetTheStageAction()
         # Stage once.
-        first = action.execute(self.staff_char, blueprint_id=self.blueprint.pk)
+        first = action.run(self.staff_char, blueprint_id=self.blueprint.pk)
         self.assertTrue(first.success)
         # Try again without replace=True.
-        second = action.execute(self.staff_char, blueprint_id=self.blueprint.pk)
+        second = action.run(self.staff_char, blueprint_id=self.blueprint.pk)
         self.assertFalse(second.success)
 
 

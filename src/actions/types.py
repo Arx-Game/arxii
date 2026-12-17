@@ -29,6 +29,28 @@ if TYPE_CHECKING:
     from world.traits.models import CheckOutcome
 
 
+@dataclass(frozen=True)
+class PersonInput:
+    """A person an input resolved to: the character, and the face the actor named (#5350).
+
+    The face is what a record about the person is about (``name_search.face_called``): the face
+    worn now, or the one the actor typed and may know to be the same person.
+    """
+
+    character: ObjectDB
+    persona: Persona
+
+
+def character_of(value: Any) -> Any:
+    """The game object a bound input names: the character behind a ``PersonInput``, else
+    ``value`` as it is.
+
+    A person bound under the name ``target`` reaches the action lifecycle (the intent event,
+    the prerequisites, the result event), which reads ``target`` as a game object.
+    """
+    return value.character if isinstance(value, PersonInput) else value
+
+
 class TargetType(StrEnum):
     """What kind of target an action operates on."""
 
@@ -541,15 +563,6 @@ class PendingActionResolution:
 
 
 @dataclass(frozen=True)
-class TargetFilters:
-    """Boolean filter flags applied client-side to candidate targets."""
-
-    in_same_scene: bool = False
-    exclude_self: bool = False
-    must_be_conscious: bool = False
-
-
-@dataclass(frozen=True)
 class TargetSpec:
     """Describes what a targeted action accepts as its target.
 
@@ -560,7 +573,6 @@ class TargetSpec:
 
     kind: TargetKind
     cardinality: TargetType
-    filters: TargetFilters
 
 
 @dataclass(frozen=True)

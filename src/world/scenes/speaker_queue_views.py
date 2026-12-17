@@ -173,7 +173,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
                 {"detail": _NO_CHARACTER_FOUND},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        result = SkipSpeakerAction().run(actor=character, target_name=target_name)
+        result = SkipSpeakerAction().run(actor=character, speaker=target_name)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         queue = get_active_queue(character.location)

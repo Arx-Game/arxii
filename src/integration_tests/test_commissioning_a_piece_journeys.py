@@ -132,8 +132,8 @@ class CommissioningACoat(JourneyCase):
         with force_check_outcome(self.ok):
             told = self.telnet(
                 self.linnet,
-                f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
-                ";Highwind Coat;Grey wool, cut for riding.",
+                f"market/commission {self.offer.pk}=Craftable Dagger target={self.kestrel.pk}"
+                " name=Highwind Coat description=Grey wool, cut for riding.",
             )
         self.assertIn("for 40 coppers", told)
         coat.refresh_from_db()
@@ -148,7 +148,7 @@ class CommissioningACoat(JourneyCase):
         )
 
         # She shows it at a gathering; four others engage; the week settles.
-        self.web(self.linnet, "showcase", mode="piece", item_id=coat.pk)
+        self.web(self.linnet, "showcase", item_id=coat.pk)
         showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
         for _ in range(4):
             record_showing_engagement(showing)
@@ -194,7 +194,8 @@ class CommissioningACoat(JourneyCase):
 
         with force_check_outcome(self.ok):
             self.telnet(
-                self.linnet, f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
+                self.linnet,
+                f"market/commission {self.offer.pk}=plain coat target={self.kestrel.pk}",
             )
 
         coat.refresh_from_db()
@@ -210,17 +211,19 @@ class CommissioningACoat(JourneyCase):
             designer_character_sheet=self.corwen.sheet_data,
         )
         _give_object(coat, self.linnet)
-        head = f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
+        head = f"market/commission {self.offer.pk}=Corwen's Coat target={self.kestrel.pk}"
 
-        self.assertIn("so you cannot write over it", self.telnet(self.linnet, f"{head};Mine now"))
+        self.assertIn(
+            "so you cannot write over it", self.telnet(self.linnet, f"{head} name=Mine now")
+        )
         self.assertIn(
             "A piece can only be made for someone else.",
-            self.telnet(self.linnet, f"{head};;;Linnet"),
+            self.telnet(self.linnet, f"{head} for=Linnet"),
         )
         with force_check_outcome(self.ok):
-            self.telnet(self.linnet, f"{head};;;Corwen")
-        self.assertIn("already made for someone", self.telnet(self.linnet, f"{head};;;Corwen"))
-        self.assertIn("No one called 'Nobody'.", self.telnet(self.linnet, f"{head};;;Nobody"))
+            self.telnet(self.linnet, f"{head} for=Corwen")
+        self.assertIn("already made for someone", self.telnet(self.linnet, f"{head} for=Corwen"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.linnet, f"{head} for=Nobody"))
         self.assertEqual(get_or_create_purse(self.sheet).balance, 460)  # one fee, not four
         self.assertIn(
             "A piece can only be made for someone else.",
@@ -270,10 +273,12 @@ class WorkingAnHeirloomIn(JourneyCase):
         with force_check_outcome(self.ok):
             self.telnet(
                 self.bracken,
-                f"craft create Craftable Dagger=Riding Boots for=Abel from={saddle.pk}",
+                "craft create Craftable Dagger name=Riding Boots description=Soft, and resoled "
+                f"for=Abel from={saddle.pk}",
             )
 
         boots = ItemInstance.objects.get(custom_name="Riding Boots")
+        self.assertEqual(boots.custom_description, "Soft, and resoled")
         saddle.refresh_from_db()
         self.assertIsNotNone(saddle.destroyed_at)
         row = ItemLineage.objects.get(item=boots)

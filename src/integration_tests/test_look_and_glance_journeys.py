@@ -17,7 +17,12 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from django.test import tag
 from evennia.utils.ansi import strip_ansi
 
+from actions.constants import ActionBackend
+from actions.definitions.perception import LookAction
 from actions.factories import ActionTemplateFactory
+from actions.player_interface import dispatch_player_action
+from actions.round_context import get_active_round_context
+from actions.types import ActionRef
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -28,6 +33,7 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
+    ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
@@ -56,6 +62,7 @@ from world.magic.models import CharacterAnima
 from world.magic.models.techniques import ConditionTargetKind
 from world.player_submissions.models import PlayerReport
 from world.scenes.factories import SceneFactory
+from world.scenes.models import SceneActionDeclaration
 from world.scenes.services import create_mask, record_persona_discovery
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.species.appetites import RAVENOUS_NAME
@@ -76,7 +83,6 @@ SCAR_SIGHT = "<scar sight line>"
 MARKING = "<hidden marking>"
 SIGHT_TECHNIQUE = "<placeholder sight>"
 AURA = "Primal (most), Abyssal (a fifth)."
-NOT_VISIBLE_LINE = "You can't see them from here."
 RESOLVES_LINE = "Your technique resolves."
 #: #5563: what others see of a staged condition, and of its second stage.
 DRINK_SEEN = "<is the worse for drink>"
@@ -462,10 +468,13 @@ class OldFaceJourneyTests(_LookCase):
     """Rook is remembered by two faces in the Lantern: his own and the Stag Mask."""
 
     def refused(self, persona) -> None:
+        # A look and a glance name who they did not find by the label the client showed, the
+        # one shared line.
+        shown = {"target_persona_id": "Rook"}
         for key in ("look", "glance"):
-            result = self.web(self.wren, key, target_persona_id=persona.pk).detail
-            self.assertFalse(result.success, key)
-            self.assertEqual(result.message, NOT_VISIBLE_LINE)
+            result = self.web(self.wren, key, target_persona_id=persona.pk, labels=shown).detail
+            self.assertFalse(result.success)
+            self.assertEqual(result.message, "'Rook' not found.")
             self.assertFalse(result.data)
 
     def answered(self, looker, persona) -> None:
@@ -629,3 +638,37 @@ class MaskedSheetJourneyTests(_LookCase):
         record_persona_discovery(self.mask, self.rook_sheet.primary_persona, self.wren.sheet_data)
 
         self.assertEqual(facts(self.sheet_as(self.wren)), real)
+
+
+class InputCheckJourneyTests(_LookCase):
+    """Wren names Charlotte, who hides in the room, from code and from a round (#5350)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.charlotte = self.make_player("Charlotte", room=self.room)
+        hidden = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=self.charlotte, condition=hidden)
+        self.action = LookAction()
+
+    def test_flow_passing_a_concealed_object_is_refused(self) -> None:
+        refused = self.action.run(self.wren, target=self.charlotte)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "'Charlotte' not found.")
+        self.assertTrue(self.action.run(self.wren, target=self.rook).success)
+
+    def test_round_declaration_checks_inputs(self) -> None:
+        started = self.web(self.wren, "start_round").detail
+        self.assertTrue(started.success, started.message)
+        self.assertIsNotNone(get_active_round_context(self.wren.sheet_data))
+        ref = ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key=self.action.key)
+
+        refused = dispatch_player_action(self.wren, ref, {"target": self.charlotte})
+        self.assertFalse(refused.deferred)
+        self.assertFalse(refused.detail.success)
+        self.assertEqual(refused.detail.message, "'Charlotte' not found.")
+        self.assertFalse(SceneActionDeclaration.objects.exists())
+
+        allowed = dispatch_player_action(self.wren, ref, {"target": self.rook})
+        self.assertTrue(allowed.detail.success, allowed.detail.message)

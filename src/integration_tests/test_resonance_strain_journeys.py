@@ -29,6 +29,8 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
+from evennia.utils.ansi import strip_ansi
+
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from integration_tests.harness import JourneyCase
@@ -401,7 +403,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         self.assertEqual(self.balance(ysmay, cruelty), 10 - 5)
         self.assertEqual(channeled, 20 + 7)
 
-    def test_a_bare_burn_number_and_resonance_keyword_are_refused_with_the_usage(self) -> None:
+    def test_a_bare_burn_number_and_resonance_keyword_are_refused(self) -> None:
         """burn=<resonance>:<points> is the one way to ask for a burn (#5347)."""
         ysmay = self.caster("Ysmay")
         resonance = ResonanceFactory(affinity=self.primal)
@@ -414,12 +416,11 @@ class BurningResonanceOutOfCombat(_BurningResonance):
             f"resonance={resonance.name} burn={resonance.name}:3",
         )
 
-        self.assertIn("burn=<resonance>:<points>", bare)
-        self.assertIn(
-            "A cast does not take resonance=. Write burn=<resonance>:<points>, "
-            "with a whole number of points, 0 or more.",
-            keyword,
-        )
+        # A burn is a pair, so a bare number is a burn with no resonance and is asked for what it
+        # lacks, and ``resonance=`` is no clause of a cast: the line is shown the cast's usage.
+        self.assertNotIn("'5' not found.", bare)
+        self.assertIn("'burn' must be a whole number", bare)
+        self.assertIn("<technique> [at <aim>] [pull=<pull>] [burn=<burn>]", keyword)
         self.assertEqual(self.balance(ysmay, resonance), 10)
 
 
@@ -798,7 +799,7 @@ class BurningResonanceInCombat(_BurningResonance):
         engagement.refresh_from_db()
         self.assertEqual(engagement.intensity_modifier - before, 0)
 
-    def test_a_clash_with_the_resonance_keyword_is_refused_with_the_usage(self) -> None:
+    def test_a_clash_with_the_resonance_keyword_is_refused(self) -> None:
         """resonance= is not a way to name a burn on a clash either (#5347)."""
         ysmay, _engagement = self.fighter()
         resonance = ResonanceFactory(affinity=self.primal)
@@ -810,7 +811,8 @@ class BurningResonanceInCombat(_BurningResonance):
             f"pull={thread.name} resonance={resonance.name}",
         )
 
-        self.assertIn("A cast does not take resonance=. Write burn=<resonance>:<points>", told)
+        # The clash has no resonance keyword, so the typed line is not a clash and the usage shows.
+        self.assertIn("clash <opponent> with <technique> [pull=<pull>]", strip_ansi(told))
         self.assertEqual(self.balance(ysmay, resonance), 10)
         self.assertFalse(CombatPull.objects.filter(participant__character_sheet=ysmay.sheet_data))
 

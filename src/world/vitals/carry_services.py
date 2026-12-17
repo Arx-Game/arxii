@@ -15,6 +15,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from actions.errors import not_found
+
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
@@ -50,7 +52,7 @@ def pick_up_body(carrier: ObjectDB, target: ObjectDB) -> CarriedBody:
         msg = "You cannot carry yourself."
         raise CarryError(msg)
     if carrier.location is None or carrier.location != target.location:
-        msg = "They are not here."
+        msg = not_found(target.get_display_name(carrier)).user_message
         raise CarryError(msg)
     if can_act(target_sheet):
         name = target.get_display_name(carrier)

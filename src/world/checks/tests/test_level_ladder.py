@@ -1,7 +1,9 @@
 """The rank ladder is built from the dense level baselines (#5093).
 
 Baselines are 18 + 8 x (level - 1) for levels 1-30, so rank N starts at the level-N
-baseline and one level's width is 8 points everywhere.
+baseline and one level's width is 8 points everywhere. The ladder is exactly the authored
+levels (#5350): ranks 1 to 30, rank 0 and the mirror ranks -1 to -30, and nothing past either
+end. A level with no row of its own is a configuration error.
 """
 
 from django.test import TestCase
@@ -30,18 +32,26 @@ class LevelLadderTests(TestCase):
         self.assertEqual(level_width(1), 8)
         self.assertEqual(level_width(29), 8)
 
-    def test_above_the_top_row_the_last_width_and_baseline_are_reused(self) -> None:
-        # Review focus 1: an NPC at level 30 or a thread rung above 26.
-        self.assertEqual(level_width(30), 8)
-        self.assertEqual(level_width(45), 8)
-        self.assertEqual(level_baseline(31), level_baseline(30))
+    def test_a_level_above_the_top_row_is_a_configuration_error(self) -> None:
+        # Review focus 1: an NPC at level 31 or a thread rung above the table has no row to read,
+        # and nothing reuses the last width or baseline in its place.
         self.assertEqual(level_baseline(30), 18 + 8 * 29)
+        with self.assertRaises(ModifierConfigError):
+            level_baseline(31)
+        with self.assertRaises(ModifierConfigError):
+            level_width(30)
+        with self.assertRaises(ModifierConfigError):
+            level_width(45)
 
-    def test_a_level_below_the_first_row_is_a_configuration_error(self) -> None:
+    def test_a_level_below_zero_mirrors_the_level_above_it(self) -> None:
+        self.assertEqual(level_baseline(0), 0)
+        self.assertEqual(level_baseline(-1), -18)
+        self.assertEqual(level_baseline(-3), -(18 + 8 * 2))
+        self.assertEqual(level_baseline(-30), -(18 + 8 * 29))
+        self.assertEqual(level_width(0), 18)
+        self.assertEqual(level_width(-1), level_width(1))
         with self.assertRaises(ModifierConfigError):
-            level_baseline(0)
-        with self.assertRaises(ModifierConfigError):
-            level_width(0)
+            level_baseline(-31)
 
     def test_an_empty_lane_is_a_configuration_error(self) -> None:
         with self.assertRaises(ModifierConfigError):
@@ -83,22 +93,32 @@ class LevelLadderTests(TestCase):
         self.assertEqual(position.next_rank.rank, 1)
         self.assertAlmostEqual(position.share, 5 / 18)
 
-    def test_a_total_below_the_whole_ladder_has_no_rank(self) -> None:
+    def test_a_total_inside_the_mirror_is_a_negative_rank(self) -> None:
+        # Rank -n starts at -baseline(n): rank -4 starts at -(18 + 8 x 3) = -42.
         position = band_position(-40)
-        self.assertIsNone(position.rank)
-        self.assertEqual(position.next_rank.rank, -4)
-        self.assertEqual(position.value, -4)
+        self.assertEqual(position.rank.rank, -4)
+        self.assertEqual(position.rank.min_points, -42)
+        self.assertEqual(position.next_rank.rank, -3)
 
-    def test_without_a_rank_zero_row_a_low_total_is_below_rank_one(self) -> None:
+    def test_a_total_below_the_whole_ladder_has_no_rank(self) -> None:
+        # The lowest rank is -30, starting at -(18 + 8 x 29) = -250.
+        position = band_position(-300)
+        self.assertIsNone(position.rank)
+        self.assertEqual(position.next_rank.rank, -30)
+        self.assertEqual(position.value, -30)
+
+    def test_rank_zero_is_on_the_ladder_without_a_row_naming_it(self) -> None:
+        """A ``CheckRank`` row only names a rank: rank 0 exists because the baselines do."""
         CheckRank.objects.filter(rank=0).delete()
         position = band_position(5)
-        self.assertIsNone(position.rank)
+        self.assertEqual(position.rank.rank, 0)
+        self.assertEqual(position.rank.name, "Rank 0")
         self.assertEqual(position.next_rank.rank, 1)
-        self.assertEqual(position.value, 0.0)
+        self.assertAlmostEqual(position.share, 5 / 18)
 
     def test_the_top_rank_has_no_next_rank(self) -> None:
         position = band_position(900)
-        self.assertEqual(position.rank.rank, 35)
+        self.assertEqual(position.rank.rank, 30)
         self.assertIsNone(position.next_rank)
 
     def test_get_rank_for_points_and_difference_read_the_same_ladder(self) -> None:

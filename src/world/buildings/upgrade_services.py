@@ -77,7 +77,11 @@ def start_building_upgrade(
     from world.buildings.models import BuildingUpgradeDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
 
     if new_target_size > MAX_BUILDING_SIZE_TIER:
@@ -100,6 +104,7 @@ def start_building_upgrade(
         project = Project.objects.create(
             kind=ProjectKind.BUILDING_UPGRADE,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),

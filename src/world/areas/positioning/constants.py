@@ -66,7 +66,6 @@ class ReactionReach(models.TextChoices):
 
 AERIAL_PROPERTY_NAME = "aerial"
 
-
 # Plummet content identity keys (#1228). The fall DamageType, the Falling
 # ConditionCategory, and the staged Plummeting ConditionTemplate are seeded
 # idempotently by ensure_fall_content(); these names locate those rows.

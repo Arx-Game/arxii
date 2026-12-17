@@ -25,7 +25,7 @@ class _MovePayload:
 class _ObstaclePayload:
     position_a_id: int
     position_b_id: int
-    blocks_flight: bool = False
+    flight_ward_level: int = 0
 
 
 class MovePositionHandlerTests(TestCase):
@@ -63,15 +63,15 @@ class CreateObstacleHandlerTests(TestCase):
         self.assertIsInstance(edge, PositionEdge)
         self.assertFalse(edge.is_passable)
 
-    def test_create_obstacle_with_blocks_flight(self) -> None:
+    def test_create_obstacle_with_a_flight_ward(self) -> None:
         a = PositionFactory()
         b = PositionFactory(room=a.room)
 
         create_obstacle(
-            payload=_ObstaclePayload(position_a_id=a.pk, position_b_id=b.pk, blocks_flight=True)
+            payload=_ObstaclePayload(position_a_id=a.pk, position_b_id=b.pk, flight_ward_level=2)
         )
 
         edge = edge_between(a, b)
         self.assertIsNotNone(edge)
         self.assertFalse(edge.is_passable)
-        self.assertTrue(edge.blocks_flight)
+        self.assertEqual(edge.flight_ward_level, 2)

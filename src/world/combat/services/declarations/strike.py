@@ -49,6 +49,8 @@ if TYPE_CHECKING:
     from datetime import datetime
     from decimal import Decimal
 
+    from evennia.objects.models import ObjectDB
+
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
@@ -82,7 +84,7 @@ if TYPE_CHECKING:
     ]
 
 BARE_HANDS_NAME = "bare hands"
-_RANGED_ARCHETYPES = frozenset({GearArchetype.RANGED, GearArchetype.THROWN})
+RANGED_ARCHETYPES = frozenset({GearArchetype.RANGED, GearArchetype.THROWN})
 
 
 # ---------------------------------------------------------------------------
@@ -163,21 +165,31 @@ def strike_reaches(attacker: Character, weapon: StrikeWeapon, opponent: CombatOp
     attacker's own position or the next, the waiting strike's melee reach. Lenient when
     either side is unplaced, as every reach check is.
     """
+    if opponent.objectdb is None:
+        return True
+    return strike_reaches_object(attacker, weapon, opponent.objectdb)
+
+
+def strike_reaches_object(
+    attacker: Character,
+    weapon: StrikeWeapon,
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a fighter's game object or a thing in the room
+) -> bool:
+    """Whether ``weapon`` reaches ``target``, a person or a thing, from where ``attacker``
+    stands: the one reach rule for every Strike, with the same lenience for the unplaced."""
     from world.areas.positioning.services import position_of, position_reachable  # noqa: PLC0415
     from world.magic.constants import TechniqueReach  # noqa: PLC0415
 
-    if opponent.objectdb is None:
-        return True
     origin = position_of(attacker)
-    target = position_of(opponent.objectdb)
-    if origin is None or target is None:
+    spot = position_of(target)
+    if origin is None or spot is None:
         return True
     reach = (
         TechniqueReach.ANY
-        if weapon.gear_archetype in _RANGED_ARCHETYPES
+        if weapon.gear_archetype in RANGED_ARCHETYPES
         else TechniqueReach.ADJACENT
     )
-    return position_reachable(origin, target, reach)
+    return position_reachable(origin, spot, reach)
 
 
 def _weapon_of(action: CombatRoundAction) -> StrikeWeapon:
@@ -278,6 +290,7 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
             "effort_level": EffortLevel.MEDIUM,
             "focused_opponent_target": opponent,
             "focused_ally_target": None,
+            "volatile_object_target": None,  # a Strike at a thing is replaced (#5350)
             "maneuver": CombatManeuver.STRIKE,
             "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
             "rally_resonance": None,
@@ -289,6 +302,75 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
             "mental_passive": None,
             "combo_upgrade": None,
             "cast_resonance": None,  # a re-declaration drops the last cast's resonance (#5231)
+            "is_ready": False,
+        },
+    )
+    return action
+
+
+def declare_strike_thing(
+    participant: CombatParticipant,
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    item_instance: ItemInstance | None = None,
+    *,
+    thrown: bool = False,
+) -> CombatRoundAction:
+    """Declare a Strike at ``thing`` in the fight's room with ``item_instance`` (None: bare
+    hands), the round's one action (#5350).
+
+    A thing makes no defense roll, so the round makes the impact roll alone against its
+    toughness (``strike_thing``). The thing must be one the room offers to strike
+    (``things_to_strike``): any object but a person that has not broken.
+
+    Raises ValueError with a plain message for each refusal.
+    """
+    from world.combat.services.thing_damage import things_to_strike  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    encounter = participant.encounter
+    if not can_act(participant.character_sheet):
+        msg = "Cannot strike: character is dead or incapacitated."
+        raise ValueError(msg)
+    if encounter.status != RoundStatus.DECLARING:
+        msg = (
+            f"Cannot strike: encounter status is "
+            f"'{encounter.get_status_display()}', expected 'Declaring'."
+        )
+        raise ValueError(msg)
+    room = encounter.room
+    if room is None or all(each.pk != thing.pk for each in things_to_strike(room)):
+        msg = f"Cannot strike: {thing.key} cannot be struck here."
+        raise ValueError(msg)
+    character = participant.character_sheet.character
+    weapon = _declared_weapon(character, item_instance, thrown=thrown)
+    if strike_check_type(weapon) is None:
+        msg = f"Cannot strike with {weapon.name}: {weapon.check_type_name} is not set up yet."
+        raise ValueError(msg)
+    if not strike_reaches_object(character, weapon, thing):
+        msg = f"Cannot strike: {thing.key} is out of reach of your {weapon.name}."
+        raise ValueError(msg)
+
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
+        defaults={
+            "focused_action": None,
+            "focused_category": ActionCategory.PHYSICAL,
+            "effort_level": EffortLevel.MEDIUM,
+            "focused_opponent_target": None,
+            "focused_ally_target": None,
+            "volatile_object_target": thing,
+            "maneuver": CombatManeuver.STRIKE,
+            "rally_target": None,
+            "rally_resonance": None,
+            "item_instance": item_instance,
+            "strike_thrown": weapon.thrown,
+            "confirm_soulfray_risk": False,
+            "physical_passive": None,
+            "social_passive": None,
+            "mental_passive": None,
+            "combo_upgrade": None,
+            "cast_resonance": None,
             "is_ready": False,
         },
     )
@@ -558,6 +640,10 @@ class StrikeLanding:
     rolls: list[StrikeRoll] = field(default_factory=list)
     damage_results: list[OpponentDamageResult] = field(default_factory=list)
     part_labels: list[str] = field(default_factory=list)
+    #: What the blow cost the striker against a tougher target (#5350): health taken by a bare
+    #: hand, wear taken by a weapon. Both 0 for a strike made with a technique.
+    recoil: int = 0
+    weapon_wear: int = 0
 
     @property
     def landed(self) -> bool:
@@ -669,7 +755,20 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
         return
     sessions = non_web_sessions(character)
     if sessions:
-        character.msg(narrate(second_person=True), session=sessions)
+        character.msg(
+            narrate(second_person=True) + recoil_note(landing.recoil, landing.weapon_wear, weapon),
+            session=sessions,
+        )
+
+
+def recoil_note(recoil: int, weapon_wear: int, weapon: StrikeWeapon) -> str:
+    """The sentence a striker hears when her blow cost her: a bare hand's recoil or a weapon's
+    wear. Empty when it cost nothing."""
+    if recoil:
+        return " The blow hurts you."
+    if weapon_wear:
+        return f" Your {weapon.name} is worn by it."
+    return ""
 
 
 def _damage_type_word(damage_type: DamageType | None) -> str:
@@ -808,6 +907,18 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
 
         decrement_item_durability(item_instance=weapon.item_instance)
+    if enchantment is None:
+        # A mundane blow at something tougher than the striker costs her, as one at a thing does;
+        # a magically enhanced strike never does (#5350).
+        from world.combat.services.damage_level import toughness_level  # noqa: PLC0415
+        from world.combat.services.thing_damage import strike_cost  # noqa: PLC0415
+
+        landing.recoil, landing.weapon_wear = strike_cost(
+            sheet,
+            weapon.item_instance,
+            toughness_level(target, damage_type=weapon_type, encounter=participant.encounter),
+            None,  # the recoil is untyped, as a blow at a thing's is
+        )
     landing.rolls.append(
         (
             check_type,
@@ -924,6 +1035,9 @@ def _resolve_strike(participant: CombatParticipant, action: CombatRoundAction) -
     """
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
     outcome.participant_id = participant.pk
+    if action.volatile_object_target_id is not None:
+        _resolve_strike_thing(participant, action)
+        return outcome
     target = action.focused_opponent_target
     if target is None:
         return outcome
@@ -956,6 +1070,68 @@ def _resolve_strike(participant: CombatParticipant, action: CombatRoundAction) -
     landing = land_strike(participant, action, target, weapon, check_type)
     finish_strike(participant, action, outcome, weapon, target, landing)
     return outcome
+
+
+def _resolve_strike_thing(participant: CombatParticipant, action: CombatRoundAction) -> None:
+    """Resolve a Strike declared at a thing: its damage into the thing's pool, the recoil to
+    the striker, and the narration (#5350). A thing that broke in the meantime, or a strike
+    that is not set up, is skipped."""
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        broadcast_action_outcome,
+        create_action_interaction,
+        link_round_action,
+        render_action_declaration_label,
+    )
+    from world.combat.services.thing_damage import (  # noqa: PLC0415
+        StrikeNotSetUp,
+        strike_thing,
+    )
+    from world.fatigue.services import apply_fatigue  # noqa: PLC0415
+    from world.mechanics.models import ObjectDamage  # noqa: PLC0415
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        non_web_sessions,
+        push_interaction,
+    )
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    thing = action.volatile_object_target
+    sheet = participant.character_sheet
+    character = sheet.character
+    weapon = _weapon_of(action)
+    if (
+        thing is None
+        or ObjectDamage.objects.filter(objectdb=thing, broken_at__isnull=False).exists()
+    ):
+        return
+    try:
+        struck = strike_thing(sheet, thing, weapon=weapon.item_instance, technique=None, scene=None)
+    except StrikeNotSetUp:
+        return
+    apply_fatigue(sheet, ActionCategory.PHYSICAL, 0, action.effort_level)
+
+    interaction = create_action_interaction(
+        participant=participant,
+        round_number=action.round_number,
+        summary_label=render_action_declaration_label(action),
+    )
+    if interaction is not None:
+        link_round_action(action, interaction)
+        push_interaction(interaction)
+
+    verb = ("break", "breaks") if struck.broken else ("batter", "batters")
+    ending = "!" if struck.broken else "."
+    hurt = recoil_note(struck.recoil, struck.weapon_wear, weapon)
+    actor_name = active_persona_for_sheet(sheet).name
+    broadcast_action_outcome(
+        encounter=participant.encounter,
+        narration=f"{actor_name} {verb[1]} {thing.key}{ending}",
+        telnet_exclude=(character,),
+    )
+    if participant.encounter.room is None:
+        return
+    sessions = non_web_sessions(character)
+    if sessions:
+        character.msg(f"You {verb[0]} {thing.key}{ending}{hurt}", session=sessions)
 
 
 def finish_strike(  # noqa: PLR0913 - the resolved Strike's parts

@@ -85,12 +85,13 @@ class DevotionConfigAdminTests(TestCase):
         from world.traits.models import ResultChart, ResultChartOutcome
         from world.worship.services import get_divine_intervention_config
 
-        for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75)):
+        for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75), (4, 100), (5, 125), (6, 150)):
             CheckRankFactory(rank=rank, min_points=points, name=f"Rank {rank}")
-        # The words are read at level 1, rank 1 on this ladder, so Daunting is four ranks up
-        # at 100. Reference roller 48 (rank 1). At the example settings the example
-        # characters roll at 40 (niche: rank 1, gap 0), 70 (rank 2, gap -1) and 100
-        # (rank 4, gap -3).
+        # The words are read at level 1, rank 1 on this ladder, so Daunting is three ranks up
+        # at rank 4 (100) and Trivial five ranks down at the mirror of rank 4. Harrowing reads
+        # rank 6, so the ladder goes up to it. Reference roller 48 (rank 1). At the example
+        # settings the example characters roll at 40 (niche: rank 1, gap 0), 70 (rank 2,
+        # gap -1) and 100 (rank 4, gap -3).
         botch = CheckOutcomeFactory(name="Critical Failure", success_level=-2)
         for gap, failure_to, with_botch in ((0, 20, False), (-1, 40, False), (-3, 90, True)):
             chart = ResultChartFactory(rank_difference=gap)
@@ -210,7 +211,7 @@ class DevotionConfigAdminTests(TestCase):
         from world.traits.factories import CheckRankFactory, ResultChartFactory
         from world.traits.models import ResultChart, ResultChartOutcome
 
-        for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75)):
+        for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75), (4, 100), (5, 125), (6, 150)):
             CheckRankFactory(rank=rank, min_points=points, name=f"Rank {rank}")
         # Reference roller 48 (rank 1). Daunting at level 1 is 100 on this ladder, eased 10
         # a point: 90 and 80 are rank 3 (gap -2), 70, 60 and 50 rank 2 (gap -1), and from
@@ -304,7 +305,8 @@ class DevotionConfigAdminTests(TestCase):
         )
 
     def test_difficulty_table_follows_the_terms(self) -> None:
-        # Level 1 words: Trivial -32, Easy -16, Normal 0, Hard 26, Daunting 42.
+        # Level 1 words on the 18 + 8 a level ladder, as the ranks they stand for start: Trivial -42
+        # (rank -4), Easy -26 (rank -2), Normal 0, Hard 26 (rank 2), Daunting 42 (rank 4).
         ensure_level_ladder()
         config = DevotionConfigFactory()
         rows = invocation_difficulty_rows(config, chosen_ease=30)
@@ -313,7 +315,8 @@ class DevotionConfigAdminTests(TestCase):
             [
                 ["1 to 29", "Daunting", "Hard", "Normal", "Normal"],
                 ["30 to 59", "Hard", "Normal", "Normal", "Easy"],
-                ["60 or more", "Normal", "Normal", "Easy", "Trivial"],
+                # 42 - 30 - 30 - 15 is -33, nearer Easy (-26) than Trivial (-42).
+                ["60 or more", "Normal", "Normal", "Easy", "Easy"],
             ],
         )
 

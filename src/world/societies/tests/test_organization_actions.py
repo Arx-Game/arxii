@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
-
 from django.test import TestCase
 
-from actions.constants import ActionBackend
 from actions.definitions.organizations import (
     org_apply_action,
     org_demote_action,
@@ -16,8 +13,6 @@ from actions.definitions.organizations import (
     org_leave_action,
     org_promote_action,
 )
-from actions.types import ActionResult, DispatchResult
-from commands.organizations import CmdOrg
 from evennia_extensions.factories import RoomProfileFactory
 from world.roster.factories import RosterEntryFactory
 from world.societies.factories import (
@@ -54,9 +49,9 @@ class OrganizationActionTests(TestCase):
         self.actor_membership.save()
 
     def test_invite_action(self):
-        result = org_invite_action.execute(
+        result = org_invite_action.run(
             self.actor,
-            target=self.target,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
         )
         assert result.success is True
@@ -69,7 +64,7 @@ class OrganizationActionTests(TestCase):
             to_persona=self.target_persona,
             kind=OrganizationMembershipOffer.Kind.INVITE,
         )
-        result = org_join_action.execute(
+        result = org_join_action.run(
             self.target,
             organization_id=self.org.pk,
         )
@@ -78,7 +73,7 @@ class OrganizationActionTests(TestCase):
 
     def test_leave_action(self):
         membership = join_organization(self.org, self.target_persona)
-        result = org_leave_action.execute(
+        result = org_leave_action.run(
             self.target,
             organization_id=self.org.pk,
         )
@@ -87,7 +82,7 @@ class OrganizationActionTests(TestCase):
         assert membership.left_at is not None
 
     def test_apply_action(self):
-        result = org_apply_action.execute(
+        result = org_apply_action.run(
             self.target,
             organization_id=self.org.pk,
         )
@@ -95,9 +90,9 @@ class OrganizationActionTests(TestCase):
 
     def test_promote_action(self):
         target_membership = join_organization(self.org, self.target_persona)
-        result = org_promote_action.execute(
+        result = org_promote_action.run(
             self.actor,
-            target=self.target,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
         )
         assert result.success is True
@@ -108,9 +103,9 @@ class OrganizationActionTests(TestCase):
         target_membership = join_organization(self.org, self.target_persona)
         target_membership.rank = self.org.ranks.get(tier=2)
         target_membership.save()
-        result = org_demote_action.execute(
+        result = org_demote_action.run(
             self.actor,
-            target=self.target,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
         )
         assert result.success is True
@@ -119,9 +114,9 @@ class OrganizationActionTests(TestCase):
 
     def test_expel_action(self):
         target_membership = join_organization(self.org, self.target_persona)
-        result = org_expel_action.execute(
+        result = org_expel_action.run(
             self.actor,
-            target=self.target,
+            target_persona_id=self.target_persona.pk,
             organization_id=self.org.pk,
         )
         assert result.success is True
@@ -132,9 +127,9 @@ class OrganizationActionTests(TestCase):
         covenant_org = OrganizationFactory(
             org_type=OrganizationTypeFactory(name="covenant"),
         )
-        result = org_invite_action.execute(
+        result = org_invite_action.run(
             self.actor,
-            target=self.target,
+            target_persona_id=self.target_persona.pk,
             organization_id=covenant_org.pk,
         )
         assert result.success is False
@@ -144,7 +139,7 @@ class OrganizationActionTests(TestCase):
         covenant_org = OrganizationFactory(
             org_type=OrganizationTypeFactory(name="covenant"),
         )
-        result = org_apply_action.execute(
+        result = org_apply_action.run(
             self.target,
             organization_id=covenant_org.pk,
         )
@@ -162,7 +157,7 @@ class OrganizationActionTests(TestCase):
             kind=OrganizationMembershipOffer.Kind.INVITE,
             status=OrganizationMembershipOffer.Status.PENDING,
         )
-        result = org_join_action.execute(
+        result = org_join_action.run(
             self.target,
             organization_id=covenant_org.pk,
         )
@@ -232,73 +227,3 @@ class OrgInviteHandlerTests(TestCase):
         assert "decline" in message.lower()
         invite.refresh_from_db()
         assert invite.status == OrganizationMembershipOffer.Status.DECLINED
-
-
-_DISPATCH = "commands.command.dispatch_player_action"
-
-
-def _make_cmd(args: str) -> CmdOrg:
-    cmd = CmdOrg()
-    cmd.caller = MagicMock()
-    cmd.args = args
-    cmd.raw_string = f"org {args}"
-    cmd.cmdname = "org"
-    return cmd
-
-
-class CmdOrgTests(TestCase):
-    def test_resolve_action_ref_for_invite(self):
-        cmd = _make_cmd("invite Alice in Testers")
-        cmd._subverb = "invite"
-        cmd._rest = "Alice in Testers"
-        ref = cmd.resolve_action_ref()
-        assert ref.backend == ActionBackend.REGISTRY
-        assert ref.registry_key == "org_invite"
-
-    def test_invite_subverb_dispatches(self):
-        org = OrganizationFactory(name="Testers")
-        target = MagicMock()
-        caller = MagicMock()
-        caller.search.return_value = [target]
-
-        cmd = _make_cmd("invite Alice in Testers")
-        cmd.caller = caller
-        result = ActionResult(success=True, message="Invited.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY,
-            deferred=False,
-            detail=result,
-        )
-
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        mock_dispatch.assert_called_once()
-        _, ref, kwargs = mock_dispatch.call_args.args
-        assert ref.registry_key == "org_invite"
-        assert kwargs["target"] is target
-        assert kwargs["organization_id"] == org.pk
-
-    def test_apply_subverb_dispatches(self):
-        org = OrganizationFactory(name="Testers")
-        cmd = _make_cmd("apply Testers")
-        result = ActionResult(success=True, message="Applied.")
-        dispatch_result = DispatchResult(
-            backend=ActionBackend.REGISTRY,
-            deferred=False,
-            detail=result,
-        )
-
-        with patch(_DISPATCH, return_value=dispatch_result) as mock_dispatch:
-            cmd.func()
-
-        mock_dispatch.assert_called_once()
-        _, ref, kwargs = mock_dispatch.call_args.args
-        assert ref.registry_key == "org_apply"
-        assert kwargs["organization_id"] == org.pk
-
-    def test_bare_org_shows_hub(self):
-        cmd = _make_cmd("")
-        cmd.func()
-        cmd.caller.msg.assert_called_once()
-        assert "Org actions" in cmd.caller.msg.call_args.args[0]

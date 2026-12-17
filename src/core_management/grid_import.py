@@ -535,6 +535,10 @@ def _import_exits(
                 profile = ExitProfile.get_or_create_for_exit(exit_obj)
                 profile.exit_kind = exit_data["exit_kind"]
                 profile.is_open = exit_data["is_open"]
+                # A bundle written before locks carried a level says nothing of them: the row
+                # keeps what it holds.
+                profile.is_locked = exit_data.get("is_locked", profile.is_locked)
+                profile.lock_level = exit_data.get("lock_level", profile.lock_level)
                 profile.save()
 
 

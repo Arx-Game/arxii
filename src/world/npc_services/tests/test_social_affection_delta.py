@@ -15,7 +15,7 @@ from actions.definitions.social import PersuadeAction
 from actions.factories import ActionTemplateFactory
 from actions.models.action_templates import ActionTemplate
 from actions.types import ActionResult
-from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
@@ -36,8 +36,12 @@ class SocialAffectionDeltaTest(TestCase):
         cls.pc_character.db_account = AccountFactory()
         cls.pc_character.save(update_fields=["db_account"])
         cls.npc_persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
-        # An action reaches a character only through the face being worn.
+        # An action reaches a character only through the face being worn, and only one who is
+        # here: the person input finds nobody who stands elsewhere.
         set_active_persona(cls.npc_persona.character_sheet, cls.npc_persona)
+        cls.room = RoomProfileFactory().objectdb
+        cls.pc_character.move_to(cls.room, quiet=True)
+        cls.npc_persona.character_sheet.character.move_to(cls.room, quiet=True)
 
         check_cat = CheckCategoryFactory(name="Social")
         cls.check_type = CheckTypeFactory(name="Persuasion", category=check_cat)
@@ -141,6 +145,7 @@ class SocialAffectionDeltaTest(TestCase):
         )
 
         set_active_persona(pc_target_sheet, pc_target_persona)
+        pc_target_character.move_to(self.room, quiet=True)
 
         self.assertFalse(_persona_is_npc(pc_target_persona))
 

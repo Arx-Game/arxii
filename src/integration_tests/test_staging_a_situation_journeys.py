@@ -4,6 +4,8 @@ was told and what rows the room now holds."""
 
 from __future__ import annotations
 
+from django.test import tag
+
 from integration_tests.harness import JourneyCase
 from world.gm.constants import CatalogSuggestionProposalKind, GMLevel
 from world.gm.factories import GMProfileFactory, SituationKindFactory
@@ -36,12 +38,9 @@ class StagingASituation(JourneyCase):
         self.barred_gate = ChallengeTemplateFactory(name="Barred Gate", severity_level=2)
 
     def test_a_junior_gm_sets_the_situation_and_staff_may_too(self) -> None:
+        self.assertIn("stage situation <situation>", self.telnet(self.ravenna, "stage situation"))
         self.assertIn(
-            "Set which situation? (stage situation <name|id>)",
-            self.telnet(self.ravenna, "stage situation"),
-        )
-        self.assertIn(
-            "No such situation template.", self.telnet(self.ravenna, "stage situation Low Tide")
+            "'Low Tide' not found.", self.telnet(self.ravenna, "stage situation Low Tide")
         )
         self.assertIn("GM trust required.", self.telnet(self.ysmay, "stage situation Rising Water"))
         self.assertIn(
@@ -90,15 +89,15 @@ class StagingASituation(JourneyCase):
 
     def test_one_challenge_is_placed_on_a_named_thing_and_shifted_a_band(self) -> None:
         self.assertIn(
-            "Usage: stage situation challenge <name|id>=<target name>",
+            "stage situation challenge <template>=<target>",
             self.telnet(self.ravenna, "stage situation challenge Barred Gate"),
         )
         self.assertIn(
-            "No such challenge template.",
+            "'Portcullis' not found.",
             self.telnet(self.ravenna, "stage situation challenge Portcullis=the gate"),
         )
         self.assertIn(
-            "Name what embodies the challenge (e.g. 'the barred gate').",
+            "stage situation challenge <template>=<target>",
             self.telnet(self.ravenna, "stage situation challenge Barred Gate="),
         )
         self.assertIn(
@@ -147,7 +146,11 @@ class StagingASituation(JourneyCase):
         )
         self.assertEqual(ChallengeInstance.objects.count(), 3)
 
+    @tag("regression")
     def test_the_hardest_band_refuses_to_go_harder_and_a_hidden_seam_stays_hidden(self) -> None:
+        """Regression for #5350. A setback on a challenge at the top level read the step up
+        from a level-31 row no ladder holds, and told the GM that staff had not finished
+        setting it up. It is the refusal "Already at the hardest band." """
         # The top level's baseline cannot be shifted harder: the ladder ends there.
         ChallengeTemplateFactory(name="Sealed Vault", severity_level=30)
         self.assertIn(
@@ -174,7 +177,7 @@ class StagingASituation(JourneyCase):
         self.assertEqual(suggestion.proposal_kind, CatalogSuggestionProposalKind.NEW_SITUATION)
         self.assertEqual(suggestion.proposal_text, "A dockside smuggling scene.")
         self.assertIn(
-            "Usage: gm suggest <kind>=<text>",
+            "gm suggest <new_situation||check_fit||difficulty_guide||pool_guide||other>=",
             self.telnet(self.hobb, "gm suggest not a valid grammar"),
         )
         self.assertIn(
@@ -187,22 +190,20 @@ class StagingASituation(JourneyCase):
         self.assertEqual(CatalogSuggestion.objects.count(), 1)
 
     def test_the_web_names_the_template_by_id_and_is_sent_to_the_catalog_without_one(self) -> None:
-        result = self.web(self.ravenna, "place_challenge", target_object_name="the gate")
+        result = self.web(self.ravenna, "place_challenge", target="the gate")
         self.assertFalse(result.detail.success)
-        self.assertIn(
-            "Place which challenge? (try `stage situation find <term>`)", result.detail.message
-        )
+        result = self.web(self.ravenna, "place_challenge", template_id=999999, target="x")
+        self.assertFalse(result.detail.success)
+        self.assertEqual(ChallengeInstance.objects.count(), 0)
         result = self.web(
-            self.ravenna, "place_challenge", challenge_template_id=999999, target_object_name="x"
+            self.ravenna, "place_challenge", template_id=self.barred_gate.pk, target="the gate"
         )
-        self.assertFalse(result.detail.success)
-        self.assertIn("That challenge template does not exist.", result.detail.message)
+        self.assertTrue(result.detail.success, result.detail.message)
         result = self.web(self.ravenna, "set_situation")
         self.assertFalse(result.detail.success)
-        self.assertIn("Set which situation?", result.detail.message)
-        result = self.web(self.ravenna, "set_situation", situation_template_id=999999)
+        result = self.web(self.ravenna, "set_situation", situation_id=999999)
         self.assertFalse(result.detail.success)
-        self.assertIn("That situation template does not exist.", result.detail.message)
-        result = self.web(self.ravenna, "set_situation", situation_template_id=self.rising_water.pk)
+        self.assertEqual(SituationInstance.objects.count(), 0)
+        result = self.web(self.ravenna, "set_situation", situation_id=self.rising_water.pk)
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertTrue(SituationInstance.objects.filter(template=self.rising_water).exists())

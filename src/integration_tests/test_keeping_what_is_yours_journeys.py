@@ -46,8 +46,9 @@ from world.magic.models.affinity import Resonance
 from world.magic.specialization.services import provision_latent_gift_thread
 from world.mechanics.factories import ModifierCategoryFactory, ModifierSourceFactory
 from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
-from world.projects.constants import ProjectKind
+from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import Project
+from world.projects.services import scan_active_projects
 from world.room_features.constants import RoomFeatureInstallMechanism
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import RoomFeatureProgressionDetails
@@ -62,7 +63,7 @@ from world.ships.models import (
     ShipUpgradeDetails,
 )
 from world.societies.factories import OrganizationMembershipFactory
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.traits.services import ensure_canonical_check_outcome
 
 
@@ -123,28 +124,27 @@ class KeepingACompanion(JourneyCase):
         self.assertIn("You have no active companions.", hobbs_hub)
         self.assertNotIn("capacity", hobbs_hub)
         self.assertIn(
-            "Unknown companion action 'frobnicate'. Try: bind, fight, deploy, release, order, "
-            "mount, dismount, emote, promote.",
+            "companion bind archetype=<archetype> gift=<gift> name=<name>",
             self.telnet(self.ysmay, "companion frobnicate"),
         )
         self.assertIn(
-            "Specify an archetype: archetype=<name or id>.",
+            "companion bind archetype=<archetype> gift=<gift> name=<name>",
             self.telnet(self.ysmay, "companion bind"),
         )
         self.assertIn(
-            "No companion archetype found for 'Dragon'.",
+            "'Dragon' not found.",
             self.telnet(self.ysmay, "companion bind archetype=Dragon gift=Beastlord name=Smoke"),
         )
         self.assertIn(
-            "You do not own a gift matching 'Necromancy'.",
+            "'Necromancy' not found.",
             self.telnet(self.ysmay, "companion bind archetype=Hawk gift=Necromancy name=Skree"),
         )
         self.assertIn(
-            "Specify a name: name=<text> (must be the final token).",
+            "companion bind archetype=<archetype> gift=<gift> name=<name>",
             self.telnet(self.ysmay, "companion bind archetype=Hawk gift=Beastlord"),
         )
         self.assertIn(
-            "You do not own a gift matching 'Beastlord'.",
+            "'Beastlord' not found.",
             self.telnet(self.hobb, "companion bind archetype=Hawk gift=Beastlord name=Skree"),
         )
         self.assertIn(
@@ -192,14 +192,14 @@ class KeepingACompanion(JourneyCase):
         )
 
         # Posing as a present companion; an absent one cannot be posed.
-        usage = "Usage: companion emote <name or id> <text>"
+        usage = "companion emote <companion>=<text>"
         self.assertIn(usage, self.telnet(self.ysmay, "companion emote"))
         self.assertIn(usage, self.telnet(self.ysmay, "companion emote Skree"))
         self.assertIn(
-            "No active companion found for 'Ghost'.",
-            self.telnet(self.ysmay, "companion emote Ghost ruffles its feathers."),
+            "'Ghost' not found.",
+            self.telnet(self.ysmay, "companion emote Ghost=ruffles its feathers."),
         )
-        self.telnet(self.ysmay, "companion emote Skree ruffles its feathers.")
+        self.telnet(self.ysmay, "companion emote Skree=ruffles its feathers.")
         self.assertTold(self.hobb, "Skree ruffles its feathers.")
         row = Interaction.objects.get(attributed_companion=skree)
         self.assertEqual(row.content, "ruffles its feathers.")
@@ -207,26 +207,26 @@ class KeepingACompanion(JourneyCase):
         skree.objectdb.location = self.yard
         self.assertIn(
             "Skree is not here.",
-            self.telnet(self.ysmay, "companion emote Skree ruffles its feathers."),
+            self.telnet(self.ysmay, "companion emote Skree=ruffles its feathers."),
         )
         # Hobb's line resolves among his own companions and names nothing of hers; the
         # web's emote, which takes a pk straight, is refused by the prerequisite.
         self.assertIn(
-            f"No active companion found for '{skree.pk}'.",
-            self.telnet(self.hobb, f"companion emote {skree.pk} ruffles its feathers."),
+            f"'{skree.pk}' not found.",
+            self.telnet(self.hobb, f"companion emote {skree.pk}=ruffles its feathers."),
         )
         self.assertEqual(
             self.web(
                 self.hobb, "companion_emote", companion_id=skree.pk, text="ruffles its feathers."
             ).detail.message,
-            "That is not your companion.",
+            f"'{skree.pk}' not found.",
         )
 
         # Riding the wolf; the hawk cannot be ridden.
         self.assertIn("You are not mounted.", self.telnet(self.ysmay, "companion dismount"))
         self.assertIn("Skree cannot be ridden.", self.telnet(self.ysmay, "companion mount Skree"))
         self.assertIn(
-            "Specify a companion: companion mount <name or id>.",
+            "companion mount <companion>",
             self.telnet(self.ysmay, "companion mount"),
         )
         self.assertIn("You mount Old Grey.", self.telnet(self.ysmay, "companion mount Old Grey"))
@@ -248,27 +248,27 @@ class KeepingACompanion(JourneyCase):
             "You are not in a battle.", self.telnet(self.ysmay, "companion deploy Old Grey")
         )
         self.assertIn(
-            "Usage: companion order <name> <attack | hold | defend> [target]",
+            "companion order <companion> hold",
             self.telnet(self.ysmay, "companion order Old Grey"),
         )
         self.assertIn(
-            "Usage: companion order <name> attack <target> [with <ability>]",
+            "companion order <companion> attack <target> [with <ability>]",
             self.telnet(self.ysmay, "companion order Old Grey attack"),
         )
         self.assertIn(
-            "Usage: companion order <name> defend <ally>",
+            "companion order <companion> defend <ally>",
             self.telnet(self.ysmay, "companion order Old Grey defend"),
         )
         self.assertIn(
-            "Unknown order verb 'dance'. Try: attack, hold, defend.",
+            "companion order <companion> defend <ally>",
             self.telnet(self.ysmay, "companion order Old Grey dance"),
         )
         self.assertIn(
-            "No target found for 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "companion order Old Grey attack Nobody"),
         )
         self.assertIn(
-            "No ally found for 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "companion order Old Grey defend Nobody"),
         )
         self.assertIn(
@@ -276,11 +276,11 @@ class KeepingACompanion(JourneyCase):
             self.telnet(self.ysmay, "companion order Old Grey hold"),
         )
         self.assertIn(
-            "Usage: companion promote <npc> archetype=<name or id> gift=<name or id> name=<text>",
+            "'archetype=Hawk' not found.",
             self.telnet(self.ysmay, "companion promote archetype=Hawk gift=Beastlord name=Pell"),
         )
         self.assertIn(
-            "They are not someone you can bind.",
+            "'Hobb' not found.",
             self.telnet(
                 self.ysmay, "companion promote Hobb archetype=Hawk gift=Beastlord name=Pell"
             ),
@@ -307,15 +307,15 @@ class KeepingACompanion(JourneyCase):
 
         # Releasing the hawk destroys its body and keeps the row.
         self.assertIn(
-            "Specify a companion: companion release <name or id>.",
+            "companion release <companion>",
             self.telnet(self.ysmay, "companion release"),
         )
         self.assertIn(
-            "No active companion found for 'Ghost'.",
+            "'Ghost' not found.",
             self.telnet(self.ysmay, "companion release Ghost"),
         )
         self.assertIn(
-            "No active companion found for 'Skree'.",
+            "'Skree' not found.",
             self.telnet(self.hobb, "companion release Skree"),
         )
         self.assertIn(
@@ -327,7 +327,7 @@ class KeepingACompanion(JourneyCase):
         self.assertIsNone(skree.objectdb)
         self.assertFalse(self.yard.contents)
         self.assertIn(
-            "No active companion found for 'Skree'.",
+            "'Skree' not found.",
             self.telnet(self.ysmay, "companion release Skree"),
         )
         hub = self.telnet(self.ysmay, "companion")
@@ -350,18 +350,16 @@ class KeepingACompanion(JourneyCase):
         def bind(character, **kwargs):
             return self.web(character, "bind_companion", **kwargs).detail
 
-        # The bind as the companions view sends it: the capacity gate reads the gift and
-        # the archetype before anything else.
-        self.assertEqual(
-            bind(self.ysmay, name="Skree").message, "Pick a gift and an archetype first."
-        )
+        # The bind as the companions view sends it: the gift and the archetype are found
+        # before the capacity gate reads them, and a gift she does not know is not found.
+        self.assertEqual(bind(self.ysmay, name="Skree").message, "Choose a target first.")
         self.assertEqual(
             bind(self.ysmay, gift_id=self.gift.pk, archetype_id=999999, name="Skree").message,
-            "No such gift or archetype.",
+            "'999999' not found.",
         )
         self.assertEqual(
             bind(self.hobb, gift_id=self.gift.pk, archetype_id=hawk.pk, name="Skree").message,
-            "You don't have that gift's Companion Capacity available.",
+            f"'{self.gift.pk}' not found.",
         )
         self.assertEqual(
             bind(self.ysmay, gift_id=self.gift.pk, archetype_id=direwolf.pk, name="Grim").message,
@@ -433,13 +431,15 @@ class KeepingACompanion(JourneyCase):
         self.assertEqual(self.mailbox(self.hobb).lines.count("Skree preens."), 2)
 
         # What the pose refuses: no companion, no words, a hawk elsewhere, a stranger's bird.
-        self.assertEqual(emote(self.ysmay, text="preens.").message, "Pick a companion to emote as.")
-        self.assertEqual(emote(self.ysmay, companion_id=skree.pk, text="").message, "Emote what?")
+        self.assertEqual(emote(self.ysmay, text="preens.").message, "Choose a target first.")
         self.assertEqual(
-            emote(self.ysmay, companion_id=999999, text="x").message, "No such companion."
+            emote(self.ysmay, companion_id=skree.pk, text="").message, "Choose a target first."
         )
         self.assertEqual(
-            emote(self.hobb, companion_id=skree.pk, text="x").message, "That is not your companion."
+            emote(self.ysmay, companion_id=999999, text="x").message, "'999999' not found."
+        )
+        self.assertEqual(
+            emote(self.hobb, companion_id=skree.pk, text="x").message, f"'{skree.pk}' not found."
         )
         skree.objectdb.location = self.yard
         self.assertEqual(
@@ -451,17 +451,17 @@ class KeepingACompanion(JourneyCase):
         def release(character, **kwargs):
             return self.web(character, "release_companion", **kwargs).detail.message
 
-        self.assertEqual(release(self.ysmay), "Pick a companion to release.")
-        self.assertEqual(release(self.ysmay, companion_id=999999), "No such companion.")
-        self.assertEqual(release(self.hobb, companion_id=skree.pk), "That is not your companion.")
+        self.assertEqual(release(self.ysmay), "Choose a target first.")
+        self.assertEqual(release(self.ysmay, companion_id=999999), "'999999' not found.")
+        self.assertEqual(release(self.hobb, companion_id=skree.pk), f"'{skree.pk}' not found.")
         object_pk = skree.objectdb_id
         self.assertEqual(
             release(self.ysmay, companion_id=skree.pk), "Skree is released from your bond."
         )
         self.assertFalse(ObjectDB.objects.filter(pk=object_pk).exists())
-        self.assertEqual(release(self.ysmay, companion_id=skree.pk), "Skree is no longer active.")
+        self.assertEqual(release(self.ysmay, companion_id=skree.pk), f"'{skree.pk}' not found.")
         self.assertEqual(
-            emote(self.ysmay, companion_id=skree.pk, text="x").message, "Skree is no longer active."
+            emote(self.ysmay, companion_id=skree.pk, text="x").message, f"'{skree.pk}' not found."
         )
         self.assertEqual(Companion.objects.get(pk=pell.pk).released_at, None)
 
@@ -472,6 +472,8 @@ class TakingAnotherShape(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # Her at-will shift grant is points on the check scale, read as a level on its ladder.
+        ensure_level_ladder()
         self.glade = self.make_room("The Glade")
         self.ysmay = self.make_player("Ysmay", room=self.glade)
         self.hobb = self.make_player("Hobb", room=self.glade)
@@ -485,7 +487,7 @@ class TakingAnotherShape(JourneyCase):
             character=self.sheet, form=self.beast_form, display_name="the Beast"
         )
         self.owl = AlternateSelfFactory(character=self.sheet, display_name="the Owl")
-        capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_baseline=0)
+        capability = CapabilityTypeFactory(name=AT_WILL_SHIFTING, innate_level_tenths=0)
         target = ModifierTarget.objects.create(
             name=f"capability_{capability.pk}",
             category=ModifierCategoryFactory(name="capability"),
@@ -512,26 +514,20 @@ class TakingAnotherShape(JourneyCase):
         hobbs_hub = self.telnet(self.hobb, "form")
         self.assertIn("You are in your true self.", hobbs_hub)
         self.assertIn("You have no alternate selves.", hobbs_hub)
-        self.assertIn(
-            "Usage: form [list | shift <name or id> | revert].",
-            self.telnet(self.ysmay, "form dance"),
-        )
-        self.assertIn(
-            "Shift into which alternate self? Usage: form shift <name or id>.",
-            self.telnet(self.ysmay, "form shift"),
-        )
-        self.assertIn(
-            "No alternate self named 'Nobody'. Available: the Beast, the Owl.",
-            self.telnet(self.ysmay, "form shift Nobody"),
-        )
-        # Hobb owns no alternate self, so her pk means nothing to him; and the web's
-        # shift, which takes a pk straight, is refused for want of the capability.
-        self.assertIn(
-            "You have no alternate selves.", self.telnet(self.hobb, f"form shift {self.beast.pk}")
-        )
+        usage = self.telnet(self.ysmay, "form dance")
+        self.assertIn("form shift <form>", usage)
+        self.assertIn("form revert", usage)
+        self.assertEqual(self.telnet(self.ysmay, "form shift"), "form shift <form>")
+        self.assertEqual("'Nobody' not found.", self.telnet(self.ysmay, "form shift Nobody"))
+        # Hobb owns no alternate self, so her pk means nothing to him.
         self.assertEqual(
-            self.web(self.hobb, "shift_form", alternate_self_id=self.beast.pk).detail.message,
-            "You cannot shift forms at will.",
+            f"'{self.beast.pk}' not found.", self.telnet(self.hobb, f"form shift {self.beast.pk}")
+        )
+        # The web's shift, sent a self that is his own, is refused for want of the capability.
+        hobbs_own = AlternateSelfFactory(character=self.hobb.sheet_data, display_name="the Hare")
+        self.assertEqual(
+            self.web(self.hobb, "shift_form", alternate_self_id=hobbs_own.pk).detail.message,
+            "You are not able to do that. Assume Form needs at will shifting.",
         )
         self.assertIn(
             "You have no alternate self to revert.", self.telnet(self.ysmay, "form revert")
@@ -571,8 +567,10 @@ class TakingAnotherShape(JourneyCase):
     def test_two_selves_of_one_name_are_told_apart(self) -> None:
         AlternateSelfFactory(character=self.sheet, display_name="The Beast")
         told = self.telnet(self.ysmay, "form shift the beast")
-        self.assertIn("Multiple alternate selves match 'the beast':", told)
-        self.assertIn("Be more specific.", told)
+        self.assertIn("More than one match for 'the beast' (please narrow target):", told)
+        # Numbered oldest first: the Beast she began with, then the one added here.
+        self.assertIn("1-the Beast", told)
+        self.assertIn("2-The Beast", told)
         self.assertIsNone(self._active())
 
     def test_shapes_that_are_not_hers_and_a_shift_while_not_in_control(self) -> None:
@@ -580,17 +578,16 @@ class TakingAnotherShape(JourneyCase):
         # Another's alternate self is no shape of hers, by name or by id (the forms view
         # sends the id).
         stranger = AlternateSelfFactory(character=hobbs, display_name="the Stranger")
-        self.assertIn(
-            "No alternate self named 'the Stranger'. Available: the Beast, the Owl.",
-            self.telnet(self.ysmay, "form shift the Stranger"),
+        self.assertEqual(
+            "'the Stranger' not found.", self.telnet(self.ysmay, "form shift the Stranger")
         )
         self.assertEqual(
             self.web(self.ysmay, "shift_form", alternate_self_id=stranger.pk).detail.message,
-            "You have no such alternate self.",
+            f"'{stranger.pk}' not found.",
         )
         self.assertEqual(
             self.web(self.ysmay, "shift_form", alternate_self_id=999999).detail.message,
-            "You have no such alternate self.",
+            "'999999' not found.",
         )
         # A grant of hers whose persona or form is another character's (a bad seed) is
         # refused in words, and nothing is assumed.
@@ -673,31 +670,25 @@ class CommissioningAShip(JourneyCase):
         self.tide = CovenantFactory(name="The Tide")
 
     def test_commissioning_from_the_quay(self) -> None:
-        hub = self.telnet(self.ysmay, "ship")
-        self.assertIn("Ship actions", hub)
-        self.assertIn("There is no ship here.", hub)
-        self.assertIn("There is no ship here.", self.telnet(self.ysmay, "ship status"))
-        self.assertIn(
-            "Unknown ship action 'frobnicate'. Try: commission, upgrade, repair, status.",
-            self.telnet(self.ysmay, "ship frobnicate"),
-        )
-        usage = "Usage: ship commission ship_type=<name> [covenant=<name>] name=<ship name>."
+        no_ship = "That cannot be done now. There is no ship here."
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship"))
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship status"))
+        usage = "ship commission ship=<ship> [covenant=<covenant>] name=<name>"
+        self.assertIn(usage, self.telnet(self.ysmay, "ship frobnicate"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission"))
-        self.assertIn(usage, self.telnet(self.ysmay, "ship commission ship_type=Sloop"))
+        self.assertIn(usage, self.telnet(self.ysmay, "ship commission ship=Sloop"))
         self.assertIn(usage, self.telnet(self.ysmay, "ship commission name=Wavecutter"))
         self.assertIn(
-            "There is no ship type called 'Galleon'.",
-            self.telnet(self.ysmay, "ship commission ship_type=Galleon name=Leviathan"),
+            "'Galleon' not found.",
+            self.telnet(self.ysmay, "ship commission ship=Galleon name=Leviathan"),
         )
         self.assertIn(
-            "There is no covenant called 'Nobody'.",
-            self.telnet(
-                self.ysmay, "ship commission ship_type=Sloop covenant=Nobody name=Tidesong"
-            ),
+            "'Nobody' not found.",
+            self.telnet(self.ysmay, "ship commission ship=Sloop covenant=Nobody name=Tidesong"),
         )
         self.assertFalse(Project.objects.exists())
 
-        told = self.telnet(self.ysmay, "ship commission ship_type=sloop name=The Black Pearl")
+        told = self.telnet(self.ysmay, "ship commission ship=sloop name=The Black Pearl")
         project = Project.objects.get(kind=ProjectKind.SHIP_CONSTRUCTION)
         self.assertIn(
             f"Construction of 'The Black Pearl' commissioned (project #{project.pk}).", told
@@ -708,28 +699,27 @@ class CommissioningAShip(JourneyCase):
         self.assertEqual(details.ship_type_id, self.sloop.pk)
         self.assertIsNone(details.owner_covenant)
 
-        self.telnet(self.ysmay, "ship commission ship_type=Sloop covenant=the tide name=Tidesong")
+        self.telnet(self.ysmay, "ship commission ship=Sloop covenant=the tide name=Tidesong")
         self.assertEqual(
             ShipConstructionDetails.objects.get(name="Tidesong").owner_covenant_id, self.tide.pk
         )
         # The dispatch with the type resolved and no name, or a name and no type, is refused
         # by the action itself (the usage is the command's).
         self.assertEqual(
-            self.web(self.ysmay, "commission_ship", ship_type=None, name="Nameless").detail.message,
-            "Pick a ship type.",
+            self.web(self.ysmay, "commission_ship", ship=None, name="Nameless").detail.message,
+            "Choose a target first.",
         )
         self.assertEqual(
-            self.web(self.ysmay, "commission_ship", ship_type=self.sloop, name="  ").detail.message,
-            "Name your ship.",
+            self.web(self.ysmay, "commission_ship", ship=self.sloop, name="  ").detail.message,
+            "Choose a target first.",
         )
         self.assertEqual(ShipConstructionDetails.objects.count(), 2)
 
         # Away from any ship, the owner's verbs find nothing.
-        self.assertIn(
-            "No such ship.", self.telnet(self.ysmay, "ship upgrade stat=handling level=1")
-        )
-        self.assertIn("No such ship.", self.telnet(self.ysmay, "ship repair"))
-        self.assertIn("No such ship.", self.telnet(self.ysmay, "ship status ship_id=999999"))
+        no_ship = "That cannot be done now. There is no ship here."
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship upgrade stat=handling level=1"))
+        self.assertIn(no_ship, self.telnet(self.ysmay, "ship repair"))
+        self.assertIn("'999999' not found.", self.telnet(self.ysmay, "ship status ship=999999"))
 
     def test_keeping_the_wavecutter(self) -> None:
         self.ysmay.move_to(self.deck, quiet=True)
@@ -738,22 +728,23 @@ class CommissioningAShip(JourneyCase):
         self.assertNotIn("needs repair", hub)
         self.assertIn(
             "Sloop 'Wavecutter': hull 2, handling 15, armament 5.",
-            self.telnet(self.hobb, f"ship status ship_id={self.wavecutter.pk}"),
+            self.telnet(self.hobb, f"ship status ship={self.wavecutter.pk}"),
         )
         self.assertIn(
-            "Usage: ship upgrade stat=<handling | armament | hull> level=<n>.",
+            "'stat' must be one of: handling, armament, hull.",
             self.telnet(self.ysmay, "ship upgrade"),
         )
         self.assertIn(
-            "Usage: ship upgrade stat=<handling | armament | hull> level=<n>.",
+            "'level' must be a whole number of 0 or more.",
             self.telnet(self.ysmay, "ship upgrade stat=handling level=two"),
         )
         self.assertIn(
-            "You don't own this ship.", self.telnet(self.hobb, "ship upgrade stat=handling level=1")
+            "You are not able to do that.",
+            self.telnet(self.hobb, "ship upgrade stat=handling level=1"),
         )
-        self.assertIn("You don't own this ship.", self.telnet(self.hobb, "ship repair"))
+        self.assertIn("You are not able to do that.", self.telnet(self.hobb, "ship repair"))
         self.assertIn(
-            "'speed' is not a valid stat.",
+            "'stat' must be one of: handling, armament, hull.",
             self.telnet(self.ysmay, "ship upgrade stat=speed level=2"),
         )
         self.assertIn(
@@ -806,10 +797,30 @@ class CommissioningAShip(JourneyCase):
 
         # From the quay, by id.
         self.ysmay.move_to(self.quay, quiet=True)
-        told = self.telnet(self.ysmay, f"ship repair ship_id={self.wavecutter.pk}")
+        told = self.telnet(self.ysmay, f"ship repair ship={self.wavecutter.pk}")
         self.assertIn("Repairs begin (project #", told)
         self.assertEqual(ShipRepairDetails.objects.count(), 2)
         self.assertEqual(ShipDetails.objects.get(pk=self.wavecutter.pk).needs_repair, True)
+
+    def test_a_ship_project_opens_active_so_donations_fund_it(self) -> None:
+        self.wavecutter.needs_repair = True
+        self.wavecutter.save(update_fields=["needs_repair"])
+        self.telnet(self.ysmay, f"ship repair ship={self.wavecutter.pk}")
+        project = Project.objects.get(kind=ProjectKind.SHIP_REPAIR)
+        self.assertEqual(project.status, ProjectStatus.ACTIVE)
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = project.threshold_target * 100
+        purse.save(update_fields=["balance"])
+
+        told = self.telnet(
+            self.ysmay, f"project/donate {project.pk}={project.threshold_target * 100}"
+        )
+        self.assertIn(f"Progress: {project.threshold_target}/{project.threshold_target}.", told)
+        ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Failure")
+        scan_active_projects()
+
+        self.assertFalse(ShipDetails.objects.get(pk=self.wavecutter.pk).needs_repair)
 
     def test_a_covenant_s_ship_answers_to_its_members(self) -> None:
         # The Tide holds the Tidesong's deck; Hobb is of the Tide, Ysmay is not.
@@ -836,9 +847,9 @@ class CommissioningAShip(JourneyCase):
             "Sloop 'Tidesong': hull 1, handling 15, armament 5 (needs repair).",
             self.telnet(self.ysmay, "ship"),
         )
-        self.assertIn("You don't own this ship.", self.telnet(self.ysmay, "ship repair"))
+        self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "ship repair"))
         self.assertIn(
-            "You don't own this ship.",
+            "You are not able to do that.",
             self.telnet(self.ysmay, "ship upgrade stat=handling level=2"),
         )
         self.assertFalse(Project.objects.exists())
@@ -848,8 +859,8 @@ class CommissioningAShip(JourneyCase):
         self.assertEqual(repair.ship_id, tidesong.pk)
         self.assertEqual(repair.project.owner_persona_id, self.hobb.sheet_data.primary_persona.pk)
         # The status by id, from the quay, carries the numbers the hub reads.
-        self.ysmay.move_to(self.quay, quiet=True)
-        result = self.web(self.ysmay, "ship_status", ship_id=tidesong.pk)
+        self.hobb.move_to(self.quay, quiet=True)
+        result = self.web(self.hobb, "ship_status", ship_id=tidesong.pk)
         self.assertEqual(
             result.detail.data,
             {
@@ -861,11 +872,18 @@ class CommissioningAShip(JourneyCase):
             },
         )
         self.assertEqual(
-            self.web(self.ysmay, "ship_status", ship_id=999999).detail.message, "No such ship."
+            self.web(self.hobb, "ship_status", ship_id=999999).detail.message,
+            "'999999' not found.",
+        )
+        # A ship she neither owns nor stands on is not hers to name.
+        self.ysmay.move_to(self.quay, quiet=True)
+        self.assertEqual(
+            self.web(self.ysmay, "ship_status", ship_id=tidesong.pk).detail.message,
+            f"'{tidesong.pk}' not found.",
         )
         # A caller holding the row may pass it as ``ship``; the command and the web pass the id.
         self.assertEqual(
-            self.web(self.ysmay, "ship_status", ship=tidesong).detail.data["ship_id"], tidesong.pk
+            self.web(self.hobb, "ship_status", ship=tidesong).detail.data["ship_id"], tidesong.pk
         )
 
 
@@ -890,18 +908,23 @@ class KeepingALabStation(JourneyCase):
         hub = self.telnet(self.ysmay, "lab")
         self.assertIn("Station actions", hub)
         self.assertIn("There is no Lab station here.", hub)
-        self.assertIn(
-            "Unknown lab action 'frobnicate'. Try: install, repair, upgrade.",
-            self.telnet(self.ysmay, "lab frobnicate"),
-        )
+        usage = self.telnet(self.ysmay, "lab frobnicate")
+        for line in (
+            "lab install [level=<number>]",
+            "lab upgrade level=<number>",
+            "lab repair points=<number>",
+        ):
+            self.assertIn(line, usage)
         self.assertIn(
             "You don't have standing to build here.", self.telnet(self.hobb, "lab install")
         )
         self.assertIn(
-            "Usage: lab install level=<n>.",
+            "'level' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "lab install level=two"),
         )
-        self.assertIn("Usage: lab upgrade level=<n>.", self.telnet(self.ysmay, "lab upgrade"))
+        self.assertIn(
+            "'level' must be a whole number of 1 or more.", self.telnet(self.ysmay, "lab upgrade")
+        )
         self.assertIn(
             "Level 9 exceeds this feature kind's maximum of 5.",
             self.telnet(self.ysmay, "lab install level=9"),
@@ -944,7 +967,9 @@ class KeepingALabStation(JourneyCase):
         )
 
         # Repairs cost 15 coppers a point at level 1.
-        self.assertIn("Usage: lab repair points=<n>.", self.telnet(self.ysmay, "lab repair"))
+        self.assertIn(
+            "'points' must be a whole number of 1 or more.", self.telnet(self.ysmay, "lab repair")
+        )
         self.assertIn(
             "You don't have standing to build here.",
             self.telnet(self.hobb, "lab repair points=2"),
@@ -1031,22 +1056,16 @@ class KeepingALabStation(JourneyCase):
             (progression.target_level, progression.target_feature_kind_id), (2, self.lab.pk)
         )
         self.assertEqual(result.detail.data, {"project_id": progression.project_id})
-        result = self.web(
-            self.ysmay, "repair_lab_station", room_profile=self.profile, restore_points=3
-        )
+        result = self.web(self.ysmay, "repair_lab_station", points=3)
         self.assertEqual(result.detail.message, "There is no Lab station here.")
         instance = RoomFeatureInstanceFactory(room_profile=self.profile, feature_kind=self.lab)
         station = LabStationDetails.objects.create(
             feature_instance=instance, durability=2, max_durability=10
         )
         fund(self.ysmay, 45)
-        result = self.web(
-            self.hobb, "repair_lab_station", room_profile=self.profile, restore_points=3
-        )
+        result = self.web(self.hobb, "repair_lab_station", points=3)
         self.assertEqual(result.detail.message, "You don't have standing to build here.")
-        result = self.web(
-            self.ysmay, "repair_lab_station", room_profile=self.profile, restore_points=3
-        )
+        result = self.web(self.ysmay, "repair_lab_station", points=3)
         self.assertEqual(result.detail.message, "You repair the Lab station: 5/10.")
         self.assertEqual(result.detail.data, {"durability": 5, "max_durability": 10})
         self.assertEqual(LabStationDetails.objects.get(pk=station.pk).durability, 5)

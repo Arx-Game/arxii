@@ -471,7 +471,7 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         result = get_action("respond_to_journal").run(
             actor=character,
             parent=parent,
-            response_type=serializer.validated_data["response_type"],
+            type=serializer.validated_data["response_type"],
             title=serializer.validated_data["title"],
             body=serializer.validated_data["body"],
         )

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import CapabilityType
     from world.species.models import Language
 
 _COMPREHENSION_ORDER = [Fluency.NONE, Fluency.BROKEN, Fluency.CONVERSATIONAL, Fluency.FLUENT]
@@ -192,15 +193,124 @@ def effective_band(speaker_band: Fluency, listener_band: Fluency) -> Fluency:
     return _COMPREHENSION_ORDER[min(s, lo)]
 
 
+def lowest_band(*bands: Fluency | None) -> Fluency | None:
+    """The least of the bands, where None (no way to follow at all) is below every band."""
+    if any(band is None for band in bands):
+        return None
+    return min((band for band in bands if band is not None), key=_COMPREHENSION_ORDER.index)
+
+
+def highest_band(bands: Iterable[Fluency | None]) -> Fluency | None:
+    """The best of the bands, where None (no way to follow at all) is below every band."""
+    kept = [band for band in bands if band is not None]
+    return max(kept, key=_COMPREHENSION_ORDER.index) if kept else None
+
+
+def _following_capabilities() -> list[CapabilityType]:
+    """Hearing and every capability an ``Application`` marks as following speech.
+
+    Empty when there is no hearing row: nothing can lower hearing then, so everyone follows
+    fully (the unseeded reading of a foundational capability).
+    """
+    from world.conditions.constants import FoundationalCapability  # noqa: PLC0415
+    from world.conditions.models import CapabilityType  # noqa: PLC0415
+    from world.mechanics.constants import WayOfPerceiving  # noqa: PLC0415
+    from world.mechanics.models import Application  # noqa: PLC0415
+
+    # Both catalogs are kept whole in memory, so a repeat say costs no query here.
+    hearing = next(
+        (
+            row
+            for row in CapabilityType.objects.cached_all()
+            if row.name == FoundationalCapability.HEARING
+        ),
+        None,
+    )
+    if hearing is None:
+        return []
+    followers = [
+        row
+        for row in Application.objects.cached_all()
+        if row.way_of_perceiving == WayOfPerceiving.FOLLOWS_SPEECH
+    ]
+    return [hearing, *(row.capability for row in followers)]
+
+
+def _band_of(sheet: CharacterSheet, capabilities: list[CapabilityType]) -> Fluency | None:
+    from decimal import Decimal  # noqa: PLC0415
+
+    from world.conditions.services import get_effective_capability_level  # noqa: PLC0415
+    from world.species.models import SpeechFollowingBand  # noqa: PLC0415
+
+    level = max(
+        (get_effective_capability_level(sheet, capability) for capability in capabilities),
+        default=Decimal(0),
+    )
+    if level <= 0:
+        return None
+    tenths = level * 10
+    covering = [
+        row for row in SpeechFollowingBand.objects.cached_all() if row.up_to_level_tenths >= tenths
+    ]
+    if not covering:
+        return Fluency.FLUENT
+    return Fluency(min(covering, key=lambda row: row.up_to_level_tenths).band)
+
+
+def speech_band_for(sheet: CharacterSheet) -> Fluency | None:
+    """How well ``sheet``'s character follows what is said, by her best way of following speech.
+
+    The best effective level among hearing and every capability an ``Application`` marks as
+    following speech (lip reading, mind reading), read through ``SpeechFollowingBand``: the
+    smallest row at or above her level gives the band, a level above every row gives
+    ``Fluency.FLUENT``, and a level of 0 gives None (no way at all, the line reads ``"..."``).
+    A compensating capability that a condition nullifies reads 0, so she drops back to her
+    hearing alone. With no hearing row nothing can lower hearing, so she follows fully.
+    """
+    capabilities = _following_capabilities()
+    return _band_of(sheet, capabilities) if capabilities else Fluency.FLUENT
+
+
+def speech_bands(sheet_ids: Iterable[int]) -> dict[int, Fluency | None]:
+    """``speech_band_for`` for every sheet in ``sheet_ids``, read once for a room (#5350).
+
+    Keyed by sheet pk (which is the character's object pk). Empty when there is no hearing
+    row, so ``.get(pk, Fluency.FLUENT)`` is the whole reading of a listener.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    capabilities = _following_capabilities()
+    if not capabilities:
+        return {}
+    return {
+        sheet.pk: _band_of(sheet, capabilities)
+        for sheet in CharacterSheet.objects.filter(pk__in=list(sheet_ids))
+    }
+
+
 def render_speech(
     text: str,
     *,
-    language: Language,
+    language: Language | None,
     speaker_band: Fluency,
     listener_value: int,
+    speech_band: Fluency | None = Fluency.FLUENT,
 ) -> str:
-    """The text as a listener with listener_value fluency comprehends it."""
-    band = effective_band(speaker_band, fluency_band(listener_value))
+    """The text as a listener with listener_value fluency comprehends it.
+
+    ``speech_band`` is how well she follows speech at all (``speech_band_for``): the band used
+    is the lowest of the speaker's, her language band and her own, and None reads ``"..."``.
+    A universal language (or none) needs no fluency, so only the speaker's band and hers apply.
+    """
+    if language is None or language.is_universal:
+        language_band = Fluency.FLUENT
+        seed_id = language.pk if language is not None else 0
+    else:
+        language_band = fluency_band(listener_value)
+        seed_id = language.pk
+    band = lowest_band(effective_band(speaker_band, language_band), speech_band)
+    if band is None:
+        return "..."
     if band == Fluency.FLUENT:
         return text
-    return garble_text(text, BAND_KEEP_RATIO[band], seed_key=speech_seed(language.pk, text))
+    return garble_text(text, BAND_KEEP_RATIO[band], seed_key=speech_seed(seed_id, text))

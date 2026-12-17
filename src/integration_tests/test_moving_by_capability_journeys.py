@@ -50,6 +50,7 @@ from world.areas.positioning.services import (
     set_position_cover,
 )
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatParticipant
@@ -86,11 +87,14 @@ HEDGE = "Thorn Hedge"
 GATED = f"Crossing that requires getting past {HEDGE}."
 ROOFED = "A roof is in the way."
 TOO_FEW_HOPS = "That crossing takes 2 hops; you have 1 left."
-EXTRA_MOVEMENT = 5  # baseline 5 + 5 = 10 movement = 2 hops a round
+# Movement is one level and a level is a hop. A modifier's points are read as the level they
+# reach on the check curve from 0, and the seeded ladder's level 1 is 18 points, so 18 points on
+# top of the innate level 1 reach level 2: 2 hops a round.
+EXTRA_MOVEMENT = 18
 CAPABILITY_RAISE = 3
 
 
-class _TheHedgedYard(JourneyCase):
+class _TheHedgedYard(SeededLevelLadderMixin, JourneyCase):
     """West and Middle behind a Thorn Hedge, and a fight in DECLARING round 1."""
 
     def setUp(self) -> None:
@@ -98,11 +102,11 @@ class _TheHedgedYard(JourneyCase):
         with override_settings(SEED_SAMPLE_CONTENT=True):  # the movement capability
             ensure_foundational_capabilities()
         AerialPropertyFactory()
-        self.climbing = CapabilityTypeFactory(name="climbing", innate_baseline=0)
+        self.climbing = CapabilityTypeFactory(name="climbing", innate_level_tenths=0)
         MovementApplicationFactory(
             name="Climb", capability=self.climbing, way_of_moving=CreatureTraversal.CLIMBS
         )
-        self.flight = CapabilityTypeFactory(name="winged flight", innate_baseline=0)
+        self.flight = CapabilityTypeFactory(name="winged flight", innate_level_tenths=0)
         MovementApplicationFactory(
             name="Fly", capability=self.flight, way_of_moving=CreatureTraversal.FLIES
         )
@@ -295,7 +299,7 @@ class TheMoveList(_TheHedgedYard):
 class PhasingThroughAWall(_TheHedgedYard):
     def setUp(self) -> None:
         super().setUp()
-        self.phasing = CapabilityTypeFactory(name="phasing", innate_baseline=0)
+        self.phasing = CapabilityTypeFactory(name="phasing", innate_level_tenths=0)
         incorporeal = PropertyFactory(name="incorporeal")
         MovementApplicationFactory(
             name="Phase Through",

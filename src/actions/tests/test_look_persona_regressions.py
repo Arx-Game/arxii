@@ -7,6 +7,7 @@ cancels rolls nothing and shows nothing.
 from django.test import TestCase, tag
 
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE
+from actions.inputs.shapes import label_of
 from actions.persona_menu import build_persona_menu
 from actions.registry import get_action
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -63,7 +64,9 @@ class OldFaceLookTests(TestCase):
         for key in ("look", "glance"):
             result = self._run(key, self.viewer, persona)
             self.assertFalse(result.success, key)
-            self.assertEqual(result.message, LOOK_NOT_VISIBLE_MESSAGE)
+            # ``look`` and ``glance`` declare their target, so each answers in the shared line
+            # and quotes the id it was given.
+            self.assertEqual(result.message, f"'{persona.pk}' not found.")
             self.assertFalse(result.data)
         menu = build_persona_menu(self.viewer, persona)
         self.assertEqual([item.key for item in menu.items], ["look", "mute", "block"])
@@ -81,9 +84,12 @@ class OldFaceLookTests(TestCase):
 
     def test_an_unseen_target_is_never_named(self) -> None:
         self.rook.move_to(RoomProfileFactory().objectdb, quiet=True)
-        for key in ("look", "glance"):
+        for key, said in (
+            ("look", f"'{label_of(self.rook)}' not found."),
+            ("glance", f"'{label_of(self.rook)}' not found."),
+        ):
             result = get_action(key).run(self.viewer, target=self.rook)
-            self.assertEqual(result.message, LOOK_NOT_VISIBLE_MESSAGE)
+            self.assertEqual(result.message, said)
 
 
 @tag("regression")

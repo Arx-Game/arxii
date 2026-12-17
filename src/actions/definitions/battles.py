@@ -7,13 +7,19 @@ Player verb (target_type=SELF) gates on having an active BattleParticipant.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions import battle_shapes
+from actions.definitions.battle_shapes import BattleAimShape, staging_battle
 from actions.definitions.beat_routing import resolve_routed_beat
+from actions.inputs.kinds import Choice, Flag, IdUnder, InputKind, Number, Record, Target, Text
+from actions.inputs.shapes import KnownTechnique, RealPerson
 from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
+from world.battles.constants import BattleSideRole
+from world.combat.constants import RiskLevel
 from world.gm.constants import GMLevel
 
 if TYPE_CHECKING:
@@ -27,6 +33,7 @@ _NO_ACTIVE_BATTLE = "There is no active battle here."
 _NO_GM_PERMISSION = "Only the battle's GM or staff can do that."
 _NO_CHARACTER_SHEET = "You have no character sheet."
 _NOT_IN_BATTLE = "You are not an active participant in a battle."
+_NO_BATTLE_STAGED = "You have no battle staged."
 _NO_BEAT_PERMISSION = "Only that beat's story Lead GM or staff may route a battle onto it."
 
 
@@ -230,7 +237,12 @@ class ConcludeBattleAction(Action):
 
 @dataclass
 class DeclareBattleActionAction(Action):
-    """Declare a battle action (any BattleActionKind) for the current round."""
+    """Declare a battle action (any BattleActionKind) for the current round.
+
+    Typed, the kind and its target are one phrase (``aim``: ``strike side``, ``repel place
+    North Gate``, ``move Pike Guard to Ridge``). The web names the kind and each target with
+    ``action_kind``, ``scope`` and the ``target_*`` kwargs, and sends the technique's id.
+    """
 
     key: str = "declare_battle_action"
     name: str = "Declare Battle Action"
@@ -238,6 +250,13 @@ class DeclareBattleActionAction(Action):
     category: str = "battle"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "aim": Record(BattleAimShape(), optional=True),
+        "technique": Record(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
+    }
 
     def execute(
         self,
@@ -283,6 +302,9 @@ class DeclareBattleActionAction(Action):
         except Technique.DoesNotExist:
             return ActionResult(success=False, message="Technique not found.")
 
+        aim = kwargs.get("aim")
+        if isinstance(aim, battle_shapes.BattleAim):
+            kwargs = {**kwargs, **aim.kwargs()}
         action_kind = kwargs.get("action_kind", BattleActionKind.STRIKE)
         target_unit = kwargs.get("target_unit")
         target_ally = kwargs.get("target_ally")
@@ -321,6 +343,16 @@ class DeclareBattleActionAction(Action):
 @dataclass
 class ChallengeChampionDuelAction(Action):
     """Issue a Champion duel at a BattlePlace against a GM-authored boss (#1710)."""
+
+    # Typed, ``duel <front> vs <boss name>``; the web names the front's id and the opponent.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "place": Record(
+            battle_shapes.my_front(),
+            kwarg_for_web="battle_place_id",
+            wire=IdUnder("battle_place_id"),
+        ),
+        "boss": Text(optional=True),
+    }
 
     key: str = "challenge_champion_duel"
     name: str = "Challenge Champion Duel"
@@ -362,6 +394,8 @@ class ChallengeChampionDuelAction(Action):
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
 
         opponent_kwargs = dict(kwargs.get("opponent_kwargs") or {})
+        if kwargs.get("boss"):
+            opponent_kwargs = {"name": kwargs["boss"], "max_health": 300, "threat_pool": None}
         threat_pool_id = opponent_kwargs.get("threat_pool")
         if threat_pool_id is not None:
             try:
@@ -397,6 +431,14 @@ class OpenPlaceEncounterAction(Action):
     ``EnlistBattleParticipantAction``). Thin wrapper over
     ``world.battles.services.open_place_encounter``.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "place": Record(
+            battle_shapes.run_front(),
+            kwarg_for_web="battle_place_id",
+            wire=IdUnder("battle_place_id"),
+        ),
+    }
 
     key: str = "open_place_encounter"
     name: str = "Open Front Encounter"
@@ -451,6 +493,14 @@ class JoinPlaceEncounterAction(Action):
     depends on combat, never the reverse, so the stationing check can't live
     there).
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "place": Record(
+            battle_shapes.my_front(),
+            kwarg_for_web="battle_place_id",
+            wire=IdUnder("battle_place_id"),
+        ),
+    }
 
     key: str = "join_place_encounter"
     name: str = "Join Front Encounter"
@@ -530,6 +580,20 @@ class JoinPlaceEncounterAction(Action):
 # ---------------------------------------------------------------------------
 
 _NO_SUCH_BATTLE = "No such battle."
+
+
+def _battle_id(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    kwargs: dict[str, Any],
+) -> object | None:
+    """The battle a staging verb acts on: the one the web names, else the battle the actor
+    staged last (typed lines never name it)."""
+    if kwargs.get("battle_id") is not None:
+        return kwargs["battle_id"]
+    staged = staging_battle(actor)
+    return None if staged is None else staged.pk
+
+
 _NO_SUCH_BLUEPRINT = "No such active battle-map blueprint."
 _NO_SUCH_STORY = "No such story."
 _NO_SUCH_REGION = "No such region."
@@ -579,6 +643,18 @@ class CreateBattleAction(Action):
     stays unreachable by id too, not just hidden from search.
     """
 
+    # ``map`` is the blueprint to stage at creation; the web sends its id as ``blueprint_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "name": Text(),
+        "risk_level": Choice(RiskLevel, optional=True, label="risk"),
+        "map": Record(
+            battle_shapes.blueprint(),
+            optional=True,
+            kwarg_for_web="blueprint_id",
+            wire=IdUnder("blueprint_id"),
+        ),
+    }
+
     key: str = "create_battle"
     name: str = "Create Battle"
     icon: str = "flag"
@@ -600,7 +676,6 @@ class CreateBattleAction(Action):
         from world.battles.exceptions import BattleStagingError  # noqa: PLC0415
         from world.battles.models import BattleMapBlueprint  # noqa: PLC0415
         from world.battles.staging import stage_battle  # noqa: PLC0415
-        from world.combat.constants import RiskLevel  # noqa: PLC0415
         from world.scenes.models import SceneParticipation  # noqa: PLC0415
         from world.stories.models import Story  # noqa: PLC0415
 
@@ -677,6 +752,13 @@ class StageBattleMapAction(Action):
     battle. Wraps ``world.battles.staging.instantiate_battle_blueprint``.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "blueprint": Record(
+            battle_shapes.blueprint(), kwarg_for_web="blueprint_id", wire=IdUnder("blueprint_id")
+        ),
+        "replace": Flag(),
+    }
+
     key: str = "stage_battle_map"
     name: str = "Stage Battle Map"
     icon: str = "map"
@@ -696,7 +778,9 @@ class StageBattleMapAction(Action):
         from world.battles.models import Battle, BattleMapBlueprint  # noqa: PLC0415
         from world.battles.staging import instantiate_battle_blueprint  # noqa: PLC0415
 
-        battle_id = kwargs.get("battle_id")
+        battle_id = _battle_id(actor, kwargs)
+        if battle_id is None:
+            return ActionResult(success=False, message=_NO_BATTLE_STAGED)
         try:
             battle = Battle.objects.select_related("scene").get(pk=battle_id)
         except (Battle.DoesNotExist, TypeError, ValueError):
@@ -735,6 +819,22 @@ class SpawnBattleUnitsAction(Action):
     server-side to ``MAX_TEMPLATE_SPAWN`` by that service.
     """
 
+    # The side is typed as its role (``side=attacker``) in the staging battle; the web sends
+    # ``side_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "template": Record(
+            battle_shapes.template(), kwarg_for_web="template_id", wire=IdUnder("template_id")
+        ),
+        "place": Record(
+            battle_shapes.run_front(),
+            optional=True,
+            kwarg_for_web="place_id",
+            wire=IdUnder("place_id"),
+        ),
+        "side": Choice(BattleSideRole, optional=True),
+        "count": Number(minimum=1, optional=True),
+    }
+
     key: str = "spawn_battle_units"
     name: str = "Spawn Battle Units"
     icon: str = "users"
@@ -758,7 +858,9 @@ class SpawnBattleUnitsAction(Action):
         )
         from world.battles.staging import spawn_units_from_template  # noqa: PLC0415
 
-        battle_id = kwargs.get("battle_id")
+        battle_id = _battle_id(actor, kwargs)
+        if battle_id is None:
+            return ActionResult(success=False, message=_NO_BATTLE_STAGED)
         try:
             battle = Battle.objects.select_related("scene").get(pk=battle_id)
         except (Battle.DoesNotExist, TypeError, ValueError):
@@ -774,8 +876,9 @@ class SpawnBattleUnitsAction(Action):
             return ActionResult(success=False, message=_NO_SUCH_TEMPLATE)
 
         side_id = kwargs.get("side_id")
+        side_filter = {"pk": side_id} if side_id is not None else {"role": kwargs.get("side")}
         try:
-            side = BattleSide.objects.get(pk=side_id, battle=battle)
+            side = BattleSide.objects.get(battle=battle, **side_filter)
         except (BattleSide.DoesNotExist, TypeError, ValueError):
             return ActionResult(success=False, message=_NO_SUCH_SIDE)
 
@@ -814,6 +917,19 @@ class EnlistBattleParticipantAction(Action):
     ``unique_battle_participant`` constraint's IntegrityError.
     """
 
+    # Typed, ``enlist <character>=<side>[, <front>]``: the character as a GM tool names one, the
+    # side by its role. The web sends ``character_sheet_id``, ``side_id`` and ``place_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(RealPerson(GMLevel.JUNIOR), optional=True),
+        "side": Choice(BattleSideRole, optional=True),
+        "place": Record(
+            battle_shapes.run_front(),
+            optional=True,
+            kwarg_for_web="place_id",
+            wire=IdUnder("place_id"),
+        ),
+    }
+
     key: str = "enlist_battle_participant"
     name: str = "Enlist Battle Participant"
     icon: str = "user-plus"
@@ -838,7 +954,9 @@ class EnlistBattleParticipantAction(Action):
         from world.battles.services import enlist_participant  # noqa: PLC0415
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
-        battle_id = kwargs.get("battle_id")
+        battle_id = _battle_id(actor, kwargs)
+        if battle_id is None:
+            return ActionResult(success=False, message=_NO_BATTLE_STAGED)
         try:
             battle = Battle.objects.select_related("scene").get(pk=battle_id)
         except (Battle.DoesNotExist, TypeError, ValueError):
@@ -847,15 +965,21 @@ class EnlistBattleParticipantAction(Action):
         if not _actor_may_gm_battle(actor, battle):
             return ActionResult(success=False, message=_NO_GM_PERMISSION)
 
-        character_sheet_id = kwargs.get("character_sheet_id")
+        person = kwargs.get("character")
+        character_sheet_id = (
+            person.character.pk
+            if isinstance(person, PersonInput)
+            else kwargs.get("character_sheet_id")
+        )
         try:
             character_sheet = CharacterSheet.objects.get(pk=character_sheet_id)
         except (CharacterSheet.DoesNotExist, TypeError, ValueError):
             return ActionResult(success=False, message="No such character sheet.")
 
         side_id = kwargs.get("side_id")
+        side_filter = {"pk": side_id} if side_id is not None else {"role": kwargs.get("side")}
         try:
-            side = BattleSide.objects.get(pk=side_id, battle=battle)
+            side = BattleSide.objects.get(battle=battle, **side_filter)
         except (BattleSide.DoesNotExist, TypeError, ValueError):
             return ActionResult(success=False, message=_NO_SUCH_SIDE)
 
@@ -898,6 +1022,8 @@ class BrowseBattleCatalogAction(Action):
     since the staging services underneath (Task 2) deliberately do not check
     it themselves.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {"term": Text(optional=True)}
 
     key: str = "browse_battle_catalog"
     name: str = "Browse Battle Catalog"
@@ -942,4 +1068,87 @@ class BrowseBattleCatalogAction(Action):
             message = f"No catalog entries matched {term!r}." if term else "The catalog is empty."
             return ActionResult(success=True, message=message)
 
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class BattleStatusAction(Action):
+    """Show the battle the actor fights in: side, victory points, front and round."""
+
+    key: str = "battle_status"
+    name: str = "Battle Status"
+    icon: str = "flag"
+    category: str = "battle"
+    target_type: TargetType = TargetType.SELF
+    costs_turn: bool = False
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        participant = battle_shapes.participant_of(actor)
+        if participant is None:
+            return ActionResult(
+                success=True, message="You are not currently enlisted in any active battle."
+            )
+        battle = participant.battle
+        current_round = battle.current_round
+        lines = [
+            f"Battle: {battle.name}",
+            f"Side: {participant.side.get_role_display()}",
+            f"VP: {participant.side.victory_points} / {participant.side.victory_threshold}",
+        ]
+        if participant.place:
+            lines.append(f"Front: {participant.place.name}")
+        if current_round is not None:
+            lines.append(
+                f"Round {current_round.round_number}: {current_round.get_status_display()}"
+            )
+        else:
+            lines.append("No active round.")
+        if battle.is_paused:
+            lines.append("Status: PAUSED (a participant recently disconnected)")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ListPlaceEncountersAction(Action):
+    """List the fronts of the actor's battle that have a fight open, with its status."""
+
+    key: str = "list_place_encounters"
+    name: str = "List Front Encounters"
+    icon: str = "swords"
+    category: str = "battle"
+    target_type: TargetType = TargetType.SELF
+    costs_turn: bool = False
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.battles.models import BattlePlace  # noqa: PLC0415
+
+        participant = battle_shapes.participant_of(actor)
+        if participant is None:
+            return ActionResult(success=False, message=_NOT_IN_BATTLE)
+        places = (
+            BattlePlace.objects.filter(battle=participant.battle, combat_encounter__isnull=False)
+            .select_related("combat_encounter")
+            .order_by("name")
+        )
+        if not places:
+            return ActionResult(
+                success=True, message="No encounters are open at any front in this battle."
+            )
+        lines = ["Open encounters:"]
+        for place in places:
+            enc = place.combat_encounter
+            lines.append(
+                f"  {place.name}: {enc.get_status_display()}"
+                f" ({enc.participants.count()} participants)"
+            )
         return ActionResult(success=True, message="\n".join(lines))

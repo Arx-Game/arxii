@@ -40,6 +40,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import CombatManeuver, ParticipantStatus, RiskLevel
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -73,7 +74,7 @@ def _clean_block_result(
 
 @tag("postgres")  # apply_condition (capability grant) uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeBestOfCheckRealPathTest(TestCase):
+class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
     """The Melee-Defense twin is reachable through a condition-granted guardian.
 
     Builds a guardian granted the ``telekinesis`` interpose capability via a
@@ -178,7 +179,9 @@ class InterposeBestOfCheckRealPathTest(TestCase):
         # can't rely on the dead name-match).
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name=f"TelekineticGuardian-{guardian.id}")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(guardian, grant_template)
 
         # Stat the guardian per this branch.

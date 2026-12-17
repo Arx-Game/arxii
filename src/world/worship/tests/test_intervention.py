@@ -538,14 +538,3 @@ class DeliveryAndFailureTests(InterventionTestBase):
             maybe_fire_divine_intervention(self.praying.character)
 
         self.assertIn("Divine intercession failed", logged.output[0])
-
-    def test_a_prayed_for_name_may_have_spaces_in_either_part(self) -> None:
-        from commands.worship import _split_prayed_for
-
-        self.being.name = "Old Grey Shepherd"
-        self.being.save(update_fields=["name"])
-
-        self.assertEqual(
-            _split_prayed_for("Wat Tyler Old Grey Shepherd"), ("Wat Tyler", "Old Grey Shepherd")
-        )
-        self.assertEqual(_split_prayed_for("Hobb Nowhere"), ("Hobb", "Nowhere"))

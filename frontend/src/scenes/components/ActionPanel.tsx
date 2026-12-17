@@ -12,9 +12,11 @@ import {
   useCastableTechniques,
   useAvailableActionsQuery,
   availableActionsKeys,
+  fetchPeopleHere,
+  peopleHereKeys,
   toastDispositionMessage,
 } from '../actionQueries';
-import { fetchScene, sceneKeys } from '../queries';
+import { sceneKeys } from '../queries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
@@ -55,7 +57,6 @@ import {
   type CastResponse,
   type CastPullRequestBody,
 } from '../actionTypes';
-import type { SceneDetail, SceneParticipant } from '../types';
 import { SoulfrayWarning } from './SoulfrayWarning';
 import { SoulfrayAcceptGate } from '@/combat/components/SoulfrayAcceptGate';
 import { TargetPicker, type TargetCandidate } from './TargetPicker';
@@ -251,11 +252,12 @@ export function ActionPanel({ sceneId }: Props) {
   // seam, never a scene action request: it has no target to ask (#4606).
   const { mutateAsync: dispatchChallenge } = useDispatchPlayerAction(characterId ?? 0);
 
-  // Scene participants — used as candidates when a targeted action is selected.
-  const { data: scene } = useQuery<SceneDetail>({
-    queryKey: sceneKeys.detail(sceneId),
-    queryFn: () => fetchScene(sceneId),
-    enabled: open,
+  // The people she sees here, listed by the server: the candidates when a targeted action is
+  // selected. The browser never decides who may be targeted.
+  const { data: peopleHere } = useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: open && characterId !== null && characterId > 0,
   });
 
   // Castable techniques for the standalone cast flow.
@@ -713,13 +715,12 @@ export function ActionPanel({ sceneId }: Props) {
   }
 
   // ------------------------------------------------------------------------
-  // Target candidates from scene participants
+  // Target candidates: the people the server lists
   // ------------------------------------------------------------------------
 
   const candidates: TargetCandidate[] = useMemo(() => {
-    const participants: SceneParticipant[] = scene?.participants ?? [];
-    return participants.map((p) => ({ id: p.id, name: p.name }));
-  }, [scene]);
+    return (peopleHere ?? []).map((person) => ({ id: person.persona_id, name: person.name }));
+  }, [peopleHere]);
 
   // ------------------------------------------------------------------------
   // Render
@@ -1341,11 +1342,6 @@ export function ActionPanel({ sceneId }: Props) {
             selectedTechnique.target_spec ?? {
               kind: 'persona',
               cardinality: 'single',
-              filters: {
-                in_same_scene: true,
-                exclude_self: false,
-                must_be_conscious: false,
-              },
             }
           }
           candidates={candidates}

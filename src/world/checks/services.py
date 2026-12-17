@@ -34,7 +34,6 @@ from world.checks.types import (
     round_half_up,
 )
 from world.classes.models import PathAspect
-from world.fatigue.constants import EFFORT_CHECK_MODIFIER
 from world.progression.models import CharacterPathHistory
 from world.progression.services.skill_development import (
     award_check_development,
@@ -563,16 +562,15 @@ def load_difficulty_tables() -> DifficultyTables:
 
 
 def _level_baseline_or_zero(level: int, table: BaselineTable | None = None) -> int:
-    """The CHECK lane's baseline at ``level``, or 0 where the ladder has nothing to give.
+    """The CHECK lane's baseline at ``level``, or 0 where the ladder has nothing to scale against.
 
-    A level below 1 (a level-0 or brand-new character) is below the first baseline row and
-    reads 0, as does a database with no CHECK baseline rows at all: nothing is authored, so
-    there is nothing to scale against (an empty ``PointConversionRange`` converts to 0 the
-    same way). Otherwise ``BaselineTable.baseline``: the level's own row, else the highest
-    row below it, so a level above the top row reads the top row.
+    ``BaselineTable.baseline``: level 0 is 0, a level below 0 mirrors its positive twin
+    (``-n`` reads ``-baseline(n)``), and a positive level reads the row authored at exactly that
+    level. A database with no CHECK baseline rows at all reads 0 for every level: nothing is
+    authored, so there is nothing to scale against (an empty ``PointConversionRange`` converts
+    to 0 the same way). Raises ``ModifierConfigError`` when the lane has rows and ``level`` has
+    none of its own, so a level past the top row is an error and nothing fills it in.
     """
-    if level < 1:
-        return 0
     if table is None:
         table = load_baselines()
     if not table.levels:
@@ -585,13 +583,13 @@ def level_strength(level: int, tables: DifficultyTables | None = None) -> int:
 
     What an NPC of ``level`` opposes with and what a staff-set difficulty level asks of the
     roller: ``_level_baseline_or_zero`` plus ``tier_bonus``, the bonus of every ``LevelTier``
-    the level has reached, added in full. 0 wherever the baseline is 0 (a level below 1, or no
+    the level has reached, added in full. A level below 0 mirrors the level above it:
+    ``level_strength(-n) == -level_strength(n)``. 0 wherever the baseline is 0 (level 0, or no
     baseline rows), so a "no difficulty" level never picks up a tier. The one place a baseline
     and its tier jump are added: read it, never add ``level_baseline`` and ``tier_bonus`` by
     hand. A loop passes one ``tables`` (``load_difficulty_tables``) so the rows load once.
+    Raises ``ModifierConfigError`` when a level past the authored rows is asked for.
     """
-    if level < 1:
-        return 0
     if tables is None:
         tables = load_difficulty_tables()
     baseline = _level_baseline_or_zero(level, tables.baselines)
@@ -606,10 +604,10 @@ def difficulty_points(level: int, tables: DifficultyTables | None = None) -> int
     Every authored base difficulty (a lock, a cure, a recipe, a mission move) is a level, and
     a level is where its rank starts: its CHECK baseline plus its tier jump (``tier_bonus``).
     Level 0 means "no difficulty" and reads 0 points, so a row authored at 0 still asks nothing
-    of the roller. A level above the top baseline reads the top baseline; a database with no
-    baseline rows reads 0 (see ``_level_baseline_or_zero``). Callers pass the result as
-    ``target_difficulty``. A loop over many levels passes one ``tables``
-    (``load_difficulty_tables``) so the rows load once; a level below 1 reads no table at all.
+    of the roller, and a level below 0 mirrors the level above it. A level past the top
+    baseline raises ``ModifierConfigError``; a database with no baseline rows reads 0 (see
+    ``_level_baseline_or_zero``). Callers pass the result as ``target_difficulty``. A loop over
+    many levels passes one ``tables`` (``load_difficulty_tables``) so the rows load once.
     """
     return level_strength(level, tables)
 
@@ -622,17 +620,20 @@ def difficulty_step_points(
     A per-step increment, or a difficulty added on top of another one, is a share of one
     level's width: ``tenths`` of ten make a whole level's width at ``at_level``. The caller
     names the level the increment sits on (the base difficulty's level, the opposing level,
-    the character's own level). A level below 1 uses level 1's width, so an increment on a
-    "no difficulty" base still means something; a database with no baseline rows reads 0.
-    Rounded half up, so 0 tenths is 0 points and any positive increment keeps its sign. A loop
-    passes one ``tables`` (``load_difficulty_tables``) so the baseline rows load once.
+    the character's own level). The width is read at exactly ``at_level``: level 0 reads the
+    step from 0 to level 1, and a level ``-n`` reads the same width as level ``n``, so an
+    increment on a "no difficulty" base still means something and one below 0 mirrors the one
+    above. A database with no baseline rows reads 0; a level with rows whose step is missing
+    raises ``ModifierConfigError``. Rounded half up, so 0 tenths is 0 points and any positive
+    increment keeps its sign. A loop passes one ``tables`` (``load_difficulty_tables``) so the
+    baseline rows load once.
     """
     if tenths == 0:
         return 0
     table = load_baselines() if tables is None else tables.baselines
-    if len(table.levels) < _MIN_BASELINE_ROWS_FOR_WIDTH:
+    if not table.levels:
         return 0
-    return round_half_up(Decimal(tenths) * table.width(max(at_level, 1)) / 10)
+    return round_half_up(Decimal(tenths) * table.width(at_level) / 10)
 
 
 def difficulty_level_for_points(points: int) -> int:
@@ -669,9 +670,10 @@ def level_points(
     share 0.5 and a level-11 baseline of 98 the share term is 49. Rounded half up. The tier
     jump (``tier_bonus``, #5093) is added in full and is not multiplied by the share, so
     crossing into a new tier is worth the row's whole bonus. 0 at level 0 and on a database
-    with no baseline rows (see ``_level_baseline_or_zero``). A caller valuing many levels (the
-    tuning dashboard's Scaling settings panel) passes one ``tables`` (``load_difficulty_tables``)
-    and the ``level_share`` it read, so nothing loads per level; by default both are read here.
+    with no baseline rows (see ``_level_baseline_or_zero``, which raises for a level past the
+    top row). A caller valuing many levels (the tuning dashboard's Scaling settings panel)
+    passes one ``tables`` (``load_difficulty_tables``) and the ``level_share`` it read, so
+    nothing loads per level; by default both are read here.
     """
     baseline = _level_baseline_or_zero(level, None if tables is None else tables.baselines)
     if baseline == 0:
@@ -735,7 +737,9 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         from world.magic.audere import audere_check_level_bonus  # noqa: PLC0415
 
         level = get_character_path_level(character) + audere_check_level_bonus(character)
-    effort_modifier = EFFORT_CHECK_MODIFIER.get(effort_level, 0) if effort_level else 0
+    from world.fatigue.services import effort_check_modifier  # noqa: PLC0415 - imports us
+
+    effort_modifier = effort_check_modifier(effort_level) if effort_level else 0
 
     trait_points = _calculate_trait_points(
         handler, check_type, stat_override=stat_override, extra_traits=extra_traits
@@ -1679,12 +1683,13 @@ def _capability_point_allocation(
     per-row in the provenance path, which could diverge from the roll path's
     single truncation — see #2505 review fix).
 
-    1. Raw per-row products: ``weight * (effective_value - innate_baseline)`` (Decimal).
-       Scoring DEVIATION from the innate baseline (#2704, D3) rather than the raw
-       value means an unimpaired character contributes exactly 0, so authoring a
-       capability onto many check types inflates none of them; impairment goes
-       negative and superhuman capacity goes positive. For a capability with
-       ``innate_baseline == 0`` this is arithmetically identical to the raw value.
+    1. Raw per-row products: ``weight * capability_points_from_innate`` (Decimal), where
+       the points are ``levels_to_points(level - innate_level, holder_level=<the
+       character's level>)`` (#5350). Scoring DEVIATION from the innate level (#2704, D3)
+       rather than the raw value means an unimpaired character contributes exactly 0, so
+       authoring a capability onto many check types inflates none of them; impairment goes
+       negative and superhuman capacity goes positive, each walking the authored CHECK rows
+       (a one-level penalty is one step down the curve, not a flat number of points).
     2. ``truncated_total = int(sum(raw_products))`` — truncated toward zero ONCE,
        matching ``CheckTypeCapabilityModifier.weight``'s help_text.
     3. The truncated total is allocated back across rows by **largest remainder**:
@@ -1711,7 +1716,7 @@ def _capability_point_allocation(
         AFTER allocation (not before — a row can be nonzero pre-allocation and
         land on zero, or vice versa).
     """
-    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+    from world.conditions.services import capability_points_from_innate  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext  # noqa: PLC0415
 
     trait_ids = [row.trait_id for row in check_type.cached_trait_rows]
@@ -1720,10 +1725,7 @@ def _capability_point_allocation(
 
     raw_products: list[Decimal] = [
         row.weight
-        * (
-            get_effective_capability_value(character_sheet, row.capability, action_ctx=action_ctx)
-            - row.capability.innate_baseline
-        )
+        * capability_points_from_innate(character_sheet, row.capability, action_ctx=action_ctx)
         for row in capability_modifiers
     ]
     truncated_total = int(sum(raw_products)) if raw_products else 0
@@ -1758,12 +1760,11 @@ def _calculate_capability_points(
     on a check_type with no authored row for it. When there are no authored rows this
     returns 0 without ever calling the capability oracle (no pointless queries).
 
-    Per row: weight x (get_effective_capability_value(sheet, capability) -
-    capability.innate_baseline) — scoring deviation from the innate baseline
-    (#2704, D3), not the raw agency-oracle value (innate baseline + CharacterModifier
-    + condition contributions + passive grants), so an unimpaired character
-    contributes exactly 0. Summed across rows, then truncated toward zero ONCE via
-    ``_capability_point_allocation`` (matches CheckTypeCapabilityModifier.weight's
+    Per row: weight x ``capability_points_from_innate(sheet, capability)`` — the levels the
+    capability stands above or below its innate level, as check points from the
+    character's own level (#2704, D3; #5350), not the raw agency-oracle value, so an
+    unimpaired character contributes exactly 0. Summed across rows, then truncated toward zero
+    ONCE via ``_capability_point_allocation`` (matches CheckTypeCapabilityModifier.weight's
     help_text), analogous to how trait/aspect points truncate.
 
     A character with no CharacterSheet (``sheet_data``) contributes 0 and never raises —
@@ -2010,6 +2011,7 @@ def compute_resist_increment(
         Non-negative integer representing the difficulty increment from resistance.
     """
     from world.checks.models import CheckType  # noqa: PLC0415
+    from world.fatigue.services import effort_check_modifier  # noqa: PLC0415 - imports us
 
     composure_check_type = CheckType.objects.filter(name="Composure", is_active=True).first()
     if composure_check_type is None:
@@ -2021,7 +2023,7 @@ def compute_resist_increment(
     rating = compute_obstacle_rating(
         defender_character,
         composure_check_type,
-        extra_modifiers=EFFORT_CHECK_MODIFIER.get(resist_effort_level, 0),
+        extra_modifiers=effort_check_modifier(resist_effort_level),
         level_override=level_override,
         stat_override=stat_override,
     )

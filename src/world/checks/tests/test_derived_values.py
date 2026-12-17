@@ -43,10 +43,14 @@ class DerivedValueTests(SimpleTestCase):
             fractions=_FRACTIONS,
             baselines=BaselineTable(levels=(1, 2, 3), baselines=(10, 30, 40)),
         )
-        # Level 1 is 20 wide, level 2 is 10 wide, and level 9 reuses the top row's 10.
+        # Level 1 is 20 wide and level 2 is 10 wide. Nothing reuses the top row's width (#5350):
+        # level 3, the top row, has no row above it to step to, and level 9 has no row at all.
         self.assertEqual(table.value(1, ModifierSize.LARGE), 10)
         self.assertEqual(table.value(2, ModifierSize.LARGE), 5)
-        self.assertEqual(table.value(9, ModifierSize.LARGE), 5)
+        with self.assertRaises(ModifierConfigError):
+            table.value(3, ModifierSize.LARGE)
+        with self.assertRaises(ModifierConfigError):
+            table.value(9, ModifierSize.LARGE)
 
     def test_an_override_row_at_the_exact_level_wins(self) -> None:
         table = ValueTable(

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, tag
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.conditions.constants import BreakFreeMode
@@ -61,9 +61,11 @@ class BreakFreeActionTest(TestCase):
 
 class RallyActionTest(TestCase):
     def setUp(self):
-        self.target = ObjectDBFactory()
+        # Rallying finds the ally among the people in the room, so both stand in one.
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        self.target = CharacterFactory(location=room)
         CharacterSheetFactory(character=self.target)
-        self.rallier = ObjectDBFactory()
+        self.rallier = CharacterFactory(location=room)
         CharacterSheetFactory(character=self.rallier)
         self.check_type = CheckTypeFactory()
         self.category = ConditionCategoryFactory(alters_behavior=True)
@@ -83,7 +85,7 @@ class RallyActionTest(TestCase):
         from actions.definitions.conditions import rally
 
         mock_check.return_value = SimpleNamespace(success_level=1, outcome=None)
-        result = rally.run(self.rallier, target=self.target)
+        result = rally.run(self.rallier, person=self.target)
         self.assertTrue(result.success)
         self.instance.refresh_from_db()
         self.assertGreater(self.instance.pending_rally_bonus, 0)
@@ -93,7 +95,7 @@ class RallyActionTest(TestCase):
         from actions.definitions.conditions import rally
 
         mock_check.return_value = SimpleNamespace(success_level=2, outcome=None)
-        result = rally.run(self.rallier, target=self.target)
+        result = rally.run(self.rallier, person=self.target)
         self.assertTrue(result.success)
 
     @tag("regression")
@@ -104,7 +106,7 @@ class RallyActionTest(TestCase):
 
         mock_check.return_value = SimpleNamespace(success_level=2, outcome=None)
         with patch.object(self.target, "msg") as target_msg:
-            result = rally.run(self.rallier, target=self.target)
+            result = rally.run(self.rallier, person=self.target)
 
         self.assertEqual(result.message, "Your Rally is a Critical Success!")
         target_msg.assert_called_once()
@@ -116,7 +118,7 @@ class RallyActionTest(TestCase):
         from actions.definitions.conditions import rally
 
         mock_check.return_value = SimpleNamespace(success_level=0, outcome=None)
-        result = rally.run(self.rallier, target=self.target)
+        result = rally.run(self.rallier, person=self.target)
         self.assertFalse(result.success)
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.pending_rally_bonus, 0)

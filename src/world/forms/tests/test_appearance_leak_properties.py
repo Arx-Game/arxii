@@ -39,7 +39,7 @@ from evennia.objects.models import ObjectDB
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
-from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, GlanceAction, LookAction
+from actions.definitions.perception import GlanceAction, LookAction
 from core.testing import flush_test_caches
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
@@ -447,7 +447,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
         )
         for action in (LookAction(), GlanceAction()):
             result = action.run(viewer, target_persona_id=other.pk)
-            self.assertEqual((result.success, result.message), (False, LOOK_NOT_VISIBLE_MESSAGE))
+            self.assertEqual((result.success, result.message), (False, f"'{other.pk}' not found."))
             self.assertFalse(result.data)
 
     def _check_a_failed_roll_tells_nothing(self, room, sheet, face: dict) -> None:

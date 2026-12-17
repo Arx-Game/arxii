@@ -417,6 +417,13 @@ STANDING_DISFAVOR_CONSENT_CATEGORY_KEY = ANTAGONISM_CATEGORY_KEY
 # ---------------------------------------------------------------------------
 
 
+class AppealVerdict(models.TextChoices):
+    """How leadership answers an open appeal (``appeal resolve``, the web resolve call)."""
+
+    GRANT = "grant", "Grant"
+    DECLINE = "decline", "Decline"
+
+
 class OrgAppealState(models.TextChoices):
     """Lifecycle of an :class:`~world.societies.models.OrgAppeal`.
 

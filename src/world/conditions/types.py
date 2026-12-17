@@ -5,6 +5,7 @@ Dataclasses and type definitions for the conditions service layer.
 """
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import models
@@ -79,21 +80,21 @@ CastApplied = set[tuple[int, int]]
 
 @dataclass(frozen=True)
 class SightValues:
-    """One character's sight capabilities now, on the capability ladder (#5423).
+    """One character's sight capabilities now, as levels on the check curve (#5423, #5350).
 
-    Each is the capability's value from its innate baseline, the conditions up on her and
-    her thread grants. 0 reads nothing of that kind. False when every value is 0.
+    Each is the capability's level from its innate level, the conditions up on her and
+    her thread grants. 0 reads nothing of that kind. False when every level is 0.
     """
 
-    aura_sight: int = 0
-    scar_sight: int = 0
-    perk_sight: int = 0
-    true_sight: int = 0
-    aura_veil: int = 0
+    aura_sight: Decimal = Decimal(0)
+    scar_sight: Decimal = Decimal(0)
+    perk_sight: Decimal = Decimal(0)
+    true_sight: Decimal = Decimal(0)
+    aura_veil: Decimal = Decimal(0)
 
-    def value(self, name: str) -> int:
-        """The value of the sight capability called ``name``; 0 for any other name."""
-        return int(getattr(self, name, 0) or 0)
+    def value(self, name: str) -> Decimal:
+        """The level of the sight capability called ``name``; 0 for any other name."""
+        return Decimal(getattr(self, name, 0) or 0)
 
     @property
     def senses(self) -> bool:
@@ -251,6 +252,8 @@ class DamageInteractionResult:
 class ConditionCapabilityContribution:
     """What one active condition adds to one capability, and the marks it carries (#5066).
 
+    ``level_tenths`` is tenths of a level on the check curve (#5350).
+
     ``property_ids`` are the condition template's and its current stage's properties: how
     the condition works, which decides the applications its capability reaches.
     """
@@ -258,15 +261,18 @@ class ConditionCapabilityContribution:
     instance_id: int
     condition_name: str
     capability_id: int
-    value: int
+    level_tenths: int
     property_ids: frozenset[int]
 
 
 @dataclass
 class CapabilityStatus:
-    """Status of a capability for a target, computed from active conditions."""
+    """Status of a capability for a target, computed from active conditions.
 
-    value: int = 0
+    ``level_tenths`` and each contribution are tenths of a level on the check curve (#5350).
+    """
+
+    level_tenths: int = 0
     condition_contributions: list[tuple["ConditionInstance", int]] = field(default_factory=list)
 
 

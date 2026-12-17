@@ -114,9 +114,12 @@ class HiringAnNPC(JourneyCase):
         self.assertIn("No interaction in progress. Use 'hire <name>' to start one.", told)
         self.assertIn("Here: Old Marta", strip_ansi(told))
         for line, reply in (
-            ("hire end", "No interaction is in progress."),
-            ("hire offer 1", "No interaction is in progress."),
-            ("hire Nobody", "No one like that is here, and no NPC role by that name or id."),
+            ("hire end", "That cannot be done now. You are not speaking with anyone."),
+            (
+                f"hire offer {self.letter.pk}",
+                "That cannot be done now. You are not speaking with anyone.",
+            ),
+            ("hire Nobody", "'Nobody' not found."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
 
@@ -124,18 +127,15 @@ class HiringAnNPC(JourneyCase):
         self.assertIn("You begin speaking with Old Marta.", told)
         self.assertIn(f"[#{self.letter.pk}] Carry a letter (final) [mission]", told)
         self.assertIn(
-            "You already have an interaction in progress. Use 'hire end' first.",
+            "That cannot be done now. You are already speaking with someone; end that first.",
             self.telnet(self.ysmay, "hire Old Marta"),
         )
         told = strip_ansi(self.telnet(self.ysmay, "hire"))
         self.assertIn("Speaking with Barkeep", told)
         self.assertIn("rapport 0", told)
         self.assertIn("Carry a letter", told)
-        self.assertIn(
-            "Usage: hire offer <offer id> [acknowledge_risk=yes]",
-            self.telnet(self.ysmay, "hire offer soon"),
-        )
-        self.assertIn("That offer was not found.", self.telnet(self.ysmay, "hire offer 99999"))
+        self.assertIn("'soon' not found.", self.telnet(self.ysmay, "hire offer soon"))
+        self.assertIn("'99999' not found.", self.telnet(self.ysmay, "hire offer 99999"))
         # An offer of another role is not this barkeep's to give.
         elsewhere = mission_offer(NPCRoleFactory(name="Smith"), label="Shoe a horse")
         self.assertIn(
@@ -167,19 +167,17 @@ class HiringAnNPC(JourneyCase):
         self.telnet(self.ysmay, "hire Old Marta")
         told = self.telnet(self.ysmay, f"hire offer {marsh.pk}")
         self.assertIn("This job is dangerous (risk tier 3). At stake:", told)
-        self.assertIn("Accept again with acknowledge_risk=yes to take the job anyway.", told)
+        self.assertIn("Accept again with the /confirm switch to take the job anyway.", told)
         self.assertFalse(MissionInstance.objects.filter(source_offer=marsh).exists())
         self.assertIn(
             "Mission 'Cross the marsh' accepted.",
-            self.telnet(self.ysmay, f"hire offer {marsh.pk} acknowledge_risk=yes"),
+            self.telnet(self.ysmay, f"hire/confirm offer {marsh.pk}"),
         )
         self.assertTrue(MissionInstance.objects.filter(source_offer=marsh).exists())
 
     def test_a_named_npc_remembers_her(self) -> None:
         gerald = PersonaFactory(name="Gerald")
-        self.assertIn(
-            "Could not find persona 'Nobody'.", self.telnet(self.ysmay, "hire Barkeep as Nobody")
-        )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "hire Barkeep as Nobody"))
         self.assertIn(
             "You begin speaking with Gerald.", self.telnet(self.ysmay, "hire Barkeep as Gerald")
         )
@@ -195,17 +193,14 @@ class HiringAnNPC(JourneyCase):
             self.letter, self.ysmay.sheet_data.primary_persona, message="Come at once."
         )
         for line, reply in (
-            ("hire accept", "Usage: hire accept <summons-id> [confirm]"),
-            ("hire decline", "Usage: hire decline <summons-id>"),
-            (
-                "hire accept soon",
-                "Usage: hire accept <summons-id> [confirm] / hire decline <summons-id>",
-            ),
-            ("hire accept 99999", "No summons #99999 found."),
+            ("hire accept", "hire[/confirm] accept <summons>"),
+            ("hire decline", "hire decline <summons>"),
+            ("hire accept soon", "'soon' not found."),
+            ("hire accept 99999", "'99999' not found."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertIn(
-            f"Summons #{summons.pk} is not directed at you.",
+            f"'{summons.pk}' not found.",
             self.telnet(hobb, f"hire accept {summons.pk}"),
         )
         told = self.telnet(self.ysmay, f"hire accept {summons.pk}")
@@ -214,7 +209,7 @@ class HiringAnNPC(JourneyCase):
         self.assertEqual(run.accepted_as_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(OfferSummons.objects.get(pk=summons.pk).status, SummonsStatus.ACCEPTED)
         self.assertIn(
-            f"Summons #{summons.pk} is already accepted.",
+            "This summons is already accepted.",
             self.telnet(self.ysmay, f"hire decline {summons.pk}"),
         )
 
@@ -244,7 +239,7 @@ class PlayingAtTheTable(JourneyCase):
     def test_a_hand_is_played_and_the_pot_paid(self) -> None:
         self.assertIn("There's no open game here.", self.telnet(self.ysmay, "wager"))
         self.assertIn(
-            "There's no open game here. Start one with 'wager open <name>=<ante>'.",
+            "That cannot be done now. No game is open here.",
             self.telnet(self.hobb, "wager roll"),
         )
         self.assertIn(
@@ -299,12 +294,12 @@ class PlayingAtTheTable(JourneyCase):
         self.assertEqual(balance_of(self.ysmay), 100)
 
         for line, reply in (
-            ("wager open Not A Real Game=10", "No such game: 'Not A Real Game'."),
-            (f"wager open {DICE_GAME_NAME}=ten", "The ante must be a whole number of coppers."),
-            (f"wager open {DICE_GAME_NAME}", "Usage: wager open <game name>=<ante>"),
-            ("wager frob", "Usage:\n  wager  |  wager open <game name>=<ante>"),
+            ("wager open Not A Real Game=10", "'Not A Real Game' not found."),
+            (f"wager open {DICE_GAME_NAME}=ten", "'ante' must be a whole number of 1 or more."),
+            (f"wager open {DICE_GAME_NAME}", "wager open <game>=<ante>"),
+            ("wager frob", "wager open <game>=<ante>"),
             (f"wager open {DICE_GAME_NAME}=900", "That ante is outside the game's allowed range."),
-            ("wager join", "There's no open game here."),
+            ("wager join", "That cannot be done now. No game is open here."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertEqual(GameSession.objects.count(), 1)
@@ -321,7 +316,9 @@ class PlayingAtTheTable(JourneyCase):
 
     def test_an_empty_purse_and_the_wrong_room(self) -> None:
         maud = self.make_player("Maud", room=self.tavern)
-        self.assertIn("You aren't at a place.", self.telnet(maud, "wager"))
+        self.assertIn(
+            "That cannot be done now. You are not at a place.", self.telnet(maud, "wager")
+        )
         self.telnet(maud, "places join The Rowdy Table")
         self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
         fund(maud, 5)
@@ -383,21 +380,20 @@ class CraftingAtTheBench(JourneyCase):
         self.watch(self.ysmay)
 
     def test_a_facet_is_worked_in_and_out(self) -> None:
-        sword = self.sword_object.pk
+        sword = f"#{self.sword.pk}"
+        self.assertIn("craft facet <facet> on <item>", self.telnet(self.ysmay, "craft"))
         for line, reply in (
-            ("craft", "Usage: craft facet <name> item=<id>"),
-            ("craft bogus", "Unknown craft action 'bogus'."),
-            ("craft facet Glow", "Usage: craft facet <name> item=<id>"),
-            ("craft facet Glow item=abc", "Usage: craft facet <name> item=<id>"),
-            ("craft facet Glow item=99999", "You aren't holding that item."),
-            (f"craft facet Glow item={self.loose_stone.pk}", "That isn't an item."),
-            (f"craft facet Glow item={self.rock.pk}", "That isn't an item."),
-            (f"craft facet Nothing item={sword}", "No facet called 'Nothing'."),
-            (f"craft quote item={sword}", "Usage: craft facet <name> item=<id>"),
-            (f"craft quote style=Nothing item={sword}", "No style called 'Nothing'."),
+            ("craft bogus", "craft facet <facet> on <item>"),
+            ("craft facet Glow", "craft facet <facet> on <item>"),
+            ("craft facet Glow on nonesuch", "'nonesuch' not found."),
+            ("craft facet Glow on loose stone", "'loose stone' not found."),
+            ("craft facet Glow on rock", "'rock' not found."),
+            (f"craft facet Nothing on {sword}", "'Nothing' not found."),
+            (f"craft quote item={sword}", "Choose a target first."),
+            (f"craft quote style=Nothing item={sword}", "'Nothing' not found."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
-        # An unknown or unheld id is the command's one line, never Evennia's as well.
+        # A name that finds nothing is the one shared line, never Evennia's as well.
         self.assertNotTold(self.ysmay, "Could not find")
         self.assertIn(
             "Affordable: True. Max quality tier: Fine.",
@@ -407,31 +403,31 @@ class CraftingAtTheBench(JourneyCase):
         with force_check_outcome(self.botch):
             self.assertIn(
                 "The work fails; Glow does not take.",
-                self.telnet(self.ysmay, f"craft facet Glow item={sword}"),
+                self.telnet(self.ysmay, f"craft facet Glow on {sword}"),
             )
         self.assertFalse(ItemFacet.objects.filter(item_instance=self.sword).exists())
         with force_check_outcome(self.ok):
             self.assertIn(
                 "You work Glow into plain sword (Common quality).",
-                self.telnet(self.ysmay, f"craft facet Glow item={sword}"),
+                self.telnet(self.ysmay, f"craft facet Glow on {sword}"),
             )
         attached = ItemFacet.objects.get(item_instance=self.sword, facet=self.glow)
         self.assertEqual(attached.attachment_quality_tier.name, "Common")
         self.assertIn(
             "That facet is already attached to this item.",
-            self.telnet(self.ysmay, f"craft facet Glow item={sword}"),
+            self.telnet(self.ysmay, f"craft facet Glow on {sword}"),
         )
         self.assertIn(
             "This item has no remaining facet slots.",
-            self.telnet(self.ysmay, f"craft facet Hum item={sword}"),
+            self.telnet(self.ysmay, f"craft facet Hum on {sword}"),
         )
 
         inherent = ItemFacetFactory(item_instance=self.sword, facet=FacetFactory(name="Steel"))
         inherent.is_inherent = True
         inherent.save(update_fields=["is_inherent"])
         for line, reply in (
-            ("craft removefacet", "Usage: craft removefacet <item_facet id>."),
-            ("craft removefacet 99999", "No such attached facet."),
+            ("craft removefacet", "craft removefacet <facet>"),
+            ("craft removefacet 99999", "'99999' not found."),
             (
                 f"craft removefacet {inherent.pk}",
                 "That facet is part of what this item is, and cannot be removed.",
@@ -444,22 +440,23 @@ class CraftingAtTheBench(JourneyCase):
         )
         self.assertIsNotNone(ItemFacet.objects.get(pk=attached.pk).removed_at)
         self.assertIn(
-            "No such attached facet.", self.telnet(self.ysmay, f"craft removefacet {attached.pk}")
+            f"'{attached.pk}' not found.",
+            self.telnet(self.ysmay, f"craft removefacet {attached.pk}"),
         )
 
     def test_a_style_a_new_blade_and_a_cut_stone(self) -> None:
-        sword = self.sword_object.pk
+        sword = f"#{self.sword.pk}"
         with force_check_outcome(self.ok):
             self.assertIn(
                 "You work Sharp into plain sword (Common quality).",
-                self.telnet(self.ysmay, f"craft style Sharp item={sword}"),
+                self.telnet(self.ysmay, f"craft style Sharp on {sword}"),
             )
         self.assertTrue(
             ItemStyle.objects.filter(item_instance=self.sword, style__name="Sharp").exists()
         )
         self.assertIn(
             "That style is already attached to this item.",
-            self.telnet(self.ysmay, f"craft style Sharp item={sword}"),
+            self.telnet(self.ysmay, f"craft style Sharp on {sword}"),
         )
         self.assertIn(
             "Affordable: True. Max quality tier: Fine.",
@@ -467,13 +464,15 @@ class CraftingAtTheBench(JourneyCase):
         )
 
         self.assertIn(
-            "No craftable template called 'Nothing'.",
+            "'Nothing' not found.",
             self.telnet(self.ysmay, "craft create Nothing"),
         )
         with force_check_outcome(self.ok):
             self.assertIn(
                 "You craft Fang (Common quality).",
-                self.telnet(self.ysmay, "craft create Craftable Dagger=Fang, A thin blade"),
+                self.telnet(
+                    self.ysmay, "craft create Craftable Dagger name=Fang description=A thin blade"
+                ),
             )
         fang = ItemInstance.objects.get(custom_name="Fang")
         self.assertEqual(fang.holder_character_sheet, self.sheet)
@@ -483,7 +482,7 @@ class CraftingAtTheBench(JourneyCase):
         with force_check_outcome(self.botch):
             self.assertIn(
                 "You craft Splinter (Common quality).",
-                self.telnet(self.ysmay, "craft create Craftable Dagger=Splinter"),
+                self.telnet(self.ysmay, "craft create Craftable Dagger name=Splinter"),
             )
         self.assertEqual(
             ItemInstance.objects.get(custom_name="Splinter").quality_tier.name, "Common"
@@ -491,14 +490,14 @@ class CraftingAtTheBench(JourneyCase):
 
         # Until staff author the gem-cut recipe, there is no cutting at all.
         self.assertIn(
-            "Crafting is not available yet.", self.telnet(self.ysmay, f"craft cut item={sword}")
+            "Crafting is not available yet.", self.telnet(self.ysmay, f"craft cut {sword}")
         )
         CraftingRecipeFactory(
             kind=CraftingRecipeKind.GEM_CUT,
             check_type=CheckTypeFactory(name="Enchanting"),
             skill_trait=Trait.objects.get(name="Enchanting"),
         )
-        self.assertIn("That is not a gem.", self.telnet(self.ysmay, f"craft cut item={sword}"))
+        self.assertIn("That is not a gem.", self.telnet(self.ysmay, f"craft cut {sword}"))
         rough = GemGradeFactory(axis=GemAxis.CUT, label="Rough", sort_order=0)
         GemGradeFactory(axis=GemAxis.CUT, label="Brilliant", sort_order=1)
         stone_object = ObjectDBFactory(
@@ -513,13 +512,13 @@ class CraftingAtTheBench(JourneyCase):
         )
         GemInstanceDetailsFactory(item_instance=stone, cut_grade=rough)
         with force_check_outcome(self.ok):
-            told = self.telnet(self.ysmay, f"craft cut item={stone_object.pk}")
+            told = self.telnet(self.ysmay, "craft cut garnet")
         self.assertIn("The cut improves to Brilliant, now worth", told)
         self.assertEqual(stone.gem_or_none.cut_grade.label, "Brilliant")
         with force_check_outcome(self.botch):
             self.assertIn(
                 "The stone shatters! You lose",
-                self.telnet(self.ysmay, f"craft cut item={stone_object.pk}"),
+                self.telnet(self.ysmay, "craft cut garnet"),
             )
         # A bare stone carries no prose or provenance, so the shattering removes it outright.
         self.assertFalse(ItemInstance.objects.filter(pk=stone.pk).exists())
@@ -528,7 +527,7 @@ class CraftingAtTheBench(JourneyCase):
         self.ysmay.location = self.make_room("The Lane")
         self.assertIn(
             "This crafting requires an installed workspace here.",
-            self.telnet(self.ysmay, f"craft facet Glow item={self.sword_object.pk}"),
+            self.telnet(self.ysmay, f"craft facet Glow on #{self.sword.pk}"),
         )
         self.assertFalse(ItemFacet.objects.filter(item_instance=self.sword).exists())
 
@@ -568,12 +567,12 @@ class RunningASpyNetwork(JourneyCase):
     def test_tasks_are_issued_dispatched_and_taken(self) -> None:
         self.assertIn("Your networks report nothing.", self.telnet(self.ysmay, "network"))
         for line, reply in (
-            ("network skulk", "Usage: network |"),
-            ("network issue", "Usage: network issue <template> org=<org>"),
-            ("network issue Nothing org=The Ledger", "No such template or organization."),
-            ("network accept soon", "Usage: network accept <task id>"),
-            ("network accept 99999", "No such task."),
-            ("network assign x", "Usage: network assign <task id> = <agent name>"),
+            ("network issue", "network issue <template> org=<organization>"),
+            ("network issue Nothing org=The Ledger", "'Nothing' not found."),
+            ("network issue Watch the docks org=Nowhere", "'Nowhere' not found."),
+            ("network accept soon", "'soon' not found."),
+            ("network accept 99999", "'99999' not found."),
+            ("network assign x", "network assign <task>=<agent>"),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertIn(
@@ -590,8 +589,7 @@ class RunningASpyNetwork(JourneyCase):
             strip_ansi(self.telnet(self.ysmay, "network")),
         )
         self.assertIn(
-            "Usage: network assign <task id> = <agent name>",
-            self.telnet(self.ysmay, f"network assign {task.pk} = Nobody"),
+            "'Nobody' not found.", self.telnet(self.ysmay, f"network assign {task.pk} = Nobody")
         )
         with force_check_outcome(self.win):
             told = self.telnet(self.ysmay, f"network assign {task.pk} = Wren")
@@ -628,10 +626,7 @@ class RunningASpyNetwork(JourneyCase):
         self.assertEqual(OrgTask.objects.get(pk=errand.pk).status, TaskStatus.ASSIGNED)
 
     def test_a_listener_is_posted_worked_against_and_ushered_out(self) -> None:
-        self.assertIn(
-            "Usage: network post <agent name> (one of your agents)",
-            self.telnet(self.ysmay, "network post Nobody"),
-        )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "network post Nobody"))
         told = self.telnet(self.ysmay, "network post Wren")
         post = ListenerPost.objects.get()
         self.assertIn(f"Wren settles in here, ears open (post #{post.pk}).", told)
@@ -699,17 +694,17 @@ class RunningASpyNetwork(JourneyCase):
             ).exists()
         )
         for line, reply in (
-            ("network plant", "Usage: network plant <post id> <character> = <the lie>"),
-            (f"network plant {post.pk} Nobody = She sold the key", "No such character."),
+            ("network plant", "network plant <post> about <subject>=<content>"),
+            (f"network plant {post.pk} about Nobody = She sold the key", "'Nobody' not found."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))
         self.assertIn(
             "That move is not possible here.",
-            self.telnet(self.ysmay, f"network plant {post.pk} Hobb = He sold the key"),
+            self.telnet(self.ysmay, f"network plant {post.pk} about Hobb = He sold the key"),
         )
         self.assertIn(
             "The lie is seeded. Their next collection will carry it.",
-            self.telnet(self.hobb, f"network plant {post.pk} Ysmay = She sold the key"),
+            self.telnet(self.hobb, f"network plant {post.pk} about Ysmay = She sold the key"),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)
 
@@ -755,8 +750,8 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
 
     def test_a_mask_is_seen_through_or_not(self) -> None:
         for line, reply in (
-            ("identify", "Usage: identify <name>[=<guess>]"),
-            ("identify Nobody", "Could not find 'Nobody'."),
+            ("identify", "identify[/discreet][/tell] <target>"),
+            ("identify Nobody", "'Nobody' not found."),
             ("identify Ysmay", "They wear no mask."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))
@@ -863,8 +858,8 @@ class WalkingAcrossTown(JourneyCase):
 
     def test_she_walks_to_hobb(self) -> None:
         for line, reply in (
-            ("travel", "Travel to whom? (Usage: travel <character name> | travel stop)"),
-            ("travel Nobody", "Could not find 'Nobody'."),
+            ("travel", "travel stop\ntravel <person>"),
+            ("travel Nobody", "'Nobody' not found."),
             ("travel stop", "You aren't traveling anywhere."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))

@@ -489,7 +489,9 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(hobb_post.json(), {"detail": CANNOT_SEE_THEM_MESSAGE})
         self.assertEqual(hobb_post.json(), wat_post.json())
-        self.assertEqual(hobb_dispatch.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        # The dispatch reads the id through the person input: the shared not-found line, quoting
+        # what was sent.
+        self.assertEqual(hobb_dispatch.detail.message, f"'{own_face.pk}' not found.")
         self.assertEqual(hobb_dispatch.detail.message, wat_dispatch.detail.message)
         self.assertEqual(self.requests(), 0)
 
@@ -513,7 +515,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(listed, set())
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.json(), {"detail": CANNOT_SEE_THEM_MESSAGE})
-        self.assertEqual(dispatch.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        self.assertEqual(dispatch.detail.message, f"'{mask.pk}' not found.")
         self.assertEqual(self.listed_for(self.hobb, mask), set())
         self.assertEqual(self.post_request(self.hobb, mask, "flirt").json(), response.json())
         self.assertEqual(self.requests(), 0)
@@ -742,7 +744,7 @@ class ConsentBindsSocialActions(JourneyCase):
         consent_told = self._the_line_a_consent_setting_gives()
         self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
         told = self.telnet(self.ysmay, "mute Hobb=ic")
-        self.assertIn("Muted Hobb (IC, account).", told)
+        self.assertIn("Muted Hobb (IC; account).", told)
 
         mute_told = self.telnet(self.hobb, "flirt Ysmay")
         listed = self.listed(self.hobb, self.ysmay)
@@ -862,8 +864,8 @@ class ConsentBindsSocialActions(JourneyCase):
 
         switch_told = self.telnet(self.hobb, "duel challenge Ysmay")
         block_told = self.telnet(self.hobb, "duel challenge Wat")
-        switch_web = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
-        block_web = self.web(self.hobb, "challenge", target=persona_of(self.wat).pk)
+        switch_web = self.web(self.hobb, "challenge", target_persona_id=persona_of(self.ysmay).pk)
+        block_web = self.web(self.hobb, "challenge", target_persona_id=persona_of(self.wat).pk)
 
         self.assertEqual(switch_told.strip(), NOT_RECEPTIVE_YSMAY)
         self.assertEqual(block_told.strip(), NOT_RECEPTIVE_WAT)
@@ -880,10 +882,10 @@ class ConsentBindsSocialActions(JourneyCase):
         """
         mask = self._ysmay_in_a_mask()
         self.telnet(self.ysmay, "consent off")
-        switch = self.web(self.hobb, "challenge", target=mask.pk)
+        switch = self.web(self.hobb, "challenge", target_persona_id=mask.pk)
         self.telnet(self.ysmay, "consent on")
         self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
-        block = self.web(self.hobb, "challenge", target=mask.pk)
+        block = self.web(self.hobb, "challenge", target_persona_id=mask.pk)
 
         self.assertEqual(switch.detail.message, "a person wearing an Owl Mask is not receptive.")
         self.assertEqual(block.detail.message, switch.detail.message)

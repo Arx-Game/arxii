@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from commands.durance import CmdDurance
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -105,8 +106,8 @@ class DuranceStatusHubTests(TestCase):
             msgs = _run(CmdDurance, self.char)
         combined = "\n".join(msgs)
         # Either "No training site here." (in a room with no site) or
-        # "You are not in a room." (no location at all).
-        has_site_status = "No training site" in combined or "not in a room" in combined
+        # the shared no-room line (no location at all).
+        has_site_status = "No training site" in combined or NOT_IN_ROOM_MESSAGE in combined
         self.assertTrue(has_site_status, f"Expected site status line, got: {combined!r}")
 
     def test_no_intent_declared_shown(self) -> None:
@@ -267,10 +268,19 @@ class DuranceIntentTests(TestCase):
         combined = "\n".join(msgs)
         self.assertIn("Nonexistent Path", combined)
 
+    def test_intent_names_only_a_next_path(self) -> None:
+        """A path that is not among her next options is not found, by name or by number."""
+        elsewhere = PathFactory(name="Elsewhere", stage=PathStage.POTENTIAL)
+        by_name = "\n".join(_run(CmdDurance, self.char, "intent Elsewhere"))
+        by_number = "\n".join(_run(CmdDurance, self.char, f"intent {elsewhere.pk}"))
+        self.assertIn("'Elsewhere' not found.", by_name)
+        self.assertIn(f"'{elsewhere.pk}' not found.", by_number)
+        self.assertFalse(PathIntent.objects.filter(character_sheet=self.sheet).exists())
+
     def test_intent_no_arg_shows_usage(self) -> None:
         msgs = _run(CmdDurance, self.char, "intent")
         combined = "\n".join(msgs)
-        self.assertIn("Usage", combined)
+        self.assertIn("durance intent <path>", combined)
 
 
 class DuranceUnknownSubverbTests(TestCase):
@@ -283,5 +293,4 @@ class DuranceUnknownSubverbTests(TestCase):
     def test_unknown_subverb_shows_error_message(self) -> None:
         msgs = _run(CmdDurance, self.char, "frobnicate")
         combined = "\n".join(msgs)
-        self.assertIn("frobnicate", combined)
-        self.assertIn("Unknown", combined)
+        self.assertIn("durance selectpath <path>", combined)

@@ -57,6 +57,7 @@ from world.mechanics.derived_amount_models import DerivedAmountMixin
 
 if TYPE_CHECKING:
     from world.conditions.handlers import ConditionTemplateReactiveHandler
+    from world.mechanics.models import Property
     from world.scenes.models import Persona
 
 # FK string constants reused across many fields / NaturalKeyConfig dependency
@@ -186,6 +187,16 @@ class CapabilityType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "unimpaired mortal. Foundational capacities (awareness, movement, "
             "limb_use) and the senses (sight, hearing) set this to 5; "
             "granted/specialty capabilities leave it 0."
+        ),
+    )
+    innate_level_tenths = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "The level every character has in this capability before modifiers and "
+            "conditions, in tenths of a level on the check curve (10 = level 1, the "
+            "unimpaired mortal). Foundational capacities and the senses are 10; "
+            "granted or specialty capabilities leave it 0."
         ),
     )
     prerequisite = models.ForeignKey(
@@ -397,6 +408,18 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
             "Applied when the held breath runs out on its own (not when she breathes "
             "by choice or is made to): Drowning for being underwater. Its own resist roll, if "
             "any, still applies (struggling to the surface). Blank: it just ends."
+        ),
+    )
+    breathed_with = models.ForeignKey(
+        "arxii.CapabilityType",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="breathable_conditions",
+        help_text=(
+            "The capability that breathes this condition's medium (water breathing for being "
+            "underwater). A bearer whose level in it is above 0 rolls no breath check and never "
+            "runs out of breath. Blank: nobody breathes it."
         ),
     )
     breaks_held_breath = models.BooleanField(
@@ -840,6 +863,17 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         return cls.objects.get_by_natural_key(name)
 
     @PrunedCachedProperty
+    def cached_properties(self) -> list[Property]:
+        """The properties this condition lists, loaded once (#5350).
+
+        The one property reader asks it for every holder carrying the condition. Every writer
+        of ``properties`` drops it through ``forget_listed_properties``
+        (``world.mechanics.property_reader``): the admin's ``save_related`` and the staff
+        builders. A deleted property drops out on read.
+        """
+        return list(self.properties.all())
+
+    @PrunedCachedProperty
     def cached_stages(self) -> list[ConditionStage]:
         """This condition's stages (ADR-0298).
 
@@ -1086,6 +1120,17 @@ class ConditionStage(
     related_cache_fields: ClassVar[list[str]] = ["condition"]
 
     @PrunedCachedProperty
+    def cached_properties(self) -> list[Property]:
+        """The properties this stage lists, loaded once (#5350).
+
+        The one property reader asks it for every holder carrying the stage as its current
+        one. Every writer of ``properties`` drops it through ``forget_listed_properties``
+        (``world.mechanics.property_reader``): the admin's ``save_related`` and the staff
+        builders. A deleted property drops out on read.
+        """
+        return list(self.properties.all())
+
+    @PrunedCachedProperty
     def cached_check_modifiers(self) -> list[ConditionCheckModifier]:
         """This stage's check modifiers (ADR-0298).
 
@@ -1287,6 +1332,16 @@ class ConditionCapabilityEffect(NaturalKeyMixin, RelatedCacheClearingMixin, Cond
             "Additive modifier on the capability ladder (ADR-0164). Negative "
             "reduces, positive enhances; a block is a negative sized to the tier "
             "it must beat (mundane -20, potent -100, absolute -1000)."
+        ),
+    )
+    level_tenths = models.SmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Levels this effect adds to the capability, in tenths of a level on the "
+            "check curve. Negative reduces, positive enhances (-10 is one level down, "
+            "+5 is half a level up); a block is a negative large enough to take the "
+            "capability to level 0."
         ),
     )
 

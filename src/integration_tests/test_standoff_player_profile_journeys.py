@@ -90,7 +90,7 @@ class PlayersReadAndPressEachOther(JourneyCase):
         )
         self.assertIn(
             "Your drives are updated",
-            self.telnet(self.maud, "standoff profile drive Greedy (journey) major"),
+            self.telnet(self.maud, "standoff profile drive Greedy (journey) strength=major"),
         )
         told = self.telnet(self.maud, "standoff profile")
         self.assertIn("can read and press you", told)
@@ -135,11 +135,16 @@ class PlayersReadAndPressEachOther(JourneyCase):
 
     def test_a_drive_nobody_can_have_and_a_bad_cause_are_named_back(self) -> None:
         self.assertIn(
-            "is not a drive anyone can have",
+            "'Invented Longing' not found.",
             self.telnet(self.maud, "standoff profile drive Invented Longing"),
         )
-        self.assertIn("No cause 'wrath'", self.telnet(self.maud, "standoff profile cause wrath"))
-        self.assertIn("Usage: standoff profile", self.telnet(self.maud, "standoff profile pose"))
+        self.assertIn(
+            "'cause' must be one of: none, predation, orders, hunger, hatred, territory.",
+            self.telnet(self.maud, "standoff profile cause wrath"),
+        )
+        self.assertIn(
+            "standoff profile drop <drive>", self.telnet(self.maud, "standoff profile pose")
+        )
         self.assertIn(
             "You do not have that drive",
             self.telnet(self.maud, "standoff profile drop Greedy (journey)"),
@@ -147,7 +152,7 @@ class PlayersReadAndPressEachOther(JourneyCase):
 
     def test_an_opted_in_player_is_read_and_pressed_and_the_profile_sets_the_grade(self) -> None:
         self.telnet(self.maud, "standoff profile optin")
-        self.telnet(self.maud, "standoff profile drive Greedy (journey) defining")
+        self.telnet(self.maud, "standoff profile drive Greedy (journey) strength=defining")
         self.stand(self.maud)
         groups = open_standoff(self.encounter)
         self.assertEqual([g.persona for g in groups], [self.maud.sheet_data.primary_persona])
@@ -158,7 +163,7 @@ class PlayersReadAndPressEachOther(JourneyCase):
             told = self.telnet(self.ysmay, "standoff read Maud")
         self.assertIn("Greedy (journey)", told)
         with patch(CHECK, return_value=forced(1)):
-            told = self.telnet(self.ysmay, "standoff press Bribe (journey) Maud")
+            told = self.telnet(self.ysmay, "standoff press Bribe (journey) on Maud")
         self.assertIn("Success", told)
 
         # Her own profile is locked while she stands in it.

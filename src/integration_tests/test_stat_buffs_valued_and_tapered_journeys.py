@@ -389,4 +389,5 @@ class StatBuffsAreValuedAndTapered(JourneyCase):
             quality_tier=QualityTierFactory(name="Sound"),
         )
         CraftedItemRecipeFactory(item_instance=item, recipe=recipe, quality_tier=item.quality_tier)
+        self.brannoc.carried_items.invalidate()  # a factory put it in her hands
         self.assertIn(f"You equip {name}.", self.telnet(self.brannoc, f"wear {name}"))

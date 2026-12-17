@@ -6,6 +6,7 @@ from django.test import TestCase
 from evennia.utils.idmapper import models as idmapper_models
 
 from actions.definitions.endorsements import PoseEndorseAction
+from actions.types import PersonInput
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
@@ -34,6 +35,9 @@ class PoseEndorseActionTests(TestCase):
         self.endorser_char, self.endorser_sheet, self.endorser_account = _char_with_account()
         self.endorsee_char, self.endorsee_sheet, self.endorsee_account = _char_with_account()
 
+        for each in (self.endorser_char, self.endorsee_char):
+            each.move_to(self.room, quiet=True)
+        self.face = PersonInput(self.endorsee_char, self.endorsee_sheet.primary_persona)
         SceneParticipationFactory(scene=self.scene, account=self.endorser_account)
         SceneParticipationFactory(scene=self.scene, account=self.endorsee_account)
 
@@ -56,7 +60,7 @@ class PoseEndorseActionTests(TestCase):
 
         result = PoseEndorseAction().run(
             actor=self.endorser_char,
-            interaction=self.pose,
+            face=self.face,
             resonance=self.resonance,
             confirm=False,
         )
@@ -70,7 +74,7 @@ class PoseEndorseActionTests(TestCase):
 
         result = PoseEndorseAction().run(
             actor=self.endorser_char,
-            interaction=self.pose,
+            face=self.face,
             resonance=self.resonance,
             confirm=True,
         )
@@ -80,9 +84,10 @@ class PoseEndorseActionTests(TestCase):
 
     def test_confirm_fails_without_participation(self):
         other_char, _other_sheet, _ = _char_with_account()
+        other_char.move_to(self.room, quiet=True)
         result = PoseEndorseAction().run(
             actor=other_char,
-            interaction=self.pose,
+            face=self.face,
             resonance=self.resonance,
             confirm=True,
         )

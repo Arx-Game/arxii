@@ -103,6 +103,8 @@ class GridImportTests(TestCase):
         north_profile = ExitProfile.objects.get(objectdb=north)
         self.assertEqual(north_profile.exit_kind, ExitKind.WINDOW)
         self.assertTrue(north_profile.is_open)
+        self.assertTrue(north_profile.is_locked)
+        self.assertEqual(north_profile.lock_level, 3)
 
         south = ObjectDB.objects.get(
             db_location=market.objectdb, db_key="south", db_typeclass_path="typeclasses.exits.Exit"

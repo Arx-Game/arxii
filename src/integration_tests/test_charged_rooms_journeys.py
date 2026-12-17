@@ -231,10 +231,13 @@ HARMED = f"{HARMED_BY} 10 damage."
 HARMED_TO_ONE = f"{HARMED_BY} 13 damage."
 UNCONSCIOUS = "You fall unconscious."
 FATIGUE = "Mental fatigue +3."
-BREAK_FREE_SPENT = "You must wait before acting again."
+BREAK_FREE_SPENT = (
+    r"^That cannot be done now\. Break Free is still on cooldown for (59|60) seconds\.$"
+)
+BREAK_FREE_SPENT_THIS_TURN = "That cannot be done now. Break Free has already been tried this turn."
 WORSENS = "Pulled Instincts worsens to Overrun."
 EASES = "Pulled Instincts eases to Uneasy."
-RALLY_SPENT = "You must wait before acting again."
+RALLY_SPENT = r"^That cannot be done now\. Rally is still on cooldown for (59|60) seconds\.$"
 RALLY_MISSED = "Your words don't seem to reach them."
 
 #: How each line a place writes begins (demo screen 3).
@@ -1614,7 +1617,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
 
     def test_the_strike_rolls_the_resist_and_its_technique_roll_is_penalised(self) -> None:
         self.telnet(
-            self.hobb, "strike Bandit archer with parrying dagger thrown using wreathe the blade"
+            self.hobb, "strike/thrown Bandit archer with parrying dagger using wreathe the blade"
         )
         self.force(self.hobb, "Success")
         since = self.listen(self.hobb)
@@ -1808,7 +1811,7 @@ class BreakingFree(_GettingClearCase):
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertEqual(self.fatigue(sefa) - before, 3)
         self.assertConflictUntouched(sefa)
-        self.assertEqual(self.break_free(sefa), BREAK_FREE_SPENT)
+        self.assertRegex(self.break_free(sefa), BREAK_FREE_SPENT)
         with self.minutes_later(2):
             self.assertEqual(
                 self.break_free_resisting(sefa, "Critical Success"),
@@ -1899,7 +1902,7 @@ class RallyingOutOfAFight(_GettingClearCase):
         # Once a minute outside turns, and apart from her own Break Free (rule 21).
         again = self.rally(sefa, "Success")
         self.assertFalse(again.detail.success)
-        self.assertEqual(again.detail.message, RALLY_SPENT)
+        self.assertRegex(again.detail.message, RALLY_SPENT)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertEqual(
             self.break_free_resisting(sefa, "Failure"), broke_free("Failure", UNCHANGED)
@@ -2068,7 +2071,7 @@ class RallyingInAFight(_PlaceFightCase):
             self.break_free_resisting(sefa, "Critical Success"),
             broke_free("Critical Success", EASES),
         )
-        self.assertEqual(self.break_free(sefa), BREAK_FREE_SPENT)
+        self.assertEqual(self.break_free(sefa), BREAK_FREE_SPENT_THIS_TURN)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.force(sefa, "Success")
         told = self.telnet(sefa, "cast Briar Snare")
@@ -2247,7 +2250,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.conflicted_at_the_second_stage(sefa)
         self.join_the_scene(sefa, self.healer)
-        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa 1"))
+        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa=1"))
         self.force(self.healer, "Success")
         healer_since, patient_since = self.listen(self.healer), self.listen(sefa)
 
@@ -2275,7 +2278,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.enter(sefa)
         self.join_the_scene(sefa, self.healer)
-        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa 1"))
+        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa=1"))
         offer = SceneActionRequest.objects.get(
             initiator_persona__character_sheet=self.healer.sheet_data
         )
@@ -2304,7 +2307,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.conflicted_at_the_second_stage(sefa)
         self.join_the_scene(sefa, self.healer)
-        self.telnet(self.healer, "treat Sefa 1")
+        self.telnet(self.healer, "treat Sefa=1")
         self.force(self.healer, "Failure")
         healer_since, patient_since = self.listen(self.healer), self.listen(sefa)
 

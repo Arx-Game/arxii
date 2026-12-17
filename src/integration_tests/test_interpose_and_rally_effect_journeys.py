@@ -59,6 +59,7 @@ from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuv
 from world.mechanics.models import ModifierCategory
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -187,10 +188,11 @@ class InterposeReadsTheCatalog(JourneyCase):
         # Mara can interpose through telekinesis, a seeded Interpose capability, and is built
         # for Reflexes.
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
+        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
-            value=10,
+            level_tenths=10,
         )
         apply_condition(self.mara, telekinetic)
         for name, value in (("wits", 30), ("agility", 1), ("Melee Combat", 1)):
@@ -204,11 +206,15 @@ class InterposeReadsTheCatalog(JourneyCase):
     def landed_after_stopping(self, stopped_percent: int) -> int:
         """What lands of the brute's swing when ``stopped_percent`` of it is stopped.
 
-        The swing is the damage tables' blow at Hobb, which must be a real hit for the
-        percentages to be told apart; the interposer's share comes off it, rounded down.
+        The swing is the damage tables' blow at Hobb, which must be big enough for the two
+        percentages to leave different amounts; the interposer's share comes off it, rounded
+        down.
         """
         swing = npc_blow_damage(self.brute, self.swing_entry, self.hobb.sheet_data)
-        self.assertGreaterEqual(swing, 10)
+        self.assertNotEqual(
+            swing * (100 - STOPPED_BY_DEFAULT) // 100,
+            swing * (100 - STOPPED_WITH_TEN_MORE) // 100,
+        )
         return swing * (100 - stopped_percent) // 100
 
     def interpose_and_resolve(self) -> None:

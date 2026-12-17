@@ -250,7 +250,7 @@ class LikesStrugglesAndRumors(JourneyCase):
         )
         # Above level 1 a rumor is not gossiped.
         self.assertFalse(SecretGossip.objects.filter(secret_id=flattery.rumor_secret_id).exists())
-        self.telnet(self.kathryn, "struggle private 1 shareable")
+        self.telnet(self.kathryn, "struggle/shareable private 1")
         self.assertIn(
             "[struggle:1] Flattery (Shareable)", strip_ansi(self.telnet(self.kathryn, "struggle"))
         )
@@ -265,7 +265,7 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.assertNotIn("Being admired", strip_ansi(self.telnet(self.kathryn, "like")))
         self.assertIn(
             "[like:1] Being admired (Well known) (Hidden)",
-            strip_ansi(self.telnet(self.kathryn, "like list all")),
+            strip_ansi(self.telnet(self.kathryn, "like/all")),
         )
         self.telnet(self.kathryn, "like active 1")
         like = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.LIKE)
@@ -277,25 +277,20 @@ class LikesStrugglesAndRumors(JourneyCase):
         # What she is told when a line cannot be read.
         self.assertIn("name is required.", self.telnet(self.kathryn, "like add"))
         self.assertIn(
-            "kind must be like or struggle.", self.telnet(self.kathryn, "quirk add name=Rest")
+            "'kind' must be one of: like, struggle.",
+            self.telnet(self.kathryn, "quirk add name=Rest"),
         )
-        self.assertIn("No quirk '9' found.", self.telnet(self.kathryn, "struggle set 9 name=Rest"))
+        self.assertIn("'9' not found.", self.telnet(self.kathryn, "struggle set 9 name=Rest"))
+        self.assertIn("'Dancing' not found.", self.telnet(self.kathryn, "quirk rumor Dancing"))
         self.assertIn(
-            "Name a quirk as like:<n> or struggle:<n>.",
-            self.telnet(self.kathryn, "quirk rumor flattery"),
-        )
-        self.assertIn(
-            "A rumor's level must be one of the four secret levels.",
+            "'level' must be a whole number from 1 to 4.",
             self.telnet(self.kathryn, "struggle rumor 1 level=9"),
         )
         self.assertIn(
-            "level must be a number from 1 to 4.",
+            "'level' must be a whole number of 1 or more.",
             self.telnet(self.kathryn, "struggle rumor 1 level=deep"),
         )
-        self.assertIn(
-            "Usage: like or struggle, then one of: list [all] | add",
-            self.telnet(self.kathryn, "quirk frobnicate"),
-        )
+        self.assertIn("quirk record <quirk>", self.telnet(self.kathryn, "quirk frobnicate"))
 
     def test_she_writes_about_a_like_and_a_struggle_as_she_would_a_goal(self) -> None:
         """Owner ruling 2026-12-06: a like or a struggle can be journaled about. One
@@ -312,7 +307,7 @@ class LikesStrugglesAndRumors(JourneyCase):
             "You write about your like: A room that turned.",
             self.telnet(
                 self.kathryn,
-                "goal log like=1 title=A room that turned content=They all looked. public",
+                "goal/public log like=1 title=A room that turned content=They all looked.",
             ),
         )
         entry = GoalJournal.objects.get(character=self.kathryn.sheet_data)
@@ -380,7 +375,7 @@ class LikesStrugglesAndRumors(JourneyCase):
             self.telnet(self.kathryn, "goal log like=1 struggle=1 title=Both content=No."),
         )
         self.assertIn(
-            "No quirk 'like:9' found.",
+            "'9' not found.",
             self.telnet(self.kathryn, "goal log like=9 title=Lost content=No."),
         )
         self.assertFalse(
@@ -506,7 +501,7 @@ class LikesStrugglesAndRumors(JourneyCase):
             "[1] Keep the favorites close - 12 pts (Well known)",
             strip_ansi(self.telnet(self.kathryn, "goal")),
         )
-        told = strip_ansi(self.telnet(self.kathryn, "goal private 1 shareable"))
+        told = strip_ansi(self.telnet(self.kathryn, "goal/shareable private 1"))
         self.assertIn("[1] Keep the favorites close - 12 pts (Shareable)", told)
         self.assertEqual(self._known_for(self.hobb), [])
-        self.assertIn("Usage: goal rumor <goal>", self.telnet(self.kathryn, "goal rumor"))
+        self.assertIn("goal rumor <goal>", self.telnet(self.kathryn, "goal rumor"))

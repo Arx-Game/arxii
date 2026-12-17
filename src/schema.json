@@ -700,6 +700,34 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/actions/characters/{character_id}/people-here/:
+    get:
+      operationId: actions_characters_people_here_list
+      description: |-
+        The people this character can see here, by the face each wears (#5350).
+
+        The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
+        typed name and a sent id are read by, so a concealed character is absent and a face is
+        never the real name of a character the viewer may not know. Bounded by the room.
+      parameters:
+      - in: path
+        name: character_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - actions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonHere'
+          description: ''
   /api/actions/characters/{character_id}/personas/{persona_id}/menu/:
     get:
       operationId: actions_characters_personas_menu_retrieve
@@ -55908,12 +55936,14 @@ components:
       - dying
       - incapacitated
       - dead
+      - unknown
       type: string
       description: |-
         * `alive` - alive
         * `dying` - dying
         * `incapacitated` - incapacitated
         * `dead` - dead
+        * `unknown` - unknown
     CharacterXPLedger:
       type: object
       description: |-
@@ -85137,8 +85167,8 @@ components:
             Return a coarse, read-only life status — only if viewer has permission.
 
             Derived at read time from life_state + active conditions + agency (there
-            is no persisted status field anymore). The richer frontend status surface
-            is tracked by #521/#522.
+            is no persisted status field anymore). "unknown" when the level row it reads is
+            missing. The richer frontend status surface is tracked by #521/#522.
           readOnly: true
         fatigue:
           type: object
@@ -89821,6 +89851,20 @@ components:
       - record
       - sheet
       - titles
+    PersonHere:
+      type: object
+      description: 'One person the character can see here, by the face worn: the scene
+        picker''s row.'
+      properties:
+        persona_id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - name
+      - persona_id
     Persona:
       type: object
       description: A persona as a list or a profile shows it.
@@ -91445,8 +91489,8 @@ components:
         is_passable:
           type: boolean
           readOnly: true
-        blocks_flight:
-          type: boolean
+        flight_ward_level:
+          type: integer
           readOnly: true
         gating_challenge_name:
           type: string
@@ -91461,7 +91505,7 @@ components:
           readOnly: true
           nullable: true
       required:
-      - blocks_flight
+      - flight_ward_level
       - gating_challenge_name
       - integrity
       - is_passable
@@ -102952,23 +102996,6 @@ components:
         * `condition` - condition
         * `alteration` - alteration
         * `wound` - wound
-    TargetFilters:
-      type: object
-      description: Read-only serializer for TargetFilters — boolean filter flags.
-      properties:
-        in_same_scene:
-          type: boolean
-          readOnly: true
-        exclude_self:
-          type: boolean
-          readOnly: true
-        must_be_conscious:
-          type: boolean
-          readOnly: true
-      required:
-      - exclude_self
-      - in_same_scene
-      - must_be_conscious
     TargetKindDdaEnum:
       enum:
       - none
@@ -103012,8 +103039,7 @@ components:
       - target
     TargetSpec:
       type: object
-      description: Read-only serializer for TargetSpec — entity kind + cardinality
-        + filters.
+      description: Read-only serializer for TargetSpec — entity kind + cardinality.
       properties:
         kind:
           type: string
@@ -103021,13 +103047,8 @@ components:
         cardinality:
           type: string
           readOnly: true
-        filters:
-          allOf:
-          - $ref: '#/components/schemas/TargetFilters'
-          readOnly: true
       required:
       - cardinality
-      - filters
       - kind
     TargetTypeFedEnum:
       enum:

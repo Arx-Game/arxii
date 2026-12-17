@@ -135,10 +135,11 @@ class FixtureActionTests(ComfortHudBase):
             ).exists()
         )
 
-    def test_unknown_kind_lists_options(self) -> None:
+    def test_unknown_kind_is_refused_by_name(self) -> None:
+        """A fixture kind no row carries is the shared "not found" refusal, with the typed name."""
         result = get_action("place_room_fixture").run(actor=self.actor, kind="Nonsense")
         self.assertFalse(result.success)
-        self.assertIn(HEARTH, result.message)
+        self.assertEqual(result.message, "'Nonsense' not found.")
 
     def test_non_owner_cannot_place(self) -> None:
         stranger = CharacterFactory()

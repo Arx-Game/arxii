@@ -75,37 +75,36 @@ Foundational capacities — `awareness`, `movement`, `limb_use`, … (extensible
 — modeled as `CapabilityType` rows. A character's value for one is **composed
 from multiple sources**, not a single innate constant:
 
-`get_effective_capability_value(character, capability) -> int` =
-`innate_baseline + CharacterModifier(target_capability) + condition_modifiers +
-grant_floor + technique_value`, floored at 0.
-(**[BUILT & WIRED], updated 2026-07-25**: the original three-term formula this
+`get_effective_capability_level(sheet, capability) -> Decimal` = the innate level
+(`innate_level_tenths`) + the conditions' `level_tenths` + the room's lighting tenths + the
+point sources (`CharacterModifier(target_capability)`, thread grants, a pull and the best
+carried item) read as a level, floored at 0, and `get_effective_capability_value` reads it back
+as check points (#5350, ADR-5350-B). Knowing a technique adds no term (#5503, ADR-5503).
+(**[BUILT & WIRED], updated 2026-12-15**: the capability is a level in tenths on the check curve (#5350). The 2026-07-25 note follows: the original three-term formula this
 section described predates the #2504 one-oracle merge, which folded in a passive
 thread-grant floor and the best/MAX known-technique-grant contribution — see
 `world.conditions.services.get_effective_capability_value`. The three original
 terms are unchanged; the two additions are additive, not a rewrite of this
 section's design.)
 
-Every character's baseline now sits on **one shared ladder** (#2704, ADR-0164
-D1): 0 = blocked, 1-3 = impaired, 5 = unimpaired mortal, 8-12 = gifted, 25+ =
-greater supernatural, 100+ = mythic — deliberately uncapped above, so a high
-enough value lets a being do what is flatly impossible for a mortal. Blocking a
-foundational capability is **emergent arithmetic, not a flag** (D2): a
-`ConditionCapabilityEffect` sized to the tier it must beat — mundane (`-20`,
-stops mortal/gifted, a greater supernatural walks through), potent (`-100`,
-beats everything below mythic), absolute (`-1000`, reserved for
-mythic-defeating effects) — drives the sum toward (and the `max(0, …)` floor
-catches it at) 0, which this section's original "immobilized-but-conscious
-mage" framing already assumed without naming the magnitudes. See ADR-0164 for
-the full ladder and the check-bridge deviation-scoring decision (D3) — D3 only
-changes how `CheckTypeCapabilityModifier` (`world.checks`, #2505) reads this
-value for a check roll (deviation from `innate_baseline`, so an unimpaired
-character contributes 0 to every check it's authored onto); it does not change
-`get_effective_capability_value` itself or the `TechniqueCapabilityRequirement.
-minimum_value` gate below, which still compares against the raw floored value.
+Every character's innate level sits on **the one check curve** (#5350, ADR-5350-B, which
+replaces the #2704 ladder of ADR-0164 D1): 10 tenths is level 1, the unimpaired mortal, and
+the curve is as wide as the authored CHECK rows. Blocking a foundational capability is
+**emergent arithmetic, not a flag** (ADR-0164 D2, which stands): a `ConditionCapabilityEffect`
+whose `level_tenths` is negative enough takes the level to 0, where the `max(0, …)` floor
+catches it, which this section's original "immobilized-but-conscious mage" framing already
+assumed. A capability gates the attempt: level 0 cannot be attempted, a level above 0 can, and
+the check sets how hard it is. ADR-0164 D3 stands in a new unit: `CheckTypeCapabilityModifier`
+(`world.checks`, #2505) reads the levels the capability stands above or below its innate level
+as points at the holder's level (`capability_points_from_innate`), so an unimpaired character
+contributes 0 to every check it is authored onto. The
+`TechniqueCapabilityRequirement.minimum_value` gate below still compares against the raw
+floored value.
 
-- **Innate baseline** — the default every character has (primitive/default-
-  backed, per "so basic they may be enums"); on the ladder above, 5 for a
-  standard unimpaired mortal foundational capability (ADR-0164).
+- **Innate level** (`CapabilityType.innate_level_tenths`) — the default every character has
+  (primitive/default-backed, per "so basic they may be enums"); 10 tenths, level 1, for a
+  standard unimpaired mortal foundational capability (ADR-5350-B). A foundational capability
+  with no row reads as that innate level, so nothing is refused before staff author the rows.
 - **`CharacterModifier` on a capability-typed `ModifierTarget`** — this is how
   **distinctions** (e.g. "Crippled" → negative `movement`) and, later,
   **species** (winged → grants `flight`; aquatic → `swim`; extra limbs →

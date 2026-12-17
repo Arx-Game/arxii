@@ -2967,6 +2967,7 @@
 
 ### ResistanceProfile
 **Pointed to by:**
+  - durable_properties <- mechanics.PropertyDurability
   - creature_templates <- combat.CreatureTemplate
   - entries <- combat.ResistanceProfileEntry
 
@@ -3113,6 +3114,7 @@
 - `declare_parley(participant: 'CombatParticipant', opponent: 'CombatOpponent') -> 'CombatRoundAction' - Declare a parley maneuver — talk a foe down mid-fight, auto-ready (#2015).`
 - `declare_rally(participant: 'CombatParticipant', ally: 'CombatParticipant | None', resonance: 'Resonance | None' = None) -> 'CombatRoundAction' - Declare a Rally, which takes only the rallier's social action (#2015, #3771).`
 - `declare_strike(participant: 'CombatParticipant', opponent: 'CombatOpponent', item_instance: 'ItemInstance | None' = None, *, thrown: 'bool' = False, technique: 'Technique | None' = None, confirm_soulfray_risk: 'bool' = False) -> 'CombatRoundAction' - Declare a Strike at ``opponent`` with ``item_instance`` (None: bare hands).`
+- `declare_strike_thing(participant: 'CombatParticipant', thing: 'ObjectDB', item_instance: 'ItemInstance | None' = None, *, thrown: 'bool' = False) -> 'CombatRoundAction' - Declare a Strike at ``thing`` in the fight's room with ``item_instance`` (None: bare`
 - `declare_succor(participant: 'CombatParticipant', ally: 'CombatParticipant') -> 'CombatRoundAction' - Declare a sheltering maneuver for a specific ally — passives-only, auto-ready.`
 - `declare_taunt(participant: 'CombatParticipant', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Declare a taunting maneuver, auto-ready (#2015, #4737).`
 - `declare_use_item(participant: 'CombatParticipant', item_instance: 'ItemInstance', *, target: 'CombatParticipant | CombatOpponent | None' = None) -> 'CombatRoundAction' - Declare using a held on-use item as this round's action (#2023, #2120).`
@@ -3284,6 +3286,7 @@
 **Pointed to by:**
   - check_type_modifiers <- checks.CheckTypeCapabilityModifier
   - revealed_categories <- conditions.ConditionCategory
+  - breathable_conditions <- conditions.ConditionTemplate
   - conditioncapabilityeffect_set <- conditions.ConditionCapabilityEffect
   - modifier_target <- mechanics.ModifierTarget
   - applications <- mechanics.Application
@@ -3300,6 +3303,7 @@
   - thread_pull_effects <- magic.ThreadPullEffect
   - combat_pull_grants <- combat.CombatPullResolvedEffect
   - item_grants <- items.ItemCapabilityGrant
+  - lighting_effects <- locations.LightingCapabilityEffect
   - military_units <- military.MilitaryUnit
   - military_unit_values <- military.MilitaryUnitCapability
   - assist_patterns <- missions.MissionAssistPattern
@@ -3467,6 +3471,7 @@
   - cure_check_type -> checks.CheckType [FK] (nullable)
   - resist_check_type -> checks.CheckType [FK] (nullable)
   - breath_runs_out_condition -> conditions.ConditionTemplate [FK] (nullable)
+  - breathed_with -> conditions.CapabilityType [FK] (nullable)
   - break_free_check_type -> checks.CheckType [FK] (nullable)
   - thumbnail -> evennia_extensions.Media [FK] (nullable)
   - parent_condition -> conditions.ConditionTemplate [FK] (nullable)
@@ -3644,9 +3649,14 @@
 - `break_free_effect(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> tuple[str, int] - What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.`
 - `breakable_condition_filter() -> django.db.models.query_utils.Q - Filter for condition instances a character may fight off or be rallied against.`
 - `breath_hold_rounds(target: 'ObjectDB') -> int | None - Roll *target*'s breath check and return how many rounds she can hold it (#4741).`
+- `breathes_it(target: 'ObjectDB', template: world.conditions.models.ConditionTemplate) -> bool - Whether *target* breathes what a held-breath condition holds out (#5350).`
 - `bulk_apply_conditions(applications: list[world.conditions.types.BulkConditionApplication], *, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', soulfray_consented: bool = False, cast_applied: set[tuple[int, int]] | None = None) -> list[world.conditions.types.ApplyConditionResult] - Apply multiple conditions in a single transaction with batched queries.`
 - `can_break_free(instance: world.conditions.models.ConditionInstance) -> bool - Whether its bearer's Break Free would roll against ``instance`` (#3771).`
 - `can_perceive(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Whether *actor* can perceive *target*.`
+- `capability_level_from_conditions(target: 'ObjectDB', capability: world.conditions.models.CapabilityType) -> decimal.Decimal - An object's capability level from its innate level and its active conditions (#5350).`
+- `capability_points_for_tenths(tenths: int) -> int - Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.`
+- `capability_points_from_innate(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - How many check points the capability stands above (or below) its innate level (#5350).`
+- `capability_value_at_level(level: decimal.Decimal) -> int - A capability level read as check points on the CHECK curve (#5350).`
 - `caster_opposition(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - What the caster adds to the difficulty of reading, rallying against or breaking a hold.`
 - `clear_all_conditions(target: 'ObjectDB', *, only_negative: bool = False, only_category: 'ConditionCategory | None' = None) -> int - Remove all conditions from a target.`
 - `compute_obstacle_rating(character: 'ObjectDB', check_type: 'CheckType', *, extra_modifiers: int = 0, level_override: int | None = None, stat_override: str | int | None = None) -> int - What a character who is the obstacle counts for on *check_type*, her full total (#5093).`
@@ -3671,10 +3681,10 @@
 - `find_bond_thread(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'Thread | None' - The helper's own live thread anchored to the patient, or None.`
 - `get_active_conditions(target: 'ObjectDB', *, category: 'ConditionCategory | None' = None, condition: world.conditions.models.ConditionTemplate | None = None, include_suppressed: bool = False) -> django.db.models.query.QuerySet - Get active condition instances on a target.`
 - `get_aggro_priority(character_sheet: 'CharacterSheet') -> int - Get the total aggro priority from all conditions.`
-- `get_all_capability_values(character_sheet: 'CharacterSheet') -> dict[int, int] - Get all capability values for a character from conditions and thread grants.`
+- `get_all_capability_values(character_sheet: 'CharacterSheet') -> dict[int, int] - Get all capability values for a character from conditions and thread grants, in check points.`
 - `get_breath_hold_config() -> world.conditions.models.BreathHoldConfig - Return the BreathHoldConfig singleton (pk=1), creating it lazily (#4741).`
 - `get_capability_status(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType) -> world.conditions.types.CapabilityStatus - Get the status of a capability for a target based on active conditions.`
-- `get_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType) -> int - Get the total value of a capability for a character.`
+- `get_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType) -> int - Get the value of a capability from a character's conditions alone, as check points.`
 - `get_check_modifier(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType, active_instances: 'Sequence[ConditionInstance] | None' = None) -> world.conditions.types.CheckModifierResult - Get the total modifier for a check type from active conditions.`
 - `get_condition_build_rate_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to how fast a condition builds on a character (#5381).`
 - `get_condition_control_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to control loss rate for a condition.`
@@ -3683,7 +3693,8 @@
 - `get_condition_modifier_total(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False, active_conditions: 'Sequence[ConditionInstance] | None' = None) -> int - Sum active-condition contributions to a mechanics ModifierTarget (#636).`
 - `get_condition_modifier_vow_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list['ConditionModifierVowContribution'] - Vow-keyed sibling of get_condition_modifier_breakdown (#2643).`
 - `get_condition_penalty_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to check penalties for a condition.`
-- `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value = innate baseline + CharacterModifier contributions`
+- `get_effective_capability_level(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> decimal.Decimal - Effective capability level = the innate level, plus every active condition effect's`
+- `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value: the effective level read as check points (#5350).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_resistance_modifier(character_sheet: 'CharacterSheet', damage_type: world.conditions.models.DamageType | None = None) -> world.conditions.types.ResistanceModifierResult - Get the total resistance modifier for a damage type from active conditions.`
 - `get_settle_config() -> world.conditions.models.SettleConfig - Return the SettleConfig singleton (pk=1), creating it lazily on first call.`
@@ -3703,6 +3714,7 @@
 - `is_sight(template: 'ConditionTemplate') -> 'bool' - Whether ``template`` raises a sight capability: a condition with that is a sight.`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
+- `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points from the holder's level, rounded half up.`
 - `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, cached until written. Empty means no taper.`
 - `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - ``lane``'s overrides, size fractions and level baselines (each cached until written).`
 - `loss_of_self_terms(template: world.conditions.models.ConditionTemplate) -> 'tuple[ExtraTraitTerm, ...]' - The skills a resist or break-free roll adds for ``template``, usually none.`
@@ -3713,6 +3725,7 @@
 - `place_cast_scope(caster_id: int, affinity_id: int | None, exempt_condition_ids: frozenset[int]) -> collections.abc.Iterator[None] - Let the caster's place condition modifiers reach the checks rolled inside (#3771).`
 - `place_condition_penalty(sheet: 'CharacterSheet | None', check_type: world.checks.models.CheckType) -> int - What the caster's place condition adds to this cast's roll of ``check_type`` (#3771).`
 - `place_test_for(character: 'ObjectDB', condition_id: int) -> 'PlaceTest | None' - The test the place ``character`` stands in puts to them for one place condition.`
+- `points_to_level(points: 'int') -> 'Decimal' - The fractional level on the CHECK lane that ``points`` reaches.`
 - `priced_percent_severity(*, effective_power: int, target: 'ObjectDB') -> int - Apply-time percent severity for the bounded team-damage-percent lane (#2643).`
 - `process_action_tick(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process on-action damage for conditions (when target takes an action).`
 - `process_break_free_tick() -> list[world.conditions.types.BreakFreeResult] - Process periodic break-free attempts for NPC targets (#2706).`
@@ -3733,7 +3746,9 @@
 - `resolved_damage_type(damage_type: 'DamageType | None') -> 'DamageType | None' - The damage type a hit really is: untyped damage is Physical (#4742).`
 - `retaliating_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active strike-back instances, oldest first, in one query (#4584).`
 - `reveal_concealment_to(target: 'ObjectDB', observer_sheets: collections.abc.Iterable['CharacterSheet']) -> None - Let each of ``observer_sheets`` perceive ``target`` through its active concealment.`
+- `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
+- `scaled_capability_effect_tenths(effect: world.conditions.models.ConditionCapabilityEffect, instance: world.conditions.models.ConditionInstance) -> int - One capability effect's tenths of a level on one active instance (#5350).`
 - `scaled_condition_effect_value(effect: world.conditions.models.ConditionModifierEffect, instance: world.conditions.models.ConditionInstance, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> int - One ConditionModifierEffect's contribution on one active instance (#4090).`
 - `scaled_damage_dealt_percent(modifier: 'ConditionDamageDealtModifier', instance: world.conditions.models.ConditionInstance) -> int - One ConditionDamageDealtModifier's percent on one active instance (#4742).`
 - `scaled_outgoing_damage(attacker: 'ObjectDB | None', amount: int, damage_type: 'DamageType | None') -> int - *amount* after the attacker's own ConditionDamageDealtModifier rows (#4742).`
@@ -3760,6 +3775,7 @@
 - `turn_order_modifier_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - Total turn order modifier per target from active conditions (positive = acts earlier).`
 - `turn_started_at(context: 'RoundContext | None') -> datetime.datetime | None - When the running turn of a fight or scene round began, or None outside turns.`
 - `unsuppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> bool - Remove suppression from a condition.`
+- `value_at_level(level: 'Decimal', lane: 'str') -> 'Decimal' - ``lane``'s baseline at a fractional ``level``.`
 
 
 ## world.consent
@@ -4642,6 +4658,8 @@
 
 ## world.fatigue
 
+### EffortCheckModifier
+
 ### FatigueConfig
 
 ### FatiguePool
@@ -4655,6 +4673,8 @@
 - `apply_technique_fatigue(character_sheet: 'CharacterSheet', category: 'str', effective_anima_cost: 'int', *, immune_to_fatigue_collapse: 'bool' = False) -> 'int' - Accrue fatigue from a technique cast and conditionally check collapse.`
 - `attempt_endurance_check(character_sheet: 'CharacterSheet', category: 'str') -> 'bool' - Endurance check against fatigue via the unified check system.`
 - `attempt_power_through(character_sheet: 'CharacterSheet', category: 'str') -> 'tuple[bool, int]' - Willpower check to power through collapse via the unified check system.`
+- `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
+- `effort_check_modifier(effort_level: 'str') -> 'int' - The flat number a check at ``effort_level`` adds to its roll, from the level's row.`
 - `ensure_stat_trait(name: 'str') -> 'Trait' - Ensure the named STAT Trait exists, creating it from STAT_TRAIT_DEFAULTS if not.`
 - `fatigue_cost_for(character_sheet: 'CharacterSheet', category: 'str', base_cost: 'int', effort_level: 'str') -> 'int' - What ``base_cost`` actually costs this character's ``category`` pool at ``effort_level``.`
 - `fatigue_cost_percent(character_sheet: 'CharacterSheet', category: 'str') -> 'int' - The percent more or less an action's fatigue costs this character in one pool.`
@@ -6323,12 +6343,18 @@
 
 ## world.locations
 
+### LightingCapabilityEffect
+**Foreign Keys:**
+  - capability -> conditions.CapabilityType [FK]
+
 ### LocationOwnership
 **Foreign Keys:**
   - area -> areas.Area [FK] (nullable)
   - room_profile -> evennia_extensions.RoomProfile [FK] (nullable)
   - holder_persona -> scenes.Persona [FK] (nullable)
   - holder_organization -> societies.Organization [FK] (nullable)
+
+### LocationStatBound
 
 ### LocationTenancy
 **Foreign Keys:**
@@ -6358,6 +6384,7 @@
 - `area_order_pressure(area: 'Area | None') -> 'int' - An area's CRIME total minus its ORDER total (#696 items 1 and 8); 0 for no area.`
 - `area_stat_total(area: 'Area | None', stat_key: 'str') -> 'int' - Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862).`
 - `assign_room_tenant(*, persona: 'Persona', room: 'DefaultObject', tenant_persona: 'Persona', kind: 'str' = LocationRole.TENANT, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - The player seam over ``grant_tenancy`` (#670, ladder #3902).`
+- `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
 - `can_grant(persona: 'Persona | None', room: 'DefaultObject', kind: 'str') -> 'bool' - Whether ``persona`` may hand out a grant of ``kind`` at ``room`` (#3902).`
 - `cleanup_decayed_modifiers(now: 'datetime | None' = None) -> 'int' - Delete LocationValueModifier rows whose current_value() has`
 - `climate_exposure_base(climate: 'Climate | None', stat_key: 'StatKey', *, temperature_shift: 'int' = 0) -> 'int' - A climate's contribution to one exposure axis, before local modifiers/floor (#1522).`
@@ -6397,6 +6424,7 @@
 - `set_residence(*, character: 'DefaultObject', room: 'DefaultObject') -> 'None' - Set a character's primary residence (#1514).`
 - `set_room_display_data(*, room: 'DefaultObject', persona: 'Persona | None' = None, name: 'str | None' = None, description: 'str | None' = None, is_public: 'bool | None' = None, bypass_ownership: 'bool' = False) -> 'None' - Owner-or-tenant-gated edit of a room's display name, description, and public listing.`
 - `set_room_stat_modifier(room_profile: 'RoomProfile', stat_key: 'StatKey', *, source: 'str', value: 'int') -> 'LocationValueModifier | None' - Set the room-level ``(room_profile, stat_key, source)`` cascade row to ``value``.`
+- `stat_bounds(stat_key: 'StatKey') -> 'tuple[int, int]' - The inclusive ``(minimum, maximum)`` a stat's final value is held to, from its row.`
 - `tenancies_for(persona: 'Persona', room: 'DefaultObject') -> 'QuerySet[LocationTenancy]' - Return the QuerySet of currently-active tenancies that give this`
 - `tenancies_for_rooms(rooms: 'Iterable[DefaultObject]') -> 'dict[int, list[LocationTenancy]]' - Bulk-resolve currently-active tenancies for many rooms.`
 - `tenancy_history_for(*, area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None) -> 'QuerySet[LocationTenancy]' - Return ALL LocationTenancy rows (active and ended) for a`
@@ -8239,6 +8267,12 @@
   - refinement_projects <- items.ItemRefinementDetails
   - gated_by_conditions <- relationships.RelationshipCondition
 
+### ObjectDamage
+**Foreign Keys:**
+  - objectdb -> evennia.ObjectDB [OneToOne]
+**Pointed to by:**
+  - repair_details <- room_features.StructureRepairDetails
+
 ### ObjectProperty
 **Foreign Keys:**
   - object -> evennia.ObjectDB [FK]
@@ -8272,6 +8306,7 @@
   - object_properties <- mechanics.ObjectProperty
   - damage_modifiers <- mechanics.PropertyDamageModifier
   - detonation <- mechanics.PropertyDetonation
+  - durability <- mechanics.PropertyDurability
   - applications <- mechanics.Application
   - required_by_applications <- mechanics.Application
   - challenge_templates <- mechanics.ChallengeTemplate
@@ -8310,6 +8345,11 @@
 **Foreign Keys:**
   - property -> mechanics.Property [OneToOne]
   - consequence_pool -> actions.ConsequencePool [FK]
+
+### PropertyDurability
+**Foreign Keys:**
+  - property -> mechanics.Property [OneToOne]
+  - resistance_profile -> combat.ResistanceProfile [FK] (nullable)
 
 ### SituationChallengeLink
 **Foreign Keys:**
@@ -8352,6 +8392,7 @@
 ### Service Functions
 - `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
+- `capability_points_for_tenths(tenths: int) -> int - Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.`
 - `castable_technique_sources(character: 'ObjectDB', capability_id: 'int', *, sources: 'list[CapabilitySource] | None' = None) -> 'list[CapabilitySource]' - The known techniques ``character`` could cast for ``capability_id``, strongest first.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
@@ -8386,7 +8427,7 @@
 - `holder_level_of(sheet: 'CharacterSheet') -> 'int' - The level a sheet's boosts are read at: its current level, at least 1.`
 - `item_capability_values(character: 'ObjectDB') -> 'dict[int, int]' - The best item value per capability pk she carries (#4445): the agency oracle's item`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
-- `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points at the holder's level width, rounded half up.`
+- `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points from the holder's level, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `load_challenge_cards(pairs: 'Sequence[tuple[ChallengeApproach, ChallengeTemplate]]', *, extra_modifiers: 'int' = 0) -> 'ChallengeCardLoads' - The shared loads for the cards of ``pairs`` (each approach with its template).`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
@@ -8396,10 +8437,12 @@
 - `passive_facet_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from equipped item facets (Spec D §5.2).`
 - `passive_mantle_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from attuned mantle threads (Spec D §5.2).`
 - `passive_motif_style_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Coherence bonus for ``target``'s resonance (Spec D §5.3). Thin wrapper over`
+- `perceiving_applications() -> 'list[Application]' - Every application that says its capability is a way of perceiving (#5350): one with`
 - `pool_rows(pool: 'ConsequencePool | None') -> 'list[WeightedConsequence]' - The weighted consequences of ``pool``, with inheritance resolved; none for no pool.`
 - `power_flat_bonus_for_resonance(sheet: 'object', resonance_id: 'int | None', *, scoped_only: 'bool' = False) -> 'int' - Sum POWER-category flat modifiers (distinctions) applicable to ``resonance_id``.`
 - `prerequisites_met(prereqs: 'Iterable[Prerequisite]', caster: 'ObjectDB', target: 'ObjectDB') -> 'bool' - True if target satisfies every one of prereqs (all() semantics; empty = True).`
-- `property_damage_bonus(target: 'ObjectDB', damage_type: 'DamageType | None') -> 'int' - Sum PropertyDamageModifier.modifier_value for target's active Properties.`
+- `property_damage_bonus(target: 'ObjectDB | None', damage_type: 'DamageType | None') -> 'int' - Sum PropertyDamageModifier.modifier_value for target's active Properties.`
+- `read_properties(holders: collections.abc.Sequence['ObjectDB']) -> dict[int, dict[int, world.mechanics.property_reader.PropertyReading]] - Every property each holder carries, as ``{holder pk: {property pk: reading}}``.`
 - `role_base_bonus_for_target(role: 'CovenantRole', target: 'ModifierTarget', character_level: 'int') -> 'int' - Authored covenant-role bonus for ``target``, scaled by character level (#985).`
 - `sheet_derived_reader(sheet, inputs: 'DerivedInputs | None' = None) -> 'DerivedAmountReader' - The derived-amount reader for a character's sheet: ``derived_amount`` on it.`
 - `sheet_valuation_level(sheet, value_table: 'ValueTable | None') -> 'int | None' - The level a sheet's sized effects read the table at; None without a table.`
@@ -8452,7 +8495,7 @@
 - `deliver_due_missives(*, now: 'datetime | None' = None) -> 'int' - Announce every missive that has come due; returns how many were announced.`
 - `dematerialize_item_instance(item_instance: 'ItemInstance') -> 'None' - Drop an item's game object and keep the item: custody is the row, not the prop (#4474).`
 - `find_addressable_persona(name: 'str') -> 'Persona' - The one primary or established persona going by ``name`` (any case).`
-- `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value = innate baseline + CharacterModifier contributions`
+- `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value: the effective level read as check points (#5350).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_or_create_purse(character_sheet: 'CharacterSheet') -> 'CharacterPurse'`
 - `get_real_time_for_ic_date(ic_dt: datetime.datetime) -> datetime.datetime | None - Convert an IC datetime to real datetime, or None if no clock exists.`
@@ -9638,6 +9681,7 @@
   - resonance_grants <- magic.ResonanceGrant
   - room_feature_progression_details <- room_features.RoomFeatureProgressionDetails
   - defense_progression_details <- room_features.DefenseProgressionDetails
+  - structure_repair_details <- room_features.StructureRepairDetails
   - item_refinement_details <- items.ItemRefinementDetails
   - frame_job_details <- justice.FrameJobDetails
   - pledge_details <- worship.PledgeDetails
@@ -10017,6 +10061,11 @@
   - resonance -> magic.Resonance [FK]
   - reaction_condition -> conditions.ConditionTemplate [FK] (nullable)
 
+### StructureRepairDetails
+**Foreign Keys:**
+  - project -> projects.Project [OneToOne]
+  - damage -> mechanics.ObjectDamage [FK]
+
 ### Trap
 **Foreign Keys:**
   - room_profile -> evennia_extensions.RoomProfile [FK]
@@ -10051,6 +10100,7 @@
 - `can_modify_room_features(persona: 'Persona', room: 'DefaultObject') -> 'bool' - Standing required to install or upgrade a feature in this room.`
 - `complete_defense_installation(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Handle resolution of a ROOM_DEFENSE_INSTALLATION project (#2177).`
 - `complete_room_feature_progression(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Handle resolution of a ROOM_FEATURE_PROGRESSION project.`
+- `complete_structure_repair(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Kind handler: empty the repaired thing's damage and clear its broken stamp, once.`
 - `handle_bank_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - BANK strategy (#2540 Layer 4): row-only install.`
 - `handle_captains_quarters_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - CAPTAINS_QUARTERS strategy (#675): row-only install.`
 - `handle_command_center_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - COMMAND_CENTER strategy (#930): install or level the feature instance.`
@@ -10067,6 +10117,7 @@
 - `room_ward_upkeep_tick() -> 'None' - Drain each active ward's resonance_reserve; lapse it if depleted (#2177).`
 - `staff_dissolve_feature(room_profile: 'RoomProfile') -> 'str | None' - Dissolve the room's active feature by staff fiat (#3269 Phase B).`
 - `staff_install_feature(room_profile: 'RoomProfile', feature_kind, *, owner_persona: 'Persona', target_level: 'int' = 1) -> 'str | None' - Install/level a room feature by staff fiat (#3269 Phase B).`
+- `start_structure_repair(*, persona: 'Persona', thing: 'ObjectDB') -> 'Project' - Open a ``STRUCTURE_REPAIR`` project that empties the damage ``thing`` has taken.`
 - `sync_social_hub_traffic(room_profile: 'RoomProfile') -> 'None' - Reconcile the room's crowd-draw TRAFFIC modifier to its hub's current level.`
 
 
@@ -12099,6 +12150,8 @@
 ### SpeciesStatBonus
 **Foreign Keys:**
   - species -> species.Species [FK]
+
+### SpeechFollowingBand
 
 ### Service Functions
 - `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`

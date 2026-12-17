@@ -12,18 +12,29 @@ Exposes:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.definitions.encounter_inputs import CharacterHere
+from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Target, Text, sent_as
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.types import (
+    ActionContext,
+    ActionResult,
+    TargetType,
+    character_of,
+)
+from world.combat.constants import OpponentTier
 
-_CHALLENGE_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
+# A pending challenge by its number, left out when there is only one.
+_CHALLENGE_NUMBER = sent_as("challenge_id", Number(minimum=1, optional=True))
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -53,6 +64,7 @@ def _resolve_challenge_target(target: object) -> ObjectDB | None:
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
+    target = character_of(target)
     if target is None or isinstance(target, ObjectDB):
         return target
     return resolve_persona_pk_to_character(target)
@@ -178,7 +190,11 @@ class ChallengeTargetPrerequisite(Prerequisite):
     ) -> tuple[bool, str]:
         del target  # the raw kwarg may be a persona pk; resolve it the dispatch way
         kwargs = (context or {}).get("kwargs", {})
-        refusal = challenge_refusal(actor, _resolve_challenge_target(kwargs.get("target")))
+        named = kwargs.get("target")
+        if named is None:
+            # The persona menu names the face under ``target_persona_id``.
+            named = kwargs.get("target_persona_id")
+        refusal = challenge_refusal(actor, _resolve_challenge_target(named))
         return refusal is None, refusal or ""
 
 
@@ -217,8 +233,13 @@ class ChallengeAction(Action):
     and be in the same room.  Self-challenge is rejected.
     """
 
-    # The web persona menu sends the face as an integer ``target`` (#5403).
-    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
+    # Someone in the room by the face worn here, as a name or ``target_persona_id``. Reaching a
+    # face not worn now is refused by the input itself, as for any person (#5403).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        # A bare number as ``target`` is a persona's number: what a tab opened before the move
+        # to the shared syntax still sends.
+        "target": Target(PersonSeen(not_self=True), id_keys=("target",))
+    }
 
     key: str = "challenge"
     name: str = "Challenge"
@@ -227,16 +248,6 @@ class ChallengeAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.CHARACTER
-    target_filters: TargetFilters = field(default=_CHALLENGE_TARGET_FILTERS)
-
-    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """A face not worn now is answered as somebody who is elsewhere is (#5403).
-
-        This action reads only ``target``; a client that named nobody there is asked whom.
-        """
-        if super().persona_not_worn_refusal(actor, kwargs) is None:
-            return None
-        return _CHALLENGE_WHOM if kwargs.get("target") is None else _NOT_SAME_ROOM
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [ChallengeTargetPrerequisite()]
@@ -325,6 +336,8 @@ class AcceptChallengeAction(Action):
     challenge, creates a CombatEncounter, and returns the encounter ID.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge": _CHALLENGE_NUMBER}
+
     key: str = "accept"
     name: str = "Accept Duel"
     icon: str = "check"
@@ -373,6 +386,8 @@ class DeclineChallengeAction(Action):
     Only the *challenged* PC may decline.  No encounter is created.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge": _CHALLENGE_NUMBER}
+
     key: str = "decline"
     name: str = "Decline Duel"
     icon: str = "x"
@@ -420,6 +435,8 @@ class WithdrawChallengeAction(Action):
 
     Only the *challenger* may withdraw.  No encounter is created.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {"challenge": _CHALLENGE_NUMBER}
 
     key: str = "withdraw"
     name: str = "Withdraw Challenge"
@@ -489,6 +506,76 @@ def _active_duel_participant(actor: ObjectDB) -> object | None:
         .select_related("encounter")
         .first()
     )
+
+
+_STATUS_HEADER = (
+    "|wDuel actions|n: challenge <name>, accept [id], decline [id], withdraw [id], risk"
+)
+_NO_CHALLENGES = "You have no pending duel challenges."
+
+
+def _duellist_name(actor: ObjectDB, sheet: CharacterSheet, face: object | None) -> str:
+    """The face a challenge was made with, as the actor sees it (#5403).
+
+    A row with no stored face reads the face worn now.
+    """
+    if face is None:
+        return sheet.character.get_display_name(actor)
+    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
+
+    name, _ = resolve_display_for_viewer(face, viewer_sheet=actor.character_sheet)
+    return name
+
+
+def duel_status_lines(actor: ObjectDB) -> list[str]:
+    """The actor's pending challenges and current duel state, one line each."""
+    lines = [_STATUS_HEADER]
+    incoming = _pending_challenge_for_challenged(actor)
+    outgoing = _pending_challenge_for_challenger(actor)
+    participant = _active_duel_participant(actor)
+    if incoming is not None:
+        # A GM's lethal challenge has no PC challenger.
+        challenger = (
+            incoming.opponent_name
+            if incoming.challenger_sheet is None
+            else _duellist_name(actor, incoming.challenger_sheet, incoming.challenger_persona)
+        )
+        lines.append(
+            f"Pending challenge from {challenger} (#{incoming.pk}) — duel accept / duel decline."
+        )
+    if outgoing is not None:
+        challenged = _duellist_name(actor, outgoing.challenged_sheet, outgoing.challenged_persona)
+        lines.append(f"You have challenged {challenged} (#{outgoing.pk}) — duel withdraw.")
+    if participant is not None:
+        if participant.encounter.is_lethal:
+            lines.append(
+                "You are in a lethal duel; duel risk to acknowledge the risk, "
+                "combat yield to concede."
+            )
+        else:
+            lines.append("You are in a duel; combat yield to concede.")
+    if incoming is None and outgoing is None and participant is None:
+        lines.append(_NO_CHALLENGES)
+    return lines
+
+
+@dataclass
+class DuelStatusAction(Action):
+    """List the actor's pending duel challenges and current duel state."""
+
+    key: str = "duel_status"
+    name: str = "Duel status"
+    icon: str = "swords"
+    category: str = "combat"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return ActionResult(success=True, message="\n".join(duel_status_lines(actor)))
 
 
 @dataclass
@@ -638,6 +725,19 @@ class ProposeLethalDuelAction(Action):
     target_type: TargetType = TargetType.AREA
     costs_turn: bool = False
 
+    # ``opponent`` and ``pool`` are what a line types; the web sends ``opponent_name`` and
+    # ``threat_pool_id``, which the body reads as well.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(
+            CharacterHere(),
+            kwarg_for_web="character_sheet_id",
+            wire=IdUnder("character_sheet_id"),
+        ),
+        "opponent": Text(optional=True),
+        "tier": Choice(OpponentTier, optional=True),
+        "pool": Number(minimum=1, optional=True),
+    }
+
     def execute(  # noqa: PLR0913
         self,
         actor: ObjectDB,
@@ -660,12 +760,14 @@ class ProposeLethalDuelAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message="You have no location.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = ensure_scene_for_location(room)
         if not _actor_may_gm_scene(actor, scene):
             return ActionResult(success=False, message="Only the scene's GM or staff can do that.")
 
+        opponent_name = kwargs.get("opponent") or opponent_name
+        threat_pool_id = kwargs.get("pool") or threat_pool_id
         if not character_sheet_id or not opponent_name or not tier or not threat_pool_id:
             return ActionResult(
                 success=False,

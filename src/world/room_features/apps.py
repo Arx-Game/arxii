@@ -152,3 +152,12 @@ def ready() -> None:
         complete_defense_installation,
         success_only=True,
     )
+
+    # Repairing a struck thing (#5350) is a project too.
+    from world.room_features.services import complete_structure_repair  # noqa: PLC0415
+
+    register_kind_handler(
+        ProjectKind.STRUCTURE_REPAIR,
+        complete_structure_repair,
+        success_only=True,
+    )

@@ -1091,9 +1091,8 @@ export function CommandInput({
         }
 
         case 'whisper': {
-          // The wire's generic ObjectDB resolution (`_resolve_registry_kwargs`,
-          // `server/conf/inputfuncs.py`) only resolves int kwargs — it cannot
-          // resolve a target by name. `resolvedSpeechMode.targets` only ever
+          // The wire carries ids, never a name, so a target is not resolved by name
+          // server-side. `resolvedSpeechMode.targets` only ever
           // carries persona display names (see `ComposerMode.targets` doc
           // comment), so the name is resolved against `roomCharacters` to the
           // face shown there. When it can't be resolved (target not in this room's

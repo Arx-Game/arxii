@@ -50,6 +50,7 @@ from world.mechanics.factories import (
     PropertyDamageModifierFactory,
     PropertyFactory,
 )
+from world.mechanics.property_reader import forget_listed_properties
 
 
 class OpponentScopedDamage(_DamageField):
@@ -131,7 +132,11 @@ class OpponentScopedDamage(_DamageField):
         )
         plain = self.strike_and_read(self.sweep, mirror, self.bandit)
         grant_damage_modifier(self.sheet, "Vs abyssal", 5, scope_opponent_property=self.abyssal)
-        vex.sheet_data.primary_persona.properties.add(self.abyssal)
+        persona = vex.sheet_data.primary_persona
+        persona.properties.add(self.abyssal)
+        # A tag is a plain many-to-many: its writer drops the persona's cached list of tags,
+        # as the admin page that tags a persona does, or the earlier strike's empty list stays.
+        forget_listed_properties(persona)
 
         raised = self.strike_and_read(self.sweep, mirror, self.bandit)
 

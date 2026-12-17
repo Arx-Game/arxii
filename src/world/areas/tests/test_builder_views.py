@@ -361,6 +361,10 @@ class WorldBuilderAreaManagerTests(WorldBuilderApiBase):
                 )
             )
 
+        # Tables read once and served from memory (the catalogs) cost their query on the first
+        # call only; warm them so the two counts below compare like with like.
+        _room_rows(_profiles())
+
         with CaptureQueriesContext(connection) as before:
             rows = _room_rows(_profiles())
         baseline_query_count = len(before.captured_queries)

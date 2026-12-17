@@ -210,9 +210,13 @@ class ClassifyEncounterOutcomeTests(_CompletionSeamTestBase):
         encounter = self._make_encounter()
         CombatOpponentFactory(encounter=encounter)
         participant = self._add_pc(encounter)
-        awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        awareness = CapabilityTypeFactory(
+            name=FoundationalCapability.AWARENESS, innate_level_tenths=10
+        )
         condition = UnconsciousConditionFactory()
-        ConditionCapabilityEffectFactory(condition=condition, capability=awareness, value=-100)
+        ConditionCapabilityEffectFactory(
+            condition=condition, capability=awareness, level_tenths=-100
+        )
         apply_condition(target=participant.character_sheet.character, condition=condition)
         self.assertEqual(_classify_encounter_outcome(encounter), EncounterOutcome.DEFEAT)
 

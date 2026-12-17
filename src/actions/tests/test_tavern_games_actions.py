@@ -67,7 +67,7 @@ class OpenGameActionTests(TavernGameActionsTestBase):
 
     def test_open_translates_typed_error_to_message(self):
         actor, _persona = _seated_actor(self.place, db_key="OpenerBadAnte")
-        result = OpenGameAction().run(actor=actor, place=self.place, game=self.game, ante=0)
+        result = OpenGameAction().run(actor=actor, place=self.place, game=self.game, ante=5000)
         assert not result.success
         assert "range" in result.message.lower()
 

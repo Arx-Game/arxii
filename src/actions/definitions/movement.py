@@ -26,10 +26,26 @@ from actions.definitions.room_target_helpers import (
     room_target,
     room_target_refusal,
 )
+from actions.errors import (
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+)
+from actions.inputs.binding import offered_rows
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.requirements import HasCapability, IsItem, Open, Requirement
+from actions.inputs.shapes import (
+    Carried,
+    ContainerInReach,
+    FaceScope,
+    ItemOrRoomObject,
+    KnownFace,
+    PersonSeen,
+)
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType, character_of
 from commands.exceptions import CommandError
 from evennia_extensions.models import room_is_publicly_listed
 from flows.events.payloads import ActionIntentPayload
@@ -49,10 +65,12 @@ from flows.service_functions.inventory import (
 from flows.service_functions.movement import check_exit_traversal, move_object, traverse_exit
 from server.reactor_timers import cancel, delay
 from world.areas.positioning.travel import find_route
+from world.conditions.constants import FoundationalCapability
 from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
+from world.items.models import ItemInstance
 from world.scenes.known_faces import known_persona
-from world.scenes.models import Persona
+from world.scenes.name_search import worn_persona
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import active_persona_for_sheet
 
@@ -119,8 +137,16 @@ class _ItemMovementAction(Action):
 class GetAction(_ItemMovementAction):
     """Pick up an item, retaining servant retrieval on failed reach."""
 
-    missing_target_message: ClassVar[str] = "Get what?"
-    invalid_target_message: ClassVar[str] = "That can't be picked up."
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.LIMB_USE),)
+    # The owner and the container come first: the item is read from what it is in or on
+    # (``ItemSeen``), and a typed menu's wire carries both.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "owner": Target(PersonSeen(), optional=True),
+        "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
+        "target": Target(ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, needs=(IsItem(),)),
+    }
 
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
         item = _movement_item(actor, kwargs)
@@ -147,8 +173,6 @@ class GetAction(_ItemMovementAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     def execute(
         self,
@@ -199,8 +223,16 @@ class GetAction(_ItemMovementAction):
 class DropAction(_ItemMovementAction):
     """Drop physically possessed items, including worn equipment."""
 
-    missing_target_message: ClassVar[str] = "Drop what?"
-    invalid_target_message: ClassVar[str] = "That can't be dropped."
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+    }
     validate: ClassVar[Callable[[CharacterState, ItemState], VaultDetails | None]] = staticmethod(
         validate_drop
     )
@@ -219,8 +251,6 @@ class DropAction(_ItemMovementAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     def execute(
         self,
@@ -268,6 +298,11 @@ class _GiveIntentPayload(ActionIntentPayload):
 
 
 def _give_item(actor: ObjectDB, kwargs: dict[str, Any]):
+    """The item given: the one ``bind_inputs`` found, else (a menu entry checked before its
+    inputs are bound) the one the typed wire names."""
+    bound = kwargs.get("item")
+    if isinstance(bound, ItemInstance):
+        return bound
     if MENU_TARGET_KEY in kwargs:
         if _GIVE_LEGACY_RECIPIENTS.intersection(kwargs):
             return None
@@ -277,9 +312,9 @@ def _give_item(actor: ObjectDB, kwargs: dict[str, Any]):
 
 
 def _give_recipient(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
+    bound = character_of(kwargs.get("recipient"))
     if MENU_TARGET_KEY not in kwargs:
-        value = kwargs.get("recipient")
-        return value if isinstance(value, ObjectDB) else None
+        return bound if isinstance(bound, ObjectDB) else None
     if _GIVE_LEGACY_RECIPIENTS.intersection(kwargs):
         return None
     value = kwargs.get(_GIVE_RECIPIENT)
@@ -317,20 +352,12 @@ class _GiveRecipientPrerequisite(Prerequisite):
     def is_met(self, actor, target=None, context=None):
         context = context or {}
         kwargs = dict(context.get("kwargs", {}))
-        if MENU_TARGET_KEY not in kwargs and _MOVEMENT_TARGET_KEY not in kwargs:
-            kwargs[_MOVEMENT_TARGET_KEY] = target
         # Report bound typed failures once, in the preceding prerequisite.
         if MENU_TARGET_KEY in kwargs and not self.action.is_applicable(actor, kwargs=kwargs):
             return True, ""
-        if MENU_TARGET_KEY not in kwargs and (
-            kwargs.get("target") is None or kwargs.get("recipient") is None
-        ):
-            return False, "Give what to whom?"
         item = _give_item(actor, kwargs)
         recipient = _give_recipient(actor, kwargs)
-        if item is None:
-            return False, _GIVE_UNAVAILABLE if MENU_TARGET_KEY in kwargs else "That can't be given."
-        if recipient is None:
+        if item is None or recipient is None:
             return False, _GIVE_UNAVAILABLE
         sdm = context.get("scene_data")
         sdm = sdm if sdm is not None else SceneDataManager()
@@ -355,8 +382,19 @@ class GiveAction(Action):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.LIMB_USE),)
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target", "recipient"})
+    # The item is named on the web by the item menu's typed wire, the recipient by the face
+    # the picker showed (``recipient_persona_id``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+        "recipient": Target(PersonSeen(not_self=True), object_id_keys=("recipient_id",)),
+    }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_GIVE_RECIPIENT})
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -410,19 +448,15 @@ class GiveAction(Action):
             return (), None
         if actor.location is None:
             return (), None
-        base = (
-            Persona.objects.filter(character_sheet__character__db_location=actor.location)
-            .select_related(
-                "character_sheet__character",
-                "character_sheet__active_persona",
-            )
-            .order_by("pk")
+        # The people the recipient shape offers: the one rule the typed line and the web share.
+        offered = sorted(
+            (row.value.persona for row in offered_rows(self, actor, "recipient")),
+            key=lambda persona: persona.pk,
         )
         if after_pk is not None:
-            base = base.filter(pk__gt=after_pk)
-        page = list(base[: page_size + 1])
-        has_more = len(page) > page_size
-        personas = page[:page_size]
+            offered = [persona for persona in offered if persona.pk > after_pk]
+        has_more = len(offered) > page_size
+        personas = offered[:page_size]
         checked_personas = []
         for persona in personas:
             candidate_kwargs = {**kwargs, _GIVE_RECIPIENT: persona.pk}
@@ -473,16 +507,11 @@ class GiveAction(Action):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        typed = MENU_TARGET_KEY in kwargs
-        if typed and not self.is_applicable(actor, kwargs=kwargs):
+        if MENU_TARGET_KEY in kwargs and not self.is_applicable(actor, kwargs=kwargs):
             return ActionResult(success=False, message=_GIVE_UNAVAILABLE)
-        if not typed and (kwargs.get("target") is None or kwargs.get("recipient") is None):
-            return ActionResult(success=False, message="Give what to whom?")
         item_instance = _give_item(actor, kwargs)
         if item_instance is None:
-            return ActionResult(
-                success=False, message=_GIVE_UNAVAILABLE if typed else "That can't be given."
-            )
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         recipient = _give_recipient(actor, kwargs)
         if recipient is None:
             return ActionResult(success=False, message=_GIVE_UNAVAILABLE)
@@ -521,7 +550,7 @@ class TraverseExitAction(Action):
     category: str = "movement"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset({MenuTargetKind.EXITS})
 
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
@@ -634,12 +663,8 @@ class TravelAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    # Tells the dispatch layer to resolve kwargs["target"] from a raw id
-    # into an ObjectDB before execute() runs — same declaration
-    # TraverseExitAction uses (actions/definitions/movement.py existing
-    # code). Without this, a web dispatch's kwargs={"target": <room_id>}
-    # would arrive at execute() as a bare int, not a Room ObjectDB.
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    # ``execute`` resolves ``kwargs["target"]``, the room a web dispatch sends as a bare id.
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
 
     # Seconds paused between each hop of the auto-walk.
     hop_delay_seconds: ClassVar[float] = 1.5
@@ -790,6 +815,44 @@ class StopTravelAction(Action):
         actor.ndb.active_travel_token = None
         actor.ndb.active_travel_task = None
         return ActionResult(success=True, message="You stop where you are.")
+
+
+@dataclass
+class TravelToPersonAction(Action):
+    """Auto-walk to wherever a named character is (#2163, #5403).
+
+    The person is a face the actor knows (``KnownFace``). Somebody who shows another face is not
+    walked to under this name, and a face with no character in a room has nowhere to walk to.
+    The walk itself is ``TravelAction``'s.
+    """
+
+    key: str = "travel_to_person"
+    name: str = "Travel to Someone"
+    icon: str = "route"
+    category: str = "movement"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "person": Target(KnownFace(FaceScope.ANYWHERE)),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        person = kwargs.get("person")
+        if not isinstance(person, PersonInput):
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        if person.persona != worn_persona(person.character):
+            # Somebody who shows another face is not walked to under this name (#5403).
+            return ActionResult(success=False, message=NO_PUBLIC_PATH)
+        destination = person.character.location
+        if destination is None:
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
+        return TravelAction().execute(actor, context, target=destination)
 
 
 @dataclass

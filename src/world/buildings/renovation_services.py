@@ -64,7 +64,11 @@ def start_building_renovation(
     from world.buildings.models import BuildingRenovationDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
 
     entry = building.entry_room
@@ -83,6 +87,7 @@ def start_building_renovation(
         project = Project.objects.create(
             kind=ProjectKind.BUILDING_RENOVATION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),

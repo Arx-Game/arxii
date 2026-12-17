@@ -41,6 +41,8 @@ everyone uniformly. Battle-grid movement quintuples across the board, since the
 `movement` baseline moves from 1 to 5 — a deliberate, board-wide rebalance, not a
 one-off tuning pass.
 
+*Superseded in part by ADR-5350-B (2026-12-15):* the ladder in D1 (5 an unimpaired mortal, 0 blocked, 1-3 impaired) and the baseline in D3 are replaced by levels on the check curve counted in tenths: `innate_level_tenths` 10 is the unimpaired mortal, and the check roll scores deviation from the innate level in levels. D2 stands: a block is arithmetic, a negative that takes the capability to level 0, never a flag. `innate_baseline` and `ConditionCapabilityEffect.value` remain for one release and nothing reads them (ADR-5350-H).
+
 > Status: accepted · Source: issue #2704 (capability value ladder + check bridge);
 > relates to ADR-0143 (canonical capability vocabulary), ADR-0034 (grant individuation
 > by MAX); supersedes nothing.

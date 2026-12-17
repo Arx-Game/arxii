@@ -105,6 +105,10 @@ def resolve_severity_shift(
     if direction is None:
         return 0, "", ""
 
+    if not direction and severity_level >= MAX_CHALLENGE_LEVEL:
+        # The top level has no step up: the step is read from the next level's row, which no
+        # ladder holds. That is the refusal, not a missing row (#5350).
+        return ActionResult(success=False, message=ERR_ALREADY_HARDEST)
     adjustment = -DIFFICULTY_BAND_SHIFT_TENTHS if direction else DIFFICULTY_BAND_SHIFT_TENTHS
     shifted = difficulty_points(severity_level) + difficulty_step_points(adjustment, severity_level)
     if shifted < 0 or shifted > difficulty_points(MAX_CHALLENGE_LEVEL):

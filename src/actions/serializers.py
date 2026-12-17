@@ -35,6 +35,7 @@ from rest_framework import serializers
 from actions.constants import ActionBackend, ActionCategory, PersonaMenuGroupKey
 from actions.errors import ActionDispatchError
 from actions.result_extraction import extract_dispatch_message_data
+from actions.target_resolution import LABELS_KWARG, clean_labels
 from actions.types import ActionRef, ActionResult, DispatchResult, PersonaMenu, PlayerAction
 from world.checks.serializers import CheckCardSerializer
 from world.magic.constants import LossRisk, PlaceStage
@@ -158,20 +159,11 @@ class AvailableEnhancementSerializer(serializers.Serializer):
     soulfray_warning = SoulfrayWarningSerializer(allow_null=True, read_only=True)
 
 
-class TargetFiltersSerializer(serializers.Serializer):
-    """Read-only serializer for TargetFilters — boolean filter flags."""
-
-    in_same_scene = serializers.BooleanField(read_only=True)
-    exclude_self = serializers.BooleanField(read_only=True)
-    must_be_conscious = serializers.BooleanField(read_only=True)
-
-
 class TargetSpecSerializer(serializers.Serializer):
-    """Read-only serializer for TargetSpec — entity kind + cardinality + filters."""
+    """Read-only serializer for TargetSpec — entity kind + cardinality."""
 
     kind = serializers.CharField(read_only=True)
     cardinality = serializers.CharField(read_only=True)
-    filters = TargetFiltersSerializer(read_only=True)
 
 
 class VolatileObjectOptionSerializer(serializers.Serializer):
@@ -275,6 +267,13 @@ class PersonaMenuItemSerializer(serializers.Serializer):
 class PersonaMenuGroupSerializer(serializers.Serializer):
     key = serializers.ChoiceField(choices=PersonaMenuGroupKey.choices)
     empty_state = serializers.CharField(allow_blank=True)
+
+
+class PersonHereSerializer(serializers.Serializer):
+    """One person the character can see here, by the face worn: the scene picker's row."""
+
+    persona_id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
 
 
 class PersonaMenuSerializer(serializers.Serializer):
@@ -391,7 +390,10 @@ class DispatchActionSerializer(serializers.Serializer):
                 {"ref": ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF).user_message}
             ) from None
 
-        return {"ref": action_ref, "kwargs": data.get("kwargs") or {}}
+        kwargs = dict(data.get("kwargs") or {})
+        if LABELS_KWARG in kwargs:
+            kwargs[LABELS_KWARG] = clean_labels(kwargs[LABELS_KWARG])
+        return {"ref": action_ref, "kwargs": kwargs}
 
 
 class DispatchResultSerializer(serializers.Serializer):

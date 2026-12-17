@@ -100,7 +100,7 @@ class OrgTaskAssignTests(OrgTaskBoardTestBase):
         self.assertEqual(response.data["fulfillment"]["agent_name"], asset.asset_persona.name)
         self.assertEqual(response.data["fulfillment"]["report"], "")
 
-    def test_assign_foreign_agent_rejected_with_user_message(self) -> None:
+    def test_assign_foreign_agent_is_not_found(self) -> None:
         self._join()
         task = OrgTaskFactory(org=self.org)
         foreign_asset = NPCAssetFactory()
@@ -110,7 +110,7 @@ class OrgTaskAssignTests(OrgTaskBoardTestBase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["detail"], "You can only dispatch your own agents.")
+        self.assertEqual(response.data["detail"], f"'{foreign_asset.pk}' not found.")
 
 
 class ListenerPostLevelTests(OrgTaskBoardTestBase):

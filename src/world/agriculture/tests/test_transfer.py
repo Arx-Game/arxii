@@ -52,8 +52,8 @@ class TransferFoodActionTests(TestCase):
     def test_successful_transfer(self) -> None:
         result = TransferFoodAction().run(
             actor=self.leader,
-            source_domain_id=self.source_domain.pk,
-            target_domain_id=self.target_domain.pk,
+            source_id=self.source_domain.pk,
+            destination_id=self.target_domain.pk,
             amount=100,
         )
         self.assertTrue(result.success, result.message)
@@ -72,18 +72,19 @@ class TransferFoodActionTests(TestCase):
     def test_unauthorized_persona_fails(self) -> None:
         result = TransferFoodAction().run(
             actor=self.outsider,
-            source_domain_id=self.source_domain.pk,
-            target_domain_id=self.target_domain.pk,
+            source_id=self.source_domain.pk,
+            destination_id=self.target_domain.pk,
             amount=10,
         )
         self.assertFalse(result.success)
-        self.assertIn("standing", result.message.lower())
+        # A domain she does not run finds nothing among the ones she may take food from (#5350).
+        self.assertEqual(result.message, f"'{self.source_domain.pk}' not found.")
 
     def test_same_source_and_target_fails(self) -> None:
         result = TransferFoodAction().run(
             actor=self.leader,
-            source_domain_id=self.source_domain.pk,
-            target_domain_id=self.source_domain.pk,
+            source_id=self.source_domain.pk,
+            destination_id=self.source_domain.pk,
             amount=10,
         )
         self.assertFalse(result.success)
@@ -91,8 +92,8 @@ class TransferFoodActionTests(TestCase):
     def test_zero_amount_fails(self) -> None:
         result = TransferFoodAction().run(
             actor=self.leader,
-            source_domain_id=self.source_domain.pk,
-            target_domain_id=self.target_domain.pk,
+            source_id=self.source_domain.pk,
+            destination_id=self.target_domain.pk,
             amount=0,
         )
         self.assertFalse(result.success)
@@ -100,8 +101,8 @@ class TransferFoodActionTests(TestCase):
     def test_insufficient_food_fails(self) -> None:
         result = TransferFoodAction().run(
             actor=self.leader,
-            source_domain_id=self.source_domain.pk,
-            target_domain_id=self.target_domain.pk,
+            source_id=self.source_domain.pk,
+            destination_id=self.target_domain.pk,
             amount=10000,
         )
         self.assertFalse(result.success)
@@ -109,8 +110,8 @@ class TransferFoodActionTests(TestCase):
     def test_unknown_source_domain_fails(self) -> None:
         result = TransferFoodAction().run(
             actor=self.leader,
-            source_domain_id=999999,
-            target_domain_id=self.target_domain.pk,
+            source_id=999999,
+            destination_id=self.target_domain.pk,
             amount=10,
         )
         self.assertFalse(result.success)
@@ -118,8 +119,8 @@ class TransferFoodActionTests(TestCase):
     def test_unknown_target_domain_fails(self) -> None:
         result = TransferFoodAction().run(
             actor=self.leader,
-            source_domain_id=self.source_domain.pk,
-            target_domain_id=999999,
+            source_id=self.source_domain.pk,
+            destination_id=999999,
             amount=10,
         )
         self.assertFalse(result.success)

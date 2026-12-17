@@ -29,12 +29,11 @@ from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend, ActionTargetType
-from actions.errors import ActionDispatchError
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
+from actions.errors import TARGET_MISSING_MESSAGE, ActionDispatchError
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
 from actions.registry import get_action
 from actions.target_resolution import character_for_web_ref
-from actions.types import ActionRef
 from evennia_extensions.factories import ObjectDBFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
@@ -46,7 +45,6 @@ from integration_tests.route_sweep import (
     Sweep,
     all_routes,
 )
-from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.achievements.factories import AchievementFactory, PersonaTitleFactory
 from world.achievements.services import grant_achievement
 from world.areas.positioning.services import create_position, place_in_position
@@ -160,8 +158,26 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         detail = self.web(self.bob, key, **kwargs).detail
         return detail.success, detail.message
 
+    def _answer_like_nobody(
+        self, key: str, spelling: str, number: object, away: object | None = None, **extra: Any
+    ) -> None:
+        """The number is answered word for word as Carol's, who is across town (spec leak table).
+
+        A web id with no picker label is quoted back to the client that sent it, so the two
+        replies differ only in the number each one echoes.
+        """
+        nobody = self.carol.pk if away is None else away
+        asked = self.said_to_bob(key, **{spelling: number}, **extra)
+        absent = self.said_to_bob(key, **{spelling: nobody}, **extra)
+        self.assertFalse(asked[0])
+        self.assertEqual(asked, (absent[0], absent[1].replace(str(nobody), str(number))))
+        # An action with inputs quotes the id back; one still reading raw kwargs says the old line.
+        self.assertIn(
+            asked[1],
+            (f"'{number}' not found.", TARGET_MISSING_MESSAGE, CANNOT_SEE_THEM_MESSAGE),
+        )
+
     def test_the_sheet_number_is_answered_like_somebody_who_is_not_there(self) -> None:
-        refused = (False, CANNOT_SEE_THEM_MESSAGE)
         for key, name, extra in (
             ("look", "target", {}),
             ("glance", "target", {}),
@@ -173,12 +189,9 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             for spelling in (name, f"{name}_id"):
                 for number in (self.alice.pk, str(self.alice.pk), self.carol.pk):
                     with self.subTest(key=key, spelling=spelling, number=number):
-                        self.assertEqual(
-                            self.said_to_bob(key, **{spelling: number}, **extra), refused
-                        )
+                        self._answer_like_nobody(key, spelling, number, **extra)
 
     def test_two_masks_seen_to_be_one_figure_do_not_say_who_wears_them(self) -> None:
-        refused = (False, CANNOT_SEE_THEM_MESSAGE)
         fox = PersonaFactory(
             character_sheet=self.alice.sheet_data,
             name="Fox Mask",
@@ -191,11 +204,11 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             shown = build_persona_display_map([self.mask], viewer_sheet=self.bob.sheet_data)
             return shown[self.mask.pk][2]
 
-        self.assertEqual(self.said_to_bob("look", target=self.alice.pk), refused)
+        self._answer_like_nobody("look", "target_id", self.alice.pk)
         self.assertFalse(cleared())
         # Learning whose face the other mask was settles both.
         record_persona_discovery(fox, self.alice.sheet_data.primary_persona, self.bob.sheet_data)
-        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertTrue(self.said_to_bob("look", target_id=self.alice.pk)[0])
         self.assertTrue(cleared())
 
     def test_a_use_target_is_listed_and_sent_by_the_face_worn(self) -> None:
@@ -362,9 +375,12 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                 db_typeclass_path="typeclasses.objects.Object", location=self.bob
             ),
         )
-        by_number = self.said_to_bob("give", target=coin.game_object, recipient=self.alice.pk)
-        self.assertEqual(by_number, (False, CANNOT_SEE_THEM_MESSAGE))
-        said = self.said_to_bob("give", target=coin.game_object, recipient_persona_id=self.mask.pk)
+        self._answer_like_nobody(
+            "give", "recipient_id", self.alice.pk, target_id=coin.game_object.pk
+        )
+        said = self.said_to_bob(
+            "give", target_id=coin.game_object.pk, recipient_persona_id=self.mask.pk
+        )
         self.assertTrue(said[0], said)
         coin.refresh_from_db()
         self.assertEqual(coin.holder_character_sheet_id, self.alice.pk)
@@ -463,7 +479,7 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         CheckSystemSetupFactory.create()
         oiled = PropertyFactory(name="<oiled>")
         ObjectProperty.objects.create(object=self.alice, property=oiled)
-        force = CapabilityTypeFactory(name="<force>", innate_baseline=0)
+        force = CapabilityTypeFactory(name="<force>", innate_level_tenths=0)
         template = ChallengeTemplateFactory(name="<set alight>", severity_level=0)
         application = ApplicationFactory(
             capability=force, target_property=oiled, default_template=template
@@ -500,19 +516,6 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         self.assertEqual(by_face.status_code, 200, by_face.content)
         self.assertNotEqual(by_face.json()["message"], CANNOT_SEE_THEM_MESSAGE)
 
-    def test_a_number_for_a_teacher_who_must_be_here_is_read_as_one_nobody_has(self) -> None:
-        nobody = self.said_to_bob("train_language", teacher_id=self.alice.pk + 999, language_id=1)
-        self.assertEqual(
-            self.said_to_bob("train_language", teacher_id=self.alice.pk, language_id=1), nobody
-        )
-
-    def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
-        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
-        self.assertEqual(
-            _resolve_registry_kwargs(ref, {"target_id": self.alice.pk}, self.bob),
-            f"Object not found: target_id={self.alice.pk}.",
-        )
-
     def test_the_face_in_front_of_him_still_works(self) -> None:
         self.assertTrue(self.said_to_bob("look", target_persona_id=self.mask.pk)[0])
         self.assertTrue(
@@ -525,33 +528,36 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
 
     def test_a_face_not_worn_reaches_nobody(self) -> None:
         primary = self.alice.sheet_data.primary_persona
-        self.assertEqual(
-            self.said_to_bob("whisper", target_persona_id=primary.pk, text="Psst."),
-            (False, CANNOT_SEE_THEM_MESSAGE),
+        self._answer_like_nobody(
+            "whisper",
+            "target_persona_id",
+            primary.pk,
+            self.carol.sheet_data.primary_persona.pk,
+            text="Psst.",
         )
 
     def test_somebody_who_has_seen_through_the_mask_may_use_the_number(self) -> None:
         record_persona_discovery(
             self.mask, self.alice.sheet_data.primary_persona, self.bob.sheet_data
         )
-        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertTrue(self.said_to_bob("look", target_id=self.alice.pk)[0])
 
     def test_her_tethered_partner_may_use_the_number(self) -> None:
-        self.assertFalse(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertFalse(self.said_to_bob("look", target_id=self.alice.pk)[0])
         CharacterRelationshipFactory(
             source=self.bob.sheet_data, target=self.alice.sheet_data, is_soul_tether=True
         )
-        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertTrue(self.said_to_bob("look", target_id=self.alice.pk)[0])
 
     def test_the_scenes_gm_may_use_the_number_and_its_owner_may_not(self) -> None:
         scene = SceneFactory(location=get_room_profile(self.lantern), is_active=True)
         participation = SceneParticipationFactory(
             scene=scene, account=self.account_of(self.bob), is_owner=True
         )
-        self.assertFalse(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertFalse(self.said_to_bob("look", target_id=self.alice.pk)[0])
         participation.is_gm = True
         participation.save(update_fields=["is_gm"])
-        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertTrue(self.said_to_bob("look", target_id=self.alice.pk)[0])
 
     def test_asking_again_costs_nothing(self) -> None:
         for _ in range(2):
@@ -765,14 +771,14 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         driver.telnet(bob, "pose nods.")
         driver.telnet(her, "whisper Bob=<masked pose> a word.")
         cls._does(bob, "whisper", target_persona_id=mask.pk, text="Psst.")
-        driver.telnet(bob, "react favorite Owl Mask #1")
-        driver.telnet(her, "react favorite Bob #1")
+        driver.telnet(bob, "react favorite Owl Mask")
+        driver.telnet(her, "react favorite Bob")
         PlaceFactory(room=get_room_profile(lantern), name="<corner table>")
         for character in (her, bob):
             driver.telnet(character, "places join <corner table>")
         RelationshipTypeFactory(name="Friend")
-        driver.telnet(bob, "relationship declare Owl Mask=Friend,public")
-        driver.telnet(her, "relationship declare Bob=Friend,public")
+        driver.telnet(bob, "relationship declare Owl Mask=Friend awareness=public")
+        driver.telnet(her, "relationship declare Bob=Friend awareness=public")
         driver.telnet(bob, "friend Owl Mask")
         driver.telnet(her, "friend Bob")
         SocialConsentCategoryFactory(key="romantic")
@@ -783,7 +789,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             {"title": "<about them>", "body": "Seen.", "is_public": True, "about_persona": mask.pk},
         )
         TransmissionMethodFactory(is_universal=True)
-        driver.telnet(her, "missive/send Bob=<masked pose> a letter.")
+        driver.telnet(her, "missive/send Bob body=<masked pose> a letter.")
         for letter in Missive.objects.all():  # the messenger has arrived
             letter.available_at = timezone.now() - timedelta(days=1)
             letter.save(update_fields=["available_at"])
@@ -791,7 +797,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         driver.telnet(bob, "consent blacklist add Owl Mask to hostile")
         cls._posts(bob, "/api/mutes/", {"muted_persona": mask.pk, "mute_ic": False})
         pose = Interaction.objects.filter(persona=mask).order_by("pk").first()
-        driver.telnet(bob, f"nominate pose {pose.pk}")
+        driver.telnet(bob, f"nominate pose={pose.pk}")
 
     @classmethod
     def _deal(cls, driver: JourneyCase, bob: ObjectDB, her: ObjectDB, mask: Persona) -> None:
@@ -807,7 +813,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             for name in ("<owl token>", "<owl brooch>")
         )
         EquippedItemFactory(character=her.sheet_data, item_instance=brooch)
-        cls._does(her, "give", target=token.game_object, recipient_persona_id=bobs_face.pk)
+        cls._does(her, "give", target_id=token.game_object.pk, recipient_persona_id=bobs_face.pk)
         transfer(amount=100, reason="seed", to_purse=get_or_create_purse(her.sheet_data))
         cls._does(her, "give_coins", recipient_persona_id=bobs_face.pk, amount=5)
         cls._does(bob, "propose_trade", target_persona_id=mask.pk)
@@ -895,7 +901,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         tinder = PropertyFactory(name="<tinder>")
         PropertyDetonationFactory(property=tinder, consequence_pool=ConsequencePoolFactory())
         ObjectProperty.objects.create(object=her, property=tinder)
-        heat = CapabilityTypeFactory(name="<heat>", innate_baseline=0)
+        heat = CapabilityTypeFactory(name="<heat>", innate_level_tenths=0)
         ApplicationFactory(
             capability=heat,
             target_property=tinder,
@@ -1193,10 +1199,10 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         for line in (
             "@sheet {}",
             "travel {}",
-            "network plant 1 {} = a lie",
+            "network plant 1 about {} = a lie",
             "kudos death {}",
             "sheet/secrets {}",
-            "mission invite {job} {}",
+            "mission invite {} to {job}",
             "ritual draft {rite} invite={}",
         ):
             typed = line.format(name, job=job.pk, rite=rite.name)

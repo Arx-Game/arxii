@@ -277,7 +277,10 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
         self.cast(self.hobb)
 
         self.assertEqual(self.row_of(self.hobb, self.charmed), (False, False))
-        self.assertIn("No nudge is waiting for your answer.", self.telnet(self.hobb, "nudge"))
+        self.assertIn(
+            "That cannot be done now. Nothing is waiting for your answer.",
+            self.telnet(self.hobb, "nudge"),
+        )
 
 
 class AThreadPerksCharmWaitsTheSameWay(_YsmayCharmsHobb):

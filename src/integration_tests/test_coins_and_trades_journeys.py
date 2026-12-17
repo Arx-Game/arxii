@@ -72,13 +72,16 @@ class CoinsInHand(JourneyCase):
 
     def test_the_purse_and_the_coin_are_checked(self) -> None:
         give_coppers(self.ysmay, 10)
-        usage = "Usage: withdraw coins <amount> (e.g. 'withdraw coins 3s 5c')"
+        usage = "withdraw coins <amount>"
         self.assertIn(usage, self.telnet(self.ysmay, "withdraw coins"))
-        self.assertIn(usage, self.telnet(self.ysmay, "withdraw coins 0c"))
+        self.assertIn(
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "withdraw coins 0c"),
+        )
         self.assertIn("Insufficient funds", self.telnet(self.ysmay, "withdraw coins 9g"))
         self.assertEqual(purse_balance(self.ysmay), 10)
 
-        self.assertIn("Deposit what?", self.telnet(self.ysmay, "deposit"))
+        self.assertIn("deposit <target>", self.telnet(self.ysmay, "deposit"))
         held_item(self.ysmay, "Rock")
         self.assertIn("That isn't your coin.", self.telnet(self.ysmay, "deposit Rock"))
         self.assertEqual(purse_balance(self.ysmay), 10)
@@ -92,18 +95,19 @@ class CoinsInHand(JourneyCase):
         self.assertEqual(purse_balance(self.hobb), 250)
 
         self.assertIn("Insufficient funds", self.telnet(self.ysmay, "give 9g to Hobb"))
-        self.assertIn("Give what to whom?", self.telnet(self.ysmay, "give"))
-        self.assertIn("Usage: give <item> to <recipient>", self.telnet(self.ysmay, "give to Hobb"))
+        usage = "give <amount> to <recipient>\ngive <item> to <recipient>"
+        self.assertIn(usage, self.telnet(self.ysmay, "give"))
+        self.assertIn(usage, self.telnet(self.ysmay, "give to Hobb"))
         self.assertEqual(purse_balance(self.ysmay), 750)
 
         # The web hands the action the recipient directly; the room is still checked.
         result = self.web(self.ysmay, "give_coins", recipient=self.hobb)
         self.assertFalse(result.detail.success)
-        self.assertIn("Give how much to whom?", result.detail.message)
+        self.assertIn("'amount' must be a whole number of 1 or more.", result.detail.message)
         self.hobb.location = self.make_room("The Yard")
         result = self.web(self.ysmay, "give_coins", recipient=self.hobb, amount=100)
         self.assertFalse(result.detail.success)
-        self.assertIn("They are not here to receive it.", result.detail.message)
+        self.assertEqual("'Hobb' not found.", result.detail.message)
         self.assertEqual(purse_balance(self.ysmay), 750)
 
     def test_a_thief_takes_from_a_stranger_and_not_from_a_player(self) -> None:
@@ -134,15 +138,16 @@ class CoinsInHand(JourneyCase):
         told = self.telnet(self.ysmay, "steal Leather Purse")
         self.assertIn("You can't bring yourself to take that.", told)
         self.assertEqual(holder_of(purse), sheet_of(self.hobb).pk)
-        self.assertIn("Steal what?", self.telnet(self.ysmay, "steal"))
+        self.assertIn("steal <target> from <container>", self.telnet(self.ysmay, "steal"))
 
     def test_she_decides_who_may_open_her_chest(self) -> None:
         chest = held_item(self.ysmay, "Chest", is_container=True)
-        usage = "Usage: secure <container>=<open|friends|owner_only>"
+        usage = "secure <target>=<open||friends||owner_only>"
         self.assertIn(usage, self.telnet(self.ysmay, "secure"))
         self.assertIn(usage, self.telnet(self.ysmay, "secure Chest"))
         self.assertIn(
-            "That's not a valid access policy.", self.telnet(self.ysmay, "secure Chest=bogus")
+            "'policy' must be one of: open, friends, owner_only.",
+            self.telnet(self.ysmay, "secure Chest=bogus"),
         )
 
         told = self.telnet(self.ysmay, "secure Chest=owner_only")
@@ -156,7 +161,7 @@ class CoinsInHand(JourneyCase):
             self.hobb, "set_container_policy", target=chest.game_object, policy="open"
         )
         self.assertFalse(result.detail.success)
-        self.assertIn("You are not carrying that.", result.detail.message)
+        self.assertIn("'Chest' not found.", result.detail.message)
         chest.refresh_from_db()
         self.assertEqual(chest.access_policy, ContainerAccessPolicy.OWNER_ONLY)
 
@@ -215,7 +220,7 @@ class TradingAcrossTheTable(JourneyCase):
         self.assertIn("Propose a trade with whom?", result.detail.message)
         result = self.web(self.ysmay, "propose_trade", target=self.ysmay.pk)
         self.assertFalse(result.detail.success)
-        self.assertIn("You cannot trade with yourself.", result.detail.message)
+        self.assertEqual(result.detail.message, "That is not a valid target.")
 
         session_id = self.propose()
         result = self.web(self.ysmay, "propose_trade", target=self.hobb.pk)

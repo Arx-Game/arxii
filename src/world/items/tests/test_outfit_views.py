@@ -372,7 +372,8 @@ class OutfitViewSetTests(_OutfitViewSetSetupMixin, TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("can't reach that", str(response.data))
+        # A wardrobe in another room is not in sight: the line names it as not found.
+        self.assertIn("not found", str(response.data))
         self.assertFalse(
             Outfit.objects.filter(
                 character_sheet=self.sheet_a, name="UnreachableWardrobeLook"
@@ -385,6 +386,8 @@ class OutfitViewSetTests(_OutfitViewSetSetupMixin, TestCase):
             db_key="OutfitViewNonWardrobeObj",
             db_typeclass_path="typeclasses.objects.Object",
         )
+        non_wardrobe_obj.location = self.room  # in sight, so the service's own rule answers
+        non_wardrobe_obj.save()
         non_wardrobe = ItemInstanceFactory(
             template=self.shirt_template,  # not a wardrobe template
             game_object=non_wardrobe_obj,

@@ -32,7 +32,11 @@ class SheetSecretSectionTests(TestCase):
         cmd.args = args
         cmd.switches = switches if switches is not None else ["secret"]
         cmd.func()
-        return self.caller.msg.call_args[0][0] if self.caller.msg.called else ""
+        if not self.caller.msg.called:
+            return ""
+        told = self.caller.msg.call_args[0][0]
+        # A refusal is sent typed ``error``: the text and its options in one tuple.
+        return told[0] if isinstance(told, tuple) else told
 
     def test_secret_section_shows_your_own_secrets(self) -> None:
         SecretFactory(subject_sheet=self.viewer_sheet, content="I am the masked thief.")

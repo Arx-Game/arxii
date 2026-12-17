@@ -21,12 +21,19 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.db import transaction
 
 from actions.base import Action
+from actions.definitions.gm_inputs import as_target
 from actions.definitions.gm_shift import resolve_band_shift
+from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Target, Text
+from actions.inputs.shapes import NamedRow, RealPerson
 from actions.prerequisites import IsSceneGMPrerequisite, MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.utils.gm_resolution import resolve_model_by_pk_or_name
+from world.checks.catalog_invocation import catalog_queryset
+from world.checks.models import CheckType
 from world.gm.constants import GMLevel
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import InteractionMode
 
 if TYPE_CHECKING:
@@ -57,6 +64,16 @@ _AWARD_TYPES = (
 MSG_TARGET_REQUIRED = "A target character is required."
 
 
+def _catalog_checks(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return catalog_queryset()
+
+
+def _character_here(level: str) -> Target:
+    """A GM tool's character: one in the actor's room when the actor holds ``level``. The web
+    GM panel sends the character's number as ``target``, which passes through untouched."""
+    return Target(RealPerson(level, anywhere=False), optional=True, wire=as_target)
+
+
 def _resolve_gm_profile(actor: ObjectDB) -> Any | None:
     """Return the acting GM's ``GMProfile``, or ``None`` (staff with no profile, #3071).
 
@@ -80,17 +97,12 @@ def _resolve_gm_profile(actor: ObjectDB) -> Any | None:
 
 
 def _resolve_gm_target(kwargs: dict[str, Any]) -> ObjectDB | None:
-    """Resolve the ``target`` kwarg to an ``ObjectDB`` character (#3070).
+    """Resolve the ``target`` kwarg to an ``ObjectDB`` (#3070).
 
-    Telnet always passes an already-resolved ``ObjectDB``. The web REST dispatch
-    path (``dispatch_player_action`` -> ``_dispatch_registry``) does no ObjectDB
-    resolution of its own -- ``objectdb_target_kwargs`` only helps the *websocket*
-    inputfunc, and only for wire keys ending in ``_id`` (see ``actions/CLAUDE.md``).
-    Resolve a plain int pk here too, mirroring ``identification._resolve_identify_target``.
-    Unlike that resolver, no persona indirection is needed: a ``CharacterSheet``'s pk
-    equals its ``ObjectDB``'s pk (shared-pk O2O), so the web GM panel sends the
-    target character's id directly -- the same id the scene payload's
-    ``personas[].character_sheet`` field already carries.
+    Telnet's ``character`` input binds the character it found under ``target``. The web GM
+    panel sends the number of the character, or of a prop, as ``target`` and no input reads
+    it, so the number is resolved here; the GM gate has already run, so a GM names people and
+    props wherever they are.
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
@@ -147,8 +159,16 @@ class InvokeCatalogCheckAction(Action):
     icon: str = "dice"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.SENIOR),
+        "check": Record(
+            NamedRow(CheckType, _catalog_checks), optional=True, wire=IdUnder("check_type_ref")
+        ),
+        "difficulty": Choice(DifficultyChoice, optional=True),
+        "edge_reason": Text(optional=True, label="edge"),
+        "setback_reason": Text(optional=True, label="setback"),
+        "query": Text(optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.SENIOR)]
@@ -248,6 +268,29 @@ class InvokeCatalogCheckAction(Action):
 
 
 @dataclass
+class FindCatalogChecksAction(InvokeCatalogCheckAction):
+    """``gm check find <term>``: search the check catalog by name, stat+skill trait or
+    description snippet; no term lists the head of the catalog (#2118, Decision 4).
+
+    The find mode of ``InvokeCatalogCheckAction`` as an action of its own, so the typed line
+    has nothing to invoke: no character, no check, no band.
+    """
+
+    key: str = "gm_find_checks"
+    name: str = "Find Catalog Checks"
+    icon: str = "search"
+    inputs: ClassVar[dict[str, InputKind]] = {"query": Text(optional=True)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return self._find(kwargs)
+
+
+@dataclass
 class GMAwardAction(Action):
     """JUNIOR-tier GM action: award XP or development points to a participant (#2118).
 
@@ -295,8 +338,18 @@ class GMAwardAction(Action):
     icon: str = "star"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
+    # Typed, the kind of award is the option given (``xp=5``, ``dev=Strength amount=2``); the
+    # web sends ``award_type`` with ``amount``, ``trait_ref``, ``org_ref`` or ``technique_ref``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.JUNIOR),
+        "xp": Number(minimum=1, optional=True),
+        "amount": Number(minimum=1, optional=True),
+        "dev": Text(optional=True),
+        "hare": Text(optional=True),
+        "stat": Text(optional=True),
+        "technique": Text(optional=True),
+        "reason": Text(optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -311,8 +364,11 @@ class GMAwardAction(Action):
         if target is None:
             return ActionResult(success=False, message=MSG_TARGET_REQUIRED)
 
+        kwargs = _typed_award(kwargs)
         award_type = str(kwargs.get("award_type") or "").strip().lower()
         description = str(kwargs.get("description") or "").strip()
+        if not award_type:
+            return ActionResult(success=False, message=_SAY_WHAT_TO_AWARD)
 
         if award_type == _AWARD_TYPE_XP:
             return self._award_xp(actor, target, kwargs.get("amount"), description)
@@ -595,6 +651,36 @@ def _resolve_granting_tenure(actor: ObjectDB) -> Any:
     return entry.current_tenure
 
 
+_SAY_WHAT_TO_AWARD = (
+    "Say what to award: xp=<amount>, dev=<trait> amount=<n>, hare=<organization>,"
+    " stat=<trait> or technique=<name>."
+)
+
+# The option typed for each kind of award, and the key the body reads its value under.
+_TYPED_AWARDS = (
+    ("xp", _AWARD_TYPE_XP, "amount"),
+    ("dev", _AWARD_TYPE_DEVELOPMENT, "trait_ref"),
+    ("hare", _AWARD_TYPE_FAVOR_TOKEN, "org_ref"),
+    ("stat", _AWARD_TYPE_STAT, "trait_ref"),
+    ("technique", _AWARD_TYPE_TECHNIQUE, "technique_ref"),
+)
+
+
+def _typed_award(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with the award a typed line names written as the web writes it."""
+    read = dict(kwargs)
+    if not read.get("description") and read.get("reason"):
+        read["description"] = read["reason"]
+    if read.get("award_type"):
+        return read
+    for option, award_type, key in _TYPED_AWARDS:
+        if read.get(option) is not None:
+            read["award_type"] = award_type
+            read[key] = read[option]
+            break
+    return read
+
+
 def _coerce_positive_int(value: Any) -> int | None:
     """Return ``value`` as a positive int, or ``None`` if it isn't one.
 
@@ -649,7 +735,7 @@ def _resolve_condition_bounds(kwargs: dict[str, Any]) -> tuple[int, int | None] 
         severity = coerced
 
     duration_rounds = None
-    duration_raw = kwargs.get("duration_rounds")
+    duration_raw = kwargs.get("duration_rounds", kwargs.get("duration"))
     if duration_raw is not None:
         coerced = _coerce_positive_int(duration_raw)
         if coerced is None:
@@ -752,8 +838,13 @@ class GMApplyConditionAction(Action):
     icon: str = "sparkles"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.JUNIOR),
+        "condition_ref": Text(label="condition"),
+        "severity": Number(minimum=1, optional=True),
+        "duration": Number(minimum=1, optional=True),
+        "note": Text(optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -860,8 +951,11 @@ class GMRemoveConditionAction(Action):
     icon: str = "sparkles"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": _character_here(GMLevel.JUNIOR),
+        "condition": Text(),
+        "reason": Text(),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -918,8 +1012,6 @@ class GMListConditionsAction(Action):
     icon: str = "list"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -983,8 +1075,10 @@ class SummonPlayerAction(Action):
     icon: str = "compass"
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    gm_gated_targets: ClassVar[bool] = True
+    # The one GM tool that reaches a player who is not here: that is the point of a summon.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "character": Target(RealPerson(GMLevel.JUNIOR), optional=True, wire=as_target),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -1009,7 +1103,7 @@ class SummonPlayerAction(Action):
             return ActionResult(success=False, message="You cannot summon yourself.")
 
         if actor.location is None:
-            return ActionResult(success=False, message="You are not in a room.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         gm_profile = _resolve_gm_profile(actor)
         room = get_room_profile(actor.location)

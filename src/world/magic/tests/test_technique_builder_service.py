@@ -532,9 +532,11 @@ class PriceDesignTracksCapabilityCurveTests(TestCase):
     def test_pricer_matches_runtime_with_config_row_and_positive_sensitivity(self):
         from decimal import Decimal
 
+        from world.checks.test_helpers import seed_doubling_ladder
         from world.magic.models import CapabilityPowerConfig, TechniqueCapabilityGrant
 
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        seed_doubling_ladder()
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         cfg = get_technique_budget_config()
 
         cap_spec = CapabilityGrantSpec(capability_id=9999, base_value=5, intensity_multiplier=1.0)
@@ -552,8 +554,9 @@ class PriceDesignTracksCapabilityCurveTests(TestCase):
             intensity_multiplier=Decimal(str(cap_spec.intensity_multiplier)),
         )
         runtime_value = runtime_grant.calculate_value(effective_power=d.intensity)
-        # base 5, power 20, power_per_doubling 10 -> two doublings -> 20 (curve, not 5+20=25)
-        assert runtime_value == 20
+        # base 5 points is level 0.5; power 20 at 10 per level adds two: level 2.5, half way
+        # from 30 to 70 points on the doubling ladder -> 50 (curve, not 5+20=25)
+        assert runtime_value == 50
 
         expected_cost = cfg.payload_base_cost + runtime_value * cfg.capability_value_unit_cost
         assert cap_lines[0].power_cost == expected_cost

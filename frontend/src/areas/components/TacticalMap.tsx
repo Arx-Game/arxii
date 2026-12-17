@@ -66,7 +66,7 @@ export type PositionNodeLike = components['schemas']['PositionNode'] & TacticalN
 
 export interface PositionEdgeLike extends TacticalEdge {
   is_passable: boolean;
-  blocks_flight: boolean;
+  flight_ward_level: number;
   gating_challenge_name: string | null;
   /** A conjured wall's remaining and starting strength (#4606); null when indestructible. */
   integrity?: number | null;

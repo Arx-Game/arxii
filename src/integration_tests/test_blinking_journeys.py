@@ -104,7 +104,9 @@ from world.vitals.seeds import ensure_foundational_capabilities
 
 HEDGE = "Thorn Hedge"
 BLINK_VALUE = 10
-EXTRA_MOVEMENT = 5  # baseline 5 + 5 = 10 movement = 2 hops a round
+# The unimpaired mortal moves at level 1 (18 points on the seeded ladder), one hop a round; 18 more
+# points are one more level, so two hops.
+EXTRA_MOVEMENT = 18
 BLINK_TO_STAGE = "Blink to Stage (2 anima)"
 DEFICIT_SEVERITY = 5  # SoulfrayConfigFactory: deficit_scale 5 x the 1 anima she lacked
 
@@ -154,7 +156,7 @@ class _TheCellar(JourneyCase):
             status=RoundStatus.DECLARING, round_number=1, room=self.room
         )
         self.defense = CheckTypeFactory(name="Evade")
-        self.traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        self.traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         self.teleport = PropertyFactory(name="teleport")
         MovementApplicationFactory(
             name="Evade",

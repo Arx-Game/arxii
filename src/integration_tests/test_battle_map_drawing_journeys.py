@@ -43,6 +43,7 @@ from world.mechanics.factories import ModifierCategoryFactory
 from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
+from world.traits.factories import ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities
 
 
@@ -100,6 +101,7 @@ class StandingOnASquare(JourneyCase):
         super().setUp()
         with override_settings(SEED_SAMPLE_CONTENT=True):  # the movement capability
             ensure_foundational_capabilities()
+        ensure_level_ladder()  # a capability is read as a level on the check ladder
         self.room = self.make_room("The Manor")
         self.hall = PositionFactory(
             room=self.room, name="Hall", area_x=2, area_y=2, area_w=6, area_h=4
@@ -223,10 +225,12 @@ class StandingOnASquare(JourneyCase):
                 "target_capability": movement,
             },
         )
-        CharacterModifier.objects.create(  # baseline 5 minus 5: rooted
+        # The unimpaired mortal moves at level 1, which is 18 points on the seeded ladder, so
+        # a modifier of -18 points takes all of it away: rooted.
+        CharacterModifier.objects.create(
             character=self.ann.sheet_data,
             target=target,
-            value=-5,
+            value=-18,
             source=ModifierSource.objects.create(),
         )
 
@@ -253,6 +257,7 @@ class TheEncounterPayloadCarriesTheDrawing(JourneyCase):
         super().setUp()
         with override_settings(SEED_SAMPLE_CONTENT=True):  # the movement capability
             ensure_foundational_capabilities()
+        ensure_level_ladder()  # a capability is read as a level on the check ladder
         self.room = self.make_room("The Manor")
         self.art = MediaFactory()
         self.terrain = MapTerrainFactory(name="Flagstones", art=self.art)

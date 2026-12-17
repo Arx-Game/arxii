@@ -648,6 +648,15 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=0,
         help_text="Max durability. 0 = item is not durability-tracked.",
     )
+    toughness_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        default=ModifierSize.MODERATE,
+        db_default=ModifierSize.MODERATE,
+        help_text=(
+            "The share of a level this armor adds to its wearer's toughness, read at the "
+            "wearer's level. A placeholder size staff tune."
+        ),
+    )
     # #676 Phase F — Polish contribution. Drives both room polish (when
     # placed via RoomItem) and fashion polish (when equipped on a body).
     # Typical values: 0.1-1 per per-item (stored as scaled integers ×10

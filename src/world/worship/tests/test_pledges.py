@@ -577,8 +577,18 @@ class SacrificeTests(PledgeTestBase):
         from world.traits.models import ResultChart, ResultChartOutcome
         from world.worship.answer_services import sacrifice_detail
 
-        # A two-rung ladder and one chart: the odds are whatever that chart's bands say.
-        for rank, points, name in ((0, 0, "Novice"), (1, 25, "Able"), (2, 40, "Competent")):
+        # A short ladder and one chart: the odds are whatever that chart's bands say. The
+        # ladder runs to rank 6, because the words are read up to Harrowing (rank 6 at level 1)
+        # and a word whose rank has no step is an error; the reference roller (48) stays rank 2.
+        for rank, points, name in (
+            (0, 0, "Novice"),
+            (1, 25, "Able"),
+            (2, 40, "Competent"),
+            (3, 60, "Rank 3"),
+            (4, 80, "Rank 4"),
+            (5, 100, "Rank 5"),
+            (6, 120, "Rank 6"),
+        ):
             CheckRankFactory(rank=rank, min_points=points, name=name)
         chart = ResultChartFactory(rank_difference=0)
         ResultChart.clear_cache()
@@ -935,11 +945,13 @@ class WebDispatchTests(PledgeTestBase):
         from actions.definitions.worship import PrayAction, SacrificeAction, TakePledgeAction
 
         character = self.sheet.character
-        prayed = PrayAction().run(actor=character, being=self.being.pk, text="[prayer]")
-        taken = TakePledgeAction().run(actor=character, pledge=self.pledge.pk, prayer="")
+        prayed = PrayAction().run(actor=character, being_id=self.being.pk, text="[prayer]")
+        taken = TakePledgeAction().run(actor=character, pledge_id=self.pledge.pk, prayer="")
         item = self._carried_item(20, facet=self.silk)
         with force_check_outcome(self.outcomes["Success"]):
-            given = SacrificeAction().run(actor=character, item_ids=[item.pk], being=self.being.pk)
+            given = SacrificeAction().run(
+                actor=character, item_ids=[item.pk], being_id=self.being.pk
+            )
 
         self.assertTrue(prayed.success, prayed.message)
         self.assertTrue(taken.success, taken.message)

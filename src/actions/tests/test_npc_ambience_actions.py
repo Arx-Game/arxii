@@ -111,7 +111,7 @@ class ExpelCharacterActionTests(TestCase):
     def test_lift_expulsion_bar_reopens_entry(self):
         self._run_expel()
         with patch("world.locations.services.is_owner", return_value=True):
-            result = get_action("lift_expulsion_bar").run(self.actor, name="Rowdy")
+            result = get_action("lift_expulsion_bar").run(self.actor, bar="Rowdy")
         self.assertTrue(result.success)
         self.assertFalse(
             ExpulsionBar.objects.filter(

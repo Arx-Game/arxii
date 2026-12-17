@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.db import IntegrityError
 from django.test import TestCase
 
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
 from world.magic.models import CapabilityPowerConfig, TechniqueCapabilityGrant
@@ -15,6 +16,7 @@ class TechniqueCapabilityGrantTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.technique = TechniqueFactory(name="Fireball", intensity=10)
         cls.capability = CapabilityTypeFactory(name="Fire Control")
 
@@ -95,6 +97,7 @@ class CapabilityGrantCurveTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.technique = TechniqueFactory(name="Iron Skin", intensity=3)
         cls.capability = CapabilityTypeFactory(name="Armor")
 
@@ -109,7 +112,7 @@ class CapabilityGrantCurveTests(TestCase):
         self.assertEqual(grant.calculate_value(), 8)  # 5 + 1.0 * 3, pre-#2708
 
     def test_zero_sensitivity_rows_unchanged_with_config(self) -> None:
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         grant = TechniqueCapabilityGrant.objects.create(
             technique=self.technique,
             capability=self.capability,
@@ -119,12 +122,15 @@ class CapabilityGrantCurveTests(TestCase):
         self.assertEqual(grant.calculate_value(), 5)
 
     def test_curves_with_explicit_power(self) -> None:
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         grant = TechniqueCapabilityGrant.objects.create(
             technique=self.technique,
             capability=self.capability,
             base_value=5,
             intensity_multiplier=Decimal("1.0"),
         )
-        self.assertEqual(grant.calculate_value(effective_power=10), 10)
-        self.assertEqual(grant.calculate_value(effective_power=30), 40)
+        # Base 5 points is half a level; 10 power at 10 per level adds one level: level 1.5,
+        # half way from 10 to 30 points. 30 power adds three: level 3.5, half way from 70 to
+        # 150 points.
+        self.assertEqual(grant.calculate_value(effective_power=10), 20)
+        self.assertEqual(grant.calculate_value(effective_power=30), 110)

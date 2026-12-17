@@ -6,6 +6,7 @@ import issues when serializers need to reference them.
 """
 
 from datetime import timedelta
+from decimal import Decimal
 from typing import Final
 
 from django.db import models
@@ -258,10 +259,9 @@ LANCE_UNMOUNTED_PENALTY: int = -10
 # Movement on the battle map (#4607, slice 2 of #4576)
 # ---------------------------------------------------------------------------
 
-# A PC's hops per round are its effective movement capability divided by this,
-# clamped to [1, MAX_HOPS_PER_ROUND] when the capability is above 0 (an
-# unimpaired mortal's 5 gives 1 hop; a rooted 0 gives none).
-MOVEMENT_PER_HOP: int = 5
+# A PC's hops per round are the whole levels of its effective movement capability,
+# clamped to [1, MAX_HOPS_PER_ROUND] when the capability is above 0 (an unimpaired mortal's
+# level 1 gives 1 hop; a rooted 0 gives none).
 
 # Most hops anyone (PC or NPC) may take in one round. Same cap as a CHARGE.
 MAX_HOPS_PER_ROUND: int = 5
@@ -764,7 +764,8 @@ class ClashResolution(models.TextChoices):
 # starting points.
 # ---------------------------------------------------------------------------
 
-# Per-tier stat defaults.  SWARM uses count/body mechanics; base_health is 0
+# Per-tier stat defaults.  ``toughness_levels`` is the levels a tier adds to an opponent's
+# toughness (a placeholder staff tune).  SWARM uses count/body mechanics; base_health is 0
 # because individual bodies have toughness, not a single HP pool.
 DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
     OpponentTier.SWARM: {
@@ -776,6 +777,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": 4,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(0),
     },
     OpponentTier.MOOK: {
         "base_health": 30,
@@ -786,6 +788,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(0),
     },
     OpponentTier.ELITE: {
         "base_health": 80,
@@ -796,6 +799,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(1),
     },
     OpponentTier.BOSS: {
         "base_health": 300,
@@ -806,6 +810,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,  # authored per-fight
         "boss_phase_count": 3,
+        "toughness_levels": Decimal(2),
     },
     OpponentTier.HERO_KILLER: {
         "base_health": 9999,
@@ -816,6 +821,7 @@ DEFAULT_TIER_TEMPLATES: dict[str, dict] = {
         "bodies_per_attack": None,
         "barrier_strength": None,
         "boss_phase_count": 1,
+        "toughness_levels": Decimal(3),
     },
 }
 

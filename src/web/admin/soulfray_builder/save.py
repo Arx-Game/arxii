@@ -48,6 +48,7 @@ from world.conditions.models import (
 )
 from world.contributors.models import ContentContributor, CreditedContent
 from world.magic.models import SoulfrayConfig
+from world.mechanics.property_reader import forget_listed_properties
 
 _CONSEQUENCE_FIELDS = ("outcome_tier", "label", "character_loss", "theater")
 #: A cloned effect's own parent and credit are set fresh, never copied.
@@ -303,6 +304,9 @@ def save_stage(
     try:
         with transaction.atomic():
             stage = forms.stage.save()
+            # The form's many-to-many write calls no ``save()``: drop the reader's cached
+            # list of the stage's properties (#5350).
+            forget_listed_properties(stage)
             forms.on_entry.instance = stage
             forms.on_entry.save()
             if config is not None:
@@ -326,5 +330,6 @@ def save_stage(
                     stamp_written(row, contributor)
     except BaseException:
         guard.restore()
+        forget_listed_properties(forms.stage.instance)
         raise
     return stage

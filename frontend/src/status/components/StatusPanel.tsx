@@ -50,6 +50,7 @@ const STATUS_BADGE_CLASSES: Record<CharacterStatus, string> = {
   dying: 'bg-red-100 text-red-800 border-red-300',
   incapacitated: 'bg-amber-100 text-amber-800 border-amber-300',
   dead: 'bg-slate-200 text-slate-700 border-slate-400',
+  unknown: 'bg-slate-100 text-slate-600 border-slate-300',
 };
 
 const ZONE_BADGE_CLASSES: Record<string, string> = {

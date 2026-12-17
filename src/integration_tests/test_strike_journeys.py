@@ -339,7 +339,7 @@ class StrikeWithAWeapon(_StrikeField):
         result = self.strike(weapon_id=999_999)
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, "You have no such weapon equipped.")
+        self.assertEqual(result.detail.message, "'999999' not found.")
         self.assertFalse(CombatRoundAction.objects.filter(participant__encounter=self.encounter))
 
     def test_a_vow_on_strike_base_damage_adds_to_every_landed_strike(self) -> None:
@@ -544,7 +544,7 @@ class StrikeThroughTelnet(_StrikeField):
     def test_a_weapon_you_do_not_carry_is_refused(self) -> None:
         told = self.telnet(self.hobb, "strike bandit with halberd")
 
-        self.assertIn("You have no such weapon equipped.", told)
+        self.assertIn("'halberd' not found.", told)
 
 
 class StrikeRecordsWhatWasRolled(_StrikeField):

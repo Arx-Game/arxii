@@ -124,7 +124,7 @@ async function openCombat(page: Page, dispatches: unknown[]) {
             position_a_id: 1,
             position_b_id: 2,
             is_passable: true,
-            blocks_flight: false,
+            flight_ward_level: 0,
             gating_challenge_name: 'Iron Railing',
             integrity: null,
             max_integrity: null,

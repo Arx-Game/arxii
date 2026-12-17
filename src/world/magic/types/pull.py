@@ -127,7 +127,7 @@ class ResolvedPullEffect:
     # RESISTANCE only: the damage type this resistance mitigates (null = all types) (#1580).
     resistance_damage_type: DamageType | None = None
     # CAPABILITY_GRANT only: the frozen curved magnitude (#2730). None for
-    # every other kind. Computed at resolve time via apply_capability_curve.
+    # every other kind. Computed at resolve time via grant_points_from_power.
     capability_grant_value: int | None = None
     # The thread-level multiplier before ``level_multiplier`` rounds it to the int a combat
     # row stores (0.9 at level 9). The pull preview shows this, so "authored x multiplier"

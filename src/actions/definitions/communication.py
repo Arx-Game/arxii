@@ -7,27 +7,43 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.definitions.pose_inputs import (
+    REACH_RESONANCE,
+    ReflectionSubject,
+    entreat_wire,
+    reach_wire,
+    reflection_wire,
+    sineat_wire,
+)
 from actions.definitions.sineating import run_pose_sineating
+from actions.inputs.kinds import Choice, InputKind, Number, Pair, Record, Target, Text
+from actions.inputs.requirements import HasCapability, Requirement
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import (
     GhostWindowPrerequisite,
     MinimumGMLevelPrerequisite,
     Prerequisite,
 )
-from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
+from world.conditions.constants import FoundationalCapability
 from world.gm.constants import GMLevel
+from world.magic.constants import ReflectionChoice
 from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import record_interaction, record_whisper_interaction
 from world.scenes.line_rendering import render_line
+from world.scenes.name_search import finds_by_real_name, worn_persona
 from world.scenes.thread_services import (
     InteractionThreadError,
     ReplyTarget,
     coerce_reply_target,
 )
+from world.species.language_constants import Fluency
 
 
 def _parse_reply_target(kwargs: dict[str, Any]) -> tuple[ReplyTarget | None, ActionResult | None]:
@@ -42,8 +58,6 @@ def _parse_reply_target(kwargs: dict[str, Any]) -> tuple[ReplyTarget | None, Act
 
 
 if TYPE_CHECKING:
-    from evennia.objects.models import ObjectDB
-
     from flows.object_states.base_state import BaseState
     from world.gm.models import GMPrompt
     from world.magic.types.kindling import PendingReach
@@ -52,14 +66,13 @@ if TYPE_CHECKING:
     from world.magic.types.soul_tether import PendingSineating
     from world.scenes.models import Interaction, Persona, Scene
     from world.scenes.place_models import Place
-    from world.species.language_constants import Fluency
     from world.species.models import Language
 
 
 def _narration_prompt(
     actor: ObjectDB, kwargs: dict[str, Any]
 ) -> tuple[GMPrompt | None, ActionResult | None]:
-    """Resolve the optional ``gm_prompt_id`` this emit/pemit narrates (#4101).
+    """Resolve the optional ``prompt`` this emit/pemit narrates (#4101).
 
     Runs before any message is sent (both ``EmitAction``/``PemitAction`` call this
     ahead of ``message_location``/``send_message``), so a refused narration delivers
@@ -67,7 +80,7 @@ def _narration_prompt(
     ``check_availability()`` -- this second call is needed because ``execute()``
     wants the actual resolved ``GMPrompt`` to link, not just a yes/no.
     """
-    prompt_id = kwargs.get("gm_prompt_id")
+    prompt_id = kwargs.get("prompt")
     if prompt_id is None:
         return None, None
     from world.gm.exceptions import GMPromptError  # noqa: PLC0415
@@ -119,7 +132,7 @@ def _prompt_linker(prompt: GMPrompt | None) -> _PromptLinker | None:
 
 @dataclass
 class NarratesOwnPromptPrerequisite(Prerequisite):
-    """Refuses an emit/pemit's optional ``gm_prompt_id`` kwarg the actor may not narrate (#4101).
+    """Refuses an emit/pemit's optional ``prompt`` kwarg the actor may not narrate (#4101).
 
     No-ops when the kwarg is absent, so plain emit/pemit stay unaffected. Delegates to
     ``narration_prompt_for`` -- the same seam ``_narration_prompt`` calls inside
@@ -133,7 +146,7 @@ class NarratesOwnPromptPrerequisite(Prerequisite):
         target: ObjectDB | None = None,
         context: dict | None = None,
     ) -> tuple[bool, str]:
-        prompt_id = (context or {}).get("kwargs", {}).get("gm_prompt_id")
+        prompt_id = (context or {}).get("kwargs", {}).get("prompt")
         if prompt_id is None:
             return True, ""
         from world.gm.exceptions import GMPromptError  # noqa: PLC0415
@@ -146,9 +159,25 @@ class NarratesOwnPromptPrerequisite(Prerequisite):
         return True, ""
 
 
-# Module-level filter constants used as dataclass defaults (RUF009: no calls in defaults).
-# TargetFilters is frozen, so sharing a single instance is safe.
-_WHISPER_TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
+class _Narrated(PersonSeen):
+    """A receiver of a GM's private narration: a person the GM sees here, or, for an actor
+    with GM standing, a character a prompt's scene put the narration with.
+
+    ``gm prompt send`` narrates to the prompt's subject in the prompt's scene room, which need
+    not be the room the GM stands in, so a character passed in as an object is admitted for
+    staff and a GM acting as one wherever they are. A typed name is still found only among the
+    people the actor sees here.
+    """
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if super().admits(actor, value, bound):
+            return True
+        character = character_of(value)
+        return (
+            finds_by_real_name(actor)
+            and isinstance(character, ObjectDB)
+            and worn_persona(character) is not None
+        )
 
 
 def _characters_to_active_personas(characters: list[ObjectDB]) -> list[Persona] | None:
@@ -213,8 +242,7 @@ def _resolve_pose_place(actor: ObjectDB, place: object) -> tuple[Place | None, A
     server-side (`_get_current_place`, `commands/evennia_overrides/
     communication.py`) -- it never accepts a place by id from the client. The
     web composer has no equivalent command-layer resolution step
-    (`execute_action`'s generic `_resolve_registry_kwargs`,
-    `server/conf/inputfuncs.py`, only resolves ObjectDB `<field>_id` kwargs;
+    (`execute_action` passes a client's ids through as sent;
     `Place` isn't an ObjectDB), so this mirrors the established
     `_resolve_room()` REST/WS-dispatch pattern (`actions/definitions/
     locations.py`, see `src/actions/CLAUDE.md`): an already-resolved `Place`
@@ -227,9 +255,8 @@ def _resolve_pose_place(actor: ObjectDB, place: object) -> tuple[Place | None, A
     guessing its id, which the telnet path never allows (it only ever
     resolves wherever the caller actually is). Returns `(place, None)` on
     success, or `(None, error_result)` on any failure -- not-found and
-    not-present collapse to the same message, mirroring
-    `_resolve_registry_kwargs`'s "Object not found" collapse for ObjectDB
-    targets (no existence probe).
+    not-present collapse to the same message, so a
+    place nobody is at answers as one that does not exist (no existence probe).
     """
     if place is None or hasattr(place, "pk"):
         return place, None  # type: ignore[return-value]
@@ -297,13 +324,14 @@ def _resolve_spoken_language(
     return language, None
 
 
-def _render_speech_for_listener(
+def _render_speech_for_listener(  # noqa: PLR0913 - a listener's language and her way of hearing
     obj: ObjectDB,
     text: str,
     *,
-    language: Language,
+    language: Language | None,
     speaker_band: Fluency,
     listener_values: dict[int, int],
+    bands: dict[int, Fluency | None],
 ) -> str:
     """Per-listener comprehension render for live telnet delivery (#2993).
 
@@ -314,6 +342,8 @@ def _render_speech_for_listener(
     than a garbled read. The listener reads comprehension (trained plus
     active-condition bonuses, #4090) from ``listener_values``, computed once for the
     whole room by ``comprehension_values``; the speaker's band stays on trained fluency.
+    How well she follows speech at all (hearing, or a way of following it, #5350) is her
+    entry in ``bands``, read once for the room by ``speech_bands``: a pk it lacks follows fully.
     """
     account = obj.account
     if account is not None and account.is_staff:
@@ -330,22 +360,78 @@ def _render_speech_for_listener(
         language=language,
         speaker_band=speaker_band,
         listener_value=listener_values.get(sheet.pk, 0),
+        speech_band=bands.get(sheet.pk, Fluency.FLUENT),
     )
+
+
+def _heard_by_ear(obj: ObjectDB, text: str) -> str:
+    """What ``obj`` follows of ``text`` said to her alone (a whisper, a mutter's full text, or
+    its fragment, #5350): her way of following speech grades it as it does a say, through
+    ``render_speech``. The speaker chose her as the audience, so the language never garbles
+    it: only how well she hears does."""
+    from world.species.language_services import speech_bands  # noqa: PLC0415
+
+    return _render_speech_for_listener(
+        obj,
+        text,
+        language=None,
+        speaker_band=Fluency.FLUENT,
+        listener_values={},
+        bands=speech_bands([obj.pk]),
+    )
+
+
+@dataclass(frozen=True)
+class _SayAudience:
+    """Who a say reaches in the room, and how each follows it (#5350)."""
+
+    contents: list[ObjectDB]
+    excluded_ids: set[int]
+    bands: dict[int, Fluency | None]
+
+    @property
+    def hears_in_full(self) -> bool:
+        """Whether every listener follows speech fully, so one shared line serves the room."""
+        return all(band == Fluency.FLUENT for band in self.bands.values())
+
+
+def _say_audience(actor: ObjectDB, location: ObjectDB) -> _SayAudience:
+    # #2287 parity (C2 final-review fix), routed through the Axis-1
+    # broadcast-exclusion registry (#2997): the per-recipient loop hand-rolls room
+    # delivery instead of going through message_location()/msg_contents, so it must apply
+    # the same room-broadcast exclusions by hand or a dreamside-perceiving (or any other
+    # registered-exclusion) character illegitimately hears waking-room says. Calling the
+    # registry union (not `_dreamside_occupants` by name) means a second registered
+    # resolver (a haunting/vision/glamour) is honored here too, not just at
+    # `message_location`'s call site.
+    from flows.service_functions.perception_registry import (  # noqa: PLC0415
+        resolve_broadcast_exclusions,
+    )
+    from world.species.language_services import speech_bands  # noqa: PLC0415
+
+    excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)}
+    contents = list(location.contents)
+    # CharacterSheet shares ObjectDB's pk: every listener's way of following speech is read
+    # once here for the room, before the delivery loop, never inside it.
+    bands = speech_bands(
+        obj.pk for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids
+    )
+    return _SayAudience(contents=contents, excluded_ids=excluded_ids, bands=bands)
 
 
 def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delivery params
     obj: ObjectDB,
     actor: ObjectDB,
     text: str,
-    language: Language,
+    language: Language | None,
     speaker_band: Fluency,
-    excluded_ids: set[int],
+    audience: _SayAudience,
     sdm: SceneDataManager,
     listener_values: dict[int, int],
 ) -> None:
     if not hasattr(obj, "msg"):
         return
-    if obj.pk in excluded_ids:
+    if obj.pk in audience.excluded_ids:
         return
     rendered = (
         text
@@ -356,68 +442,82 @@ def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delive
             language=language,
             speaker_band=speaker_band,
             listener_values=listener_values,
+            bands=audience.bands,
         )
     )
     obj_state = sdm.initialize_state_for_object(obj)
+    # A tagged language names itself on every line (ratified default #3); a universal one
+    # is the room's own tongue and says nothing of it.
+    tongue = f" in {language.name}," if language is not None else ""
     if obj.pk == actor.pk:
         # Speaker's own echo stays second-person, matching the
-        # $You() $conj(say) voice of the universal-language branch
-        # above (#2993 final-review M2).
-        send_message(
-            obj_state, f'You say in {language.name}, "{rendered}"', echo_of=InteractionMode.SAY
-        )
+        # $You() $conj(say) voice of the shared room line (#2993 final-review M2).
+        send_message(obj_state, f'You say{tongue} "{rendered}"', echo_of=InteractionMode.SAY)
     else:
         send_message(
             obj_state,
-            f'{actor.get_display_name(obj)} says in {language.name}, "{rendered}"',
+            f'{actor.get_display_name(obj)} says{tongue} "{rendered}"',
             echo_of=InteractionMode.SAY,
         )
 
 
-def _deliver_language_tagged_say(
-    actor: ObjectDB, text: str, language: Language, sdm: SceneDataManager
+def _deliver_say_per_listener(
+    actor: ObjectDB,
+    text: str,
+    language: Language | None,
+    sdm: SceneDataManager,
+    audience: _SayAudience,
 ) -> None:
-    # Per-recipient telnet delivery (#2993): the writer and every other
-    # character-with-sheet listener gets a comprehension-graded read of
-    # the same tagged line -- the language name is always visible
-    # (ratified default #3), only the spoken content garbles.
+    """Per-recipient telnet delivery (#2993, #5350): the writer and every other
+    character-with-sheet listener gets a comprehension-graded read of the same line.
+    The language name is always visible (ratified default #3), only the spoken content
+    garbles; a listener who follows speech less than fully gets it garbled too, to
+    ``"..."`` when she follows none of it."""
     from world.species.language_constants import fluency_band  # noqa: PLC0415
     from world.species.language_services import (  # noqa: PLC0415
         comprehension_values,
         fluency_value,
     )
 
-    speaker_band = fluency_band(fluency_value(actor.sheet_data, language))
+    if language is None:
+        speaker_band = Fluency.FLUENT
+        listener_values: dict[int, int] = {}
+    else:
+        speaker_band = fluency_band(fluency_value(actor.sheet_data, language))
+        # #4090: every listener's comprehension in one batched read (CharacterSheet shares
+        # ObjectDB's pk), never a per-listener query inside the loop below.
+        listener_values = comprehension_values(
+            [
+                obj.pk
+                for obj in audience.contents
+                if obj.pk != actor.pk and obj.pk not in audience.excluded_ids
+            ],
+            language,
+        )
+    for obj in audience.contents:
+        _deliver_say_to_object(
+            obj, actor, text, language, speaker_band, audience, sdm, listener_values
+        )
+
+
+def _deliver_say(
+    actor: ObjectDB,
+    text: str,
+    language: Language | None,
+    sdm: SceneDataManager,
+    caller_state: Any,
+) -> None:
+    """Deliver one say to the room: a shared line where everyone follows it in full and the
+    language is the room's own, else one line per listener."""
     location = actor.location
     if location is None:
         return
-
-    # #2287 parity (C2 final-review fix), routed through the Axis-1
-    # broadcast-exclusion registry (#2997): the per-recipient loop below
-    # hand-rolls room delivery instead of going through
-    # message_location()/msg_contents, so it must apply the same
-    # room-broadcast exclusions by hand or a dreamside-perceiving (or any
-    # other registered-exclusion) character illegitimately hears
-    # waking-room language-tagged says. Calling the registry union
-    # (not `_dreamside_occupants` by name) means a second registered
-    # resolver (a haunting/vision/glamour) is honored here too, not
-    # just at `message_location`'s call site.
-    from flows.service_functions.perception_registry import (  # noqa: PLC0415
-        resolve_broadcast_exclusions,
-    )
-
-    excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)}
-    contents = list(location.contents)
-    # #4090: every listener's comprehension in one batched read (CharacterSheet shares
-    # ObjectDB's pk), never a per-listener query inside the loop below.
-    listener_values = comprehension_values(
-        [obj.pk for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids],
-        language,
-    )
-    for obj in contents:
-        _deliver_say_to_object(
-            obj, actor, text, language, speaker_band, excluded_ids, sdm, listener_values
-        )
+    tagged = language is not None and not language.is_universal
+    audience = _say_audience(actor, location)
+    if not tagged and audience.hears_in_full:
+        message_location(caller_state, f'$You() $conj(say) "{text}"', echo_of=InteractionMode.SAY)
+        return
+    _deliver_say_per_listener(actor, text, language if tagged else None, sdm, audience)
 
 
 def _record_say_submission(  # noqa: PLR0913
@@ -533,7 +633,11 @@ def _deliver_mutter(
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
-            render_line(actor.get_display_name(receiver), InteractionMode.MUTTER, text),
+            render_line(
+                actor.get_display_name(receiver),
+                InteractionMode.MUTTER,
+                _heard_by_ear(receiver, text),
+            ),
             echo_of=InteractionMode.MUTTER,
         )
     listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
@@ -553,7 +657,9 @@ def _deliver_mutter(
         bystander_state = sdm.initialize_state_for_object(obj)
         send_message(
             bystander_state,
-            render_line(actor.get_display_name(obj), InteractionMode.MUTTER, fragment),
+            render_line(
+                actor.get_display_name(obj), InteractionMode.MUTTER, _heard_by_ear(obj, fragment)
+            ),
             echo_of=InteractionMode.MUTTER,
         )
 
@@ -561,6 +667,10 @@ def _deliver_mutter(
 @dataclass
 class SayAction(Action):
     """Say something to the room."""
+
+    # The words are the rest of the line as typed. Left out, the action asks "Say what?".
+    inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
 
     key: str = "say"
     name: str = "Say"
@@ -590,12 +700,7 @@ class SayAction(Action):
         target_personas = _characters_to_active_personas(targets) if targets else None
 
         def _broadcast() -> None:
-            if language is None or language.is_universal:
-                message_location(
-                    caller_state, f'$You() $conj(say) "{text}"', echo_of=InteractionMode.SAY
-                )
-            else:
-                _deliver_language_tagged_say(actor, text, language, sdm)
+            _deliver_say(actor, text, language, sdm, caller_state)
 
         client_request_id = kwargs.get("client_request_id")
         if client_request_id is not None:
@@ -626,7 +731,8 @@ class SayAction(Action):
 
 
 #: What ``ooc`` with nothing to say answers, on telnet and the web alike.
-OOC_USAGE = "Usage: ooc <message>"
+# An empty ooc line is asked for its words, as an empty say is.
+OOC_EMPTY = "Say what?"
 
 
 def _ooc_muters_in(location: ObjectDB, speaker: ObjectDB) -> list[ObjectDB]:
@@ -667,6 +773,8 @@ class OOCSayAction(Action):
     feed and is not written to the scene log.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {"text": Text(optional=True)}
+
     key: str = "ooc"
     name: str = "OOC"
     icon: str = "chat"
@@ -687,7 +795,7 @@ class OOCSayAction(Action):
 
         text = (kwargs.get("text") or "").strip()
         if not text:
-            return ActionResult(success=False, message=OOC_USAGE)
+            return ActionResult(success=False, message=OOC_EMPTY)
         location = actor.location
         if location is None:
             return ActionResult(success=False, message="There is nobody here to hear you.")
@@ -734,6 +842,26 @@ class PoseAction(Action):
     for one Sinner, #5177). It is checked before anything is posted, recorded once the pose
     is, and never reaches the room: only the pose text is broadcast.
     """
+
+    # Never gated: a dead poser reaches the ghost window, so no input here needs a living actor.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "text": Text(optional=True),
+        "reach": Pair(
+            Record(REACH_RESONANCE),
+            Number(minimum=1),
+            optional_second=True,
+            optional=True,
+            wire=reach_wire,
+        ),
+        "reflection": Pair(
+            Record(ReflectionSubject()),
+            Choice(ReflectionChoice),
+            optional=True,
+            wire=reflection_wire,
+        ),
+        "entreat": Pair(Target(PersonSeen()), Number(minimum=1), optional=True, wire=entreat_wire),
+        "sineat": Pair(Target(PersonSeen()), Number(minimum=1), optional=True, wire=sineat_wire),
+    }
 
     key: str = "pose"
     name: str = "Pose"
@@ -1088,9 +1216,15 @@ class EmitAction(Action):
     Classic MUSH emit: the text appears as-is in the scene feed. The interaction
     metadata still records who wrote it (persona, thumbnail, etc.), but the
     content itself has no automatic name prefix — the writer controls the
-    entire text. ``gm_prompt_id`` (#4101) links the row to the GM prompt it
+    entire text. ``prompt`` (#4101) links the row to the GM prompt it
     narrates.
     """
+
+    # Never gated, like ``pose``. ``prompt`` links the line to the GM prompt it narrates.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "prompt": Number(minimum=1, optional=True),
+        "text": Text(optional=True),
+    }
 
     key: str = "emit"
     name: str = "Emit"
@@ -1157,6 +1291,12 @@ class MutterAction(Action):
     invariant. Risky by design: the wrong word can leak.
     """
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "receivers": Target(PersonSeen(), many=True),
+        "text": Text(optional=True),
+    }
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
+
     key: str = "mutter"
     name: str = "Mutter"
     icon: str = "whisper"
@@ -1179,7 +1319,7 @@ class MutterAction(Action):
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:
             return reply_error
-        receivers: list[ObjectDB] = kwargs.get("receivers", [])
+        receivers = [character_of(each) for each in kwargs.get("receivers", [])]
         if not text:
             return ActionResult(success=False, message="Mutter what?")
         if not receivers:
@@ -1218,9 +1358,15 @@ class PemitAction(Action):
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.STARTING)`` (#2117; staff
     bypass preserved) -- pure private narration, no state change beyond a
-    receiver-scoped Interaction row, same risk class as staging. ``gm_prompt_id``
+    receiver-scoped Interaction row, same risk class as staging. ``prompt``
     (#4101) links the row to the GM prompt it narrates.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "prompt": Number(minimum=1, optional=True),
+        "receivers": Target(_Narrated(), many=True),
+        "text": Text(optional=True),
+    }
 
     key: str = "pemit"
     name: str = "Private Emit"
@@ -1245,7 +1391,7 @@ class PemitAction(Action):
         prompt, prompt_error = _narration_prompt(actor, kwargs)
         if prompt_error is not None:
             return prompt_error
-        receivers: list[ObjectDB] = kwargs.get("receivers", [])
+        receivers = [character_of(each) for each in kwargs.get("receivers", [])]
         if not text:
             return ActionResult(success=False, message="Pemit what?")
         if not receivers:
@@ -1300,7 +1446,7 @@ def _deliver_whisper(
         render_line(
             caller_state.get_display_name(looker=target_state),
             InteractionMode.WHISPER,
-            text,
+            _heard_by_ear(target_state.obj, text),
             language_name=language_name,
         ),
         echo_of=InteractionMode.WHISPER,
@@ -1326,9 +1472,13 @@ class WhisperAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
-    target_filters: TargetFilters | None = _WHISPER_TARGET_FILTERS
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.SPEECH),)
+    inputs: ClassVar[dict[str, InputKind]] = {
+        # The composer sends a room row that wears no face as the number of its character.
+        "target": Target(PersonSeen(), object_id_keys=("target_id",)),
+        "text": Text(optional=True),
+    }
 
     def execute(
         self,
@@ -1336,7 +1486,7 @@ class WhisperAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        target = kwargs.get("target")
+        target = character_of(kwargs.get("target"))
         text = kwargs.get("text", "")
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:

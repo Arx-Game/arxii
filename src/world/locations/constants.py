@@ -2,8 +2,8 @@
 
 Adding a new stat:
     1. Add a new ``StatKey`` member.
-    2. Add an entry to ``STAT_DEFAULTS``, ``STAT_CLAMPS``, and
-       ``SUGGESTED_CHANGE_PER_DAY``.
+    2. Add an entry to ``STAT_DEFAULTS`` and ``SUGGESTED_CHANGE_PER_DAY``, and a
+       ``LocationStatBound`` row (its bounds are authored, not coded).
     3. Run ``arx manage makemigrations world.locations`` if a Django
        migration is needed (TextChoices changes emit a no-op DB migration).
 """
@@ -109,29 +109,6 @@ STAT_DEFAULTS: dict[StatKey, int] = {
     StatKey.DRY: 0,
     StatKey.AMENITY: 0,
     StatKey.SUN: 0,
-}
-
-# Inclusive (min, max) bounds applied to the final cascade-resolved value.
-# LIGHTING is signed and symmetric around 0: -2 = pitch dark, 0 = normal
-# daylight / no modifier, +2 = blinding bright. Other stats are non-negative
-# and 0-anchored at one end of the clamp range.
-STAT_CLAMPS: dict[StatKey, tuple[int, int]] = {
-    StatKey.CRIME: (0, 100),
-    StatKey.ORDER: (0, 100),
-    StatKey.CLEANLINESS: (0, 100),
-    StatKey.LIGHTING: (-2, 2),
-    StatKey.NOISE: (0, 100),
-    StatKey.TRAFFIC: (0, 100),
-    # The (0, …) floor is load-bearing: it is the "counters never harm" guarantee (#1514).
-    # Wide ceilings: comfort points run to ±tens-of-thousands (weather + wounds + magic all
-    # pour into one pool), so each axis needs headroom. Magnitudes are a PLACEHOLDER author pass.
-    StatKey.COLD: (0, 100_000),
-    StatKey.HEAT: (0, 100_000),
-    StatKey.WET: (0, 100_000),
-    StatKey.WIND: (0, 100_000),
-    StatKey.DRY: (0, 100_000),
-    StatKey.AMENITY: (0, 1_000_000),
-    StatKey.SUN: (0, 100_000),
 }
 
 # Suggested ``change_per_day`` value for new modifiers if the calling
@@ -342,3 +319,10 @@ LOCATION_ROLE_RANK: dict[str, int] = {
     LocationRole.TENANT: 1,
     LocationRole.TRUSTEE: 2,
 }
+
+
+class RoomListing(models.TextChoices):
+    """Whether a room is listed publicly (#2452): the choice ``room/public`` takes."""
+
+    PUBLIC = "public", "Public"
+    PRIVATE = "private", "Private"

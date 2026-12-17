@@ -337,39 +337,41 @@ class ClashRoundDeclarationPullTests(TestCase):
         )
 
 
-class CmdClashCommitPullParsingTests(TestCase):
-    """CmdClashCommit._parse_args validates pull= / resonance= interaction."""
+class ClashPullInputsTests(TestCase):
+    """The clash reads ``pull=`` through the shared pull inputs and makes one declaration."""
 
-    def setUp(self) -> None:
-        idmapper_models.flush_cache()
+    @classmethod
+    def setUpTestData(cls) -> None:
+        from world.magic.factories import CharacterResonanceFactory, ThreadFactory
+
+        cr = CharacterResonanceFactory(balance=50)
+        cls.sheet = cr.character_sheet
+        cls.thread = ThreadFactory(owner=cls.sheet, resonance=cr.resonance, name="EmberStrand")
+
+    def _bound(self, typed: dict[str, str]) -> dict:
+        from actions.definitions.clash_contribution import ClashContributionAction
+        from actions.definitions.pull_inputs import pull_inputs
+        from actions.inputs.binding import bind_inputs
+
+        action = type("Pulls", (ClashContributionAction,), {"inputs": pull_inputs(), "needs": ()})
+        return bind_inputs(action(), self.sheet.character, typed)
 
     def test_pull_without_resonance_parses(self) -> None:
         """pull= alone parses: a pull may mix resonances, so none is named (#5066)."""
-        from unittest.mock import MagicMock
+        from actions.definitions.clash_contribution import clash_engine_kwargs
 
-        from commands.combat import CmdClashCommit
+        out = self._bound({"pull": "EmberStrand"})
+        out["technique"] = type("T", (), {"pk": 1})()
+        declaration = clash_engine_kwargs(out)["cast_pull"]
 
-        cmd = CmdClashCommit.__new__(CmdClashCommit)
-        cmd.caller = MagicMock()
-        cmd.args = "Goblin with Fireball pull=EmberStrand"
-        cmd._parsed = False
+        self.assertEqual(declaration.threads, (self.thread,))
+        self.assertEqual(declaration.tier, 1)
 
-        cmd._parse_args()
+    def test_no_pull_makes_no_declaration(self) -> None:
+        """Absence of pull= leaves the clash with no pull declaration."""
+        from actions.definitions.clash_contribution import clash_engine_kwargs
 
-        self.assertEqual(cmd._pull_thread_str, "EmberStrand")
+        out = self._bound({})
+        out["technique"] = type("T", (), {"pk": 1})()
 
-    def test_parse_no_pull_sets_none(self) -> None:
-        """Absence of pull= leaves _pull_thread_str as None."""
-        from unittest.mock import MagicMock
-
-        from commands.combat import CmdClashCommit
-
-        cmd = CmdClashCommit.__new__(CmdClashCommit)
-        cmd.caller = MagicMock()
-        cmd.args = "Goblin with Fireball effort=3"
-        cmd._parsed = False
-
-        cmd._parse_args()
-
-        self.assertIsNone(cmd._pull_thread_str)
-        self.assertEqual(cmd._pull_tier, 1)
+        self.assertNotIn("cast_pull", clash_engine_kwargs(out))

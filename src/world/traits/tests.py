@@ -195,9 +195,9 @@ class CheckRankTests(TestCase):
         rank = CheckRank.get_rank_for_points(60)
         assert rank.name == "Expert"
 
-        # The ladder runs past the top baseline level at that level's width (#5405).
+        # Nothing is spaced past the top authored level, so points past it stay on its rank (#5350).
         rank = CheckRank.get_rank_for_points(75)
-        assert rank.name == "Rank 4"
+        assert rank.name == "Expert"
 
     def test_rank_difference(self):
         """Test calculating rank differences."""

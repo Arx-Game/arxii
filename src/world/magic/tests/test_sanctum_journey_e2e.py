@@ -201,7 +201,7 @@ class SanctumTelnetJourneyTests(TestCase):
         cmd = _build_cmd(
             CmdSanctum,
             self.owner_char,
-            f"install resonance={self.resonance_1.name} owner=personal",
+            f"install {self.resonance_1.name} owner=personal",
         )
         cmd.func()
 
@@ -263,7 +263,7 @@ class SanctumTelnetJourneyTests(TestCase):
         cmd = _build_cmd(
             CmdSanctum,
             self.owner_char,
-            f"purging resonance={self.resonance_2.name} amount=1",
+            f"purging {self.resonance_2.name} amount=1",
         )
         cmd.func()
 
@@ -309,7 +309,7 @@ class SanctumTelnetJourneyTests(TestCase):
         cmd = _build_cmd(
             CmdSanctum,
             self.helper_char,
-            f"sever thread={helper_thread.pk}",
+            f"sever {helper_thread.pk}",
         )
         cmd.func()
 

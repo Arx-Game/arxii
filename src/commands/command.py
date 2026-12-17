@@ -8,45 +8,22 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.commands.command import Command
 
-from actions.constants import READY_FOR_ROUND_LINE
-from actions.errors import ActionDispatchError
+from actions.base import Action
+from actions.constants import READY_FOR_ROUND_LINE, ActionBackend
+from actions.errors import ActionDispatchError, InputRefused
 from actions.player_interface import dispatch_player_action
 from actions.result_extraction import extract_dispatch_message_data
-from actions.types import ActionResult
+from actions.types import ActionRef, ActionResult
 from commands.consts import HelpFileViewMode
 from commands.descriptors import CommandDescriptor
 from commands.exceptions import CommandError
 from commands.frontend_types import FrontendDescriptor
+from commands.syntax.forms import Form, parse_line
+from commands.syntax.usage import description_without_usage, on_screen, usage_lines
 from world.mechanics.types import ChallengeResolutionResult
 
 if TYPE_CHECKING:
-    from actions.base import Action
-    from actions.types import ActionRef, DispatchResult
-
-
-def parse_greedy_kwargs(args: str, *, greedy_key: str | None = None) -> dict[str, str]:
-    """Parse ``key=value`` tokens, left to right.
-
-    When *greedy_key* is set and encountered, its value greedily consumes the
-    rest of the line (so free text with spaces works). All other values are
-    single whitespace-delimited tokens. Tokens that contain no ``=`` are
-    silently skipped (positional leftovers).
-    """
-    out: dict[str, str] = {}
-    tokens = args.split()
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        if "=" not in token:
-            index += 1
-            continue
-        key, _, value = token.partition("=")
-        if greedy_key is not None and key == greedy_key:
-            out[greedy_key] = " ".join([value, *tokens[index + 1 :]]).strip()
-            break
-        out[key] = value
-        index += 1
-    return out
+    from actions.types import DispatchResult
 
 
 # ``/one/two`` straight after the command name. Evennia's default ``arg_regex`` only
@@ -72,6 +49,18 @@ def split_switches(args: str) -> tuple[list[str], str]:
     if not switches:
         return [], args
     return switches, match["rest"]
+
+
+def action_ref(action: type[Action]) -> ActionRef:
+    """The dispatch reference for a form's action.
+
+    An action that declares a round (``round_declaration`` overridden) goes through the
+    scene-adaptive backend, which defers it to a declaration inside a round. Every other
+    action runs at once through the registry.
+    """
+    adaptive = action.round_declaration is not Action.round_declaration
+    backend = ActionBackend.SCENE_ADAPTIVE if adaptive else ActionBackend.REGISTRY
+    return ActionRef(backend=backend, registry_key=action.key)
 
 
 class ArxCommand(Command):
@@ -109,6 +98,11 @@ class ArxCommand(Command):
     account: Any = None
     raw_string: str | None = None
     obj: Any | None = None
+    # Where this command's inputs sit in the typed line (#5350). With forms, ``func()`` reads
+    # the line through ``commands.syntax.forms.parse_line`` and dispatches the action the
+    # rule picks, and help prints the usage lines generated from them. Flags are switches, so
+    # a command with forms takes switches whether or not it sets ``takes_switches``.
+    forms: ClassVar[tuple[Form, ...]] = ()
     # A command that reads ``self.switches`` sets this. Every other command gets its
     # typed line untouched: dropping an unread switch would turn ``retire/x`` into a
     # bare ``retire``, and ``CMD_NOMATCH`` receives the whole unmatched line as ``args``.
@@ -123,7 +117,7 @@ class ArxCommand(Command):
         switches. Without this, ``self.switches`` was never set on a typed command and
         ``/finish`` stayed at the front of ``self.args``.
         """
-        if self.takes_switches:
+        if self.takes_switches or self.forms:
             self.switches, self.args = split_switches(self.args or "")
 
     def msg(self, *args: object, **kwargs: Any) -> None:
@@ -156,47 +150,6 @@ class ArxCommand(Command):
             raise CommandError(empty_msg)
         return args
 
-    def search_or_raise(
-        self,
-        name: str,
-        *,
-        location: object | None = None,
-        not_found_msg: str | None = None,
-        global_search: bool = False,
-    ) -> Any:
-        """Search for ``name`` near the caller; raise ``CommandError`` if not found.
-
-        Args:
-            name: The text to search for.
-            location: Restrict search to this object's contents
-                (default: caller's room).
-            not_found_msg: Override the default
-                ``"Could not find '<name>'."`` message.
-            global_search: Search the whole game, not just near the caller (the
-                verbs that name someone who need not be present).
-        """
-        # Quiet: Evennia's own search would tell the player "Could not find ..." and
-        # then the raised error would say it again (#3657 tranche 8). One match is
-        # the target; none, and several, are this command's own error.
-        # The flag rides along only when asked for, so every local lookup's call shape
-        # (which the kept unit tests pin) is unchanged.
-        reach = {"global_search": True} if global_search else {}
-        matches = self.caller.search(name, location=location, quiet=True, **reach)
-        if len(matches) == 1:
-            return matches[0]
-        if not matches:
-            raise CommandError(not_found_msg or f"Could not find '{name}'.")
-        # Several: the numbered list Evennia's own search words (numbered within each
-        # display name, which is what its `2-lantern` narrowing reads), raised as this
-        # command's error so the web client can place it; an untyped line is lost there.
-        lines = [f"More than one match for '{name}' (please narrow target):"]
-        seen: dict[str, int] = {}
-        for match in matches:
-            label = match.get_display_name(self.caller)
-            seen[label] = seen.get(label, 0) + 1
-            lines.append(f" {seen[label]}-{label}")
-        raise CommandError("\n".join(lines))
-
     def resolve_by_name_or_id(
         self,
         model: type[Any],
@@ -221,39 +174,6 @@ class ArxCommand(Command):
             raise CommandError(not_found_msg or f"Could not find '{value}'.")
         return instance
 
-    def parse_two_args(
-        self,
-        connector: str,
-        *,
-        empty_msg: str,
-        usage_msg: str,
-        text: str | None = None,
-    ) -> tuple[str, str]:
-        """Parse ``"a <connector> b"`` from ``self.args``.
-
-        Returns:
-            ``(a, b)`` as stripped strings.
-
-        Raises:
-            CommandError: If args are blank (with ``empty_msg``) or do not
-                match the expected ``a <connector> b`` shape (with
-                ``usage_msg``).
-        """
-        # ``text`` is for commands that take a subverb first (``org invite <a>
-        # in <b>``): ``self.args`` still carries the subverb, so parsing it
-        # searched for a character named "invite Hobb" (#3657 tranche 2).
-        args = self.require_args(empty_msg) if text is None else text.strip()
-        if not args:
-            raise CommandError(empty_msg)
-        match = re.match(
-            rf"^(.+?)\s+{re.escape(connector)}\s+(.+)$",
-            args,
-            flags=re.IGNORECASE,
-        )
-        if not match:
-            raise CommandError(usage_msg)
-        return match.group(1).strip(), match.group(2).strip()
-
     def func(self) -> None:
         """Execute the command; surface ``CommandError`` as a player message."""
         try:
@@ -262,8 +182,14 @@ class ArxCommand(Command):
             # Typed ``error`` (#3856) so the web client renders it as a red note
             # in the column instead of an untyped line it cannot place; the
             # structured ``command_error`` frame stays for the toast path.
-            self.msg((str(err), {"type": "error"}))
+            self.msg((self._shown(err), {"type": "error"}))
             self.msg(command_error={"error": str(err), "command": self.raw_string or ""})
+
+    @staticmethod
+    def _shown(err: CommandError) -> str:
+        """The refusal as the telnet and web text lines carry it: a plain line has its ``|``
+        doubled so Evennia prints it as typed."""
+        return on_screen(str(err)) if err.plain else str(err)
 
     def _execute(self) -> None:
         """Run the command.
@@ -271,6 +197,9 @@ class ArxCommand(Command):
         Default: resolve args and run ``self.action``. Override in ``action=None``
         subclasses; raise :class:`~commands.exceptions.CommandError` for errors.
         """
+        if self.forms:
+            self._run_forms()
+            return
         if self.action is None:
             msg = "This command is not available."
             raise CommandError(msg)
@@ -278,6 +207,40 @@ class ArxCommand(Command):
         result = self.action.run(actor=self.caller, **kwargs)
         if result.message:
             self.send_result(result.message, failed=not result.success)
+
+    def parse_forms(self) -> tuple[ActionRef, dict[str, Any]]:
+        """The dispatch reference and resolved kwargs the typed line reaches, by the forms.
+
+        Raises:
+            CommandError: With the refusal line, when the line matches no form or its
+                inputs are refused.
+        """
+        try:
+            parsed = parse_line(self.caller, self, self.args or "", self.switches)
+        except InputRefused as refused:
+            raise CommandError(refused.user_message, plain=True) from refused
+        return action_ref(parsed.action), parsed.kwargs
+
+    def _run_forms(self) -> None:
+        """Parse the line against the forms, dispatch it and report the result."""
+        ref, kwargs = self.parse_forms()
+        try:
+            result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True)
+        except ActionDispatchError as err:
+            raise CommandError(err.user_message, plain=True) from err
+        self._report_form_result(result)
+
+    def _report_form_result(self, result: DispatchResult) -> None:
+        """Send what a dispatched form action did. A failed result is typed as an error."""
+        if result.deferred:
+            self.msg(READY_FOR_ROUND_LINE)
+        elif isinstance(result.detail, ActionResult):
+            if result.detail.message:
+                self.send_result(result.detail.message, failed=not result.detail.success)
+        elif isinstance(result.detail, ChallengeResolutionResult):
+            message, _ = extract_dispatch_message_data(result.detail)
+            if message:
+                self.msg(message)
 
     def send_result(self, message: str, *, failed: bool = False) -> None:
         """Send a result line, typed by ``feed_kind`` when the command declares one.
@@ -312,6 +275,14 @@ class ArxCommand(Command):
     ) -> str:
         """Return help text for this command."""
         title = self.title or self.key
+        if self.forms:
+            # The usage is generated from the forms, so a hand-written ``Usage:`` block in the
+            # docstring is left out; the rest of the description is kept as written.
+            return self.base_ascii_template.format(
+                title=title,
+                syntax=on_screen("\n".join(usage_lines(type(self)))),
+                description=description_without_usage(self.description or self.__doc__),
+            )
         description = self.description or (self.__doc__ or "").strip()
         return self.base_ascii_template.format(
             title=title,
@@ -364,6 +335,9 @@ class DispatchCommand(ArxCommand):
     def func(self) -> None:
         """Execute the command by routing through the player-action dispatcher."""
         try:
+            if self.forms:
+                self._run_forms()
+                return
             ref = self.resolve_action_ref()
             kwargs = self.resolve_action_args()
             result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True)
@@ -371,7 +345,7 @@ class DispatchCommand(ArxCommand):
             self.msg(err.user_message)
             return
         except CommandError as err:
-            self.msg(str(err))
+            self.msg(self._shown(err))
             self.msg(
                 command_error={"error": str(err), "command": self.raw_string or ""},
             )

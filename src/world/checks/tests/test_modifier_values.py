@@ -7,6 +7,7 @@ from django.test import SimpleTestCase, TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane, ModifierSize, ModifierSourceKind
+from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import CheckTypeFactory
 from world.checks.modifier_models import (
     ModifierLevelBaseline,
@@ -55,7 +56,7 @@ class ModifierRowReadersTests(TestCase):
         ModifierValue.objects.create(
             lane=ModifierLane.CHECK, level=6, size=ModifierSize.LARGE, value=10
         )
-        for level in range(1, 7):
+        for level in range(1, 8):
             ModifierLevelBaseline.objects.create(
                 lane=ModifierLane.CHECK, level=level, baseline=18 + 8 * (level - 1)
             )
@@ -80,12 +81,13 @@ class ModifierRowReadersTests(TestCase):
         self.assertEqual(set(rules), {ModifierSourceKind.CONDITION})
         self.assertEqual(rules[ModifierSourceKind.CONDITION].ratio, Decimal("0.8750"))
 
-    def test_level_baseline_reads_its_row_and_reuses_the_top_one_above_it(self) -> None:
+    def test_level_baseline_reads_its_row_and_errors_above_the_top_one(self) -> None:
         self.assertEqual(level_baseline(4), 42)
-        self.assertEqual(level_baseline(9), 58)
+        with self.assertRaises(ModifierConfigError):
+            level_baseline(9)
 
     def test_rank_band_share_reads_a_value_in_level_widths(self) -> None:
-        # 58 is rank 6, whose level width is 8: 4 points is half a rank.
+        # 58 is rank 6, whose width (to level 7's 66) is 8: 4 points is half a rank.
         self.assertEqual(rank_band_share(4, 58), Decimal("0.50"))
 
 

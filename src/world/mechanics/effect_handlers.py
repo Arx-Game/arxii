@@ -396,6 +396,33 @@ def _remove_property(
     )
 
 
+def _wear_item(
+    effect: "ConsequenceEffect",
+    context: "ResolutionContext",
+) -> AppliedEffect:
+    """Lower the durability of the item the roll was made with by the effect's amount.
+
+    The item is the one whose grant opened the approach (``context.used_item``). A roll made
+    with no item, or with an item that tracks no durability, wears nothing.
+    """
+    from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
+
+    item = context.used_item
+    amount = effect.damage_amount or 0
+    if item is None or item.durability is None or amount <= 0:
+        return AppliedEffect(
+            effect_type=EffectType.WEAR_ITEM,
+            description="No item was worn by the attempt",
+            applied=False,
+        )
+    worn = decrement_item_durability(item_instance=item, amount=amount)
+    return AppliedEffect(
+        effect_type=EffectType.WEAR_ITEM,
+        description=f"Wore {item.display_name} to durability {worn.durability}",
+        applied=True,
+    )
+
+
 def _grant_distinction(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
@@ -2033,6 +2060,7 @@ _HANDLER_REGISTRY: dict[str, type[None] | object] = {
     EffectType.RESTORE_FATIGUE: _restore_fatigue,
     EffectType.RESTORE_ANIMA: _restore_anima,
     EffectType.INTOXICATE: _intoxicate,
+    EffectType.WEAR_ITEM: _wear_item,
     EffectType.TECHNIQUE_TRAINING: _technique_training,
     EffectType.REVEAL_PRIMUM: _reveal_primum,
     EffectType.INFECT_FROM_SURPLUS: _apply_surplus_infection,

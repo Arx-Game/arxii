@@ -14,6 +14,7 @@ from behaviors.models import BehaviorPackageDefinition, BehaviorPackageInstance
 from behaviors.traversal_inspection import INSPECTION_UNAVAILABLE, inspect_exit_traversal
 from commands.exceptions import CommandError
 from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.services.exits import set_locked
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.movement import check_exit_traversal
@@ -436,12 +437,12 @@ class TraversalInspectionTests(TestCase):
         self.assertFalse(exit_hidden_from_viewer(self.exit, self.actor))
         self.read()
         check_exit_traversal(caller, exit_state)
-        self.exit.db.locked = True
+        set_locked(self.exit, True)
         self.refuse("You cannot go that way.")
         self.assertIs(exit_state.can_traverse(caller), False)
         with self.assertRaisesMessage(CommandError, "You cannot go that way."):
             check_exit_traversal(caller, exit_state)
-        self.exit.db.locked = False
+        set_locked(self.exit, False)
         self.exit.destination = None
         self.refuse("That exit doesn't lead anywhere.")
         self.assertIs(exit_state.can_traverse(caller), True)

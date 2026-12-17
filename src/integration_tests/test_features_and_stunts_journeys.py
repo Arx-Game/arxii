@@ -197,12 +197,13 @@ class FeatureJourneys(TestCase):
 # with a fight in DECLARING round 1. A Chandelier (reach: adjacent) hangs over the Floor; its
 # challenge "Swing" has one approach by acrobatics, "Swing across". Its missed outcome carries
 # a 7-point fall (DEAL_DAMAGE on the roller). Kit tumbles by a Tumbler's Poise condition
-# (acrobatics 10) and has three hops a round (movement 5 + 10 = 15, five a hop). Pell has no
-# acrobatics. Expected values are the rows built here and the spec's copy.
+# (acrobatics 10) and has three hops a round (movement level 1 plus 26 points: level 3 on the
+# seeded ladder). Pell has no acrobatics. Expected values are the rows built here and the
+# spec's copy.
 
 FULL_HEALTH = 100
 FALL = 7
-EXTRA_MOVEMENT = 10
+EXTRA_MOVEMENT = 26  # level 1 plus 26 points reaches level 3: three hops a round
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 STUNT_ENTRY = "Chandelier to {place}"
 USED_IT = "You use the Chandelier to reach {place}."
@@ -233,7 +234,7 @@ class _TheHall(JourneyCase):
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING, round_number=1, room=self.room
         )
-        self.acrobatics = CapabilityTypeFactory(name="acrobatics", innate_baseline=0)
+        self.acrobatics = CapabilityTypeFactory(name="acrobatics", innate_level_tenths=0)
         self.swing = ChallengeTemplateFactory(name="Swing")
         ChallengeApproachFactory(
             challenge_template=self.swing,
@@ -257,7 +258,9 @@ class _TheHall(JourneyCase):
         )
         self.chandelier = attach_feature(self.floor, self.chandelier_type)
         self.poise = ConditionTemplateFactory(name="Tumbler's Poise")
-        ConditionCapabilityEffectFactory(condition=self.poise, capability=self.acrobatics, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=self.poise, capability=self.acrobatics, level_tenths=10
+        )
 
     def raise_movement(self, character) -> None:
         movement = CapabilityType.objects.get(name=FoundationalCapability.MOVEMENT)
@@ -411,8 +414,9 @@ class AStuntInTheMoveList(_TheHall):
         self.assertEqual(self.stunts(kit), [])
         result = self.stunt(kit, self.gallery)
 
+        # A feature is found only where she stands, so one in another place reads as not found.
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, CANT_FROM_HERE)
+        self.assertEqual(result.detail.message, f"'{self.chandelier.pk}' not found.")
 
 
 class MakingAStunt(_TheHall):

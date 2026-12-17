@@ -691,7 +691,7 @@ class AGuidePlaysALentNpc(JourneyCase):
         # Look with nothing named reaches the action's own answer, not a 403.
         looked = self._dispatch_as_vael(self.guide, "look")
         self.assertEqual(looked.status_code, status.HTTP_200_OK, looked.data)
-        self.assertEqual(looked.json()["message"], "Look at what?")
+        self.assertIn("Low Gate", looked.json()["message"])
         # A GM-only action reaches its own rule, which refuses the Guide.
         finish = self._dispatch_as_vael(self.guide, "finish_scene")
         self.assertEqual(finish.status_code, status.HTTP_200_OK, finish.data)

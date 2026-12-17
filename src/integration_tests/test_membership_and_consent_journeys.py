@@ -20,7 +20,8 @@ from world.relationships.constants import TypeValence
 from world.relationships.factories import RelationshipTypeFactory
 from world.roster.models import RosterTenure
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
-from world.societies.models import OrganizationMembership
+from world.societies.models import OrganizationMembership, OrgAppeal
+from world.traits.factories import ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_unconscious_condition
 
 
@@ -87,6 +88,38 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         self.assertNotIn("You leave", told)
         self.assertTrue(told.strip(), "a second leave said nothing")
 
+    def test_a_character_applies_to_an_organization(self) -> None:
+        told = self.telnet(self.hobb, "org apply The Lantern Guild")
+        self.assertIn("You apply to join The Lantern Guild.", told)
+
+    def test_a_person_who_is_not_here_is_not_found(self) -> None:
+        told = self.telnet(self.ysmay, "org invite Nobody in The Lantern Guild")
+        self.assertIn("'Nobody' not found.", told)
+
+    def test_a_leader_favors_a_member_anywhere_and_each_verb_shows_its_usage(self) -> None:
+        OrganizationMembershipFactory(organization=self.guild, persona=persona_of(self.hobb))
+        told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild=Tireless service.")
+        self.assertIn("You declare Hobb favored by The Lantern Guild: Tireless service.", told)
+        told = self.telnet(self.ysmay, "org favor Hobb in The Lantern Guild")
+        self.assertIn("org favor <target> in <organization>=<citation>", told)
+
+    def test_a_bare_org_reads_the_usage_of_every_verb(self) -> None:
+        told = self.telnet(self.hobb, "org")
+        for line in (
+            "org invite <target> in <organization>",
+            "org apply <organization>",
+            "org join <organization>",
+            "org leave <organization>",
+            "org promote <target> in <organization>",
+            "org demote <target> in <organization>",
+            "org expel <target> in <organization>",
+            "org favor <target> in <organization>=<citation>",
+            "org disfavor <target> in <organization>=<citation>",
+        ):
+            with self.subTest(line=line):
+                self.assertIn(line, told)
+        self.assertNotIn("Org actions", told)
+
     def test_a_rank_and_file_member_cannot_promote_the_leader(self) -> None:
         OrganizationMembershipFactory(organization=self.guild, persona=persona_of(self.hobb))
         told = self.telnet(self.hobb, "org promote Ysmay in The Lantern Guild")
@@ -96,7 +129,7 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
 
     def test_an_unknown_organization_is_named_back(self) -> None:
         told = self.telnet(self.hobb, "org join The Moth Club")
-        self.assertIn("Could not find organization 'The Moth Club'.", told)
+        self.assertIn("'The Moth Club' not found.", told)
 
     def test_the_web_invite_is_the_same_action(self) -> None:
         result = self.web(
@@ -127,6 +160,8 @@ class KeepingHandsOffHerBody(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The awareness capability is read as a level on the check ladder.
+        ensure_level_ladder()
         ensure_foundational_capabilities()
         ensure_unconscious_condition()
         body_handling_category()
@@ -139,20 +174,26 @@ class KeepingHandsOffHerBody(JourneyCase):
         result = apply_condition(character, template, severity=1)
         self.assertTrue(result.success, result.message)
 
+    def carry_ysmay(self):
+        """Hobb picks her up, naming the face the web picker shows."""
+        return self.web(
+            self.hobb, "carry_body", target_persona_id=self.ysmay.sheet_data.primary_persona.pk
+        )
+
     def test_an_awake_character_is_asked_not_carried(self) -> None:
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertFalse(result.detail.success)
         self.assertIn("Ysmay is in no state to be slung over a shoulder", result.detail.message)
 
     def test_consent_opens_the_door_and_the_blacklist_shuts_it(self) -> None:
         self.knock_out(self.ysmay)
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertFalse(result.detail.success)
         self.assertIn("Ysmay's player has not consented to body handling.", result.detail.message)
 
         told = self.telnet(self.ysmay, "consent whitelist add Hobb to body-handling")
         self.assertIn("may target you with Body Handling actions.", told)
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertIn("You are now carrying Ysmay.", result.detail.message)
 
@@ -168,7 +209,7 @@ class KeepingHandsOffHerBody(JourneyCase):
         # blacklist command's reply does not say. Recorded as a gap on #3657.)
         told = self.telnet(self.ysmay, "consent whitelist remove Hobb from body-handling")
         self.assertIn("removed from Body Handling whitelist.", told)
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         self.assertFalse(result.detail.success)
         self.assertIn("Ysmay's player has not consented to body handling.", result.detail.message)
 
@@ -178,16 +219,16 @@ class KeepingHandsOffHerBody(JourneyCase):
         told = self.telnet(self.ysmay, "consent blacklist remove Hobb from body-handling")
         self.assertIn("removed from Body Handling blacklist.", told)
         told = self.telnet(self.ysmay, "consent blacklist remove Hobb from body-handling")
-        self.assertIn("That character is not on the blacklist.", told)
+        self.assertIn("'Hobb' not found.", told)
 
     def test_a_category_that_does_not_exist_is_named_back(self) -> None:
         told = self.telnet(self.ysmay, "consent blacklist add Hobb to hugging")
-        self.assertIn("No consent category named 'hugging'", told)
+        self.assertIn("'hugging' not found.", told)
 
     def carry_allowed(self) -> bool:
         """Whether Hobb may carry her right now; a carry is set down again so the next
         check starts from the floor."""
-        result = self.web(self.hobb, "carry_body", target=self.ysmay)
+        result = self.carry_ysmay()
         if result.detail.success:
             self.web(self.hobb, "set_down_body")
             return True
@@ -259,12 +300,12 @@ class KeepingHandsOffHerBody(JourneyCase):
         self.assertFalse(self.carry_allowed())
         self.assertIn(
             "Rival declared toward Hobb.",
-            self.telnet(self.ysmay, "relationship declare Hobb=Rival,public"),
+            self.telnet(self.ysmay, "relationship declare Hobb=Rival awareness=public"),
         )
         self.assertFalse(self.carry_allowed())
         self.assertIn(
             "Rival declared toward Ysmay.",
-            self.telnet(self.hobb, "relationship declare Ysmay=Rival,public"),
+            self.telnet(self.hobb, "relationship declare Ysmay=Rival awareness=public"),
         )
         self.assertTrue(self.carry_allowed())
 
@@ -303,7 +344,7 @@ class KeepingHandsOffHerBody(JourneyCase):
         self.assertFalse(result.detail.success)
         self.assertEqual(result.detail.message, "allow_social_actions must be a boolean.")
         self.assertIn(
-            "That character is not on the list.",
+            "'Hobb' not found.",
             self.telnet(self.ysmay, "consent whitelist remove Hobb from body-handling"),
         )
 
@@ -315,7 +356,7 @@ class KeepingHandsOffHerBody(JourneyCase):
         hobb_tenure.end_date = timezone.now() - timedelta(days=1)
         hobb_tenure.save(update_fields=["end_date"])
         self.assertIn(
-            "Hobb has no active character tenure.",
+            "That character cannot be whitelisted.",
             self.telnet(self.ysmay, "consent whitelist add Hobb to body-handling"),
         )
         result = self.web(
@@ -342,3 +383,94 @@ class KeepingHandsOffHerBody(JourneyCase):
         )
         self.assertFalse(result.detail.success)
         self.assertEqual(result.detail.message, "Your character is not currently active.")
+
+
+class AppealingToAnOrganization(JourneyCase):
+    """Hobb lodges an appeal with the Lantern Guild; its leader Ysmay reads and answers it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.wat = self.make_player("Wat", room=self.room)
+        self.guild = OrganizationFactory(name="The Lantern Guild")
+        OrganizationMembershipFactory(
+            organization=self.guild, persona=persona_of(self.ysmay), rank=1
+        )
+
+    def test_an_appeal_is_lodged_listed_and_granted(self) -> None:
+        told = self.telnet(
+            self.hobb,
+            "appeal The Lantern Guild title=Aid needed body=Bandits on the road, please help.",
+        )
+        self.assertIn("You lodge an appeal with The Lantern Guild: Aid needed", told)
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+        self.assertEqual(appeal.body, "Bandits on the road, please help.")
+
+        told = self.telnet(self.hobb, "appeal list The Lantern Guild")
+        self.assertIn(f"#{appeal.pk} [Open] Aid needed (by Hobb)", told)
+
+        told = self.telnet(self.ysmay, f"appeal signon {appeal.pk} note=I vouch for this.")
+        self.assertIn("You sign onto the appeal 'Aid needed'.", told)
+
+        told = self.telnet(
+            self.ysmay, f"appeal resolve {appeal.pk} verdict=grant answer=Guards are on the way."
+        )
+        self.assertIn("You grant the appeal 'Aid needed'.", told)
+        appeal.refresh_from_db()
+        self.assertEqual(appeal.resolution_text, "Guards are on the way.")
+
+    def test_an_appeal_is_withdrawn_and_a_stranger_cannot_see_it(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+
+        told = self.telnet(self.wat, f"appeal withdraw {appeal.pk}")
+        self.assertIn(f"'{appeal.pk}' not found.", told)
+
+        told = self.telnet(self.hobb, f"appeal withdraw {appeal.pk}")
+        self.assertIn("You withdraw your appeal 'Aid needed'.", told)
+
+    def test_a_bare_appeal_reads_the_usage_of_every_verb(self) -> None:
+        told = self.telnet(self.hobb, "appeal")
+        for line in (
+            "appeal <organization> title=<title> body=<body>",
+            "appeal list <organization>",
+            "appeal signon <appeal>",
+            "appeal resolve <appeal>",
+            "appeal withdraw <appeal>",
+        ):
+            with self.subTest(line=line):
+                self.assertIn(line, told)
+        self.assertNotIn("Appeal actions", told)
+
+    def test_a_member_signs_onto_an_appeal_with_no_note(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+
+        told = self.telnet(self.ysmay, f"appeal signon {appeal.pk}")
+
+        self.assertIn("You sign onto the appeal 'Aid needed'.", told)
+        self.assertEqual(appeal.signons.get().note, "")
+
+    def test_an_appeal_that_is_no_number_or_title_is_not_found(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+
+        told = self.telnet(self.hobb, "appeal withdraw not-a-number")
+
+        self.assertIn("'not-a-number' not found.", told)
+        self.assertEqual(OrgAppeal.objects.get(organization=self.guild).state, "open")
+
+    def test_an_unknown_organization_and_a_missing_body_are_refused(self) -> None:
+        told = self.telnet(self.hobb, "appeal The Moth Club title=Aid body=Help.")
+        self.assertIn("'The Moth Club' not found.", told)
+        told = self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed")
+        self.assertIn("appeal <organization> title=<title> body=<body>", told)
+
+    def test_the_web_resolves_an_appeal_by_its_verdict(self) -> None:
+        self.telnet(self.hobb, "appeal The Lantern Guild title=Aid needed body=Send help.")
+        appeal = OrgAppeal.objects.get(organization=self.guild)
+        result = self.web(self.ysmay, "org_appeal_resolve", appeal_id=appeal.pk, verdict="decline")
+        self.assertTrue(result.detail.success, result.detail.message)
+        appeal.refresh_from_db()
+        self.assertEqual(appeal.state, "declined")

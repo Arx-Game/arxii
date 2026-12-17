@@ -114,8 +114,8 @@ class HostingAGathering(JourneyCase):
         invitation = self.invitation_for(self.hobb)
         self.assertTold(
             self.hobb,
-            f"Ysmay invites you to 'The Grand Gala'. event rsvp {invitation.pk} accept to "
-            f"attend, event rsvp {invitation.pk} decline to refuse.",
+            f"Ysmay invites you to 'The Grand Gala'. Accept with event rsvp {invitation.pk} "
+            f"answer=accept. Decline with event rsvp {invitation.pk} answer=decline.",
         )
 
         told = self.telnet(self.hobb, f"event show {self.gala.pk}")
@@ -123,7 +123,7 @@ class HostingAGathering(JourneyCase):
         self.assertIn(f"[#{invitation.pk}] Persona Hobb", told)
         self.assertIn("pending", told)
 
-        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} accept")
+        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} answer=accept")
         self.assertIn("You accept the invitation to 'The Grand Gala'.", told)
         invitation.refresh_from_db()
         self.assertEqual(invitation.response, InvitationResponse.ACCEPTED)
@@ -142,7 +142,10 @@ class HostingAGathering(JourneyCase):
         )
 
         # Grandeur comes out of the host's own purse; an empty purse buys none.
-        self.assertIn("Usage: event grandeur <id>", self.telnet(self.ysmay, "event grandeur"))
+        self.assertIn(
+            "'category' must be one of: venue, entertainment, favors, decor.",
+            self.telnet(self.ysmay, f"event grandeur {self.gala.pk} category=bogus amount=1"),
+        )
         self.assertIn(
             "You cannot afford that much grandeur investment.",
             self.telnet(self.ysmay, f"event grandeur {self.gala.pk} category=venue amount=4000"),
@@ -157,7 +160,7 @@ class HostingAGathering(JourneyCase):
         self.assertEqual((spent.category, spent.amount_spent), ("venue", 4000))
         self.assertEqual(purse_balance(self.ysmay), 6000)
 
-        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} decline")
+        told = self.telnet(self.hobb, f"event rsvp {invitation.pk} answer=decline")
         self.assertIn("Cannot RSVP to an invitation for an active or finished event.", told)
 
         told = self.telnet(self.ysmay, f"event complete {self.gala.pk}")
@@ -196,7 +199,7 @@ class HostingAGathering(JourneyCase):
     def test_an_invitation_is_only_its_invitee_s_to_answer(self) -> None:
         self.telnet(self.ysmay, f"event invite {self.gala.pk} persona=Hobb")
         invitation = self.invitation_for(self.hobb)
-        told = self.telnet(self.ysmay, f"event rsvp {invitation.pk} accept")
+        told = self.telnet(self.ysmay, f"event rsvp {invitation.pk} answer=accept")
         self.assertIn("That invitation is not yours to respond to.", told)
         invitation.refresh_from_db()
         self.assertEqual(invitation.response, InvitationResponse.PENDING)
@@ -209,9 +212,9 @@ class HostingAGathering(JourneyCase):
         told = self.telnet(self.ysmay, f"event invite {self.gala.pk} org={guild.pk}")
         self.assertIn("You invite The Lantern Guild to 'The Grand Gala'.", told)
         guild_invitation = EventInvitation.objects.get(event=self.gala, target_organization=guild)
-        told = self.telnet(self.hobb, f"event rsvp {guild_invitation.pk} accept")
+        told = self.telnet(self.hobb, f"event rsvp {guild_invitation.pk} answer=accept")
         self.assertIn("Only persona invitations can be RSVP'd.", told)
-        told = self.telnet(self.hobb, "event rsvp 999999 accept")
+        told = self.telnet(self.hobb, "event rsvp 999999 answer=accept")
         self.assertIn("Which invitation? Provide an invitation id.", told)
 
     def test_staff_and_the_scene_s_gm_may_run_it_too(self) -> None:
@@ -238,7 +241,7 @@ class HostingAGathering(JourneyCase):
         told = self.telnet(self.ysmay, "event schedule 999999")
         self.assertIn("Which event? Provide an event id.", told)
         told = self.telnet(self.ysmay, "event schedule")
-        self.assertIn("Usage: event schedule <id>", told)
+        self.assertIn("event schedule <event>", told)
 
     def test_the_web_rsvp_is_the_same_action(self) -> None:
         self.telnet(self.ysmay, f"event invite {self.gala.pk} persona=Hobb")
@@ -297,19 +300,19 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn("The Iron Banner", told)
         self.assertIn("[Rank: Soldier]", told)
 
-        told = self.telnet(self.hobb, "covenant rank Ysmay Soldier")
-        self.assertIn("You lack the authority to assign ranks in that covenant.", told)
+        told = self.telnet(self.hobb, "covenant rank Ysmay=Soldier")
+        self.assertIn("You are not able to do that.", told)
         self.assertEqual(self.rank_of(self.ysmay), "Commander")
 
-        told = self.telnet(self.ysmay, "covenant rank Hobb Veteran")
+        told = self.telnet(self.ysmay, "covenant rank Hobb=Veteran")
         self.assertIn("Rank assigned.", told)
         self.assertEqual(self.rank_of(self.hobb), "Veteran")
 
-        told = self.telnet(self.ysmay, "covenant rank Hobb Marshal")
-        self.assertIn("No rank called 'Marshal' in that covenant.", told)
+        told = self.telnet(self.ysmay, "covenant rank Hobb=Marshal")
+        self.assertIn("'Marshal' not found.", told)
 
         told = self.telnet(self.hobb, "covenant kick Ysmay")
-        self.assertIn("You lack the authority to remove members from that covenant.", told)
+        self.assertIn("You are not able to do that.", told)
 
         told = self.telnet(self.ysmay, "covenant kick Hobb")
         self.assertIn("You remove them from the covenant.", told)
@@ -362,7 +365,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn("The covenant treasury transfer could not be completed.", told)
         self.assertEqual(purse_balance(self.hobb), 300)
         told = self.telnet(self.hobb, "covenant deposit a-purse")
-        self.assertIn("Usage: covenant deposit <amount> [in <covenant>]", told)
+        self.assertIn("'amount' must be a whole number of 1 or more.", told)
 
         result = self.web(
             self.hobb, "deposit_covenant_funds", covenant_id=self.banner.pk, amount=50
@@ -379,9 +382,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         give_coppers(tam, 50)
         result = self.web(tam, "deposit_covenant_funds", covenant_id=self.banner.pk, amount=10)
         self.assertFalse(result.detail.success)
-        self.assertIn(
-            "Only an active covenant member may use the covenant treasury.", result.detail.message
-        )
+        self.assertEqual(result.detail.message, f"'{self.banner.pk}' not found.")
         self.assertEqual(purse_balance(tam), 50)
 
     def test_the_web_names_the_covenant_and_never_the_vow(self) -> None:
@@ -399,11 +400,12 @@ class RisingAndFallingInACovenant(JourneyCase):
         treasury.refresh_from_db()
         self.assertEqual(treasury.balance, 475)
 
-        refusal = "Only an active covenant member may use the covenant treasury."
+        # A vow named on the wire is ignored: the act is the actor's own, never Hobb's.
+        hobbs_purse = purse_balance(self.hobb)
         for key in ("deposit_covenant_funds", "withdraw_covenant_funds"):
-            result = self.web(self.ysmay, key, membership=self.ysmay_vow.pk, amount=10)
-            self.assertFalse(result.detail.success, key)
-            self.assertIn(refusal, result.detail.message)
+            result = self.web(self.ysmay, key, membership=self.hobb_vow.pk, amount=10)
+            self.assertTrue(result.detail.success, key)
+        self.assertEqual(purse_balance(self.hobb), hobbs_purse)
         treasury.refresh_from_db()
         self.assertEqual(treasury.balance, 475)
 
@@ -437,8 +439,8 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn(f"[{table.pk}] {table.name}", told)
         self.assertIn("Open group requests: 1", told)
         self.assertIn(f"[{request.pk}] The Iron Banner", told)
-        self.assertIn("Usage: gm dashboard", self.telnet(ravenna, "gm frobnicate"))
-        self.assertIn("Usage: gm claim <request-id>", self.telnet(ravenna, "gm claim"))
+        self.assertIn("gm claim <request>", self.telnet(ravenna, "gm frobnicate"))
+        self.assertIn("gm claim <request>", self.telnet(ravenna, "gm claim"))
         tam = self.make_player("Tam", room=self.room)
         self.assertIn(
             "You must have a GM profile to use this command.", self.telnet(tam, "gm dashboard")
@@ -456,7 +458,10 @@ class RisingAndFallingInACovenant(JourneyCase):
             "You must have a GM profile to claim a group story request.",
             self.telnet(tam, f"gm claim {request.pk}"),
         )
-        self.assertIn("Usage: gm claim <request-id>", self.telnet(ravenna, "gm claim abc"))
+        self.assertIn(
+            "'request' must be a whole number of 1 or more.",
+            self.telnet(ravenna, "gm claim abc"),
+        )
         told = self.telnet(ravenna, f"gm claim {request.pk}")
         self.assertIn("You claim The Iron Banner's request;", told)
         request.refresh_from_db()
@@ -498,24 +503,20 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertEqual(self.rank_of(self.hobb), "Commander")
 
     def test_the_lines_that_go_nowhere(self) -> None:
+        self.assertIn("covenant engage <covenant>", self.telnet(self.ysmay, "covenant frobnicate"))
         self.assertIn(
-            "Usage: covenant [list|engage|disengage|leave|kick|rank|transfer|standdown|",
-            self.telnet(self.ysmay, "covenant frobnicate"),
-        )
-        self.assertIn(
-            "You are not a member of a covenant named 'The Velvet Hand'.",
+            "'The Velvet Hand' not found.",
             self.telnet(self.ysmay, "covenant engage The Velvet Hand"),
         )
         self.assertIn(
-            "Kick whom? (covenant kick <char> [in <covenant>])",
-            self.telnet(self.ysmay, "covenant kick"),
+            "covenant kick <target> [in <covenant>]", self.telnet(self.ysmay, "covenant kick")
         )
         self.assertIn(
-            "Usage: covenant rank <char> <rank> [in <covenant>]",
+            "covenant rank <target>=<rank> [in <covenant>]",
             self.telnet(self.ysmay, "covenant rank"),
         )
         self.assertIn(
-            "Transfer to whom? (covenant transfer <char> [in <covenant>])",
+            "covenant transfer <target> [in <covenant>]",
             self.telnet(self.ysmay, "covenant transfer"),
         )
         # Sworn to two banners, she must say which one she means.
@@ -532,7 +533,7 @@ class RisingAndFallingInACovenant(JourneyCase):
             rank=CovenantRankFactory(covenant=second, name="Marcher", tier=3),
         )
         self.assertIn(
-            "Which covenant? You are in: The Iron Banner, The Second Banner",
+            "Choose a target first.",
             self.telnet(self.ysmay, "covenant engage"),
         )
         self.assertIn(
@@ -594,23 +595,23 @@ class KeepingAVault(JourneyCase):
         told = self.telnet(self.ysmay, "vault access remove Hobb")
         self.assertIn("Access revoked from Hobb.", told)
         told = self.telnet(self.ysmay, "vault access remove Hobb")
-        self.assertIn("That persona or organization was not on the access list.", told)
+        self.assertIn("That is not a valid target. Hobb is not on the access list.", told)
         told = self.telnet(self.ysmay, "vault access add Nobody")
-        self.assertIn("No persona named 'Nobody' was found.", told)
+        self.assertIn("'Nobody' not found.", told)
 
     def test_only_the_room_s_holder_controls_the_vault(self) -> None:
         told = self.telnet(self.hobb, "vault access add Hobb")
-        self.assertIn("You do not control this vault.", told)
+        self.assertIn("You are not able to do that.", told)
         told = self.telnet(self.hobb, "vault access list")
-        self.assertIn("You do not control this vault.", told)
+        self.assertIn("You are not able to do that.", told)
 
     def test_a_room_without_a_vault_says_so(self) -> None:
         parlour = self.make_room("The Parlour")
         self.hobb.location = parlour
         told = self.telnet(self.hobb, "vault status")
-        self.assertIn("There is no vault here.", told)
+        self.assertIn("That cannot be done now. There is no vault here.", told)
         told = self.telnet(self.hobb, "vault access add Ysmay")
-        self.assertIn("There is no vault here.", told)
+        self.assertIn("That cannot be done now. There is no vault here.", told)
 
 
 class BankingWithTheHouse(JourneyCase):
@@ -877,22 +878,20 @@ class TradingInTheSquare(JourneyCase):
         told = self.telnet(self.hobb, f"market/buy {self.nails.pk}")
         self.assertIn("Insufficient funds", told)
         told = self.telnet(self.hobb, "market/buy 999999")
-        self.assertIn("No such stock listing.", told)
+        self.assertIn("'999999' not found.", told)
         told = self.telnet(self.hobb, "market/buy")
-        self.assertIn("Usage: market/buy <listing-id>", told)
+        self.assertIn("market buy <listing>", told)
 
     def test_a_ware_of_her_own_make_changes_hands(self) -> None:
         give_coppers(self.hobb, 100)
         bench = MarketStall.objects.create(
             square=self.square, name="Ysmay's Bench", owner_persona=persona_of(self.ysmay)
         )
-        ring = ItemInstanceFactory(
-            template=ItemTemplateFactory(name="Plain Ring"),
-            holder_character_sheet=sheet_of(self.ysmay),
-            crafter_character_sheet=sheet_of(self.ysmay),
-        )
+        ring = held_item(self.ysmay, "Plain Ring")
+        ring.crafter_character_sheet = sheet_of(self.ysmay)
+        ring.save(update_fields=["crafter_character_sheet"])
 
-        told = self.telnet(self.ysmay, f"market/list {bench.pk}={ring.pk},40")
+        told = self.telnet(self.ysmay, f"market/list {bench.pk}=Plain Ring price=40")
         self.assertIn("Plain Ring listed at 40 coppers.", told)
         listing = bench.ware_listings.get(item_instance=ring)
 
@@ -902,20 +901,23 @@ class TradingInTheSquare(JourneyCase):
         told = self.telnet(self.hobb, f"market/buyware {listing.pk}")
         self.assertIn("You buy Plain Ring for 40 coppers.", told)
         finishing_pass = FinishingPass.objects.get(listing=listing)
-        self.assertIn(f"finish it with 'market/finish {finishing_pass.pk}'", told)
+        self.assertIn(f"finish it with 'market/finish {finishing_pass.pk} name=<name>", told)
         self.assertEqual(purse_balance(self.hobb), 60)
         self.assertEqual(purse_balance(self.ysmay), 40)
 
         told = self.telnet(
             self.hobb,
-            f"market/finish {finishing_pass.pk}=The Moth Ring;A ring stamped with a moth.",
+            f"market/finish {finishing_pass.pk} name=The Moth Ring "
+            "description=A ring stamped with a moth.",
         )
         self.assertIn("The Moth Ring is finished.", told)
         ring.refresh_from_db()
         self.assertEqual(ring.custom_name, "The Moth Ring")
         self.assertEqual(ring.holder_character_sheet_id, sheet_of(self.hobb).pk)
 
-        told = self.telnet(self.hobb, f"market/finish {finishing_pass.pk}=Again;Twice.")
+        told = self.telnet(
+            self.hobb, f"market/finish {finishing_pass.pk} name=Again description=Twice."
+        )
         self.assertIn("That piece is already finished.", told)
 
     def test_there_is_no_market_in_the_parlour(self) -> None:

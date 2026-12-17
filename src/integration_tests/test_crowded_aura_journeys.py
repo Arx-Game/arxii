@@ -204,9 +204,7 @@ class RedemptionIsSlowedToo(JourneyCase):
         )
 
     def test_a_redemption_at_forty_percent_celestial_turns_a_fifth(self) -> None:
-        told = self.telnet(
-            self.ysmay, f"ritual Ritual of Falling target_affinity={self.celestial.pk}"
-        )
+        told = self.telnet(self.ysmay, f"ritual Ritual of Falling affinity={self.celestial.pk}")
 
         # The rite's only line is this one: the game does not tell her how much turned, so the
         # amount is read from what she holds.

@@ -1,3 +1,6 @@
+from enum import StrEnum
+import math
+
 from world.magic.exceptions import (
     ResonanceBurnInvalid,
     ResonanceBurnNeedsPull,
@@ -9,14 +12,186 @@ from world.magic.exceptions import (
 # failure modes, worded once here: a command, an action or a treatment names the situation by
 # raising one of these, never with a line of its own. Module-level so the treatment layer
 # (``world.conditions.exceptions``) can reuse them without importing the error class.
-# A character not in the scene or fight with the actor.
-TARGET_NOT_HERE_MESSAGE = "They aren't here."
 # A part of a target (a wound) named without the target.
 TARGET_MISSING_MESSAGE = "Choose a target first."
 # An unknown id, an out-of-range number, or a part that is not the aimed-at target's.
 TARGET_INVALID_MESSAGE = "That is not a valid target."
-# The target exists and is the actor's to aim at, but cannot be used now.
+# The target exists and is the actor's to aim at, but cannot be used now, or an act tried again
+# too soon.
 TARGET_UNAVAILABLE_MESSAGE = "That cannot be done now."
+# A typed name or web id that finds nothing the rule for that target or tool allows (#5350).
+# ``{typed}`` is what the player typed, or on the web the label the picker showed, never a name
+# the server looked up.
+NOT_FOUND_TEMPLATE = "'{typed}' not found."
+# The actor lacks a capability the act needs, or has it below the level needed.
+NOT_ABLE_MESSAGE = "You are not able to do that."
+# The actor is not in a room.
+NOT_IN_ROOM_MESSAGE = "You must be in a room to do that."
+
+
+class RefusalReason(StrEnum):
+    """A reason a refusal may add after its shared line. A new reason is a new member here
+    and its template in ``REASON_TEMPLATES``, never a line written at the raise site."""
+
+    COOLDOWN = "cooldown"
+    SPENT_THIS_TURN = "spent_this_turn"
+    NEEDS_CAPABILITY = "needs_capability"
+    LACKS_PROPERTY = "lacks_property"
+    CLOSED = "closed"
+    NOT_IN_BATTLE = "not_in_battle"
+    NO_HAZARD = "no_hazard"
+    NO_SHELTER = "no_shelter"
+    NO_SCENE = "no_scene"
+    NO_FUNCTIONARY = "no_functionary"
+    NO_INTERACTION = "no_interaction"
+    INTERACTION_ENDED = "interaction_ended"
+    ALREADY_IN_INTERACTION = "already_in_interaction"
+    NO_FENCE = "no_fence"
+    NO_QUEUE = "no_queue"
+    NOT_IN_QUEUE = "not_in_queue"
+    NO_SERVANT = "no_servant"
+    NO_SHIP = "no_ship"
+    NO_CIVIC_HUB = "no_civic_hub"
+    NO_SOUL_TETHER = "no_soul_tether"
+    NO_PENDING_OFFER = "no_pending_offer"
+    NO_PENDING_SELECTION = "no_pending_selection"
+    NO_PLACE = "no_place"
+    NO_OPEN_GAME = "no_open_game"
+    NO_AREA = "no_area"
+    NO_STANDOFF = "no_standoff"
+    NO_STORY_ROOM = "no_story_room"
+    NO_SANCTUM = "no_sanctum"
+    NO_VAULT = "no_vault"
+    NOT_ON_VOYAGE = "not_on_voyage"
+    NO_TRAVEL_METHOD = "no_travel_method"
+    PROPERTY_BELOW = "property_below"
+    NEEDS_AWARENESS = "needs_awareness"
+    NEEDS_MOVEMENT = "needs_movement"
+    NEEDS_HANDS = "needs_hands"
+    NEEDS_VOICE = "needs_voice"
+    NEEDS_SIGHT = "needs_sight"
+    NEEDS_HEARING = "needs_hearing"
+    NO_CITY = "no_city"
+    NO_CROWN_VOTE = "no_crown_vote"
+    NO_DOMAIN = "no_domain"
+    REPAIR_UNDER_WAY = "repair_under_way"
+    NOT_SET_UP = "not_set_up"
+
+
+REASON_TEMPLATES: dict[RefusalReason, str] = {
+    RefusalReason.COOLDOWN: "{name} is still on cooldown for {seconds} seconds.",
+    RefusalReason.SPENT_THIS_TURN: "{name} has already been tried this turn.",
+    RefusalReason.NEEDS_CAPABILITY: "{act} needs {capability}.",
+    RefusalReason.LACKS_PROPERTY: "{target} is not {property}.",
+    RefusalReason.CLOSED: "{target} is closed.",
+    RefusalReason.NOT_IN_BATTLE: "You are not in a battle.",
+    RefusalReason.NO_HAZARD: "No hazard is threatening you.",
+    RefusalReason.NO_SHELTER: "There is no shelter you can reach.",
+    RefusalReason.NO_SCENE: "No scene is running here.",
+    RefusalReason.NO_FUNCTIONARY: "No {role} functionary is here.",
+    RefusalReason.NO_INTERACTION: "You are not speaking with anyone.",
+    RefusalReason.INTERACTION_ENDED: "That conversation has ended.",
+    RefusalReason.NO_FENCE: "No fence will see you.",
+    RefusalReason.ALREADY_IN_INTERACTION: "You are already speaking with someone; end that first.",
+    RefusalReason.NO_QUEUE: "No speaker queue is open here.",
+    RefusalReason.NOT_IN_QUEUE: "You are not in the speaker queue.",
+    RefusalReason.NO_SERVANT: "No servant is here to ask.",
+    RefusalReason.NO_SHIP: "There is no ship here.",
+    RefusalReason.NO_CIVIC_HUB: "No notice board or town crier is here.",
+    RefusalReason.NO_SOUL_TETHER: "No Soul Tether binds you.",
+    RefusalReason.NO_PENDING_OFFER: "Nothing is waiting for your answer.",
+    RefusalReason.NO_PENDING_SELECTION: "You have no pending selection.",
+    RefusalReason.NO_PLACE: "You are not at a place.",
+    RefusalReason.NO_OPEN_GAME: "No game is open here.",
+    RefusalReason.NO_AREA: "This ground belongs to no neighborhood.",
+    RefusalReason.NO_STANDOFF: "You are not in a standoff.",
+    RefusalReason.NO_STORY_ROOM: "You are not in a story room.",
+    RefusalReason.NO_SANCTUM: "There is no Sanctum in this room.",
+    RefusalReason.NO_VAULT: "There is no vault here.",
+    RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
+    RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
+    RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough.",
+    RefusalReason.NEEDS_AWARENESS: "Doing that needs awareness.",
+    RefusalReason.NEEDS_MOVEMENT: "Moving needs mobility.",
+    RefusalReason.NEEDS_HANDS: "Handling things needs working hands.",
+    RefusalReason.NEEDS_VOICE: "Speaking needs a voice.",
+    RefusalReason.NEEDS_SIGHT: "Looking needs sight.",
+    RefusalReason.NEEDS_HEARING: "Following speech needs hearing.",
+    RefusalReason.NO_CITY: "No city claims this ground.",
+    RefusalReason.NO_CROWN_VOTE: "No vote is open.",
+    RefusalReason.NO_DOMAIN: "You don't run any domains.",
+    RefusalReason.REPAIR_UNDER_WAY: "{target} is already being repaired.",
+    RefusalReason.NOT_SET_UP: "Staff have not finished setting this up.",
+}
+
+
+class InputRefused(Exception):
+    """A refusal of a typed or sent input: one shared line, and optionally a reason.
+
+    ``values`` fill the reason's template and hold only what the actor can see.
+    """
+
+    def __init__(
+        self,
+        line: str,
+        reason: RefusalReason | None = None,
+        values: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(line)
+        self.line = line
+        self.reason = reason
+        self.values = values if values is not None else {}
+
+    @property
+    def user_message(self) -> str:
+        if self.reason is None:
+            return self.line
+        return f"{self.line} {REASON_TEMPLATES[self.reason].format(**self.values)}"
+
+
+def not_found(typed: str) -> InputRefused:
+    """The not-found refusal. It quotes only what was typed and never carries a reason."""
+    return InputRefused(NOT_FOUND_TEMPLATE.format(typed=typed))
+
+
+def not_found_by_id(sent: object | None) -> InputRefused:
+    """The not-found refusal for a thing a client named by its id and the actor may not use.
+
+    It quotes the id the client itself sent, never a name the server looked up, so a thing out
+    of sight gives nothing away. With no id sent there is nothing to quote, and the line is
+    the invalid-target one."""
+    if sent is None:
+        return InputRefused(TARGET_INVALID_MESSAGE)
+    return not_found(str(sent))
+
+
+def cooldown_refusal(name: str, seconds_left: float) -> InputRefused:
+    """The refusal for an act tried again before its wait is over: the shared "cannot be done
+    now" line with the cooldown reason. ``name`` is the act's name; a part of a second left
+    reads as one second."""
+    values = {"name": name, "seconds": str(max(1, math.ceil(seconds_left)))}
+    return InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.COOLDOWN, values)
+
+
+def spent_this_turn_refusal(name: str) -> InputRefused:
+    """The refusal for an act limited to one try a turn, when the turn has no clock to count."""
+    return InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.SPENT_THIS_TURN, {"name": name})
+
+
+def property_refusal(
+    target: str, prop: str, minimum: int, value: int, *, shows: bool
+) -> tuple[RefusalReason, dict[str, str]]:
+    """The reason and values for a target that holds a property below the level needed.
+
+    One place words it for the picker, the typed refusal and a challenge's prerequisite. A
+    holder with none, or only a hidden source of it (``shows`` False), is "not <property>",
+    so a value that is not shown never reaches a player; one that shows below the level is
+    "not <property> enough".
+    """
+    values = {"target": target, "property": prop, "minimum": str(minimum)}
+    if value > 0 and shows:
+        return RefusalReason.PROPERTY_BELOW, values
+    return RefusalReason.LACKS_PROPERTY, values
 
 
 class ActionDispatchError(Exception):
@@ -72,7 +247,7 @@ class ActionDispatchError(Exception):
         UNKNOWN_ACTION_REF: "That action is no longer available.",
         ROUND_DECLARATION_CLOSED: "The declaration window for this round is closed.",
         TARGET_OUT_OF_REACH: "Target is out of reach for this technique.",
-        ANTI_SPAM_COOLDOWN: "You must wait before acting again.",
+        ANTI_SPAM_COOLDOWN: TARGET_UNAVAILABLE_MESSAGE,
         ROUND_REPEAT_BLOCKED: "You have already acted this round.",
         PULL_ALREADY_COMMITTED: "You have already pulled a thread this round.",
         PULL_INVALID: "That pull cannot be applied to this action.",

@@ -200,7 +200,7 @@ class ImbueRowsTests(TestCase):
                 actor=self.sheet.character, thread=thread, amount=1, resonance_id=bad
             )
             self.assertFalse(result.success)
-            self.assertEqual(result.message, f"No resonance with id {bad}.")
+            self.assertEqual(result.message, f"'{bad}' not found.")
         self.assertEqual(ThreadResonance.objects.get(thread=thread).amount, 0)
 
     def test_action_defaults_to_the_leading_resonance(self) -> None:

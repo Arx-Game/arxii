@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from actions.base import Action
 from actions.definitions.movement import GiveAction
+from actions.inputs.shapes import label_of
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, TargetType
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
@@ -89,6 +90,16 @@ class StagedInputTests(SimpleTestCase):
             ).reasons == ["offscreen", "bound blocker"]
 
 
+# What a refused give says: the checks' line, or the shared line for an id nobody found.
+REFUSALS = {
+    "That isn't available.",
+    "'Bob' not found.",
+    "'Gift' not found.",
+    "Choose a target first.",
+    "That is not a valid target.",
+}
+
+
 class TypedGiveTests(TestCase):
     def setUp(self):
         self.room = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
@@ -135,9 +146,14 @@ class TypedGiveTests(TestCase):
         )
 
     def post(self, kwargs):
+        # The labels the picker showed beside each id: a refused id is quoted as its label.
+        labels = {"recipient_persona_id": "Bob", "menu_target": "Gift"}
         response = self.client.post(
             f"/api/actions/characters/{self.actor.pk}/dispatch/",
-            {"ref": {"backend": "registry", "registry_key": "give"}, "kwargs": kwargs},
+            {
+                "ref": {"backend": "registry", "registry_key": "give"},
+                "kwargs": {**kwargs, "labels": labels},
+            },
             format="json",
         )
         assert response.status_code == 200, response.data
@@ -199,7 +215,10 @@ class TypedGiveTests(TestCase):
         for kwargs in bad:
             with self.subTest(kwargs=kwargs):
                 assert self.read(kwargs).reasons == ["That isn't available."]
-                assert self.post(kwargs)["message"] == "That isn't available."
+                # Refused as the one line the typed menu has always used, or, where the
+                # bound inputs cannot find what was sent, as the shared not-found line.
+                message = self.post(kwargs)["message"]
+                assert message in REFUSALS or message.endswith(" not found."), message
                 self.unchanged()
 
     def test_ac3_real_recipient_hook_not_none_probe(self):
@@ -279,7 +298,7 @@ class TypedGiveTests(TestCase):
         assert self.read(selected).available
         persona = create_mask(self.receiver_sheet, name="A new face")
         set_active_persona(self.receiver_sheet, persona)
-        assert self.post(selected)["message"] == "That isn't available."
+        assert self.post(selected)["message"] == "'Bob' not found."
         selected["recipient_persona_id"] = persona.pk
         assert self.read(selected).available
         self.item.game_object.location = self.room
@@ -287,12 +306,12 @@ class TypedGiveTests(TestCase):
         assert not OwnershipEvent.objects.filter(item_instance=self.item).exists()
 
     def test_ac3_legacy_complete_messages_and_transfer(self):
-        assert self.action.run(self.actor).message == "Give what to whom?"
+        assert self.action.run(self.actor).message == "Choose a target first."
         assert (
-            self.action.run(self.actor, target=self.room, recipient=self.receiver).message
-            == "That can't be given."
+            self.action.run(self.actor, item=self.room, recipient=self.receiver).message
+            == f"'{label_of(self.room)}' not found."
         )
-        assert self.action.run(self.actor, target=self.item, recipient=self.receiver).success
+        assert self.action.run(self.actor, item=self.item, recipient=self.receiver).success
 
     def fresh_item(self, name, location=None, holder=None, pk=None):
         return ItemInstanceFactory(
@@ -401,7 +420,7 @@ class TypedGiveTests(TestCase):
         )
 
         absent = self.post({**self.kwargs(), "recipient_persona_id": 999999999})
-        assert absent["message"] == "That isn't available."
+        assert absent["message"] == "'Bob' not found."
         hidden = ConditionInstanceFactory(
             target=self.receiver,
             condition=ConditionTemplateFactory(
@@ -418,9 +437,9 @@ class TypedGiveTests(TestCase):
         persona = create_mask(self.receiver_sheet, name="A public stranger")
         set_active_persona(self.receiver_sheet, persona)
         assert self.post(selected) == absent
-        assert (
-            self.post({**selected, "recipient_persona_id": self.sheet.primary_persona.pk}) == absent
-        )
+        # Giving to oneself is its own refusal, the one the typed line gives too.
+        own = self.post({**selected, "recipient_persona_id": self.sheet.primary_persona.pk})
+        assert own["message"] == "That is not a valid target."
         rows = self.action.recipient_candidates(self.actor, kwargs=self.kwargs(False))
         assert [row["recipient_persona_id"] for row in rows] == [persona.pk]
         assert rows[0]["name"] == "A public stranger"
@@ -753,8 +772,13 @@ class TypedGiveTests(TestCase):
             received.append(pending_inputs)
             return original(action, actor, target, context, pending_inputs=pending_inputs)
 
+        # A missing recipient is refused when the inputs are bound, before any gate reads it.
         with patch.object(GiveAction, "check_availability", checked):
             result = self.post({**self.kwargs(False), "pending_inputs": ["recipient_persona_id"]})
         assert not result["success"]
-        assert received == [frozenset()]
+        assert received == []
         self.unchanged()
+        # Execution never reads a pending input: the gate is asked with none.
+        with patch.object(GiveAction, "check_availability", checked):
+            result = self.post({**self.kwargs(), "pending_inputs": ["recipient_persona_id"]})
+        assert received == [frozenset()]

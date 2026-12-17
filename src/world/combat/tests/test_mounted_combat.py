@@ -49,7 +49,7 @@ from world.conditions.services import apply_condition, has_condition
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import EquippedItem
-from world.magic.factories import TechniqueDamageProfileFactory
+from world.magic.factories import CharacterTechniqueFactory, TechniqueDamageProfileFactory
 from world.mechanics.constants import MANEUVER_EFFECT_DEFAULTS, ManeuverEffectKey
 from world.scenes.constants import RoundStatus
 from world.skills.factories import SkillFactory
@@ -204,6 +204,8 @@ class ChargeDispatchSeamTests(TestCase):
         place_in_position(opponent.objectdb, target_pos)
 
         technique = _build_resolver().action.focused_action
+        # The charge names a technique the rider knows, by the web's id as by a typed name.
+        CharacterTechniqueFactory(character=participant.character_sheet, technique=technique)
 
         result = dispatch_player_action(
             rider,

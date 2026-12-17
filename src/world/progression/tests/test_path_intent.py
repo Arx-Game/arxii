@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import PathFactory
+from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.models import PathIntent
 
 # ---------------------------------------------------------------------------
@@ -86,6 +87,10 @@ class PathIntentAPIBaseTests(TestCase):
         self.character = self.sheet.character
         self.sheet = CharacterSheetFactory(character=self.character, primary_persona=False)
         self.path = PathFactory(is_active=True)
+        # Only a next-stage path of her current one may be declared.
+        self.current_path = PathFactory(is_active=True)
+        self.current_path.child_paths.add(self.path)
+        CharacterPathHistoryFactory(character=self.sheet, path=self.current_path)
 
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)  # type: ignore[arg-type]
@@ -150,6 +155,7 @@ class PathIntentPutTests(PathIntentAPIBaseTests):
         PathIntent.objects.create(character_sheet=self.sheet, intended_path=self.path)
         PathIntent.flush_instance_cache()
         new_path = PathFactory(is_active=True)
+        self.current_path.child_paths.add(new_path)
         response = self.client.put(URL, {"path_id": new_path.pk}, format="json")
         assert response.status_code == status.HTTP_200_OK
         assert PathIntent.objects.filter(character_sheet=self.sheet).count() == 1

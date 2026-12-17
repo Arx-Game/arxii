@@ -1222,14 +1222,17 @@ override it with the resolving table. Read-only; no behavior change.
 
 The `story` namespace exposes the same lifecycle seams as the web story/episode/beat
 endpoints. All subcommands are gated to the story's Lead GM or staff; `mark` may also
-be performed by an approved Assistant GM for that beat.
+be performed by an approved Assistant GM for that beat. `complete`, `resolve`, `promote`,
+`mark` and `clock` read their lines through forms (#5350), each reaching its own action; the
+other sub-verbs (signoff, protect, clearance, crossover, scope, review-status, surrender) call
+story services and keep their handlers until each has an action.
 
 | Subcommand | Action key | Purpose |
 |---|---|---|
-| `story complete <story-id>` | `complete_story` | Explicitly conclude a story. |
-| `story resolve <episode-id> [transition-id] [notes]` | `resolve_episode` | Advance the story's active progress through a transition. |
-| `story promote <episode-id> <pitch|outline|plot>` | `promote_episode` | Change the episode's authoring maturity. |
-| `story mark <beat-id> <success\|failure> [danger=<level>] [notes]` | `mark_beat` | Record a GM-marked outcome on a beat. `danger=` declares danger afterwards (#4599), checked with `gm.services.danger_problem`, the same check as the web. |
+| `story complete <story>` (a number or a title) | `complete_story` | Explicitly conclude a story. |
+| `story resolve <episode> [notes=<notes>]` | `resolve_episode` | Advance the story's active progress through a transition. |
+| `story promote <episode>=<pitch\|outline\|plot>` | `promote_episode` | Change the episode's authoring maturity. |
+| `story mark <beat_id>=<outcome> [danger=<level>] [notes=<notes>]` | `mark_beat` | Record a GM-marked outcome on a beat. `danger=` declares danger afterwards (#4599), checked with `gm.services.danger_problem`, the same check as the web. |
 | `story surrender <story-id>` | — (service-direct) | GM surrenders oversight; story enters "seeking GM" (#2004). |
 
 `story mark`/`story resolve`/`story complete` (and their web-endpoint equivalents,
@@ -1238,7 +1241,7 @@ be performed by an approved Assistant GM for that beat.
 owns the story — so an approved Assistant GM who marks a beat is credited with GM
 Story Reward XP directly, never silently the Lead GM (#2123).
 
-`story clock [n]` (`advance_clock`, #3567) is gated differently from the table above -
+`story clock [<by>]` (`advance_clock`, #3567) is gated differently from the table above -
 scene-GM standing on the acting GM's current scene (`IsSceneGMPrerequisite`), not the
 story's Lead GM - since it paces the running beat's scene clock, not the story itself.
 Spends `n` ticks (default 1) via `AdvanceClockAction`; see "Scene clock" in the Run Beat
@@ -1423,8 +1426,10 @@ cap row refuses); staff bypass unconditionally.
 - **Web verbs**: `CanonReviewViewSet` (`/api/canon-reviews/`) — staff-only
   `list`/`retrieve` + `clear` (approve) and `changes` (request changes) detail
   actions.
-- **Telnet**: `canon list|clear <id> [notes=...]|changes <id> notes=...`
-  (staff, `perm(Admin)`), and `story scope <story-id>=<tier>` /
+- **Telnet**: `canon list|clear <review> [notes=<notes>]|changes <review> notes=<notes>`
+  (staff, `perm(Admin)`; a review is named by its number or its story's title; three actions in
+  `actions/definitions/canon_review.py`, staff only, `list_canon_reviews`, `clear_canon_review`,
+  `request_canon_changes`; a review not pending is refused "That canon review is not pending."), and `story scope <story-id>=<tier>` /
   `story review-status <story-id>` (Lead GM).
 - **Notifications**: `clear_canon_review` / `request_changes` fan out a SYSTEM
   `NarrativeMessage` to the story's owning GMs.

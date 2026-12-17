@@ -21,10 +21,10 @@ and how it crosses the map.
   it at one extra hop. A flier goes over a hard seal, unless the wall also blocks flight.
 - Hobb cannot step up into the air above the Gate: "You cannot fly."
 
-Expected values are the rows built here and the spec (#4576 slice 2): a mortal (movement 5)
+Expected values are the rows built here and the spec (#4576 slice 2): a mortal (movement level 1)
 has 1 hop a round; MELEE reaches the same or an adjacent position over an open edge and
 MISSILE reaches anywhere in the room; a climber pays 2 hops for a wall with a way past it;
-the bite does 10; the copy strings "{name} moves to {position}.", "{name} cannot reach
+the bite does 9; the copy strings "{name} moves to {position}.", "{name} cannot reach
 anyone.", "{name}'s strike finds no one in reach.", "You have no movement left this
 round.", "Wait for the round to resolve.", "You can move when the next round opens.",
 "1 hop left this round." and "You cannot fly.".
@@ -115,7 +115,17 @@ from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
 FULL_HEALTH = 100
-BITE = 10
+# The bite, worked from the seeded rows (#5350), not read off the code:
+#   - The wolf is level 1 (no level on its entry, so the scene's, which is 1) and its attack has
+#     no size, so its damage level is 1. The damage range at level 1 is 10 to 15; the middle of
+#     the range is 10 + (15 - 10) * 0.5 = 12.5, which rounds half up to 13.
+#   - Hobb is level 1 with no armor, boosts or resistance. His toughness is his level's check
+#     points read as a level: half the level-1 baseline (18) is 9 points, and 9 points on the
+#     first step (0 to 18 points) is 9 / 18 = 0.5 of a level.
+#   - The gap is the damage level less the toughness, 1 - 0.5 = 0.5. Mitigation is 40 percent at
+#     a gap of 0 and 25 at a gap of 1, so 40 - (40 - 25) * 0.5 = 32.5 percent comes off.
+#   - 13 * (100 - 32.5) / 100 = 8.775, which rounds half up to 9.
+BITE = 9
 MOVES_TO = "{name} moves to {position}."
 CANNOT_REACH = "{name} cannot reach anyone."
 FIZZLES = "{name}'s strike finds no one in reach."
@@ -189,7 +199,7 @@ class _TheCauseway(JourneyCase):
         delivery: str = StrikeDelivery.MELEE,
         **entry_kwargs: object,
     ) -> CombatOpponent:
-        """An enemy spawned from its bestiary entry at ``at``, with one attack of 10."""
+        """An enemy spawned from its bestiary entry at ``at``, with one level-1 attack."""
         pool = ThreatPoolFactory(name=f"{name} attacks")
         entry_kwargs.setdefault("target_selection", TargetSelection.HIGHEST_THREAT)
         ThreatPoolEntryFactory(
@@ -455,11 +465,11 @@ class HobbMovesOneHopARound(_TheCauseway):
 
 
 class HobbMovesTwoHops(_TheCauseway):
-    """A mortal's movement is 5; a cast of Sprint adds 5 more for the fight, two hops a round.
+    """A mortal's movement is level 1; a cast of Sprint adds a level, two hops a round.
 
     Knowing Sprint gives nothing (#5503): its movement comes from the condition its cast
-    leaves on him, carrying movement 5. The cast's condition lands through the seam every
-    cast applies its conditions by (``apply_technique_conditions``).
+    leaves on him, carrying one level of movement (10 tenths). The cast's condition lands
+    through the seam every cast applies its conditions by (``apply_technique_conditions``).
     """
 
     def setUp(self) -> None:
@@ -471,7 +481,9 @@ class HobbMovesTwoHops(_TheCauseway):
         movement = CapabilityType.objects.get(name="movement")
         TechniqueCapabilityGrantFactory(technique=self.sprint, capability=movement, base_value=5)
         self.sprinting = ConditionTemplateFactory(name="Sprinting")
-        ConditionCapabilityEffectFactory(condition=self.sprinting, capability=movement, value=5)
+        ConditionCapabilityEffectFactory(
+            condition=self.sprinting, capability=movement, level_tenths=10
+        )
         TechniqueAppliedConditionFactory(
             technique=self.sprint,
             condition=self.sprinting,
@@ -769,8 +781,8 @@ class WallsOnTheCauseway(_TheCauseway):
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
         self.assertShownRow(self.hobb, MOVES_TO.format(name="Hawk", position="Above Gate"))
 
-    def test_a_wall_that_blocks_flight_stops_the_hawk(self) -> None:
-        self.edge_sealed_between_gate_and_yard(blocks_flight=True)
+    def test_a_wall_with_a_flight_ward_stops_the_hawk(self) -> None:
+        self.edge_sealed_between_gate_and_yard(flight_ward_level=1)
         hawk = self.creature("Hawk", at=self.yard, hops=2, traversal=CreatureTraversal.FLIES)
 
         self.resolve()

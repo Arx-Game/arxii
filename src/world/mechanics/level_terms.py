@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from world.magic.models import Resonance, Technique, Thread
     from world.magic.types.pull import PullActionContext
     from world.magic.types.techniques import CastCheck
+    from world.scenes.models import Scene
 
 #: The modifier target names whose covenant bonuses are level terms, and the combat target each
 #: reaches. ``weapon_damage`` and ``armor_soak`` are the gear stats the vow's gear blend reads, so
@@ -73,6 +74,10 @@ PULL_LEVEL_TARGETS: frozenset[str] = frozenset(
 
 #: The pull effect kinds whose frozen points are a boost: a flat bonus and an intensity bump.
 _BOOST_KINDS: frozenset[str] = frozenset({EffectKind.FLAT_BONUS, EffectKind.INTENSITY_BUMP})
+
+#: The targets a pull declared in a scene reaches: the strike's damage and toughness. Its points
+#: already ride the roll they were declared with, so no roll's target is read here.
+SCENE_PULL_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.TOUGHNESS})
 
 #: The targets kindling and burned resonance reach: a cast's own damage and healing.
 CAST_POWER_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.HEALING})
@@ -107,6 +112,7 @@ class LevelTermContext:
     cast_check: CastCheck | None = None
     charge: bool = False
     pull_use: PullActionContext | None = None
+    scene: Scene | None = None
 
 
 def holder_level_of(sheet: CharacterSheet) -> int:
@@ -155,6 +161,12 @@ def collect_level_terms(
     terms.extend(covenant_level_terms(sheet, target=target))
     if target in PULL_LEVEL_TARGETS:
         terms.extend(pull_level_terms(sheet, context=context))
+        if (
+            context.encounter is None
+            and context.scene is not None
+            and target in SCENE_PULL_LEVEL_TARGETS
+        ):
+            terms.extend(scene_pull_level_terms(sheet, scene=context.scene))
     if target in CAST_POWER_LEVEL_TARGETS:
         terms.extend(kindled_level_terms(sheet, context=context))
         terms.extend(burn_level_terms_for_round(sheet, context=context))
@@ -280,6 +292,32 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
                 )
             )
     return terms
+
+
+def scene_pull_level_terms(sheet: CharacterSheet, *, scene: Scene) -> list[LevelTerm]:
+    """One term for each pull the sheet declared and paid in ``scene``, outside a fight (#5350).
+
+    A scene pull keeps what it paid as the points of its flat bonus (``charged_flat_bonus``),
+    set when it was charged, so a pull still waiting for its answer adds nothing yet. The
+    points become a share of a level at the holder's width, as a combat pull's frozen points do.
+    A damage or toughness read counts them as a level; the roll the declaration rode counted
+    them as points on that roll, and the two are different acts.
+    """
+    from world.scenes.action_models import SceneActionPullDeclaration  # noqa: PLC0415
+
+    holder_level = holder_level_of(sheet)
+    return [
+        LevelTerm(
+            label="Pull",
+            levels=points_to_level_share(declaration.charged_flat_bonus, holder_level=holder_level),
+            source_kind=ModifierSourceKind.PULL,
+        )
+        for declaration in SceneActionPullDeclaration.objects.filter(
+            request__scene=scene,
+            request__initiator_persona__character_sheet=sheet,
+            charged_flat_bonus__gt=0,
+        )
+    ]
 
 
 def _is_boost_effect(eff: CombatPullResolvedEffect) -> bool:

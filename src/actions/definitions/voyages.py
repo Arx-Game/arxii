@@ -1,10 +1,13 @@
 """Voyage actions for the overworld travel system (#1855).
 
-Four REGISTRY actions shared by telnet CmdVoyage and the web dispatcher:
+REGISTRY actions shared by telnet CmdVoyage and the web dispatcher:
 - StartVoyageAction: set destination, compute route, create Voyage
 - AdvanceLegAction: pay AP for next leg, move group to next hub (tempus fugit)
 - CompleteVoyageAction: pay remaining AP, fast-forward to destination
 - AbandonVoyageAction: end voyage at current hub
+- InviteToVoyageAction, RespondVoyageInviteAction (and its accept and decline words),
+  DepartVoyageAction: the party
+- SetVoyageMethodAction, VoyageStatusAction: the travel method she will use, and where she is
 """
 
 from __future__ import annotations
@@ -14,9 +17,20 @@ from typing import Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.row_inputs import RowByNumber
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    RefusalReason,
+)
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.shapes import NamedRow, PersonSeen
+from actions.kwarg_parsing import truthy_kwarg
 from actions.types import ActionContext, ActionResult, TargetType
 from world.travel.constants import VoyageStatus
-from world.travel.models import Voyage, VoyageParticipant
+from world.travel.models import TravelHub, TravelMethod, Voyage, VoyageInvite, VoyageParticipant
 from world.travel.services import (
     VoyageError,
     abandon_voyage,
@@ -24,9 +38,6 @@ from world.travel.services import (
     complete_voyage,
     start_voyage,
 )
-
-_NO_ACTIVE_PERSONA = "You need an active persona to travel."
-_NOT_ON_VOYAGE = "You aren't on a voyage."
 
 
 def _resolve_active_persona(actor: Any):
@@ -56,6 +67,29 @@ def _get_active_voyage(persona) -> Voyage | None:
     return participant.voyage if participant else None
 
 
+def _active_hubs(_actor: Any) -> Any:
+    """The hubs a voyage may start for: the ones in service."""
+    return TravelHub.objects.filter(is_active=True)
+
+
+def _every_method(_actor: Any) -> Any:
+    return TravelMethod.objects.all()
+
+
+def _own_invites(actor: Any) -> Any:
+    """The invitations addressed to the actor's face, whatever they were answered."""
+    persona = _resolve_active_persona(actor)
+    if persona is None:
+        return VoyageInvite.objects.none()
+    return VoyageInvite.objects.filter(target_persona=persona)
+
+
+# A hub by its name (any case, else the start of one) or its number; the web sends the number
+# as ``destination_id``. A travel method likewise; the web sends it as ``travel_method_id``.
+_DESTINATION = Target(NamedRow(TravelHub, _active_hubs))
+_METHOD_SHAPE = NamedRow(TravelMethod, _every_method)
+
+
 @dataclass
 class StartVoyageAction(Action):
     """Start a voyage to a destination hub."""
@@ -67,57 +101,40 @@ class StartVoyageAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"destination_id"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "destination": _DESTINATION,
+        "method": Record(_METHOD_SHAPE, optional=True, kwarg_for_web="travel_method_id"),
+    }
 
-    def execute(  # noqa: C901
+    def execute(
         self,
         actor: Any,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+        dest_hub = kwargs.get("destination")
+        if dest_hub is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
-        from world.travel.models import TravelHub, TravelMethod  # noqa: PLC0415
-
-        destination_id = kwargs.get("destination_id")
-        method_id = kwargs.get("travel_method_id")
-        ship_id = kwargs.get("ship_id")
-
-        if destination_id is None:
-            return ActionResult(success=False, message="Travel to where?")
-
-        if isinstance(destination_id, int):
-            dest_room = ObjectDB.objects.filter(pk=destination_id).first()
-        else:
-            dest_room = destination_id
-
-        if dest_room is None:
-            return ActionResult(success=False, message="That destination doesn't exist.")
-
-        try:
-            dest_hub = TravelHub.objects.get(room_profile_id=dest_room.pk)
-        except TravelHub.DoesNotExist:
-            return ActionResult(success=False, message="That isn't a travel hub.")
-
-        if method_id is None:
-            return ActionResult(success=False, message="You need to specify a travel method.")
-
-        try:
-            travel_method = TravelMethod.objects.get(pk=method_id)
-        except TravelMethod.DoesNotExist:
-            return ActionResult(success=False, message="That travel method doesn't exist.")
+        # The method she set with ``voyage method``, else the default one.
+        travel_method = kwargs.get("method") or actor.ndb.voyage_method
+        if travel_method is None:
+            travel_method = TravelMethod.objects.filter(is_default=True).first()
+        if travel_method is None:
+            return cannot_now(RefusalReason.NO_TRAVEL_METHOD)
 
         ship = None
+        ship_id = kwargs.get("ship_id")
         if ship_id is not None:
             from world.ships.models import ShipDetails  # noqa: PLC0415
 
             ship = ShipDetails.objects.filter(pk=ship_id).first()
             if ship is None:
-                return ActionResult(success=False, message="That ship doesn't exist.")
+                return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         persona = _resolve_active_persona(actor)
         if persona is None:
-            return ActionResult(success=False, message=_NO_ACTIVE_PERSONA)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
 
         try:
             voyage = start_voyage(
@@ -155,11 +172,11 @@ class AdvanceLegAction(Action):
     ) -> ActionResult:
         persona = _resolve_active_persona(actor)
         if persona is None:
-            return ActionResult(success=False, message=_NO_ACTIVE_PERSONA)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
 
         voyage = _get_active_voyage(persona)
         if voyage is None:
-            return ActionResult(success=False, message=_NOT_ON_VOYAGE)
+            return cannot_now(RefusalReason.NOT_ON_VOYAGE)
 
         try:
             advance_leg(voyage, caller=persona)
@@ -192,11 +209,11 @@ class CompleteVoyageAction(Action):
     ) -> ActionResult:
         persona = _resolve_active_persona(actor)
         if persona is None:
-            return ActionResult(success=False, message=_NO_ACTIVE_PERSONA)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
 
         voyage = _get_active_voyage(persona)
         if voyage is None:
-            return ActionResult(success=False, message=_NOT_ON_VOYAGE)
+            return cannot_now(RefusalReason.NOT_ON_VOYAGE)
 
         try:
             complete_voyage(voyage, caller=persona)
@@ -225,11 +242,11 @@ class AbandonVoyageAction(Action):
     ) -> ActionResult:
         persona = _resolve_active_persona(actor)
         if persona is None:
-            return ActionResult(success=False, message=_NO_ACTIVE_PERSONA)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
 
         voyage = _get_active_voyage(persona)
         if voyage is None:
-            return ActionResult(success=False, message=_NOT_ON_VOYAGE)
+            return cannot_now(RefusalReason.NOT_ON_VOYAGE)
 
         try:
             abandon_voyage(voyage, caller=persona)
@@ -243,14 +260,15 @@ class AbandonVoyageAction(Action):
 class InviteToVoyageAction(Action):
     """Invite a co-located character to join your voyage."""
 
-    # ``invite_to_voyage`` answers a face not worn now in the words of its own refusal.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "invite_to_voyage"
     name: str = "Invite to Voyage"
     icon: str = "user-plus"
     category: str = "movement"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+
+    # The person is the face worn here; the web sends it as ``target_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
 
     def execute(
         self,
@@ -261,21 +279,21 @@ class InviteToVoyageAction(Action):
         from world.scenes.known_faces import contact_face  # noqa: PLC0415
         from world.travel.services import invite_to_voyage  # noqa: PLC0415
 
-        target_persona_id = kwargs.get("target_persona_id")
-        if target_persona_id is None:
-            return ActionResult(success=False, message="Invite whom?")
+        person = kwargs.get("target")
+        if person is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         persona = _resolve_active_persona(actor)
         if persona is None:
-            return ActionResult(success=False, message=_NO_ACTIVE_PERSONA)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
 
         voyage = _get_active_voyage(persona)
         if voyage is None:
-            return ActionResult(success=False, message=_NOT_ON_VOYAGE)
+            return cannot_now(RefusalReason.NOT_ON_VOYAGE)
 
-        invitee = contact_face(target_persona_id)
+        invitee = contact_face(person.persona.pk)
         if invitee is None:
-            return ActionResult(success=False, message="That person doesn't exist.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         try:
             invite_to_voyage(voyage, persona, invitee)
@@ -288,7 +306,8 @@ class InviteToVoyageAction(Action):
 
 @dataclass
 class RespondVoyageInviteAction(Action):
-    """Accept or decline a voyage invitation."""
+    """Accept or decline a voyage invitation. The web sends ``accept``; a typed line chooses
+    by its word, which is one of the two thin actions below."""
 
     key: str = "respond_voyage_invite"
     name: str = "Respond to Voyage Invite"
@@ -297,29 +316,27 @@ class RespondVoyageInviteAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    # An invitation is told apart by its number, as the status listing prints it.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "invite": Record(RowByNumber(VoyageInvite, _own_invites))
+    }
+
+    def _accepts(self, kwargs: dict[str, Any]) -> bool:
+        return truthy_kwarg(kwargs.get("accept", False))
+
     def execute(
         self,
         actor: Any,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.travel.models import VoyageInvite  # noqa: PLC0415
         from world.travel.services import respond_to_voyage_invite  # noqa: PLC0415
 
-        invite_id = kwargs.get("invite_id")
-        accept = kwargs.get("accept", False)
-
-        if invite_id is None:
-            return ActionResult(success=False, message="Which invitation?")
-
-        persona = _resolve_active_persona(actor)
-        if persona is None:
-            return ActionResult(success=False, message="You need an active persona.")
-
-        invite = VoyageInvite.objects.filter(pk=invite_id, target_persona=persona).first()
+        invite = kwargs.get("invite")
         if invite is None:
-            return ActionResult(success=False, message="You have no such invitation.")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
+        accept = self._accepts(kwargs)
         decision = VoyageInvite.Response.ACCEPTED if accept else VoyageInvite.Response.DECLINED
 
         try:
@@ -329,6 +346,29 @@ class RespondVoyageInviteAction(Action):
 
         verb = "accepted" if accept else "declined"
         return ActionResult(success=True, message=f"You {verb} the voyage invitation.")
+
+
+@dataclass
+class AcceptVoyageInviteAction(RespondVoyageInviteAction):
+    """Accept a voyage invitation: the word ``accept``."""
+
+    key: str = "accept_voyage_invite"
+    name: str = "Accept Voyage Invite"
+
+    def _accepts(self, kwargs: dict[str, Any]) -> bool:
+        return True
+
+
+@dataclass
+class DeclineVoyageInviteAction(RespondVoyageInviteAction):
+    """Decline a voyage invitation: the word ``decline``."""
+
+    key: str = "decline_voyage_invite"
+    name: str = "Decline Voyage Invite"
+    icon: str = "x"
+
+    def _accepts(self, kwargs: dict[str, Any]) -> bool:
+        return False
 
 
 @dataclass
@@ -352,11 +392,11 @@ class DepartVoyageAction(Action):
 
         persona = _resolve_active_persona(actor)
         if persona is None:
-            return ActionResult(success=False, message=_NO_ACTIVE_PERSONA)
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
 
         voyage = _get_active_voyage(persona)
         if voyage is None:
-            return ActionResult(success=False, message=_NOT_ON_VOYAGE)
+            return cannot_now(RefusalReason.NOT_ON_VOYAGE)
 
         try:
             depart_voyage(voyage, caller=persona)
@@ -364,3 +404,118 @@ class DepartVoyageAction(Action):
             return ActionResult(success=False, message=exc.user_message)
 
         return ActionResult(success=True, message="You set out on your voyage.")
+
+
+@dataclass
+class SetVoyageMethodAction(Action):
+    """Choose the travel method the next voyage you start will use."""
+
+    key: str = "set_voyage_method"
+    name: str = "Set Travel Method"
+    icon: str = "route"
+    category: str = "movement"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"method": Record(_METHOD_SHAPE)}
+
+    def execute(
+        self,
+        actor: Any,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        method = kwargs.get("method")
+        if method is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        # Held only until the server restarts: it is the choice of the moment, not a record.
+        actor.ndb.voyage_method = method
+        return ActionResult(success=True, message=f"Travel method set to {method.name}.")
+
+
+def _hub_name(voyage: Voyage) -> str:
+    return voyage.destination_hub.name if voyage.destination_hub else "unknown"
+
+
+@dataclass
+class VoyageStatusAction(Action):
+    """Show the voyage you are on, or the invitations waiting for you."""
+
+    key: str = "voyage_status"
+    name: str = "Voyage Status"
+    icon: str = "map"
+    category: str = "movement"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: Any,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        persona = _resolve_active_persona(actor)
+        if persona is None:
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
+
+        participant = (
+            VoyageParticipant.objects.filter(
+                persona=persona,
+                left_at__isnull=True,
+                voyage__status__in=[VoyageStatus.DRAFT, VoyageStatus.IN_TRANSIT],
+            )
+            .select_related("voyage", "voyage__destination_hub", "voyage__travel_method")
+            .first()
+        )
+        if participant is None:
+            lines = self._pending_invites(persona)
+        elif participant.voyage.status == VoyageStatus.DRAFT:
+            lines = self._draft_voyage(participant.voyage)
+        else:
+            lines = self._voyage_in_transit(participant)
+        return ActionResult(success=True, message="\n".join(lines))
+
+    @staticmethod
+    def _pending_invites(persona: Any) -> list[str]:
+        invites = VoyageInvite.objects.filter(
+            target_persona=persona,
+            response=VoyageInvite.Response.PENDING,
+        ).select_related("voyage", "voyage__destination_hub", "invited_by")
+        if not invites:
+            return ["You are not currently on a voyage."]
+        return [
+            "You have pending voyage invitations:",
+            *(
+                f"  #{inv.pk}: Voyage to {_hub_name(inv.voyage)} (invited by {inv.invited_by.name})"
+                for inv in invites
+            ),
+            "Use 'voyage accept <number>' or 'voyage decline <number>'.",
+        ]
+
+    @staticmethod
+    def _draft_voyage(voyage: Voyage) -> list[str]:
+        lines = [
+            f"DRAFT voyage to {_hub_name(voyage)} via {voyage.travel_method.name}.",
+            f"  Participants: {voyage.participants.filter(left_at__isnull=True).count()}",
+        ]
+        for label, response in (
+            ("Accepted", VoyageInvite.Response.ACCEPTED),
+            ("Pending", VoyageInvite.Response.PENDING),
+            ("Declined", VoyageInvite.Response.DECLINED),
+        ):
+            invites = voyage.invites.filter(response=response).select_related("target_persona")
+            if invites:
+                lines.append(f"  {label}: " + ", ".join(i.target_persona.name for i in invites))
+        lines.append("Use 'voyage depart' to set out, or 'voyage stop' to cancel.")
+        return lines
+
+    @staticmethod
+    def _voyage_in_transit(participant: VoyageParticipant) -> list[str]:
+        voyage = participant.voyage
+        total_hubs = len(voyage.route_hubs)
+        return [
+            f"Voyage to {_hub_name(voyage)} "
+            f"(hub {voyage.current_leg_index + 1}/{total_hubs}) "
+            f"via {voyage.travel_method.name}. "
+            f"Legs traveled: {participant.legs_traveled}."
+        ]

@@ -478,7 +478,7 @@ export function PersonaMenu({
   function handleChallenge() {
     dispatchChallenge({
       ref: { backend: 'registry', registry_key: 'challenge' },
-      kwargs: { target: personaId },
+      kwargs: { target_persona_id: personaId },
     })
       .then((result) => {
         if (isDispatchFailure(result)) {
@@ -1016,9 +1016,9 @@ export function PersonaMenu({
           <DialogHeader>
             <DialogTitle>Block {personaName}?</DialogTitle>
             <DialogDescription>
-              This blocks their whole account — every character they play, not just this one. You
-              won't see or be targeted by them. Unblocking takes a full cron cycle to clear, so this
-              is deliberate: a reason is required and goes to staff.
+              This blocks their whole account: every character they play, not just this one. You
+              won't see or be targeted by them. Unblocking takes one to two hours to clear, so block
+              only when you mean it. A reason is required and goes to staff.
             </DialogDescription>
           </DialogHeader>
           <Textarea

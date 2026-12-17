@@ -339,7 +339,8 @@ class PerkServiceExampleTests(HypothesisTestCase):
         ).full_clean()
         with self.assertRaises(ValidationError):
             ModifierLevelBaseline(lane=ModifierLane.ANIMA_POOL, level=0, baseline=2).full_clean()
-        _write_baselines((0, 2), (10, EARNED_AT_10))
+        # One row per thread level: nothing fills in a level between two rows.
+        _write_baselines(*((level, 2) for level in range(10)), (10, EARNED_AT_10))
 
         assert perk_points(ThreadFactory(level=0)).earned == 2
         assert perk_points(ThreadFactory(level=9)).earned == 2

@@ -76,7 +76,7 @@ class SpeakerQueueJourneyE2E(TestCase):
         self.assertIn("Bob", result.message)
 
         # 5. Skip Carol (position 3 now, since Bob moved to 1 and Carol to 2)
-        result = SkipSpeakerAction().run(actor=self.alice, target_name="Carol")
+        result = SkipSpeakerAction().run(actor=self.alice, speaker="Carol")
         self.assertTrue(result.success)
 
         # 6. Bob leaves

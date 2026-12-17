@@ -4,8 +4,8 @@ Proves the full chain the bridge exists to connect, with NOTHING mocked except t
 dice roll:
 
 1. A character KNOWS a technique whose ``TechniqueCapabilityGrant`` (prerequisite-null)
-   grants ``generation`` -- the ONLY source of that capability (no innate baseline, no
-   ``CharacterModifier``; ``CapabilityTypeFactory`` defaults ``innate_baseline=0`` and
+   grants ``generation`` -- the ONLY source of that capability (no innate level, no
+   ``CharacterModifier``; ``CapabilityTypeFactory`` defaults ``innate_level_tenths=0`` and
    nothing here creates a modifier row). This is the #2504 technique-fold path
    (``world.mechanics.services._get_technique_sources`` /
    ``get_capability_sources_for_character``).
@@ -93,9 +93,9 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
         cls.character = cls.sheet.character
 
         # (1) The ONLY capability source: a known technique's prereq-null grant.
-        # innate_baseline defaults to 0 (CapabilityTypeFactory) and no CharacterModifier
+        # innate_level_tenths defaults to 0 (CapabilityTypeFactory) and no CharacterModifier
         # is ever created for this capability -- the technique is load-bearing alone.
-        cls.capability = CapabilityTypeFactory(name="generation_capstone", innate_baseline=0)
+        cls.capability = CapabilityTypeFactory(name="generation_capstone", innate_level_tenths=0)
         cls.technique = TechniqueFactory(intensity=2)
         cls.grant = TechniqueCapabilityGrantFactory(
             technique=cls.technique,
@@ -244,10 +244,10 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
         )
 
     def test_capability_comes_only_from_the_technique(self) -> None:
-        """Sanity: no innate baseline, no CharacterModifier -- the technique alone gates it."""
+        """Sanity: no innate level, no CharacterModifier -- the technique alone gates it."""
         from world.mechanics.models import CharacterModifier
 
-        self.assertEqual(self.capability.innate_baseline, 0)
+        self.assertEqual(self.capability.innate_level_tenths, 0)
         self.assertFalse(
             CharacterModifier.objects.filter(target__target_capability=self.capability).exists(),
             "no CharacterModifier may exist for this capability -- technique-only proof",

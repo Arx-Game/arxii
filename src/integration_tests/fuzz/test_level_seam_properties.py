@@ -21,8 +21,13 @@ from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.levels import damage_range, level_share, points_to_level, value_at_level
 from world.seeds.modifier_values import seed_modifier_value_tables
 
-_MAX_POINTS = 400
 _MAX_LEVEL = 30
+#: The seeded ladder ends at level 30, where the check lane has 18 + 8 x 29 points, and points
+#: past the top row have no level to read. The biggest size (Massive) is 300 percent of a level's
+#: width, so a modifier steps up to three levels above its level, and a holder takes those points
+#: on top of its own baseline: the top three levels are read but never stepped from.
+_TOP_POINTS = 18 + 8 * (_MAX_LEVEL - 1)
+_STEPPABLE_LEVELS = _MAX_LEVEL - 3
 _levels = st.decimals(min_value=0, max_value=_MAX_LEVEL + 3, places=2)
 
 #: The damage range the spec table gives at levels 1 to 8, minimum and maximum.
@@ -69,21 +74,22 @@ class LevelSeamProperties(HypothesisTestCase):
         seed_modifier_value_tables()
 
     @settings(deadline=None, max_examples=60)
-    @given(low=st.integers(0, _MAX_POINTS), extra=st.integers(0, _MAX_POINTS))
-    def test_more_points_never_reach_a_lower_level(self, low: int, extra: int) -> None:
-        self.assertLessEqual(points_to_level(low), points_to_level(low + extra))
+    @given(first=st.integers(0, _TOP_POINTS), second=st.integers(0, _TOP_POINTS))
+    def test_more_points_never_reach_a_lower_level(self, first: int, second: int) -> None:
+        low, high = sorted((first, second))
+        self.assertLessEqual(points_to_level(low), points_to_level(high))
 
     @settings(deadline=None, max_examples=60)
     @given(
         size=st.sampled_from(ModifierSize.values),
-        modifier_level=st.integers(1, _MAX_LEVEL),
-        holder_level=st.integers(1, _MAX_LEVEL),
-        higher_by=st.integers(0, _MAX_LEVEL),
+        modifier_level=st.integers(1, _STEPPABLE_LEVELS),
+        holder_level=st.integers(1, _STEPPABLE_LEVELS),
+        higher_by=st.integers(0, _STEPPABLE_LEVELS),
     )
     def test_a_modifier_is_worth_no_more_to_a_higher_level_holder(
         self, size: int, modifier_level: int, holder_level: int, higher_by: int
     ) -> None:
-        higher = min(holder_level + higher_by, _MAX_LEVEL)
+        higher = min(holder_level + higher_by, _STEPPABLE_LEVELS)
         self.assertLessEqual(
             level_share(size, modifier_level=modifier_level, holder_level=higher),
             level_share(size, modifier_level=modifier_level, holder_level=holder_level),

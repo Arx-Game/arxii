@@ -173,23 +173,21 @@ class PlayerObstacleTierTests(TestCase):
 
 
 class TierLadderTests(TestCase):
-    """U-keep: ladder extension past rank 30 and rank naming, which a journey cannot reach."""
+    """U-keep: the ladder's ends and rank naming, which a journey cannot reach."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         ensure_level_ladder()
         _make_tiers()
 
-    def test_the_ladder_runs_past_rank_thirty_evenly_spaced(self) -> None:
-        # Level 30's baseline 250 plus 120 is 370, fifteen 8-point ranks above rank 30, and
-        # the hardest word needs five ranks above that (#5405).
+    def test_the_ladder_ends_at_the_top_authored_level_and_tiers_add_no_rank(self) -> None:
+        # Level 30's baseline is 250. The tiers lift strength, not the ladder: nothing is spaced
+        # past rank 30 (#5350), so the top rank starts at 250 and no rank 31 exists.
         ranks = load_ranks()
         by_rank = {step.rank: step for step in ranks}
-        self.assertEqual(ranks[-1].rank, 50)
+        self.assertEqual(ranks[-1].rank, 30)
         self.assertEqual(by_rank[30].min_points, 250)
-        self.assertEqual(by_rank[31].min_points, 258)
-        self.assertEqual(by_rank[45].min_points, 370)
-        self.assertGreaterEqual(ranks[-1].min_points, tier_bonus(30) + 250)
+        self.assertNotIn(31, by_rank)
         from_one = [step for step in ranks if step.rank >= 1]
         gaps = {later.min_points - earlier.min_points for earlier, later in pairwise(from_one)}
         self.assertEqual(gaps, {8})
@@ -197,7 +195,7 @@ class TierLadderTests(TestCase):
     def test_a_rank_without_an_authored_row_is_named_by_its_number(self) -> None:
         by_rank = {step.rank: step.name for step in load_ranks()}
         self.assertEqual(by_rank[30], "Rank 30")
-        self.assertEqual(by_rank[38], "Rank 38")
+        self.assertEqual(by_rank[-4], "Rank -4")
         self.assertFalse(CheckRank.objects.filter(rank__gt=30).exists())
 
     def test_a_row_the_staff_named_keeps_its_name(self) -> None:
@@ -206,26 +204,31 @@ class TierLadderTests(TestCase):
         rank.save()
         by_rank = {step.rank: step.name for step in load_ranks()}
         self.assertEqual(by_rank[30], "Mythic")
-        self.assertEqual(by_rank[31], "Rank 31")
+        self.assertEqual(by_rank[-30], "Rank -30")
 
-    def test_a_total_above_the_old_top_is_a_higher_rank(self) -> None:
+    def test_a_total_above_the_top_level_stays_at_the_top_rank(self) -> None:
         position = band_position(262)
-        self.assertEqual(position.rank.rank, 31)
-        self.assertEqual(position.share, 0.5)
-        self.assertEqual(position.text, "Rank 31, 50% toward Rank 32")
+        self.assertEqual(position.rank.rank, 30)
+        self.assertEqual(position.share, 0.0)
+        self.assertIsNone(position.next_rank)
+        self.assertEqual(position.text, "Rank 30")
         top = band_position(410)
-        self.assertEqual(top.rank.rank, 50)
+        self.assertEqual(top.rank.rank, 30)
         self.assertIsNone(top.next_rank)
-        self.assertEqual(top.text, "Rank 50")
+        self.assertEqual(top.text, "Rank 30")
 
-    def test_rank_for_points_and_difference_read_the_extended_ladder(self) -> None:
-        self.assertEqual(CheckRank.get_rank_for_points(370).rank, 45)
-        self.assertEqual(CheckRank.get_rank_for_points(369).rank, 44)
-        self.assertEqual(CheckRank.get_rank_difference(370, 250), 15)
+    def test_rank_for_points_and_difference_stop_at_the_top_rank(self) -> None:
+        self.assertEqual(CheckRank.get_rank_for_points(370).rank, 30)
+        self.assertEqual(CheckRank.get_rank_for_points(250).rank, 30)
+        self.assertEqual(CheckRank.get_rank_for_points(249).rank, 29)
+        self.assertEqual(CheckRank.get_rank_difference(370, 250), 0)
 
-    def test_a_band_share_above_rank_thirty_still_reads_a_width(self) -> None:
-        self.assertEqual(rank_band_share(4, 370), Decimal("0.50"))
-        self.assertEqual(rank_band_share(4, 262), Decimal("0.50"))
+    def test_a_band_share_has_no_width_at_or_above_the_top_level(self) -> None:
+        # Rank 29 is 8 wide (242 to 250), so 4 points are half of it. Rank 30 has no row above
+        # it to step to, so a total at or past 250 has no width to measure against.
+        self.assertEqual(rank_band_share(4, 245), Decimal("0.50"))
+        self.assertIsNone(rank_band_share(4, 262))
+        self.assertIsNone(rank_band_share(4, 370))
 
     def test_the_bonus_does_not_lift_a_tier_start_off_the_ladder(self) -> None:
         # Level 6's strength is 82, which is where rank 9 starts: 58 + three ranks.
@@ -236,7 +239,8 @@ class TierLadderTests(TestCase):
 class NoTiersTests(TestCase):
     """U-keep: the empty-tier edge, which journeys never build since they seed tiers.
 
-    With no ``LevelTier`` rows there is no jump, and the ladder ends five ranks above 30."""
+    With no ``LevelTier`` rows there is no jump, and the ladder is exactly the authored levels
+    and their mirror."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -254,11 +258,13 @@ class NoTiersTests(TestCase):
         self.assertEqual(difficulty_points(6), 58)
         self.assertEqual(difficulty_level_for_points(58), 6)
 
-    def test_the_ladder_ends_five_ranks_above_the_top_level(self) -> None:
+    def test_the_ladder_is_the_authored_levels_and_their_mirror(self) -> None:
         ranks = load_ranks()
-        self.assertEqual(len(ranks), 40)
-        self.assertEqual(ranks[0].rank, -4)
-        self.assertEqual(ranks[-1].rank, 35)
+        self.assertEqual(len(ranks), 61)  # -30 to 30
+        self.assertEqual(ranks[0].rank, -30)
+        self.assertEqual(ranks[0].min_points, -250)
+        self.assertEqual(ranks[-1].rank, 30)
+        self.assertEqual(ranks[-1].min_points, 250)
 
     def test_a_tier_alone_with_no_baselines_adds_nothing(self) -> None:
         ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()

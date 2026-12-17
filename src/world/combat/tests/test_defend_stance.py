@@ -180,7 +180,7 @@ class ShieldedConditionHalvesDamageTest(TestCase):
             SYNCHRONOUSLY so the new Trigger is visible THIS round →
         NPC level-1 attack → apply_damage_to_participant emits
             DAMAGE_PRE_APPLY → ally's Shielded trigger fires MODIFY_PAYLOAD(0.5) →
-        ally takes NPC_DAMAGE // 2.
+        ally takes half what an unshielded ally takes.
 
     The whole round runs inside resolve_round's single @transaction.atomic block, so
     this proves the same-round ordering that production requires — the bug was that
@@ -191,15 +191,11 @@ class ShieldedConditionHalvesDamageTest(TestCase):
     (.distinct("condition_id")), which is PG-only; runs on the parity tier.
     """
 
-    # The level 1 opponent's blow reads the middle of the level 1 damage range (10 to 15), 13
-    # rounded, and the ally's toughness level 0 puts the gap at 1, which takes 25% off: 10.
-    NPC_DAMAGE = 10
-
     def _build_round(self, *, with_defend: bool):
         """Build an encounter with an ally; declare DEFEND on the defender iff asked.
 
-        Returns (encounter, ally). The NPC always attacks the ally for fixed
-        NPC_DAMAGE with no damage_type (so the only reduction is Shielded's 0.5).
+        Returns (encounter, ally). The NPC always attacks the ally with
+        no damage_type (so the only reduction beyond toughness is Shielded's 0.5).
         """
         encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
@@ -263,20 +259,21 @@ class ShieldedConditionHalvesDamageTest(TestCase):
         return 100 - vitals.health
 
     def test_defend_stance_halves_ally_damage(self):
-        """Driving resolve_round, the shielded ally takes NPC_DAMAGE // 2, not full."""
+        """Driving resolve_round, the shielded ally takes half what the unshielded ally does.
+
+        The blow's size is the level 1 damage range less the ally's toughness, which is the
+        damage tables' business; this rule is only that Shielded halves whatever lands, so the
+        unshielded hit is the yardstick and is not pinned to a number.
+        """
         baseline = self._ally_damage_taken(with_defend=False)
         defended = self._ally_damage_taken(with_defend=True)
 
-        self.assertEqual(
-            baseline,
-            self.NPC_DAMAGE,
-            f"Without DEFEND the ally must take the full {self.NPC_DAMAGE} damage.",
-        )
+        self.assertGreater(baseline, 0, "The NPC's blow must land on the unshielded ally.")
         self.assertEqual(
             defended,
-            self.NPC_DAMAGE // 2,
+            baseline // 2,
             "DEFEND's Shielded must halve the NPC hit THE SAME ROUND it is declared "
-            f"(expected {self.NPC_DAMAGE // 2}, got {defended}).",
+            f"(expected {baseline // 2}, got {defended}).",
         )
         self.assertLess(
             defended,

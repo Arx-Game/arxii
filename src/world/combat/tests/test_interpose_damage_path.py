@@ -25,6 +25,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import (
     CombatManeuver,
     ParticipantStatus,
@@ -185,7 +186,7 @@ class ApplyDamageZeroAfterInterposeTest(TestCase):
 
 @tag("postgres")  # apply_condition (capability grant) uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeReducesAllyDamageTest(TestCase):
+class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
     """End-to-end: Guardian's INTERPOSE reduces damage dealt to Ally.
 
     Setup:
@@ -260,7 +261,9 @@ class InterposeReducesAllyDamageTest(TestCase):
         # Grant Guardian telekinesis via a condition.
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TelekineticGuardian")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.guardian, grant_template)
 
         # Ally's vitals: 100 HP.

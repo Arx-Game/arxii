@@ -23,6 +23,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import (
     INTERPOSE_BASE_FATIGUE_COST,
     ActionCategory,
@@ -125,7 +126,7 @@ class InterposeArmedButNotFiredCostsNothingTest(TestCase):
 
 @tag("postgres")  # get_available_actions uses DISTINCT ON → PG-only
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeFiredChargesFatigueTest(TestCase):
+class InterposeFiredChargesFatigueTest(SeededLevelLadderMixin, TestCase):
     """A fired INTERPOSE charges the interposer's physical fatigue pool.
 
     The check is mocked (clean-block SUCCESS) so the test is deterministic.
@@ -181,7 +182,9 @@ class InterposeFiredChargesFatigueTest(TestCase):
 
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TKGuardFatigue")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.guardian, grant_template)
 
         _make_vitals(self.ally_participant, health=100, max_health=100)
@@ -260,7 +263,7 @@ class InterposeFiredChargesFatigueTest(TestCase):
 
 @tag("postgres")  # apply_condition uses DISTINCT ON → PG-only
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class DefendAndInterposeBothReduceDamageTest(TestCase):
+class DefendAndInterposeBothReduceDamageTest(SeededLevelLadderMixin, TestCase):
     """DEFEND (Shielded × 0.5) and a fired INTERPOSE both reduce damage on the same hit.
 
     Pipeline:
@@ -345,7 +348,9 @@ class DefendAndInterposeBothReduceDamageTest(TestCase):
         # Grant guardian telekinesis for the interpose capability.
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TKGuardCompose")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.guardian, grant_template)
 
         # Ally vitals.

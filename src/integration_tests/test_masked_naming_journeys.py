@@ -75,7 +75,6 @@ from world.magic.services.kindling import award_scene_act
 from world.magic.tests.test_style_presentation import _make_worn_style_setup
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.models import Missive
-from world.messengers.services import NO_SUCH_PERSONA
 from world.npc_services.factories import NPCRoleFactory
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
@@ -290,7 +289,7 @@ class ShowingTheMaskOutJourneyTests(_StagCase):
 
     def test_the_bar_is_lifted_by_the_face_and_not_by_the_real_name(self) -> None:
         self.told("expel Stag")
-        self.assertEqual(self.told("expel/lift Rook"), "No active bar on 'Rook' here.")
+        self.assertEqual(self.told("expel/lift Rook"), "'Rook' not found.")
         self.assertNamesOnlyTheMask(self.told("expel/lift Stag"), "expel/lift")
 
     def test_lifting_the_bar_of_someone_gone_offline_names_the_mask(self) -> None:
@@ -304,7 +303,7 @@ class ShowingTheMaskOutJourneyTests(_StagCase):
         self.told("expel Stag")
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
         # Wren has not seen through the Stag: the real name must not reach that bar.
-        self.assertEqual(self.told("expel/lift Rook"), "No active bar on 'Rook' here.")
+        self.assertEqual(self.told("expel/lift Rook"), "'Rook' not found.")
         self.assertEqual(self.told("expel/lift Stag"), "The bar on Stag has been lifted.")
 
     def test_a_bar_with_no_stored_face_reads_the_face_worn_now(self) -> None:
@@ -354,15 +353,15 @@ class TypedRealNameJourneyTests(_StagCase):
         own = self.rook_sheet.primary_persona
         for item, name, face in (("Locket", "Rook", own), ("Ribbon", "Stag", self.stag)):
             _give(self.wren, item)
-            self.told(f"keepsake {item} = person {name} ; words")
+            self.told(f"keepsake {item} kind=person subject={name} text=words")
             self.assertEqual(Keepsake.objects.latest("pk").subject_persona, face, name)
 
     def test_no_list_or_letter_shows_the_mask_while_it_is_worn(self) -> None:
         TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
-        self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
+        self.assertEqual(self.told("missive/send Stag body=Who are you?"), "'Stag' not found.")
         self.web(self.wren, "send_missive", recipient_persona_id=self.stag.pk, body="Who?")
         self.assertFalse(Missive.objects.exists())
-        self.assertIn("is on its way.", self.told("missive/send Rook=Who are you?"))
+        self.assertIn("is on its way.", self.told("missive/send Rook body=Who are you?"))
 
         def listed(character: ObjectDB, url: str) -> set[str]:
             data = self.api(character.db_account).get(url).json()
@@ -393,7 +392,7 @@ class TypedRealNameJourneyTests(_StagCase):
         CrimeEvidenceFactory(state=EvidenceState.GATHERED, item_instance=item)
         for name in ("Rook", "Stag"):
             told = self.told(f"frame {name} = no-such-crime : a lie")
-            self.assertEqual(told, "There's no such crime to pin on them.", name)
+            self.assertEqual(told, "'no-such-crime' not found.", name)
 
     def test_the_speaker_line_is_cleared_of_the_mask(self) -> None:
         """Regression for #5403. The Stag joined the line, and the Stag is who is skipped."""
@@ -406,7 +405,7 @@ class TypedRealNameJourneyTests(_StagCase):
         SceneParticipationFactory(scene=self.scene, account=self.wren.db_account, is_owner=True)
         for line in (
             "scene gm {}",
-            "gm check {} Perception=normal",
+            "gm check {} for Perception=normal",
             "gm award {} xp=1",
             "gm condition {} condition=tester",
             "gm dramatic {} reason=tester",
@@ -438,11 +437,11 @@ class OldMaskNameJourneyTests(_StagCase):
 
     def test_no_contact_reaches_it_and_a_record_still_names_it(self) -> None:
         NPCRoleFactory(name="Broker")
-        self.assertEqual(self.told("hire Broker as Stag"), "Could not find persona 'Stag'.")
+        self.assertEqual(self.told("hire Broker as Stag"), "'Stag' not found.")
         TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
-        self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
+        self.assertEqual(self.told("missive/send Stag body=Who are you?"), "'Stag' not found.")
         _give(self.wren, "Locket")
-        self.told("keepsake Locket = person Stag ; words")
+        self.told("keepsake Locket kind=person subject=Stag text=words")
         self.assertEqual(Keepsake.objects.latest("pk").subject_persona, self.stag)
 
     def test_vault_access_and_an_event_invitation_do_not_find_it(self) -> None:
@@ -451,7 +450,7 @@ class OldMaskNameJourneyTests(_StagCase):
         VaultDetails.objects.create(
             feature_instance=instance, founder_persona=self.owner, max_items=5
         )
-        self.assertEqual(self.told("vault access add Stag"), "No persona named 'Stag' was found.")
+        self.assertEqual(self.told("vault access add Stag"), "'Stag' not found.")
         event = create_event(
             name="Feast",
             location_id=self.profile.pk,
@@ -460,7 +459,7 @@ class OldMaskNameJourneyTests(_StagCase):
         )
         for typed in ("Stag", str(self.stag.pk)):
             told = self.told(f"event invite {event.pk} persona={typed}")
-            self.assertEqual(told, f"No persona '{typed}' found.")
+            self.assertEqual(told, f"'{typed}' not found.")
 
 
 @tag("regression")
@@ -753,6 +752,7 @@ def _give(holder, name: str) -> None:
         game_object=obj,
         holder_character_sheet=holder.sheet_data,
     )
+    holder.carried_items.invalidate()
 
 
 @tag("regression")
@@ -794,7 +794,7 @@ class OneFacesPosesJourneyTests(_StagCase):
             "You withdraw your Sorrow endorsement of Stag's pose #1.",
         )
         self.assertEqual(
-            self.told("react favorite Stag #2"), "No visible pose #2 from Stag. Available: #1"
+            self.told("react favorite Stag pose=2"), "No visible pose #2 from Stag. Available: #1"
         )
 
     def test_the_real_name_reaches_only_the_bare_faces_poses(self) -> None:
@@ -805,7 +805,7 @@ class OneFacesPosesJourneyTests(_StagCase):
         self.assertNotIn("Stag", listed)
 
         self.assertEqual(
-            self.told("endorse pose Rook #2 resonance=Sorrow"),
+            self.told("endorse pose Rook pose=2 resonance=Sorrow"),
             "No visible pose #2 from Rook. Available: #1",
         )
         self.assertEqual(
@@ -827,7 +827,7 @@ class OneFacesPosesJourneyTests(_StagCase):
         self.told("endorse pose Stag resonance=Sorrow")
         self.telnet(self.wren, "persona Wren")
 
-        answered = strip_ansi(self.telnet(self.rook, "endorse accept Wren #1"))
+        answered = strip_ansi(self.telnet(self.rook, "endorse accept Wren pose=1"))
 
         self.assertEqual(answered, "Wren has no proposal waiting on that pose of yours.")
         self.assertTrue(PoseEndorsement.objects.filter(awaiting_acceptance=True).exists())
@@ -868,17 +868,17 @@ class CovenantByAFaceJourneyTests(_StagCase):
 
     def test_the_mask_is_not_a_member_for_rank_kick_or_transfer(self) -> None:
         for line in (
-            "covenant rank Stag Veteran",
+            "covenant rank Stag=Veteran",
             "covenant kick Stag",
             "covenant transfer Stag",
         ):
-            self.assertEqual(self.told(line), "'Stag' is not a member of that covenant.", line)
+            self.assertEqual(self.told(line), "'Stag' not found.", line)
         self.assertEqual(self.vow_row(), (self.soldier.pk, True))
         self.assertNotIn("Rook", strip_ansi(self.said(self.wren) + self.said(self.ash)))
 
     def test_the_face_that_swore_is_ranked_by_its_name(self) -> None:
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
-        self.assertEqual(self.told("covenant rank Rook Veteran"), "Rank assigned.")
+        self.assertEqual(self.told("covenant rank Rook=Veteran"), "Rank assigned.")
         self.assertEqual(self.vow_row(), (self.veteran.pk, True))
 
 
@@ -904,7 +904,7 @@ class RecordsTypedAtTheMaskJourneyTests(_StagCase):
         post.flipped_controller = self.wren.sheet_data.primary_persona
         post.save(update_fields=["flipped_controller"])
 
-        told = self.told(f"network plant {post.pk} Stag = The Stag sold the key.")
+        told = self.told(f"network plant {post.pk} about Stag = The Stag sold the key.")
 
         self.assertIn("The lie is seeded.", told)
         secret = ListenerPost.objects.get(pk=post.pk).pending_plant.target_secret

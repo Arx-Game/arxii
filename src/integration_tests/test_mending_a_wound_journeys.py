@@ -61,6 +61,7 @@ from world.traits.factories import (
     CharacterTraitValueFactory,
     CheckSystemSetupFactory,
     StatTraitFactory,
+    ensure_level_ladder,
 )
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
@@ -68,6 +69,8 @@ from world.vitals.models import CharacterVitals, Wound
 
 WOUND_DAMAGE = 20
 ILSE_HEALTH = 10
+#: The edged heal journey tends a small wound, so each technique's share is its limit.
+EDGED_WOUND_DAMAGE = 5
 
 
 class _FixedTreatmentCheck:
@@ -99,6 +102,8 @@ class TwoHealersTendOneWound(JourneyCase):
         super().setUp()
         # A heal reads its amount from the healing range at its level (#5424).
         seed_level_seam_tables()
+        # A heal's level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)
@@ -241,14 +246,18 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
     Each heal is worked in Mercy, a Celestial resonance, at an intensity of 20. Celestial beats
     Abyssal, so each cast's ledger carries the edge against an Abyssal wound: 20 x 25 percent
     edge x 100 percent worth = 5 (the demo's line is "Edge against an Abyssal wound"). The edge
-    is power. How much a heal mends is still the technique's share of the damage, 0.40 x 20 = 8
-    for Aldo's Field Mend, then 0.70 x 20 = 14 in all with Sera's Deep Restoration: 6 more.
+    is power. How much a heal mends is still the technique's share of the damage, 0.40 x 5 = 2
+    for Aldo's Field Mend, then 0.70 x 5 = 3.5, kept at the whole 3 in all with Sera's Deep
+    Restoration: 1 more. The wound is small so the share is the limit: a level 1 caster's own
+    heal on the healing range is several points, more than either share allows.
     """
 
     def setUp(self) -> None:
         super().setUp()
         # A heal reads its amount from the healing range at its level (#5424).
         seed_level_seam_tables()
+        # A heal's level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         CheckSystemSetupFactory.create()
         celestial, _primal, self.abyssal = ensure_conversion_pairs()
         AuraPowerConfigFactory(affinity_edge_percent=25)
@@ -286,7 +295,7 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
             character_sheet=self.wound.target.sheet_data,
             kind=WoundKind.MAJOR,
             condition_instance=self.wound,
-            damage_taken=WOUND_DAMAGE,
+            damage_taken=EDGED_WOUND_DAMAGE,
             source_affinity=self.abyssal,
         )
 
@@ -361,12 +370,12 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
 
         self.assertEqual(self.edges(first), [("Edge against an Abyssal wound", 5)])
         self.assertEqual(self.edges(second), [("Edge against an Abyssal wound", 5)])
-        self.assertEqual(self.mended_by(self.aldo), 8)
-        self.assertEqual(self.mended_by(self.sera), 6)
+        self.assertEqual(self.mended_by(self.aldo), 2)
+        self.assertEqual(self.mended_by(self.sera), 1)
         total = Wound.objects.filter(condition_instance=self.wound)
-        self.assertEqual(total.values_list("health_mended_total", flat=True).get(), 14)
+        self.assertEqual(total.values_list("health_mended_total", flat=True).get(), 3)
         vitals = CharacterVitals.objects.filter(character_sheet=self.ilse.sheet_data)
-        self.assertEqual(vitals.values_list("health", flat=True).get(), ILSE_HEALTH + 14)
+        self.assertEqual(vitals.values_list("health", flat=True).get(), ILSE_HEALTH + 3)
 
 
 class StaffSetTheFractionInTheTechniqueAdmin(JourneyCase):

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType, Consequence
     from world.checks.slide import CheckStanding, RankStep
     from world.combat.models import CombatEncounter
+    from world.items.models import ItemInstance
     from world.magic.models import Resonance, Thread
     from world.mechanics.models import ChallengeApproach, ChallengeInstance
     from world.missions.models import MissionInstance
@@ -185,6 +186,9 @@ class ResolutionContext:
     surplus: int = 0
     burned_resonance: Resonance | None = None
     pulled_threads: tuple[Thread, ...] = ()
+    # The item whose grant opened the approach being rolled, for a challenge answered with an
+    # item (#5350). WEAR_ITEM reads it; None when no item was used.
+    used_item: ItemInstance | None = None
     allow_main_consequences: Callable[[CheckResult], bool] | None = None
 
     @property

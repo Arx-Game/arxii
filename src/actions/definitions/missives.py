@@ -1,21 +1,26 @@
-"""IC missive REGISTRY actions (#3289): send, reply, read, accept and refuse.
+"""IC missive REGISTRY actions (#3289): send, reply, read, accept, refuse and the listing.
 
 Thin wrappers over ``world.messengers.services``; the rules (methods, blocks, custody of
 coin and items) live there and every refusal is a ``MissiveError`` whose ``user_message``
-is shown as-is. These actions own what the services leave to the caller: that the sending
-face is one of the actor's own, that the recipient is addressable, and that every
-``missive_id`` is one the actor may see. Kwargs arrive as JSON types from the web and as
-strings from the telnet ``missive`` command, so every id and amount is parsed here.
+is shown as-is. Each action declares its inputs, so a recipient, a missive, a face, a way of
+sending and an item are found and refused by the shared shapes, the same way for the typed
+line and the web. A missive the actor may not see is never told apart from one that is not
+there.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.types import ActionResult, TargetType
+from actions.definitions.row_inputs import RowByNumber
+from actions.inputs.kinds import InputKind, Number, Record, Target, Text, Tool, sent_as
+from actions.inputs.shapes import Carried, FaceScope, KnownFace, NamedRow, item_of
+from actions.types import ActionResult, PersonInput, TargetType
+from world.currency.constants import parse_coppers
+from world.messengers.models import Missive, TransmissionMethod
+from world.scenes.models import Persona
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -23,24 +28,17 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.character_sheets.models import CharacterSheet
     from world.items.models import ItemInstance
-    from world.messengers.models import Missive, TransmissionMethod
-    from world.scenes.models import Persona
 
 NO_CHARACTER = "No active character."
-NOT_YOUR_FACE = "That is not one of your faces."
-WHICH_MISSIVE = "Which missive?"
-WHO_FOR = "Who is the missive for?"
-BAD_COIN = "Give the coin as a whole number."
 ACCEPTED = "You accept what came with the missive."
 REFUSED = "You refuse it; the messenger takes it back."
 NO_FACE = "You have no face to send under."
 UNDATED = "undated"
-_INT64_MIN = -(2**63)
-_INT64_MAX = 2**63 - 1
+_PREVIEW_LENGTH = 40
 
 
 class _Refusal(Exception):
-    """A parse failure inside this module, carried up to one ``ActionResult``."""
+    """A failure inside this module, carried up to one ``ActionResult``."""
 
     def __init__(self, message: str) -> None:
         self.message = message
@@ -59,140 +57,47 @@ def _sheet_of(actor: ObjectDB) -> CharacterSheet:
     return sheet
 
 
-def _int_or_none(value: Any) -> int | None:
-    """An int from a JSON int or a telnet string (``"#12"`` too); None when unparseable or
-    outside the signed 64-bit range a database column can hold."""
-    number: int | None = None
-    if isinstance(value, bool):
-        number = None
-    elif isinstance(value, int):
-        number = value
-    elif isinstance(value, str):
-        try:
-            number = int(value.strip().lstrip("#"))
-        except ValueError:
-            number = None
-    if number is None or not _INT64_MIN <= number <= _INT64_MAX:
-        return None
-    return number
+def _visible_missives(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """The missives the actor may see: the one rule, whatever the reason one is not there."""
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from world.messengers.services import visible_missives_for  # noqa: PLC0415
+
+    try:
+        sheet = actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return Missive.objects.none()
+    return visible_missives_for(sheet) if sheet is not None else Missive.objects.none()
 
 
-def _missive_for(sheet: CharacterSheet, kwargs: dict[str, Any]) -> Missive:
-    from world.messengers.services import get_visible_missive  # noqa: PLC0415
+def _own_faces(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    """The actor's own non-system faces: the ones a letter may go out under."""
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
-    missive_id = _int_or_none(kwargs.get("missive_id"))
-    if missive_id is None:
-        raise _Refusal(WHICH_MISSIVE)
-    return get_visible_missive(sheet, missive_id)
-
-
-def _own_persona(sheet: CharacterSheet, value: Any) -> Persona:
-    """The actor's own non-system persona with this pk, else "not one of your faces"."""
-    from world.scenes.models import Persona  # noqa: PLC0415
-
-    persona_id = _int_or_none(value)
-    persona = (
-        Persona.objects.filter(pk=persona_id, character_sheet=sheet, is_system=False).first()
-        if persona_id is not None
-        else None
-    )
-    if persona is None:
-        raise _Refusal(NOT_YOUR_FACE)
-    return persona
+    try:
+        sheet = actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return Persona.objects.none()
+    if sheet is None:
+        return Persona.objects.none()
+    return Persona.objects.filter(character_sheet=sheet, is_system=False).order_by("pk")
 
 
-def _recipient(kwargs: dict[str, Any]) -> Persona:
-    from world.messengers.exceptions import MissiveError  # noqa: PLC0415
-    from world.messengers.services import (  # noqa: PLC0415
-        NO_SUCH_PERSONA,
-        addressable_persona,
-        find_addressable_persona,
-    )
-
-    raw_id = kwargs.get("recipient_persona_id")
-    if raw_id not in (None, ""):
-        persona_id = _int_or_none(raw_id)
-        if persona_id is None:
-            raise MissiveError(NO_SUCH_PERSONA)
-        return addressable_persona(persona_id)
-    name = str(kwargs.get("recipient_name") or "").strip()
-    if not name:
-        raise _Refusal(WHO_FOR)
-    return find_addressable_persona(name)
+# A missive the actor may see, told apart by the number the listing shows.
+MISSIVE = RowByNumber(Missive, _visible_missives)
+# One of the actor's own faces a letter may go out under, by name or number.
+SENDING_FACE = NamedRow(Persona, _own_faces)
+# A way a letter travels, by name or number; the service checks the actor may use it.
+TRANSMISSION = NamedRow(TransmissionMethod, lambda _actor: TransmissionMethod.objects.all())
 
 
-def _coin(kwargs: dict[str, Any]) -> int:
-    raw = kwargs.get("coin_amount")
-    if raw in (None, ""):
-        return 0
-    amount = _int_or_none(raw)
-    if amount is None:
-        raise _Refusal(BAD_COIN)
-    return amount
-
-
-def _method(kwargs: dict[str, Any]) -> TransmissionMethod | None:
-    from world.messengers.exceptions import MissiveError  # noqa: PLC0415
-    from world.messengers.models import TransmissionMethod  # noqa: PLC0415
-    from world.messengers.services import METHOD_NOT_YOURS  # noqa: PLC0415
-
-    raw = kwargs.get("method_id")
-    if raw in (None, ""):
-        return None
-    method_id = _int_or_none(raw)
-    method = (
-        TransmissionMethod.objects.filter(pk=method_id).first() if method_id is not None else None
-    )
-    if method is None:
-        raise MissiveError(METHOD_NOT_YOURS)
-    return method
-
-
-def _item_by_name(actor: ObjectDB, name: str) -> ItemInstance:
-    wanted = name.strip().lower()
-    carried = actor.carried_items.all()
-    exact = [item for item in carried if item.display_name.lower() == wanted]
-    if exact:
-        return exact[0]
-    partial = [item for item in carried if wanted in item.display_name.lower()]
-    if len(partial) == 1:
-        return partial[0]
-    if partial:
-        message = f"You carry more than one '{name.strip()}'."
-    else:
-        message = f"You carry no '{name.strip()}'."
-    raise _Refusal(message)
-
-
-def _items(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ItemInstance]:
-    """``item_ids`` (web, ItemInstance pks) or ``item_names`` (telnet, from what the actor
-    carries). Whether the actor still holds each one is the service's check."""
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.messengers.exceptions import MissiveError  # noqa: PLC0415
-    from world.messengers.services import NOT_HELD  # noqa: PLC0415
-
-    raw_ids = kwargs.get("item_ids") or []
-    if isinstance(raw_ids, (str, int)):
-        raw_ids = [raw_ids]
-    if raw_ids:
-        pks = [_int_or_none(raw) for raw in raw_ids]
-        if any(pk is None for pk in pks):
-            raise MissiveError(NOT_HELD)
-        unique = list(dict.fromkeys(pks))
-        found = {item.pk: item for item in ItemInstance.objects.filter(pk__in=unique)}
-        if len(found) != len(unique):
-            raise MissiveError(NOT_HELD)
-        return [found[pk] for pk in unique]
-    raw_names = kwargs.get("item_names") or []
-    if isinstance(raw_names, (str, int)):
-        raw_names = [raw_names]
-    names: Sequence[str] = [str(name) for name in raw_names]
+def _items(kwargs: dict[str, Any]) -> list[ItemInstance]:
+    """The items bound to ``items``, each as the row it is, once. Whether the actor still holds
+    each one is the service's check."""
     items: list[ItemInstance] = []
-    for name in names:
-        if not name.strip():
-            continue
-        item = _item_by_name(actor, name)
-        if item not in items:
+    for each in kwargs.get("items") or []:
+        item = item_of(each)
+        if item is not None and item not in items:
             items.append(item)
     return items
 
@@ -212,9 +117,9 @@ def _send(
         sender_persona=sender,
         recipient_persona=recipient,
         body=str(kwargs.get("body") or ""),
-        method=_method(kwargs),
-        coin_amount=_coin(kwargs),
-        items=_items(actor, kwargs),
+        method=kwargs.get("method"),
+        coin_amount=int(kwargs.get("coin_amount") or 0),
+        items=_items(kwargs),
         in_reply_to=in_reply_to,
     )
     actor.carried_items.invalidate()
@@ -235,7 +140,6 @@ def _send(
 def _guarded(run: Any) -> ActionResult:
     """Run ``run()`` and turn a refusal into a failed ``ActionResult``."""
     from world.messengers.exceptions import MissiveError  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
 
     try:
         return run()
@@ -280,19 +184,27 @@ def render_missive(missive: Missive, sheet: CharacterSheet) -> str:
     return "\n".join(lines)
 
 
+def _letter_inputs(**extra: InputKind) -> dict[str, InputKind]:
+    """What a letter carries beyond who it is for: its words, coin, items and way of sending."""
+    return {
+        **extra,
+        "body": Text(optional=True),
+        "coin": sent_as("coin_amount", Number(minimum=0, reader=parse_coppers, optional=True)),
+        "items": Tool(Carried(), many=True, optional=True, kwarg_for_web="item_ids"),
+        "method": Record(TRANSMISSION, optional=True),
+        "sender": Record(SENDING_FACE, optional=True, kwarg_for_web="sender_persona_id"),
+    }
+
+
 @dataclass
 class SendMissiveAction(Action):
     """Write a missive to another persona (#3289).
 
-    kwargs:
-        body: the letter.
-        recipient_persona_id (web) / recipient_name (telnet): who it is for; any primary or
-            established persona that is not a system one.
-        sender_persona_id: optional, one of the actor's own faces; default the active one.
-        coin_amount: optional coin to send with it, in coppers (the telnet ``+coin 5s`` is
-            parsed to coppers by the command).
-        item_ids (web) / item_names (telnet): optional items to send with it.
-        method_id: optional transmission method; default the first one open to the actor.
+    Inputs: ``recipient`` (any primary or established face that is not a system one; the web
+    sends ``recipient_persona_id``), ``body``, and optional ``coin_amount`` (in coppers; typed
+    ``coin=5s``), ``items`` (typed ``item=<a>, <b>``; the web sends ``item_ids``), ``method``
+    (default: the first open to the actor) and ``sender`` (one of the actor's own faces;
+    default the active one).
     """
 
     key: str = "send_missive"
@@ -301,6 +213,10 @@ class SendMissiveAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _letter_inputs(
+        recipient=Target(KnownFace(FaceScope.LISTED))
+    )
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -308,17 +224,11 @@ class SendMissiveAction(Action):
             from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
             sheet = _sheet_of(actor)
-            if kwargs.get("sender_persona_id") not in (None, ""):
-                sender = _own_persona(sheet, kwargs["sender_persona_id"])
-            else:
-                sender = active_persona_for_sheet(sheet)
-            recipient = _recipient(kwargs)
-            return _send(
-                actor,
-                sender=sender,
-                recipient=recipient,
-                kwargs=kwargs,
-            )
+            sender = kwargs.get("sender") or active_persona_for_sheet(sheet)
+            recipient = kwargs["recipient"]
+            if isinstance(recipient, PersonInput):
+                recipient = recipient.persona
+            return _send(actor, sender=sender, recipient=recipient, kwargs=kwargs)
 
         return _guarded(run)
 
@@ -327,13 +237,9 @@ class SendMissiveAction(Action):
 class ReplyMissiveAction(Action):
     """Answer a missive (#3289).
 
-    kwargs:
-        missive_id: the missive being answered.
-        body: the reply.
-        sender_persona_id: optional, one of the actor's own faces. Default: the face the
-            original was written to when the actor received it, or the face it went out
-            under when the actor sent it.
-        coin_amount, item_ids / item_names, method_id: as for ``send_missive``.
+    Inputs: ``missive`` (the one answered), ``body``, and the optional ones of
+    ``send_missive``. A ``sender`` defaults to the face the original was written to when the
+    actor received it, or the face it went out under when the actor sent it.
 
     The reply goes to the original's sender when the actor received it, and to the
     original's recipient when the actor sent it.
@@ -345,6 +251,8 @@ class ReplyMissiveAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _letter_inputs(missive=Record(MISSIVE))
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -352,17 +260,14 @@ class ReplyMissiveAction(Action):
             from world.messengers.services import reply_sender_for, sent_by  # noqa: PLC0415
 
             sheet = _sheet_of(actor)
-            original = _missive_for(sheet, kwargs)
+            original = kwargs["missive"]
             if sent_by(sheet, original):
                 recipient = original.recipient_persona
                 default_sender = original.sender_persona
             else:
                 recipient = original.sender_persona
                 default_sender = reply_sender_for(original)
-            if kwargs.get("sender_persona_id") not in (None, ""):
-                sender = _own_persona(sheet, kwargs["sender_persona_id"])
-            else:
-                sender = default_sender
+            sender = kwargs.get("sender") or default_sender
             return _send(
                 actor,
                 sender=sender,
@@ -378,8 +283,7 @@ class ReplyMissiveAction(Action):
 class ReadMissiveAction(Action):
     """Read a missive; the first read by its recipient marks it read (#3289).
 
-    kwargs:
-        missive_id: the missive.
+    Input: ``missive``.
     """
 
     key: str = "read_missive"
@@ -388,6 +292,8 @@ class ReadMissiveAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"missive": Record(MISSIVE)}
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -395,7 +301,7 @@ class ReadMissiveAction(Action):
             from world.messengers.services import read_missive  # noqa: PLC0415
 
             sheet = _sheet_of(actor)
-            missive = read_missive(sheet=sheet, missive=_missive_for(sheet, kwargs))
+            missive = read_missive(sheet=sheet, missive=kwargs["missive"])
             return ActionResult(
                 success=True,
                 message=render_missive(missive, sheet),
@@ -409,8 +315,7 @@ class ReadMissiveAction(Action):
 class AcceptMissiveAction(Action):
     """Take the coin and items that came with a missive (#3289).
 
-    kwargs:
-        missive_id: the missive.
+    Input: ``missive``.
     """
 
     key: str = "accept_missive"
@@ -419,15 +324,16 @@ class AcceptMissiveAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"missive": Record(MISSIVE)}
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         def run() -> ActionResult:
             from world.messengers.services import accept_missive  # noqa: PLC0415
 
-            sheet = _sheet_of(actor)
-            missive = _missive_for(sheet, kwargs)
-            accept_missive(sheet=sheet, missive=missive)
+            missive = kwargs["missive"]
+            accept_missive(sheet=_sheet_of(actor), missive=missive)
             actor.carried_items.invalidate()
             return ActionResult(success=True, message=ACCEPTED, data={"missive_id": missive.pk})
 
@@ -438,8 +344,7 @@ class AcceptMissiveAction(Action):
 class RefuseMissiveAction(Action):
     """Send the coin and items that came with a missive back to its sender (#3289).
 
-    kwargs:
-        missive_id: the missive.
+    Input: ``missive``.
     """
 
     key: str = "refuse_missive"
@@ -448,15 +353,61 @@ class RefuseMissiveAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"missive": Record(MISSIVE)}
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         def run() -> ActionResult:
             from world.messengers.services import refuse_missive  # noqa: PLC0415
 
-            sheet = _sheet_of(actor)
-            missive = _missive_for(sheet, kwargs)
-            refuse_missive(sheet=sheet, missive=missive)
+            missive = kwargs["missive"]
+            refuse_missive(sheet=_sheet_of(actor), missive=missive)
             return ActionResult(success=True, message=REFUSED, data={"missive_id": missive.pk})
+
+        return _guarded(run)
+
+
+def _render_missives(sheet: CharacterSheet) -> str:
+    """One line per visible missive, newest first: ``* #12 From Ada - Come at once...``."""
+    from world.messengers.display import (  # noqa: PLC0415
+        display_map_for,
+        missive_correspondents,
+    )
+    from world.messengers.services import sent_by, visible_missives_for  # noqa: PLC0415
+
+    missives = list(visible_missives_for(sheet).order_by("-sent_at", "-pk"))
+    if not missives:
+        return "You have no missives."
+    names = display_map_for(sheet, missives)
+    lines = ["|wMissives|n"]
+    for missive in missives:
+        from_name, to_name = missive_correspondents(sheet, missive, names)
+        if sent_by(sheet, missive):
+            who = f"To {to_name}"
+            mark = " "
+        else:
+            who = f"From {from_name}"
+            mark = "*" if missive.read_at is None else " "
+        preview = " ".join(missive.body.split())[:_PREVIEW_LENGTH]
+        lines.append(f"{mark} #{missive.pk} {who} - {preview}")
+    return "\n".join(lines)
+
+
+@dataclass
+class ListMissivesAction(Action):
+    """Your missives, newest first; a * marks one not yet read (#3289)."""
+
+    key: str = "list_missives"
+    name: str = "Your missives"
+    icon: str = "mails"
+    category: str = "social"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        def run() -> ActionResult:
+            return ActionResult(success=True, message=_render_missives(_sheet_of(actor)))
 
         return _guarded(run)

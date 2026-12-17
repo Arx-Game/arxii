@@ -138,8 +138,11 @@ class SunlightExposureE2ETests(TestCase):
         most the mitigation table takes off (80 percent) comes off, and a landed tick still
         does damage: nothing is immune.
 
-        The tick is 10, level 1 on the seeded damage ranges. A resistance of 1000 points is
-        far past the table's last row, so 80 percent comes off and 2 lands (10 x 0.2).
+        The tick is 10, level 1 on the seeded damage ranges. A resistance of 200 points is
+        far past the mitigation table's last row and still inside the level ladder (level 30 is
+        250 points, so a level 1 holder's ladder places up to 232), so 80 percent comes off and
+        2 lands (10 x 0.2). A resistance past the ladder's end is an error, never none
+        (``test_resistance_levels_ladder``).
         """
         from world.conditions.factories import (
             ConditionResistanceModifierFactory,
@@ -149,7 +152,7 @@ class SunlightExposureE2ETests(TestCase):
         self._reconcile_at_noon()
         radiant = ensure_radiant_damage_type()
         ConditionResistanceModifierFactory(
-            condition=self.template, damage_type=radiant, modifier_value=1000
+            condition=self.template, damage_type=radiant, modifier_value=200
         )
         self.vampire.conditions.invalidate()
 

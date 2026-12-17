@@ -6,7 +6,7 @@ title read-out), proving the arc end to end rather than each piece in isolation:
 1. A battle is settled (``conclude_battle``) so a ``LegendEvent`` and its winning-side
    ``LegendEntry`` deeds exist (``world.battles.legend_wiring.apply_battle_legend_awards``).
 2. A witnessing survivor holding a Golden Hare ESTABLISHES a fresh deed
-   (``ritual Rite of Honors ... event=<id> deed_title=...``) for a losing-side
+   (``ritual Rite of Honors ... event=<id> name=...``) for a losing-side
    participant's act the battle's automatic Victory mint never credits.
 3. The new deed is anchored to that event, at station
    ``min(honoree level, the event's max active station)``.
@@ -202,7 +202,7 @@ class RiteOfHonorsJourneyE2ETest(JourneyCase):
 
         establish_args = (
             f"Rite of Honors honoree={honoree_persona.name} event={event.pk} "
-            "deed_title=Held the Line Alone title=A Song for the Fallen Line "
+            "name=Held the Line Alone title=A Song for the Fallen Line "
             "body=She held the retreat and let the rest of us live."
         )
         self.telnet(honorer1_char, f"ritual {establish_args}")
@@ -350,7 +350,7 @@ class RiteOfHonorsJourneyE2ETest(JourneyCase):
         )
         posthumous_args = (
             f"Rite of Honors honoree={honoree_persona.name} event={second_event.pk} "
-            "deed_title=Her Last Stand, Remembered title=A Posthumous Honor "
+            "name=Her Last Stand, Remembered title=A Posthumous Honor "
             "body=Though she is gone, let this be known too."
         )
         self.telnet(honorer1_char, f"ritual {posthumous_args}")

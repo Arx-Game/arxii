@@ -45,6 +45,7 @@ from world.combat.services.damage_level import (
     roll_impact,
     toughness_level,
 )
+from world.combat.services.defenselessness import landed_without_roll, needs_no_attack_roll
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     _select_equipped_weapon,
@@ -435,8 +436,10 @@ class CombatTechniqueResolver:
         conditions the roll's modifiers spent are spent here, once.
         """
         inputs = self._offense_inputs()
-        result = self._roll_against(inputs, self.action.focused_opponent_target)
-        spend_contributing_conditions(inputs.breakdown)
+        target = self.action.focused_opponent_target
+        result = self._roll_against(inputs, target)
+        if not self._skips_attack_roll(target):
+            spend_contributing_conditions(inputs.breakdown)
         return result, inputs
 
     def _offense_inputs(self) -> OffenseInputs:
@@ -608,6 +611,39 @@ class CombatTechniqueResolver:
             outcome_lift=context_lift,
         )
 
+    def _is_ranged(self) -> bool:
+        """Whether this attack reaches anywhere in the room: a bow or a thrown weapon, or a
+        technique whose reach is any position."""
+        from world.combat.services.declarations.strike import RANGED_ARCHETYPES  # noqa: PLC0415
+        from world.magic.constants import TechniqueReach  # noqa: PLC0415
+
+        if self.strike_weapon is not None:
+            return self.strike_weapon.gear_archetype in RANGED_ARCHETYPES
+        technique = self.action.focused_action
+        return technique is not None and technique.reach == TechniqueReach.ANY
+
+    def _is_area(self) -> bool:
+        """Whether this cast is an area strike, which a resistance profile may be weak or
+        strong against (#5350)."""
+        from actions.constants import ActionTargetType  # noqa: PLC0415
+
+        technique = self.action.focused_action
+        return technique is not None and technique.target_type == ActionTargetType.AREA
+
+    def _skips_attack_roll(self, target: CombatOpponent | None) -> bool:
+        """Whether the attack at ``target`` needs no roll (#5350).
+
+        True for a target that cannot defend itself, which lands as a critical hit, and for a
+        ranged blow at the attacker's own position, which lands as an ordinary hit unless the
+        target also cannot defend (``landed_without_roll``). An opponent with no game object
+        carries no conditions and holds no position, so it is neither. No roll means
+        nothing the roll would have used up is spent.
+        """
+        if target is None or target.objectdb is None:
+            return False
+        character = self.participant.character_sheet.character
+        return needs_no_attack_roll(character, target.objectdb, ranged=self._is_ranged())
+
     def _roll_against(
         self,
         inputs: OffenseInputs,
@@ -624,6 +660,8 @@ class CombatTechniqueResolver:
         """
         check_fn = self.offense_check_fn or _svc.perform_check
         character = self.participant.character_sheet.character
+        if self._skips_attack_roll(target):
+            return landed_without_roll(self.offense_check_type, target.objectdb)
         target_difficulty = (
             level_opposition(
                 self.offense_check_type,
@@ -864,6 +902,7 @@ class CombatTechniqueResolver:
                         for (plan, _), level in zip(plans, levels, strict=True)
                     ],
                     encounter=self.participant.encounter,
+                    is_area=self._is_area(),
                 ),
             )
         )
@@ -1065,7 +1104,10 @@ class CombatTechniqueResolver:
         target's toughness for this hit.
         """
         toughness = toughness_level(
-            target, damage_type=damage_type, encounter=self.participant.encounter
+            target,
+            damage_type=damage_type,
+            encounter=self.participant.encounter,
+            is_area=self._is_area(),
         )
         if profile is not None:
             toughness -= resistance_shift_levels(profile.resistance_shift, target)
@@ -1690,7 +1732,8 @@ class CombatTechniqueResolver:
             self.action.focused_opponent_target,
             unopposed_difficulty=heal.difficulty_points,
         )
-        spend_contributing_conditions(inputs.breakdown)
+        if not self._skips_attack_roll(self.action.focused_opponent_target):
+            spend_contributing_conditions(inputs.breakdown)
         targets = self._resolved_opponent_targets()
         attacks = self._attack_rolls(inputs, check_result, targets)
         effective_power = ledger.total

@@ -11,9 +11,9 @@ Every way she rolls Climbing counts both: her own ``check`` by telnet and from t
 answering a GM's call, a Senior GM's ``gm check`` on her, and a challenge she takes on
 (the plain path and the action-template path). A challenge's stored breakdown, read
 back from the REST endpoint, is the one the roll used. Her capability from the approach
-counts once. Her technique opens the approach, so taking it casts the technique (#5503); a
-capability staff linked to the check reads her standing value, which knowing the technique
-does not raise.
+adds nothing to the roll. Her technique opens the approach, so taking it casts the technique
+(#5503); a capability staff linked to the check reads her standing value, which knowing the
+technique does not raise.
 """
 
 from __future__ import annotations
@@ -76,7 +76,8 @@ OWN = 9
 GEARED = 19
 # The quarry face challenge is authored at level 1: its baseline, 18 points, where rank 1 starts.
 AGAINST_QUARRY_FACE = "against Novice (rank 1)"
-# Her capability from the approach's technique, and the gloves and the buff.
+# The capability her technique's grant states on the approach: it lets her attempt the climb and
+# adds nothing to the roll (a capability decides whether it can be attempted, the check how hard).
 CAPABILITY = 5
 GLOVES = ("equipment", "Equipped: Chalked Gloves", 5)
 BUFF = ("condition", "Sure Grip", 5)
@@ -131,6 +132,7 @@ class _TheOldQuarry(JourneyCase):
         ItemInstanceFactory(
             template=template, game_object=obj, holder_character_sheet=self.ysmay.sheet_data
         )
+        self.ysmay.carried_items.invalidate()  # a factory put it in her hands
         self.assertIn("You equip Chalked Gloves.", self.telnet(self.ysmay, "wear Chalked Gloves"))
 
     def buff(self) -> None:
@@ -185,7 +187,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
 
     def test_by_telnet_her_roll_counts_the_gloves_and_the_buff(self) -> None:
         with rolls_seen() as rolls:
-            told = self.telnet(self.ysmay, "check Climbing at trivial")
+            told = self.telnet(self.ysmay, "check Climbing band=trivial")
         (roll,) = rolls
         self.assertEqual(roll.total_points, OWN)
         self.assertIn(result_text(roll, who="Ysmay"), told)
@@ -193,7 +195,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
         self.gear_up()
 
         with rolls_seen() as rolls:
-            told = self.telnet(self.ysmay, "check Climbing at trivial")
+            told = self.telnet(self.ysmay, "check Climbing band=trivial")
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
         self.assertIn(result_text(roll, who="Ysmay"), told)
@@ -214,7 +216,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
     def test_answering_a_gms_call_counts_them(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.JUNIOR)
         self.gear_up()
-        self.telnet(self.ravenna, "check call Climbing=Ysmay at trivial")
+        self.telnet(self.ravenna, "check call Climbing=Ysmay band=trivial")
         call = CheckCall.objects.get(check_type=self.climbing)
 
         with rolls_seen() as rolls:
@@ -233,7 +235,7 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
         self.gear_up()
 
         with rolls_seen() as rolls:
-            told = self.telnet(self.ravenna, "gm check Ysmay Climbing=trivial")
+            told = self.telnet(self.ravenna, "gm check Ysmay for Climbing=trivial")
 
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
@@ -245,7 +247,7 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
 
         with rolls_seen() as rolls:
             told = self.telnet(
-                self.ravenna, "gm check Ysmay Climbing=easy edge=a rope is already rigged"
+                self.ravenna, "gm check Ysmay for Climbing=easy edge=a rope is already rigged"
             )
 
         (roll,) = rolls
@@ -319,31 +321,29 @@ class AChallengeCountsHerGear(_TheOldQuarry):
 
         roll = self.climb()
 
-        # Her own 9, the gloves' 5, the buff's 5 and her capability's 5, each once.
-        self.assertEqual(roll.total_points, GEARED + CAPABILITY)
-        # 24 points: Novice (rank 1, starts at 18), 6 of its 8 points.
+        # Her own 9, the gloves' 5 and the buff's 5, each once; her capability adds nothing.
+        self.assertEqual(roll.total_points, GEARED)
+        # 19 points: Novice (rank 1, starts at 18), 1 of its 8 points.
         self.assertEqual(
             roll.standing_text,
-            "Novice (rank 1), 75% toward Rank 2 " + AGAINST_QUARRY_FACE,
+            "Novice (rank 1), 12% toward Rank 2 " + AGAINST_QUARRY_FACE,
         )
         outcome = self.stored()
-        self.assertEqual(
-            self.rows(outcome),
-            sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
-        )
-        self.assertEqual(outcome.modifier_total, 15)
+        self.assertEqual(self.rows(outcome), sorted([GLOVES, BUFF]))
+        self.assertEqual(outcome.modifier_total, 10)
 
-    def test_without_gear_the_stored_breakdown_holds_only_her_capability(self) -> None:
+    def test_without_gear_the_stored_breakdown_holds_nothing(self) -> None:
         roll = self.climb()
 
-        self.assertEqual(roll.total_points, OWN + CAPABILITY)
+        self.assertEqual(roll.total_points, OWN)
         outcome = self.stored()
-        self.assertEqual(self.rows(outcome), [("capability", "Scaling: Spider Step", CAPABILITY)])
-        self.assertEqual(outcome.modifier_total, CAPABILITY)
+        self.assertEqual(self.rows(outcome), [])
+        self.assertEqual(outcome.modifier_total, 0)
 
-    def test_a_capability_staff_linked_to_the_check_counts_once(self) -> None:
-        # Staff linked Scaling to Climbing. The link reads her standing Scaling, and knowing
-        # Spider Step gives none (#5503): the cast's 5 counts once, through the approach.
+    def test_a_capability_staff_linked_to_the_check_counts_the_cast_once(self) -> None:
+        # Staff linked Scaling to Climbing. The link is the one way a capability reaches a
+        # roll (#5350): knowing Spider Step gives no standing Scaling (#5503), so the link
+        # weighs the cast's 5 once, and the roll and its stored breakdown agree.
         CheckTypeCapabilityModifierFactory(check_type=self.climbing, capability=self.scaling)
         self.gear_up()
 
@@ -351,11 +351,12 @@ class AChallengeCountsHerGear(_TheOldQuarry):
 
         self.assertEqual(roll.total_points, GEARED + CAPABILITY)
         outcome = self.stored()
+        # The stored breakdown holds the gear, the buff and the cast's linked 5, so what it
+        # adds up to and her own 9 are the roll's 24 (#5350).
         self.assertEqual(
-            self.rows(outcome),
-            sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
+            self.rows(outcome), sorted([GLOVES, BUFF, ("capability", "Scaling", CAPABILITY)])
         )
-        self.assertEqual(outcome.modifier_total, 15)
+        self.assertEqual(outcome.modifier_total, GEARED + CAPABILITY - OWN)
 
     def test_an_approach_with_an_action_template_counts_them_too(self) -> None:
         self.approach.action_template = ActionTemplateFactory(
@@ -366,13 +367,10 @@ class AChallengeCountsHerGear(_TheOldQuarry):
 
         roll = self.climb()
 
-        self.assertEqual(roll.total_points, GEARED + CAPABILITY)
+        self.assertEqual(roll.total_points, GEARED)
         outcome = self.stored()
-        self.assertEqual(
-            self.rows(outcome),
-            sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
-        )
-        self.assertEqual(outcome.modifier_total, 15)
+        self.assertEqual(self.rows(outcome), sorted([GLOVES, BUFF]))
+        self.assertEqual(outcome.modifier_total, 10)
 
     def test_a_once_only_blessing_helps_one_climb_and_is_spent(self) -> None:
         word = ConditionTemplateFactory(
@@ -385,16 +383,11 @@ class AChallengeCountsHerGear(_TheOldQuarry):
 
         roll = self.climb()
 
-        self.assertEqual(roll.total_points, OWN + CAPABILITY + 3)
+        self.assertEqual(roll.total_points, OWN + 3)
         self.assertFalse(
             ConditionInstance.objects.filter(target=self.ysmay, condition=word).exists()
         )
         self.assertEqual(
             self.rows(self.stored()),
-            sorted(
-                [
-                    ("capability", "Scaling: Spider Step", CAPABILITY),
-                    ("condition", "Steadying Word", 3),
-                ]
-            ),
+            [("condition", "Steadying Word", 3)],
         )

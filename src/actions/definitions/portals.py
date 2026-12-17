@@ -4,17 +4,24 @@ Two thin REGISTRY actions wrapping ``world.magic.services.portal_travel``'s
 ``install_portal_anchor``/``dissolve_portal_anchor``. Kept out of
 ``movement.py`` (already crowded with the auto-walk pair) per the task-3
 brief. Both act on the actor's CURRENT room (mirrors the Sanctum family's
-"installation in room" shape, `actions/definitions/sanctum.py`) — telnet
-`CmdPortalAnchor` (`commands/portals.py`) resolves the kind/anchor from text
-and calls `.run()` directly.
+"installation in room" shape, `actions/definitions/sanctum.py`). Each declares its inputs, so
+telnet (`commands/portals.py`) and the web are read by the same rules.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.errors import (
+    NOT_IN_ROOM_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+)
+from actions.inputs.kinds import InputKind, Record, Text
+from actions.inputs.shapes import NamedRow, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
 from world.magic.exceptions import (
     PortalAnchorDissolveNotAllowed,
@@ -22,17 +29,13 @@ from world.magic.exceptions import (
     PortalAnchorKindAlreadyInstalled,
     PortalAnchorStandingRequired,
 )
+from world.magic.models import PortalAnchor, PortalAnchorKind
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models import PortalAnchor, PortalAnchorKind
-
 
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
-_MSG_NO_LOCATION = "You have no location to install an anchor in."
-_MSG_INSTALL_USAGE = "Install what, and of what kind?"
-_MSG_NO_ANCHOR_HERE = "There is no portal anchor here to dissolve."
 
 _INSTALL_EXC = (
     PortalAnchorStandingRequired,
@@ -41,60 +44,21 @@ _INSTALL_EXC = (
 )
 
 
-def _resolve_kind_kwarg(value: Any) -> PortalAnchorKind | None:
-    """Resolve the ``kind`` kwarg to a ``PortalAnchorKind`` instance.
-
-    Telnet (`commands/portals.py`) always resolves the kind from parsed text
-    before calling ``.run()``, so ``value`` is already a model instance there.
-    The generic REST dispatch path (``DispatchActionView`` ->
-    ``_dispatch_registry``, `actions/player_interface.py`) does **no**
-    ObjectDB/FK resolution of its own and hands ``execute()`` the raw wire
-    kwarg — an int pk today, or (accepted here for symmetry, trivial to
-    support) a kind name string. Mirrors ``_resolve_room()`` in
-    `actions/definitions/locations.py:92-100`. Returns ``None`` on a failed
-    lookup rather than raising — the caller folds that into the existing
-    usage-failure message.
-    """
-    from world.magic.models import PortalAnchorKind  # noqa: PLC0415
-
-    if value is None or isinstance(value, PortalAnchorKind):
-        return value
-    if isinstance(value, int):
-        return PortalAnchorKind.objects.filter(pk=value).first()
-    if isinstance(value, str):
-        return PortalAnchorKind.objects.filter(name__iexact=value.strip()).first()
-    return None
+def _all_kinds(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    return PortalAnchorKind.objects.all()
 
 
-def _resolve_anchor_kwarg(value: Any) -> PortalAnchor | None:
-    """Resolve the ``anchor`` kwarg to a ``PortalAnchor`` instance.
-
-    Telnet (`commands/portals.py`) always resolves the anchor from parsed
-    text before calling ``.run()``, so ``value`` is already a model instance
-    there. The REST dispatch path passes a raw int pk — see
-    ``_resolve_kind_kwarg`` above for the full rationale. Returns ``None`` on
-    a failed (or dissolved) lookup rather than raising; the caller falls
-    through to the existing room-based disambiguation, which fails gracefully
-    on its own.
-    """
-    from world.magic.models import PortalAnchor  # noqa: PLC0415
-
-    if value is None or isinstance(value, PortalAnchor):
-        return value
-    if isinstance(value, int):
-        return PortalAnchor.objects.active().filter(pk=value).first()
-    return None
+# A kind of portal anchor, by its name (any case, else the start of one) or its number.
+ANCHOR_KIND = NamedRow(PortalAnchorKind, _all_kinds)
 
 
 def anchors_in_room(location: Any) -> list[PortalAnchor]:
     """Active ``PortalAnchor`` rows installed in *location*'s room, or ``[]``.
 
-    Shared by ``DissolvePortalAnchorAction`` and ``commands/portals.py`` so
-    the room lookup + kind disambiguation lives in one place (mirrors
-    ``sanctum_in_room`` in `actions/definitions/sanctum.py`).
+    Shared by ``DissolvePortalAnchorAction`` and the ``AnchorHere`` shape so the room lookup
+    lives in one place (mirrors ``sanctum_in_room`` in `actions/definitions/sanctum.py`).
     """
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-    from world.magic.models import PortalAnchor  # noqa: PLC0415
 
     if location is None:
         return []
@@ -104,6 +68,52 @@ def anchors_in_room(location: Any) -> list[PortalAnchor]:
     return list(
         PortalAnchor.objects.active().filter(room_profile=room_profile).select_related("kind")
     )
+
+
+@dataclass(frozen=True)
+class AnchorHere(Shape):
+    """An active portal anchor installed in the actor's room, named by its kind.
+
+    The value is the ``PortalAnchor``. The web sends its number under ``<name>_id``.
+    """
+
+    needs_room: ClassVar[bool] = True
+
+    def admits(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        value: object,
+        bound: dict[str, Any],
+    ) -> bool:
+        return isinstance(value, PortalAnchor) and any(
+            each.pk == value.pk for each in anchors_in_room(actor.location)
+        )
+
+    def named(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        text: str,
+        bound: dict[str, Any],
+    ) -> list[Any]:
+        return best_named(text, anchors_in_room(actor.location), lambda each: [each.kind.name])
+
+    def offered(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        bound: dict[str, Any],
+    ) -> list[Any] | None:
+        return anchors_in_room(actor.location)
+
+    def lookup_id(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        raw_id: object,
+        suffix: str = "id",
+    ) -> object | None:
+        anchor_id = id_kwarg(raw_id)
+        return next(
+            (each for each in anchors_in_room(actor.location) if each.pk == anchor_id), None
+        )
 
 
 @dataclass
@@ -136,12 +146,16 @@ class PortalAnchorActionBase(Action):
 class InstallPortalAnchorAction(PortalAnchorActionBase):
     """Install a portal anchor of a given kind in the actor's current room.
 
-    Expects kwargs: ``kind`` (``PortalAnchorKind``), ``name`` (str).
+    inputs:
+        kind: the ``PortalAnchorKind`` (the web sends ``kind_id``).
+        name: what the anchor is called.
     """
 
     key: str = "portal_anchor_install"
     name: str = "Install Portal Anchor"
     icon: str = "door-open"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"kind": Record(ANCHOR_KIND), "name": Text()}
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.services.portal_travel import install_portal_anchor  # noqa: PLC0415
@@ -152,15 +166,10 @@ class InstallPortalAnchorAction(PortalAnchorActionBase):
 
         room = actor.location
         if room is None:
-            return self._fail(_MSG_NO_LOCATION)
-
-        kind = _resolve_kind_kwarg(kwargs.get("kind"))
-        anchor_name = (kwargs.get("name") or "").strip()
-        if kind is None or not anchor_name:
-            return self._fail(_MSG_INSTALL_USAGE)
+            return self._fail(NOT_IN_ROOM_MESSAGE)
 
         try:
-            anchor = install_portal_anchor(persona, room, kind, anchor_name)
+            anchor = install_portal_anchor(persona, room, kwargs["kind"], kwargs["name"].strip())
         except _INSTALL_EXC as exc:
             return self._fail(exc.user_message)
 
@@ -175,15 +184,17 @@ class InstallPortalAnchorAction(PortalAnchorActionBase):
 class DissolvePortalAnchorAction(PortalAnchorActionBase):
     """Dissolve a portal anchor in the actor's current room (owner-gated, no refund).
 
-    Expects optional kwarg ``anchor`` (``PortalAnchor``, pre-resolved by the
-    caller). When omitted, resolves the sole active anchor in the actor's
-    room; a room with zero or multiple active anchors fails with a
-    disambiguation message rather than guessing.
+    inputs:
+        anchor: an active anchor of this room, named by its kind (the web sends
+            ``anchor_id``). Left out, it is the sole active anchor of the room; a room with
+            several asks which.
     """
 
     key: str = "portal_anchor_dissolve"
     name: str = "Dissolve Portal Anchor"
     icon: str = "door-closed"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"anchor": Record(AnchorHere(), optional=True)}
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.services.portal_travel import dissolve_portal_anchor  # noqa: PLC0415
@@ -192,21 +203,13 @@ class DissolvePortalAnchorAction(PortalAnchorActionBase):
         if persona is None:
             return self._fail(_MSG_NO_ACTIVE_CHARACTER)
 
-        anchor_kwarg = kwargs.get("anchor")
-        anchor = _resolve_anchor_kwarg(anchor_kwarg)
+        anchor = kwargs.get("anchor")
         if anchor is None:
-            # An explicit anchor was named but didn't resolve (stale/bogus id) — fail loud
-            # rather than silently falling through to sole-anchor auto-resolution, which
-            # would dissolve a DIFFERENT anchor than the caller asked for (#2222 task-3
-            # review fold-in).
-            if anchor_kwarg is not None:
-                return self._fail(_MSG_NO_ANCHOR_HERE)
             candidates = anchors_in_room(actor.location)
             if not candidates:
-                return self._fail(_MSG_NO_ANCHOR_HERE)
+                return self._fail(TARGET_UNAVAILABLE_MESSAGE)
             if len(candidates) > 1:
-                names = ", ".join(a.kind.name for a in candidates)
-                return self._fail(f"Multiple anchors here — specify a kind: {names}.")
+                return self._fail(TARGET_MISSING_MESSAGE)
             anchor = candidates[0]
 
         try:

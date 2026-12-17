@@ -11,10 +11,17 @@ All four are thin over the existing, correct services (wiring, not new logic).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
+from actions.inputs.kinds import InputKind, Number, Record, Target, Text
+from actions.inputs.shapes import FaceScope, KnownFace, NamedRow, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
+from world.societies.houses.models import Domain, DomainHolding, HoldingKind
+from world.traits.models import Trait
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -23,8 +30,6 @@ _MSG_NO_ACTIVE_CHARACTER = "No active character."
 _MSG_NO_DOMAIN = "No such domain."
 _MSG_NOT_AUTHORIZED = "You don't have standing to run this domain."
 _MSG_NOT_LEADER = "Only a house leader may appoint or vacate an office."
-_MSG_NO_HOLDING_KIND = "No such holding kind."
-_MSG_NO_HOLDER = "No such persona to appoint."
 _MSG_NO_UNIT = "No such military unit."
 _MSG_NO_ORG = "No such organization."
 _MSG_NO_MATERIAL_CATEGORY = "No such material category."
@@ -44,6 +49,108 @@ def _resolve_active_persona(actor: ObjectDB) -> Any:
         return active_persona_for_sheet(sheet)
     except ObjectDoesNotExist:
         return None
+
+
+def _administrable_domains(actor: ObjectDB) -> list[Domain]:
+    """Every domain the actor's active persona may run in play."""
+    from world.societies.houses.services import can_administer_domain  # noqa: PLC0415
+
+    persona = _resolve_active_persona(actor)
+    if persona is None:
+        return []
+    return [
+        each
+        for each in Domain.objects.select_related("owner_org").all()
+        if can_administer_domain(persona, each)
+    ]
+
+
+@dataclass(frozen=True)
+class AdministeredDomain(Shape):
+    """A domain the actor's active persona may run, by its name.
+
+    The value is the ``Domain``. The web sends its number under ``<name>_id``.
+    """
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, Domain) and any(
+            each.pk == value.pk for each in _administrable_domains(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, _administrable_domains(actor), lambda each: [each.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return _administrable_domains(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        domain_id = id_kwarg(raw_id)
+        return next((each for each in _administrable_domains(actor) if each.pk == domain_id), None)
+
+
+@dataclass(frozen=True)
+class SoleDomain(AdministeredDomain):
+    """The one domain she runs: left out of the line, an input is read from this, and with
+    none or several to choose from nothing is offered."""
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        domains = _administrable_domains(actor)
+        return domains if len(domains) == 1 else []
+
+    def empty_reason(self, actor: ObjectDB, bound: dict[str, Any]) -> RefusalReason | None:
+        return None if _administrable_domains(actor) else RefusalReason.NO_DOMAIN
+
+
+@dataclass(frozen=True)
+class HoldingOfDomain(Shape):
+    """A holding of the domain named before it, by its name or number."""
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return ("domain",)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        domain = bound.get("domain")
+        return (
+            isinstance(value, DomainHolding) and domain is not None and value.domain_id == domain.pk
+        )
+
+    def _holdings(self, bound: dict[str, Any]) -> list[DomainHolding]:
+        domain = bound.get("domain")
+        return [] if domain is None else list(DomainHolding.objects.filter(domain=domain))
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip().lstrip("#")
+        holdings = self._holdings(bound)
+        if typed.isascii() and typed.isdigit():
+            by_number = [each for each in holdings if each.pk == int(typed)]
+            if by_number:
+                return by_number
+        return best_named(text, holdings, lambda each: [each.name])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._holdings(bound)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return DomainHolding.objects.filter(pk=id_kwarg(raw_id)).first()
+
+
+def _every_holding_kind(actor: ObjectDB) -> Any:
+    del actor
+    return HoldingKind.objects.all()
+
+
+def _every_trait(actor: ObjectDB) -> Any:
+    del actor
+    return Trait.objects.all()
+
+
+def _every_domain(actor: ObjectDB) -> Any:
+    del actor
+    return Domain.objects.select_related("owner_org").all()
+
+
+_MY_DOMAIN = Target(AdministeredDomain(), default=SoleDomain())
 
 
 def _resolve_domain(domain_id: Any) -> Any:
@@ -79,8 +186,15 @@ class AddDomainHoldingAction(Action):
     category: str = "domains"
     target_type: TargetType = TargetType.SELF
 
+    # The site of a holding (``room_id``, ``building_id``, ``field_id``) is read from the
+    # web's ids below; a line typed on telnet names none.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "domain": _MY_DOMAIN,
+        "kind": Record(NamedRow(HoldingKind, _every_holding_kind)),
+        "name": Text(optional=True),
+    }
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.societies.houses.models import HoldingKind  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             HousesServiceError,
             add_holding,
@@ -91,14 +205,10 @@ class AddDomainHoldingAction(Action):
         persona = _resolve_active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
-        domain = _resolve_domain(kwargs.get("domain_id"))
-        if domain is None:
-            return ActionResult(success=False, message=_MSG_NO_DOMAIN)
+        domain = kwargs["domain"]
         if not can_administer_domain(persona, domain):
             return ActionResult(success=False, message=_MSG_NOT_AUTHORIZED)
-        kind = HoldingKind.objects.filter(pk=kwargs.get("holding_kind_id")).first()
-        if kind is None:
-            return ActionResult(success=False, message=_MSG_NO_HOLDING_KIND)
+        kind = kwargs["kind"]
 
         # The site (#4060): a LAND kind needs ``room_id``, a farm ``field_id``, a
         # BUILDING kind ``building_id``; the service says what is missing.
@@ -106,7 +216,7 @@ class AddDomainHoldingAction(Action):
             holding = add_holding(
                 domain=domain,
                 kind=kind,
-                name=kwargs.get("name", ""),
+                name=kwargs.get("name") or "",
                 **resolve_holding_site(
                     room_id=kwargs.get("room_id"),
                     building_id=kwargs.get("building_id"),
@@ -137,8 +247,15 @@ class StartDomainImprovementAction(Action):
     category: str = "domains"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "domain": _MY_DOMAIN,
+        "holding": Record(HoldingOfDomain(), optional=True),
+        "cost": Number(minimum=0),
+        "gross": Number(minimum=0, optional=True),
+        "prosperity": Number(minimum=0, optional=True),
+    }
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.societies.houses.models import DomainHolding  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             HousesServiceError,
             can_administer_domain,
@@ -148,25 +265,18 @@ class StartDomainImprovementAction(Action):
         persona = _resolve_active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
-        domain = _resolve_domain(kwargs.get("domain_id"))
-        if domain is None:
-            return ActionResult(success=False, message=_MSG_NO_DOMAIN)
+        domain = kwargs["domain"]
         if not can_administer_domain(persona, domain):
             return ActionResult(success=False, message=_MSG_NOT_AUTHORIZED)
-
-        holding = None
-        holding_id = kwargs.get("holding_id")
-        if holding_id is not None:
-            holding = DomainHolding.objects.filter(pk=holding_id).first()
 
         try:
             project = start_domain_improvement(
                 domain=domain,
                 persona=persona,
-                cost=int(kwargs.get("cost", 0)),
-                gross_increase=int(kwargs.get("gross_increase", 0)),
-                prosperity_increase=int(kwargs.get("prosperity_increase", 0)),
-                holding=holding,
+                cost=int(kwargs["cost"]),
+                gross_increase=int(kwargs.get("gross") or 0),
+                prosperity_increase=int(kwargs.get("prosperity") or 0),
+                holding=kwargs.get("holding"),
             )
         except HousesServiceError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -193,36 +303,33 @@ class AppointDomainOfficeAction(Action):
     category: str = "domains"
     target_type: TargetType = TargetType.SELF
 
+    # An office is given to somebody named from anywhere, under the face named.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "domain": _MY_DOMAIN,
+        "holder": Target(KnownFace(FaceScope.ANYWHERE)),
+        "title": Text(optional=True),
+        "check": Record(NamedRow(Trait, _every_trait), optional=True),
+    }
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.societies.houses.constants import DOMAIN_STEWARD_OFFICE  # noqa: PLC0415
         from world.societies.houses.services import is_org_leader  # noqa: PLC0415
         from world.societies.office_services import appoint_office  # noqa: PLC0415
-        from world.traits.models import Trait  # noqa: PLC0415
 
         persona = _resolve_active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
-        domain = _resolve_domain(kwargs.get("domain_id"))
-        if domain is None:
-            return ActionResult(success=False, message=_MSG_NO_DOMAIN)
-        org = domain.owner_org
+        org = kwargs["domain"].owner_org
         if not is_org_leader(persona, org):
             return ActionResult(success=False, message=_MSG_NOT_LEADER)
-        holder = known_persona(kwargs.get("holder_persona_id"))
-        if holder is None:
-            return ActionResult(success=False, message=_MSG_NO_HOLDER)
-        feeds_check = None
-        feeds_check_id = kwargs.get("feeds_check_id")
-        if feeds_check_id is not None:
-            feeds_check = Trait.objects.filter(pk=feeds_check_id).first()
+        holder = kwargs["holder"].persona
 
         office = appoint_office(
             organization=org,
             slug=DOMAIN_STEWARD_OFFICE,
             holder=holder,
-            title=kwargs.get("title", ""),
-            feeds_check=feeds_check,
+            title=kwargs.get("title") or "",
+            feeds_check=kwargs.get("check"),
         )
         return ActionResult(
             success=True,
@@ -241,6 +348,8 @@ class VacateDomainOfficeAction(Action):
     category: str = "domains"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"domain": _MY_DOMAIN}
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.societies.houses.constants import DOMAIN_STEWARD_OFFICE  # noqa: PLC0415
         from world.societies.houses.services import is_org_leader  # noqa: PLC0415
@@ -249,10 +358,7 @@ class VacateDomainOfficeAction(Action):
         persona = _resolve_active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
-        domain = _resolve_domain(kwargs.get("domain_id"))
-        if domain is None:
-            return ActionResult(success=False, message=_MSG_NO_DOMAIN)
-        org = domain.owner_org
+        org = kwargs["domain"].owner_org
         if not is_org_leader(persona, org):
             return ActionResult(success=False, message=_MSG_NOT_LEADER)
 
@@ -364,16 +470,23 @@ class TransferFoodAction(Action):
     category: str = "domains"
     target_type: TargetType = TargetType.SELF
 
+    # The food goes to any domain, so the destination is found among all of them.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "source": _MY_DOMAIN,
+        "destination": Record(NamedRow(Domain, _every_domain)),
+        "amount": Number(minimum=1),
+    }
+
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.agriculture.services import transfer_food  # noqa: PLC0415
         from world.societies.houses.services import can_administer_domain  # noqa: PLC0415
 
         persona = _resolve_active_persona(actor)
-        source = _resolve_domain(kwargs.get("source_domain_id"))
-        target = _resolve_domain(kwargs.get("target_domain_id"))
-        amount = int(kwargs.get("amount", 0))
+        source = kwargs["source"]
+        target = kwargs["destination"]
+        amount = int(kwargs["amount"])
 
-        error = self._validate(persona, source, target, amount, can_administer_domain)
+        error = self._validate(persona, source, amount, can_administer_domain)
         if error is not None:
             return error
 
@@ -410,14 +523,10 @@ class TransferFoodAction(Action):
         )
 
     @staticmethod
-    def _validate(persona, source, target, amount, can_administer_fn) -> ActionResult | None:
+    def _validate(persona, source, amount, can_administer_fn) -> ActionResult | None:
         """Return a failure ActionResult if preconditions are unmet, else None."""
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_ACTIVE_CHARACTER)
-        if source is None:
-            return ActionResult(success=False, message="No such source domain.")
-        if target is None:
-            return ActionResult(success=False, message="No such target domain.")
         if not can_administer_fn(persona, source):
             return ActionResult(success=False, message=_MSG_NOT_AUTHORIZED)
         if amount <= 0:
@@ -545,3 +654,102 @@ class SetAskingPriceAction(Action):
             ),
             data={"stock_id": stock.pk},
         )
+
+
+@dataclass
+class ListDomainsAction(Action):
+    """The domains the actor's active persona runs, with how each is faring (#2239)."""
+
+    key: str = "list_domains"
+    name: str = "List Domains"
+    icon: str = "list"
+    category: str = "domains"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
+        domains = _administrable_domains(actor)
+        if not domains:
+            return cannot_now(RefusalReason.NO_DOMAIN)
+        lines = ["Domains you run:"]
+        lines.extend(
+            f"  {d.name}  [prosperity {d.prosperity} / unrest {d.unrest} / pop {d.population}]"
+            for d in domains
+        )
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ShowDomainOfficesAction(Action):
+    """The offices of the house that owns a domain, and who holds each (#2239)."""
+
+    key: str = "show_domain_offices"
+    name: str = "Domain Offices"
+    icon: str = "list"
+    category: str = "domains"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"domain": _MY_DOMAIN}
+
+    def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
+        from world.societies.models import OrganizationOffice  # noqa: PLC0415
+
+        org = kwargs["domain"].owner_org
+        offices = OrganizationOffice.objects.filter(organization=org).select_related("holder")
+        # The house by name: ``str(org)`` reads "House Westrock (Society 2)" (#3657 tranche 15).
+        if not offices:
+            return ActionResult(success=True, message=f"{org.name} has no offices.")
+        lines = [f"Offices of {org.name}:"]
+        for office in offices:
+            holder = office.holder.name if office.holder else "vacant"
+            lines.append(f"  {office.title or office.slug}: {holder}")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ShowDomainStatureAction(Action):
+    """The stature panel of the house that owns a domain (#3091): what the org page shows."""
+
+    key: str = "show_domain_stature"
+    name: str = "Domain Stature"
+    icon: str = "list"
+    category: str = "domains"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"domain": _MY_DOMAIN}
+
+    def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
+        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+        org = kwargs["domain"].owner_org
+        try:
+            stature = org.stature
+        except ObjectDoesNotExist:
+            return ActionResult(success=True, message=f"{org.name} has no reckoned stature yet.")
+        band = stature.band
+        lines = [f"Stature of {org.name}:"]
+        if band is not None and band.headline_template:
+            lines.append(f"  {band.headline_template.replace('{org}', org.name)}")
+        if band is not None:
+            trend = ""
+            previous = stature.previous_band
+            if previous is not None and previous.rank != band.rank:
+                trend = " (rising)" if band.rank < previous.rank else " (falling)"
+            lines.append(f"  Held {band.name}{trend}.")
+        lines.append(
+            f"  The world reckons them at {stature.perceived_total} "
+            f"(in truth {stature.true_total})."
+        )
+        lines.append(
+            f"  Renown {stature.renown_strength} / military {stature.military_strength} / "
+            f"economy {stature.economic_strength} / allies {stature.allied_strength}"
+        )
+        if stature.crisis_penalty:
+            lines.append(f"  Open troubles drag them by {stature.crisis_penalty}.")
+        if stature.realm_rank is not None and stature.realm_cohort_size is not None:
+            lines.append(
+                f"  Ranked {stature.realm_rank} of {stature.realm_cohort_size} "
+                "polities of the realm."
+            )
+        if stature.prestige_rank is not None:
+            lines.append(f"  Prestige rank {stature.prestige_rank} among all companies.")
+        return ActionResult(success=True, message="\n".join(lines))

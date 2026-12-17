@@ -19,7 +19,10 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.gm_inputs import as_target
 from actions.definitions.item_helpers import resolve_item_instance
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import resolve_actor_sheet
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.scene_data_manager import SceneDataManager
@@ -75,14 +78,8 @@ def _fetch_session(kwargs: dict[str, Any]) -> TradeSession | None:
 
 
 def _resolve_target(kwargs: dict[str, Any]) -> ObjectDB | None:
-    """Resolve the ``target`` kwarg from either dispatch shape.
-
-    Telnet passes an already-resolved ``ObjectDB``. REST dispatch
-    (``dispatch_player_action`` -> ``_dispatch_registry``) does no ``ObjectDB``
-    resolution of its own and ``objectdb_target_kwargs`` only helps the
-    websocket inputfunc — so the web trade panel's POST sends a raw pk
-    (``int``). Resolve defensively here, mirroring ``_resolve_look_target``
-    (``actions/definitions/perception.py``).
+    """Resolve the ``target`` kwarg: an object already, or the raw pk the trade panel sends for
+    an item to stage (a character to trade with is bound by ``ProposeTradeAction``'s input).
     """
     target = kwargs.get("target")
     if target is None or isinstance(target, ObjectDB):
@@ -101,7 +98,17 @@ class ProposeTradeAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    # The character to trade with. The trade panel sends the number of their body as ``target``,
+    # the persona menu sends the face as ``target_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "partner": Target(
+            PersonSeen(not_self=True),
+            optional=True,
+            wire=as_target,
+            kwarg_for_web="target_persona_id",
+            object_id_keys=("target", "target_id"),
+        )
+    }
 
     def execute(
         self,
@@ -192,8 +199,6 @@ class StageTradeItemAction(Action):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     def execute(
         self,

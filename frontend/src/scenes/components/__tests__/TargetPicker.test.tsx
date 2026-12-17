@@ -9,11 +9,6 @@ function makeSpec(overrides: Partial<TargetSpec> = {}): TargetSpec {
   return {
     kind: 'persona',
     cardinality: 'single',
-    filters: {
-      in_same_scene: true,
-      exclude_self: false,
-      must_be_conscious: false,
-    },
     ...overrides,
   };
 }
@@ -37,29 +32,6 @@ describe('TargetPicker', () => {
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
     expect(screen.getByText('Carol')).toBeInTheDocument();
-  });
-
-  it('excludes self when filter is set and candidate has is_self=true', () => {
-    const candidatesWithSelf: TargetCandidate[] = [
-      { id: 1, name: 'Me', is_self: true },
-      { id: 2, name: 'Bob' },
-    ];
-    render(
-      <TargetPicker
-        spec={makeSpec({
-          filters: {
-            in_same_scene: true,
-            exclude_self: true,
-            must_be_conscious: false,
-          },
-        })}
-        candidates={candidatesWithSelf}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />
-    );
-    expect(screen.queryByText('Me')).not.toBeInTheDocument();
-    expect(screen.getByText('Bob')).toBeInTheDocument();
   });
 
   it('single-select calls onConfirm with one id on click', async () => {

@@ -34,7 +34,7 @@ from hypothesis import given, settings, strategies as st
 
 from commands.account.sheet import CmdSheet, sheet_help
 from commands.goals import CmdGoal, goal_help
-from commands.quirks import CmdQuirk, _ref_usage, kind_words, quirk_help, quirk_list_lines
+from commands.quirks import CmdLike, CmdQuirk, CmdStruggle, kind_words, quirk_help, quirk_list_lines
 from world.mechanics import levers
 from world.mechanics.constants import (
     REVERIE_CATEGORY_NAME,
@@ -123,8 +123,6 @@ def texts_people_read() -> dict[str, str]:
         "telnet: help goal": goal_help(),
         "telnet: help sheet": sheet_help(),
         "telnet: the list": "\n".join(quirk_list_lines([])),
-        "telnet: usage": CmdQuirk()._usage(),
-        "telnet: how to name a quirk": _ref_usage(),
         "telnet: the words typed": " ".join(kind_words()),
     }
     for kind in EntryKind:
@@ -204,10 +202,22 @@ class FixedAtLoadTests(SimpleTestCase):
     def test_the_command_answers_to_the_words_of_each_kind(self) -> None:
         # Evennia keeps a command's aliases in an order of its own.
         self.assertCountEqual(
-            CmdQuirk.aliases,
+            [
+                *CmdQuirk.aliases,
+                *CmdLike.aliases,
+                *CmdStruggle.aliases,
+                CmdLike.key,
+                CmdStruggle.key,
+            ],
             ["quirks", *(word for kind in QuirkKind for word in _typed(kind.names))],
         )
-        for command, text in ((CmdQuirk, quirk_help), (CmdGoal, goal_help), (CmdSheet, sheet_help)):
+        for command, text in (
+            (CmdQuirk, quirk_help),
+            (CmdLike, quirk_help),
+            (CmdStruggle, quirk_help),
+            (CmdGoal, goal_help),
+            (CmdSheet, sheet_help),
+        ):
             self.assertEqual(command.__doc__, text())
 
     def test_the_seeded_headings_and_the_staff_labels_use_the_rows(self) -> None:

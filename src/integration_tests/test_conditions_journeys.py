@@ -21,15 +21,22 @@ from world.combat.factories import LethalDuelFactory, ThreatPoolEntryFactory, Th
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import acknowledge_encounter_risk, resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.constants import BreakFreeMode, TreatmentTargetKind
+from world.conditions.constants import BreakFreeMode, DurationType, TreatmentTargetKind
 from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
     ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
-from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition, has_condition
+from world.conditions.models import BreathHoldDurationAward, ConditionInstance
+from world.conditions.services import (
+    apply_condition,
+    get_breath_hold_config,
+    has_condition,
+    process_round_end,
+)
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.locations.services import transfer_ownership
@@ -76,6 +83,10 @@ def fresh_check_system() -> None:
     CheckSystemSetupFactory.create()
 
 
+#: The rounds a Success on the breath roll buys, and the condition's own default.
+ROUNDS_HELD = 2
+
+
 class ShakingOffACharm(JourneyCase):
     """Ysmay is under a charm that alters her behavior and fights it off herself."""
 
@@ -106,7 +117,22 @@ class ShakingOffACharm(JourneyCase):
         with ROLL_WELL:
             self.telnet(self.ysmay, "breakfree")
         told = self.telnet(self.ysmay, "breakfree")
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Break Free is still on cooldown for (59|60) seconds\."
+        )
+        self.assertEqual(severity_of(self.charm), 2)
+
+    def test_in_a_scene_round_a_second_try_waits_for_the_next_turn(self) -> None:
+        """A turn has no clock to count, so the refusal says the try is spent this turn."""
+        SceneFactory(
+            room=self.room,
+            participants=[self.account_of(self.ysmay), self.account_of(self.hobb)],
+        )
+        self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
+        with ROLL_WELL:
+            self.telnet(self.ysmay, "breakfree")
+        told = self.telnet(self.ysmay, "breakfree")
+        self.assertIn("That cannot be done now. Break Free has already been tried this turn.", told)
         self.assertEqual(severity_of(self.charm), 2)
 
     def test_with_nothing_to_fight_he_is_told_so(self) -> None:
@@ -119,7 +145,9 @@ class ShakingOffACharm(JourneyCase):
         self.assertEqual(severity_of(self.charm), 3)
         # A second rally waits a minute; her own try is counted apart and goes at once.
         told = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Rally is still on cooldown for (59|60) seconds\."
+        )
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)
@@ -171,7 +199,9 @@ class ShakingOffAResonanceConflict(JourneyCase):
         self.assertTrue(self.ysmay.sheet_data.in_control)
         # A second rally waits a minute; her own try is counted apart and goes at once.
         told = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Rally is still on cooldown for (59|60) seconds\."
+        )
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)
@@ -280,7 +310,7 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         self.assertIn("1. Willow Poultice on", listing)
         self.assertIn("Marsh Fever", listing)
 
-        offer = self.telnet(self.hobb, "treat Ysmay 1")
+        offer = self.telnet(self.hobb, "treat Ysmay=1")
         self.assertIn("You offer to treat Ysmay for", offer)
         self.assertIn("with Willow Poultice. Awaiting their response", offer)
 
@@ -293,7 +323,7 @@ class TreatingAFeverAtTheClinic(JourneyCase):
         self.assertEqual(severity_of(self.fever), 2)
 
     def test_a_number_that_is_not_on_the_list_is_refused(self) -> None:
-        self.assertIn("Invalid candidate number.", self.telnet(self.hobb, "treat Ysmay 4"))
+        self.assertIn("Invalid candidate number.", self.telnet(self.hobb, "treat Ysmay=4"))
         self.assertEqual(severity_of(self.fever), 5)
 
     def test_nothing_to_treat_says_so(self) -> None:
@@ -371,7 +401,7 @@ class FirstAidOnAWound(JourneyCase):
         )
 
     def offer_and_accept(self, name: str) -> None:
-        self.assertIn("You offer to treat Ysmay for", self.telnet(self.hobb, "treat Ysmay 1"))
+        self.assertIn("You offer to treat Ysmay for", self.telnet(self.hobb, "treat Ysmay=1"))
         with ROLL_WELL:
             self.telnet(self.ysmay, "accept")
         self.assertIn(
@@ -620,7 +650,7 @@ class WakingFromASleepSomeoneOfferedToTreat(JourneyCase):
         self.watch(self.ysmay)
 
     def _offer(self) -> SceneActionRequest:
-        self.telnet(self.hobb, "treat Ysmay 1")
+        self.telnet(self.hobb, "treat Ysmay=1")
         return SceneActionRequest.objects.get(
             initiator_persona__character_sheet=self.hobb.sheet_data
         )
@@ -701,6 +731,86 @@ class TakingABreath(JourneyCase):
         self.assertIn("You aren't holding your breath.", self.telnet(self.hobb, "breathe"))
 
 
+class BreathingUnderwater(SeededLevelLadderMixin, JourneyCase):
+    """Ysmay holds her breath underwater and Hobb, with gills, does not have to (#5350).
+
+    "Underwater" holds a breath for the rounds the breath roll buys (two on a Success) and
+    drowns the bearer when they run out; it names water breathing as the capability that
+    breathes it. Hobb's gills are a benefit condition giving a level of water breathing. "Choking
+    Smoke" names no capability, so it costs both of them their breath.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Flooded Cellar")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.success = CheckOutcome.objects.get_or_create(
+            name="Success", defaults={"success_level": 1}
+        )[0]
+        BreathHoldDurationAward.objects.create(outcome_tier=self.success, rounds=ROUNDS_HELD)
+        config = get_breath_hold_config()
+        config.check_type = CheckTypeFactory(name="Holding breath")
+        config.target_difficulty_level = 1
+        config.save()
+        self.drowning = ConditionTemplateFactory(name="Drowning")
+        water_breathing = CapabilityTypeFactory(name="Water Breathing", innate_level_tenths=0)
+        self.underwater = ConditionTemplateFactory(
+            name="Underwater",
+            holds_breath=True,
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=ROUNDS_HELD,
+            breath_runs_out_condition=self.drowning,
+            breathed_with=water_breathing,
+        )
+        self.smoke = ConditionTemplateFactory(
+            name="Choking Smoke",
+            holds_breath=True,
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=ROUNDS_HELD,
+            breath_runs_out_condition=self.drowning,
+        )
+        gills = ConditionTemplateFactory(name="Gills")
+        ConditionCapabilityEffectFactory(
+            condition=gills, capability=water_breathing, level_tenths=10
+        )
+        apply_condition(self.hobb, gills)
+
+    def hold(self, character, template) -> int:
+        """Put ``template`` on ``character``; the number of breath rolls it took."""
+        with force_check_outcome(self.success) as rolled:
+            apply_condition(character, template)
+        return len(rolled.calls)
+
+    def run_out_the_rounds(self, character) -> None:
+        for _round in range(ROUNDS_HELD + 1):
+            process_round_end(character)
+
+    def test_a_water_breather_rolls_no_breath_and_never_drowns(self) -> None:
+        self.assertEqual(self.hold(self.hobb, self.underwater), 0)
+
+        self.run_out_the_rounds(self.hobb)
+
+        self.assertFalse(has_condition(self.hobb, self.drowning))
+
+    def test_without_water_breathing_the_roll_is_made_and_she_drowns(self) -> None:
+        self.assertEqual(self.hold(self.ysmay, self.underwater), 1)
+
+        self.run_out_the_rounds(self.ysmay)
+
+        self.assertTrue(has_condition(self.ysmay, self.drowning))
+
+    def test_a_condition_naming_no_capability_costs_everyone_their_breath(self) -> None:
+        self.assertEqual(self.hold(self.hobb, self.smoke), 1)
+        self.assertEqual(self.hold(self.ysmay, self.smoke), 1)
+
+        self.run_out_the_rounds(self.hobb)
+        self.run_out_the_rounds(self.ysmay)
+
+        self.assertTrue(has_condition(self.hobb, self.drowning))
+        self.assertTrue(has_condition(self.ysmay, self.drowning))
+
+
 class OneCategoryHoldsAHelpAndAHarm(JourneyCase):
     """Ysmay is steadied by a draught and has an ague, both filed under one category (#5568).
 
@@ -749,7 +859,7 @@ class OneCategoryHoldsAHelpAndAHarm(JourneyCase):
             "defense install ward level=1 resonance=Stillness condition=Steadiness",
         )
 
-        self.assertIn("A ward reaction condition must be a harmful condition.", told)
+        self.assertIn("That is not a valid target. Steadiness is not harmful.", told)
         self.assertFalse(DefenseProgressionDetails.objects.exists())
 
     def test_her_ward_takes_the_harmful_one_as_its_reaction(self) -> None:

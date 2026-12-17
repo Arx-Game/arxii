@@ -96,10 +96,16 @@ from world.species.services import provision_species_gifts
 from world.traits.models import CheckOutcome, ResultChart
 from world.vitals.models import CharacterVitals
 
-GILLS = 5
+# A condition's capability effect is tenths of a level (#5350), and the value a character reads
+# is that level on the seeded CHECK ladder (level 1 is 18 points, so a tenth of the first step
+# is 1.8). Hand-worked: one level reads 18, half a level reads 9.
+GILLS_TENTHS = 10
+GILLS = 18
 WATERLUNG = 5
-UNDERTOW = 3
-MAGE_SIGHT = 5
+UNDERTOW_TENTHS = 5
+UNDERTOW = 9
+MAGE_SIGHT_TENTHS = 10
+MAGE_SIGHT = 18
 CAST_COST = 2
 ANIMA = 20
 
@@ -136,12 +142,16 @@ class _TheRiverbank(JourneyCase):
         undertow = ConditionTemplateFactory(
             name="<Undertow>", default_duration_type=DurationType.SCENE
         )
-        ConditionCapabilityEffectFactory(condition=undertow, capability=swimming, value=UNDERTOW)
+        ConditionCapabilityEffectFactory(
+            condition=undertow, capability=swimming, level_tenths=UNDERTOW_TENTHS
+        )
         surge = cls._technique("<Undertow Surge>", condition=undertow)
         grant_technique(nerissa.sheet_data.primary_persona, surge)
 
         sight = ConditionTemplateFactory(name="<Sight>", default_duration_type=DurationType.SCENE)
-        ConditionCapabilityEffectFactory(condition=sight, capability=mage_sight, value=MAGE_SIGHT)
+        ConditionCapabilityEffectFactory(
+            condition=sight, capability=mage_sight, level_tenths=MAGE_SIGHT_TENTHS
+        )
         sight_technique = cls._technique("<Mage Sight>", condition=sight)
         grant_technique(ilse.sheet_data.primary_persona, sight_technique)
 
@@ -189,7 +199,9 @@ class _TheRiverbank(JourneyCase):
         gills = ConditionTemplateFactory(
             name="<Gills>", default_duration_type=DurationType.PERMANENT
         )
-        ConditionCapabilityEffectFactory(condition=gills, capability=breathes_water, value=GILLS)
+        ConditionCapabilityEffectFactory(
+            condition=gills, capability=breathes_water, level_tenths=GILLS_TENTHS
+        )
         resonance = ResonanceFactory()
         gift = GiftFactory(name="<Sireni Gift>", kind=GiftKind.MINOR)
         gift.resonances.add(resonance)
@@ -306,10 +318,9 @@ class ACastPerUse(_TheRiverbank):
         self.assertIn("Nerissa: Success.", result.detail.roll_line)
         self.assertEqual(self.anima(self.nerissa), ANIMA - CAST_COST)
         outcome = ConsequenceOutcome.objects.get(character=self.nerissa.sheet_data)
-        self.assertIn(
-            ("capability", "<swimming>: <Waterlung>", WATERLUNG),
-            list(outcome.modifiers.values_list("source_kind", "source_label", "value")),
-        )
+        # The cast opened the approach. No check link is authored for it, so nothing of its
+        # value reaches the roll and no capability line is recorded (#5350).
+        self.assertFalse(outcome.modifiers.filter(source_kind="capability").exists())
 
 
 class ALastingCast(_TheRiverbank):
@@ -388,7 +399,7 @@ class AMissionSwimIsACast(_TheRiverbank):
         beat = self.telnet(self.nerissa, f"mission beat {self.instance.pk}")
         self.assertIn("<Swim>", beat)
         with patch("world.missions.services.resolution.perform_check", side_effect=spy):
-            self.telnet(self.nerissa, f"mission resolve {self.instance.pk} 1")
+            self.telnet(self.nerissa, f"mission resolve {self.instance.pk} option=1")
 
         self.assertEqual(self.anima(self.nerissa), ANIMA - CAST_COST)
         self.assertEqual(swims, [WATERLUNG])

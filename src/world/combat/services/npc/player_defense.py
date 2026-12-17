@@ -37,6 +37,7 @@ from world.covenants.defense import barrier_answered, defense_style_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from decimal import Decimal
 
     from evennia.objects.models import ObjectDB
 
@@ -169,57 +170,90 @@ def no_landed_blow(participant: CombatParticipant, *, deflected: bool = False) -
     )
 
 
+def _defended_levels(  # noqa: PLR0913 - one blow and every roll that answers it
+    opponent_action: CombatOpponentAction,
+    participant: CombatParticipant,
+    check_type: CheckType | None,
+    *,
+    npc_grade: int | None,
+    toughness_modifiers: int,
+    style_traits: tuple[ExtraTraitTerm, ...],
+    perform_check_fn: Callable[..., CheckResult] | None,
+) -> Decimal:
+    """The levels of a blow the defender's toughness answers, rolled and held to the ceiling
+    the NPC's grade lets her roll. A flat blow (no check authored) is held at that ceiling."""
+    from world.checks.services import cap_check_outcome  # noqa: PLC0415
+    from world.combat.services.damage_level import (  # noqa: PLC0415
+        impact_share,
+        npc_damage_level,
+        toughness_ceiling,
+        toughness_difficulty_points,
+    )
+    from world.combat.stat_mapping import DEFENSE_STAT  # noqa: PLC0415
+
+    ceiling = toughness_ceiling(npc_grade or 0)
+    if check_type is None or perform_check_fn is None:
+        return impact_share(ceiling or 0)
+    entry = opponent_action.threat_entry
+    toughness_roll = perform_check_fn(
+        participant.character_sheet.character,
+        check_type,
+        target_difficulty=toughness_difficulty_points(
+            npc_damage_level(opponent_action.opponent, entry).total
+        ),
+        extra_modifiers=toughness_modifiers,
+        stat_override=DEFENSE_STAT,
+        extra_traits=style_traits,
+    )
+    if ceiling is not None:
+        toughness_roll = cap_check_outcome(toughness_roll, ceiling)
+    return impact_share(toughness_roll.success_level or 0)
+
+
 def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,
-    check_type: CheckType,
+    check_type: CheckType | None,
     *,
     defense_success_level: int,
     npc_grade: int | None,
     barrier: ConditionInstance | None,
-    toughness_modifiers: int,
-    style_traits: tuple[ExtraTraitTerm, ...],
-    perform_check_fn: Callable[..., CheckResult],
     is_area: bool,
+    toughness_modifiers: int = 0,
+    style_traits: tuple[ExtraTraitTerm, ...] = (),
+    perform_check_fn: Callable[..., CheckResult] | None = None,
 ) -> LandedBlow:
     """A blow that was not avoided: the defender's toughness roll, her barrier, and the damage.
 
     ``npc_grade`` is what the miss margin made the NPC's attack (None for a barrier defender
     whose Success or better did not avoid it), and caps her toughness roll. ``is_area`` says
     the blow reaches a place or several targets, which cover and interception read.
+
+    ``check_type`` None is a flat blow, an entry with no defense check authored: nothing is
+    rolled for her toughness either, and she is held to the best its grade lets her roll (the
+    ceiling), so a flat blow lands exactly as the same blow does against a defender whose roll
+    came out at that ceiling, whatever share staff author for it.
     """
-    from world.checks.services import cap_check_outcome  # noqa: PLC0415
     from world.combat.services.damage.form_resistance import blow_form_shift  # noqa: PLC0415
-    from world.combat.services.damage_level import (  # noqa: PLC0415
-        impact_share,
-        npc_blow,
-        npc_damage_level,
-        toughness_ceiling,
-        toughness_difficulty_points,
-    )
-    from world.combat.stat_mapping import DEFENSE_STAT  # noqa: PLC0415
+    from world.combat.services.damage_level import npc_blow  # noqa: PLC0415
     from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
     from world.magic.services.effect_handlers import resolve_barrier_hit  # noqa: PLC0415
 
     entry = opponent_action.threat_entry
     opponent = opponent_action.opponent
     sheet = participant.character_sheet
-    character = sheet.character
     if barrier is not None and defense_success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
         return no_landed_blow(participant, deflected=True)  # free: no damage, no anima
 
-    toughness_roll = perform_check_fn(
-        character,
+    defended_levels = _defended_levels(
+        opponent_action,
+        participant,
         check_type,
-        target_difficulty=toughness_difficulty_points(npc_damage_level(opponent, entry).total),
-        extra_modifiers=toughness_modifiers,
-        stat_override=DEFENSE_STAT,
-        extra_traits=style_traits,
+        npc_grade=npc_grade,
+        toughness_modifiers=toughness_modifiers,
+        style_traits=style_traits,
+        perform_check_fn=perform_check_fn,
     )
-    ceiling = toughness_ceiling(npc_grade or 0)
-    if ceiling is not None:
-        toughness_roll = cap_check_outcome(toughness_roll, ceiling)
-    defended_levels = impact_share(toughness_roll.success_level or 0)
     blow = npc_blow(
         opponent,
         entry,

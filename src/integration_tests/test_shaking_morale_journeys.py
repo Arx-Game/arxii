@@ -162,8 +162,8 @@ class AuthoringAMoraleEffect(JourneyCase):
         self.telnet(warden, "gm technique draft Hollow Threat")
         self.telnet(
             warden,
-            f"gm technique set gift={gift.pk} effect_type={effect_type.pk} action_category=physical"
-            " tier=1 intensity=2 control=2 anima_cost=1",
+            f"gm technique set gift={gift.pk} effect={effect_type.pk} category=physical"
+            " tier=1 intensity=2 control=2 anima=1",
         )
         set_draft_morale_effect(
             TechniqueDraft.objects.get(character=warden.sheet_data), base_morale=0

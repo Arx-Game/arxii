@@ -104,14 +104,14 @@ class RunningAScene(JourneyCase):
 
     def test_nothing_to_finish_and_an_unknown_subcommand_show_the_way(self) -> None:
         self.assertIn("There is no active scene here.", self.telnet(self.ysmay, "scene finish"))
-        self.assertIn("Usage: scene <subcommand>", self.telnet(self.ysmay, "scene dance"))
+        self.assertIn("scene finish", self.telnet(self.ysmay, "scene dance"))
 
     def test_the_owner_names_a_present_approved_gm(self) -> None:
         self.telnet(self.ysmay, "scene start")
         scene = active_scene(self.lantern)
         GMProfileFactory(account=self.hobb.db_account)
 
-        self.assertIn("Usage: scene gm <name>.", self.telnet(self.ysmay, "scene gm"))
+        self.assertIn("scene gm <person>", self.telnet(self.ysmay, "scene gm"))
         self.assertIn("No character named 'Bram' here.", self.telnet(self.ysmay, "scene gm Bram"))
 
         told = self.telnet(self.ysmay, "scene gm Hobb")
@@ -146,7 +146,7 @@ class RunningAScene(JourneyCase):
     def test_nowhere_is_not_a_room_and_the_street_has_no_scene(self) -> None:
         self.ysmay.location = None
         for line in ("scene start", "scene finish", "scene gm Hobb", "scene round open"):
-            self.assertIn("You are not in a room.", self.telnet(self.ysmay, line), line)
+            self.assertIn("You must be in a room to do that.", self.telnet(self.ysmay, line), line)
         self.ysmay.location = self.street
         self.assertIn("There is no active scene here.", self.telnet(self.ysmay, "scene gm Bram"))
 
@@ -213,8 +213,8 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertTold(self.hobb, 'Ysmay whispers, "Meet me by the well."')
         self.assertNotTold(self.bram, "Meet me by the well.")
 
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "whisper Nobody=hello"))
-        self.assertIn("Usage: whisper <target>=<text>", self.telnet(self.ysmay, "whisper Hobb"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "whisper Nobody=hello"))
+        self.assertIn("whisper <target>=<text>", self.telnet(self.ysmay, "whisper Hobb"))
         self.assertEqual(feed_of(self.scene), [(InteractionMode.WHISPER, "Meet me by the well.")])
 
     def test_a_mutter_gives_the_room_only_a_fragment(self) -> None:
@@ -224,9 +224,7 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertTold(self.hobb, f'Ysmay mutters, "{muttered}"')
         self.assertTold(self.bram, "Ysmay mutters,")
         self.assertNotTold(self.bram, muttered)
-        self.assertIn(
-            "Usage: mutter <name>[,<name>...]=<text>", self.telnet(self.ysmay, "mutter Hobb")
-        )
+        self.assertIn("mutter <receivers>=<text>", self.telnet(self.ysmay, "mutter Hobb"))
 
     def test_tabletalk_speaks_at_a_place(self) -> None:
         PlaceFactory(name="The Hearth", room=self.lantern.room_profile)
@@ -234,9 +232,7 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertIn(
             "You are not at a place. Join one first.", self.telnet(self.ysmay, "tt nods.")
         )
-        self.assertIn(
-            "No such place here: 'Nowhere'.", self.telnet(self.ysmay, "places join Nowhere")
-        )
+        self.assertIn("'Nowhere' not found.", self.telnet(self.ysmay, "places join Nowhere"))
 
         self.assertIn("You join The Hearth.", self.telnet(self.ysmay, "places join The Hearth"))
         self.telnet(self.ysmay, "tt nods to the empty chair.")
@@ -244,8 +240,9 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertIn("Tabletalk what?", self.telnet(self.ysmay, "tt"))
 
         self.assertIn("You leave The Hearth.", self.telnet(self.ysmay, "places leave"))
-        self.assertIn("You aren't at a place.", self.telnet(self.ysmay, "places leave"))
-        self.assertIn("Join which place?", self.telnet(self.ysmay, "places join"))
+        self.assertIn("That cannot be done now.", self.telnet(self.ysmay, "places leave"))
+        # A bare join names no place, so the player sees the generated usage line.
+        self.assertIn("places join <place>", self.telnet(self.ysmay, "places join"))
 
     def test_the_web_poses_the_same_line(self) -> None:
         result = self.web(self.ysmay, "pose", text="waves.")
@@ -275,7 +272,7 @@ class RollingAtTheTable(JourneyCase):
         self.assertIn("Check catalog:", self.telnet(self.ysmay, "check"))
 
         with ROLL_WELL:
-            told = self.telnet(self.ysmay, "check Climbing at hard")
+            told = self.telnet(self.ysmay, "check Climbing band=hard")
         self.assertIn("[Climbing", told)
         self.assertIn("] Ysmay: ", told)
         mode, narration = feed_of(self.scene)[-1]
@@ -283,18 +280,17 @@ class RollingAtTheTable(JourneyCase):
         self.assertTrue(narration.startswith("[Climbing"), narration)
         self.assertIn("] Ysmay: ", narration)
 
+        self.assertIn("'Flying' not found.", self.telnet(self.ysmay, "check Flying"))
         self.assertIn(
-            "No such check -- try `check find <term>`.", self.telnet(self.ysmay, "check Flying")
-        )
-        self.assertIn(
-            "Pick a difficulty band:", self.telnet(self.ysmay, "check Climbing at impossible")
+            "'band' must be one of: trivial, easy, normal, hard, daunting, harrowing.",
+            self.telnet(self.ysmay, "check Climbing band=impossible"),
         )
 
     def test_the_gm_calls_for_a_check_and_the_targets_answer(self) -> None:
         self.assertIn("GM trust required.", self.telnet(self.ysmay, "check call Climbing=Hobb"))
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
-            "Usage: check call <name>=<target1>,<target2>,... [at <band>]",
+            "check call <check>=<targets>",
             self.telnet(self.ravenna, "check call Climbing"),
         )
 
@@ -304,7 +300,7 @@ class RollingAtTheTable(JourneyCase):
             "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
         )
         with on_telnet:
-            told = self.telnet(self.ravenna, "check call Climbing=Ysmay,Hobb at easy")
+            told = self.telnet(self.ravenna, "check call Climbing=Ysmay,Hobb band=easy")
         # The room's line names who was called and carries no difficulty word.
         room_line = "[Climbing] Ravenna calls for a check from Ysmay, Hobb."
         self.assertIn(room_line, told)
@@ -325,7 +321,7 @@ class RollingAtTheTable(JourneyCase):
             CheckCallTargetStatus.ANSWERED,
         )
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.ysmay, f"check answer {call.pk}"),
         )
 
@@ -335,7 +331,7 @@ class RollingAtTheTable(JourneyCase):
             CheckCallTargetStatus.DECLINED,
         )
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.ravenna, f"check answer {call.pk}"),
         )
 
@@ -347,7 +343,7 @@ class RollingAtTheTable(JourneyCase):
             "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
         )
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
-            self.telnet(self.ravenna, "check call Climbing=Ysmay at easy")
+            self.telnet(self.ravenna, "check call Climbing=Ysmay band=easy")
         call = CheckCall.objects.get(scene=self.scene)
         self.assertTold(self.hobb, "[Climbing] Ravenna calls for a check from Ysmay.")
         self.assertNotTold(self.hobb, f"check answer {call.pk}")
@@ -355,10 +351,10 @@ class RollingAtTheTable(JourneyCase):
 
     def test_she_proposes_a_check_the_catalog_lacks(self) -> None:
         told = self.telnet(
-            self.ysmay, "check propose Haggling=Talk a merchant down from their price"
+            self.ysmay, "check propose Haggling intent=Talk a merchant down from their price"
         )
         self.assertIn("Proposal for 'Haggling' sent to staff.", told)
-        self.assertIn("Usage: check", self.telnet(self.ysmay, "check propose Haggling"))
+        self.assertIn("check propose", self.telnet(self.ysmay, "check propose Haggling"))
 
     def test_the_web_rolls_the_same_check(self) -> None:
         with ROLL_WELL:
@@ -396,20 +392,20 @@ class RollingAtTheTable(JourneyCase):
         )
         CheckTypeFactory(name="Hobb's Signature Working", owner_sheet=self.hobb.sheet_data)
         with ROLL_WELL:
-            told = self.telnet(self.ysmay, "check Ysmay's Signature Working at normal")
+            told = self.telnet(self.ysmay, "check Ysmay's Signature Working band=normal")
         # The line is the one every reader of the roll sees, so it names the working by its
         # category (``public_name``), never by the name made for her.
         self.assertIn(f"[{working.category.name}", told)
         self.assertNotIn("Signature Working", told)
         self.assertIn("] Ysmay: ", told)
         self.assertIn(
-            "No such check -- try `check find <term>`.",
-            self.telnet(self.ysmay, "check Hobb's Signature Working at normal"),
+            "'Hobb's Signature Working' not found.",
+            self.telnet(self.ysmay, "check Hobb's Signature Working band=normal"),
         )
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
-            "No such check -- try `check find <term>`.",
-            self.telnet(self.ravenna, "check call Ysmay's Signature Working=Ysmay at normal"),
+            "'Ysmay's Signature Working' not found.",
+            self.telnet(self.ravenna, "check call Ysmay's Signature Working=Ysmay band=normal"),
         )
         self.assertFalse(CheckCall.objects.exists())
 
@@ -420,7 +416,7 @@ class RollingAtTheTable(JourneyCase):
         self.hobb.location = street
         self.assertIn(
             "You must be running an active scene to call for a check.",
-            self.telnet(self.ravenna, "check call Climbing=Hobb at normal"),
+            self.telnet(self.ravenna, "check call Climbing=Hobb band=normal"),
         )
         self.assertFalse(CheckCall.objects.exists())
         self.ravenna.location = self.lantern
@@ -439,11 +435,11 @@ class RollingAtTheTable(JourneyCase):
         self.assertEqual(CheckCallTarget.objects.filter(call=call).count(), 1)
         self.assertIn("You decline to roll.", self.telnet(self.hobb, f"check decline {call.pk}"))
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.hobb, f"check decline {call.pk}"),
         )
         self.assertIn(
-            "No pending check call found for you.",
+            f"'{call.pk}' not found.",
             self.telnet(self.hobb, f"check answer {call.pk}"),
         )
         self.assertEqual(
@@ -460,7 +456,7 @@ class RollingAtTheTable(JourneyCase):
             result.detail.message,
         )
         told = self.telnet(
-            self.ysmay, "check propose Haggling=Talk a merchant down from their price"
+            self.ysmay, "check propose Haggling intent=Talk a merchant down from their price"
         )
         self.assertIn("Proposal for 'Haggling' sent to staff.", told)
         proposal = CheckProposal.objects.get(proposed_name="Haggling")
@@ -480,11 +476,12 @@ class ReactingToAPose(JourneyCase):
         self.telnet(self.hobb, "pose bows low.")
 
     def test_a_favorite_and_an_emoji_toggle(self) -> None:
-        self.assertIn("Favorited.", self.telnet(self.ysmay, "react favorite Hobb #1"))
-        self.assertIn("Favorite removed.", self.telnet(self.ysmay, "react favorite Hobb #1"))
-        self.assertIn("Reacted :clap:.", self.telnet(self.ysmay, "react emoji Hobb #1 :clap:"))
+        self.assertIn("Favorited.", self.telnet(self.ysmay, "react favorite Hobb"))
+        self.assertIn("Favorite removed.", self.telnet(self.ysmay, "react favorite Hobb"))
+        self.assertIn("Reacted :clap:.", self.telnet(self.ysmay, "react emoji Hobb emoji=:clap:"))
         self.assertIn(
-            "Removed your :clap: reaction.", self.telnet(self.ysmay, "react emoji Hobb #1 :clap:")
+            "Removed your :clap: reaction.",
+            self.telnet(self.ysmay, "react emoji Hobb emoji=:clap:"),
         )
 
     def test_kudos_open_a_moment_once_per_reactor_and_never_for_the_poser(self) -> None:
@@ -492,12 +489,12 @@ class ReactingToAPose(JourneyCase):
         told = self.telnet(self.ysmay, "react")
         self.assertIn("#entrance bows low.", told)
         self.assertNotIn("#kudos", told)
-        self.assertIn("Reaction recorded.", self.telnet(self.ysmay, "react kudos Hobb #1"))
+        self.assertIn("Reaction recorded.", self.telnet(self.ysmay, "react kudos Hobb"))
         self.assertIn(
-            "You have already reacted to this.", self.telnet(self.ysmay, "react kudos Hobb #1")
+            "You have already reacted to this.", self.telnet(self.ysmay, "react kudos Hobb")
         )
         self.assertIn(
-            "You cannot react to your own moment.", self.telnet(self.hobb, "react kudos Hobb #1")
+            "You cannot react to your own moment.", self.telnet(self.hobb, "react kudos Hobb")
         )
         told = self.telnet(self.ysmay, "react")
         self.assertIn("Open reactable events in this scene:", told)
@@ -506,18 +503,14 @@ class ReactingToAPose(JourneyCase):
     def test_a_wrong_pose_number_or_kind_is_named_back(self) -> None:
         self.assertIn(
             "No visible pose #4 from Hobb. Available: #1",
-            self.telnet(self.ysmay, "react favorite Hobb #4"),
+            self.telnet(self.ysmay, "react favorite Hobb pose=4"),
         )
         self.assertIn(
-            "No visible poses from Ysmay in this scene. Use 'endorse poses Ysmay'.",
-            self.telnet(self.hobb, "react favorite Ysmay #1"),
+            "No endorseable poses from Ysmay visible to you in this scene.",
+            self.telnet(self.hobb, "react favorite Ysmay"),
         )
-        self.assertIn(
-            "Unknown reaction 'applause'.", self.telnet(self.ysmay, "react applause Hobb #1")
-        )
-        self.assertIn(
-            "No character named 'Nobody' here.", self.telnet(self.ysmay, "react favorite Nobody #1")
-        )
+        self.assertIn("react favorite <face>", self.telnet(self.ysmay, "react applause Hobb"))
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "react favorite Nobody"))
 
     def test_a_character_off_the_roster_has_nothing_to_react_with(self) -> None:
         # A staff puppet or a stray body: a sheet but no roster entry and no account.
@@ -525,10 +518,11 @@ class ReactingToAPose(JourneyCase):
         CharacterSheetFactory(character=stray)
         self.assertIn(
             "You have no roster entry to favorite with.",
-            self.telnet(stray, "react favorite Hobb #1"),
+            self.telnet(stray, "react favorite Hobb"),
         )
         self.assertIn(
-            "You have no account to react with.", self.telnet(stray, "react emoji Hobb #1 :clap:")
+            "You have no account to react with.",
+            self.telnet(stray, "react emoji Hobb emoji=:clap:"),
         )
 
     def test_an_entrance_is_answered_with_one_of_the_posers_resonances(self) -> None:
@@ -537,13 +531,15 @@ class ReactingToAPose(JourneyCase):
         CharacterResonanceFactory(
             character_sheet=self.hobb.sheet_data, resonance=ResonanceFactory(name="Ember")
         )
-        self.assertIn("Reaction recorded.", self.telnet(self.ysmay, "react entrance Hobb #1 Ember"))
+        self.assertIn(
+            "Reaction recorded.", self.telnet(self.ysmay, "react entrance Hobb choice=Ember")
+        )
         self.assertEqual(
             WindowReaction.objects.filter(window__kind=ReactionWindowKind.ENTRANCE).count(), 1
         )
         self.assertIn(
             "You have already reacted to this.",
-            self.telnet(self.ysmay, "react entrance Hobb #1 Ember"),
+            self.telnet(self.ysmay, "react entrance Hobb choice=Ember"),
         )
 
 
@@ -644,11 +640,12 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.hobb, "join_round").detail.message, "You join the round.")
 
         self.assertIn(
-            "Quorum and cap must be numbers.",
+            "'quorum' must be a whole number of 1 or more.",
             self.telnet(self.ysmay, "scene round strict quorum=abc"),
         )
         self.assertIn(
-            "Quorum and cap must be numbers.", self.telnet(self.ysmay, "scene round strict cap=xyz")
+            "'cap' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "scene round strict cap=xyz"),
         )
         self.assertIn(
             "Round mode set to strict.",
@@ -672,10 +669,11 @@ class PacingTheRoom(JourneyCase):
         )
 
         # Guarding and sheltering an ally are declarations into the strict round.
-        self.assertIn("Usage: scene interpose <ally>.", self.telnet(self.ysmay, "scene interpose"))
-        self.assertIn("Usage: scene succor <ally>.", self.telnet(self.ysmay, "scene succor"))
+        self.assertIn("scene interpose <ally>", self.telnet(self.ysmay, "scene interpose"))
+        self.assertIn("scene succor <ally>", self.telnet(self.ysmay, "scene succor"))
         self.assertIn(
-            "No active ally named 'Bram' here.", self.telnet(self.ysmay, "scene interpose Bram")
+            "They aren't an active participant here.",
+            self.telnet(self.ysmay, "scene interpose Bram"),
         )
         self.assertIn(
             "You ready yourself to guard your ally.",

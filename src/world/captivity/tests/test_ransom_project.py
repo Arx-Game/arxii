@@ -9,13 +9,13 @@ cell room shows.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from actions.definitions.captivity import NOT_HELD_MESSAGE, DemandRansomAction
 from actions.definitions.examine_extras import _maybe_render_captivity_status
+from actions.types import PersonInput
 from commands.captivity import CmdDemandRansom
 from evennia_extensions.factories import AccountFactory
 from world.captivity.constants import CaptivityStatus
@@ -203,25 +203,21 @@ class CaptiveStatusInCellDescTests(TestCase):
         assert f"project/donate {project.pk}" in result.message
 
 
-class CmdDemandRansomTests(TestCase):
-    def setUp(self) -> None:
-        self.account = AccountFactory(is_staff=True)
-        self.caller = MagicMock()
-        self.caller.msg = MagicMock()
+class DemandRansomActionTests(TestCase):
+    """``gm ransom`` reads its line through ``DemandRansomAction``'s inputs; the action runs
+    the demand."""
 
-    def _run(self, args: str, target: object | None) -> str:
-        self.caller.search = MagicMock(return_value=target)
-        cmd = CmdDemandRansom()
-        cmd.caller = self.caller
-        cmd.account = self.account
-        cmd.args = args
-        cmd.switches = []
-        cmd.func()
-        return "\n".join(str(c.args[0]) for c in self.caller.msg.call_args_list if c.args)
+    def _run(self, sheet: object, amount: int | None = None) -> str:
+        captive = sheet.character
+        persona = sheet.primary_persona
+        result = DemandRansomAction().execute(
+            captive, None, target=PersonInput(character=captive, persona=persona), amount=amount
+        )
+        return result.message
 
     def test_demand_creates_the_project_and_reports_it(self) -> None:
         captivity = _held_captivity()
-        out = self._run("Captive = 10000", target=captivity.captive.character)
+        out = self._run(captivity.captive, 10000)
 
         captivity.refresh_from_db()
         assert captivity.ransom_project is not None
@@ -229,9 +225,12 @@ class CmdDemandRansomTests(TestCase):
         assert "Ransom demanded" in out
 
     def test_demand_on_a_non_captive_is_rejected(self) -> None:
-        free_sheet = CharacterSheetFactory()
-        out = self._run("Nobody", target=free_sheet.character)
-        assert "not being held captive" in out
+        out = self._run(CharacterSheetFactory())
+        assert out == NOT_HELD_MESSAGE
+
+    def test_the_command_reads_a_captive_and_an_amount(self) -> None:
+        (form,) = CmdDemandRansom.forms
+        assert form.action is DemandRansomAction
 
 
 class DemandRansomViewTests(TestCase):

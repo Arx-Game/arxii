@@ -16,7 +16,6 @@ from flows.factories import (
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     POISONED_CONDITION_NAME,
-    SIGHT_POINTS_PER_LEVEL,
     UNCONSCIOUS_CONDITION_NAME,
     CompulsionForbidden,
     CompulsionResult,
@@ -74,7 +73,7 @@ class CapabilityTypeFactory(DjangoModelFactory):
 
     name = factory.Sequence(lambda n: f"Capability {n}")
     description = "Test capability"
-    innate_baseline = 0
+    innate_level_tenths = 0
 
 
 class DamageTypeFactory(DjangoModelFactory):
@@ -124,7 +123,7 @@ def _sight_effect(flag: str, capability: str) -> factory.Maybe:
             "world.conditions.factories.ConditionCapabilityEffectFactory",
             factory_related_name="condition",
             capability=factory.SubFactory(CapabilityTypeFactory, name=str(capability)),
-            value=factory.SelfAttribute("..sight_value"),
+            level_tenths=factory.SelfAttribute("..sight_level_tenths"),
         ),
         no_declaration=None,
     )
@@ -147,12 +146,12 @@ class ConditionTemplateFactory(DjangoModelFactory):
 
     class Params:
         # A magical sight is a capability effect (#5423): each flag adds one row raising the
-        # named sight capability by ``sight_value`` (one success level by default).
+        # named sight capability by ``sight_level_tenths`` (one level by default).
         sight_reads_aura = False
         sight_reads_scars = False
         sight_reads_perks = False
         sight_reads_true_nature = False
-        sight_value = SIGHT_POINTS_PER_LEVEL
+        sight_level_tenths = 10
 
     aura_sight_effect = _sight_effect("sight_reads_aura", SightCapability.AURA_SIGHT)
     scar_sight_effect = _sight_effect("sight_reads_scars", SightCapability.SCAR_SIGHT)
@@ -274,7 +273,7 @@ class ConditionCapabilityEffectFactory(DjangoModelFactory):
     condition = factory.SubFactory(ConditionTemplateFactory)
     stage = None
     capability = factory.SubFactory(CapabilityTypeFactory)
-    value = -25
+    level_tenths = -50
 
 
 class ConditionModifierEffectFactory(DjangoModelFactory):

@@ -32,6 +32,7 @@ from evennia.utils.idmapper.models import flush_cache
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -81,21 +82,30 @@ from world.vitals.models import CharacterVitals
 
 CLIMBING = "climbing"
 # The thread's tier-0 bump, 10 at thread level 10 (one bucket of ten levels), and the grant:
-# base 5, sensitivity 1, a doubling every 10 points of power, on a technique of intensity 10.
+# 5 check points on a technique of intensity 10, every 10 points of power adding one level.
 BUMP = 10
 BASE = 5
 INTENSITY = 10
-PER_DOUBLING = 10
+PER_LEVEL = 10
+# The seeded check ladder: level 1 starts at 18 points and every level after it is 8 wide, and
+# level 0 is 0 points, so the 5 points of the grant are 5/18 of the way to level 1.
+FIRST_LEVEL_POINTS = 18
+LEVEL_WIDTH = 8
 ENGAGED = "You engage your covenant role."
 REFUSED = "No covenant members present to engage with."
 
 
 def climbing_at(power: int) -> int:
-    """The climbing capability the grant states at ``power``: base * 2 ** (power / doubling)."""
-    return round(BASE * 2 ** (Decimal(power) / PER_DOUBLING))
+    """The climbing capability the grant states at ``power``, worked by hand on the ladder.
+
+    The grant's level is 5/18 plus one level per 10 power; at level 1 and above a point on the
+    ladder is 18 + 8 x (level - 1).
+    """
+    level = Decimal(BASE) / FIRST_LEVEL_POINTS + Decimal(power) / PER_LEVEL
+    return round(FIRST_LEVEL_POINTS + LEVEL_WIDTH * (level - 1))
 
 
-class WorkingForTheGuild(JourneyCase):
+class WorkingForTheGuild(SeededLevelLadderMixin, JourneyCase):
     """The Lantern Guild's member climbs a little better on the guild's business."""
 
     @classmethod
@@ -133,7 +143,7 @@ class WorkingForTheGuild(JourneyCase):
             persona=friend.sheet_data.primary_persona, organization=guild, value=300
         )
 
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=PER_DOUBLING)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=PER_LEVEL)
         technique = TechniqueFactory(intensity=INTENSITY, damage_profile=False)
         TechniqueCapabilityGrantFactory(
             technique=technique,

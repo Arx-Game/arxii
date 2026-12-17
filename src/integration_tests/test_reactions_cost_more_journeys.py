@@ -11,8 +11,10 @@ Three things a player sees in one fight in the yard, each through the real comba
   all three to 1.
 - **The healer's reactive save.** Sera holds a vow whose role specialises in Mend and
   knows a Mend-tagged technique; Cassian and Dara are her covenant-mates. She declares
-  her own technique against a brute for the round. Two brutes each swing 14 at one ally
-  standing at 30 of 100 (the knockout line is 20), a blow that would drop each. Sera
+  her own technique against a brute for the round. Two brutes each swing at one ally standing
+  at 28 of 100 (the knockout line is 20). A blow is 13, the middle of level 1's 10 to 15 range,
+  and a level 1 ally's half level of toughness takes 32.5 percent off: 9, a blow that would drop
+  each. Sera
   softens both as reactions: each ally ends at 21, her anima is read back, the second
   save costs more than the first, and her own declared action is untouched and rolled.
 - **The wound clock.** A brute's 60-point blow wounds Cassian in round 1. Ilse mends it
@@ -140,7 +142,7 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
 
 PC_HEALTH = 100
-WARD_HEALTH = 30  # knockout line is 20 of 100: a 14 would leave her at 16
+WARD_HEALTH = 28  # knockout line is 20 of 100: a blow of 9 would leave her at 19
 SAVED_HEALTH = 21  # just above the line
 SERA_ANIMA = 10
 FIRST_SAVE = 2  # MovementConfig.dodge_anima_cost default
@@ -269,7 +271,7 @@ class EachInterposeCostsMore(_TheYard):
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
-            value=10,
+            level_tenths=10,
         )
         apply_condition(self.brenna, telekinetic)
         for name, value in (("wits", 30), ("agility", 1), ("Melee Combat", 1)):

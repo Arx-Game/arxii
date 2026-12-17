@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from world.combat import services as _svc
-from world.combat.constants import ENTITY_TYPE_NPC, OpponentStatus, ParticipantStatus, TargetingMode
+from world.combat.constants import ENTITY_TYPE_NPC, OpponentStatus, ParticipantStatus
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -14,7 +14,7 @@ from world.combat.models import (
     CombatParticipant,
 )
 from world.combat.services.npc.area_attacks import cover_place
-from world.combat.services.npc.npc_attack import resolve_npc_attack
+from world.combat.services.npc.npc_attack import resolve_flat_npc_attack, resolve_npc_attack
 from world.combat.services.npc.npc_movement import broadcast_cannot_reach, refit_targets
 from world.combat.services.sent_flying.sent_flying import _trigger_sent_flying
 from world.combat.types import ActionOutcome
@@ -228,7 +228,6 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
     survivability pipeline, and queues any conditions for bulk apply by
     appending to ``outcome`` and ``condition_applications``.
     """
-    from world.combat.services.damage.form_resistance import blow_form_shift  # noqa: PLC0415
     from world.vitals.services import is_dead  # noqa: PLC0415
 
     # A successful escape protects for the rest of the round (#878). The
@@ -272,21 +271,7 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
             )
             dmg_result = defense.damage_result
         else:
-            # Her forms are cast as the blow lands and set the resistance it meets (#5066).
-            form_shift = blow_form_shift(target_participant, npc_action.threat_entry.damage_type)
-            blow = _flat_threat_blow(
-                npc_action, opponent, target_participant.character_sheet, form_shift
-            )
-            dmg_result = _svc.apply_damage_to_participant(
-                target_participant,
-                _npc_outgoing_damage(opponent, npc_action, blow),
-                mitigation_ratio=blow.unmitigated_ratio,
-                damage_type=npc_action.threat_entry.damage_type,
-                source=opponent,
-                on_hit_pool=npc_action.threat_entry.on_hit_consequence_pool,
-                delivery=npc_action.threat_entry.delivery,
-                is_area=npc_action.threat_entry.targeting_mode != TargetingMode.SINGLE,
-            )
+            dmg_result = resolve_flat_npc_attack(npc_action, target_participant)
         outcome.damage_results.append(dmg_result)
 
         consequence = process_damage_consequences(

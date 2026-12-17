@@ -28,6 +28,7 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.traits.factories import ensure_level_ladder
 
 
 class CollectCheckModifiersTest(TestCase):
@@ -255,10 +256,13 @@ class CapabilitySourceTests(TestCase):
     """CAPABILITY source: authored CheckTypeCapabilityModifier rows (#2505)."""
 
     def setUp(self):
+        ensure_level_ladder()
         self.target = ObjectDBFactory(db_key="CapabilitySourceTarget")
         self.sheet = CharacterSheetFactory(character=self.target)
         self.check_type = CheckTypeFactory(name="capability-source-collect")
-        self.capability = CapabilityTypeFactory(name="capability-source-fire", innate_baseline=5)
+        self.capability = CapabilityTypeFactory(
+            name="capability-source-fire", innate_level_tenths=10
+        )
 
     def test_authored_row_emits_capability_contribution(self) -> None:
         """An authored row emits one CAPABILITY contribution with the correct value."""
@@ -279,9 +283,10 @@ class CapabilitySourceTests(TestCase):
             c for c in breakdown.contributions if c.source_kind == ModifierSourceKind.CAPABILITY
         ]
         assert len(capability_contribs) == 1
-        # baseline 5, effective 10 -> deviation 5, weight=2.0 -> int(5 * 2.0) == 10
-        assert capability_contribs[0].value == 10
-        assert breakdown.total == 10
+        # +5 points is 5/18 of the first step above the innate level; the walk from level 1
+        # (18 points) reaches 18 + 5/18 * 8 = 20.22, so 2.22 points -> 2; weight 2.0 -> 4
+        assert capability_contribs[0].value == 4
+        assert breakdown.total == 4
 
     def test_no_authored_row_emits_no_capability_contribution(self) -> None:
         """CURATED GATE: no authored row means no CAPABILITY contribution at all."""
@@ -307,13 +312,13 @@ class CapabilitySourceTests(TestCase):
         from world.checks.services import _calculate_capability_points, collect_check_modifiers
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
-        # baseline 0 -> deviation equals the raw value (1 either way).
-        capability_a = CapabilityTypeFactory(name="capability-alloc-aaa", innate_baseline=0)
-        capability_b = CapabilityTypeFactory(name="capability-alloc-zzz", innate_baseline=0)
+        # +3 points is 3/18 of a level; the walk from level 1 reaches 1.33 points -> 1 a row.
+        capability_a = CapabilityTypeFactory(name="capability-alloc-aaa", innate_level_tenths=0)
+        capability_b = CapabilityTypeFactory(name="capability-alloc-zzz", innate_level_tenths=0)
         target_a = ModifierTargetFactory(target_capability=capability_a)
         target_b = ModifierTargetFactory(target_capability=capability_b)
-        CharacterModifierFactory(character=self.sheet, target=target_a, value=1)
-        CharacterModifierFactory(character=self.sheet, target=target_b, value=1)
+        CharacterModifierFactory(character=self.sheet, target=target_a, value=3)
+        CharacterModifierFactory(character=self.sheet, target=target_b, value=3)
         CheckTypeCapabilityModifierFactory(
             check_type=self.check_type, capability=capability_a, weight=Decimal("0.5")
         )
@@ -342,16 +347,16 @@ class CapabilitySourceTests(TestCase):
         from world.checks.services import _calculate_capability_points, collect_check_modifiers
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
-        # baseline 0 -> deviation equals the raw value (1 either way).
-        capability_a = CapabilityTypeFactory(name="capability-alloc3-a", innate_baseline=0)
-        capability_b = CapabilityTypeFactory(name="capability-alloc3-b", innate_baseline=0)
-        capability_c = CapabilityTypeFactory(name="capability-alloc3-c", innate_baseline=0)
+        # +3 points is 3/18 of a level; the walk from level 1 reaches 1.33 points -> 1 a row.
+        capability_a = CapabilityTypeFactory(name="capability-alloc3-a", innate_level_tenths=0)
+        capability_b = CapabilityTypeFactory(name="capability-alloc3-b", innate_level_tenths=0)
+        capability_c = CapabilityTypeFactory(name="capability-alloc3-c", innate_level_tenths=0)
         target_a = ModifierTargetFactory(target_capability=capability_a)
         target_b = ModifierTargetFactory(target_capability=capability_b)
         target_c = ModifierTargetFactory(target_capability=capability_c)
-        CharacterModifierFactory(character=self.sheet, target=target_a, value=1)
-        CharacterModifierFactory(character=self.sheet, target=target_b, value=1)
-        CharacterModifierFactory(character=self.sheet, target=target_c, value=1)
+        CharacterModifierFactory(character=self.sheet, target=target_a, value=3)
+        CharacterModifierFactory(character=self.sheet, target=target_b, value=3)
+        CharacterModifierFactory(character=self.sheet, target=target_c, value=3)
         CheckTypeCapabilityModifierFactory(
             check_type=self.check_type, capability=capability_a, weight=Decimal("0.9")
         )

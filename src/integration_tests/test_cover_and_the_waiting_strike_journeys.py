@@ -23,9 +23,9 @@ bestiary entries the way staff spawn them (``spawn_from_creature_template`` with
 Expected values are the rows built here and the spec (#4576 slice 3): a mortal has 1 hop a
 round; MELEE reaches the same or an adjacent position, MISSILE anywhere in the room; a roof
 stops every strike between the air and the roofed position; a screen lets a missile in only
-from the same or an adjacent position; the bite does 10; a fall's impact is the Plummeting
-condition's severity (it starts at 1 and gains 1 per level, one level from the air) times
-``FALL_IMPACT_PER_LEVEL`` less what the faller's toughness takes off; the copy strings
+from the same or an adjacent position; the bite does 9 to a level 1 character; a fall's impact is
+the Plummeting condition's severity (it starts at 1 and gains 1 per level, one level from the air)
+times ``FALL_IMPACT_PER_LEVEL`` less what the faller's toughness takes off; the copy strings
 "{name} meets {mover} with a waiting strike.",
 "{name} waited for an opening that never came.", "{name} is stopped before striking.",
 "{name} moves to {position}." and "{name} slams into the ground.".
@@ -104,7 +104,9 @@ from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
 FULL_HEALTH = 100
-BITE = 10
+# A bite is 13, the middle of level 1's 10 to 15 range. A level 1 character has half a level of
+# toughness of her own (18 points on the seeded ladder), a gap of 0.5 and 32.5 percent off: 9.
+BITE = 9
 WAITING_STRIKE = "{name} meets {mover} with a waiting strike."
 NEVER_CAME = "{name} waited for an opening that never came."
 STOPPED = "{name} is stopped before striking."
@@ -113,10 +115,10 @@ SLAMS = "{name} slams into the ground."
 # Plummeting starts at severity 1 and gains 1 for the one level down from the air, so the impact
 # is 2 x FALL_IMPACT_PER_LEVEL (10), a flat amount that meets the faller's toughness like any
 # blow (#5424). It reads as a level 1 blow (below the middle of level 1's range, 10 to 15). Hobb's
-# toughness is level 0, a gap of 1 and 25 percent off: 7.5, rounded up to 8. The hawk's is its
-# own level 1, a gap of 0 and 40 percent off: 6.
+# toughness is half a level, a gap of 0.5 and 32.5 percent off: 6.75, rounded up to 7. The hawk's
+# is its own level 1, a gap of 0 and 40 percent off: 6.
 FALL_FROM_THE_AIR = 2 * settings.FALL_IMPACT_PER_LEVEL
-FALL_ON_HOBB = 8
+FALL_ON_HOBB = 7
 FALL_ON_THE_HAWK = 6
 
 

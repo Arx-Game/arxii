@@ -376,7 +376,11 @@ def _spawn_construction_project(  # noqa: PLR0913
     from datetime import timedelta  # noqa: PLC0415
 
     from world.buildings.models import BuildingConstructionDetails  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
 
     now = timezone.now()
@@ -387,6 +391,7 @@ def _spawn_construction_project(  # noqa: PLR0913
     project = Project.objects.create(
         kind=ProjectKind.BUILDING_CONSTRUCTION,
         completion_mode=CompletionMode.SINGLE_THRESHOLD,
+        status=ProjectStatus.ACTIVE,
         owner_persona=acting_persona,
         started_at=now,
         time_limit=now + timedelta(days=30),

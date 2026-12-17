@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.row_inputs import RowByNumber
+from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from world.scenes.constants import SceneAction
 from world.scenes.services import broadcast_scene_message
-
-# Re-use the same NOT_IN_A_ROOM_MESSAGE constant (defined in rounds.py and checked here).
-NOT_IN_A_ROOM_MESSAGE = "You are not in a room."
+from world.stories.models import Beat
 
 # Repeated failure messages, extracted to satisfy S1192 (duplicate string literals).
 _NO_ACTIVE_SCENE_MSG = "There is no active scene here."
@@ -47,6 +48,8 @@ class StartSceneAction(Action):
     category: str = "scenes"
     target_type: TargetType = TargetType.AREA
 
+    inputs: ClassVar[dict[str, InputKind]] = {"name": Text(optional=True)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -62,7 +65,7 @@ class StartSceneAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -134,7 +137,7 @@ class FinishSceneAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -228,7 +231,7 @@ class GrantSceneGMAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -289,7 +292,7 @@ class MarkDecisiveCheckAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _active_scene_for_room(room)
         if scene is None:
@@ -454,8 +457,160 @@ class TruncatePrecaptureAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         scene = _active_scene_for_room(room)
         if scene is None:
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
         return scene
+
+
+# -- the telnet verbs of ``scene`` (#5350) ------------------------------------------------------
+
+
+def _all_beats(
+    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
+) -> Any:
+    return Beat.objects.all()
+
+
+@dataclass
+class GrantSceneGMByNameAction(GrantSceneGMAction):
+    """Grant GM status to a present, approved GM named on the line: the telnet verb, over
+    ``grant_scene_gm``."""
+
+    key: str = "grant_scene_gm_named"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"person": Text()}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return GrantSceneGMAction.execute(self, actor, context, target_name=kwargs["person"])
+
+
+@dataclass
+class ListPrecapturedAction(TruncatePrecaptureAction):
+    """List the poses captured before the scene began, oldest first. A listing."""
+
+    key: str = "list_precaptured"
+
+    inputs: ClassVar[dict[str, InputKind]] = {}
+
+
+@dataclass
+class DropPrecapturedAction(TruncatePrecaptureAction):
+    """Drop every captured pose before the one numbered in the listing."""
+
+    key: str = "drop_precaptured"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"position": Number(minimum=1)}
+
+
+@dataclass
+class MarkDecisiveBeatAction(MarkDecisiveCheckAction):
+    """Mark the next graded check as decisive for the beat numbered."""
+
+    key: str = "mark_decisive_beat"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _all_beats))}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return MarkDecisiveCheckAction.execute(self, actor, context, beat_id=kwargs["beat"].pk)
+
+
+@dataclass
+class CancelDecisiveAction(MarkDecisiveCheckAction):
+    """Cancel the decisive marker waiting on the scene."""
+
+    key: str = "cancel_decisive"
+
+    inputs: ClassVar[dict[str, InputKind]] = {}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return MarkDecisiveCheckAction.execute(self, actor, context, cancel=True)
+
+
+@dataclass
+class DecisiveStatusAction(Action):
+    """What decisive marker waits on the scene. A listing."""
+
+    key: str = "decisive_status"
+    name: str = "Decisive Marker"
+    icon: str = "gavel"
+    category: str = "scenes"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.scenes.decisive_check_services import get_pending_marker  # noqa: PLC0415
+
+        room = actor.location
+        scene = None if room is None else _active_scene_for_room(room)
+        if scene is None:
+            return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
+        marker = get_pending_marker(scene)
+        if marker is None:
+            return ActionResult(
+                success=True, message="No pending decisive-check marker on this scene."
+            )
+        beat = marker.beat
+        return ActionResult(
+            success=True,
+            message=(
+                f"Pending decisive marker: beat #{beat.pk} (risk: {beat.get_risk_display()}). "
+                "The next graded check will resolve it."
+            ),
+        )
+
+
+@dataclass
+class SceneStatusAction(Action):
+    """The scene here and its round, in one line. A listing."""
+
+    key: str = "scene_status"
+    name: str = "Scene Status"
+    icon: str = "info"
+    category: str = "scenes"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.scenes.constants import ACTIVE_SCENE_ROUND_STATUSES  # noqa: PLC0415
+        from world.scenes.models import SceneRound  # noqa: PLC0415
+
+        room = actor.location
+        if room is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        scene = _active_scene_for_room(room)
+        if scene is None:
+            return ActionResult(success=True, message="No active scene here.")
+        rnd = SceneRound.objects.filter(
+            room_id=room.pk, status__in=ACTIVE_SCENE_ROUND_STATUSES
+        ).first()
+        label = scene.name or "(unnamed)"
+        if rnd is None:
+            return ActionResult(success=True, message=f"Scene: {label}. No active round.")
+        return ActionResult(
+            success=True, message=f"Scene: {label}. Round {rnd.round_number} ({rnd.mode})."
+        )

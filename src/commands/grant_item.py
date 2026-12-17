@@ -14,13 +14,9 @@ lock is ``cmd:all()``; real authorization lives entirely in the Action.
 
 from __future__ import annotations
 
-from typing import Any
-
 from actions.definitions.items import GrantItemAction
 from commands.command import ArxCommand
-from commands.exceptions import CommandError
-
-_USAGE = "Usage: gm grant item <character>=<item template name>"
+from commands.syntax.forms import Form
 
 
 class CmdGrantItem(ArxCommand):
@@ -31,21 +27,10 @@ class CmdGrantItem(ArxCommand):
     there is no shop system to buy these from instead.
 
     Requires JUNIOR-tier GM trust or higher (or staff).
-
-    Usage:
-      gm grant item <character>=<item template name>
     """
 
     key = "gm grant item"
     locks = "cmd:all()"
     help_category = "Staff"
     action = GrantItemAction()
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        raw = (self.args or "").strip()
-        if "=" not in raw:
-            raise CommandError(_USAGE)
-        name, template_name = (part.strip() for part in raw.split("=", 1))
-        if not name or not template_name:
-            raise CommandError(_USAGE)
-        return {"target_name": name, "template_name": template_name}
+    forms = (Form("<target>=<template>", GrantItemAction),)

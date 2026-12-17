@@ -13,8 +13,9 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, Room
 from world.character_sheets.factories import CharacterSheetFactory
 from world.npc_services.expulsion_services import (
     active_bar_for,
+    bars_named,
     expel_character,
-    lift_expulsion_bar,
+    lift_bar,
 )
 from world.npc_services.models import ExpulsionBar
 from world.scenes.factories import PersonaFactory
@@ -92,13 +93,13 @@ class ExpelCharacterServiceTests(TestCase):
         expel_character(actor=self.actor, target=self.target, imposed_by=self.persona)
         self.assertIsNotNone(active_bar_for(self.room, self.target.character_sheet))
 
-        success, _message = lift_expulsion_bar(actor=self.actor, room=self.room, name="Disruptor")
+        ((bar, _label),) = bars_named(self.actor, self.room, "Disruptor")
+        success, _message = lift_bar(actor=self.actor, bar=bar)
         self.assertTrue(success)
         self.assertIsNone(active_bar_for(self.room, self.target.character_sheet))
 
     def test_lift_expulsion_bar_no_match(self):
-        success, _message = lift_expulsion_bar(actor=self.actor, room=self.room, name="Nobody")
-        self.assertFalse(success)
+        self.assertEqual(bars_named(self.actor, self.room, "Nobody"), [])
 
     def test_active_bar_for_returns_none_when_no_bar_exists(self):
         clean_room = ObjectDBFactory(

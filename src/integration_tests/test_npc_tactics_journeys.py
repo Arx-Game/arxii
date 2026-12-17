@@ -130,6 +130,10 @@ from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
 FULL_HEALTH = 100
+#: What a level 1 mook's plain blow (13, the middle of its 10 to 15 range) costs Hobb, a level 1
+#: fighter: his toughness is half of that level's points, half a level, so the gap table takes
+#: 32.5 percent off (40 at a gap of 0 and 25 at 1): 13 x 0.675 = 8.775, rounded to 9.
+BLOW_ON_HOBB = 9
 BARRIER = "Conjured Barrier"
 BATTERS = "{name} batters {barrier}."
 GIVES_WAY = "{barrier} gives way."
@@ -721,7 +725,7 @@ class AWaitingWolfMeetsACharge(_TheField):
         self.assertLess(
             self.row_index(self.hobb, met), self.row_index(self.hobb, "strikes Grey Wolf for")
         )
-        self.assertEqual(self.health(self.hobb), FULL_HEALTH - 10)
+        self.assertEqual(self.health(self.hobb), FULL_HEALTH - BLOW_ON_HOBB)
         self.assertLess(self.fresh(wolf).health, self.fresh(wolf).max_health)
 
 
@@ -882,7 +886,7 @@ class ABrokenBandit(_TheField):
         self.next_round()
         self.resolve()  # round 2: the blow lands; no retreat plan, no move, still here
 
-        self.assertEqual(self.health(hobb), FULL_HEALTH - 10)
+        self.assertEqual(self.health(hobb), FULL_HEALTH - BLOW_ON_HOBB)
         self.assertFalse(CombatOpponentMove.objects.filter(opponent=bandit, round_number=2))
         self.assertEqual(self.where(bandit), self.yard)
         self.assertEqual(self.fresh(bandit).status, OpponentStatus.ACTIVE)
@@ -893,7 +897,7 @@ class ABrokenBandit(_TheField):
         self.assertEqual(self.plan(bandit, 3).kind, OpponentMoveKind.RETREAT)
         self.assertShownRow(hobb, MOVES_TO.format(name="Bandit", position="Hall"))
         self.assertEqual(self.fresh(bandit).status, OpponentStatus.FLED)
-        self.assertEqual(self.health(hobb), FULL_HEALTH - 10)
+        self.assertEqual(self.health(hobb), FULL_HEALTH - BLOW_ON_HOBB)
 
     def test_a_cornered_bandit_fights(self) -> None:
         # Hobb at the Gate and Wren at the Tower: nowhere on the line is farther from both

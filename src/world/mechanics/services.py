@@ -29,6 +29,7 @@ from world.checks.levels import LevelTerm, levels_to_points
 from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
 from world.checks.services import difficulty_points, load_difficulty_tables
 from world.conditions.services import (
+    capability_points_for_tenths,
     condition_capability_contributions,
     thread_passive_capability_grants,
 )
@@ -83,6 +84,7 @@ from world.mechanics.models import (
     PropertyDamageModifier,
     TraitCapabilityDerivation,
 )
+from world.mechanics.property_reader import read_properties
 from world.mechanics.types import (
     AvailableAction,
     CapabilitySource,
@@ -1957,24 +1959,28 @@ def _get_condition_sources(
         # object don't materialize as CharacterModifier rows.
         return [], {}
     contributions = condition_capability_contributions(sheet)
-    debuffs: dict[int, int] = {}
+    debuff_tenths: dict[int, int] = {}
     for contribution in contributions:
-        if contribution.value < 0:
-            debuffs[contribution.capability_id] = (
-                debuffs.get(contribution.capability_id, 0) + contribution.value
+        if contribution.level_tenths < 0:
+            debuff_tenths[contribution.capability_id] = (
+                debuff_tenths.get(contribution.capability_id, 0) + contribution.level_tenths
             )
+    # A source's value is in check points, so a condition's tenths of a level are read on the
+    # CHECK curve here, once, and the sources of other kinds are weakened by the same points.
+    debuffs = {cap_id: capability_points_for_tenths(t) for cap_id, t in debuff_tenths.items()}
     sources = [
         CapabilitySource(
             capability_name="",  # Not needed for PK-based matching
             capability_id=contribution.capability_id,
-            value=contribution.value + debuffs.get(contribution.capability_id, 0),
+            value=capability_points_for_tenths(contribution.level_tenths)
+            + debuffs.get(contribution.capability_id, 0),
             source_type=CapabilitySourceType.CONDITION,
             source_name=contribution.condition_name,
             source_id=contribution.instance_id,
             effect_property_ids=sorted(contribution.property_ids),
         )
         for contribution in contributions
-        if contribution.value > 0
+        if contribution.level_tenths > 0
     ]
     sources.extend(
         CapabilitySource(
@@ -2065,7 +2071,12 @@ def _get_item_sources(
 
 
 def _item_source(item: ItemInstance, grant: ItemCapabilityGrant) -> CapabilitySource | None:
-    """The source ``grant`` gives on ``item``, or None when it gives nothing now."""
+    """The source ``grant`` gives on ``item``, or None when it gives nothing now.
+
+    A broken item (durability worn to 0) gives nothing, as a broken weapon deals no damage.
+    """
+    if item.is_broken:
+        return None
     value = item.capability_grant_value(grant)
     if value <= 0:
         return None
@@ -2079,6 +2090,17 @@ def _item_source(item: ItemInstance, grant: ItemCapabilityGrant) -> CapabilitySo
         effect_property_ids=sorted(
             row.property_id for row in item.template.cached_default_properties
         ),
+    )
+
+
+def perceiving_applications() -> list[Application]:
+    """Every application that says its capability is a way of perceiving (#5350): one with
+    ``way_of_perceiving`` set (seeing, following speech), the way ``movement_applications``
+    reads the ways of moving. Each carries its capability."""
+    return list(
+        Application.objects.exclude(way_of_perceiving="")
+        .select_related("capability")
+        .order_by("pk")
     )
 
 
@@ -2160,7 +2182,7 @@ def get_available_actions(
     actions: list[AvailableAction] = []
 
     for ci in challenge_instances:
-        property_ids = {row.property_id for row in ci.template.challenge_template_properties.all()}
+        property_ids = challenge_property_ids(ci.template)
         _match_approaches(character, ci, ci.template, property_ids, cap_id_to_sources, actions)
 
     actions.extend(_bare_object_actions(character, location, cap_id_to_sources))
@@ -2208,11 +2230,8 @@ def _build_action_for_source(  # noqa: PLR0913
     app: Application,
     source: CapabilitySource,
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None],
-) -> AvailableAction | None:
-    """Build the AvailableAction for one (approach, source) pair, or None if it is skipped."""
-    if not _source_meets_effect_requirements(app, approach, source):
-        return None
-
+) -> AvailableAction:
+    """Build the AvailableAction for one (approach, source) pair the gate already passed."""
     reasons: list[str] = []
     prereq_met = _evaluate_prerequisites(
         character,
@@ -2256,6 +2275,33 @@ def _build_action_for_source(  # noqa: PLR0913
     )
 
 
+def challenge_property_ids(template: ChallengeTemplate) -> set[int]:
+    """The properties a challenge carries: what an approach's target property is matched to."""
+    return {row.property_id for row in template.challenge_template_properties.all()}
+
+
+def approach_sources(
+    approach: ChallengeApproach,
+    property_ids: set[int],
+    cap_id_to_sources: dict[int, list[CapabilitySource]],
+) -> list[CapabilitySource]:
+    """The capability sources that open ``approach`` on a challenge carrying those properties.
+
+    The one gate on an approach, for a challenge in a room and for a mission's challenge option
+    alike: the approach's application has to aim at a property the challenge carries, and a
+    source of its capability (every kind the availability oracle lists, trained ability
+    included) has to meet the application's and the approach's effect-property requirements.
+    """
+    app = approach.application
+    if app.target_property_id not in property_ids:
+        return []
+    return [
+        source
+        for source in cap_id_to_sources.get(app.capability_id, [])
+        if _source_meets_effect_requirements(app, approach, source)
+    ]
+
+
 def _match_approaches(  # noqa: PLR0913
     character: ObjectDB,
     ci: ChallengeInstance,
@@ -2269,14 +2315,12 @@ def _match_approaches(  # noqa: PLR0913
 
     for approach in template.cached_approaches:
         app = approach.application
-        if app.target_property_id not in challenge_property_ids:
-            continue
-        for source in cap_id_to_sources.get(app.capability_id, []):
-            action = _build_action_for_source(
+        actions.extend(
+            _build_action_for_source(
                 character, ci, template, approach, app, source, cap_prereq_cache
             )
-            if action is not None:
-                actions.append(action)
+            for source in approach_sources(approach, challenge_property_ids, cap_id_to_sources)
+        )
 
 
 def _bare_object_actions(
@@ -2284,7 +2328,10 @@ def _bare_object_actions(
     location: ObjectDB,
     cap_id_to_sources: dict[int, list[CapabilitySource]],
 ) -> list[AvailableAction]:
-    """Synthesize AvailableActions from ObjectProperty tags on objects at *location*.
+    """Synthesize AvailableActions from the properties of objects at *location*.
+
+    A property counts however an object has it (``world.mechanics.property_reader``): a
+    stored ``ObjectProperty``, a persona tag, or a condition that grants it.
 
     The second availability source (#2503): a flammable torch with no authored
     ChallengeInstance still presents "Ignite" to a character with a generation
@@ -2294,14 +2341,18 @@ def _bare_object_actions(
     ``location.contents`` plus the location itself (a room can carry its own
     properties, e.g. "dark").
 
-    Query discipline: one ObjectProperty fetch, one Application fetch (with the
+    Query discipline: one property read (the shared reader), one Application fetch (with the
     default_template's approaches prefetched), one ChallengeInstance fetch for
     dedup — none of them inside a loop over objects/applications.
     """
     candidate_objs = [*location.contents, location]
     objects_by_id = {obj.id: obj for obj in candidate_objs}
 
-    property_ids_by_object = _object_property_ids(candidate_objs)
+    property_ids_by_object = {
+        obj_id: set(readings)
+        for obj_id, readings in read_properties(candidate_objs).items()
+        if readings
+    }
     if not property_ids_by_object:
         return []
 
@@ -2333,20 +2384,6 @@ def _bare_object_actions(
         )
 
     return actions
-
-
-def _object_property_ids(candidate_objs: list[ObjectDB]) -> dict[int, set[int]]:
-    """Batch-fetch ObjectProperty rows for *candidate_objs* in one query.
-
-    Returns a mapping of object pk -> set of property pks carried by that object.
-    """
-    object_properties = ObjectProperty.objects.filter(object__in=candidate_objs).select_related(
-        "property", "object"
-    )
-    property_ids_by_object: dict[int, set[int]] = {}
-    for op in object_properties:
-        property_ids_by_object.setdefault(op.object_id, set()).add(op.property_id)
-    return property_ids_by_object
 
 
 def _bare_object_candidate_applications(
@@ -2748,11 +2785,10 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
 
     Takes the inputs ``resolve_challenge`` takes: the modifiers gathered by
     ``_gather_challenge_modifiers`` (read at the active scene of ``instance``'s location,
-    else of ``location``, else of the character's own), the capability source's value added
-    once as ``_roll_modifiers`` adds it, the caller's own ``extra_modifiers`` (the points a
-    reaction passes ``resolve_challenge``), and the source's skill terms. An approach with an
-    action template is rolled on that template's check type, drawing from its consequence
-    pool, so the card reads those; any other approach reads its own check type and
+    else of ``location``, else of the character's own), the caller's own ``extra_modifiers``
+    (the points a reaction passes ``resolve_challenge``), and the source's skill terms. An
+    approach with an action template is rolled on that template's check type, drawing from its
+    consequence pool, so the card reads those; any other approach reads its own check type and
     ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
     nothing is announced.
 
@@ -2765,6 +2801,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         _gather_challenge_modifiers,
         capability_skill_terms,
     )
+    from world.mechanics.technique_casts import cast_link_points  # noqa: PLC0415
 
     check_type = _roll_check_type(approach)
     if loads is None:
@@ -2787,16 +2824,20 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         character,
         check_type,
         instance,
-        capability_source,
         extra_traits=extra_traits,
         bases=loads.base_breakdowns if loads is not None else None,
     )
+    if capability_source.source_type == CapabilitySourceType.TECHNIQUE:
+        # A cast's value is weighed by the check's authored links, as the roll weighs it.
+        extra_modifiers += cast_link_points(
+            check_type, capability_source.capability_id, capability_source.value
+        )
     return describe_check(
         character,
         check_type,
         points,
         rows,
-        extra_modifiers=capability_source.value + extra_modifiers,
+        extra_modifiers=extra_modifiers,
         breakdown=breakdown,
         extra_traits=extra_traits,
         value_table=loads.value_table if loads is not None else None,
@@ -2862,16 +2903,20 @@ def end_engagement(
     ).delete()
 
 
-def property_damage_bonus(target: ObjectDB, damage_type: DamageType | None) -> int:
+def property_damage_bonus(target: ObjectDB | None, damage_type: DamageType | None) -> int:
     """Sum PropertyDamageModifier.modifier_value for target's active Properties.
+
+    A property counts however the target has it: stored, tagged on its persona or granted by
+    an active condition (``world.mechanics.property_reader``).
 
     Matches rows keyed on the specific damage_type plus rows with a null
     damage_type (applies to all types). Returns 0 when target carries no
-    matching Property (may be negative when a modifier reduces damage).
+    matching Property (may be negative when a modifier reduces damage). An opponent with no
+    game object (a boss phase's) carries none.
     """
-    property_ids = list(
-        ObjectProperty.objects.filter(object=target).values_list("property_id", flat=True)
-    )
+    if target is None:
+        return 0
+    property_ids = list(read_properties([target])[target.pk])
     if not property_ids:
         return 0
     modifiers = PropertyDamageModifier.objects.filter(property_id__in=property_ids).filter(

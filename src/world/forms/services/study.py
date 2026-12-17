@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 import hashlib
 import random
 from typing import TYPE_CHECKING
@@ -129,24 +130,24 @@ def handle_for(result: LookResult, key: str) -> str:
     return hashlib.sha256(f"{result.pk}:{key}".encode()).hexdigest()[:16]
 
 
-def capability_value(sheet: CharacterSheet, sight: SightValues, name: str | None) -> int:
-    """The viewer's value on the capability ``name`` (a sight from ``sight``, any other read
+def capability_level(sheet: CharacterSheet, sight: SightValues, name: str | None) -> Decimal:
+    """The viewer's level on the capability ``name`` (a sight from ``sight``, any other read
     whole); 0 when it is not authored."""
     if name is None:
-        return 0
+        return Decimal(0)
     if name in SIGHT_CAPABILITY_NAMES:
         return sight.value(name)
     from world.conditions.models import CapabilityType  # noqa: PLC0415
-    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+    from world.conditions.services import get_effective_capability_level  # noqa: PLC0415
 
     capability = CapabilityType.objects.filter(name=name).first()
-    return 0 if capability is None else get_effective_capability_value(sheet, capability)
+    return Decimal(0) if capability is None else get_effective_capability_level(sheet, capability)
 
 
 def findable(sheet: CharacterSheet, sight: SightValues, finding: Finding) -> bool:
     """A finding with no required capability is open to anyone; one that needs a capability
     is closed to a viewer at 0 (rule 16: a sight at 0 reads nothing of its kind)."""
-    return finding.required is None or capability_value(sheet, sight, finding.required) > 0
+    return finding.required is None or capability_level(sheet, sight, finding.required) > 0
 
 
 def reading_level(
@@ -154,7 +155,7 @@ def reading_level(
 ) -> int:
     """The stored roll, raised by the viewer's capability for the finding, less its
     concealment."""
-    raised = sight_levels(capability_value(sheet, sight, finding.required))
+    raised = sight_levels(capability_level(sheet, sight, finding.required))
     return result.success_level + raised - finding.concealment()
 
 
@@ -610,6 +611,15 @@ def _study_identity(
     )
 
 
+def _empathy_level(value: int) -> Decimal:
+    """An Empathy specialization value as a level on the check curve: its skill points, read
+    on the CHECK rows (a specialization scales like a skill)."""
+    from world.checks.levels import points_to_level  # noqa: PLC0415
+    from world.traits.models import PointConversionRange, TraitType  # noqa: PLC0415
+
+    return points_to_level(PointConversionRange.calculate_points(TraitType.SKILL, value))
+
+
 def _empathy_value(viewer_sheet: CharacterSheet) -> int:
     from world.skills.models import CharacterSpecializationValue  # noqa: PLC0415
 
@@ -641,7 +651,10 @@ def _study_mood(
     if key is None:
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     result, _created = face_roll_once(key, target_sheet)
-    if result is None or result.success_level + sight_levels(empathy) <= READS_ABOVE:
+    if (
+        result is None
+        or result.success_level + sight_levels(_empathy_level(empathy)) <= READS_ABOVE
+    ):
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     persona = face.persona
     name = persona.name if persona is not None else target_sheet.character.key
@@ -855,7 +868,8 @@ def study_after_cast(participant: CombatParticipant, action: CombatRoundAction) 
 
     from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
     from actions.definitions.perception import look_target_visible  # noqa: PLC0415
-    from actions.prerequisites import CANNOT_SEE_MESSAGE, resolve_actor_sheet  # noqa: PLC0415
+    from actions.errors import TARGET_UNAVAILABLE_MESSAGE  # noqa: PLC0415
+    from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     room = participant.encounter.room
@@ -871,7 +885,7 @@ def study_after_cast(participant: CombatParticipant, action: CombatRoundAction) 
         outcome = (
             study_item(sheet, item, purpose=study.purpose, discreet=study.discreet)
             if item is not None
-            else StudyResult(success=False, message=CANNOT_SEE_MESSAGE)
+            else StudyResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
         )
     else:
         target = ObjectDB.objects.filter(pk=study.target_pk).first()

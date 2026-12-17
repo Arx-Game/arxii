@@ -598,7 +598,7 @@ describe('PersonaMenu', () => {
 
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'challenge' },
-      kwargs: { target: 10 },
+      kwargs: { target_persona_id: 10 },
     });
     expect(combatKeys.duelChallengesAll()).toEqual(['combat', 'duel-challenges']);
   });

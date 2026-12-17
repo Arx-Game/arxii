@@ -20,6 +20,7 @@ from actions.models import (
 )
 from actions.types import ActionContext, ActionResult, TargetType
 from evennia_extensions.factories import ObjectDBFactory
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.conditions.factories import ConditionTemplateFactory
 from world.distinctions.factories import DistinctionFactory
@@ -396,6 +397,8 @@ class AlluringVoiceTechniqueScenarioTests(TestCase):
             db_typeclass_path="typeclasses.characters.Character",
             location=room,
         )
+        CharacterSheetFactory(character=actor)
+        CharacterSheetFactory(character=target)
         technique = TechniqueFactory(name="Alluring Voice")
 
         enh = ActionEnhancement.objects.create(

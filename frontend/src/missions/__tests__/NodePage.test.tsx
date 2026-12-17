@@ -316,6 +316,9 @@ describe('NodePage graph controls', () => {
   it('copies the node and opens the copy', async () => {
     const user = userEvent.setup();
     vi.mocked(api.copyNode).mockResolvedValue({ ...OTHER_NODE, id: 77, key: 'siege-2' });
+    vi.mocked(api.getMissionNode).mockImplementation(async (id) =>
+      id === 77 ? { ...TRACK_NODE, id: 77, key: 'siege-2' } : TRACK_NODE
+    );
     render(<NodePage />, { wrapper: makeWrapper('/staff/missions/1/nodes/5') });
 
     await user.click(await screen.findByRole('button', { name: 'Copy node' }));
@@ -325,11 +328,16 @@ describe('NodePage graph controls', () => {
 
     expect(api.copyNode).toHaveBeenCalledWith(5, { new_key: 'siege-2' });
     await vi.waitFor(() => expect(api.getMissionNode).toHaveBeenCalledWith(77));
+    // The copy's page has rendered, so no update lands after the test ends.
+    expect(await screen.findByText('Node "siege-2"')).toBeInTheDocument();
   });
 
   it('copies the node and everything after it with a key prefix', async () => {
     const user = userEvent.setup();
     vi.mocked(api.copySubtree).mockResolvedValue({ ...OTHER_NODE, id: 88, key: 'b-siege' });
+    vi.mocked(api.getMissionNode).mockImplementation(async (id) =>
+      id === 88 ? { ...TRACK_NODE, id: 88, key: 'b-siege' } : TRACK_NODE
+    );
     render(<NodePage />, { wrapper: makeWrapper('/staff/missions/1/nodes/5') });
 
     await user.click(
@@ -343,5 +351,7 @@ describe('NodePage graph controls', () => {
 
     expect(api.copySubtree).toHaveBeenCalledWith(5, { new_key_prefix: 'b-' });
     await vi.waitFor(() => expect(api.getMissionNode).toHaveBeenCalledWith(88));
+    // The copy's page has rendered, so no update lands after the test ends.
+    expect(await screen.findByText('Node "b-siege"')).toBeInTheDocument();
   });
 });

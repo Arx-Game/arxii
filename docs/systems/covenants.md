@@ -702,21 +702,29 @@ covenant Action via `action.run()`, sharing the same service layer as the web vi
 
 | Subverb | Action key | Effect |
 |---|---|---|
-| `covenant [list]` | — | List the caller's memberships (hub) |
+| `covenant [list]` | `list_covenant_memberships` | List the caller's memberships (hub) |
 | `covenant engage [<covenant>]` | `engage_covenant_membership` | Engage a role for the current scene |
 | `covenant disengage [<covenant>]` | `disengage_covenant_membership` | Disengage a role |
 | `covenant leave [<covenant>]` | `leave_covenant` | Voluntarily end membership |
-| `covenant kick <char> [in <covenant>]` | `kick_covenant_member` | Rank-gated removal |
-| `covenant rank <char> <rank> [in <covenant>]` | `assign_covenant_rank` | Promote/demote a member |
-| `covenant transfer <char> [in <covenant>]` | `transfer_covenant_top_rank` | Transfer the top rank |
+| `covenant kick <target> [in <covenant>]` | `kick_covenant_member` | Rank-gated removal |
+| `covenant rank <target>=<rank> [in <covenant>]` | `assign_covenant_rank` | Promote/demote a member |
+| `covenant transfer <target> [in <covenant>]` | `transfer_covenant_top_rank` | Transfer the top rank |
 | `covenant standdown [<covenant>]` | `stand_down_battle_covenant` | Return a risen STANDING Battle covenant to dormancy |
 | `covenant deposit <amount> [in <covenant>]` | `deposit_covenant_funds` | Move coppers purse → covenant treasury (any active member, #2992) |
 | `covenant withdraw <amount> [in <covenant>]` | `withdraw_covenant_funds` | Move coppers treasury → purse (rank-gated, #2992) |
 
 Supply the covenant name when the character belongs to more than one. `standdown` is STANDING
 Battle covenants only; `engage`/`disengage` are gated by the same `can_engage_membership` logic
-the web uses. `deposit`/`withdraw` resolve the caller's own membership and pass it directly via
-the `membership` kwarg — see "Covenant Treasury" below. `CovenantError` subclasses surface as
+the web uses. Every action reads the covenant as one input (`OwnCovenant`,
+`actions/definitions/covenant_inputs.py`): the caller's own active membership, found by its
+covenant's name and, on the web, by the covenant's number under `covenant_id`. Left out, the
+caller's only membership is taken, and with several the caller is told to choose one. A member
+(`target`) is found by the face they swore under, a rank by name or number; the caller's own
+authority (`can_kick`, `can_manage_ranks`) is read inside the action and refused "You are not
+able to do that.". A named `in <covenant>` that is not the target's covenant is refused as
+not a valid target. `request-gm <covenant>=<message>` and `withdraw-gm-request [in <covenant>]`
+reach `request_gm_for_covenant` and `withdraw_group_story_request` the same way (the web
+withdraws by `request_id`). See "Covenant Treasury" below. `CovenantError` subclasses surface as
 `ActionResult(success=False)` with a `user_message`.
 
 ### Induction and Banner-Call Rise via CmdRitual

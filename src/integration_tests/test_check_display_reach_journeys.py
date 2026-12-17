@@ -228,7 +228,7 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
         """Regression for #5373. The edge note printed the picker's own label for the band."""
         with patch("world.checks.services.random.randint", return_value=95):
             told = self.telnet(
-                self.ravenna, "gm check Ysmay Tracking=daunting edge=a rope is rigged"
+                self.ravenna, "gm check Ysmay for Tracking=daunting edge=a rope is rigged"
             )
         self.assertIn(" [Edge makes it Tough: a rope is rigged]", told)
 
@@ -292,6 +292,8 @@ class ADisarmedTrapIsSeenByEveryoneInTheRoom(_ARollThatCanKill):
             consequence_pool=self.pool,
             disarm_check_type=self.check,
             detect_check_type=self.check,
+            # Seen by Kell: a disarm names a trap she sees here, never a hidden one by its number.
+            is_hidden=False,
         )
 
     def disarm(self):

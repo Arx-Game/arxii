@@ -25,6 +25,7 @@ from world.conditions.models import (
     ConditionStage,
     ConditionTemplate,
 )
+from world.conditions.services import capability_points_for_tenths
 from world.distinctions.models import DistinctionEffect
 from world.magic.constants import GiftKind
 from world.magic.models import (
@@ -403,7 +404,7 @@ def _add_others(page: PowerPage, ref: Reference) -> None:
         .order_by("trait__name")
     )
     effects = list(
-        ConditionCapabilityEffect.objects.filter(capability_id=capability.pk, value__gt=0)
+        ConditionCapabilityEffect.objects.filter(capability_id=capability.pk, level_tenths__gt=0)
         .select_related("condition", "stage__condition")
         .order_by("pk")
     )
@@ -441,7 +442,13 @@ def _add_others(page: PowerPage, ref: Reference) -> None:
     for effect in effects:
         template = effect.get_condition_template()
         ids = template_props.get(template.pk, set()) | stage_props.get(effect.stage_id, set())
-        strength = effect.value * ref.severity if effect.scales_with_severity else effect.value
+        # Every other row reads in check points, so the effect's tenths of a level become
+        # points here, the one conversion the oracles use.
+        strength = capability_points_for_tenths(
+            effect.level_tenths * ref.severity
+            if effect.scales_with_severity
+            else effect.level_tenths
+        )
         name = template.name
         if effect.stage_id is not None:
             name = f"{template.name} ({effect.stage.name})"

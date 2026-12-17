@@ -12,6 +12,7 @@ from world.species.models import (
     Species,
     SpeciesGiftGrant,
     SpeciesStatBonus,
+    SpeechFollowingBand,
 )
 
 
@@ -128,3 +129,11 @@ class LanguageTrainingConfigAdmin(admin.ModelAdmin):
     """Singleton tuning for weekly language training (#4090)."""
 
     list_display = ["__str__", "teacher_dp_per_session", "self_study_dp_per_session"]
+
+
+@admin.register(SpeechFollowingBand)
+class SpeechFollowingBandAdmin(admin.ModelAdmin):
+    """How well a listener follows speech at each level of hearing (#5350)."""
+
+    list_display = ["up_to_level_tenths", "band"]
+    ordering = ["up_to_level_tenths"]

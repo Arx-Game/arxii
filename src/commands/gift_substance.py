@@ -8,62 +8,24 @@ goes ahead past the soulfray warning.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
-from actions.constants import ActionBackend
+from actions.definitions.gift_substance import ConjureSubstanceAction, ListConjureOffersAction
 from commands.command import DispatchCommand
-
-if TYPE_CHECKING:
-    from actions.types import ActionRef
-
-
-_CONFIRM_SWITCH = "confirm"
+from commands.syntax.forms import Form
 
 
 class CmdConjure(DispatchCommand):
     """Conjure your gift's substance around you, with no technique.
 
-    Usage:
-        conjure                      (list your gifts and what each costs here)
-        conjure <substance>          (for example: conjure fire)
-        conjure/confirm <substance>  (go ahead past the soulfray warning)
+    Bare conjure lists your gifts and what each costs here. Name the substance to conjure it
+    (for example: conjure fire). The switch /confirm goes ahead past the soulfray warning.
 
     Each conjuring raises the Primum here by one step, for everyone while you stay. In a
     fight it is an immediate act, once a round, and not your action for the round.
     """
 
     key = "conjure"
-    switch_options = (_CONFIRM_SWITCH,)
-    takes_switches = True
     locks = "cmd:all()"
-
-    def func(self) -> None:
-        """Bare ``conjure`` lists; anything else dispatches."""
-        if not (self.args or "").strip():
-            self._list_offers()
-            return
-        super().func()
-
-    def _list_offers(self) -> None:
-        from world.magic.services.substance import conjure_offers  # noqa: PLC0415
-
-        offers = conjure_offers(self.caller)
-        if not offers:
-            self.msg("You hold no gift whose substance you can conjure.")
-            return
-        for offer in offers:
-            if offer.plan.conjures:
-                self.msg(f"Your gift: {offer.plan.label} ({offer.cost_line} here)")
-            else:
-                self.msg(f"Your gift: {offer.plan.label} ({offer.cost_line})")
-
-    def resolve_action_ref(self) -> ActionRef:
-        from actions.types import ActionRef  # noqa: PLC0415
-
-        return ActionRef(backend=ActionBackend.REGISTRY, registry_key="conjure_substance")
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        return {
-            "substance": self.args.strip(),
-            "confirm_soulfray_risk": _CONFIRM_SWITCH in (self.switches or []),
-        }
+    forms = (
+        Form("", ListConjureOffersAction),
+        Form("<gift>", ConjureSubstanceAction),
+    )

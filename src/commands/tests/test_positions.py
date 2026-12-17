@@ -14,6 +14,14 @@ from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
 
+def _text(args: tuple) -> str:
+    """The line a command said: a reported result arrives as ``(text, options)``."""
+    if not args:
+        return ""
+    first = args[0]
+    return first[0] if isinstance(first, tuple) else first
+
+
 class CmdPositionTests(TestCase):
     def _caller(self, room):
         # No CharacterSheet attached (mirrors world/areas/positioning/tests/test_take_position.py):
@@ -27,7 +35,7 @@ class CmdPositionTests(TestCase):
         cmd.args = args
         cmd.raw_string = f"position {args}"
         messages: list[str] = []
-        cmd.msg = lambda *a, **kw: messages.append(a[0] if a else "")  # noqa: ARG005
+        cmd.msg = lambda *a, **kw: messages.append(_text(a))  # noqa: ARG005
         cmd.func()
         return messages
 
@@ -118,7 +126,7 @@ class CmdPositionTests(TestCase):
 
         messages = self._run(caller, "nowhere")
 
-        assert any("No such position" in m for m in messages)
+        assert any("'nowhere' not found." in m for m in messages)
 
     def test_unique_prefix_resolves_position(self):
         room = ObjectDBFactory(
@@ -155,7 +163,7 @@ class CmdPositionPlaceTests(TestCase):
         cmd.switches = switches
         cmd.raw_string = f"position/{'/'.join(switches)} {args}"
         messages: list[str] = []
-        cmd.msg = lambda *a, **kw: messages.append(a[0] if a else "")  # noqa: ARG005
+        cmd.msg = lambda *a, **kw: messages.append(_text(a))  # noqa: ARG005
         cmd.func()
         return messages
 
@@ -214,7 +222,7 @@ class CmdPositionPlaceTests(TestCase):
 
         messages = self._run(staff, "notanassignment", ["place"])
 
-        assert any("Usage: position/place" in m for m in messages)
+        assert any("position place <target>=<position>" in m for m in messages)
 
     def test_non_co_located_target_not_found(self):
         room = ObjectDBFactory(

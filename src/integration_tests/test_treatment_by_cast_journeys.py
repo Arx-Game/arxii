@@ -41,7 +41,7 @@ from world.scenes.factories import SceneFactory
 from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
-from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory, ensure_level_ladder
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
 from world.vitals.models import CharacterVitals, Wound
@@ -58,6 +58,7 @@ class _AldoHealsIlseByCasting(JourneyCase):
         super().setUp()
         # A heal reads its amount from the healing range at its level (#5424).
         seed_level_seam_tables()
+        ensure_level_ladder()  # and its level is its rating read on the check ladder
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)
@@ -224,7 +225,7 @@ class TwoHealersOfferToTreatOneWound(JourneyCase):
         self.watch(self.hollis, self.orrin, self.sefa)
 
     def offer(self, healer) -> int:
-        self.telnet(healer, "treat Sefa 1")
+        self.telnet(healer, "treat Sefa=1")
         request = SceneActionRequest.objects.get(
             initiator_persona__character_sheet=healer.sheet_data
         )
@@ -276,7 +277,7 @@ class OfferingToTreatACharacterWithATwoWordName(JourneyCase):
         listed = self.telnet(self.hollis, "treat Sefa Marrow")
         self.assertIn("Treatable conditions on Sefa Marrow:", listed)
 
-        offered = self.telnet(self.hollis, "treat Sefa Marrow 1")
+        offered = self.telnet(self.hollis, "treat Sefa Marrow=1")
 
         self.assertIn("You offer to treat Sefa Marrow for Torn Shoulder", offered)
         self.assertEqual(SceneActionRequest.objects.count(), 1)
@@ -317,9 +318,9 @@ class AnAcceptedOfferTheTreatmentRefuses(JourneyCase):
     def test_the_refusal_reaches_her_and_the_offer_stays_open(self) -> None:
         """Regression for #5363. The refused acceptance answered 500, and the offer was left
         marked accepted in memory, so a retry did nothing."""
-        self.telnet(self.hollis, "treat Sefa 1")
+        self.telnet(self.hollis, "treat Sefa=1")
         first = SceneActionRequest.objects.get()
-        self.telnet(self.hollis, "treat Sefa 1")
+        self.telnet(self.hollis, "treat Sefa=1")
         second = SceneActionRequest.objects.exclude(pk=first.pk).get()
         with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")):
             self.assertEqual(self.accept(first).status_code, 200)

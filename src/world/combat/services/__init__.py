@@ -237,6 +237,7 @@ from world.combat.services.declarations.social_check import (
 )
 from world.combat.services.declarations.strike import (
     declare_strike,
+    declare_strike_thing,
     strike_weapon_options,
 )
 from world.combat.services.declarations.succor import (
@@ -803,6 +804,7 @@ __all__ = [
     "declare_parley",
     "declare_rally",
     "declare_strike",
+    "declare_strike_thing",
     "declare_succor",
     "declare_taunt",
     "declare_use_item",

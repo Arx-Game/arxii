@@ -1,0 +1,78 @@
+"""Journeys for the ``mission`` command's forms (#1349, #5350).
+
+``mission resolve``, ``pick``, ``vote``, ``invite`` and the rest are typed in their own
+journeys (``test_granting_and_staging_journeys``, ``test_mission_option_results_journeys``,
+``test_trials_journeys``). This one types the lines they do not: the journal under both its
+spellings, a mission or invite number that is not the player's, the notice board, the
+opportunities listing, abandoning a run, and the usage lines a line that fits no form gets.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock, patch
+
+from integration_tests.harness import JourneyCase
+from world.missions.constants import MissionStatus
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.missions.models import MissionInstance
+from world.missions.services.run import staff_assign_mission
+
+
+class ThePlayersMissions(JourneyCase):
+    def setUp(self) -> None:
+        super().setUp()
+        square = self.make_room("The Square")
+        self.ysmay = self.make_player("Ysmay", room=square)
+        self.hobb = self.make_player("Hobb", room=square)
+        template = MissionTemplateFactory(name="Carry a letter")
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        self.run = staff_assign_mission(template, self.ysmay)
+
+    def test_the_journal_lists_the_run_bare_and_as_list(self) -> None:
+        for line in ("mission", "mission list"):
+            told = self.telnet(self.ysmay, line)
+            self.assertIn(f"[#{self.run.pk}] Carry a letter", told)
+        self.assertIn("(none)", self.telnet(self.hobb, "mission"))
+
+    def test_a_mission_that_is_not_hers_reads_as_one_nobody_runs(self) -> None:
+        mine = self.telnet(self.ysmay, f"mission beat {self.run.pk}")
+        self.assertIn("Carry a letter", mine)
+        unknown = self.telnet(self.hobb, f"mission beat {self.run.pk}")
+        self.assertEqual(unknown, f"'{self.run.pk}' not found.")
+        self.assertEqual(self.telnet(self.hobb, "mission beat 999999"), "'999999' not found.")
+
+    def test_a_run_is_abandoned_by_its_holder(self) -> None:
+        self.assertIn("not found", self.telnet(self.hobb, f"mission abandon {self.run.pk}"))
+        told = self.telnet(self.ysmay, f"mission abandon {self.run.pk}")
+        self.assertIn(f"You abandon Carry a letter (#{self.run.pk}).", told)
+        self.assertEqual(
+            MissionInstance.objects.get(pk=self.run.pk).status, MissionStatus.ABANDONED
+        )
+
+    def test_there_is_no_notice_board_in_a_plain_room(self) -> None:
+        self.assertIn("There is no notice board here.", self.telnet(self.ysmay, "mission take 1"))
+
+    def test_the_opportunities_listing_answers_when_nothing_is_on_offer(self) -> None:
+        told = self.telnet(self.hobb, "mission opportunities")
+        self.assertIn("Opportunities", told)
+
+    def test_a_line_that_fits_no_form_shows_the_usage(self) -> None:
+        for line, expected in (
+            ("mission frobnicate", "mission resolve <mission>"),
+            ("mission resolve", "mission resolve <mission>"),
+            (f"mission resolve {self.run.pk}", "'option' must be a whole number of 1 or more."),
+        ):
+            self.assertIn(expected, self.telnet(self.ysmay, line))
+
+    def test_a_report_style_off_the_list_is_refused_with_the_list(self) -> None:
+        told = self.telnet(self.ysmay, f"mission report {self.run.pk} style=boastful")
+        self.assertIn("'style' must be one of: ", told)
+        self.assertIn("embellished", told)
+
+    def test_help_prints_the_generated_usage(self) -> None:
+        session = MagicMock(protocol_key="telnet")
+        session.protocol_flags = {"SCREENWIDTH": {0: 78}, "SCREENHEIGHT": {0: 100}}
+        with patch.object(self.ysmay.sessions, "get", return_value=[session]):
+            told = self.telnet(self.ysmay, "help mission")
+        self.assertIn("mission invite <target> to <mission>", told)
+        self.assertIn("mission tale <mission>=<tale>", told)

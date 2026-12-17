@@ -5,8 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
+from actions.inputs.binding import bind_inputs
 from actions.prerequisites import Prerequisite
-from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType
+from actions.types import ActionAvailability, ActionContext, ActionResult, TargetType, character_of
+from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.scenes.reachability import UnreachableError
 from world.scenes.thread_services import InteractionThreadError
 
@@ -14,8 +17,9 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.constants import ActionCategory, TargetKind
+    from actions.inputs.kinds import InputKind
+    from actions.inputs.requirements import Requirement
     from actions.models import ActionEnhancement, ActionTemplate
-    from actions.types import TargetFilters
     from flows.scene_data_manager import SceneDataManager
 
 
@@ -43,13 +47,6 @@ class Action:
         icon: Icon identifier for frontend context menus.
         category: Grouping category (e.g., "perception", "combat").
         target_type: What kind of target this action operates on.
-        objectdb_target_kwargs: Names of kwargs whose ``*_id`` form (e.g., ``target_id``)
-            should be resolved by the ``execute_action`` inputfunc from int → ObjectDB
-            before dispatch. Names listed here are the *resolved* names — the inputfunc
-            looks for ``<name>_id`` on the wire and passes ``<name>=<ObjectDB>`` to
-            the action. Kwargs not listed here are passed through raw (so actions
-            using non-ObjectDB pks like ``outfit_id`` are not eaten by the resolver).
-            Default: empty — opt-in per action.
     """
 
     key: str
@@ -58,7 +55,6 @@ class Action:
     category: str
     target_type: TargetType
     target_kind: TargetKind | None = None
-    target_filters: TargetFilters | None = None
     action_category: ActionCategory | None = None
 
     # Tempo: when True, dispatching this action inside an active scene round costs a
@@ -83,23 +79,16 @@ class Action:
     # row that holds no key. Empty for actions that are not ActionTemplate-backed.
     template_name: str = ""
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset()
-    # Kwargs that carry a persona id aimed at a character. ``check_availability`` refuses any
-    # of them that names a face the character is not wearing now, with the one look refusal
-    # line (#5403). An action that also reads an integer ``target`` as a persona id (the persona
-    # menu sends it so) adds ``"target"``. A character already resolved (telnet) is
-    # never checked. Give checks its recipient's face itself, with its own neutral line.
-    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
-    # ``<name>_persona_id`` kwargs this action resolves itself. Every other one named for an
-    # ``objectdb_target_kwargs`` entry reaches the action as the character under ``<name>``
-    # (``actions.target_resolution.web_action_kwargs``, #5403).
-    persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset()
+    # What the action takes, by kwarg name (#5350). ``bind_inputs`` finds each one, checks it
+    # against its shape and refuses with a shared line, inside ``run()`` and on the round
+    # declaration path. Empty means the action reads its kwargs as it always has.
+    inputs: ClassVar[dict[str, InputKind]] = {}
+    # What the actor must have for the act at all (a capability), checked beside the inputs.
+    needs: ClassVar[tuple[Requirement, ...]] = ()
+
     # Kwargs holding the sheet number (or numbers) of someone who need not be here. A web
     # number that would say who is under another face is read as one nobody has (#5403).
     unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset()
-    # Set on a GM tool whose GM gate runs before it reads a target: its web dispatch names
-    # people wherever they are (#5403).
-    gm_gated_targets: ClassVar[bool] = False
     required_input_names: ClassVar[frozenset[str]] = frozenset()
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -190,17 +179,6 @@ class Action:
 
         return ActionTemplate.objects.for_action(key=self.key, name=self.template_name)
 
-    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """The refusal line when a persona id in ``kwargs`` is a face not worn now (#5403).
-
-        The one gate every persona-id-taking action goes through: ``check_availability`` (so
-        ``run()``, the persona menu and the availability reads all agree) and the round
-        declaration path, which skips ``run()``.
-        """
-        from actions.target_resolution import persona_not_worn_refusal  # noqa: PLC0415
-
-        return persona_not_worn_refusal(actor, kwargs, self.persona_target_kwargs)
-
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
         """Whether this action is meaningful for bound inputs, separately from permission."""
         return True
@@ -223,10 +201,6 @@ class Action:
                 Availability with pending inputs does not authorize execution.
         """
         kwargs = (context or {}).get("kwargs", {})
-        not_worn = self.persona_not_worn_refusal(actor, kwargs)
-        if not_worn is not None:
-            # Alone: any other reason would tell the asker something about who stands there.
-            return ActionAvailability(action_key=self.key, available=False, reasons=[not_worn])
         if not pending_inputs.issubset(self.required_input_names):
             message = "Pending inputs must be declared by the action."
             raise ValueError(message)
@@ -311,7 +285,7 @@ class Action:
         payload = ActionResultPayload(
             actor=actor,
             action_key=self.key,
-            target=context.kwargs.get("target"),
+            target=character_of(context.kwargs.get("target")),
             success=result.success,
             message=result.message or "",
         )
@@ -400,7 +374,8 @@ class Action:
         from flows.emit import emit_event  # noqa: PLC0415
         from flows.events.payloads import ActionIntentPayload  # noqa: PLC0415
 
-        original_target = context.kwargs.get("target")
+        # A person bound under ``target`` is read here as the character behind them.
+        original_target = character_of(context.kwargs.get("target"))
         intent = ActionIntentPayload(actor=actor, action_key=self.key, target=original_target)
         stack = emit_event(EventName.ACTION_INTENT, intent, location=actor.location)
         if stack.was_cancelled():
@@ -411,6 +386,53 @@ class Action:
         if intent.target is not original_target:
             context.kwargs["target"] = intent.target
         return None
+
+    def _bind_inputs(self, context: ActionContext, actor: ObjectDB | None) -> ActionResult | None:
+        """The one check of what the action was given, before the intent event (#5350).
+
+        Returns the failed result carrying the shared refusal line, or None once each declared
+        input is found and checked and ``context.kwargs`` holds the bound values. An action that
+        declares nothing, and an account-authorized call with no actor, skip it. A flow that
+        swaps the target during the intent event is not the actor's choice and is not refused.
+        """
+        if actor is None or not (self.inputs or self.needs):
+            return None
+        try:
+            bound = bind_inputs(self, actor, context.kwargs)
+        except InputRefused as refusal:
+            return self._emit_result(
+                actor, context, ActionResult(success=False, message=refusal.user_message)
+            )
+        context.kwargs.update(bound)
+        return None
+
+    def _execute_or_refuse(self, actor: ObjectDB | None, context: ActionContext) -> ActionResult:
+        """``execute()``, where a refusal it raises reads as a failed result, not a traceback."""
+        try:
+            result = self.execute(actor, context=context, **context.kwargs)
+        except (InteractionThreadError, UnreachableError) as error:
+            # UnreachableError (#3787 Task 4) is the telnet sibling of the REST
+            # submit_pose 400: create_interaction/record_interaction refuse a
+            # tagged persona who cannot receive the row before anything is
+            # written. str(error) is the player-facing detail; venue_hint is
+            # the actionable half (spec decision 4) -- the REST refusal ships
+            # it as a separate `hint` field, so append it here to give telnet
+            # the same direction (#3787 Task 8). Guarded against duplication:
+            # a caller that omits `message` gets venue_hint back as str(error)
+            # too, so only append when the two actually differ.
+            message = str(error)
+            hint = error.venue_hint
+            if hint and hint != message:
+                message = f"{message} {hint}"
+            result = ActionResult(success=False, message=message)
+        except ModifierConfigError:
+            # An authored row the act reads is missing or lies past the level ladder (#5350).
+            # Staff read why in the log; the player is told, in the shared line, that it
+            # cannot be done now. Nothing leaves the action as a traceback.
+            log_missing_row(self.key, actor)
+            refusal = InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NOT_SET_UP)
+            result = ActionResult(success=False, message=refusal.user_message)
+        return result
 
     def run(
         self,
@@ -464,9 +486,10 @@ class Action:
 
         self._apply_enhancements(context, actor, enhancements)
 
-        cancelled = self._emit_intent(context, actor)
-        if cancelled is not None:
-            return cancelled
+        # The inputs are checked first, then the intent event fires (#5350).
+        early_refusal = self._bind_inputs(context, actor) or self._emit_intent(context, actor)
+        if early_refusal is not None:
+            return early_refusal
 
         # Enforce prerequisites against the final (post-enhancement) kwargs.
         # run() is the single telnet+web chokepoint; prerequisites read kwargs
@@ -476,7 +499,7 @@ class Action:
         if actor is not None:
             availability = self.check_availability(
                 actor,
-                target=context.kwargs.get("target"),
+                target=character_of(context.kwargs.get("target")),
                 context={"kwargs": context.kwargs, "scene_data": sdm},
                 pending_inputs=frozenset(),
             )
@@ -499,23 +522,7 @@ class Action:
                 return self._emit_result(actor, context, cost_failure)
 
         # Execute with potentially modified kwargs
-        try:
-            context.result = self.execute(actor, context=context, **context.kwargs)
-        except (InteractionThreadError, UnreachableError) as error:
-            # UnreachableError (#3787 Task 4) is the telnet sibling of the REST
-            # submit_pose 400: create_interaction/record_interaction refuse a
-            # tagged persona who cannot receive the row before anything is
-            # written. str(error) is the player-facing detail; venue_hint is
-            # the actionable half (spec decision 4) -- the REST refusal ships
-            # it as a separate `hint` field, so append it here to give telnet
-            # the same direction (#3787 Task 8). Guarded against duplication:
-            # a caller that omits `message` gets venue_hint back as str(error)
-            # too, so only append when the two actually differ.
-            message = str(error)
-            hint = error.venue_hint
-            if hint and hint != message:
-                message = f"{message} {hint}"
-            context.result = ActionResult(success=False, message=message)
+        context.result = self._execute_or_refuse(actor, context)
 
         # Run post-effects
         for effect in context.post_effects:

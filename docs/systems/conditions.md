@@ -50,7 +50,7 @@ from world.conditions.types import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `ConditionCategory` | High-level groupings (damage-over-time, buff, debuff, etc.) | `name`, `description`, `display_order`, `alters_behavior`, `self_shakeable`. Helpful or harmful is not the category's. Each `ConditionTemplate` carries its own `is_negative` (#5568): whether the condition is harmful to its bearer. It sets the colour of the bearer's row and the tone of the line they are told, and it is what a ward's reaction condition and the `only_negative` option of `clear_all_conditions` check |
-| `CapabilityType` | Actions that conditions can restrict/enhance | `name`, `description`, `innate_baseline` (int, default 0 — the ladder position every character starts from before modifiers/conditions; #2704, ADR-0164) |
+| `CapabilityType` | Actions that conditions can restrict/enhance | `name`, `description`, `innate_level_tenths` (default 0; 10 is level 1, the level every character starts from before modifiers and conditions; #5350, ADR-5350-B), `breathable_conditions` (reverse of `ConditionTemplate.breathed_with`) |
 | `CheckType` | Check types that receive bonuses/penalties | `name`, `description` |
 | `DamageType` | Damage types for dealing/resisting | `name`, `description`, `resonance` (OneToOne to `mechanics.ModifierTarget`), `color_hex`, `icon` |
 
@@ -522,7 +522,7 @@ ADR-0158.
 ### Held breath (#4741, ADR-4741-A) [BUILT & WIRED]
 
 A condition that lasts only while its bearer holds her breath: a smoke form, being underwater.
-Three fields on `ConditionTemplate` (admin fieldset "Held Breath"):
+Four fields on `ConditionTemplate` (admin fieldset "Held Breath"):
 
 - **`holds_breath`** - on application (single and bulk, new or refreshed) the bearer rolls
   `BreathHoldConfig.check_type` at `target_difficulty` (`breath_hold_rounds`), and the outcome
@@ -533,6 +533,15 @@ Three fields on `ConditionTemplate` (admin fieldset "Held Breath"):
 - **`breath_runs_out_condition`** - applied when the hold expires on its own, in combat
   (`_process_duration_and_progression`) or settled (`settled_effects_tick`), through
   `_breath_ran_out`. Never applied when she breathes. Underwater -> Drowning.
+- **`breathed_with`** (#5350, ADR-5350-B) - the `CapabilityType` that breathes what the condition
+  holds out (water breathing for being underwater). `breathes_it(target, template)` is true when
+  the bearer's effective level in it is above 0. For such a bearer the condition still lands and
+  still ends, but `_rounds_for_application` makes no breath roll and `_breath_ran_out` applies
+  nothing, so a water breather is never drowned. Unset means nobody breathes it: a smoke form costs
+  every bearer her breath. Species water breathing arrives as a benefit condition carrying a
+  capability effect (`SpeciesGiftGrant.benefit_condition`), so it reaches this level like any
+  other condition. `breathed_with` is SET_NULL, null and blank; staff set it on the water
+  conditions in the admin (no row is authored by the code).
 - **`breaks_held_breath`** - when this condition lands (its resist roll failed or absent), the
   bearer breathes: `take_breath` ends every held-breath condition on her. A Coughing condition
   with a resist check is a coughing fit she can roll to avoid.
@@ -587,75 +596,99 @@ TEAM_BUFF_LANE_CAP_PERCENT)`. `target_level` resolves generically — a PC targe
 `docs/systems/magic.md`'s "The Damage Identity" section for the full lane composition
 (vow-keyed stacking, the clamp, the execute ramp) and ADR-0158.
 
-### Capability value ladder (#2704, ADR-0164)
+### Capability levels on the check curve (#5350, ADR-5350-B) [BUILT & WIRED]
 
-Every `CapabilityType.innate_baseline` and every effective capability value share
-**one deliberately uncapped ladder**:
+A capability is a level on the one check curve, counted in tenths of a level. This replaces the
+#2704 ladder (ADR-0164: 5 an unimpaired mortal, 0 blocked, uncapped above), which is
+superseded in part.
 
-| Value | Meaning |
-|-------|---------|
-| 0 | Blocked |
-| 1-3 | Impaired |
-| 5 | Unimpaired mortal |
-| 8-12 | Gifted |
-| 25+ | Greater supernatural |
-| 100+ | Mythic |
+| Column | Reads as |
+|--------|----------|
+| `CapabilityType.innate_level_tenths` | The level every character has before conditions: 10 is level 1, the unimpaired mortal. Granted and specialty capabilities leave it 0. |
+| `ConditionCapabilityEffect.level_tenths` | Levels the effect adds, signed: -10 is one level down, +5 half a level up. |
+| `LightingCapabilityEffect.level_tenths` | What the room's felt lighting adds, per lighting and capability. |
+| `CapabilityPowerConfig.power_per_level` | Power that adds one level to a technique or thread grant. |
 
-Uncapped above 100 on purpose — a high enough value must let a being do what is
-flatly impossible for a mortal; an upper cap would foreclose that on principle.
-**The ladder itself is a code-independent design ruling (ADR-0164 D1)** — it is
-true regardless of what any given `CapabilityType` row currently holds. The
-*baseline value* for a specific capability, by contrast, is **authored content**
-(a `CapabilityType.innate_baseline` row maintained as a fixture in the content
-repo, not a code constant), and its current state varies by environment:
+`get_effective_capability_level` is the one sum, and every source adds points (owner ruling
+2026-12-16: "Every source of a capability adds points, and the total is turned into a level
+once"). The conditions' `level_tenths` and the room's lighting tenths are turned into points by
+`capability_points_for_tenths` (a negative number is the mirror of the positive one); the
+`CharacterModifier` rows, thread grants, a pull and the best carried item already are points. The
+sum is read once, by `capability_level_from_points`: the innate level plus
+`world.checks.levels.points_to_level` of the sum, floored at 0. A sheetless opponent
+(`capability_level_from_conditions`) runs through the same function. Because the curve is not a
+straight line, a condition of +1 level next to 5 points of distinction reads as the level 15
+points reach, not as one level plus half a step. `get_effective_capability_value` reads
+that level back as check points with `capability_value_at_level`, so "above 0" still means "can
+attempt" and `HasCapability(name, minimum=1)` is unchanged. A level that needs a CHECK row the
+table lacks raises `ModifierConfigError` (ADR-5350-C).
 
-- The three capacities code actually references —
-  `FoundationalCapability.AWARENESS`/`MOVEMENT`/`LIMB_USE`
-  (`world/conditions/constants.py`) — are *intended* to sit at 5 (the ladder's
-  unimpaired-mortal anchor) once their content rows are rescaled, but as of this
-  change most environments still carry `innate_baseline = 1` for them: the
-  rescale to 5 is a separate content-repo fixture commit, not something this
-  arxii change performs. `world.vitals.seeds.ensure_foundational_capabilities()`
-  seeds a *freshly created* row at 5, but for a pre-existing row only ever
-  *raises* it when it's below 1 (to 1, never to 5) — a safety net against an
-  unset baseline incapacitating everyone, not a normalizer onto the ladder.
-- `sight` and `hearing` are **not** existing `FoundationalCapability` constants,
-  and no code *logic* reads them — they are new `CapabilityType` rows being
-  authored as content alongside this change (content-repo fixture, not this
-  codebase), not existing foundational capacities on par with the three above.
-  The only mention of either name anywhere in `src/` is the authoring guidance
-  in `CapabilityType.innate_baseline`'s `help_text` (`world/conditions/models.py`,
-  copied verbatim into migration `0025_alter_capabilitytype_innate_baseline_and_more`)
-  — an instruction telling a content author what value to use when the rows are
-  authored, not an assertion that the rows already exist.
-- Granted/specialty capabilities (magic-adjacent, techniques-only — e.g.
-  `perception`, `at_will_shifting`) default `innate_baseline` to 0, per the
-  model field's own default (`world/conditions/models.py`).
+**A repeat read costs no query (#5350).** Every act declares a capability need, so the sum runs on
+every say and every step. Each term comes from a list kept in memory: the active conditions from
+the character's condition handler (`character.conditions.current()`), each condition's and stage's
+effect rows from the template's `cached_capability_effects`, and the `CharacterModifier` rows from
+the sheet's `cached_modifiers` (`PrunedCachedProperty`, filled in one query with the target
+joined in). A modifier's `expires_at` is compared on every read, never cached. Writers drop the
+lists: a `ConditionInstance` write drops the handler (`PopsParentRowsMixin`); a
+`ConditionCapabilityEffect` write drops its owner's `cached_capability_effects`
+(`related_cache_fields`); a `CharacterModifier` save, delete, bulk create, queryset delete or a
+cascade from its `ModifierSource` drops the sheet's `cached_modifiers`
+(`CharacterModifier.parent_cached_rows`). Nothing is torn down on a read: a lapsed in-game-time
+condition is left out of the sum, and its teardown stays with the next `get_active_conditions` read.
 
-**Blocking a capability is emergent arithmetic, never a boolean flag (D2).** A
-`ConditionCapabilityEffect.value` sized to the tier it must beat drives the sum
-toward (and `get_effective_capability_value`'s `max(0, …)` floor catches it at) 0:
+**Blocking is arithmetic, never a flag.** A condition effect negative enough to take the level
+to 0 blocks the capability; a smaller one only lowers it. Staff author the number and no tier
+names exist in code. See ADR-0164 D2, which stands.
 
-| Tier | Magnitude | Beats |
-|------|-----------|-------|
-| Mundane | `-20` | Mortal and gifted (a greater supernatural walks out of it) |
-| Potent | `-100` | Everything below mythic |
-| Absolute | `-1000` (reserved) | Mythic-defeating effects only |
+**Old columns.** `CapabilityType.innate_baseline`, `ConditionCapabilityEffect.value` and
+`CapabilityPowerConfig.power_per_doubling` were copied at "5 old points are one level"
+(`0205_capability_levels_expand`, `0206_capability_levels_copy`). Nothing reads them. They stay
+one release and the drop waits on branch `5350-contract-capability-columns` (ADR-5350-H).
 
-E.g. Grappled (mundane, `-20`) stops a mortal or gifted character but not a
-greater-supernatural one; Frozen/Unconscious (potent, `-100`) stops everything
-short of mythic. See `docs/adr/0164-capability-value-ladder-and-emergent-blocking.md`
-for the full rationale and the rejected alternatives (a `blocks` boolean column;
-rescaling to a 0-100 percentage).
+The `world.checks` app's `CheckTypeCapabilityModifier` reads the level through a different lens
+for a check roll: the levels the capability stands above or below its innate level, as points at
+the holder's level (`capability_points_from_innate`). See `docs/systems/checks.md`, "Authoring
+guardrail" and "Weight calibration".
 
-The `world.checks` app's `CheckTypeCapabilityModifier` reads this ladder through a
-different lens for check-roll contribution — see `docs/systems/checks.md`'s
-"Authoring guardrail" and "Weight calibration" sections for the deviation-from-
-baseline scoring (D3) and the weight-calibration rule (D4).
+**Foundational capabilities.**
+`SPEECH`, `SIGHT` and `HEARING` are foundational too (#5350, `FoundationalCapability`,
+  seeded by `ensure_foundational_capabilities` at one level, 10 tenths). Acts declare the
+  capability they need (`Action.needs`, `HasCapability`): `say`, `whisper` and `mutter` need
+  speech, `get`, `give` and giving coins need limb use, walking an exit and `travel` need
+  movement, `look` and `look_at_item` need sight; `pose`, `emit` and `ooc` need none. A
+  foundational capability no `CapabilityType` row names reads as the innate level
+  (`FOUNDATIONAL_CAPABILITY_NAMES`), as `can_act` already reads a missing awareness row, so an
+  unseeded database refuses nobody; the Required content panel lists the missing rows. A
+  refusal is the shared line "You are not able to do that." plus one reason per foundational
+  capability, never a number: "Doing that needs awareness.", "Moving needs mobility.",
+  "Handling things needs working hands.", "Speaking needs a voice.", "Looking needs sight.",
+  "Following speech needs hearing." (`RefusalReason.NEEDS_*`, picked by `HasCapability` from the
+  capability's name); any other capability reads "<Act> needs <capability>.". `look` and
+  `look_at_item` declare `HasWayOfPerceiving(sight)` (#5350): sight, or any capability an
+  `Application` marks `way_of_perceiving` (`mechanics.services.perceiving_applications`) above 0
+  after the room's lighting, so any sense satisfies `look` and shows the ordinary view. Half a level of speech still speaks, since capability gates the attempt
+  and the check sets how hard it is. Hearing is read by `speech_band_for`
+  (`world/species/language_services.py`), see `docs/systems/species.md`.
 
-### Capability magnitude curve — geometric scaling with contextual power (#2708, ADR-0169) [BUILT & WIRED]
+### Lighting lowers a capability by degrees; a flight ward has a level (#5350) [BUILT & WIRED]
 
-Two independent things changed on top of the ADR-0164 ladder above: (1) condition
+`get_effective_capability_level` adds one more term to the innate level and the conditions:
+`world.locations.capability_effects.lighting_level_tenths(room, capability)`, the
+`LightingCapabilityEffect.level_tenths` (tenths of a level, unique per lighting and capability)
+for the room's felt lighting (`felt_exposure(room, stat_key=StatKey.LIGHTING)`, which already
+shelters lighting behind walls). Dim light can take half a level off sight and pitch dark the
+whole level because staff author those rows; a capability or a lighting with no row is not
+moved, and a level below 0 floors at 0. A flight ward is `PositionEdge.flight_ward_level`: the
+aerial mirror carries it to the air over the edge and `flight_passes(edge, flight_level)` lets a
+flier through only when `flight_level - ward > 0`. A character's flying level is the best
+effective level among the capabilities of her flying sources (`traversal.flight_level_of`); a
+creature or a character with no flying source of her own flies at `baseline_flight_level()`, the
+innate level of the MOVEMENT capability row (`innate_level_tenths` 10 reads as level 1); a missing
+MOVEMENT row is a configuration error, listed on the Required content page.
+
+### Capability magnitude curve: power adds levels (#2708, ADR-0169, reshaped by #5350, ADR-5350-B) [BUILT & WIRED]
+
+Two independent things changed on top of the capability levels above: (1) condition
 capability effects now honour a severity flag that previously existed but was silently
 ignored, and (2) both the technique-grant and thread-passive-grant magnitude formulas
 became power-driven curves instead of flat/linear arithmetic. See
@@ -666,8 +699,8 @@ the full decision record, the rejected alternatives, and the stark-power design 
 .scales_with_severity` (inherited from the shared `ConditionOrStageEffect` abstract
 base, migration `conditions/0007`) always existed as a column, but before #2708 every
 reader of `ConditionCapabilityEffect` ignored it. Now all three value-aggregating
-readers honour it identically — `effect.value * instance.effective_severity` when the
-flag is set, else the pre-existing `effect.value * current_stage.severity_multiplier`
+readers honour it identically — `effect.level_tenths * instance.effective_severity` when the
+flag is set, else the pre-existing `effect.level_tenths * current_stage.severity_multiplier`
 fallback for a staged condition (never both — `effective_severity` already folds the
 stage multiplier in):
 
@@ -676,25 +709,24 @@ stage multiplier in):
   consumer)
 - `conditions.views._aggregate_capability_effects` (the character-summary API endpoint)
 
-**Technique capability grants curve geometrically.**
+**Technique capability grants: power adds levels.**
 `TechniqueCapabilityGrant.calculate_value(*, effective_power=None, config=_UNSET)`
-(`world/magic/models/techniques.py`) computes:
+(`world/magic/models/techniques.py`) takes `base_value` as check points, reads it as the level
+those points reach, adds `intensity_multiplier * power / power_per_level` levels, and reads the
+result back as points (`grant_points_from_power`, `capability_levels_from_power` in
+`world.magic.services.capability_curve`):
 
 ```
-value = round(base_value * 2 ** (intensity_multiplier * power / power_per_doubling))
+value = value_at_level(points_to_level(base_value) + intensity_multiplier * power / power_per_level)
 ```
 
-when a `CapabilityPowerConfig` singleton (`world/magic/models/power_config.py`, pk=1,
-`power_per_doubling` default 10) exists, via
-`world.magic.services.capability_curve.apply_capability_curve`. With **no config row**,
-`calculate_value` falls back unchanged to the pre-#2708 additive shape (`base_value +
-intensity_multiplier * power`) — the feature is turned on by staff tuning a config row
-into existence, not by this code deploying. `intensity_multiplier` is **retired as an
-additive term** and repurposed as the curve's exponent sensitivity; a grant authored at
-the default `0` is inert under the curve (`2**0 == 1`) and stays byte-identical to its
-pre-#2708 value. `apply_capability_curve` never returns less than `base_value` — power
-is a pure empowerment axis; impairment stays the conditions layer's job (a negative
-`ConditionCapabilityEffect`), never this curve's.
+when a `CapabilityPowerConfig` singleton (`world/magic/models/power_config.py`, pk=1) exists.
+With **no config row** the curve is off and `calculate_value` returns the additive shape
+(`base_value + intensity_multiplier * power`): staff turn the feature on by tuning a row into
+existence. `intensity_multiplier` is the grant's sensitivity; a grant at the default `0` is flat.
+The curve never returns less than `base_value`; impairment stays the conditions layer's job (a
+negative `ConditionCapabilityEffect`). The old doubling (`2 ** (... / power_per_doubling)`) is
+retired.
 
 **Thread-passive tier-0 CAPABILITY_GRANT rows curve the same way**, via
 `ThreadPullEffect.capability_grant_value` (new field, #2708; default `1` reproduces the
@@ -1307,14 +1339,15 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
 (combat docs, Steadying).
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
 
-- **Break Free.** `attempt_break_free` refuses a second try with the action engine's cooldown
-  message (`ActionDispatchError.ANTI_SPAM_COOLDOWN`): one try a turn inside a fight or scene round, else one every
+- **Break Free.** `attempt_break_free` refuses a second try with the shared "That cannot be done now." and a reason
+  (`attempt_refusal`): "Break Free is still on cooldown for <N> seconds." outside turns, "Break Free has
+  already been tried this turn." inside a fight or scene round, which has no clock). The limit is one try a turn inside a fight or scene round, else one every
   `FREEFORM_RESIST_COOLDOWN_SECONDS` (`resist_attempt_spent`, `stamp_resist_attempt`,
   `last_resist_attempt_at`). The combat tick (`in_combat_tick=True`) has no limit.
 - **Rally is limited apart.** `rally_attempt_spent` and `stamp_rally_attempt` use
   `ConditionInstance.last_rally_attempt_at`, so a Rally and the bearer's Break Free never block each
   other. In a scene round the limit is one Rally a round for each helper, kept as an `is_rally`
-  declaration that costs no action. A refused second Rally reads the same cooldown message.
+  declaration that costs no action. A refused second Rally reads the same refusal ("Rally is still on cooldown for <N> seconds." or "Rally has already been tried this turn.").
 - **A fight takes the Rally over.** When a fight is on for the helper or the target, `RallyAction`
   declares the combat Rally instead, whatever the target carries, and ignores `condition_id`. A
   helper outside the fight joins it first (`join_and_declare_rally`); a refused join or declaration

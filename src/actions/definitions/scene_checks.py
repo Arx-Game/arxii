@@ -33,14 +33,21 @@ from django.db import transaction
 from django.utils import timezone
 
 from actions.base import Action
+from actions.definitions.invoke_inputs import invocation_choice, invoke_inputs
+from actions.definitions.row_inputs import RowByNumber
+from actions.definitions.scene_check_inputs import CatalogCheck
+from actions.inputs.kinds import Choice, InputKind, Record, Target, Text
+from actions.inputs.shapes import RealPerson
 from actions.prerequisites import (
     HasCharacterSheetPrerequisite,
     MinimumGMLevelPrerequisite,
     Prerequisite,
 )
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from world.checks.constants import CheckCallTargetStatus
+from world.checks.models import CheckCall
 from world.gm.constants import GMLevel
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import InteractionMode
 
 if TYPE_CHECKING:
@@ -65,9 +72,8 @@ def _resolve_target_sheets(raw_targets: Any) -> list[CharacterSheet]:
 
     Mirrors ``_resolve_gm_target`` (``gm_adjudication.py``)'s dual-shape handling but
     for a list: telnet always passes resolved ``ObjectDB``s; the REST dispatch path
-    passes raw ints (#2163/#3070 note -- ``objectdb_target_kwargs`` only auto-resolves
-    a single websocket ``_id``-suffixed kwarg, never a list). Deduplicates by sheet pk
-    and silently drops anything that doesn't resolve to a sheeted character.
+    passes raw ints (#2163/#3070 note -- a list of numbers is not an input). Deduplicates by
+    sheet pk and silently drops anything that doesn't resolve to a sheeted character.
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
@@ -707,3 +713,177 @@ class ProposeCheckAction(Action):
             scene=scene,
         )
         return ActionResult(success=True, message=f"Proposal for {proposed_name!r} sent to staff.")
+
+
+# -- the telnet verbs of ``check`` (#5350) -----------------------------------------------------
+
+
+def _pending_calls(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The check calls still waiting on the actor's answer."""
+    return CheckCall.objects.filter(
+        targets__target_sheet=actor.character_sheet,
+        targets__status=CheckCallTargetStatus.PENDING,
+    )
+
+
+_PENDING_CALL = Record(RowByNumber(CheckCall, _pending_calls))
+
+
+def _invoke_web_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The Call on favor the bound ``invoke`` and ``line`` make, under the keys the checks read."""
+    choice = invocation_choice(kwargs)
+    if choice is None:
+        return {}
+    return {"invoke_being_id": choice.being_id, "invoke_line": choice.player_line}
+
+
+def _band(kwargs: dict[str, Any]) -> str:
+    """The band typed, or Normal when the line left it out."""
+    band = kwargs.get("band")
+    return DifficultyChoice.NORMAL.value if band is None else DifficultyChoice(band).value
+
+
+@dataclass
+class ListCatalogChecksAction(Action):
+    """The catalog checks matching a word, or all of them. A listing."""
+
+    key: str = "list_catalog_checks"
+    name: str = "Find a Check"
+    icon: str = "search"
+    category: str = "checks"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"term": Text(optional=True)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.checks.catalog_invocation import (  # noqa: PLC0415
+            render_catalog_listing,
+            search_catalog,
+        )
+
+        query = str(kwargs.get("term") or "")
+        matches = search_catalog(query, owner_sheet=actor.character_sheet)
+        return ActionResult(success=True, message=render_catalog_listing(query, matches))
+
+
+@dataclass
+class RollCatalogCheckAction(SceneSelfCheckAction):
+    """Roll a catalog check on yourself, at a band, with a Call on favor if you name a being."""
+
+    key: str = "roll_catalog_check"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "check": Record(CatalogCheck(own=True)),
+        "band": Choice(DifficultyChoice, optional=True),
+        **invoke_inputs(),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return SceneSelfCheckAction.execute(
+            self,
+            actor,
+            context,
+            check_type_ref=str(kwargs["check"].pk),
+            difficulty=_band(kwargs),
+            **_invoke_web_kwargs(kwargs),
+        )
+
+
+@dataclass
+class ProposeCatalogCheckAction(ProposeCheckAction):
+    """Propose a check the catalog lacks: its name and what it is for."""
+
+    key: str = "propose_catalog_check"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"proposal": Text(), "intent": Text()}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return ProposeCheckAction.execute(
+            self,
+            actor,
+            context,
+            proposed_name=kwargs["proposal"],
+            intent=kwargs["intent"],
+            situation_text=kwargs["intent"],
+        )
+
+
+@dataclass
+class AnswerCallAction(AnswerCheckCallAction):
+    """Answer a GM's call for a check, with a Call on favor if you name a being."""
+
+    key: str = "answer_call"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"call": _PENDING_CALL, **invoke_inputs()}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return AnswerCheckCallAction.execute(
+            self, actor, context, call_id=kwargs["call"].pk, **_invoke_web_kwargs(kwargs)
+        )
+
+
+@dataclass
+class DeclineCallAction(DeclineCheckCallAction):
+    """Decline a GM's call for a check."""
+
+    key: str = "decline_call"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"call": _PENDING_CALL}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return DeclineCheckCallAction.execute(self, actor, context, call_id=kwargs["call"].pk)
+
+
+@dataclass
+class CallCatalogCheckAction(CallForCheckAction):
+    """Call for a catalog check from people who are here."""
+
+    key: str = "call_catalog_check"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "check": Record(CatalogCheck(own=False)),
+        "targets": Target(RealPerson(GMLevel.JUNIOR, anywhere=False), many=True),
+        "band": Choice(DifficultyChoice, optional=True),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return CallForCheckAction.execute(
+            self,
+            actor,
+            context,
+            check_type_ref=str(kwargs["check"].pk),
+            difficulty=_band(kwargs),
+            targets=[character_of(each) for each in kwargs["targets"]],
+        )

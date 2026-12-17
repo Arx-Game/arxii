@@ -11,6 +11,7 @@ from typing import ClassVar
 
 from actions.definitions.collect_food import CollectFoodAction
 from commands.command import ArxCommand
+from commands.syntax.forms import Form
 
 
 class CmdHarvest(ArxCommand):
@@ -18,13 +19,10 @@ class CmdHarvest(ArxCommand):
 
     Stand where a field is. Collection rolls a check; a bad roll loses some
     (or all) of the haul, and a full granary caps what lands.
-
-    Usage:
-      harvest
     """
 
     key = "harvest"
     aliases: ClassVar[list[str]] = []
     locks = "cmd:all()"
     help_category = "General"
-    action = CollectFoodAction()
+    forms = (Form("", CollectFoodAction),)

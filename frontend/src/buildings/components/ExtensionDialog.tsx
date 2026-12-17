@@ -36,7 +36,7 @@ export function ExtensionDialog({
   const valid = Number.isInteger(added) && added > 0;
 
   const submit = () => {
-    runAction('start_building_extension', { room_id: anchorRoomId, added_budget: added });
+    runAction('start_building_extension', { room_id: anchorRoomId, units: added });
     setAddedBudget('');
     onOpenChange(false);
   };

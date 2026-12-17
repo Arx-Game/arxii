@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from actions.definitions.alterations import ResolveAlterationAction
+from actions.definitions.alterations import ResolveAlterationAction, ScarVisibility
 from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
 from world.magic.constants import (
     MIN_ALTERATION_DESCRIPTION_LENGTH,
@@ -87,7 +87,7 @@ class ResolveAlterationActionTests(TestCase):
             weakness_magnitude=1,
             resonance_bonus_magnitude=1,
             social_reactivity_magnitude=0,
-            is_visible_at_rest=False,
+            is_visible_at_rest=ScarVisibility.NO,
         )
 
         self.assertTrue(result.success, result.message)
@@ -119,7 +119,7 @@ class ResolveAlterationActionTests(TestCase):
         )
 
         self.assertFalse(result.success)
-        self.assertIn("no open pending alteration", result.message or "")
+        self.assertIn("not found", result.message or "")
 
     def test_rejects_non_open_pending(self):
         pending = self._open_pending()
@@ -132,7 +132,7 @@ class ResolveAlterationActionTests(TestCase):
         )
 
         self.assertFalse(result.success)
-        self.assertIn("no open pending alteration", result.message or "")
+        self.assertIn("not found", result.message or "")
 
     def test_library_validation_failure_mismatch_tier(self):
         pending = self._open_pending(tier=AlterationTier.MARKED)
@@ -182,7 +182,7 @@ class ResolveAlterationActionTests(TestCase):
         )
 
         self.assertFalse(result.success)
-        self.assertIn("library entry is required", result.message or "")
+        self.assertIn("not found", result.message or "")
 
     def test_handles_alteration_resolution_error(self):
         pending = self._open_pending()

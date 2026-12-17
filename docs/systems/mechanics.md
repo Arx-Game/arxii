@@ -643,11 +643,26 @@ condition severity and condition duration; the admin refuses any other kind.
 (`world/mechanics/effect_targets.py`) returns an `OpponentFacts` (`world/mechanics/types.py`):
 - A property is had when the target has a stored `ObjectProperty` row, when the template or the
   current stage of one of its active conditions grants it (the same route
-  `PropertyRequirement._granted_by_condition` reads), or, for a player character, when its primary
-  persona carries it as a tag (`CharacterSheet.has_property`).
+  `PropertyRequirement._granted_by_condition` reads), or, for a player character, when the persona
+  it presents as carries it as a tag (`CharacterSheet.has_property`).
 - A condition is had when the target holds an active instance of the template. Active is the
   conditions app's own meaning: not suppressed and not past an in-game expiry.
 - It is four bounded queries however many conditions the target holds, and nothing for no object.
+
+**The shared property reader and its caches (#5350).** `read_property(holder, prop)` and
+`read_properties(holders)` (`world/mechanics/property_reader.py`) answer "does this holder carry
+that property, at what value, and does it show" for a stored `ObjectProperty` row, a tag on the
+persona the holder presents as, and a property listed by the template or current stage of an
+active condition. `Character.has_property(name)` and `CharacterSheet.has_property(prop)` read
+through it. A repeat read costs no query: the lists are kept on the rows the identity map holds
+(`cached_object_properties` on the object, `cached_properties` on `Persona`, `ConditionTemplate`
+and `ConditionStage`), and a holder or template read cold is filled in one query for all the cold
+rows. `ObjectProperty` is a `PopsParentRowsMixin`, so every write to it drops the object's list.
+The three `properties` many-to-manys are plain auto-through tables with no `save()` on write, so
+each writer calls `forget_listed_properties(...)` after it writes: the admin `save_related` of
+`ConditionTemplateAdmin` (template and its stages), `ConditionStageAdmin` and `PersonaAdmin`, the
+power builder's condition property ticks and the Soulfray stage builder. A new writer of any of
+the three does the same; a bare `.add()` or `.set()` leaves a list already read stale.
 
 **When it reads.** The facts are read only when an opponent-scoped target exists
 (`opponent_targets_exist(targets)`); with none in the game no opponent is looked at.
@@ -774,6 +789,80 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
   fight already in progress.
 
+## Things take damage (#5350) [BUILT & WIRED]
+
+A door, a wall or a conjured barrier is tough when it holds an `ObjectProperty` whose `Property`
+has a `PropertyDurability` row; the property's value is its toughness level, and the row's
+optional `resistance_profile` makes it weak or strong to a damage type
+(`ResistanceProfileEntry.extra_levels`) and to area strikes (`ResistanceProfile.area_extra_levels`).
+`ObjectDamage` (one row per object, keyed on it) holds `damage_taken` and a `broken_at` stamp.
+It is play state, never authored. The pool is the toughness level's value on the HEALTH lane
+(`thing_pool`); an undefined level raises `ModifierConfigError`.
+
+`world.combat.services.thing_damage` is the one seam: `thing_toughness_level`, `thing_pool`,
+`damage_thing` (adds, stamps `broken_at` when the pool is spent), `reset_thing_damage`,
+`recoil_damage` (0 against a thing no tougher than the striker, else the middle of the damage
+range at the gap), `things_to_strike(room)` (what a fight may name) and `strike_thing`.
+`strike_thing` makes no attack roll (a thing cannot defend itself, so the blow lands as a
+critical hit, `landed_as_critical`) and rolls the impact against the thing's toughness; damage
+is never below 1. A bare hand pays recoil as health (`apply_resolved_damage(..., lethal=False)`),
+a weapon pays it as durability wear (`strike_cost`). A mundane Strike that lands on an opponent
+tougher than the striker costs her the same way (`land_strike`, toughness read as the impact roll
+reads it); a strike made with a technique, at a thing or a person, never does (owner ruling
+2026-12-16). A strike that empties the pool resolves each live
+`ChallengeInstance` embodied by the thing (`is_active` cleared), which opens a conjured wall.
+`standing_level` lets something else hold the toughness: an exit's `ExitBarsDetails.level`.
+`toughness_level(target, ..., is_area=)` takes a `CombatOpponent`, a `CharacterSheet` or a thing.
+
+Where it is used:
+
+- `BreakExitAction` (`door break <exit>`): standing bars take the blows first and dissolve when
+  the pool empties (the pool starts over); with no bars the door's durability property is the
+  toughness and an emptied pool clears the lock. Nothing is unbreakable: an exit with neither is tough by the default durability row
+  (below).
+  The tier wear and the break-in deed happen on the strike that breaks something.
+- The conjured barrier (`create_obstacle`): its prop holds the "Conjured Barrier" property at the
+  template's severity level, so attacks break it. The authored "Smash Through" approach is gone
+  from the seeded content (staff retire the authored row).
+- A fight round: `strike <thing>` / `combat_strike_thing` (`declare_strike_thing`) sets
+  `CombatRoundAction.volatile_object_target` with the Strike maneuver and no opponent; the round
+  calls `strike_thing`.
+- A pull declared in a scene (`SceneActionPullDeclaration.charged_flat_bonus`) reaches damage and
+  toughness outside a fight (`scene_pull_level_terms`), never a roll.
+
+### Repair is a project (#5350)
+
+`repair <thing>` (`StartStructureRepairAction`, key `start_structure_repair`, web `thing_id`)
+opens a `STRUCTURE_REPAIR` project (`world.room_features.services.start_structure_repair`) for a
+thing in the room that has taken damage. Any thing the actor sees is found (`ThingInRoom`; a
+person is not a thing); one that has taken none is refused with "That is not a valid target. The
+gate is not damaged.", and the web picker lists it greyed. The owner or a tenant
+of the room opens it; anyone else is refused with "You are not able to do that.". What the
+project is funded to and how long it has are columns on the thing's `PropertyDurability` row,
+`repair_threshold` and `repair_days`, so staff author them with the toughness. `StructureRepairDetails`
+(one per project, `damage` FK to the `ObjectDamage` pool, `applied_at` claim) mirrors
+`ShipRepairDetails`; `complete_structure_repair` is registered `success_only` and empties
+`damage_taken` and `broken_at` exactly once, so a repair that lapses unfunded changes nothing.
+Funding is the ordinary `project/donate`. Destroyed bars are rebuilt through the defense
+installation project, never this kind. `PropertyDurability.default_level` is the toughness of a
+thing that holds no durable property of its own (set on the one default property, "Unreinforced Thing", `DEFAULT_DURABILITY_PROPERTY_NAME`). `default_durability()` in `thing_damage.py` reads it and raises when the row or its level is missing, and the Required content page lists it. `thing_durability`, `_durable_property` and `thing_toughness_level` fall back to it, so `things_to_strike` offers every object that is not a person and has not broken.
+
+### Locks carry a level (#5350)
+
+An exit's lock is two columns on `ExitProfile`: `is_locked` and `lock_level` (default 1). Read and
+write them through `evennia_extensions.services.exits.is_locked` / `set_locked`; the Evennia
+Attribute `locked` is no longer read (migration 0206 copied it onto the columns). `PickLockAction`
+rolls against `difficulty_points(lock_level)`; unlocking leaves the level as it was, and a break
+that empties the pool clears `is_locked` only.
+
+A blow skips the attack roll against a target that cannot defend itself (`cannot_defend`:
+awareness 0, or movement and limb use both 0) and for a ranged blow from the target's own
+position (`needs_no_attack_roll`, `world.combat.services.defenselessness`). Only the first lands
+as a critical hit (owner ruling 2026-12-16, "Critical only if defenseless"): a point-blank blow at
+a target that can still defend lands as an ordinary hit, the outcome a plain success gives
+(`landed_without_roll`, `landed_as_hit`; for an NPC's missile, `undefended_level`).
+`capability_level_from_conditions` reads a sheetless opponent's capability level.
+
 ## Capability sources [BUILT & WIRED]
 
 `get_capability_sources_for_character` (`services.py`) is the availability oracle: one
@@ -794,6 +883,17 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   Read from cached rows: a repeat read makes no query. The agency oracle
   (`world.conditions.services.get_effective_capability_value`) adds the best item value per
   capability (`item_capability_values`). See items.md "Capability grants".
+
+**One gate on an approach (#5350).** `approach_sources(approach, property_ids, cap_id_to_sources)`
+(`services.py`) is the only place that says whether a capability source opens an approach: the
+approach's application has to aim at a property the challenge carries
+(`challenge_property_ids(template)`), and the source has to meet the application's and the
+approach's effect-property requirements. A challenge in a room (`_match_approaches`) and a
+mission's challenge option (`world.missions.services.challenge_options`) both go through it, so
+trained ability (`TRAIT` sources) counts on a mission beat, and an approach whose property the
+challenge lacks is offered on neither. A mission also lets a character whose standing capability
+value is above 0 in, which counts the innate level and thread grants the oracle does not list,
+and offers an `is_default` approach to everyone who passes the property check.
 
 ## API Endpoints
 
@@ -831,7 +931,7 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
 
 ---
 
-## Power Builder (#5066 item 8)
+## Power Builder (#5066 item 8) [BUILT & WIRED]
 
 A superuser admin page for "I want people to be able to do X": one page per `Application`.
 `web/admin/power_builder/` (`views.py`: `power_builder`, `power_builder_pick`,
@@ -848,8 +948,9 @@ A superuser admin page for "I want people to be able to do X": one page per `App
   never stored. Strength at reference: a technique is
   `TechniqueCapabilityGrant.calculate_value(effective_power=power)` and one level better
   `scaled_strength(value, 2)`; trained ability `TraitCapabilityDerivation.calculate_value(trait)`;
-  a condition its value times severity when it scales with severity, else its value; a
-  distinction `DistinctionEffect.get_value_at_rank(rank)`.
+  a condition its `level_tenths` times severity when it scales with severity, else its
+  `level_tenths`, read as check points through `capability_points_for_tenths` (#5350) so every
+  row compares in one unit; a distinction `DistinctionEffect.get_value_at_rank(rank)`.
 - **Techniques that do it** - every technique granting the capability and carrying the needed
   property: gift and path (the paths whose `PathGiftGrant.starter_techniques` list it, else "no
   path"; a minor gift is labelled), its properties as ticks, the grant's base and per power,
@@ -857,7 +958,7 @@ A superuser admin page for "I want people to be able to do X": one page per `App
   and a "remove grant" tick (also on the near misses that grant it) that deletes the
   `TechniqueCapabilityGrant` on save.
 - **Other ways to do it** - every `TraitCapabilityDerivation`, every `ConditionCapabilityEffect`
-  with a positive value (its condition template's properties as ticks, once per condition) and
+  with a `level_tenths` above 0 (its condition template's properties as ticks, once per condition) and
   every `DistinctionEffect` whose target's `target_capability` is the capability, with
   strength, "N physical fatigue" (`MovementConfig.dodge_fatigue_cost`, field default without a
   row), and whether it does the application ("no property", or no strength at this reference).
@@ -930,3 +1031,30 @@ All models registered with search, filters, and `list_select_related` for perfor
 - `ModifierTargetAdmin` - Filterable by category and active status, editable `display_order` and `is_active`
 - `ModifierSourceAdmin` - Shows source type and display, `raw_id_fields` for FKs
 - `CharacterModifierAdmin` - Custom display methods for character name and modifier target (since `modifier_target` is a derived property), `list_select_related` through full source chain
+
+## Retrying a challenge (#5350, ADR-5350) [BUILT & WIRED]
+
+Every `ChallengeTemplate` carries two flags, both off by default (owner ruling 2026-12-15): a
+failed attempt can be tried again, and the limit is per character.
+
+- **`once_per_scene`** - a character may attempt the challenge instance once per scene. The wait
+  is scene memory, never a table: `challenge_resolution._note_attempt` starts a keyed wait in the
+  room's `line_cooldowns` (`world.narrative.line_cooldowns`, key `challenge_attempt_key`, kind
+  `CHALLENGE_ATTEMPT`, sized by `CHALLENGE_ATTEMPT_MINUTES`), `_attempt_waiting` reads it, and
+  `Scene.finish_scene` forgets it (`_forget_scene_memory`), so the next scene allows one. An
+  instance with no location, or a room with no `line_cooldowns`, is not limited.
+- **`once_ever`** - a `CharacterChallengeRecord` row for the character and instance ends it for
+  good. The old unique constraint on the record is gone (migration `0213_challenge_retry_limits`),
+  so a character may hold several records of one instance when neither flag is set.
+- Both refuse with the one line "Character has already resolved this challenge." The flags key on
+  the instance, so a reaction, stunt or held-ground pass that mints a fresh instance each time is
+  not limited. No authored template sets either flag yet (`[ABSENT]`: staff set `once_ever` where
+  a challenge should end after one try).
+- **A failure can wear the tool.** `EffectType.WEAR_ITEM` ("Wear the item used") takes the
+  consequence effect's `damage_amount` as the wear, and `_wear_item` calls
+  `decrement_item_durability` on the `ResolutionContext.used_item` (the ITEM source's
+  `ItemInstance`). No item, no durability tracking or an amount of 0 applies nothing. A tool at 0
+  durability is kept in hand and grants nothing: `mechanics.services._item_source` skips a broken
+  item, so it opens no approach.
+
+Journey: `src/integration_tests/test_challenge_retries_journeys.py`.

@@ -12,7 +12,7 @@ read it when working on a specific command. The traps that apply to every comman
   and `home`/`home/set`/`recall` in `test_coming_home_journeys.py` (#3657 tranche 9); the
   hand-built `tests/test_dispatchers.py`, which built every parser by hand, is gone. A new
   look or movement grammar gets its lines there. A plain look resolves its target through
-  `search_or_raise` (tranche 9: the loud search had said "Could not find" and the raised
+  the shared input lookup (tranche 9: the loud search had said "Could not find" and the raised
   error said it again, the double line tranche 8 took off every other verb); the drilled
   forms keep their quiet searches and fall through to the plain look, and `_execute`
   rewrites a concealed target's failure in the same words, so an absent name and a hidden
@@ -41,10 +41,10 @@ read it when working on a specific command. The traps that apply to every comman
   staff bypass preserved), `CmdEmit` (`emit <text>`, `cmd:all()`, room-wide narration with no
   name prefix via `EmitAction`; a bare emit carries no GM-level gate). Both commands' own
   `get_prerequisites()` add `NarratesOwnPromptPrerequisite` (#4101), which no-ops unless a
-  `gm_prompt_id` kwarg is present, so the `/prompt <id>` switch below is the only path that
+  `prompt` kwarg is present, so the `prompt=<id>` option below is the only path that
   gates on the prompt's own addressed-GM-or-staff rule (`narration_prompt_for`). Both commands
-  gain that switch:
-  `emit/prompt <id> <text>` / `pemit/prompt <id> <name>[,<name>...]=<text>` pass `gm_prompt_id=<id>`
+  gain that option:
+  `emit prompt=<id> <text>` / `pemit prompt=<id> <name>[,<name>...]=<text>` pass `prompt=<id>`
   through to the action, linking the delivered line back to that GM prompt
   (`world.gm.prompt_services.link_prompt_narration`); the web composer's send buttons dispatch
   the same two actions with the same kwarg. `CmdSay` gains a per-utterance language switch (#2993): a leading
@@ -57,12 +57,13 @@ read it when working on a specific command. The traps that apply to every comman
   narrator the same way (`You narrate to Ysmay, Hobb: ...`). `CmdPage` takes its
   `integration_tests/test_faces_silences_and_the_floor_journeys.py`; `tests/test_cmd_page.py`
   keeps only the web form descriptor.
-- **`language.py`**: `CmdSpeak` (`speak [<language>]`, #2993) — telnet face of
-  `SetLanguageAction`; sets (or, with no argument, resets to the universal default) the caller's
-  sticky `current_language` via iexact `Language` name lookup. `CmdTrainLanguage`
-  (`train_language <language>[=<teacher>]`, #2993) — telnet face of `TrainLanguageAction`; the
-  optional `=<teacher>` names a co-located character to check for FLUENT-teacher rates (silent
-  self-study fallback otherwise, mirrors `CmdTrain`'s `TrainTechniqueAction` teacher resolution).
+- **`language.py`**: `CmdSpeak` (`speak [<language>]`, #2993) and `CmdTrainLanguage`
+  (`train_language <language>[=<teacher>]`) read their lines through forms (#5350):
+  `SetLanguageAction` sets (or, with no argument, resets to the universal default) the
+  caller's sticky `current_language`, and `TrainLanguageAction` takes the optional
+  `=<teacher>` as a person in the room, checked for FLUENT-teacher rates (silent self-study
+  fallback otherwise, as `CmdTrain` does). A language is found by name (any case, or the start
+  of one) and a teacher not here is the shared "'<typed>' not found."
 - **`evennia_overrides/movement.py`**: `CmdGet`, `CmdDrop`, `CmdGive` (#1909: swaps to
   `GiveCoinsAction` when the item-name text parses as money via `parse_coppers`),
   `CmdHome` (bare `home` recalls; `home/set` delegates to `SetPrimaryHomeAction` (#2036) —
@@ -102,9 +103,10 @@ read it when working on a specific command. The traps that apply to every comman
 - **`investigation.py`**: `CmdSearch` (`search`, alias `investigate`, #1866) — a bare
   telnet delegate to the pre-existing `SearchAction` (`actions/definitions/
   investigation.py`), which had zero telnet command before. Mirrors `CmdRest`'s
-  (`fatigue.py`) thin-shell shape. #1825 adds the `search start [<#>]` subverb —
-  list your held RESEARCH-mode leads / dispatch `StartInvestigationAction` (opens
-  the collaborative investigation project at an active LAB). The Search check rolled
+  (`fatigue.py`) thin-shell shape. #1825 adds the `search start [<lead>]` subverb —
+  `ListResearchLeadsAction` lists your held RESEARCH-mode leads, and
+  `StartInvestigationAction` takes one by number or name (opens the collaborative
+  investigation project at an active LAB; #5350). The Search check rolled
   against a placed clue's difficulty, the lead held, the list and the investigation
   opened at a real Lab are typed in
   `integration_tests/test_minding_your_own_affairs_journeys.py` (`SearchingTheRoom`,
@@ -160,7 +162,7 @@ read it when working on a specific command. The traps that apply to every comman
 - **`windows.py`**: `CmdOpenWindow`/`CmdCloseWindow` (`window open <exit>`/`window close <exit>`, #2175) —
   thin `ArxCommand`s over `OpenWindowAction`/`CloseWindowAction`
   (`actions/definitions/windows.py`), the door-lock shape: the exit resolves through
-  `search_or_raise` in the caller's room ("Could not find an exit called '<name>'."), the
+  the shared input lookup in the caller's room ("Could not find an exit called '<name>'."), the
   action refuses a non-window exit and the owner-or-tenant standing lives in
   `IsExitRoomOwnerPrerequisite`. Evennia's builder `@open` keeps its `@`, so the keys do not
   collide. Both verbs, the usages, a door, a guest refused and the web's dispatch are typed
@@ -181,8 +183,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`door.py`**: `CmdLock`/`CmdUnlock` (`lock`/`unlock`, #1866) — real
   implementation (replacing the former stubs) dispatching to `LockAction`/
   `UnlockAction` (`actions/definitions/doors.py`). Room-owner/tenant gated via the
-  Actions' prerequisite, not in the command; no key-item system — lock state is a
-  plain `db.locked` Evennia attribute on the Exit, checked by
+  Actions' prerequisite, not in the command; no key-item system — lock state is
+  `ExitProfile.is_locked` (and `lock_level`), checked by
   `ExitState.can_traverse`. `CmdPick`/`CmdBreak` (`door pick`/`door break`, #2176) —
   the intruder path: `door pick` dispatches `PickLockAction` (key `"pick_lock"`,
   check-gated Wits + Larceny, concealed deed); `door break` dispatches
@@ -225,49 +227,29 @@ read it when working on a specific command. The traps that apply to every comman
   (#3657: the web feed got the call and the narration carried no id, so a telnet target was
   never prompted) and echoes the narration to telnet bystanders on commit. No business logic
   in the command.
-- **`encounter.py`**: `CmdEncounter` (`encounter`, #1494, create #3388) — the GM
-  combat-encounter lifecycle namespace, thin over the Actions in
-  `actions/definitions/gm_combat.py` (`create`/alias `start`/`begin`/`resolve`/`add`/`default`/
-  `addpc`/`removepc`/`removenpc`/`pause`/`end`/`stakes`/`risk`/`pace`/`timer`;
-  `removenpc` added #3382 — pull a live `CombatOpponent` out of the fight without a
-  defeat/flee, symmetric with `removepc`).
-  `encounter create [pace]` (#3388, alias `start`) dispatches
-  `CreateEncounterAction` — the telnet parity gap this closed (every other lifecycle verb already
-  had a telnet face; only starting the fight didn't). It resolves the actor's room's active
-  scene via `get_active_scene()` and is gated by the shared
-  `world.combat.permissions.can_create_encounter_for_scene` (staff/scene-GM/scene-co-owner) —
-  deliberately **broader** than every other subverb below, which are gated by
-  `_actor_may_gm_encounter` (staff or `encounter.scene.is_gm(account)`) in the Action layer —
-  reads the same `SceneParticipation.is_gm` flag `enroll_present_table_gms`/
-  `GrantSceneGMAction`/`_enroll_lead_gm_on_scene` write (#2113), since those act on an
-  *existing* encounter's established GM while creation mirrors the web "Start encounter"
-  button's broader "may administer this scene" gate. `pace` is an optional token
-  (`timed`/`ready`/`manual`, default `timed`). No business logic in the command.
-  `add <name> <tier> [pool [position]]` (#3385) gained an optional trailing position token —
-  resolved against the caller's room via the same shared `resolve_position_by_name` helper
-  `CmdPosition` uses (`commands/utils/gm_resolution.py`) and forwarded as `position_id` to
-  `AddOpponentAction`, closing telnet's gap with the web `AddOpponentDialog`'s position
-  picker (#2005). A `level=<number>` token (#5405), taken out before the positional parse, is
-  forwarded as `level`; the action refuses one that is not 1-30 or is above the GM's rank
-  limit.
-  `encounter stakes|risk|pace|timer|curve <value>` (#3383, `curve` #3552) all dispatch the
-  single `UpdateEncounterSettingsAction` (key `update_encounter_settings`), each supplying
-  exactly one of `stakes_level`/`risk_level`/`pace_mode`/`pace_timer_minutes`/
-  `escalation_curve` - the telnet face of the web `CombatEncounterViewSet.update_settings`
-  PATCH action (`PATCH /api/combat/{id}/settings/`); both converge on
-  `world.combat.services.update_encounter_settings`. `curve <name|none>` passes the raw name
-  (or the literal `none`) through as `escalation_curve`; the action layer resolves it
-  case-insensitively to an `EscalationCurve` (or `None` to clear it), rejecting an unknown
-  name before the service ever runs. Five small subverbs rather than one combined settings
-  grammar, matching every other subverb here taking one positional value.
-  `encounter duel <character> <name> <tier> <pool>` (#3068) is the odd one out — it dispatches
-  `ProposeLethalDuelAction` (`actions/definitions/duels.py`), gated on the current *scene's*
-  GM/owner-or-staff standing (not "an active encounter here" — a lethal duel is its own
-  standalone DUEL encounter, opened only once the targeted PC accepts via `duel accept`
-  (`duels.py`'s `CmdDuel`), never forced). `<character>` must be present in the GM's room;
-  `<name>` is the significant NPC's display name (single token, no spaces — same limitation
-  `add`'s NPC name already has); `<tier>` must be `elite`/`boss`/`hero_killer`.
-- **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, and the old `restore_sense` word is gone). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`); `_extract_aim` splits it off before the pull keywords, its text runs to the next `pull=`/`tier=` token, the `/invoke` clause or the end of the line, and `feed`/`drain` take it before their `= <mode>` is read. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`; it was "You move to restore_sense Hobb."), and "Whom do you want to calm?" names the typed word. A telnet request is sent with no pose, so the room reads nothing until its result. `CmdAccept` (extended to check offer registry first; consent
+- **`encounter.py`**: `CmdEncounter` (`encounter`, #1494, create #3388, #5350) — the GM
+  combat-encounter lifecycle namespace, read through forms. Each sub-verb is a form that reaches
+  an action in `actions/definitions/gm_combat.py` (the inputs that need a shape are in
+  `actions/definitions/encounter_inputs.py`; the web sends the same rows by number under the
+  usual `<name>_id` key). Grammar: `encounter create|start [<timed|ready|manual>]`,
+  `begin`, `resolve`, `pause`, `end`, `default <tier>`, `addpc <character>`, `removepc
+  <participant>`, `removenpc <opponent>` (#3382), `spawn <template> [at <position>]` (#3424),
+  `stakes <level>`, `risk <level>`, `pace <mode>`, `timer <minutes>`, `curve <name|none>`
+  (#3383, #3552; each is a thin action over `UpdateEncounterSettingsAction`:
+  `set_encounter_stakes`, `set_encounter_risk`, `set_encounter_pace`, `set_encounter_timer`,
+  `set_encounter_curve`), and the three that carry options, typed before the name:
+  `encounter add [tier=<tier>] [pool=<number>] [level=<number>] [<position>=]<name>` (#3385,
+  #5405), `encounter addnamed [tier=<tier>] [pool=<number>] <named NPC>` (#4373) and
+  `encounter duel [tier=<tier>] [pool=<number>] <character>=<opponent>` (#3068). A name may hold
+  spaces; a pool is a number; a position is found by its exact name in the room. `create` is
+  gated by `can_create_encounter_for_scene` (staff, scene GM or co-owner), broader than every
+  other sub-verb, which `_actor_may_gm_encounter` gates (staff or `encounter.scene.is_gm`);
+  `duel` is gated on the scene's GM, owner or staff and only proposes a lethal duel, which opens
+  once the targeted player accepts with `duel accept`. An opponent, a fighter or a character is
+  found only for the one who runs the fight: anyone else is told `'<typed>' not found.`, so a
+  typed name tells them nothing about who is in it. Typed in
+  `integration_tests/test_running_an_encounter_journeys.py`.
+- **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, and the old `restore_sense` word is gone). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`); `_extract_aim` splits it off before the pull keywords, its text runs to the next `pull=`/`tier=` token, the `invoke=` option or the end of the line, and `feed`/`drain` take it before their `= <mode>` is read. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`; it was "You move to restore_sense Hobb."), and "Whom do you want to calm?" names the typed word. A telnet request is sent with no pose, so the room reads nothing until its result. `CmdAccept` (extended to check offer registry first; consent
   fall-through unchanged), `CmdDecline` (`decline`, alias `deny`) — target responses. All call `create_action_request` / `respond_to_action_request` — the same service the web viewset calls.
   Every player path (the verb in and out of a scene, no target, an absent name, `accept`,
   `deny`, `accept/<band> <id>`, `deny/blacklist`, nothing pending) is typed through the
@@ -320,12 +302,13 @@ read it when working on a specific command. The traps that apply to every comman
   lip-service choice is the web dialog's). Typed in `AnsweringAConversion`, with the rite
   opened by `ceremony/conversion` and concluded by `ceremony/finish`, the convert's worship
   read back (the hand-built `tests/test_conversion_command.py` is gone).
-- **`worship.py`**: `CmdPray` (`pray[/ap <n>][/for <character>] <being>=<words>`, `PrayAction`: AP spent
-  praying at a holy site earns favor up to a weekly limit; in dire straits it is one graded roll,
-  for oneself or, with `/for`, for a character present, #4349), `CmdVision` (`vision[/reveal] <character>/<being>=<prose>`,
-  `vision/prayer <id> ...`, `cmd:perm(Admin)`, `SendVisionAction` spending the being's pool
+- **`worship.py`**: `CmdPray` (`pray [ap=<n>] <being>=<words>` and `pray [ap=<n>] for <character> to
+  <being>=<words>`, `PrayAction`: AP spent praying at a holy site earns favor up to a weekly
+  limit; in dire straits it is one graded roll, for oneself or, with `for`, for a character
+  present, #4349), `CmdVision` (`vision[/reveal] [prayer=<id>] <character> from <being>=<prose>`,
+  `cmd:perm(Admin)`, `SendVisionAction` spending the being's pool
   and delivering the prose as a VISIONS narrative message), `CmdInvoke`, `CmdPledge` and
-  `CmdSacrifice` (#3779, #4333). `pray` and `vision` are typed in `PrayingAndTheVision` and `CallingOnTheGodsInDanger`
+  `CmdSacrifice` (#3779, #4333), all on forms (#5350): `invoke [<being>]` is `InvocationOptionsAction`, bare `pledge` is `OwnPledgeAction`, `pledge <being>` is `PledgeOffersAction`, `pledge <pledge> to <being>[=<prayer>]` is `TakePledgeAction`, `pledge/close[=<item>,...]` is `ClosePledgeAction` and `sacrifice <item>,...[=<being>] [line=<words>]` is `SacrificeAction`. `pray` and `vision` are typed in `PrayingAndTheVision` and `CallingOnTheGodsInDanger`
   (#3657 tranche 16; the hand-built `tests/test_worship_commands.py`, which mocked the
   actions, is gone); `pledge` and `sacrifice` in `integration_tests/pipeline/
   test_pledge_telnet_e2e.py` and `test_item_that_fed_resonance_journeys.py`.
@@ -342,12 +325,12 @@ read it when working on a specific command. The traps that apply to every comman
     special case:
     - `ritual Rite of Honors honoree=<name> deed=<id> title=<text> body=<text>` (#3466)
       — amplify a witnessed deed — OR
-      `ritual Rite of Honors honoree=<name> event=<id> deed_title=<text> title=<text> body=<text>`
+      `ritual Rite of Honors honoree=<name> event=<id> name=<text> title=<text> body=<text>`
       — establish a new one; exactly one of `deed=`/`event=` must be given (both or
-      neither is refused, by name; `deed_title=` without `event=` is refused too).
+      neither is refused, by name; `name=` without `event=` is refused too).
       The one single-actor ritual with free-text kwargs (a persona name, a title, a
       journal body). `resolve_action_args` looks the ritual up by name first, then
-      branches to `_resolve_honors_args` (built on the shared `parse_kv_and_flags`
+      branches to `_resolve_honors_args` (built on the shared `parse_key_values`
       multiword tokenizer, `commands/parsing.py`) when
       `ritual.service_function_path == HONORS_SERVICE_PATH`
       (`world.societies.honors.HONORS_SERVICE_PATH`). `honoree` resolves to a `Persona`
@@ -369,8 +352,8 @@ read it when working on a specific command. The traps that apply to every comman
   - `ritual sessions` — list pending sessions
   - `ritual draft <name> invite=<char>[,<char>] [<extra k=v ...>]`
     — draft a session; extra kwargs are adapter-specific (see `ritual_adapters.py`):
-    - soul-tether BILATERAL: `role=sinner|sineater resonance=<name> [sineater_resonance=<name>]`
-      (`sineater_resonance` names the resonance the Sineater's own thread channels, #5177; blank uses
+    - soul-tether BILATERAL: `role=sinner|sineater resonance=<name> [channel=<name>]`
+      (`channel` names the resonance the Sineater's own thread channels, #5177; blank uses
       the Sineater's strongest resonance of their main affinity)
     - covenant induction: `covenant=<name>` (the covenant to induct into)
     - banner-call rise: `covenant=<name>` (the dormant STANDING covenant to rise)
@@ -429,7 +412,7 @@ read it when working on a specific command. The traps that apply to every comman
   (`CharacterRelationship`) toward the named partner, which must hold an OPEN label of
   that `RelationshipType`, and whose claimed tier must reach
   `RelationshipGrowthConfig.thread_min_tier` — partner name resolves via
-  `search_or_raise`, the same found/not-found/numbered-disambiguation convention every
+  the shared input lookup, the same found/not-found/numbered-disambiguation convention every
   other command uses),
   `capstone=<id or title>` (one of the caller's OWN recorded `RelationshipCapstone` rows),
   `facet=<name or id>`, `technique=<name or id>` (the thread technique perks attach to; caller must know it),
@@ -440,19 +423,20 @@ read it when working on a specific command. The traps that apply to every comman
   character_sheet`, raising `RelationshipBondNotOwned`) — protects the web path too, since
   both routes converge on the same service call. Proves the direct-viewset→Action telnet
   pattern (#1337)
-- **`alterations.py`**: `CmdMageScar` (`scar`) — telnet face of `ResolveAlterationAction` (#1490); lists and resolves pending Mage Scars by library template or scratch-authored fields. Uses namespaced `scar list` / `scar resolve <id> ...` subcommands.
+- **`alterations.py`**: `CmdMageScar` (`scar`) — telnet face of `ResolveAlterationAction` (#1490); lists (`ListPendingAlterationsAction`) and resolves pending Mage Scars by library template or scratch-authored fields, all on forms (#5350). `scar` / `scar list`, and `scar resolve <pending> [scratch] [template=<library scar>] [name=] [player=] [observer=] [weakness=<damage type>] [weaksize=] [bonus=] [reactivity=] [visible=yes|no] [parent=<scar>] [spot=<body spot>] [entry=] [ownentry=]`. Each `word=` value runs to the next such word, so a description keeps its spaces. The pending scar is found by number or its resonance's name, a library or parent scar by number or name, a damage type by name; a name that finds none is the shared "'<typed>' not found." The web view sends `pending_id`, `library_template_id`, `weakness_damage_type`, `parent_template` and `is_visible_at_rest` as "yes" or "no".
 - **`imbue.py`**: `CmdImbue` (`thread imbue`) — finisher for the Rite of Imbuing CEREMONY;
-  parses `thread imbue thread=<name|id> amount=<n> [resonance=<name>]` (`resonance=` names the held
-  resonance that pays and whose row of the thread grows, #5123; left out, the thread's leading
-  resonance pays; one the character does not hold is refused in words). Requires an active
-  `PendingRitualEffect`
-  for Rite of Imbuing; calls `spend_resonance_for_imbuing` to advance thread level.
+  reads `thread imbue [thread=<name|id>] [resonance=<name>] amount=<n>` through a form (#5350).
+  `ImbueAction.inputs` is `thread` (one of the caller's own threads), `amount` (a whole number,
+  1 or more) and `resonance` (a held resonance; left out, the thread's leading resonance pays,
+  #5123). A resonance she does not hold, or a thread that is not hers, is the shared
+  "'<typed>' not found." Requires an active `PendingRitualEffect` for Rite of Imbuing; calls
+  `spend_resonance_for_imbuing` to advance thread level.
 - **`threads.py`**: `CmdThreads` (`threads`, #1993) — the thread management hub. Bare
   `threads`/`threads list` shows all the caller's active threads (anchor, each resonance with
   its share of the thread in words, display level) via `anchor_label_for` (`world/magic/crossing/handlers.py`, the same
   helper the crossing ceremony uses; a Gift thread reads as its Gift's name). Each line prints
   the name a player can type (`thread_label`, `commands/utils/thread_lookup.py`). That module
-  is the one thread lookup (`find_thread` / `resolve_thread`): `thread imbue thread=` and `pull=`
+  is the one thread lookup (`find_thread`, read by the `OwnThread` shape in `actions/definitions/magic_shapes.py`): `thread imbue thread=` and `pull=`
   resolve a thread by its own name or its anchor's name (a Gift thread by the Gift's name), or
   its number; a name that fits two threads (including one thread's own name and another's
   anchor) is refused with each candidate's number, and `threads` prints `[number N]` for a
@@ -461,11 +445,14 @@ read it when working on a specific command. The traps that apply to every comman
   narrative beat, and the options it offered are thread perks. `threads perks <thread>` prints
   the thread's perk screen (the counters line "N perk points earned · N perk points spent · N
   perk points free", then Owned and Available, each perk with its `[number N]`) from
-  `thread_perk_listing`, the same read the web panel uses. `threads perk buy <thread> = <perk>[/<name>]`,
-  `threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>/<name>` run
-  `BuyThreadPerkAction`, `RefundThreadPerkAction` and `RenameThreadPerkAction`
-  (`actions/definitions/thread_perks.py`); a perk is named by its name or its number, and a name
-  that fits two perks is refused with each number. A rename keeps the description already written.
+  `thread_perk_listing`, the same read the web panel uses. `threads perk buy <thread> = <perk> [name=<words>]`,
+  `threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>
+  [name=<words>]` run `BuyThreadPerkAction`, `RefundThreadPerkAction` and
+  `RenameThreadPerkAction` (`actions/definitions/thread_perks.py`), read through forms;
+  `threads` and `threads perks <thread>` are the thin `ListThreadsAction` and
+  `ThreadPerkListingAction`. A perk is named by its name or its number, and a name
+  that fits two perks is refused with each number; one the thread is not offered is `'<x>' not
+  found.`. A rename keeps the description already written.
   The command moved from `func` to `_execute` so a `CommandError` prints as a red note. No business
   logic in the command.
 - **`resonance.py`**: `CmdResonance` (`resonance`, #2032) — read-only spendable-resonance
@@ -496,8 +483,8 @@ read it when working on a specific command. The traps that apply to every comman
     thread names or ids, each optionally `<thread>:<resonance>` (`pull=Loom Strand:Ember`,
     #5123) to name the held resonance that pays for that thread: a bare thread is paid by its
     leading resonance, and an unknown resonance or one the character does not hold is refused
-    in words (`commands/utils/held_resonance.py`, the one lookup `imbue
-    resonance=` share) with nothing charged. A standalone `combat pull <tier>=<thread>[:<resonance>][,...]`
+    in words (the `HeldResonance` shape in `actions/definitions/magic_shapes.py`, the one lookup `imbue
+    resonance=` shares) with nothing charged. A standalone `combat pull <tier>=<thread>[:<resonance>][,...]`
     reads the same way. `burn=<resonance>:<points>[,...]` names each resonance the burn
     takes from (players read "burn"; `resonance=` is refused); `tier=` is 1, 2, or 3
     (default 1). Effects that don't apply to the current context are silently applied as
@@ -654,41 +641,44 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_minding_your_own_affairs_journeys.py` (`SettingHerTerms`); the
   modes' effect on a carry is `test_membership_and_consent_journeys.py`'s. The hand-built
   `tests/test_consent_preferences.py` is gone.
-- **`endorse.py`**: `CmdPoses` (`endorse poses`) and `CmdEndorse` (`endorse`) — telnet faces of
-  `PoseEndorseAction`, `SceneEntryEndorseAction`, `StylePresentationEndorseAction`.
-  `endorse poses <char>` lists endorseable poses in the current scene.
-  **A typed name is a face (#5403).** `face_named_here` resolves it through `face_called`, and
-  `endorse poses`, `endorse pose|entry|withdraw|accept|decline` and `react` read only that face's poses,
-  numbered per face. A face not worn now is reached by nobody who cannot know it.
-  `endorse pose/entry/style <char> resonance=<name> [confirm]` dispatches to the
-  appropriate action. Both derive the active scene from the caller's room via
-  `get_active_scene` (#1340).
+- **`endorse.py`** (#5350): `CmdPoses` (`endorse poses`) and `CmdEndorse` (`endorse`) are forms of
+  the endorsement actions: `ListEndorseablePosesAction`, `PoseEndorseAction`,
+  `SceneEntryEndorseAction`, `StylePresentationEndorseAction`, `AnswerPoseProposalAction`,
+  `DeclinePoseProposalAction` and `WithdrawPoseEndorsementAction`. `endorse poses <char>` lists
+  endorseable poses in the current scene.
+  **A typed name is a face (#5403).** `<face>` is a `PersonSeen` input, so a typed name is the face
+  named, and the poses read are that face's, numbered per face. A face not worn now is reached by
+  nobody who cannot know it. A pose number is typed `pose=N` (the first when none is typed) and the
+  resonance `resonance=<name>`; the preview of a pose whose author reached for a resonance is
+  committed with the `/confirm` switch (`endorse/confirm pose <char>`). The actions find the active
+  scene from the caller's room (`get_active_scene`, #1340). The REST create views still name the pose,
+  or the sheet and scene, by row, which the same actions read. `face_named_here` stays for `react`,
+  which has not moved to forms yet.
 - **`fashion.py`**: `CmdJudgePresentation` (`showcase judge`) — telnet face of
   `JudgePresentationAction`; parses `showcase judge <presentation_id>` (#1340).
-- **`missions.py`**: `CmdMission` (`mission`, #1349) — the mission play namespace. Thin over the
-  mission play services in `world.missions.services.play` (+ `services.journal`) — the *same*
-  functions the web `MissionJournalViewSet` calls; no separate Action (mirrors `CmdRitual`'s
-  service-direct session subcommands). Bare `mission`/`mission list` shows the caller's journal
-  (+ pending invites addressed to the caller's persona, #887);
-  `mission beat <id>` renders the current beat's numbered options (routing single-vs-group on
-  `node.conflict_mode` + participant count); `mission resolve <id> <n>` / `mission abandon <id>`
-  drive the single-player path; `mission pick <id> <n>` then `mission vote <id> <n>` drive the
-  two-stage group decision. `mission invite <id> <name>` invites a co-located character to join
-  (#887); `mission accept <invite-id>` / `mission decline <invite-id>` respond to a pending
-  invitation (the invitee is not yet a participant — thin over `world.missions.services.run`'s
-  `invite_to_mission` / `respond_to_mission_invite`; the invitee's name resolves through
-  `search_or_raise`, #3657 tranche 15: the loud search had said Evennia's bare "Could not
-  find" and the command then said nothing). The invitation, the acceptance into the party
-  and the refusal are typed in `integration_tests/test_granting_and_staging_journeys.py`
-  (`InvitingToAMission`; the hand-built `tests/test_mission_invite_command.py`, whose search
-  was a `MagicMock`, is gone). `mission report <id> <style>` closes out a RESOLVED run at a
-  co-located report-to **Functionary** (#1766), choosing a payout *style*
-  (`humble`/`accurate`/`embellished`, #1753) — thin over `world.missions.services.report`.
-  Options are chosen by the small ordinal shown in `mission beat`
-  (the presented list already fans out per `ChallengeApproach`, so the ordinal carries the
-  approach — no `approach=` token). Instances are participant-scoped (a non-participant gets the
-  same "not part of that mission" message whether or not the id exists). Namespaced subverbs to
-  avoid bare-key collisions. No business logic in the command.
+- **`missions.py`**: `CmdMission` (`mission`, #1349, #5350) — the mission play namespace. Every
+  sub-verb reads its line through a form and reaches an action in
+  `actions/definitions/mission_commands.py`, which calls the mission play services in
+  `world.missions.services.play` (+ `journal`, `run`, `report`, `boards`, `opportunities`),
+  the *same* functions the web `MissionJournalViewSet` calls. A mission or an invite is typed by
+  the number the journal prints and only the character's own is found (`RowByNumber`): another
+  character's number reads `'<n>' not found.` like one nobody holds. Bare `mission` and
+  `mission list` show the journal (+ pending invites and summonses); `mission beat <mission>`
+  renders the current beat's numbered options; `mission resolve <mission> option=<n>
+  [invoke=<being>] [line=<words>]` and `mission abandon <mission>` drive the single-player path;
+  `mission pick <mission> option=<n> [invoke=<being>] [line=<words>]`, `mission vote <mission>
+  option=<n>` and `mission support <mission> option=<n>` drive the two-stage group decision;
+  `mission invite <target> to <mission>` invites a co-located character (the face typed is the
+  face invited, #5403); `mission accept <invite>` / `mission decline <invite>` answer an
+  invitation; `mission report <mission> style=<humble|accurate|mostly_accurate|embellished>`
+  (#1753) closes out a RESOLVED run at a co-located report-to Functionary (#1766);
+  `mission tale <mission>=<words>` writes the epilogue; `mission take <n>` accepts a posting of
+  the room's notice board and `mission opportunities` lists what is on offer. The options are
+  the ordinal `mission beat` prints (the list already fans out per `ChallengeApproach`, so the
+  ordinal carries the approach). `/invoke <being>[=<line>]` became `invoke=<being>` and
+  `line=<words>`, as on `check`. Typed in `integration_tests/test_granting_and_staging_journeys.py`
+  (`InvitingToAMission`), `test_mission_option_results_journeys.py`, `test_trials_journeys.py`
+  and `test_mission_commands_journeys.py`.
 - **`react.py`**: `CmdReact` (`react`, #1341) — the reaction/favorite namespace. One command routes
   a leading subverb: `react favorite <char> #N` → `ToggleFavoriteAction`;
   `react emoji <char> #N <emoji>` → `ToggleReactionAction`; `react <kind> <char> #N [<choice>]`
@@ -704,27 +694,36 @@ read it when working on a specific command. The traps that apply to every comman
   to a *reach*: `gemit <msg>` (game-wide), `gemit/society <a>,<b> = <msg>`, or `gemit/org <a>,<b> =
   <msg>` (members of those societies/orgs, by active persona). No body is ever generated. Player/
   covenant-targeted story emits are a separate, non-public tool — not this command.
-- **`gm_ops.py`**: `CmdGMDashboard` (`gm`, alias `gmdashboard`) — `gm dashboard` (#2004, the
-  GM's queue/tables/evidence read-out) plus the GM adjudication toolkit subverbs (#2118),
-  thin `parse_kv_and_flags` parsing + `action.run()` over the three Actions in
-  `actions/definitions/gm_adjudication.py`: `gm check [find <term>]` / `gm check <character>
-  <check-type>=<band> [edge=<reason>|setback=<reason>]` (`InvokeCatalogCheckAction` — a
-  multi-word check-type name must be referenced by pk, since the check-type name IS the
-  key token and can't be pre-registered as a multiword key), `gm award <character>
-  xp=<amount>|dev=<trait> amount=<n>|hare=<organization> reason=<text>` (`GMAwardAction`
-  — `hare=` mints a Golden Hare from the named org via `mint_favor_token`, #2428; org name
-  resolves by pk-or-name, and `reason=` is required — it becomes the token's
-  `provenance_note`), `gm condition
-  <character> condition=<name> [severity=<n>] [duration=<n>] [note=<text>]`
-  (`GMApplyConditionAction`). Every player path of `gm check`, `gm award` and `gm condition`
-  (with `remove`) is typed through the handler in
-  `integration_tests/test_refereeing_the_table_journeys.py` (#3657 tranche 7); the
-  hand-built `tests/test_gm_ops_adjudication.py` keeps only `gm dramatic` for the combat
-  group, and a new `gm` subverb gets its lines in that journey module. `gm prompts` (#4101)
+- **`gm_ops.py`**: `CmdGMDashboard` (`gm`, alias `gmdashboard`) reads every sub-verb through a
+  form (#5350) and reaches a thin action: `gm`/`gm dashboard` (`GMDashboardAction`, #2004, the
+  GM's queue/tables/evidence read-out), `gm claim <request_id>`, and the GM adjudication
+  toolkit (#2118). A character is one in the GM's own room, found as a GM tool finds one (a
+  masked character also by real name, for a GM who holds the action's standing); the web GM
+  panel still sends the character's number as `target`. `gm check find <term>` and bare `gm
+  check` list the catalog (`FindCatalogChecksAction`); `gm check <character> for
+  <check>=<difficulty> [edge=<reason>] [setback=<reason>]` rolls one (`InvokeCatalogCheckAction`;
+  the check is a catalog row found by name or number, the difficulty a word); `gm award
+  <character> xp=<n> | dev=<trait> amount=<n> | hare=<organization> | stat=<trait> |
+  technique=<name>` with `[reason=<text>]` (`GMAwardAction`; `hare=` mints a Golden Hare via
+  `mint_favor_token`, #2428, and its `reason=` becomes the token's `provenance_note`); `gm
+  condition <character> condition=<name> [severity=<n>] [duration=<n>] [note=<text>]`
+  (`GMApplyConditionAction`) and `gm condition remove <character> condition=<name>
+  reason=<text>` (`GMRemoveConditionAction`); `gm dramatic <character> reason=<text>`
+  (`GMTriggerDramaticBeatAction`); `gm suggest <kind>=<text>`
+  (`SubmitCatalogSuggestionAction`); `gm trap list|arm <id>|disarm <id>`; `gm summon
+  <character>` (`SummonPlayerAction`, the one tool that reaches a player anywhere); `gm npc
+  name=<name> [description=<text>] [preset=<name>]` (`MintStoryNPCAction`). Every player path of
+  `gm check`, `gm award` and `gm condition` (with `remove`) is typed through the handler in
+  `integration_tests/test_refereeing_the_table_journeys.py` (#3657 tranche 7); `gm trap` and
+  `gm npc` are in `test_minding_the_gm_desk_journeys.py`; the hand-built
+  `tests/test_gm_ops_adjudication.py` keeps only `gm dramatic` for the combat group. `gm idle`
+  stays its own command (staff only); the command refuses `gm idle` from anyone else as an
+  unknown command before it reads any form. `gm prompts` (#4101, `ListGMPromptsAction`)
   lists the caller's PENDING/NARRATED
   GM prompts for the scene active where they stand, via `visible_prompts_for_location`,
   the one visibility source the REST queue also reads, so a muted GM or one standing
-  outside any scene sees the same thing on both faces. `gm prompt send <id>` narrates
+  outside any scene sees the same thing on both faces. `gm prompt send <id>`
+  (`SendGMPromptDefaultsAction`) narrates
   whichever of a prompt's two authored defaults (room, private) isn't already covered
   through the linked `EmitAction`/`PemitAction`, then closes the prompt: a GM never
   needs a separate `done` for a prompt sent this way. `gm prompt dismiss <id>` /
@@ -732,16 +731,25 @@ read it when working on a specific command. The traps that apply to every comman
   closing one that has already been narrated, same backend close, `DismissGMPromptAction`).
   `gm prompts` labels each row with the verbs that resolve it: a dramatic-moment row names
   `moment confirm|dismiss <id>`, since `gm prompt` closes narration kinds only. A standoff
-  proposal row (#4354) names `gm prompt confirm|hold <id>` and `gm prompt override <id>
-  <reason>` (`gm_standoff_confirm`/`_hold`/`_override`), and `gm standoff shake|steady
-  <group id or name> <reason>` is the GM morale control (`gm_standoff_morale`). A being answer
+  proposal row (#4354) names `gm prompt confirm|hold <id>` and `gm prompt override <id>=<reason>`
+  (`gm_standoff_confirm`/`_hold`/`_override`), and `gm standoff shake|steady
+  <group id or name>=<reason>` is the GM morale control (`gm_standoff_shake`/`_steady`, thin
+  subclasses of `gm_standoff_morale`). A being answer
   row (#4333 slice 4, a stewarded being's closed pledge) names `gm prompt answer <id>`: bare, it
   lists the being's answers at or below the tier (`answer=<id>`), whether the GM's own text is
   allowed (`text=<words> [clue=<id>]`, Success and above) and the catalogue clues;
   `AnswerBeingPromptAction` (`gm_being_answer`) sends it. `gm prompt dismiss <id>` draws an
   authored answer. Bare
   `standoff` outside the encounter shows a scene GM the GM view and anyone else the public
-  summary.
+  summary. `CmdStandoff` reads its lines through forms (#5350): `standoff read <group> [about
+  <focus>]`, `press <approach> on <group>`, `display <technique> on <group>` (`/soulfray` accepts
+  the Soulfray risk), `terms <terms> to <group>`, `share <angle> about <group>`, `fight`, and
+  `profile`, `profile optin|optout`, `profile cause <cause>`, `profile drive <drive>
+  [strength=minor|major|defining]` and `profile drop <drive>`. Each profile change is its own
+  thin action over `StandoffProfileAction` (`standoff_opt_in`, `standoff_opt_out`,
+  `standoff_cause`, `standoff_drive`, `standoff_drop_drive`); the summary and profile listings
+  are `StandoffSummaryAction` and `StandoffProfileShowAction`. A group is found by its name, the
+  start or a word of it, or its number; outside a standoff a typed group is `'<x>' not found.`.
   `gm suggest <kind>=<text>` (#2127 — `kind` one of
   `new_situation`/`check_fit`/`difficulty_guide`/`pool_guide`/`other`) dispatches
   `SubmitCatalogSuggestionAction` (`actions/definitions/gm_catalog.py`), gated
@@ -776,59 +784,68 @@ read it when working on a specific command. The traps that apply to every comman
   (`promote_gm` / `gm_evidence_summary`) — the same functions `GMProfileViewSet.promote` /
   `GMProfileViewSet.evidence` call. No business logic in the command.
 - **`locations.py`**: `CmdRoom` (`room`, aliases `build` + legacy `manageroom`; #1470 editor +
-  #670 Room Builder) — the room family. Switch-routed, one small verb per switch (the ratified
-  incremental rhythm): `room/name|desc|public` → `RoomEditAction`; `room/dig <dir>=<name>
-  [like=<room>] [size=<tier>]` → `DigRoomAction`; `room/size <tier>` → `ResizeRoomAction`;
-  `room/drop confirm` → `RemoveRoomAction`; `room/addexit <room>=<there>,<back>` /
-  `room/removeexit <exit>` / `room/renameexit <exit>=<name>` → the exit actions;
-  `room/home` → `SetPrimaryHomeAction` (owner-or-tenant standing, #2036 —
-  `IsRoomTenantPrerequisite` widened to `is_owner OR is_tenant`); `room/aura <resonance>` /
-  `room/aura clear <resonance>` → `TagRoomResonanceAction`/`UntagRoomResonanceAction` (#2036,
-  same owner-or-tenant gate; tagging additionally requires the caller has claimed that
-  resonance); `room/tenant <char>` /
-  `room/evict <char>` → tenancy actions; `room/extend <units>` → `StartExtensionAction`;
-  `room/decorate <template> [here]` → `CommissionDecorationAction`; `room/style <name>` →
-  `SetBuildingStyleAction` (#1469, knowledge-gated throwback tier); `room/fixture <kind>` /
-  `room/removefixture <kind>` → the #1514 comfort-fixture actions; `room/map [floor]` —
-  read-only ASCII floor map (`world.buildings.map_render`); the #1930 condition family
-  `room/settle [confirm]` / `room/refurbish [confirm]` / `room/prepare [confirm]` →
-  `SettleBuildingArrearsAction`/`RefurbishBuildingAction`/`PrepareBuildingAction` (bare =
-  owner-only status + cost quote; `confirm` pays — for prepare it commissions the
-  BUILDING_PREPARATION cleanup project, then `project/donate` / `project/check` carry it)
-  and `room/ultraupkeep` → `ToggleUltraUpkeepAction`. Permissions by relationship
-  (owner structural / tenant redescribe+home), gated in actions + services. No business
-  logic in the command. The four grant verbs resolve their character through
-  `search_or_raise` (#3657 tranche 19: the loud search had said "Could not find" and the
-  command then said it again), the usage spells `<yes or no>` and `<kind name or id>`
-  (`|n` and `|i` are colour codes), and the grant and eviction lines name the persona by
-  `.name` ("Hobb (Primary)" before). Every verb but `room/aura` is typed as the owner, a
-  tenant and a stranger in `integration_tests/test_shaping_the_house_journeys.py`
-  (`ShapingTheHouse`, `KeepingTheHousehold`, `KeepingTheHouseUp`); `tests/
-  test_manageroom_command.py` keeps only the `room/aura` resonance parse checks (magic
-  ground). A new `room` switch gets its lines in that journey module.
+  #670 Room Builder) — the room family, read through forms (#5350): one small verb per
+  switch, each a thin action. `room/name <name>` → `RenameRoomAction`, `room/desc <text>` →
+  `DescribeRoomAction`, `room/public public|private` → `SetRoomListingAction` (all
+  `RoomEditAction` narrowed to one required field; the web keeps sending `edit_room`);
+  `room/dig <direction>=<name> [like=<room>] [size=<size>]` → `DigRoomAction`; `room/size
+  <size>` → `ResizeRoomAction`; `room/drop` shows what dropping does and `room/drop/confirm`
+  → `DropRoomAction` over `RemoveRoomAction`; `room/addexit <room> there=<name>
+  back=<name>` → `LinkRoomsAction`; `room/removeexit <exit>` / `room/renameexit
+  <exit>=<name>` → the exit actions; `room/home` → `SetPrimaryHomeAction` (owner-or-tenant
+  standing, #2036); `room/aura <resonance>` / `room/aura clear <resonance>` →
+  `TagRoomResonanceAction`/`UntagRoomResonanceAction` (#2036; tagging requires the caller has
+  claimed that resonance); `room/tenant <char>`, `room/key <char>` and `room/trustee <char>`
+  → `AssignRoomTenantAction`, `AssignRoomKeyAction`, `AssignRoomTrusteeAction` (the three
+  rungs, #3902); `room/evict <char>` → `EvictFromRoomAction` (takes the strongest grant the
+  person holds here and ends it through `EndRoomTenancyAction`); `room/extend <units>` →
+  `StartExtensionAction`; `room/decorate[/here] <template>` →
+  `CommissionDecorationAction`; `room/style <name>` → `SetBuildingStyleAction` (#1469,
+  knowledge-gated throwback tier); `room/fixture <kind>` / `room/removefixture <kind>` → the
+  #1514 comfort-fixture actions; `room/renovate <kind name or id>` →
+  `StartBuildingRenovationAction`; `room/map [floor=<n>]` → `RoomMapAction` (a read-only
+  ASCII floor map, `world.buildings.map_render`); the #1930 condition family `room/settle`
+  / `room/refurbish` / `room/prepare` → `SettleBuildingArrearsAction`/
+  `RefurbishBuildingAction`/`PrepareBuildingAction` (bare = owner-only status + cost quote;
+  the `/confirm` switch pays — for prepare it commissions the BUILDING_PREPARATION cleanup
+  project, then `project/donate` / `project/check` carry it) and `room/ultraupkeep` →
+  `ToggleUltraUpkeepAction`. A room, exit, size, style, fixture kind, building kind,
+  decoration template, resonance or character is found by name (any case, or the start of
+  one) or by number, and one that finds nothing is the shared "'<typed>' not found." The
+  actions read the room the web canvas names (`room_id`) through an optional `room` input, so
+  an exit or a sibling room is looked up where the canvas points, not where she stands; the
+  web sends the exit as `exit_id`, the far room of a link as `to_room_id` and a length of
+  extension as `units`. Permissions by relationship (owner structural / tenant
+  redescribe+home), gated in actions + services. No business logic in the command. Every verb
+  is typed as the owner, a tenant and a stranger in
+  `integration_tests/test_shaping_the_house_journeys.py` (`ShapingTheHouse`,
+  `KeepingTheHousehold`, `KeepingTheHouseUp`), and `room/aura` there too. A new `room` switch
+  gets its lines in that journey module.
 - **`kindled_resonances.py`** (#5124): `CmdKindledResonances` (`resonances`, separate from the
-  bare `resonance` balances command) prints each held resonance with its affinity and the strength
+  bare `resonance` balances command; `ShowKindledResonancesAction`, #5350) prints each held resonance with its affinity and the strength
   word alone ("Blazing") or "Not kindled", then the reasons, from `kindled_resonances_now`. Never a number. Since
   #5177 it also refreshes the character's impulses (`refresh_impulses_for_character`) and lists them
   after a blank line ("Intrusive Thoughts: Ruin - here now", the reasons, the resonance's impulse words).
 - **`reflection.py`** (#5124, #5177): `CmdReflect` (`reflect`) lists what a character can reflect on, the
   unsettling resonance by name, each unreflected deed by the number shown (a kindled deed or a
   succumbing), and the Mire they carry for each Sinner (`mire:<Sinner>`, with what it takes); `pose/reflect
-  <deed number, resonance or mire:Sinner>=<choice> <text>` and `journal/reflect <target>=<choice>
-  title=<text> body=<text> [public] [tags=] [about=]` take the reflection with the writing, where the
+  <deed number, resonance or mire:Sinner>:<choice>=<text>` and `journal/reflect on=<target>
+  choice=<choice> title=<text> body=<text> [tags=] [about=]` (`/public` publishes) take the reflection with the writing, where the
   choice is `embrace` or `disown` for a deed or a resonance and `absolve`, `condemn` or `succumb` for a
   burden (the other kind's choice is refused before the pose posts)
-  (`CmdPose` and `CmdJournal` are `takes_switches`; an unknown switch prints usage).
-  `reflection_kwargs_and_rest` turns the target and choice into the action's `reflect_*` kwargs;
-  the service resolves the name and refuses. Thin. Typed in
+  (`CmdPose` reads the line through forms, an unknown switch prints its usage lines). The pose's
+  `reflection` input is a pair, `<target>:<choice>`, found by `ReflectionSubject`
+  (`actions/definitions/pose_inputs.py`: the poser's deed by number, a resonance by name, or
+  `mire:<Sinner>`) and written under the action's `reflect_*` kwargs by `reflection_wire`; the service
+  refuses a target that cannot be reflected on. A line in the old spelling (`pose/reflect 3=embrace ...`) is
+  refused for the missing choice and nothing posts. Thin. Typed in
   `integration_tests/test_reflection_journeys.py` and, for burdens,
   `integration_tests/test_mire_settling_journeys.py`.
 - **Sineating** (#5177; `sineating.py`, `social/soul_tether.py`, `evennia_overrides/communication.py`).
-  Sineating is a pose: `pose/entreat <sineater>=<units> <text>` is the Sinner's plea and `pose/sineat
-  <sinner>=<units> <text>` is the Sineater's ritual. `CmdPose` is `takes_switches`; `_attachment_and_rest`
-  sends `entreat` and `sineat` to `sineating_kwargs_and_rest` (`commands/sineating.py`, which names the
-  partner by search, requires a sheet and a positive number of units, and returns the pose action's
-  `sineating_role`, `sineating_partner_id` and `sineating_units` kwargs). A pose carries one reflection
+  Sineating is a pose: `pose/entreat <sineater>:<units>=<text>` is the Sinner's plea and `pose/sineat
+  <sinner>:<units>=<text>` is the Sineater's ritual. The pose's `entreat` and `sineat` inputs are pairs of a
+  person here and a whole number, and `entreat_wire` and `sineat_wire` (`actions/definitions/pose_inputs.py`)
+  write them as the pose action's `sineating_role`, `sineating_partner_id` and `sineating_units` kwargs. A pose carries one reflection
   or one Sineating, not both. No game logic lives in the command: `PoseAction` checks the plea or the
   ritual before the pose posts (`pending_sineating_from`) and carries it out after
   (`run_pose_sineating`, which runs `EntreatSineatingAction` or `PerformSineatingAction`), so a refusal
@@ -844,21 +861,22 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_sineating_journeys.py` and, for forming,
   `integration_tests/test_soul_tether_consent_journeys.py`; brace, rescue and dissolve by hand in
   `commands/tests/test_soul_tether_e2e.py`.
-- **Reaching** (#5308; `reach.py`, `evennia_overrides/communication.py`). `pose/reach <resonance>=<text>` poses and
-  names the resonance the pose reaches for, in her aura or not (matched without regard to case by
-  `resolve_reach_name`; a name that matches none is the command's own error and nothing posts). It stands
-  alone: `CmdPose._attachment_and_rest` refuses it with any other switch, because `=` belongs to the resonance.
-  `reach_kwargs_and_rest` builds the pose action's `reach_resonance_id` kwarg; `PoseAction` checks it before
+- **Reaching** (#5308; `evennia_overrides/communication.py`). `pose/reach <resonance>=<text>` poses and
+  names the resonance the pose reaches for, in her aura or not (a resonance found by name or the start of
+  one; a name that matches none is `'<typed>' not found.` and nothing posts). It stands alone: a form takes
+  one switch, so another beside it matches no form and prints the usage lines. The pose's `reach` input is
+  a pair, `<resonance>[:<act number>]`, and `reach_wire` (`actions/definitions/pose_inputs.py`) writes the
+  pose action's `reach_resonance_id` kwarg (and `reach_act_id`); `PoseAction` checks it before
   the pose posts (`pending_reach_from`) and writes it after (`record_pending_reach`), and an endorsement of the
   pose pays that resonance. Claiming (`pose/claim`, #5181) is gone: a gain from an act is a mark (#5327), which
   the telnet face names an act for. `acts` (`acts.py`, `CmdActs`) prints the character's pointable acts from
   `marking.pointable_acts` (newest first, at most 20 with a line for the rest), each as `<act id>. <label> (<age>)`
-  with its suggestions or "No resonance suggested.". `pose/reach <resonance>:<act id>=<text>` (`reach_kwargs_and_rest`
-  resolves the id to the character's own act, so another character's act or a stale id is the command's own error)
+  with its suggestions or "No resonance suggested.". `pose/reach <resonance>:<act id>=<text>` (`PoseAction` checks the id
+  against the character's own acts before the pose posts, so another character's act or a stale id refuses it)
   marks that act through the pose action; with no `:<id>` it is the bare reach. `endorse` answers a pick in
-  `endorse.py`: `endorse pose <char> #N resonance=<name>` commits a pick that waits for the poser (typed again it
-  changes the pick, and it has no preview on a pose that named no resonance), `endorse accept|decline <char> #N` is
-  the poser's answer through `AnswerPoseProposalAction`, and `endorse withdraw <char> #N` takes it back. Not on
+  `endorse.py`: `endorse pose <char> pose=N resonance=<name>` commits a pick that waits for the poser (typed again it
+  changes the pick, and it has no preview on a pose that named no resonance), `endorse accept|decline <char> pose=N` is
+  the poser's answer through `AnswerPoseProposalAction` or `DeclinePoseProposalAction`, and `endorse withdraw <char> pose=N` takes it back. Not on
   telnet: a GM answering someone else's pick, undo, and marking from a journal entry.
 - **The Anima ritual with a partner** (#5181; `ritual.py`). `ritual anima <partner>` asks someone in the scene to
   take part in the caller's own anima ritual (`start_partner_ritual`, the same consent request the web
@@ -884,7 +902,7 @@ read it when working on a specific command. The traps that apply to every comman
   properties, so the affordance scan sees it at once), `stage property <property name>
   [=<target>]` tags a named object here or, with no target, the room itself; both are
   gated to the room's active scene's GM or owner, or staff, inside the actions. The
-  target resolves through `search_or_raise`. Typed in
+  target resolves through the shared input lookup. Typed in
   `integration_tests/test_shaping_the_house_journeys.py` (`StagingAProp`, #3657 tranche
   19), together with the web's dispatch of both and the Ignite affordance a staged torch
   offers the one character who learned the technique, graded on the real result charts;
@@ -954,21 +972,23 @@ read it when working on a specific command. The traps that apply to every comman
   telnet said nothing). The hub, the list, a staging by name and id, a restage, the refusals
   and the gates are typed in `integration_tests/test_granting_and_staging_journeys.py`
   (`SettingTheStage`; the hand-built `tests/test_setstage_command.py` is gone).
-- **`setsituation.py`**: `CmdSetSituation` (`stage situation`, `cmd:all()`, #1895/#2117/#2127) — telnet
-  face of `SetSituationAction` (key `set_situation`, REGISTRY backend). A JUNIOR-tier-or-higher GM
-  (or staff) caller instantiates an authored `SituationTemplate` into their current room via
-  `action.run()`. Gated by `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass preserved) —
+- **`setsituation.py`**: `CmdSetSituation` (`stage situation`, `cmd:all()`, #1895/#2117/#2127, #5350) — telnet
+  face of `SetSituationAction` (key `set_situation`, REGISTRY backend), all on forms. A JUNIOR-tier-or-higher GM
+  (or staff) caller instantiates an authored `SituationTemplate` (`stage situation <situation>`, found by name or
+  number) into their current room. Gated by `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass preserved) —
   mints live `Challenge`/`ChallengeInstance` rows, one tier above bare approval. `stage situation find
-  <term>` (#2127) extends the same command with a STARTING-tier-or-higher browse mode, mirroring
-  `gm check find`'s shape: dispatches `FindSituationAction` (`actions/definitions/gm_catalog.py`)
-  instead, searching `SituationTemplate` by name/description and any matching `SituationKind`
+  [<query>]` (#2127) extends the same command with a STARTING-tier-or-higher browse mode, mirroring
+  `gm check find`'s shape: `FindSituationAction` (`actions/definitions/gm_catalog.py`)
+  searches `SituationTemplate` by name/description and any matching `SituationKind`
   (breadth-filtered on `minimum_gm_level`) — read-only, never instantiates anything. `find` also
-  lists matching `ChallengeTemplate`s (#2865). `stage situation challenge <name|id>=<target name>
-  [edge=<why>|setback=<why>]` (#2865) dispatches `PlaceChallengeAction` (key `place_challenge`) —
+  lists matching `ChallengeTemplate`s (#2865). `stage situation challenge <template>=<target>
+  [edge=<why>] [setback=<why>]` (#2865) is `PlaceChallengeAction` (key `place_challenge`) —
   place ONE authored challenge on a named thing in the room, the lightweight sibling of a full
-  situation. The target name runs free up to the first `edge=`/`setback=` token, so a multi-word
-  name needs no quoting; both tokens together are left for the Action to refuse (one refusal
-  message, not two). No business logic in the command. Every form (by name and id, the
+  situation. The target runs free up to the first `edge=`/`setback=` word, so a multi-word
+  name needs no quoting (a head text may be followed by named clauses, #5350); both reasons together are
+  refused by the Action (one refusal message, not two). A template or situation not found is the shared
+  "'<typed>' not found."; a line that begins `challenge` but names no target is shown that form's usage.
+  No business logic in the command. Every form (by name and number, the
   usage, the trust gates, `find` by term, by kind and bare, `challenge` with its shifts) is
   typed through the handler in `integration_tests/test_staging_a_situation_journeys.py`
   (#3657 tranches 6 and 10; the hand-built `tests/test_setsituation_command.py` is gone).
@@ -978,28 +998,21 @@ read it when working on a specific command. The traps that apply to every comman
   and dispatches `SetActivePersonaAction` (key `"set_active_persona"`, REGISTRY backend) through
   `dispatch_player_action` — the same seam the web `PersonaViewSet.set_active` uses. `persona create
   <name>` (durable ESTABLISHED) and `persona mask <name>` (TEMPORARY anonymous mask, worn on
-  creation) call the validated `scenes.services.create_persona`/`create_mask` directly (#1127) — the
+  creation) run the thin `create_persona`/`create_mask` actions over the validated `scenes.services.create_persona`/`create_mask` (#1127, #5350) — the
   same services the web `create-established`/`create-mask` actions use; staff bypass the
   ESTABLISHED cap. `persona profile <name> [concept=… quote=… background=…]` (#1270)
   views or authors a non-primary persona's **Guise Sheet** (its own fabricated bio) via
   `scenes.services.set_persona_profile` (sole mutator; PRIMARY rejected); values run free to the
   next key. Pose/sdesc reflection of the presented persona is #1109's scope, not this command.
-- **`form.py`**: `CmdForm` (`form`, #1111 slice 4) — list, shift into, or revert
-  your alternate selves. Bare `form`/`form list` renders the active alt-self
-  (`true self` if none) and the available list. `form shift <name or id>` resolves the
-  owned `AlternateSelf` and dispatches `ShiftFormAction` (key `"shift_form"`, REGISTRY
-  backend). `form revert` dispatches `RevertFormAction` (key `"revert_form"`). Both
-  route through `dispatch_player_action` — the same seam the web form dispatcher uses.
-  Namespaced subverbs (`shift`/`revert`) avoid top-level key collisions with exits/channels/
-  aliases. No business logic in the command. Its usage errors are sent, not raised
-  (#3657 tranche 17: raised from `func`, outside `DispatchCommand.func`'s handling, they
-  reached the player as "there was an error" with a logged traceback); a character with
-  no alternate selves is told so (it had read "Available: ."); and the usage spells
-  `<name or id>` with spaced separators, since `<name|id>` and `[list|shift|revert]`
-  lost letters to colour codes on telnet. The hub, both shifts, the revert and the
-  compulsion roll that can refuse it are typed in
-  `integration_tests/test_keeping_what_is_yours_journeys.py` (`TakingAnotherShape`;
-  the hand-built `tests/test_form_command.py` is gone).
+- **`form.py`**: `CmdForm` (`form`, #1111 slice 4, #5350) — list, shift into, or revert your alternate
+  selves, all on forms. Bare `form` and `form list` run `ListAlternateSelvesAction` (the active
+  alt-self, `true self` if none, and the available list); `form shift <form>` runs
+  `ShiftFormAction` (key `"shift_form"`), where `<form>` is a `NamedRow` of the actor's own
+  alternate selves, by name or number; `form revert` runs `RevertFormAction`. A name that finds none is
+  the shared not-found line, several the numbered list. The capability a shift needs is the action's
+  `needs`, read after the input is found. The hub, both shifts, the revert and the compulsion roll that can
+  refuse it are typed in `integration_tests/test_keeping_what_is_yours_journeys.py`
+  (`TakingAnotherShape`).
 - **`where.py`**: `CmdWhere` (`where`, #1463) — the public presence/navigation surface.
   Thin read over `world.areas.services.where_listing`: characters in **public** rooms,
   each with their coloured area-hierarchy path (`colored_area_path` walks `AreaClosure`,
@@ -1049,7 +1062,8 @@ read it when working on a specific command. The traps that apply to every comman
   (the same data the periodic WEATHER-category echo pushes and the React widget renders).
   `weather squelch` / `weather unsquelch` toggle the player's `narrative.UserCategoryMute` on the
   WEATHER category (silences the live echo, still readable in its tab). No action.
-- **`presence.py`**: `CmdAfk` (`afk`) + `CmdHide` (`offline`/`online`, #1463) — self-presence
+- **`presence.py`**: `CmdAfk` (`afk`) + `CmdHide` (`offline`) + `CmdUnhide` (`online`, #1463; each a form over a thin
+  action in `actions/definitions/presence.py`, #5350) — self-presence
   privacy toggles. `afk` is a transient away marker (puppet ndb → `who` shows `away`); `offline`
   toggles persistent quiet mode (`TenureDisplaySettings.appear_offline` via
   `world.roster.services.display.set_appear_offline`): off where/who + unpageable except the
@@ -1087,40 +1101,35 @@ read it when working on a specific command. The traps that apply to every comman
   `motif bindfacet <facet>=<resonance>` / `motif unbindfacet <facet>=<resonance>` reach
   `actions/definitions/motif_facet.py`; the facet resolves through `find_facet`, so an
   alias or plural ("Wolves") reaches its facet. Bare `motif` lists styles and facets.
-- **`companion.py`**: `CmdCompanion` (`companion`, #1918) — the companion lifecycle namespace. One
-  `DispatchCommand` routes a leading subverb (`bind` / `fight` / `deploy` / `release` / `order` /
-  `mount` / `dismount` / `emote` / `promote`) through
-  `dispatch_player_action` — the same seam the web `CompanionViewSet` uses — reaching the Actions in
-  `actions/definitions/companions.py`. Bare `companion`/`companion status`/`companion list` = status hub
-  (active companions + remaining capacity). Grammar:
-  `companion bind archetype=<name or id> gift=<name or id> name=<text>`,
-  `companion release <name or id>`, `companion fight <name or id>`,
-  `companion deploy <name or id>`, `companion order <name> <attack | hold | defend> [target]`
-  (the name may hold spaces: it is the longest leading run of tokens naming one of the
-  caller's active companions, each candidate matched against the cached
-  `caller.companions` handler's `find()` so the split costs no query; #3657 tranche 17, when
-  `order Old Grey hold` looked for "Old" and then ran one query per typed token), `companion promote <npc> archetype=<name or id> gift=<name or id> name=<text>` (#4091,
-  `PromoteSummonAction`, key `promote_summon`): `name=` is the final token on both `bind` and
-  `promote` (it greedily consumes the rest of the line so names with spaces work); `<npc>` may
-  be an active summon or a charmed enemy the caster holds sway over, including a WON_OVER
-  nameless enemy whose bind window is still open (`world.combat.won_over.bind_window_open`),
-  `companion emote <name or id> <text>` (#3294 — pose *as* a bonded, present companion;
-  `CompanionEmoteAction`, key `companion_emote`, gated by `CompanionPresentPrerequisite`
-  — owned, active, AND co-located with the actor. Authorship for block/mute/consent stays
-  on the owner's own persona via `record_interaction`'s normal persona resolution; the new
-  nullable `Interaction.attributed_companion` FK is purely cosmetic feed attribution, never
-  a substitute writer. Web parity: `POST /api/companions/companions/{id}/emote/` and the
-  composer's "as `<companion>`" toggle, shown only when a bound companion is present).
-  Namespaced subverbs avoid exit/channel/alias collisions (mirrors `CmdSanctum`/`CmdCombat`).
-  No business logic in the command. The usage lines spell `<name or id>`: `<name|id>`
-  reached telnet as `<named>`, a bare `|i` being a colour code (#3657 tranche 17). The
-  hub, a real Bind Attempt forced each way, emote, mount/dismount, release, the
-  fighting verbs' refusals outside any fight and the promotion of a summon of the
-  caller's own (a live `CombatOpponent` standing in the room, bound on a real roll) are
-  typed in `integration_tests/test_keeping_what_is_yours_journeys.py`
-  (`KeepingACompanion`; the hand-built `tests/test_companion_command.py` is gone); the
-  fight, deploy and order inside a fight and the promotion of a charmed enemy stay with
-  `world/companions/tests` and `world/combat/tests`.
+- **`companion.py`**: `CmdCompanion` (`companion`, #1918, #5350) — the companion lifecycle
+  namespace, read through forms. Each sub-verb is a form that reaches an action in
+  `actions/definitions/companions.py`; the inputs (`OwnCompanion`, `ARCHETYPE`, `OWNED_GIFT`,
+  `PromotableOpponent`, `OrderTarget`, `OrderAlly`, `OrderAbility`) are in
+  `actions/definitions/companion_inputs.py`, and each writes the row's number under the
+  `<name>_id` key the web already sends, so one body serves both. Bare `companion`,
+  `companion status` and `companion list` are the status hub (`ListCompanionsAction`: active
+  companions and the capacity left per gift). Grammar:
+  `companion bind archetype=<archetype> gift=<gift> name=<name>`, `companion release <companion>`,
+  `companion fight <companion>`, `companion deploy <companion>`, `companion mount <companion>`,
+  `companion dismount`, `companion emote <companion>=<text>`, and
+  `companion order <companion> attack <target> [with <ability>]`,
+  `companion order <companion> hold`, `companion order <companion> defend <ally>` (one thin
+  action per order, `order_companion_attack`, `order_companion_hold` and
+  `order_companion_defend`, each fixing the order kind; the web sends `order_companion` with
+  `order_kind`). A companion is found by name or number among the active ones, so a name of
+  several words needs nothing between it and the verb word. `companion promote <npc>
+  archetype=<archetype> gift=<gift> name=<name>` (#4091, `PromoteSummonAction`): `<npc>` is an
+  active summon or a charmed enemy in the room, including a WON_OVER enemy whose bind window is
+  still open (`world.combat.won_over.bind_window_open`). An ally is found by the face worn (#5403)
+  or by number. `CompanionEmoteAction` (#3294) poses as a bonded, present companion
+  (`CompanionPresentPrerequisite`); authorship stays on the owner's persona and
+  `Interaction.attributed_companion` is cosmetic attribution. Web parity: `POST
+  /api/companions/companions/{id}/emote/`. Refusals are the shared ones: `'<typed>' not found.`
+  for a companion, archetype, gift, target or ally, and the generated usage lines. The hub, a
+  real Bind Attempt forced each way, emote, mount/dismount, release, the fighting verbs'
+  refusals outside any fight and the promotion of a summon are typed in
+  `integration_tests/test_keeping_what_is_yours_journeys.py` (`KeepingACompanion`); the fight,
+  deploy and order inside a fight stay with `world/companions/tests` and `world/combat/tests`.
 - **`crafting_station.py`**: `CmdLabStation` (`lab`, #1234) — the Lab
   crafting-station namespace. One `DispatchCommand` routes a leading subverb
   (`lab install [level=<n>]` / `lab upgrade level=<n>` / `lab repair
@@ -1138,9 +1147,9 @@ read it when working on a specific command. The traps that apply to every comman
 - **`ships.py`**: `CmdShip` (`ship`, #1832) — the ship namespace, a `DispatchCommand`
   routing `commission` / `upgrade` / `repair` / `status` to the Actions in
   `actions/definitions/ships.py`; bare `ship` is the hub for the ship whose deck the
-  caller stands on. `ship commission ship_type=<name> [covenant=<name>] name=<ship name>`
+  caller stands on. `ship commission ship=<name> [covenant=<name>] name=<ship name>`
   resolves the type and covenant here (the action takes instances); the three values go
-  through the shared `parse_kv_and_flags` tokenizer and each runs to the next `key=`
+  through the shared `parse_key_values` tokenizer and each runs to the next `key=`
   (#3657 tranche 17: only `name=` had, so `covenant=The Tide` was the covenant "The").
   `ship upgrade stat=<handling | armament | hull> level=<n> [ship_id=<n>]` (the hull is
   the building's fortification and keeps its ceiling), `ship repair [ship_id=<n>]`,
@@ -1162,7 +1171,7 @@ read it when working on a specific command. The traps that apply to every comman
   caller's administrable domains (omit it when they run exactly one).
   `_parse_kwargs` supports free-text values (a `key=` value runs to the next
   `key=` token). No business logic in the command; authorization is re-checked in
-  the Action layer. The appointee resolves through `search_or_raise(global_search=True)` and
+  the Action layer. The appointee resolves through the shared input lookup and
   `domain offices` names the house by `.name` (#3657 tranche 15: the loud search had said
   Evennia's bare line first, and `str(org)` reads "House Westrock (Society 2)"). Every
   subverb, as the leader, the steward and an outsider, is typed in
@@ -1176,7 +1185,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`pacts.py`**: `CmdPact` (`pact`, #2999) — the org-diplomacy + betrothal namespace.
   One `ArxCommand` routes a leading subverb (`list` / `propose <my-org> to <their-org>
   kind=<pact kind>` / `ratify <id>` / `dissolve <id>` / `betroth a=<kin> b=<kin>
-  senior=<org> junior=<org>` / `breakvow <id> house=<org>`) as thin calls into
+  senior=<org> junior=<org>` / `breakvow <id> house=<org>` / `renounce <being>` / `divorce <union>`)
+  as forms over one thin action each (#5350), reaching
   `world.societies.houses.pact_services` (leadership authorization re-checked there).
   The WEDDING ceremony (`ceremony` command, WEDDING type) solemnizes an active
   betrothal — no separate wedding verb. No business logic in the command.
@@ -1189,29 +1199,31 @@ read it when working on a specific command. The traps that apply to every comman
   `FundRoomWardAction` in `actions/definitions/room_features.py`. `install` and
   `upgrade` share one Action (distinguished by whether an active defense already
   exists at a lower level, mirrors `CmdLabStation`'s install/upgrade split);
-  `bars` additionally requires `exit=<name>` (resolved via `search_or_raise` in
+  `bars` additionally requires `exit=<name>` (resolved via the shared input lookup in
   the caller's location), `ward` requires `resonance=<name>`. Bare `defense`
   shows a status hub (ward/alarm level, resonance reserve, lapsed flag) for the
   caller's current room, if any. Read access mirrors through
   `ExitBarsViewSet`/`RoomWardViewSet`/`RoomAlarmViewSet`
   (`world/room_features/views_defense.py`). Mirrors `CmdLabStation`'s
   subverb-routing shape. No business logic in the command.
-- **`hire.py`**: `CmdHire` (`hire`, #1493) — telnet face of the three NPC-service lifecycle
-  Actions (`npc_start`, `npc_resolve`, `npc_end`). Parses `hire <role> [as <persona>]`,
-  `hire offer <id> [acknowledge_risk=yes]`, `hire end`, `hire accept|decline <summons-id>`
-  and bare `hire` status hub. Stores the ephemeral `InteractionSession` on the
-  **character's** `ndb` between operations (#3657 tranche 14: it had read
-  `caller.session.ndb`, and an Evennia character has no `session` attribute, so every
-  `hire` a player typed raised; its unit tests' caller was a `MagicMock` with one);
-  delegates to the same registry Actions as the web `InteractionViewSet`. `hire <name>`
-  prefers a co-located **Functionary** (#1766) standing in the caller's room, falling
-  back to a global role lookup. `as <npc>` names someone standing here (their active
-  persona) or a persona by its own name, several named back (tranche 14: it had asked
-  `caller.search` for a `Persona`, which search never returns); the greeting is the
-  action's, naming the persona who answered. Every subverb, a real mission issued, the
+- **`hire.py`**: `CmdHire` (`hire`, #1493) — telnet face of the NPC-service lifecycle
+  actions, read through forms (#5350): bare `hire` → `HireStatusAction` (`npc_status`), `hire
+  <role> [as <persona>]` → `start_npc_interaction`, `hire offer <offer>` →
+  `resolve_npc_offer`, `hire end` → `end_npc_interaction`, `hire accept|decline <summons>` →
+  `AcceptSummonsAction` / `DeclineSummonsAction`. A risky offer is taken with the
+  `/confirm` switch (`hire/confirm offer 12`) and a summons that carries
+  risk with `/confirm`. The telnet conversation is the **character's** `ndb.npc_interaction`
+  (#3657 tranche 14: it had read `caller.session.ndb`, and an Evennia character has no
+  `session` attribute); a web call (it sends `session` or `role_id`) never reads or writes
+  that, so a second web start never meets the telnet "already speaking" line. `hire <name>`
+  prefers a co-located **Functionary** (#1766) standing in the caller's room, falling back
+  to a global role lookup. `as <npc>` names someone standing here (their active persona) or
+  a known face by name (`contact_faces_named`); the greeting is the action's, naming the
+  persona who answered, and the offers it lists come back with it. The states a line can be
+  refused in are the shared "That cannot be done now." plus a reason (`NO_INTERACTION`,
+  `INTERACTION_ENDED`, `ALREADY_IN_INTERACTION`). Every subverb, a real mission issued, the
   risk prompt and a directed summons are typed in
-  `integration_tests/test_working_the_town_journeys.py` (`HiringAnNPC`; the hand-built
-  `tests/test_hire_command.py` is gone).
+  `integration_tests/test_working_the_town_journeys.py` (`HiringAnNPC`).
 - **`network.py`**: `CmdNetwork` (`network`, alias `spynet`, #2820) — the org-tasking and
   spy-network namespace, thin over the REGISTRY actions in `actions/definitions/tasking.py`:
   bare `network`/`board` (`list_org_tasks`), `issue <template> org=<org>` (`issue_org_task`,
@@ -1220,9 +1232,10 @@ read it when working on a specific command. The traps that apply to every comman
   <agent>` (`post_listener`), `collect` (`collect_harvest`, in person), `sweep`
   (`detect_listeners`, consentless), `clear` (`clear_room_listeners`, room authority),
   `suppress`/`flip` (`suppress_listener`/`flip_listener`, consent-gated by the owner's
-  `espionage` category, closed by default) and `plant <post> <character> = <lie>`
-  (`plant_red_herring`, the flip controller's). Name-to-pk resolution is the only work
-  here. Every subverb, as the leader, an outsider and the room's owner, with the gate
+  `espionage` category, closed by default) and `plant <post> about <character>=<lie>`
+  (`plant_red_herring`, the flip controller's). Each line is a form (#5350): a template,
+  organization, task, agent and post are found by name or number, an unknown one is the shared
+  `'<typed>' not found.` line. Every subverb, as the leader, an outsider and the room's owner, with the gate
   opened by `consent category espionage=everyone`, is typed in
   `integration_tests/test_working_the_town_journeys.py` (`RunningASpyNetwork`, #3657
   tranche 14; the hand-built `tests/test_network_command.py`, whose caller was a
@@ -1232,13 +1245,13 @@ read it when working on a specific command. The traps that apply to every comman
   `ArxCommand` that dispatches `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or
   a thing on the floor (`actions/definitions/study.py`), as a REGISTRY ref through
   `dispatch_player_action(from_telnet=True)`, so a typed study takes its scene-round turn
-  (`costs_turn`) as the web's does (#5350); the possessive splits with `split_possessive`;
+  (`costs_turn`) as the web's does (#5350); the possessive owner is split by the item shape;
   no consent flow (a private perception
   roll, ADR-0024). Grammar: `study <name> [for <thing>] [with <sight>]`, `/discreet`,
   `/tell`; `identify <name>[=<guess>]` is a study for identity and `sense <name>` one for mood.
   `study <name> for threat` names a fight's opponent (`opponent_id`) when one by that name is
   here, and otherwise studies the person present.
-  The target resolves through `search_or_raise`, so a masked character is still named by key.
+  The target resolves through the shared input lookup, so a masked character is still named by key.
   Typed in `integration_tests/test_studying_journeys.py` and
   `integration_tests/test_working_the_town_journeys.py` (`SeeingWhoIsUnderTheMask`).
 - **`functionary.py`**: `CmdFunctionary` (`functionary`, #1766) — list/place/remove the class-1
@@ -1299,11 +1312,14 @@ read it when working on a specific command. The traps that apply to every comman
   story's Lead GM), `withdraw <invite-id>` (inviter), `list [pending]` (#2002) — thin over
   `world.stories.services.crossover` (the same service the web `CrossoverInviteViewSet` calls);
   authorization replicated inline (sender-only withdraw, recipient-only accept/decline) so telnet
-  cannot escalate. `story clock [n]` (#3567) dispatches `AdvanceClockAction` (key `advance_clock`,
+  cannot escalate. `story clock [<by>]` (#3567) dispatches `AdvanceClockAction` (key `advance_clock`,
   `actions/definitions/gm_story.py`) - spends `n` ticks (default 1) on the acting GM's current
   scene's running beat's open `SceneClock`; gated by scene-GM standing
   (`IsSceneGMPrerequisite`), not story Lead-GM standing like the subverbs above, since it paces
-  the scene, not the story. The subverbs are covered by the journeys in
+  the scene, not the story. `story complete|resolve|promote|mark|clock` read their lines through
+  forms (#5350): `story complete <story>`, `story resolve <episode> [notes=<notes>]`,
+  `story promote <episode>=<target>`, `story mark <beat_id>=<outcome> [danger=<level>]
+  [notes=<notes>]`; the other sub-verbs stay on their handlers until each has an action. The subverbs are covered by the journeys in
   `integration_tests/test_running_a_story_journeys.py` (list, beats, mark, resolve, promote,
   complete, scope, review-status, surrender) and
   `integration_tests/test_sharing_a_story_journeys.py` (protect, clearance, crossover, clock,
@@ -1314,15 +1330,17 @@ read it when working on a specific command. The traps that apply to every comman
 - **`story_rooms.py`**: telnet play verbs for GM story areas / temp scene rooms (#2450, epic
   #2436 slice 3) — canvas authoring (create/dig/link/place/remove a story area's rooms) stays
   web-only (epic Decision 2); only the play-time verbs get a telnet face, mirroring the "no
-  telnet for staff authoring tools" split. `CmdSceneRoom` (`storyroom open`, alias `storyroom close`) — GM lifecycle for
-  disposable temp scene rooms: `storyroom open <name> = <description>` spins one up
-  (`SpinUpSceneRoomAction`), `storyroom close <#room-id>` closes one (`CloseSceneRoomAction`,
+  telnet for staff authoring tools" split. `CmdSceneRoom` (`storyroom open`) — GM lifecycle for
+  disposable temp scene rooms: `storyroom open <name> [description=<words>]` spins one up
+  (`SpinUpSceneRoomAction`), and `CmdCloseSceneRoom` (`storyroom close <room>`, a room of her own
+  by name or number) closes one (`CloseSceneRoomAction`,
   returning any joined characters). `CmdJoinRoom` (`storyroom join`) — bare `storyroom join` lists the
-  caller's own `StoryRoomGrant` rows; `storyroom join <#id|name>` dispatches `JoinStoryRoomAction`
-  (name matches only among the caller's own grants; ties resolve to the lowest room id).
+  caller's own `StoryRoomGrant` rows (`ListStoryRoomGrantsAction`); `storyroom join <room>` dispatches
+  `JoinStoryRoomAction` (a room is found by name or number only among the caller's own grants; two
+  rooms with one name give the numbered list).
   `CmdLeaveRoom` (`storyroom leave`) — dispatches `LeaveStoryRoomAction`, returning the caller to the
   `return_location` their grant captured at join (fallback: `home`); typed anywhere the caller
-  holds no grant it answers "You're not in a story room." (#3657: every room has a profile, so
+  holds no grant it answers "That cannot be done now. You are not in a story room." (#3657: every room has a profile, so
   the service's "no invitation" line had leaked through for an ordinary room). All three are thin
   `ArxCommand`s over the four REGISTRY actions in `actions/definitions/story_builder.py`; locks
   are `cmd:all()` throughout — real authorization lives in the actions/services (the grant
@@ -1379,23 +1397,44 @@ read it when working on a specific command. The traps that apply to every comman
   "Technique Training" check named); the hand-built `tests/test_gift_learning_command.py` and
   `tests/test_training_command.py` are gone. The training session itself (the check, the
   meter fill) stays with `actions/tests/test_technique_training_action`.
-- **`journals.py`**: `CmdJournal` (`journal`, #1350) — the journal authoring namespace. One
-  `ArxCommand` routes a leading subverb (`journal write title=<text> body=<text> [public]
-  [tags=a,b,c]` / `respond <id|#> type=praise|retort ...` / `edit <id|#> ...`) to the same
-  registry Actions the web `JournalEntryViewSet` uses: `CreateJournalEntryAction`,
-  `RespondToJournalAction`, `EditJournalEntryAction`. Bare `journal` / `journal list` lists the
-  caller's recent top-level entries. `title`/`body` are free text (values run to the next `key=`
-  token); `public` is a bare flag; `tags` is comma-separated. Namespaced to avoid top-level key
-  collisions. Every subverb (write, list, edit, respond with the retort consent, consent,
-  disposition) is typed through the handler in
-  `integration_tests/test_earning_your_keep_journeys.py` (`KeepingAJournal`, #3657 tranche 12),
-  as is `goal` below (`SettingGoals`); the hand-built `tests/test_journals_goals_journey_e2e.py`
-  is gone. A new journal or goal verb gets its lines there.
+- **`journals.py`**: `CmdJournal` (`journal`, #1350) — the journal authoring namespace, read
+  through forms (#5350): `journal` / `journal list` → `ListJournalEntriesAction`; `journal write
+  title=<text> body=<text> [about=<face>] [tags=a,b,c]` → `CreateJournalEntryAction` (add the
+  `/public` switch to publish); `journal respond <entry>=praise|retort title=<text>
+  body=<text>` → `RespondToJournalAction`; `journal edit <entry> [title=] [body=] [about=]`
+  → `EditJournalEntryAction` (`/noabout` drops the face); `journal/reflect on=<target>
+  choice=<choice> title=<text> body=<text>` → `ReflectInJournalAction`; `journal disposition
+  seal|reveal` (the sheet default) → `SetJournalDispositionAction` and `journal disposition
+  <entry>=seal|reveal` → `SetEntryDispositionAction`; `journal consent rivals|anyone` →
+  `SetRetortConsentAction`. An entry is found by its number or title (one of her own, or one
+  she may read for respond), and one that is not found is the shared "'<typed>' not found."
+  Every subverb is typed through the handler in
+  `integration_tests/test_earning_your_keep_journeys.py` (`KeepingAJournal`, #3657 tranche
+  12), as is `goal` below (`SettingGoals`). A new journal or goal verb gets its lines there.
+- **`keepsakes.py`**: `CmdKeepsake` (`keepsake`, #4530) — read through forms (#5350). Bare
+  `keepsake` → `ListKeepsakesAction`; `keepsake <item> [subject=<subject>] [text=<words>]
+  kind=<kind>` → `DeclareKeepsakeAction` (`/show` and `/treasured` are switches; the kind is a
+  `KeepsakeSubject` choice and the subject a being, tie, deed, organization, person or place
+  of that kind); `keepsake/release <item>` → `ReleaseKeepsakeAction`. An item is one she
+  carries, found by number or name. The web sends `kind` and `show`.
+- **`manifest.py`**: `CmdManifest` (`manifest`) — bare `manifest` → `ListManifestChoicesAction`;
+  `manifest <technique>=<option>` → `ManifestSetAction`. The technique and the option are
+  found by name (the option is read against the technique's own list), and the choice lines
+  moved into the action module with the listing action (#5350).
+- **`market.py`**: `CmdMarket` (`market`) — read through forms (#5350). Bare `market` →
+  `ListMarketAction`; `market/buy <listing>`, `market/buyware <listing>`, `market/list
+  <stall>=<item> price=<n>`, `market/finish <pass> [name=<text>] [description=<text>]`,
+  `market/offer <recipe kind>=<fee>`, `market/commission <offer>=<item> [target=<item>]
+  [name=<text>] [description=<text>] [for=<face>]` and `market/fence <item>` each run one
+  action. A listing, stall, offer or item is found by number or name; one that finds nothing
+  is the shared "'<typed>' not found." The web sends a finishing pass's name as `name`.
 - **`missives.py`**: `CmdMissive` (`missive`, #3289): IC letters between personas. Bare
   `missive` or `missive/list` lists visible missives newest first (`* #12 From Ada - ...`, `*`
   for unread received); `missive/read|accept|refuse <id>`, `missive/send
-  <name>[+coin <n>][+item <item>]...=<message>` and `missive/reply <id>[+coin..][+item..]=<message>`
-  dispatch the five actions in `actions/definitions/missives.py`. Parsing only.
+  <name> [coin=<n>] [item=<a>, <b>] [body=<words>]` and `missive/reply <id> [coin=..] [item=..]
+  [body=..]` are forms over the actions in `actions/definitions/missives.py` (#5350). The
+  recipient is a listed face, never a temporary mask; a missive is found by its number among
+  those the character may see.
 - **`goals.py`**: `CmdGoal` (`goal`, #1350, reworked by #5381: goals have no domain and no
   weekly limit). One `ArxCommand` routes a leading subverb (`goal add title=<text> points=<n>
   [description=<text>]` / `set <goal> [title=] [points=]
@@ -1468,50 +1507,51 @@ read it when working on a specific command. The traps that apply to every comman
   gauges/AP/summary. Relationship types resolve by name (iexact); `advance` looks the named
   journal entry up among the caller's own (`author=sheet`). No consent gate (ADR-0024) — these
   describe the caller's own side of a tie, they don't compel the target's behavior. The target
-  name (and `show <name>`) resolves through `search_or_raise` (#3657 tranche 10: the loud
+  name (and `show <name>`) resolves through the shared input lookup (#3657 tranche 10: the loud
   search had said "Could not find" before the command's own error did). Every subverb, the
   switch spelling, the usages, an absent name and a bonded companion are typed through the
   handler in `integration_tests/test_keeping_ties_journeys.py` (`KeepingTies`); the
   hand-built `tests/test_relationships_command.py` is gone, and a new tie verb gets its
   lines there.
-- **`covenant.py`**: `CmdCovenant` (`covenant`, #1346) — covenant membership lifecycle namespace.
-  One `ArxCommand` routes a leading subverb to the matching covenant Action via `action.run()` —
-  the same seam the web covenant viewsets use (both converge on `world.covenants.services`).
-  Subverbs: `covenant [list]` (membership hub), `covenant engage [<covenant>]`,
-  `covenant disengage [<covenant>]`, `covenant leave [<covenant>]`,
-  `covenant kick <char> [in <covenant>]`, `covenant rank <char> <rank> [in <covenant>]`,
-  `covenant transfer <char> [in <covenant>]`, `covenant standdown [<covenant>]`,
+- **`covenant.py`**: `CmdCovenant` (`covenant`, #1346, #5350) — covenant membership lifecycle
+  namespace, read through forms. Each sub-verb is a form that reaches its own action (the same
+  actions the web dispatches; both converge on `world.covenants.services`). Grammar:
+  `covenant [list]`, `covenant engage|disengage|leave|standdown [<covenant>]`,
+  `covenant kick <target> [in <covenant>]`, `covenant transfer <target> [in <covenant>]`,
+  `covenant rank <target>=<rank> [in <covenant>]`,
   `covenant deposit <amount> [in <covenant>]` / `covenant withdraw <amount> [in <covenant>]`
-  (#2992 — the covenant treasury; deposit is open to any active member, withdrawal is rank-gated,
-  both dispatch `DepositCovenantFundsAction`/`WithdrawCovenantFundsAction` the same way every
-  other subverb dispatches its Action; `<amount>` is a positive integer coppers count, a
-  non-numeric or missing amount raises a `Usage: ...` `CommandError`).
-  `kick`, `rank` and `transfer` act only on a vow the face named swore (`sworn_as`, #5403); a
-  name for another face of a member is answered "'<name>' is not a member of that covenant.".
-  Supply the covenant name when the character belongs to more than one. Namespaced — not bare
-  top-level keys — to avoid exit/channel/alias collisions; mirrors `CmdCombat`/`CmdDuel`.
-  No business logic in the command. Covenant induction and banner-call rise are session-driven via
-  `CmdRitual` + `CovenantInductionAdapter`/`BannerCallAdapter` (see `ritual_adapters.py`).
+  (#2992, the covenant treasury; deposit is open to any active member, withdrawal is
+  rank-gated), `covenant request-gm [<covenant>=]<message>` and
+  `covenant withdraw-gm-request [in <covenant>]` (#2119). The covenant is `OwnCovenant`
+  (`actions/definitions/covenant_inputs.py`): the caller's own membership, by name; left out,
+  the caller's only membership is taken, and with several the line says "Choose a target
+  first.". `<target>` is a member sworn under the face named (#5403), `<rank>` a rank by name
+  or number; the caller's authority is read in the action ("You are not able to do that."), and
+  a name that is no member is `'<name>' not found.`. `<amount>` is a whole number of 1 or more.
+  Namespaced, not bare top-level keys, to avoid exit/channel/alias collisions; mirrors
+  `CmdCombat`/`CmdDuel`. No business logic in the command. Covenant induction and banner-call
+  rise are session-driven via `CmdRitual` + `CovenantInductionAdapter`/`BannerCallAdapter`
+  (see `ritual_adapters.py`).
   Every subverb, the usages and the which-covenant prompt are typed through the handler in
   `integration_tests/test_gatherings_coffers_and_wares_journeys.py` (#3657 tranches 2 and 9;
   the hand-built `tests/test_covenant_command.py` is gone), as are `gm dashboard`, `gm claim`
   and `gm idle` (`tests/test_gm_ops_command.py` gone) and, in the staging journey, `gm suggest`
   (`tests/test_gm_ops_catalog.py` gone). A new covenant or `gm` subverb gets its lines there.
-- **`events.py`**: `CmdEvent` (`event`, alias `events`, #1499) — the event lifecycle + invitee RSVP
-  namespace. One `ArxCommand` routes a leading subverb and runs the matching event Action via
-  `action.run()` directly — the same seam the web `EventViewSet` / `EventInvitationViewSet` use.
-  `event create name=<text> room=<name|id> when=<datetime> [desc=…] [public=…] [phase=…]` →
-  `CreateEventAction` (acts as the caller's active persona); `event schedule/start/complete/cancel
-  <id>` → the host-lifecycle Actions (account-authorized — staff and scene GMs can manage an event
-  with no character, so they pass `actor=None, account=<caller.account>`); `event invite <id>
-  persona=|org=|society=<name|id> [by=<persona>]` → `InviteToEventAction` (a persona invitee is
-  told, with the two `event rsvp` lines to type, #3657); `event rsvp <id>
-  accept|decline` → `RespondInvitationAction` (the invitee acts as their own active persona; only a
-  persona-targeted invitation addressed to them may be RSVP'd). Bare `event` / `event list` shows the
-  caller's visible events; `event show <id>` renders one in detail (telnet-only — the web gets
-  list/detail implicitly from `EventViewSet`). `when=` accepts ISO 8601 or `YYYY-MM-DD HH:MM`
-  (room/when/name/desc values may contain spaces — they run to the next `key=`). No consent gate
-  (ADR-0024 — events are calendaring; an invitation does not compel behavior).
+- **`events.py`**: `CmdEvent` (`event`, alias `events`, #1499, #5350) — the event lifecycle + invitee RSVP
+  namespace, every verb a form of its own event action (`actions/definitions/events.py`, inputs in
+  `events_inputs.py`, what each is also written as for the web in `events_wires.py`). `event create
+  [name=<text>] [room=<name or number>] [when=<datetime>] [desc=<text>] [visibility=public|private]
+  [phase=<dawn, day, dusk or night>]` → `CreateEventAction` (acts as the caller's active persona);
+  `event schedule|start|complete|cancel <event>` → the host-lifecycle actions (account-authorized: the
+  actor's own account outranks a supplied one, `acting_account`, and the web passes an account and no
+  actor); `event invite <event> [persona=<face>] [org=<name>] [society=<name>] [by=<face>]` →
+  `InviteToEventAction` (exactly one target; a persona invitee is told, with the two `event rsvp ... answer=`
+  lines to type, #3657); `event rsvp <invitation> answer=accept|decline` → `RespondInvitationAction`
+  (the invitee acts as their own active persona); `event grandeur <event> category=… amount=… [org=<name>]`
+  → `ContributeGrandeurAction`; `event cater <container>` → `CaterEventAction`. Bare `event` / `event list` →
+  `ListEventsAction` and `event show <event>` → `ShowEventAction`. `when=` accepts ISO 8601 or
+  `YYYY-MM-DD HH:MM`; `name=`, `desc=` and `when=` may hold spaces (they run to the next clause word). No
+  consent gate (ADR-0024 — events are calendaring; an invitation does not compel behavior).
 - **`vault.py`**: `CmdVault` (`vault`, #2179) — the room vault's access list, a `DispatchCommand`
   over `vault_access_add`/`vault_access_remove`/`vault_access_list` (`actions/definitions/vault.py`,
   gated on TENANT-or-above standing in the room). `vault status` is a read; `vault access add
@@ -1546,6 +1586,15 @@ read it when working on a specific command. The traps that apply to every comman
   #3657 tranche 13); the hand-built `tests/test_desc_command.py` and
 
 ### Account Commands (`account/`)
+Every command here is an `AccountFormCommand` (`account/base.py`): forms for parsing and help,
+and a thin account-authorized action (`actions/definitions/account_commands.py`,
+`sheet_commands.py`) that runs with `actor=None` and the account passed by the command. They are
+typed in `integration_tests/test_account_commands_journeys.py`; the hand-built
+`account/tests/test_staff_contact.py` and `test_prompt_reply.py` are gone, and `test_reboot.py`
+keeps only the lock and cmdset checks. `prompt reply` is `prompt reply key=<prompt>
+answer=<answer>`. `sheet`'s overview and sections run in `SheetView` (`account/sheet.py`), which
+`SheetAction` builds; `sheet/<section>` is one form per switch, so an unknown section shows the
+generated usage lines.
 - **`account_info.py`**: `CmdAccount` (`@account`/`account`) — bare shows account information
   display; `account email <address>` (#2122) sets/updates the account's primary allauth
   `EmailAddress` and (re)sends the confirmation email — the telnet path to satisfy
@@ -1573,7 +1622,8 @@ read it when working on a specific command. The traps that apply to every comman
   collision noted under `evennia_overrides/system.py` came to light. An account command
   reached through a character answers the account (`self.caller.msg` goes to the account's
   sessions, the same screen on telnet).
-- **`character_switching.py`**: `CmdIC`, `CmdCharacters` — character switching
+- **`character_switching.py`**: `CmdIC` (`@ic <character>`, the whole name or the start of one) and
+  `CmdCharacters` — character switching, both over `PuppetCharacterAction` and `CharacterListAction`
 - **`reboot.py`**: `CmdReboot` (`@reboot`, `perm(reboot) or perm(Developer)`, #4001) — stop
   and restart BOTH Evennia daemons from inside the game. Thin over
   `evennia_extensions.reboot.request_reboot`: announce, write
@@ -1676,41 +1726,39 @@ read it when working on a specific command. The traps that apply to every comman
   `src/actions/CLAUDE.md` and `world/magic/CLAUDE.md` "Technique Entrance") instead — the
   technique cast IS the entrance's check. `CmdFlourish` (`entry flourish <resonance>`) — thin
   wrapper resolving a pending entry-flourish offer via `ResolveFlourishOfferAction`.
-- **`drift_correction.py`** (#4733, #5123, #5124): `CmdAura` (`aura`), which replaced `drift` with no
-  alias. Bare `aura` shows the aura in words (each affinity's share as "nearly all", "a tenth";
+- **`drift_correction.py`** (#4733, #5123, #5124, #5350): `CmdAura` (`aura`), which replaced `drift` with no
+  alias. Bare `aura` runs `ShowAuraAction`: the aura in words (each affinity's share as "nearly all", "a tenth";
   never a number), the unsettled line ("Your Ruin has grown strong enough to make you
   unsettled." from `drift_for` / `unsettled_line`), then the
   waiting reflections (each as "<title> (<writing>). <what the rite will do>"), the offerings
   carried that count, the deeds not yet reflected on (by number, as `reflect` lists them) and the
   open chance to atone ("A chance to atone is open: up to 3 toward Fury."), or "You have no
-  reflections waiting.", or the rite-not-ready sentence. `aura settle <offering>` dispatches
-  `PerformSettlingRiteAction` with the one carried item named (exact name, else a unique part of
-  one); a name that matches nothing, several things, or an item that does not count for what is
-  waiting is the command's own error, and nothing waiting is refused first. Nothing else settles:
-  the older atone, decline and accept sub-verbs are gone. Thin: rules live in
+  reflections waiting.", or the rite-not-ready sentence. `aura settle <offering>` runs
+  `PerformSettlingRiteAction`; the offering is a `Carried` input (a name starts the item's name, a worn
+  piece counts) checked by `CountsAsOffering` for what is waiting, and the REST view still sends
+  `components_provided`. A name that finds nothing is the shared not-found line, several the numbered
+  list. Nothing else settles: the older atone, decline and accept sub-verbs are gone. Thin: rules live in
   `world/magic/services/drift_correction.py` and `world/magic/services/settling_preview.py`.
 
 ### Magic-Adjacent Commands (`commands/`)
-- **`dramatic_moments.py`** (#2183, #2227): `CmdMoment` (`moment`) — the GM-facing
-  Dramatic Moment Suggestion inbox surfaced by technique entrances. `moment suggestions`
-  lists PENDING suggestions for the active scene here; `moment confirm <id>` / `moment
-  dismiss <id>` resolve one. Account-authorized (mirrors `CmdEvent`'s host-lifecycle
-  dispatch: `actor=None, account=self.caller.account`) via
-  `ConfirmDramaticMomentSuggestionAction` / `DismissDramaticMomentSuggestionAction`
-  (`actions/definitions/dramatic_moments.py`) — the same seam the web `GMPromptViewSet`
-  (#4101; retired the dedicated `DramaticMomentSuggestionViewSet`) uses. GM-gated (scene GM, owner, or staff) entirely in
-  the Actions; no business logic in the command. `moment tag <character>=<type>` (#2227)
-  is the direct-tagging telnet parity for the web `DramaticMomentTagDialog` — a thin
-  command calling `create_dramatic_moment_tag` directly (the same service the web
-  serializer calls, not via an Action). `moment tag list` browses the authored
-  `DramaticMomentType` catalog; a type with no resonance lists as "their own resonance",
-  since its grant follows the character's own (#4323: it had raised on that row). Both GM-gated via `_account_can_gm_scene` on the caller's
-  active scene (#5327 narrows what a tag may do: only the scene's GM and staff name a resonance the
-  character does not already have, nobody tags a character she plays, a character who is not part of the
-  scene is refused ("That character is not part of this scene."), and a worn payer refuses the tag before it
-  is written; the service decides all of it, so `moment confirm` for the GM's own character is refused with
-  the same line). Its `func` sends a `CommandError` the way `ArxCommand.func` does, typed
-  `error` with the structured `command_error` frame (#3657 tranche 11: the override had sent a
-  bare line the web could not place); the tagged name resolves through a quiet global search
-  and an absent name is the command's own line (the loud search had sent Evennia's bare line
-  and the command then said nothing); several matches are named.
+- **`dramatic_moments.py`** (#2183, #2227, #5350): `CmdMoment` (`moment`) — the GM-facing
+  Dramatic Moment Suggestion inbox surfaced by technique entrances, all on forms.
+  `moment suggestions` (`ListMomentSuggestionsAction`) lists PENDING suggestions for the active
+  scene here; `moment confirm <id>` / `moment dismiss <id>` resolve one
+  (`ConfirmDramaticMomentSuggestionAction` / `DismissDramaticMomentSuggestionAction`,
+  `actions/definitions/dramatic_moments.py`, the same seam the web `GMPromptViewSet` (#4101)
+  uses). The actor's own account authorizes (`acting_account`, `actions/kwarg_parsing.py`); the
+  `account` kwarg is for the web view and tests that run an action with no character.
+  GM-gated (scene GM, owner, or staff) entirely in the Actions. `moment tag <character>=<type>
+  [resonance=<name>]` (`TagDramaticMomentAction`, #2227) is the direct-tagging telnet parity for
+  the web `DramaticMomentTagDialog`: the character is found as a GM tool finds a real name, the
+  type and the resonance by name, and the action calls `create_dramatic_moment_tag`.
+  `moment tag list` (`ListDramaticMomentTypesAction`) browses the authored `DramaticMomentType`
+  catalog; a type with no resonance lists as "their own resonance", since its grant follows the
+  character's own (#4323). Both GM-gated via `_account_can_gm_scene` on the actor's active scene
+  (#5327 narrows what a tag may do: only the scene's GM and staff name a resonance the
+  character does not already have, nobody tags a character she plays, a character who is not
+  part of the scene is refused ("That character is not part of this scene."), and a worn payer
+  refuses the tag before it is written; the service decides all of it, so `moment confirm` for
+  the GM's own character is refused with the same line). A name that is not found, an unknown
+  type and an unknown resonance are the shared "'<typed>' not found." line.

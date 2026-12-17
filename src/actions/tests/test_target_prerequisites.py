@@ -40,23 +40,24 @@ class ChallengeAvailabilityTests(django.test.TestCase):
 
     def _availability(self):
         return get_action("challenge").check_availability(
-            self.actor, context={"kwargs": {"target": self.persona_pk}}
+            self.actor, context={"kwargs": {"target_persona_id": self.persona_pk}}
         )
 
     def test_available_for_a_consenting_colocated_target(self) -> None:
         assert self._availability().available
 
-    def test_other_room_is_unavailable_with_the_run_message(self) -> None:
+    def test_other_room_is_unavailable_and_run_does_not_find_them(self) -> None:
         self.target.move_to(_room("Elsewhere"), quiet=True)
         availability = self._availability()
-        result = get_action("challenge").run(self.actor, target=self.persona_pk)
+        result = get_action("challenge").run(self.actor, target_persona_id=self.persona_pk)
         assert not availability.available
-        assert availability.reasons == [result.message]
+        assert availability.reasons == ["You can only challenge someone in the same room."]
+        assert result.message == f"'{self.persona_pk}' not found."
 
     def test_self_is_unavailable(self) -> None:
         own = self.actor.sheet_data.primary_persona.pk
         availability = get_action("challenge").check_availability(
-            self.actor, context={"kwargs": {"target": own}}
+            self.actor, context={"kwargs": {"target_persona_id": own}}
         )
         assert not availability.available
 

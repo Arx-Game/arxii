@@ -75,7 +75,7 @@ class PresentOutfitActionTests(TestCase):
         result = action.run(self.actor)
 
         self.assertFalse(result.success)
-        self.assertIn("event", result.message.lower())
+        self.assertEqual("Choose a target first.", result.message)
 
     def test_unknown_event_id_returns_failure(self) -> None:
         """Non-existent event_id → friendly failure."""
@@ -158,7 +158,7 @@ class JudgePresentationActionTests(TestCase):
         result = action.run(self.judge_actor)
 
         self.assertFalse(result.success)
-        self.assertIn("presentation", result.message.lower())
+        self.assertEqual("Choose a target first.", result.message)
 
     def test_unknown_presentation_id_returns_failure(self) -> None:
         """Non-existent presentation_id → friendly failure."""

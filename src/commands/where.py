@@ -8,7 +8,9 @@ the same data through the one service.
 
 from __future__ import annotations
 
+from actions.definitions.presence_listings import WhereAction
 from commands.command import ArxCommand
+from commands.syntax.forms import Form
 
 
 class CmdWhere(ArxCommand):
@@ -16,26 +18,10 @@ class CmdWhere(ArxCommand):
 
     Characters in public rooms are listed with their location path; private rooms and
     private scenes never appear here.
-
-    Usage:
-      where
     """
 
     key = "where"
     locks = "cmd:all()"
     help_category = "General"
-    action = None
-
-    def func(self) -> None:
-        from world.areas.services import where_listing  # noqa: PLC0415
-
-        # Viewer's account drives quiet-mode exemptions: people on your allowlist still show.
-        entries = where_listing(self.caller.active_account)
-        if not entries:
-            self.msg("No one is out and about in public spaces right now.")
-            return
-        lines = [
-            "|wWho's about:|n",
-            *(f"  |w{entry.persona_name}|n: {entry.room_path}" for entry in entries),
-        ]
-        self.msg("\n".join(lines))
+    action = WhereAction()
+    forms = (Form("", WhereAction),)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from django.test import TestCase
 
-from world.areas.positioning.constants import PositionKind
+from world.areas.positioning.constants import CreatureTraversal, PositionKind
 from world.areas.positioning.exceptions import PositionError
 from world.areas.positioning.models import Position
 from world.areas.positioning.services import (
@@ -22,6 +22,8 @@ from world.areas.positioning.services import (
     place_in_position,
     position_of,
 )
+from world.conditions.constants import FoundationalCapability
+from world.conditions.factories import CapabilityTypeFactory
 from world.mechanics.factories import AerialPropertyFactory, ChallengeInstanceFactory
 from world.mechanics.models import ObjectProperty
 
@@ -35,6 +37,8 @@ class AerialLifecycleTests(TestCase):
         from evennia_extensions.factories import CharacterFactory
         from world.areas.positioning.services import connect_positions, create_position
 
+        # The baseline a flier with no flying source flies at is this row's innate level.
+        CapabilityTypeFactory(name=FoundationalCapability.MOVEMENT, innate_level_tenths=10)
         # Aerial property — idempotent via django_get_or_create on name.
         self.aerial_prop = AerialPropertyFactory()
 
@@ -140,14 +144,14 @@ class AerialLifecycleTests(TestCase):
         with self.assertRaises(PositionError):
             leave_aerial(self.char)
 
-    def test_blocks_flight_edge_is_not_bypassed_by_aerial_layer(self) -> None:
-        """A ground edge with blocks_flight=True must NOT get a freely passable aerial twin."""
-        # setUp already connected courtyard<->balcony; create a fresh pair with anti-air ward.
-        from world.areas.positioning.services import create_position
+    def test_a_warded_edge_is_mirrored_with_its_ward_and_closed_to_a_flier_it_stops(self) -> None:
+        """A ground edge with a flight ward gets an aerial twin carrying the same ward level,
+        which a baseline flier (level 1) cannot cross."""
+        from world.areas.positioning.services import create_position, edge_crossing_cost
 
         warded_a = create_position(self.room, "warded_a", kind=PositionKind.PRIMARY)
         warded_b = create_position(self.room, "warded_b", kind=PositionKind.PRIMARY)
-        connect_positions(warded_a, warded_b, blocks_flight=True)
+        connect_positions(warded_a, warded_b, flight_ward_level=1)
         materialize_aerial_layer(self.room)
         twin_a = Position.objects.get(
             room=self.room, kind=PositionKind.AERIAL, elevation_anchor=warded_a
@@ -156,7 +160,6 @@ class AerialLifecycleTests(TestCase):
             room=self.room, kind=PositionKind.AERIAL, elevation_anchor=warded_b
         )
         aerial_edge = edge_between(twin_a, twin_b)
-        # The aerial twin edge must NOT exist (anti-air ward suppresses it).
-        self.assertIsNone(
-            aerial_edge, "blocks_flight ground edge must NOT produce an aerial twin edge"
-        )
+        self.assertIsNotNone(aerial_edge)
+        self.assertEqual(aerial_edge.flight_ward_level, 1)
+        self.assertIsNone(edge_crossing_cost(aerial_edge, CreatureTraversal.FLIES))

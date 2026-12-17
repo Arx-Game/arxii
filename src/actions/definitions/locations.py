@@ -17,23 +17,41 @@ carry the space budget (``Space: used/total``) per the ratified UX.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.magic_shapes import AnyResonance
+from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import (
+    Choice,
+    Flag,
+    IdUnder,
+    InputKind,
+    Number,
+    Record,
+    Target,
+    Text,
+    sent_as,
+)
+from actions.inputs.shapes import FaceScope, KnownFace, Shape, best_named
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import (
     HasCharacterSheetPrerequisite,
     IsRoomOwnerPrerequisite,
     IsRoomTenantPrerequisite,
     Prerequisite,
 )
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, PersonInput, TargetType
+from world.locations.constants import RoomListing
 
 _NOT_PART_OF_BUILDING_MESSAGE = "This room isn't part of a building."
-_NOT_IN_ROOM_MESSAGE = "You're not in a room."
+_NOT_IN_ROOM_MESSAGE = NOT_IN_ROOM_MESSAGE
+EXIT_TYPECLASS = "typeclasses.exits.Exit"
 
 if TYPE_CHECKING:
     from actions.types import ActionContext
@@ -52,6 +70,11 @@ class RoomEditAction(Action):
     key: str = "edit_room"
     name: str = "Edit Room"
     icon: str = "home"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "name": Text(optional=True),
+        "description": Text(optional=True),
+    }
     category: str = "locations"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
@@ -156,11 +179,6 @@ def _no_room_message(kwargs: dict[str, Any]) -> str:
     return "No such room." if kwargs.get("room_id") else _NOT_IN_ROOM_MESSAGE
 
 
-def _no_exit_message(kwargs: dict[str, Any]) -> str:
-    exit_name = (kwargs.get("exit") or "").strip()
-    return f"No exit '{exit_name}' here." if exit_name else "No such exit here."
-
-
 def _budget_suffix(room: ObjectDB) -> str:
     """``Space: used/total`` for the room's building — every structural reply carries it."""
     from world.buildings.room_services import building_for_room, space_used  # noqa: PLC0415
@@ -171,39 +189,255 @@ def _budget_suffix(room: ObjectDB) -> str:
     return f" Space: {space_used(building)}/{building.space_budget}."
 
 
-def _find_room_in_building(anchor: ObjectDB, name: str) -> ObjectDB | None:
-    """Resolve a room by (display) name within the anchor room's building."""
+def _anchor(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    bound: dict[str, Any],
+) -> ObjectDB | None:
+    """The room a verb works on: the one the web named (``room_id``), else where she stands."""
+    room = bound.get("room")
+    return room if room is not None else actor.location
+
+
+def _building_of(room: ObjectDB | None) -> int | None:
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
 
+    if room is None:
+        return None
     try:
-        area_id = anchor.room_profile.area_id
+        return room.room_profile.area_id
     except RoomProfile.DoesNotExist:
         return None
-    profile = (
-        RoomProfile.objects.filter(area_id=area_id, objectdb__db_key__iexact=name.strip())
-        .select_related("objectdb")
-        .first()
+
+
+@dataclass(frozen=True)
+class AnchorRoom(Shape):
+    """The room the web canvas names with ``room_id``. Never typed: a line works on the room
+    she stands in."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+
+        return isinstance(value, ObjectDB) and RoomProfile.objects.filter(pk=value.pk).exists()
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return []
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+
+        room_id = id_kwarg(raw_id)
+        if room_id is None:
+            return None
+        profile = RoomProfile.objects.filter(objectdb_id=room_id).select_related("objectdb").first()
+        return profile.objectdb if profile else None
+
+
+@dataclass(frozen=True)
+class RoomInBuilding(Shape):
+    """A room of the same building as the one she works on, by name (or the start of one) or by
+    the number the web sends."""
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return ("room",)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if not isinstance(value, ObjectDB):
+            return False
+        area_id = _building_of(_anchor(actor, bound))
+        return area_id is not None and _building_of(value) == area_id
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+
+        area_id = _building_of(_anchor(actor, bound))
+        if area_id is None:
+            return []
+        rooms = [
+            profile.objectdb
+            for profile in RoomProfile.objects.filter(area_id=area_id).select_related("objectdb")
+        ]
+        return best_named(text, rooms, lambda room: [room.db_key])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return AnchorRoom().lookup_id(actor, raw_id, suffix)
+
+
+@dataclass(frozen=True)
+class ExitHere(Shape):
+    """An exit out of the room she works on, by name (or the start of one) or by number."""
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return ("room",)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        room = _anchor(actor, bound)
+        return (
+            isinstance(value, ObjectDB)
+            and room is not None
+            and value.db_typeclass_path == EXIT_TYPECLASS
+            and value.db_location_id == room.pk
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        room = _anchor(actor, bound)
+        if room is None:
+            return []
+        exits = ObjectDB.objects.filter(db_typeclass_path=EXIT_TYPECLASS, db_location=room)
+        return best_named(text, exits, lambda each: [each.db_key])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        exit_id = id_kwarg(raw_id)
+        if exit_id is None:
+            return None
+        return ObjectDB.objects.filter(pk=exit_id, db_typeclass_path=EXIT_TYPECLASS).first()
+
+
+@dataclass(frozen=True)
+class SizeTier(Shape):
+    """A room size tier by name (or the start of one)."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from evennia_extensions.models import RoomSizeTier  # noqa: PLC0415
+
+        return isinstance(value, RoomSizeTier)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from evennia_extensions.models import RoomSizeTier  # noqa: PLC0415
+
+        return best_named(text, RoomSizeTier.objects.all(), lambda tier: [tier.name])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from evennia_extensions.models import RoomSizeTier  # noqa: PLC0415
+
+        size_id = id_kwarg(raw_id)
+        return None if size_id is None else RoomSizeTier.objects.filter(pk=size_id).first()
+
+
+def _style_names(
+    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, unread here
+    _bound: dict[str, Any],
+) -> list[str]:
+    from world.buildings.models import ArchitecturalStyle  # noqa: PLC0415
+
+    return list(ArchitecturalStyle.objects.filter(is_active=True).values_list("name", flat=True))
+
+
+def _fixture_kind_names(
+    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, unread here
+    _bound: dict[str, Any],
+) -> list[str]:
+    from world.buildings.models import DecorationKind  # noqa: PLC0415
+
+    return list(DecorationKind.objects.values_list("name", flat=True))
+
+
+def _placed_fixture_names(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    bound: dict[str, Any],
+) -> list[str]:
+    from world.buildings.models import RoomDecoration  # noqa: PLC0415
+
+    room = _anchor(actor, bound)
+    if room is None:
+        return []
+    return list(
+        RoomDecoration.objects.filter(room_profile_id=room.pk).values_list("kind__name", flat=True)
     )
-    return profile.objectdb if profile else None
 
 
-def _find_exit_in_room(room: ObjectDB, name: str) -> ObjectDB | None:
-    return ObjectDB.objects.filter(
-        db_typeclass_path="typeclasses.exits.Exit",
-        db_location=room,
-        db_key__iexact=name.strip(),
-    ).first()
+def _building_kind_names(
+    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, unread here
+    _bound: dict[str, Any],
+) -> list[str]:
+    from world.buildings.models import BuildingKind  # noqa: PLC0415
+
+    return list(BuildingKind.objects.values_list("name", flat=True))
 
 
-def _resolve_exit(room: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
-    """An exit in the anchor room, by explicit ``exit_id`` (web) or ``exit`` name (telnet)."""
-    exit_id = kwargs.get("exit_id")
-    if exit_id:
-        return ObjectDB.objects.filter(
-            pk=exit_id, db_typeclass_path="typeclasses.exits.Exit", db_location=room
-        ).first()
-    exit_name = (kwargs.get("exit") or "").strip()
-    return _find_exit_in_room(room, exit_name) if exit_name else None
+@dataclass(frozen=True)
+class CanonicalName(Shape):
+    """One name out of a list the game reads (styles, fixture kinds, building kinds), found by
+    the exact name (any case) or the start of one. The bound value is the name as the game
+    spells it, so the action reads the same string it always has. With ``numbers`` a row's
+    number is also taken as typed."""
+
+    source: Callable[[ObjectDB, dict[str, Any]], list[str]]
+    reading: tuple[str, ...] = ()
+    numbers: bool = False
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return self.reading
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        if not isinstance(value, str) or not value.strip():
+            return False
+        if self.numbers and value.strip().isdigit():
+            return True
+        return value.strip().lower() in {name.lower() for name in self.source(actor, bound)}
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        typed = text.strip()
+        if self.numbers and typed.isdigit():
+            return [typed]
+        return best_named(typed, sorted(set(self.source(actor, bound))), lambda name: [name])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return None
+
+
+@dataclass(frozen=True)
+class DirectionWord(Shape):
+    """The direction an exit leads (``north``, ``up``, ``stairs``): any word, as typed; the
+    building service decides whether it is one."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return [text.strip()] if text.strip() else []
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        return None
+
+
+@dataclass(frozen=True)
+class DecorationTemplate(Shape):
+    """A decoration project template, by name or number."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.buildings.models import ProjectTemplate  # noqa: PLC0415
+
+        return isinstance(value, ProjectTemplate)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.buildings.models import ProjectTemplate  # noqa: PLC0415
+
+        typed = text.strip()
+        found = list(ProjectTemplate.objects.filter(name__iexact=typed))
+        if not found and typed.isdigit():
+            found = list(ProjectTemplate.objects.filter(pk=int(typed)))
+        return found
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.buildings.models import ProjectTemplate  # noqa: PLC0415
+
+        template_id = id_kwarg(raw_id)
+        if template_id is None:
+            return None
+        return ProjectTemplate.objects.filter(pk=template_id).first()
+
+
+def _persona_id_under(key: str) -> Callable[[Any], dict[str, Any]]:
+    """A ``wire`` that writes the face a person input names under ``key`` (the number the web
+    sends)."""
+
+    def wire(value: Any) -> dict[str, Any]:
+        return {key: value.persona.pk} if isinstance(value, PersonInput) else {}
+
+    return wire
 
 
 @dataclass
@@ -230,35 +464,27 @@ class DigRoomAction(_RoomBuilderAction):
     name: str = "Dig Room"
     icon: str = "hammer"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "room": Record(AnchorRoom(), optional=True),
+        "direction": Record(DirectionWord()),
+        "name": Text(),
+        "like": Record(RoomInBuilding(), optional=True),
+        "size": Record(SizeTier(), optional=True),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from evennia_extensions.models import RoomSizeTier  # noqa: PLC0415
         from world.buildings.room_services import RoomBuildError, dig_room  # noqa: PLC0415
 
         room = _resolve_room(actor, kwargs)
         if room is None:
             return ActionResult(success=False, message=_no_room_message(kwargs))
-        size = None
-        size_name = (kwargs.get("size") or "").strip()
-        if size_name:
-            size = RoomSizeTier.objects.filter(name__iexact=size_name).first()
-            if size is None:
-                options = ", ".join(RoomSizeTier.objects.values_list("name", flat=True))
-                return ActionResult(
-                    success=False, message=f"No '{size_name}' size. Sizes: {options}."
-                )
-        like = None
-        like_name = (kwargs.get("like") or "").strip()
-        if like_name:
-            like = _find_room_in_building(room, like_name)
-            if like is None:
-                return ActionResult(
-                    success=False, message=f"No room named '{like_name}' in this building."
-                )
+        size = kwargs.get("size")
+        like = kwargs.get("like")
         try:
             profile = dig_room(
                 persona=_persona_for(actor),
@@ -285,23 +511,22 @@ class ResizeRoomAction(_RoomBuilderAction):
     name: str = "Resize Room"
     icon: str = "expand"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "size": Record(SizeTier()),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from evennia_extensions.models import RoomSizeTier  # noqa: PLC0415
         from world.buildings.room_services import RoomBuildError, resize_room  # noqa: PLC0415
 
         room = _resolve_room(actor, kwargs)
         if room is None:
             return ActionResult(success=False, message=_no_room_message(kwargs))
-        size_name = (kwargs.get("size") or "").strip()
-        size = RoomSizeTier.objects.filter(name__iexact=size_name).first()
-        if size is None:
-            options = ", ".join(RoomSizeTier.objects.values_list("name", flat=True))
-            return ActionResult(success=False, message=f"Pick a size: {options}.")
+        size = kwargs["size"]
         try:
             resize_room(persona=_persona_for(actor), room=room, size=size)
         except RoomBuildError as exc:
@@ -348,13 +573,20 @@ class RemoveRoomAction(_RoomBuilderAction):
 class LinkRoomsAction(_RoomBuilderAction):
     """Create a named exit pair between the current room and another room here.
 
-    Kwargs: ``to`` (room name), ``name_there`` (exit name from here),
-    ``name_back`` (exit name from there).
+    Kwargs: ``to`` (room name), ``there`` (exit name from here), ``back`` (exit name from
+    there). The web sends them as ``name_there`` and ``name_back``.
     """
 
     key: str = "link_rooms"
     name: str = "Link Rooms"
     icon: str = "link"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "room": Record(AnchorRoom(), optional=True),
+        "to": Record(RoomInBuilding(), kwarg_for_web="to_room_id"),
+        "there": sent_as("name_there", Text()),
+        "back": sent_as("name_back", Text()),
+    }
 
     def execute(
         self,
@@ -367,23 +599,14 @@ class LinkRoomsAction(_RoomBuilderAction):
         room = _resolve_room(actor, kwargs)
         if room is None:
             return ActionResult(success=False, message=_no_room_message(kwargs))
-        to_name = (kwargs.get("to") or "").strip()
-        to_room_id = kwargs.get("to_room_id")
-        if to_room_id:
-            other = _resolve_room(actor, {"room_id": to_room_id})
-        else:
-            other = _find_room_in_building(room, to_name) if to_name else None
-        if other is None:
-            return ActionResult(
-                success=False, message=f"No room named '{to_name}' in this building."
-            )
+        other = kwargs["to"]
         try:
             link_rooms(
                 persona=_persona_for(actor),
                 room_a=room,
                 room_b=other,
-                name_ab=kwargs.get("name_there") or "",
-                name_ba=kwargs.get("name_back") or "",
+                name_ab=kwargs.get("there") or "",
+                name_ba=kwargs.get("back") or "",
             )
         except RoomBuildError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -398,6 +621,11 @@ class UnlinkRoomsAction(_RoomBuilderAction):
     name: str = "Unlink Rooms"
     icon: str = "unlink"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "room": Record(AnchorRoom(), optional=True),
+        "exit": Record(ExitHere()),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -409,9 +637,7 @@ class UnlinkRoomsAction(_RoomBuilderAction):
         room = _resolve_room(actor, kwargs)
         if room is None:
             return ActionResult(success=False, message=_no_room_message(kwargs))
-        exit_obj = _resolve_exit(room, kwargs)
-        if exit_obj is None:
-            return ActionResult(success=False, message=_no_exit_message(kwargs))
+        exit_obj = kwargs["exit"]
         try:
             unlink_rooms(persona=_persona_for(actor), exit_obj=exit_obj)
         except RoomBuildError as exc:
@@ -427,6 +653,12 @@ class RenameExitAction(_RoomBuilderAction):
     name: str = "Rename Exit"
     icon: str = "pencil"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "room": Record(AnchorRoom(), optional=True),
+        "exit": Record(ExitHere()),
+        "name": Text(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -438,9 +670,7 @@ class RenameExitAction(_RoomBuilderAction):
         room = _resolve_room(actor, kwargs)
         if room is None:
             return ActionResult(success=False, message=_no_room_message(kwargs))
-        exit_obj = _resolve_exit(room, kwargs)
-        if exit_obj is None:
-            return ActionResult(success=False, message=_no_exit_message(kwargs))
+        exit_obj = kwargs["exit"]
         try:
             rename_exit(
                 persona=_persona_for(actor), exit_obj=exit_obj, name=kwargs.get("name") or ""
@@ -501,6 +731,10 @@ class SetBuildingStyleAction(_RoomBuilderAction):
     key: str = "set_building_style"
     name: str = "Set Building Style"
     icon: str = "landmark"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "style": Record(CanonicalName(_style_names)),
+    }
 
     def execute(
         self,
@@ -563,6 +797,12 @@ class AssignRoomTenantAction(_RoomBuilderAction):
     key: str = "assign_room_tenant"
     name: str = "Assign Tenant"
     icon: str = "user-plus"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "tenant": Target(
+            KnownFace(FaceScope.ANYWHERE), wire=_persona_id_under("tenant_persona_id")
+        ),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         # TENANT-or-above, not owner-only (#3902): a tenant hands out guest keys. The
@@ -684,6 +924,10 @@ class TagRoomResonanceAction(Action):
     key: str = "tag_room_resonance"
     name: str = "Tag Room Aura"
     icon: str = "sparkles"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "resonance": Record(AnyResonance(), wire=IdUnder("resonance_id")),
+    }
     category: str = "locations"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
@@ -730,6 +974,10 @@ class UntagRoomResonanceAction(Action):
     key: str = "untag_room_resonance"
     name: str = "Untag Room Aura"
     icon: str = "sparkles"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "resonance": Record(AnyResonance(), wire=IdUnder("resonance_id")),
+    }
     category: str = "locations"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
@@ -763,15 +1011,20 @@ class UntagRoomResonanceAction(Action):
 
 @dataclass
 class CommissionDecorationAction(_RoomBuilderAction):
-    """Commission a decoration ProjectTemplate. Kwargs: ``template_id``, ``target_room`` (bool).
+    """Commission a decoration ProjectTemplate. Kwargs: ``template_id``, ``here`` (bool).
 
-    ``target_room=True`` decorates the room you're standing in; otherwise the
-    whole building.
+    ``here=True`` (the web sends ``target_room``) decorates the room you're standing in;
+    otherwise the whole building.
     """
 
     key: str = "commission_decoration"
     name: str = "Commission Decoration"
     icon: str = "paintbrush"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "template": Record(DecorationTemplate(), wire=IdUnder("template_id")),
+        "here": sent_as("target_room", Flag()),
+    }
 
     def execute(
         self,
@@ -800,7 +1053,7 @@ class CommissionDecorationAction(_RoomBuilderAction):
                 persona=_persona_for(actor),
                 building=building,
                 template=template,
-                room=room if kwargs.get("target_room") else None,
+                room=room if kwargs.get("here") else None,
             )
         except RoomBuildError as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -812,11 +1065,15 @@ class CommissionDecorationAction(_RoomBuilderAction):
 
 @dataclass
 class StartExtensionAction(_RoomBuilderAction):
-    """Open a BUILDING_EXTENSION project for this building. Kwarg: ``added_budget``."""
+    """Open a BUILDING_EXTENSION project for this building. Kwarg: ``units`` added."""
 
     key: str = "start_building_extension"
     name: str = "Extend Building"
     icon: str = "plus-square"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "units": Number(minimum=1),
+    }
 
     def execute(
         self,
@@ -836,10 +1093,7 @@ class StartExtensionAction(_RoomBuilderAction):
         building = building_for_room(room)
         if building is None:
             return ActionResult(success=False, message=_NOT_PART_OF_BUILDING_MESSAGE)
-        try:
-            added = int(kwargs.get("added_budget") or 0)
-        except (TypeError, ValueError):
-            added = 0
+        added = kwargs["units"]
         try:
             project = start_building_extension(
                 persona=_persona_for(actor), building=building, added_budget=added
@@ -867,6 +1121,10 @@ class PlaceFixtureAction(_RoomBuilderAction):
     key: str = "place_room_fixture"
     name: str = "Place Fixture"
     icon: str = "flame"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "kind": Record(CanonicalName(_fixture_kind_names)),
+    }
 
     def execute(
         self,
@@ -918,6 +1176,11 @@ class RemoveFixtureAction(_RoomBuilderAction):
     key: str = "remove_room_fixture"
     name: str = "Remove Fixture"
     icon: str = "flame-kindling"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "room": Record(AnchorRoom(), optional=True),
+        "kind": Record(CanonicalName(_placed_fixture_names, reading=("room",))),
+    }
 
     def execute(
         self,
@@ -979,6 +1242,13 @@ class StartBuildingRenovationAction(_RoomBuilderAction):
     key: str = "start_building_renovation"
     name: str = "Renovate Building"
     icon: str = "hammer"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        # Left out, the action lists the kinds the building may become.
+        "target_kind": Record(
+            CanonicalName(_building_kind_names, numbers=True), optional=True, label="kind"
+        ),
+    }
 
     def execute(
         self,
@@ -1129,6 +1399,10 @@ class SettleBuildingArrearsAction(_RoomBuilderAction):
     name: str = "Settle Upkeep Arrears"
     icon: str = "coins"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "confirm": Flag(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -1167,6 +1441,10 @@ class RefurbishBuildingAction(_RoomBuilderAction):
     key: str = "refurbish_building"
     name: str = "Refurbish Building"
     icon: str = "paint-roller"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "confirm": Flag(),
+    }
 
     def execute(
         self,
@@ -1222,6 +1500,10 @@ class PrepareBuildingAction(_RoomBuilderAction):
     key: str = "prepare_building"
     name: str = "Grand Preparation"
     icon: str = "sparkles"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "confirm": Flag(),
+    }
 
     def execute(
         self,
@@ -1297,3 +1579,198 @@ class ToggleUltraUpkeepAction(_RoomBuilderAction):
                 "normal upkeep while the building is Immaculate.",
             )
         return ActionResult(success=True, message="Ultra upkeep discontinued.")
+
+
+@dataclass
+class RenameRoomAction(RoomEditAction):
+    """Give the room you stand in a new name (#2452): the name half of editing it."""
+
+    key: str = "rename_room"
+    name: str = "Rename Room"
+    icon: str = "pencil"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"name": Text()}
+
+
+@dataclass
+class DescribeRoomAction(RoomEditAction):
+    """Give the room you stand in a new description (#2452): the description half of editing
+    it."""
+
+    key: str = "describe_room"
+    name: str = "Describe Room"
+    icon: str = "pencil"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"description": Text()}
+
+
+@dataclass
+class SetRoomListingAction(RoomEditAction):
+    """Make the room you stand in public or private (#2452): the listing half of editing it."""
+
+    key: str = "set_room_listing"
+    name: str = "Set Room Listing"
+    icon: str = "eye"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"listing": Choice(RoomListing)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(
+            actor,
+            context,
+            **{**kwargs, "is_public": kwargs["listing"] == RoomListing.PUBLIC},
+        )
+
+
+@dataclass
+class DropRoomAction(RemoveRoomAction):
+    """Remove the room you stand in once you have said you mean it: contents and everyone here
+    move to the entry room (#670). The web asks first in its own dialog and calls
+    ``remove_room``."""
+
+    key: str = "drop_room"
+    name: str = "Drop Room"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"confirm": Flag()}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        if not kwargs["confirm"]:
+            return ActionResult(
+                success=False,
+                message=(
+                    "This removes the room you're standing in (contents and everyone here "
+                    "move to the entry room). Type 'room/drop/confirm' to proceed."
+                ),
+            )
+        return super().execute(actor, context, **kwargs)
+
+
+@dataclass
+class AssignRoomKeyAction(AssignRoomTenantAction):
+    """Hand a persona a guest key to the room (#3902): the guest rung of the grant ladder."""
+
+    key: str = "assign_room_key"
+    name: str = "Give Room Key"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(actor, context, **{**kwargs, "kind": "guest"})
+
+
+@dataclass
+class AssignRoomTrusteeAction(AssignRoomTenantAction):
+    """Make a persona a trustee of the room (#3902): the trustee rung of the grant ladder."""
+
+    key: str = "assign_room_trustee"
+    name: str = "Name Room Trustee"
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return super().execute(actor, context, **{**kwargs, "kind": "trustee"})
+
+
+@dataclass
+class EvictFromRoomAction(Action):
+    """Remove a person's standing in the room you stand in (#3902).
+
+    Concurrent grants are legal by design and can differ in rung, so a person may hold a tenancy
+    and a guest key to one place. Evicting takes the strongest grant; a second eviction takes the
+    next one down. Authorization is ``end_room_tenancy``'s: it still refuses a rung the actor
+    could not have granted.
+    """
+
+    key: str = "evict_from_room"
+    name: str = "Evict"
+    icon: str = "user-minus"
+    category: str = "locations"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "person": Target(KnownFace(FaceScope.ANYWHERE)),
+    }
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [HasCharacterSheetPrerequisite()]
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from django.db.models import Q  # noqa: PLC0415
+        from django.utils import timezone  # noqa: PLC0415
+
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+        from world.locations.constants import LOCATION_ROLE_RANK  # noqa: PLC0415
+        from world.locations.models import LocationTenancy  # noqa: PLC0415
+
+        persona = kwargs["person"].persona
+        room = actor.location
+        try:
+            profile = room.room_profile if room is not None else None
+        except RoomProfile.DoesNotExist:
+            profile = None
+        if profile is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        now = timezone.now()
+        grants = list(
+            LocationTenancy.objects.filter(room_profile=profile, tenant_persona=persona).filter(
+                Q(ends_at__isnull=True) | Q(ends_at__gt=now)
+            )
+        )
+        if not grants:
+            return ActionResult(success=False, message=f"{persona.name} holds no grant here.")
+        tenancy = max(grants, key=lambda row: LOCATION_ROLE_RANK.get(row.kind, -1))
+        return EndRoomTenancyAction().execute(actor, context, tenancy_id=tenancy.pk)
+
+
+@dataclass
+class RoomMapAction(Action):
+    """Draw the map of the building you stand in, on one floor (the ground floor by default). A
+    read: it changes nothing."""
+
+    key: str = "room_map"
+    name: str = "Room Map"
+    icon: str = "map"
+    category: str = "locations"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"floor": Number(minimum=0, optional=True)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.buildings.map_render import render_building_map  # noqa: PLC0415
+        from world.buildings.room_services import building_for_room  # noqa: PLC0415
+
+        room = actor.location
+        building = building_for_room(room) if room is not None else None
+        if building is None:
+            return ActionResult(success=False, message=_NOT_PART_OF_BUILDING_MESSAGE)
+        return ActionResult(
+            success=True, message=render_building_map(building, floor=kwargs.get("floor", 0))
+        )

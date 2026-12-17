@@ -2,17 +2,16 @@
 Character sheet display command for ArxII.
 
 Provides the @sheet OOC command to display character demographic and descriptive data.
-This is an account-level command for viewing character information out-of-character.
+This is an account-level command for viewing character information out-of-character: its forms
+read the line, and ``SheetView`` (run by ``SheetAction``) builds what the player is shown.
 """
 
-from collections.abc import Sequence
 from typing import Any, ClassVar
 
-from evennia import Command
-
-from commands.account.sheet_sections import SECTION_NAMES, SHEET_SECTIONS
-from commands.command import split_switches
-from commands.exceptions import CommandError
+from actions.definitions.sheet_commands import SheetAction
+from commands.account.base import AccountFormCommand
+from commands.account.sheet_sections import SECTION_NAMES, SHEET_SECTIONS, SheetRequest
+from commands.syntax.forms import Form
 from world.roster.services.selection import selected_character
 from world.scenes.known_faces import person_named_anywhere
 from world.secrets.constants import (
@@ -52,10 +51,6 @@ def sheet_help() -> str:
 
     The sheet is the hub for a character; **sections** hang off it (mirroring the web tabs).
 
-    Usage:
-        @sheet [character]            - the overview
-        sheet/<section> [character]   - a section (e.g. sheet/secret)
-
     Bare ``sheet`` shows the demographic overview, with your {entries}.
     ``sheet/known <character>`` shows what another character is known for. ``sheet/secret``
     shows your secrets (or, with a character, the secrets you know about them).
@@ -68,7 +63,7 @@ def sheet_help() -> str:
     """
 
 
-class CmdSheet(Command):  # ty: ignore[invalid-base]
+class CmdSheet(AccountFormCommand):
     # The help a player reads; ``sheet_help`` writes it.
     __doc__ = sheet_help()
 
@@ -76,42 +71,38 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
     aliases: ClassVar[list[str]] = ["sheet"]
     locks = "cmd:all()"
     help_category = "Account"
-    # Set by ``parse()``; the empty default covers a command built and run by hand.
-    switches: Sequence[str] = ()
+    forms = (
+        Form("<character>", SheetAction),
+        *(
+            Form("<character>", SheetAction, sub_verb=section, sets=(("section", section),))
+            for section in SHEET_SECTIONS
+        ),
+    )
 
-    def parse(self) -> None:
-        """Split ``/secret`` off the arguments; Evennia's base ``Command`` never does."""
-        self.switches, self.args = split_switches(self.args or "")
 
-    def func(self) -> None:
-        """Dispatch to a section (``sheet/<section>``) or show the overview."""
-        section = next((switch for switch in self.switches if switch in SHEET_SECTIONS), None)
-        if self.switches and section is None:
-            self.caller.msg(
-                f"No sheet section '{self.switches[0]}'. Sections: {', '.join(SECTION_NAMES)}."
-            )
-            return
+class SheetView:
+    """What ``sheet`` tells a player: the overview of a character, or one of its sections.
+
+    Built by ``SheetAction`` for the object the line was typed at (``caller``), the account
+    behind it and the character named (``args``, empty for the player's own).
+    """
+
+    def __init__(self, caller: Any, account: Any, args: str = "") -> None:
+        self.caller = caller
+        self.account = account
+        self.args = args
+
+    def lines(self, section: str | None) -> list[str]:
+        """The lines to tell the player: a section's, or the overview's with the footer. Empty
+        when the player was already told why there is nothing to show."""
         if section is not None:
-            try:
-                output = SHEET_SECTIONS[section](self)
-            except CommandError as exc:
-                self.caller.msg(str(exc))
-                return
-            if output:
-                self.caller.msg("\n".join(output))
-            return
-
+            return SHEET_SECTIONS[section](SheetRequest(self.caller, self.account, self.args))
         target = self._get_target_character()
-        if not target:
-            return
-
-        if not self._validate_target_and_permissions(target):
-            return
-
-        sheet_data = target.item_data
-        output = self._build_sheet_display(target, sheet_data)
+        if not target or not self._validate_target_and_permissions(target):
+            return []
+        output = self._build_sheet_display(target, target.item_data)
         output.extend(self._sections_footer())
-        self.caller.msg("\n".join(output))
+        return output
 
     def _sections_footer(self) -> list[str]:
         """A pointer to the available sections (``sheet/<section>``), wrapped to telnet width.
@@ -133,11 +124,7 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         overview answered "You don't have any characters" to a puppeting
         player, since it read the puppet and the roster off the caller).
         """
-        try:
-            account = self.account
-        except AttributeError:  # a test-built command with no session behind it
-            account = None
-        return account if account is not None else self.caller
+        return self.account if self.account is not None else self.caller
 
     def _get_target_character(self) -> Any:
         """Get the target character for the sheet command."""

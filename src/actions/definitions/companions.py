@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.companion_inputs import (
+    ARCHETYPE,
+    OWNED_GIFT,
+    OrderAbility,
+    OrderAlly,
+    OrderTarget,
+    OwnCompanion,
+    PromotableOpponent,
+)
+from actions.inputs.kinds import IdUnder, InputKind, Record, Text
 from actions.prerequisites import (
     CompanionFitToFightPrerequisite,
     CompanionPresentPrerequisite,
@@ -14,9 +24,20 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType
+from world.companions.constants import CompanionOrderKind
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
+
+
+_MAX_NAME_LENGTH = 100
+_NAME_TOO_LONG = "Companion names must be 100 characters or fewer."
+
+# The companion a verb names: the web sends its number as ``companion_id``, and the body below
+# reads the number from the same key whichever way it was named.
+_COMPANION = Record(OwnCompanion(), wire=IdUnder("companion_id"))
+_BOUND_ARCHETYPE = Record(ARCHETYPE, wire=IdUnder("archetype_id"))
+_BOUND_GIFT = Record(OWNED_GIFT, wire=IdUnder("gift_id"))
 
 
 def _resolve_owned_companion(actor, companion_id: int):
@@ -54,6 +75,12 @@ class BindCompanionAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "archetype": _BOUND_ARCHETYPE,
+        "gift": _BOUND_GIFT,
+        "name": Text(),
+    }
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCompanionCapacityPrerequisite()]
 
@@ -70,6 +97,8 @@ class BindCompanionAction(Action):
         name = kwargs.get("name")
         if not gift_id or not archetype_id or not name:
             return ActionResult(success=False, message="Pick a gift, an archetype, and a name.")
+        if len(str(name)) > _MAX_NAME_LENGTH:
+            return ActionResult(success=False, message=_NAME_TOO_LONG)
 
         gift = Gift.objects.get(pk=gift_id)
         archetype = CompanionArchetype.objects.get(pk=archetype_id)
@@ -103,6 +132,8 @@ class CompanionFightAction(Action):
     category: str = "companions"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"companion": _COMPANION}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [CompanionFitToFightPrerequisite()]
@@ -151,6 +182,8 @@ class DeployCompanionAction(Action):
     category: str = "companions"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"companion": _COMPANION}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [CompanionFitToFightPrerequisite()]
@@ -204,6 +237,8 @@ class ReleaseCompanionAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"companion": _COMPANION}
+
     def execute(self, actor, context=None, **kwargs) -> ActionResult:
         from world.companions.services import release_companion  # noqa: PLC0415
 
@@ -228,6 +263,8 @@ class MountCompanionAction(Action):
     category: str = "companions"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"companion": _COMPANION}
 
     def execute(self, actor, context=None, **kwargs) -> ActionResult:
         from world.companions.services import MountError, mount_companion  # noqa: PLC0415
@@ -439,6 +476,55 @@ class OrderCompanionAction(Action):
 
 
 @dataclass
+class OrderCompanionAttackAction(OrderCompanionAction):
+    """Send a companion against a target, with one of its abilities if one is named (#1921)."""
+
+    key: str = "order_companion_attack"
+    name: str = "Order Companion to Attack"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "companion": _COMPANION,
+        "target": Record(OrderTarget(), wire=IdUnder("target_id")),
+        "ability": Record(OrderAbility(), optional=True, wire=IdUnder("ability_id")),
+    }
+
+    def execute(self, actor, context=None, **kwargs) -> ActionResult:
+        kwargs["order_kind"] = CompanionOrderKind.ATTACK_TARGET
+        return super().execute(actor, context, **kwargs)
+
+
+@dataclass
+class OrderCompanionHoldAction(OrderCompanionAction):
+    """Tell a companion to hold (#1921)."""
+
+    key: str = "order_companion_hold"
+    name: str = "Order Companion to Hold"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"companion": _COMPANION}
+
+    def execute(self, actor, context=None, **kwargs) -> ActionResult:
+        kwargs["order_kind"] = CompanionOrderKind.HOLD
+        return super().execute(actor, context, **kwargs)
+
+
+@dataclass
+class OrderCompanionDefendAction(OrderCompanionAction):
+    """Tell a companion to defend an ally (#1921)."""
+
+    key: str = "order_companion_defend"
+    name: str = "Order Companion to Defend"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "companion": _COMPANION,
+        "ally": Record(OrderAlly(), wire=IdUnder("ally_id")),
+    }
+
+    def execute(self, actor, context=None, **kwargs) -> ActionResult:
+        kwargs["order_kind"] = CompanionOrderKind.DEFEND_ALLY
+        return super().execute(actor, context, **kwargs)
+
+
+@dataclass
 class PromoteSummonAction(Action):
     """Promote an ephemeral summon or charmed enemy into a Companion (#2502).
 
@@ -455,6 +541,17 @@ class PromoteSummonAction(Action):
     category: str = "companions"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "npc": Record(
+            PromotableOpponent(),
+            kwarg_for_web="combat_opponent_id",
+            wire=IdUnder("combat_opponent_id"),
+        ),
+        "archetype": _BOUND_ARCHETYPE,
+        "gift": _BOUND_GIFT,
+        "name": Text(),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCompanionCapacityPrerequisite()]
@@ -477,6 +574,8 @@ class PromoteSummonAction(Action):
                 success=False,
                 message="Pick a target, a gift, an archetype, and a name.",
             )
+        if len(str(name)) > _MAX_NAME_LENGTH:
+            return ActionResult(success=False, message=_NAME_TOO_LONG)
 
         opponent = CombatOpponent.objects.filter(pk=opponent_id).first()
         if opponent is None:
@@ -538,6 +637,8 @@ class CompanionEmoteAction(Action):
     category: str = "companions"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.AREA
+
+    inputs: ClassVar[dict[str, InputKind]] = {"companion": _COMPANION, "text": Text()}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [CompanionPresentPrerequisite()]
@@ -621,3 +722,55 @@ class CompanionEmoteAction(Action):
             )
 
         return ActionResult(success=True)
+
+
+@dataclass
+class ListCompanionsAction(Action):
+    """The companion hub: the active companions and the capacity left per gift (#1918)."""
+
+    key: str = "list_companions"
+    name: str = "Companions"
+    icon: str = "paw"
+    category: str = "companions"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SELF
+
+    def execute(self, actor, context=None, **kwargs) -> ActionResult:
+        lines = [
+            "|wCompanion actions|n: bind, release, fight, deploy, order, mount, dismount, emote"
+        ]
+        sheet = actor.character_sheet
+        if sheet is None:
+            return ActionResult(success=True, message="\n".join(lines))
+
+        active = actor.companions.active()
+        if not active:
+            lines.append("You have no active companions.")
+        else:
+            lines.append("Your active companions:")
+            lines.extend(
+                f"  #{c.pk} — {c.name} ({c.archetype.name}, cost {c.archetype.capacity_cost})"
+                for c in active
+            )
+        lines.extend(self._capacity_lines(sheet))
+        return ActionResult(success=True, message="\n".join(lines))
+
+    @staticmethod
+    def _capacity_lines(sheet: Any) -> list[str]:
+        """Lines showing remaining Companion Capacity per granting gift."""
+        from world.companions.services import (  # noqa: PLC0415
+            NoCompanionThreadError,
+            companion_capacity,
+            used_companion_capacity,
+        )
+
+        lines: list[str] = []
+        for char_gift in sheet.character_gifts.all():
+            gift = char_gift.gift
+            try:
+                used = used_companion_capacity(sheet, gift)
+                total = companion_capacity(sheet, gift)
+            except NoCompanionThreadError:
+                continue  # gift has no GIFT thread, so no capacity to show
+            lines.append(f"  {gift.name}: {used}/{total} capacity ({total - used} remaining)")
+        return lines

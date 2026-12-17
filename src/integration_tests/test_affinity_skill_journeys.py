@@ -163,7 +163,7 @@ class TheHeroAndTheVillainDoOneCruelAct(_Skills, _Gate):
             self.captureOnCommitCallbacks(execute=True),
             force_check_outcome(self.success, bonus_result) as capture,
         ):
-            self.telnet(character, f"mission resolve {mission.pk} 1")
+            self.telnet(character, f"mission resolve {mission.pk} option=1")
         return capture
 
     def cruelty_row(self, character) -> CharacterResonance:
@@ -309,7 +309,7 @@ class AReachedPoseIsEndorsedAndPaysTheReach(_AScene):
         self.assertNotIn("no resonance", told.lower())
 
         previewed = self.telnet(self.aldric, "endorse pose Mirelle")
-        endorsed = self.telnet(self.aldric, "endorse pose Mirelle confirm")
+        endorsed = self.telnet(self.aldric, "endorse/confirm pose Mirelle")
 
         self.assertNotIn("Which resonance", previewed + endorsed)
         endorsement = PoseEndorsement.objects.get()
@@ -329,7 +329,7 @@ class AReachedPoseIsEndorsedAndPaysTheReach(_AScene):
     def test_a_pose_that_reached_for_nothing_asks_the_endorser_which_resonance(self) -> None:
         self.telnet(self.mirelle, "pose lowers the blade and steps back.")
 
-        told = self.telnet(self.aldric, "endorse pose Mirelle confirm")
+        told = self.telnet(self.aldric, "endorse/confirm pose Mirelle")
 
         self.assertIn("Which resonance", told)
         self.assertFalse(PoseEndorsement.objects.exists())

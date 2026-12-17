@@ -205,3 +205,15 @@ totalled via `mechanics.services.get_modifier_total(sheet, target)`. Canonical r
 Bare/unknown `ModifierSource` rows contribute NOTHING to totals (#909) — grants must
 ride a recognized source (distinction effect, achievement reward, comfort, equipment).
 _Avoid_: inventing an "Allure" Trait/skill row; it is a modifier target.
+
+**durability** (#5350, ADR-5350-E):
+How tough a thing is. A thing is tough when it holds a property that has a `PropertyDurability` row; the property's value is its toughness level, and `PropertyDurability.default_level` on the one default property covers a thing that holds none, so nothing is unbreakable. Staff set the repair cost and days on the same row. Not the item `durability` count (`ItemInstance`, the wear a tool takes), which is a different number.
+_Avoid_: hit points, health (of a thing), armor class
+
+**pool** (of a thing, #5350):
+The damage a thing can take before it breaks: the toughness level's value on the HEALTH lane. `ObjectDamage.damage_taken` counts what it has taken and `broken_at` stamps the moment the pool empties; a repair project clears both. One pool per object, and an exit's pool stands for its bars while bars stand and then for its door.
+_Avoid_: health bar, integrity (that is a conjured barrier's own count)
+
+**retry limit** (#5350):
+`ChallengeTemplate.once_per_scene` and `once_ever`, both off by default and counted per character. A scene's wait is scene memory, never a table; an `once_ever` limit is a `CharacterChallengeRecord` row.
+_Avoid_: cooldown (a cooldown is the timed wait the line cooldowns keep), reroll (a retry is a new attempt, never a reroll of a roll)

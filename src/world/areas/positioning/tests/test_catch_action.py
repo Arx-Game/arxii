@@ -44,6 +44,7 @@ from world.areas.positioning.plummet import (
 from world.areas.positioning.plummet_content import ensure_fall_content
 from world.areas.positioning.services import force_move_to_position, position_of
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.checks.types import CheckResult
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition, get_active_conditions
@@ -55,7 +56,7 @@ from world.traits.factories import CheckOutcomeFactory
 
 @tag("postgres")  # apply_condition (plummet + capability setup) uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_fall_content gates on #2698
-class CatchActionTests(TestCase):
+class CatchActionTests(SeededLevelLadderMixin, TestCase):
     def setUp(self) -> None:
         from evennia import create_object
 
@@ -107,7 +108,7 @@ class CatchActionTests(TestCase):
         self.telekinesis = CapabilityType.objects.get(name=TELEKINESIS_CAPABILITY_NAME)
         grant_template = ConditionTemplateFactory(name="Telekinetic")
         ConditionCapabilityEffectFactory(
-            condition=grant_template, capability=self.telekinesis, value=10
+            condition=grant_template, capability=self.telekinesis, level_tenths=10
         )
         apply_condition(self.catcher, grant_template)
 

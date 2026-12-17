@@ -14,6 +14,7 @@ from evennia.utils.create import create_object
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ExitProfile, ObjectDisplayData
+from evennia_extensions.services.exits import is_locked
 from flows.factories import SceneDataManagerFactory
 from integration_tests.harness import JourneyCase
 from typeclasses.companions import CompanionObject
@@ -24,8 +25,9 @@ from world.buildings.constants import ConditionTier
 from world.buildings.factories import BuildingFactory
 from world.buildings.upkeep_services import set_condition_tier
 from world.character_sheets.models import ProfileTextVersion
-from world.checks.factories import CheckTypeFactory
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
+from world.combat.test_helpers import seed_damage_levels
 from world.companions.factories import CompanionFactory
 from world.currency.services import get_or_create_purse
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -35,12 +37,21 @@ from world.locations.factories import LocationOwnershipFactory, LocationTenancyF
 from world.locations.models import LocationTenancy
 from world.magic.factories import PortalAnchorKindFactory
 from world.magic.models import PortalAnchor
+from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
+from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
+from world.mechanics.models import ObjectDamage, PropertyDurability
 from world.npc_services.factories import NPCRoleFactory
 from world.npc_services.functionaries import functionaries_in_room
 from world.npc_services.models import Functionary
 from world.room_features.models import ExitBarsDetails
+from world.seeds.checks import seed_check_resolution_tables
 from world.societies.models import LegendEntry
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckOutcomeFactory,
+    StatTraitFactory,
+)
+from world.vitals.models import CharacterVitals
 
 
 def staff(case: JourneyCase, character) -> None:
@@ -71,6 +82,8 @@ class LockingTheDoor(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
+        seed_damage_levels()  # the placeholder level tables a blow's damage is read from
         self.lantern = self.make_room("The Lantern")
         self.yard = self.make_room("The Yard")
         area = AreaFactory(level=AreaLevel.BUILDING)
@@ -88,12 +101,42 @@ class LockingTheDoor(JourneyCase):
             kind=LocationRole.TENANT,
         )
         self.watch(self.hobb)
+        # A blow at a gate is damage against it: a strike skill and a strong arm for Ysmay,
+        # and the gate a level-1 durable thing.
+        strength = StatTraitFactory(name="strength")
+        CheckTypeTraitFactory(
+            check_type=CheckTypeFactory(name="Unarmed Attack"), trait=strength, weight=1
+        )
+        CharacterTraitValueFactory(character=self.ysmay.sheet_data, trait=strength, value=20)
+        CharacterVitals.objects.create(
+            character_sheet=self.ysmay.sheet_data, health=100, max_health=100, base_max_health=100
+        )
+        durable = PropertyFactory(name="Oak")
+        PropertyDurability.objects.create(property=durable)
+        ObjectPropertyFactory(object=self.gate, property=durable, value=1)
+        # Nothing is unbreakable: a thing with no durable property is tough by this row.
+        PropertyDurability.objects.create(
+            property=PropertyFactory(name=DEFAULT_DURABILITY_PROPERTY_NAME), default_level=1
+        )
+
+    def break_through(
+        self, line: str = "door break gate", limit: int = 80, name: str = "gate"
+    ) -> int:
+        """Ysmay strikes until something gives; how many strikes it took. Each blow before
+        the last is told she battered the gate and it held."""
+        for strike in range(1, limit + 1):
+            told = self.telnet(self.ysmay, line)
+            if f"You break through {name}!" in told:
+                return strike
+            self.assertIn(f"You batter {name} and it holds.", told)
+        self.fail(f"nothing gave in {limit} strikes")
+        return limit
 
     def test_a_tenant_locks_the_gate_and_a_guest_is_kept_out(self) -> None:
         self.assertIn("You don't have standing in that room.", self.telnet(self.ysmay, "lock gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertIn("You lock gate.", self.telnet(self.hobb, "lock gate"))
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
 
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
@@ -106,56 +149,56 @@ class LockingTheDoor(JourneyCase):
             "You don't have standing in that room.", self.telnet(self.ysmay, "unlock gate")
         )
         self.assertIn("You unlock gate.", self.telnet(self.hobb, "unlock gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
 
-        # An absent exit is the command's own typed line, with the structured frame.
+        # An absent exit is the shared not-found line, with the structured frame.
         box = self.mailbox(self.hobb)
         first_frame = len(box.calls)
-        self.assertIn(
-            "Could not find an exit called 'nowhere'.", self.telnet(self.hobb, "lock nowhere")
-        )
+        self.assertIn("'nowhere' not found.", self.telnet(self.hobb, "lock nowhere"))
         self.assertEqual(
             box.calls[first_frame:],
             [
-                ((("Could not find an exit called 'nowhere'.", {"type": "error"}),), {}),
+                ((("'nowhere' not found.", {"type": "error"}),), {}),
                 (
                     (None,),
                     {
                         "command_error": {
-                            "error": "Could not find an exit called 'nowhere'.",
+                            "error": "'nowhere' not found.",
                             "command": "lock nowhere",
                         }
                     },
                 ),
             ],
         )
+        # A line with no exit reads back the line it is typed as.
         for line, reply in (
-            ("lock", "Lock which exit?"),
-            ("unlock", "Unlock which exit?"),
-            ("door pick", "Pick which exit?"),
-            ("door break", "Break which exit?"),
+            ("lock", "lock <exit>"),
+            ("unlock", "unlock <exit>"),
+            ("door pick", "door pick <exit>"),
+            ("door break", "door break <exit>"),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line), line)
 
     def test_an_intruder_picks_or_breaks_a_locked_gate(self) -> None:
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door pick gate"))
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door break gate"))
+        not_locked = "That is not a valid target. The gate is not locked."
+        self.assertIn(not_locked, self.telnet(self.ysmay, "door pick gate"))
+        self.assertIn(not_locked, self.telnet(self.ysmay, "door break gate"))
         self.telnet(self.hobb, "lock gate")
 
         # Lockpicking is a check staff author; without it the attempt is refused.
         self.assertIn(
             "Lockpicking isn't available right now.", self.telnet(self.ysmay, "door pick gate")
         )
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
         CheckTypeFactory(name="Lockpicking")
         told = self.telnet(self.ysmay, "door pick gate")
         self.assertTrue(
             "You pick the lock on gate." in told or "You fail to pick the lock on gate." in told,
             told,
         )
-        picked = not self.gate.db.locked
+        picked = not is_locked(self.gate)
         self.assertEqual("You pick the lock on gate." in told, picked)
         if picked:
             self.assertTold(self.hobb, "Ysmay picks the lock on gate.")
@@ -170,18 +213,20 @@ class LockingTheDoor(JourneyCase):
             told = self.telnet(self.ysmay, "door pick gate")
         self.assertEqual(roll.check_type.name, "Lockpicking")
         self.assertIn("You fail to pick the lock on gate.", told)
-        self.assertTrue(self.gate.db.locked)
+        self.assertTrue(is_locked(self.gate))
         self.assertTold(self.hobb, "Ysmay fumbles with the lock on gate.")
         with force_check_outcome(CheckOutcomeFactory(name="Picked", success_level=1)):
             told = self.telnet(self.ysmay, "door pick gate")
         self.assertIn("You pick the lock on gate.", told)
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertTold(self.hobb, "Ysmay picks the lock on gate.")
         self.assertEqual(LegendEntry.objects.filter(title="Lockpicking at gate").count(), 3)
 
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        self.assertFalse(self.gate.db.locked)
+        strikes = self.break_through()
+        self.assertFalse(is_locked(self.gate))
+        if strikes > 1:
+            self.assertTold(self.hobb, "Ysmay batters gate and it holds.")
         self.assertTold(
             self.hobb, "Ysmay breaks through gate! A loud crack echoes through the area."
         )
@@ -200,7 +245,7 @@ class LockingTheDoor(JourneyCase):
 
         # Unlocked but barred: a guest is held at the gate and not at the side door; the
         # tenant passes; a lock pick finds nothing to pick.
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
         self.telnet(self.ysmay, "side door")
@@ -209,50 +254,69 @@ class LockingTheDoor(JourneyCase):
         self.telnet(self.hobb, "gate")
         self.assertEqual(self.hobb.location, self.yard)
         self.telnet(self.hobb, "back")
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door pick gate"))
+        self.assertIn(
+            "That is not a valid target. The gate is not locked.",
+            self.telnet(self.ysmay, "door pick gate"),
+        )
 
         # Locked and barred: a pick clears the lock alone, and the bars still hold her.
         self.telnet(self.hobb, "lock gate")
         CheckTypeFactory(name="Lockpicking")
         with force_check_outcome(CheckOutcomeFactory(name="Picked", success_level=1)):
             self.assertIn("You pick the lock on gate.", self.telnet(self.ysmay, "door pick gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertFalse(is_locked(self.gate))
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
         bars.refresh_from_db()
         self.assertEqual((bars.level, bars.dissolved_at), (3, None))
 
-        # One break clears the lock and wears the bars by one; each break wears the house
-        # by a tier.
+        # A strike is damage against the bars: the first leaves them standing and the lock
+        # shut, with the damage it did on the exit. The blow that empties the pool dissolves
+        # the bars, wears the house a tier and makes a deed; the gate behind stays locked.
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        self.assertFalse(self.gate.db.locked)
+        self.assertIn("You batter gate and it holds.", self.telnet(self.ysmay, "door break gate"))
         bars.refresh_from_db()
-        self.assertEqual((bars.level, bars.dissolved_at), (2, None))
+        self.assertEqual((bars.level, bars.dissolved_at), (3, None))
+        self.assertGreater(ObjectDamage.objects.get(objectdb=self.gate).damage_taken, 0)
+        self.assertTrue(is_locked(self.gate))
+        self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 0)
+        self.break_through()
+        bars.refresh_from_db()
+        self.assertIsNotNone(bars.dissolved_at)
+        self.assertEqual(ObjectDamage.objects.get(objectdb=self.gate).damage_taken, 0)
+        self.assertTrue(is_locked(self.gate))
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.GOOD)
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        bars.refresh_from_db()
-        self.assertEqual((bars.level, bars.dissolved_at), (1, None))
-        self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
-        bars.refresh_from_db()
-        self.assertIsNotNone(bars.dissolved_at)
+
+        # The next strikes work on the door behind, and breaking its lock lets her through.
+        self.break_through()
+        self.assertFalse(is_locked(self.gate))
         self.building.refresh_from_db()
-        self.assertEqual(self.building.condition_tier, ConditionTier.WORN)
+        self.assertEqual(self.building.condition_tier, ConditionTier.FINE)
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
         self.telnet(self.ysmay, "back")
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door break gate"))
-        self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 3)
+        self.assertIn(
+            "That is not a valid target. The gate is not locked.",
+            self.telnet(self.ysmay, "door break gate"),
+        )
+        self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 2)
 
         # A decayed house can fall no further.
         set_condition_tier(self.building, ConditionTier.DECAYED)
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
+        self.break_through()
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.DECAYED)
+
+    def test_a_gate_with_nothing_durable_about_it_breaks_by_the_default_toughness(self) -> None:
+        plain = exit_between("postern", self.lantern, self.yard)
+        self.telnet(self.hobb, "lock postern")
+
+        self.break_through("door break postern", name="postern")
+
+        self.assertFalse(is_locked(plain))
 
 
 class DescribingTheHouse(JourneyCase):
@@ -487,15 +551,14 @@ class OpeningAPortal(JourneyCase):
         return list(PortalAnchor.objects.active().filter(room_profile=self.profile).order_by("pk"))
 
     def test_anchors_are_installed_and_dissolved(self) -> None:
+        usage = self.telnet(self.ysmay, "portal")
+        self.assertIn("portal install <kind>=<name>", usage)
+        self.assertIn("portal dissolve <anchor>", usage)
         self.assertIn(
-            "Usage: portal/install <kind>=<name> | portal/dissolve [<kind>]",
-            self.telnet(self.ysmay, "portal"),
+            "portal install <kind>=<name>", self.telnet(self.ysmay, "portal/install Mirror")
         )
         self.assertIn(
-            "Usage: portal/install <kind>=<name>", self.telnet(self.ysmay, "portal/install Mirror")
-        )
-        self.assertIn(
-            "There is no portal anchor kind called 'Looking-glass'.",
+            "'Looking-glass' not found.",
             self.telnet(self.ysmay, "portal/install Looking-glass=a glass"),
         )
         self.assertIn(
@@ -537,23 +600,18 @@ class OpeningAPortal(JourneyCase):
         LocationOwnershipFactory(
             on_room=True, room_profile=self.profile, holder_persona=self.persona
         )
-        self.assertIn("specify a kind: Mirror, Well.", self.telnet(self.ysmay, "portal/dissolve"))
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "portal/dissolve"))
         self.assertIn(
             "a tall silvered mirror dissolves.", self.telnet(self.ysmay, "portal/dissolve Mirror")
         )
-        self.assertIn(
-            "There is no active Mirror anchor here.",
-            self.telnet(self.ysmay, "portal/dissolve Mirror"),
-        )
+        self.assertIn("'Mirror' not found.", self.telnet(self.ysmay, "portal/dissolve Mirror"))
         self.assertIn("a stone well dissolves.", self.telnet(self.ysmay, "portal/dissolve"))
         self.assertEqual(self.anchors(), [])
-        self.assertIn(
-            "There is no portal anchor here to dissolve.",
-            self.telnet(self.ysmay, "portal/dissolve"),
-        )
+        self.assertIn("That cannot be done now.", self.telnet(self.ysmay, "portal/dissolve"))
 
-        # The dispatch names the kind by id or by name and an anchor by id; the owner
-        # installs as the tenant did. Nothing in the browser sends either yet.
+        # The dispatch names the kind by id (``kind_id``) or by name and an anchor by id
+        # (``anchor_id``); the owner installs as the tenant did. Nothing in the browser sends
+        # either yet.
         self.purse.balance = 10_000
         self.purse.save()
 
@@ -563,16 +621,16 @@ class OpeningAPortal(JourneyCase):
         def dissolve(character, **kwargs):
             return self.web(character, "portal_anchor_dissolve", **kwargs).detail.message
 
-        self.assertEqual(install(self.ysmay, kind=None, name=""), "Install what, and of what kind?")
+        self.assertEqual(install(self.ysmay, kind=None, name=""), "Choose a target first.")
         self.assertEqual(
-            install(self.ysmay, kind=999999, name="a mirror"), "Install what, and of what kind?"
+            install(self.ysmay, kind_id=999999, name="a mirror"), "'999999' not found."
         )
         self.assertEqual(
-            install(self.hobb, kind=self.mirror.pk, name="a mirror"),
+            install(self.hobb, kind_id=self.mirror.pk, name="a mirror"),
             "You don't have standing to install a portal anchor here.",
         )
         self.assertEqual(
-            install(self.ysmay, kind=self.mirror.pk, name="a tall silvered mirror"),
+            install(self.ysmay, kind_id=self.mirror.pk, name="a tall silvered mirror"),
             "You install a tall silvered mirror here.",
         )
         self.assertEqual(
@@ -580,21 +638,18 @@ class OpeningAPortal(JourneyCase):
         )
         mirror, well = self.anchors()
         self.assertEqual((mirror.kind_id, well.kind_id), (self.mirror.pk, self.well.pk))
-        self.assertEqual(
-            dissolve(self.ysmay, anchor=999999), "There is no portal anchor here to dissolve."
-        )
+        self.assertEqual(dissolve(self.ysmay, anchor_id=999999), "'999999' not found.")
         self.assertEqual(len(self.anchors()), 2)
         self.assertEqual(
-            dissolve(self.ysmay, anchor=mirror.pk), "a tall silvered mirror dissolves."
+            dissolve(self.ysmay, anchor_id=mirror.pk), "a tall silvered mirror dissolves."
         )
         self.assertEqual(self.anchors(), [well])
         # A stale id does not fall through to the one anchor left.
-        self.assertEqual(
-            dissolve(self.ysmay, anchor=mirror.pk), "There is no portal anchor here to dissolve."
-        )
+        self.assertEqual(dissolve(self.ysmay, anchor_id=mirror.pk), f"'{mirror.pk}' not found.")
         self.assertEqual(self.anchors(), [well])
         self.assertEqual(
-            dissolve(self.hobb, anchor=well.pk), "You don't have standing to dissolve this anchor."
+            dissolve(self.hobb, anchor_id=well.pk),
+            "You don't have standing to dissolve this anchor.",
         )
         self.assertEqual(dissolve(self.ysmay), "a stone well dissolves.")
         self.assertEqual(self.anchors(), [])
@@ -615,7 +670,7 @@ class KeepingAFunctionary(JourneyCase):
     def test_a_functionary_is_placed_and_removed(self) -> None:
         self.assertIn("No functionaries are here.", self.telnet(self.ysmay, "functionary"))
         self.assertIn(
-            "Only staff may place or remove functionaries.",
+            "You are not able to do that.",
             self.telnet(self.ysmay, "functionary place Barkeep=Old Marta"),
         )
         self.assertFalse(Functionary.objects.filter(role=self.barkeep).exists())
@@ -630,12 +685,9 @@ class KeepingAFunctionary(JourneyCase):
         )
         self.assertIn("Old Marta", self.telnet(self.ysmay, "look"))
 
+        self.assertIn("'Nobody' not found.", self.telnet(self.marrow, "functionary place Nobody"))
         self.assertIn(
-            "No NPC role by that name or id.", self.telnet(self.marrow, "functionary place Nobody")
-        )
-        self.assertIn(
-            "Usage: functionary place <role>[=<name>]",
-            self.telnet(self.marrow, "functionary place"),
+            "functionary place <role>=<name>", self.telnet(self.marrow, "functionary place")
         )
         self.assertIn(
             "Removed the Barkeep functionary here.",
@@ -644,14 +696,13 @@ class KeepingAFunctionary(JourneyCase):
         self.assertFalse(functionaries_in_room(self.profile).exists())
         self.assertIn("No functionaries are here.", self.telnet(self.ysmay, "functionary list"))
         self.assertIn(
-            "No Barkeep functionary is here.",
+            "That cannot be done now. No Barkeep functionary is here.",
             self.telnet(self.marrow, "functionary remove Barkeep"),
         )
         self.assertIn(
-            "Only staff may place or remove functionaries.",
-            self.telnet(self.ysmay, "functionary remove Barkeep"),
+            "You are not able to do that.", self.telnet(self.ysmay, "functionary remove Barkeep")
         )
+        self.assertIn("functionary remove <role>", self.telnet(self.marrow, "functionary remove"))
         self.assertIn(
-            "Usage: functionary remove <role>", self.telnet(self.marrow, "functionary remove")
+            "functionary place <role>", self.telnet(self.marrow, "functionary frobnicate")
         )
-        self.assertIn("Usage:", self.telnet(self.marrow, "functionary frobnicate"))

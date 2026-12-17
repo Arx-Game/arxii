@@ -26,7 +26,7 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
-from commands.battle import CmdBattle
+from commands.battle import CmdBattle, CmdBattleCreate
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.battles.constants import BattleParticipantStatus, BattleSideRole
 from world.battles.factories import (
@@ -76,15 +76,16 @@ def _pc_in_room(room: object, *, db_key: str) -> tuple[object, object]:
     return char, sheet
 
 
-def _run(caller: object, args: str = "") -> None:
-    """Instantiate CmdBattle, wire caller/args, call func() immediately.
+def _run(caller: object, args: str = "", command: type = CmdBattle) -> None:
+    """Instantiate the command, wire caller/args, call func() immediately.
 
     Sets ``caller.msg`` to a fresh MagicMock before each call so the
     assertion site can inspect the single most-recent message.
     """
-    cmd = CmdBattle()
+    cmd = command()
     cmd.caller = caller
     cmd.args = args
+    cmd.switches = []
     cmd.raw_string = f"battle {args}".strip()
     caller.msg = MagicMock()
     cmd.func()
@@ -119,7 +120,7 @@ class BattleStagingTelnetE2EJourneyTest(TestCase):
         # ------------------------------------------------------------
         # Step 1: battle create Skirmish risk=low map=River Crossing
         # ------------------------------------------------------------
-        _run(self.gm_char, "create Skirmish risk=low map=River Crossing")
+        _run(self.gm_char, "Skirmish risk=low map=River Crossing", CmdBattleCreate)
 
         battle = Battle.objects.get(name="Skirmish")
         self.assertEqual(battle.risk_level, "low")

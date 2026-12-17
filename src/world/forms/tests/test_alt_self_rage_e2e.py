@@ -18,10 +18,14 @@ from actions.constants import ResolutionPhase
 from actions.definitions.forms import RevertFormAction, ShiftFormAction
 from actions.definitions.social import RestoreSenseAction
 from actions.types import PendingActionResolution, StepResult
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome, make_check_double_recordable
+from world.checks.test_helpers import (
+    SeededLevelLadderMixin,
+    force_check_outcome,
+    make_check_double_recordable,
+)
 from world.conditions.constants import CompulsionResult
 from world.conditions.factories import CompulsionFactory, CompulsionResistBandFactory
 from world.conditions.services import apply_condition, has_condition
@@ -61,12 +65,15 @@ def _make_pending_resolution(*, success: bool = True) -> PendingActionResolution
 
 
 @tag("postgres")
-class AltSelfRageEndToEndTests(TestCase):
+class AltSelfRageEndToEndTests(SeededLevelLadderMixin, TestCase):
     """shift -> rage -> a failed revert roll holds -> calm-down -> revert goes free."""
 
     @classmethod
     def setUpTestData(cls):
-        cls.character: ObjectDB = CharacterFactory()
+        super().setUpTestData()
+        # Calming down names a person, found among the people in the room, so she stands in one.
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        cls.character: ObjectDB = CharacterFactory(location=room)
         cls.sheet = CharacterSheetFactory(character=cls.character)
 
         # ShiftFormAction is gated behind the at_will_shifting capability (#1604).

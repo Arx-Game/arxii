@@ -7,10 +7,16 @@ immediately while still participating in anti-spam gating and pose-order trackin
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import Choice, InputKind, Record, Text
+from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
+from world.fatigue.constants import EffortLevel
+from world.scenes.models import Persona, Scene
+from world.skills.models import Specialization
+from world.societies.models import LegendEntry
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -18,18 +24,78 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 
+def _own_faces(actor: ObjectDB) -> Any:
+    """The faces the actor holds: the ones she may tell a tale or write an account as."""
+    return Persona.objects.filter(character_sheet=actor.sheet_data)
+
+
+def _scenes(actor: ObjectDB) -> Any:
+    """The scenes a web client may name; the account's part in one is checked when it is used."""
+    del actor
+    return Scene.objects.all()
+
+
+def _deeds_known(actor: ObjectDB) -> Any:
+    """The deeds any face the actor holds knows, which are the ones she may name.
+
+    The face she tells as or writes as may be one she is not wearing (the page names it), so
+    which face knows the deed is asked again once that face is known (``_face_knows``).
+    """
+    from world.societies.spread_services import get_spreadable_deeds  # noqa: PLC0415
+
+    known = {
+        pk
+        for face in _own_faces(actor)
+        for pk in get_spreadable_deeds(face).values_list("pk", flat=True)
+    }
+    return LegendEntry.objects.filter(pk__in=known)
+
+
+def _face_told_as(actor: ObjectDB, kwargs: dict[str, Any]) -> Persona:
+    """The face the page named, else the one she wears."""
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    return kwargs.get("persona") or active_persona_for_sheet(actor.sheet_data)
+
+
+def _face_knows(face: Persona, deed: LegendEntry) -> bool:
+    from world.societies.spread_services import get_spreadable_deeds  # noqa: PLC0415
+
+    return get_spreadable_deeds(face).filter(pk=deed.pk).exists()
+
+
+_FACE_NOT_AWARE = "This persona is not aware of that deed."
+
+
+def _spread_forms(actor: ObjectDB) -> Any:
+    """The forms a teller may apply when spreading."""
+    from world.societies.spread_services import get_spread_specializations  # noqa: PLC0415
+
+    del actor
+    return get_spread_specializations()
+
+
 @dataclass
 class SpreadTaleAction(Action):
     """Spread a tale about a deed the actor's persona knows.
 
-    kwargs:
-        persona_id: PK of the ``Persona`` performing the spread (must belong to the actor).
-        scene_id: PK of the ``Scene`` where the tale is told.
-        deed_id: PK of the ``LegendEntry`` being spread.
-        effort_level: "low" / "medium" / "high" — defaults to "medium".
-        specialization_id: Optional PK of a Performance specialization.
-        pose_text: Optional in-character pose text (blank if omitted).
+    The face is the one the page names (``persona_id``, one of her own) and else the one she
+    wears; the scene is the one the page names (``scene_id``) and else the one her room holds.
+    inputs:
+        deed: a deed that face knows, by title or number (the web sends ``deed_id``).
+        effort: how hard she tells it, medium when left out.
+        specialization: an optional Performance form (the web sends ``specialization_id``).
+        pose: optional in-character pose text.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "persona": Record(NamedRow(Persona, _own_faces), optional=True),
+        "scene": Record(NamedRow(Scene, _scenes), optional=True),
+        "deed": Record(NamedRow(LegendEntry, _deeds_known, name_field="title")),
+        "effort": Choice(EffortLevel, optional=True),
+        "specialization": Record(NamedRow(Specialization, _spread_forms), optional=True),
+        "pose": Text(optional=True),
+    }
 
     key: str = "spread_tale"
     name: str = "Spread a Tale"
@@ -51,23 +117,6 @@ class SpreadTaleAction(Action):
             return None
         return account
 
-    @staticmethod
-    def _resolve_specialization(kwargs: dict[str, Any]) -> tuple[Any, str]:
-        """Return (specialization, error_message); specialization is None when not chosen."""
-        specialization_id = kwargs.get("specialization_id")
-        if specialization_id is None:
-            return None, ""
-
-        from world.skills.models import Specialization  # noqa: PLC0415
-        from world.societies.spread_services import (  # noqa: PLC0415
-            get_spread_specializations,
-        )
-
-        valid_ids = set(get_spread_specializations().values_list("pk", flat=True))
-        if specialization_id not in valid_ids:
-            return None, "That form cannot be used to spread a tale."
-        return Specialization.objects.get(pk=specialization_id), ""
-
     def execute(
         self,
         actor: ObjectDB,
@@ -75,52 +124,29 @@ class SpreadTaleAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
-        from django.shortcuts import get_object_or_404  # noqa: PLC0415
 
         from world.locations.activity_services import room_activity_band  # noqa: PLC0415
         from world.scenes.action_services import create_and_resolve_area_action  # noqa: PLC0415
-        from world.scenes.models import Scene  # noqa: PLC0415
-        from world.societies.models import LegendEntry  # noqa: PLC0415
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
         from world.societies.spread_services import (  # noqa: PLC0415
             SPREAD_TALE_ACTION_KEY,
             get_or_create_spread_a_tale_template,
-            get_spreadable_deeds,
             spread_check_modifiers,
         )
 
         sheet = actor.sheet_data
-        persona_id = kwargs.get("persona_id")
-        if persona_id is None:
-            return ActionResult(success=False, message="You must choose a persona.")
-
-        from world.scenes.models import Persona  # noqa: PLC0415
-
-        persona = Persona.objects.filter(pk=persona_id, character_sheet=sheet).first()
-        if persona is None:
-            return ActionResult(success=False, message="You do not control that persona.")
-
-        scene_id = kwargs.get("scene_id")
-        if scene_id is None:
-            return ActionResult(success=False, message="You must be in a scene.")
-        scene = get_object_or_404(Scene, pk=scene_id)
+        persona = _face_told_as(actor, kwargs)
+        scene = kwargs.get("scene") or get_active_scene(actor.location)
+        if scene is None:
+            return ActionResult(success=False, message="There is no active scene here.")
         account = self._resolve_account(actor, scene, kwargs)
         if account is None:
-            return ActionResult(success=False, message="You are not a participant in that scene.")
+            return ActionResult(success=False, message="You are not a participant in this scene.")
 
-        deed_id = kwargs.get("deed_id")
-        if deed_id is None:
-            return ActionResult(success=False, message="You must choose a deed to spread.")
-        deed = get_object_or_404(LegendEntry, pk=deed_id)
-        if not get_spreadable_deeds(persona).filter(pk=deed.pk).exists():
-            return ActionResult(
-                success=False,
-                message="This persona is not aware of that deed.",
-            )
-
-        specialization, spec_error = self._resolve_specialization(kwargs)
-        if spec_error:
-            return ActionResult(success=False, message=spec_error)
-
+        deed = kwargs["deed"]
+        if not _face_knows(persona, deed):
+            return ActionResult(success=False, message=_FACE_NOT_AWARE)
+        specialization = kwargs.get("specialization")
         extra_modifiers = spread_check_modifiers(sheet.character, specialization)
         template = get_or_create_spread_a_tale_template()
 
@@ -130,8 +156,8 @@ class SpreadTaleAction(Action):
                 initiator_persona=persona,
                 action_template=template,
                 action_key=SPREAD_TALE_ACTION_KEY,
-                pose_text=kwargs.get("pose_text", ""),
-                effort_level=kwargs.get("effort_level", "medium"),
+                pose_text=kwargs.get("pose") or "",
+                effort_level=str(kwargs.get("effort") or EffortLevel.MEDIUM.value),
                 spread_deed_target=deed,
                 extra_modifiers=extra_modifiers,
             )
@@ -159,13 +185,19 @@ class SpreadTaleAction(Action):
 
 @dataclass
 class SaveDeedStoryAction(Action):
-    """Save (or replace) this persona's written account of a deed.
+    """Save (or replace) the written account the actor's face holds of a deed.
 
-    kwargs:
-        persona_id: PK of the ``Persona`` authoring the story.
-        deed_id: PK of the ``LegendEntry`` being written about.
+    The face is the one the page names (``persona_id``, one of her own) and else the one she
+    wears. inputs:
+        deed: a deed that face knows, by title or number (the web sends ``deed_id``).
         text: The written account.
     """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "persona": Record(NamedRow(Persona, _own_faces), optional=True),
+        "deed": Record(NamedRow(LegendEntry, _deeds_known, name_field="title")),
+        "text": Text(),
+    }
 
     key: str = "save_deed_story"
     name: str = "Save Deed Story"
@@ -179,39 +211,16 @@ class SaveDeedStoryAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from django.shortcuts import get_object_or_404  # noqa: PLC0415
+        from world.societies.spread_services import save_deed_story  # noqa: PLC0415
 
-        from world.scenes.models import Persona  # noqa: PLC0415
-        from world.societies.models import LegendEntry  # noqa: PLC0415
-        from world.societies.spread_services import (  # noqa: PLC0415
-            get_spreadable_deeds,
-            save_deed_story,
-        )
-
-        sheet = actor.sheet_data
-        persona_id = kwargs.get("persona_id")
-        if persona_id is None:
-            return ActionResult(success=False, message="You must choose a persona.")
-
-        persona = Persona.objects.filter(pk=persona_id, character_sheet=sheet).first()
-        if persona is None:
-            return ActionResult(success=False, message="You do not control that persona.")
-
-        deed_id = kwargs.get("deed_id")
-        if deed_id is None:
-            return ActionResult(success=False, message="You must choose a deed.")
-        deed = get_object_or_404(LegendEntry, pk=deed_id)
-        if not get_spreadable_deeds(persona).filter(pk=deed.pk).exists():
-            return ActionResult(
-                success=False,
-                message="This persona is not aware of that deed.",
-            )
-
-        text = kwargs.get("text", "").strip()
+        persona = _face_told_as(actor, kwargs)
+        text = str(kwargs["text"]).strip()
         if not text:
             return ActionResult(success=False, message="You must write something.")
+        if not _face_knows(persona, kwargs["deed"]):
+            return ActionResult(success=False, message=_FACE_NOT_AWARE)
 
-        story = save_deed_story(author_persona=persona, deed=deed, text=text)
+        story = save_deed_story(author_persona=persona, deed=kwargs["deed"], text=text)
         return ActionResult(
             success=True,
             message="You record your account of the deed.",

@@ -85,12 +85,12 @@ class ManufacturingAScandal(JourneyCase):
         CrimeKindFactory(slug="theft", name="Theft")
 
     def test_a_scandal_and_then_a_crime(self) -> None:
-        usage = "Usage: accuse <character> = <the claim>"
+        usage = "accuse <target>=<content>"
         self.assertIn(usage, self.telnet(self.ysmay, "accuse"))
         self.assertIn(usage, self.telnet(self.ysmay, "accuse Hobb ="))
         self.assertIn(usage, self.telnet(self.ysmay, "accuse = he waters the wine"))
         self.assertIn(
-            "Could not find 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "accuse Nobody = he waters the wine"),
         )
 
@@ -112,12 +112,17 @@ class ManufacturingAScandal(JourneyCase):
         self.assertEqual(scandal.provenance, SecretProvenance.ACCUSATION)
         self.assertEqual(scandal.content, "he waters the wine")
 
-        crime_usage = "Usage: accuse/crime <character> = <crime-kind> : <the claim>"
-        self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime Hobb = he stole it"))
-        self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime Hobb = theft :"))
+        crime_usage = "accuse crime <target>=<crime>"
+        self.assertIn(
+            "'he stole it' not found.", self.telnet(self.ysmay, "accuse/crime Hobb = he stole it")
+        )
+        self.assertIn(
+            "Accuse them of what? (say the claim)",
+            self.telnet(self.ysmay, "accuse/crime Hobb = theft :"),
+        )
         self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime = theft : he stole it"))
         self.assertIn(
-            "There's no such crime to accuse them of: 'arson'.",
+            "'arson' not found.",
             self.telnet(self.ysmay, "accuse/crime Hobb = arson : he burned the mill"),
         )
         told = self.telnet(self.ysmay, "accuse/crime Hobb = theft : he stole the chalice")
@@ -135,14 +140,14 @@ class ManufacturingAScandal(JourneyCase):
             "You hold no manufactured scandals worth disputing.",
             self.telnet(self.hobb, "accuse/refute"),
         )
-        self.assertIn("Usage: accuse/refute [<#>]", self.telnet(self.hobb, "accuse/refute first"))
-        self.assertIn("No scandal #3.", self.telnet(self.hobb, "accuse/refute 3"))
+        self.assertIn("'first' not found.", self.telnet(self.hobb, "accuse/refute first"))
+        self.assertIn("'3' not found.", self.telnet(self.hobb, "accuse/refute 3"))
         self.assertIn(
-            "You hold no proven fabrications to lay at anyone's feet.",
+            "You have no proven frame-ups.",
             self.telnet(self.hobb, "accuse/denounce"),
         )
-        self.assertIn("Usage: accuse/denounce [<#>]", self.telnet(self.hobb, "accuse/denounce x"))
-        self.assertIn("No fabrication #2.", self.telnet(self.hobb, "accuse/denounce 2"))
+        self.assertIn("'x' not found.", self.telnet(self.hobb, "accuse/denounce x"))
+        self.assertIn("'2' not found.", self.telnet(self.hobb, "accuse/denounce 2"))
 
         self.telnet(self.hobb, "consent category antagonism=everyone")
         self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
@@ -180,62 +185,41 @@ class SpreadingATale(JourneyCase):
         self.watch(self.hobb)
 
     def test_a_tale_told_and_written_down(self) -> None:  # noqa: PLR0915 - one tale, read top to bottom
-        usage = "Usage: deed spread <deed> [...] | deed story <deed>=<text>"
-        self.assertIn(usage, self.telnet(self.ysmay, "deed"))
-        self.assertIn(usage, self.telnet(self.ysmay, "deed dance"))
+        for line in ("deed spread <deed>", "deed story <deed>=<text>"):
+            self.assertIn(line, self.telnet(self.ysmay, "deed"))
+            self.assertIn(line, self.telnet(self.ysmay, "deed dance"))
+        self.assertIn("deed spread <deed>", self.telnet(self.ysmay, "deed spread"))
         self.assertIn(
-            "Spread what deed? (deed spread <deed name or id>)",
-            self.telnet(self.ysmay, "deed spread"),
-        )
-        self.assertIn(
-            "You don't know a deed matching 'The Fall of Nowhere'.",
+            "'The Fall of Nowhere' not found.",
             self.telnet(self.ysmay, "deed spread The Fall of Nowhere"),
         )
         self.assertIn(
-            "Effort must be low, medium, or high.",
+            "'effort' must be one of: very_low, low, medium, high, extreme.",
             self.telnet(self.ysmay, "deed spread The Sinking of the Argent effort=heroic"),
         )
         self.assertIn(
-            "No usable specialization matching 'Juggling'.",
-            self.telnet(self.ysmay, "deed spread The Sinking of the Argent spec=Juggling"),
+            "'Juggling' not found.",
+            self.telnet(
+                self.ysmay, "deed spread The Sinking of the Argent specialization=Juggling"
+            ),
         )
         self.assertIn(
-            "You don't know a deed matching 'The Sinking of the Argent'.",
+            "'The Sinking of the Argent' not found.",
             self.telnet(self.hobb, "deed story The Sinking of the Argent=I heard it sung."),
         )
 
-        # The web's spread names the persona, the scene and the deed by id, and the action
-        # answers each thing that is not hers to tell.
+        # The web's spread names the deed and the form by id; the face and the scene are the
+        # ones she wears and stands in, and the action answers each thing not hers to tell.
         spread = ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="spread_tale")
-        mine = persona_of(self.ysmay).pk
 
         def sent(**kwargs):
             return dispatch_player_action(self.ysmay, spread, kwargs).detail.message
 
-        self.assertEqual(
-            sent(scene_id=self.scene.pk, deed_id=self.deed.pk), "You must choose a persona."
-        )
-        self.assertEqual(
-            sent(persona_id=persona_of(self.hobb).pk, scene_id=self.scene.pk, deed_id=self.deed.pk),
-            "You do not control that persona.",
-        )
-        self.assertEqual(sent(persona_id=mine, deed_id=self.deed.pk), "You must be in a scene.")
-        self.assertEqual(
-            sent(persona_id=mine, scene_id=self.scene.pk), "You must choose a deed to spread."
-        )
+        self.assertEqual(sent(), "Choose a target first.")
         his = LegendEntryFactory(persona=persona_of(self.hobb), title="The Sack of Hob's Mill")
+        self.assertEqual(sent(deed_id=his.pk), f"'{his.pk}' not found.")
         self.assertEqual(
-            sent(persona_id=mine, scene_id=self.scene.pk, deed_id=his.pk),
-            "This persona is not aware of that deed.",
-        )
-        self.assertEqual(
-            sent(
-                persona_id=mine,
-                scene_id=self.scene.pk,
-                deed_id=self.deed.pk,
-                specialization_id=999999,
-            ),
-            "That form cannot be used to spread a tale.",
+            sent(deed_id=self.deed.pk, specialization_id=999999), "'999999' not found."
         )
         self.assertFalse(LegendSpread.objects.exists())
 
@@ -263,9 +247,9 @@ class SpreadingATale(JourneyCase):
         )
         # A second telling straight after the first waits out the scene's cooldown; once it
         # has passed, the tale is told again by id, in no particular form.
-        self.assertIn(
-            "You must wait before acting again.",
+        self.assertRegex(
             self.telnet(self.ysmay, f"deed spread {self.deed.pk}"),
+            r"That cannot be done now\. Spread a Tale is still on cooldown for (4|5) seconds\.",
         )
         pending_actions._LAST_ACTED.pop(self.ysmay.sheet_data.pk, None)
         with force_check_outcome(CheckOutcomeFactory(name="Told plainly", success_level=1)):
@@ -273,16 +257,16 @@ class SpreadingATale(JourneyCase):
         self.assertIn("You spread the tale of The Sinking of the Argent.", told)
         self.assertEqual(LegendSpread.objects.filter(legend_entry=self.deed).count(), 2)
 
+        self.assertIn("deed story <deed>=<text>", self.telnet(self.hobb, "deed story"))
         self.assertIn(
-            "Record a story how? (deed story <deed name or id>=<written account>)",
+            "deed story <deed>=<text>",
             self.telnet(self.hobb, "deed story The Sinking of the Argent"),
         )
         self.assertIn(
-            "Record a story about which deed?",
-            self.telnet(self.hobb, "deed story =I heard it sung."),
+            "deed story <deed>=<text>", self.telnet(self.hobb, "deed story =I heard it sung.")
         )
         self.assertIn(
-            "You must write something.",
+            "deed story <deed>=<text>",
             self.telnet(self.hobb, "deed story The Sinking of the Argent="),
         )
         told = self.telnet(
@@ -297,7 +281,7 @@ class SpreadingATale(JourneyCase):
         result = dispatch_player_action(
             self.hobb,
             ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="save_deed_story"),
-            {"persona_id": persona_of(self.hobb).pk, "deed_id": self.deed.pk, "text": "Rewritten."},
+            {"deed_id": self.deed.pk, "text": "Rewritten."},
         )
         self.assertTrue(result.detail.success, result.detail.message)
         story.refresh_from_db()
@@ -309,28 +293,17 @@ class SpreadingATale(JourneyCase):
             pending_actions._LAST_ACTED.pop(self.hobb.sheet_data.pk, None)
             return dispatch_player_action(self.hobb, save, kwargs).detail.message
 
-        hobbs = persona_of(self.hobb).pk
-        self.assertEqual(saved(deed_id=self.deed.pk, text="Mine."), "You must choose a persona.")
-        self.assertEqual(
-            saved(persona_id=persona_of(self.ysmay).pk, deed_id=self.deed.pk, text="Mine."),
-            "You do not control that persona.",
-        )
-        self.assertEqual(saved(persona_id=hobbs, text="Mine."), "You must choose a deed.")
+        self.assertEqual(saved(text="Mine."), "Choose a target first.")
         untold = LegendEntryFactory(persona=persona_of(self.ysmay), title="The Fall of Nowhere")
-        self.assertEqual(
-            saved(persona_id=hobbs, deed_id=untold.pk, text="Mine."),
-            "This persona is not aware of that deed.",
-        )
-        self.assertEqual(
-            saved(persona_id=hobbs, deed_id=self.deed.pk, text="   "), "You must write something."
-        )
+        self.assertEqual(saved(deed_id=untold.pk, text="Mine."), f"'{untold.pk}' not found.")
+        self.assertEqual(saved(deed_id=self.deed.pk, text="   "), "Choose a target first.")
         self.assertEqual(LegendDeedStory.objects.get(pk=story.pk).text, "Rewritten.")
         self.assertEqual(LegendDeedStory.objects.count(), 1)
 
     def test_a_tale_needs_a_scene_she_is_part_of(self) -> None:
         yard = self.make_room("The Yard")
         orla = self.make_player("Orla", room=yard)
-        theirs = SceneFactory(room=yard, participants=[self.account_of(orla)])
+        SceneFactory(room=yard, participants=[self.account_of(orla)])
         quiet = self.make_room("The Back Stair")
         self.ysmay.move_to(quiet, quiet=True)
         self.assertIn(
@@ -342,17 +315,13 @@ class SpreadingATale(JourneyCase):
             "You are not a participant in this scene.",
             self.telnet(self.ysmay, "deed spread The Sinking of the Argent"),
         )
-        # The web names the scene by id, and the action refuses one she is no part of.
+        # The web names the deed; the scene is the one her room holds, so it refuses the same.
         result = dispatch_player_action(
             self.ysmay,
             ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="spread_tale"),
-            {
-                "persona_id": persona_of(self.ysmay).pk,
-                "scene_id": theirs.pk,
-                "deed_id": self.deed.pk,
-            },
+            {"deed_id": self.deed.pk},
         )
-        self.assertEqual(result.detail.message, "You are not a participant in that scene.")
+        self.assertEqual(result.detail.message, "You are not a participant in this scene.")
         self.assertFalse(LegendSpread.objects.exists())
 
 
@@ -383,32 +352,37 @@ class SettingHerTerms(JourneyCase):
         for mode in ConsentMode:
             self.assertIn(mode.label, told)
 
-        usage = "consent whitelist add <name> to <category>"
+        usage = "consent whitelist add <persona> to <category>"
         self.assertIn(usage, self.telnet(self.ysmay, "consent nonsense"))
-        self.assertIn(usage, self.telnet(self.ysmay, "consent category romantic"))
-        self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist"))
-        self.assertIn(usage, self.telnet(self.ysmay, "consent blacklist frobnicate Hobb"))
         self.assertIn(
-            "Usage: consent whitelist add <name> to <category>.",
-            self.telnet(self.ysmay, "consent whitelist add Hobb"),
+            "consent category <category>=<everyone|",
+            self.telnet(self.ysmay, "consent category romantic"),
         )
+        self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist"))
         self.assertIn(
-            "Usage: consent blacklist remove <name> from <category>.",
+            "consent blacklist add <persona> to <category>",
+            self.telnet(self.ysmay, "consent blacklist frobnicate Hobb"),
+        )
+        self.assertIn(usage, self.telnet(self.ysmay, "consent whitelist add Hobb"))
+        self.assertIn(
+            "consent blacklist remove <entry> from <category>",
             self.telnet(self.ysmay, "consent blacklist remove Hobb"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "consent whitelist add Nobody to romantic"),
         )
         cleo = CharacterFactory(db_key="Cleo", location=self.parlor)
         CharacterSheetFactory(character=cleo)
         self.assertIn(
-            "Cleo has no active character tenure.",
+            "That character cannot be whitelisted.",
             self.telnet(self.ysmay, "consent whitelist add Cleo to romantic"),
         )
         self.assertIn("You have no active character tenure.", self.telnet(cleo, "consent on"))
         shade = CharacterFactory(db_key="Shade", location=self.parlor)
-        self.assertIn("You have no character identity.", self.telnet(shade, "consent"))
+        self.assertIn(
+            "You have no character identity to manage consent for.", self.telnet(shade, "consent")
+        )
         self.assertFalse(SocialConsentWhitelist.objects.exists())
 
     def test_a_rule_and_the_lists(self) -> None:
@@ -450,7 +424,7 @@ class SettingHerTerms(JourneyCase):
         self.assertIn("  No blacklist entries for Romantic.", told)
         self.assertNotIn("Menace", told)
         self.assertIn(
-            "  No category named 'hugging'.",
+            "'hugging' not found.",
             self.telnet(self.ysmay, "consent whitelist list hugging"),
         )
 
@@ -516,8 +490,8 @@ class SearchingTheRoom(JourneyCase):
         told = self.telnet(self.ysmay, "search start")
         self.assertIn("Leads you could research:", told)
         self.assertIn("  1. A ledger in a false drawer", told)
-        self.assertIn("Usage: search start [<#>]", self.telnet(self.ysmay, "search start first"))
-        self.assertIn("No lead #4.", self.telnet(self.ysmay, "search start 4"))
+        self.assertIn("'first' not found.", self.telnet(self.ysmay, "search start first"))
+        self.assertIn("'4' not found.", self.telnet(self.ysmay, "search start 4"))
         self.assertIn(
             "You need a research lab to run an investigation from.",
             self.telnet(self.ysmay, "search start 1"),
@@ -568,12 +542,13 @@ class OpeningAWindow(JourneyCase):
         return ExitProfile.objects.get(objectdb=self.window).is_open
 
     def test_the_tenant_opens_and_closes_it(self) -> None:
-        self.assertIn("Open which exit?", self.telnet(self.ysmay, "window open"))
-        self.assertIn("Close which exit?", self.telnet(self.ysmay, "window close"))
+        self.assertIn("window open <exit>", self.telnet(self.ysmay, "window open"))
+        self.assertIn("window close <exit>", self.telnet(self.ysmay, "window close"))
+        self.assertIn("'gate' not found.", self.telnet(self.ysmay, "window open gate"))
         self.assertIn(
-            "Could not find an exit called 'gate'.", self.telnet(self.ysmay, "window open gate")
+            "That is not a valid target. The door is not a window.",
+            self.telnet(self.ysmay, "window open door"),
         )
-        self.assertIn("That is not a window.", self.telnet(self.ysmay, "window open door"))
         self.assertIn(
             "You don't have standing in that room.", self.telnet(self.hobb, "window open window")
         )
@@ -628,19 +603,17 @@ class GatheringTheLeavings(JourneyCase):
         return sorted(obj.key for obj in self.ysmay.contents)
 
     def test_the_leavings_gathered_and_disposed_of(self) -> None:  # noqa: PLR0915 - one crime, read top to bottom
-        usage = "Usage: evidence [gather [<id>] | dispose <id> | produce <#> | examine <id>]"
+        usage = "evidence dispose <evidence>"
         self.assertIn(
-            "No evidence of yours lies here, and you hold none.",
+            "No evidence of yours lies here. You hold none.",
             self.telnet(self.ysmay, "evidence"),
         )
         self.assertIn(usage, self.telnet(self.ysmay, "evidence frob"))
-        self.assertIn(usage, self.telnet(self.ysmay, "evidence gather x"))
+        self.assertIn("'x' not found.", self.telnet(self.ysmay, "evidence gather x"))
         self.assertIn(usage, self.telnet(self.ysmay, "evidence dispose"))
+        self.assertIn("'999999' not found.", self.telnet(self.ysmay, "evidence gather 999999"))
         self.assertIn(
-            "There's no such evidence.", self.telnet(self.ysmay, "evidence gather 999999")
-        )
-        self.assertIn(
-            "Name the evidence: |wevidence gather <id>|n (see |wevidence|n).",
+            "Choose a target first.",
             self.telnet(self.ysmay, "evidence gather"),
         )
 
@@ -652,14 +625,15 @@ class GatheringTheLeavings(JourneyCase):
         self.assertNotIn("Evidence you hold:", told)
         # Hobb's crime it was not: he sees nothing of it and cannot be handed it by name.
         self.assertIn(
-            "No evidence of yours lies here, and you hold none.", self.telnet(self.hobb, "evidence")
+            "No evidence of yours lies here. You hold none.", self.telnet(self.hobb, "evidence")
         )
-        self.assertIn("Name the evidence:", self.telnet(self.hobb, "evidence gather"))
+        self.assertIn("Choose a target first.", self.telnet(self.hobb, "evidence gather"))
 
         # Gathering is done where the crime happened, on a Gather Evidence roll.
         self.ysmay.move_to(self.street, quiet=True)
+        # The listing and the gather name only what her crime left in the room she is in.
         self.assertIn(
-            "You must be standing where the crime happened to do that.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.ysmay, f"evidence gather {evidence.pk}"),
         )
         self.ysmay.move_to(self.alley, quiet=True)
@@ -683,7 +657,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertIn(f"  {evidence.pk}. The Alley Purse (Gathered)", told)
         self.assertNotIn("leavings", told)
         self.assertIn(
-            "There is no evidence left to gather here.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.ysmay, f"evidence gather {evidence.pk}"),
         )
         self.assertIn(
@@ -694,16 +668,14 @@ class GatheringTheLeavings(JourneyCase):
             "You know of no filed cases with evidence to produce.",
             self.telnet(self.ysmay, "evidence produce"),
         )
-        self.assertIn("No case #1.", self.telnet(self.ysmay, "evidence produce 1"))
+        self.assertIn("'1' not found.", self.telnet(self.ysmay, "evidence produce 1"))
 
         # Disposing of it is the holder's, on the same roll.
         self.assertIn(
-            "You are not holding that evidence.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.hobb, f"evidence dispose {evidence.pk}"),
         )
-        self.assertIn(
-            "There's no such evidence.", self.telnet(self.ysmay, "evidence dispose 999999")
-        )
+        self.assertIn("'999999' not found.", self.telnet(self.ysmay, "evidence dispose 999999"))
         with self.roll("Shaken", -1):
             told = self.telnet(self.ysmay, f"evidence dispose {evidence.pk}")
         self.assertIn(
@@ -721,29 +693,24 @@ class GatheringTheLeavings(JourneyCase):
         self.assertFalse(ItemInstance.objects.filter(pk=item_pk).exists())
         self.assertEqual(self.held_objects(), [])
         self.assertIn(
-            "That evidence is beyond disposing of now.",
+            f"'{evidence.pk}' not found.",
             self.telnet(self.ysmay, f"evidence dispose {evidence.pk}"),
         )
         self.assertIn(
-            "No evidence of yours lies here, and you hold none.",
+            "No evidence of yours lies here. You hold none.",
             self.telnet(self.ysmay, "evidence"),
         )
 
     def test_the_web_sends_the_evidence_by_id(self) -> None:
         evidence = self.crime("The Tanner's Strongbox")
-        # The trace's own id, quoted, is no evidence: the action takes a number alone.
-        self.assertEqual(
-            self.web(self.ysmay, "gather_evidence", evidence_id=str(evidence.pk)).detail.message,
-            "There's no such evidence.",
-        )
-        self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.AT_SCENE)
+        # An id that is none of hers is not found; so is evidence she does not yet hold.
         self.assertEqual(
             self.web(self.ysmay, "gather_evidence", evidence_id=999999).detail.message,
-            "There's no such evidence.",
+            "'999999' not found.",
         )
         self.assertEqual(
             self.web(self.ysmay, "dispose_evidence", evidence_id=evidence.pk).detail.message,
-            "That evidence is beyond disposing of now.",
+            f"'{evidence.pk}' not found.",
         )
         with self.roll("Pocketed", 1):
             result = self.web(self.ysmay, "gather_evidence", evidence_id=evidence.pk)
@@ -754,7 +721,7 @@ class GatheringTheLeavings(JourneyCase):
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.GATHERED)
         self.assertEqual(
             self.web(self.hobb, "dispose_evidence", evidence_id=evidence.pk).detail.message,
-            "You are not holding that evidence.",
+            f"'{evidence.pk}' not found.",
         )
         self.assertEqual(
             self.web(self.ysmay, "examine_evidence", evidence_id=evidence.pk).detail.message,

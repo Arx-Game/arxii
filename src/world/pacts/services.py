@@ -152,7 +152,7 @@ def _effect_rows(condition_ids: set[int]) -> list[tuple[int, int | None, str]]:
         )
     ]
     rows += [
-        (*owner(row), f"{row.capability.name} {row.value:+d}")
+        (*owner(row), f"{row.capability.name} {row.level_tenths / 10:+.1f}")
         for row in ConditionCapabilityEffect.objects.filter(scope).select_related(
             "capability", "stage"
         )

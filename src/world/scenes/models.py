@@ -377,17 +377,22 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
 
             end_scene_place_stages(self)
 
-            # #5423: the findings studied here this scene are forgotten (kept in memory).
-            self._forget_studied_findings()
+            # #5423: the findings studied here this scene, and the challenges attempted once a
+            # scene, are forgotten (kept in memory).
+            self._forget_scene_memory()
 
-    def _forget_studied_findings(self) -> None:
+    def _forget_scene_memory(self) -> None:
         from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
-        from world.narrative.line_cooldowns import STUDIED_FINDING  # noqa: PLC0415
+        from world.narrative.line_cooldowns import (  # noqa: PLC0415
+            CHALLENGE_ATTEMPT,
+            STUDIED_FINDING,
+        )
 
         room = ObjectDB.get_cached_instance(self.location_id) if self.location_id else None
         if room is not None and hasattr(room, "line_cooldowns"):
             room.line_cooldowns.forget_kind(STUDIED_FINDING)
+            room.line_cooldowns.forget_kind(CHALLENGE_ATTEMPT)
 
 
 class SceneClock(SharedMemoryModel):
@@ -654,6 +659,17 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.get_persona_type_display()})"
+
+    @PrunedCachedProperty
+    def cached_properties(self) -> list:
+        """The property tags on this face, loaded once (#5350).
+
+        The one property reader asks it for every holder presenting as this face. Every writer
+        of ``properties`` drops it through ``forget_listed_properties``
+        (``world.mechanics.property_reader``): the admin's ``save_related``. A deleted
+        property drops out on read.
+        """
+        return list(self.properties.all())
 
     @PrunedCachedProperty
     def cached_trait_descriptors(self) -> list:

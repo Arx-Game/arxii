@@ -400,7 +400,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   each attack (`strike_reaches`: melee adjacent, missile room-wide), re-picked by the entry's
   mode when the target left, and the row says "{name} cannot reach anyone." when nobody is in
   reach. Walkers route around walls, climbers and leapers cross a wall with a way past it for
-  one extra hop, fliers go over through the aerial layer and stop at `blocks_flight`. A PC in an
+  one extra hop, fliers go over through the aerial layer and stop at a `flight_ward_level` they do not out-level. A PC in an
   active encounter moves only while declaring, one hop per `MOVEMENT_PER_HOP` of movement
   capability (one for a mortal), and the web move list shows the hops left or the refusal; a PC
   strike whose target left reach before its slot fizzles for free. `CreatureTemplate` gained

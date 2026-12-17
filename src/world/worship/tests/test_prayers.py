@@ -142,7 +142,7 @@ class HolySitePrayerTests(PrayerTestBase):
         standing.owed_favor = 1
         standing.save(update_fields=["owed_favor"])
         result = PrayAction().run(
-            actor=self.sheet.character, being=self.being.pk, text="Again.", ap=5
+            actor=self.sheet.character, being_id=self.being.pk, text="Again.", ap=5
         )
         self.assertIn("paid what you owe", result.message)
 
@@ -403,7 +403,7 @@ class SendVisionTests(PrayerTestBase):
 class PrayerActionTests(PrayerTestBase):
     def test_pray_by_being_name(self) -> None:
         result = PrayAction().run(
-            actor=self.sheet.character, being_name=self.being.name.lower(), text="Hear me."
+            actor=self.sheet.character, being=self.being.name.lower(), text="Hear me."
         )
         self.assertTrue(result.success, result.message)
         self.assertEqual(Prayer.objects.get().being, self.being)
@@ -411,21 +411,20 @@ class PrayerActionTests(PrayerTestBase):
     def test_vision_send_is_staff_only(self) -> None:
         player = AccountDB.objects.create(username="player-3779", is_staff=False)
         gm = AccountDB.objects.create(username="gm2-3779", is_staff=True)
+        hearer = CharacterSheetFactory()
+        sender = self.sheet.character
 
+        sender.db_account = player
         refused = SendVisionAction().run(
-            actor=None,
-            account=player,
-            recipient=self.sheet,
-            being=self.being,
-            body="No.",
+            actor=sender, recipient=hearer.character.key, being=self.being.name, body="No."
         )
+        sender.db_account = gm
         sent = SendVisionAction().run(
-            actor=None,
-            account=gm,
-            recipient_name=self.sheet.character.key,
-            being_name=self.being.name,
+            actor=sender,
+            recipient=hearer.character.key,
+            being=self.being.name,
             body="A door opens.",
-            reveal_source=True,
+            reveal=True,
         )
 
         self.assertFalse(refused.success)

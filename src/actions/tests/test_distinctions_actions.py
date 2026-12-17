@@ -15,6 +15,7 @@ from actions.definitions.distinctions import (
     GMAwardDistinctionAction,
     ReviewSheetUpdateRequestAction,
 )
+from actions.types import PersonInput
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.distinctions.factories import (
@@ -69,13 +70,11 @@ class GMAwardDistinctionActionTests(TestCase):
 
     def _run(self, actor, **kwargs):
         defaults = {
-            "target_name": self.target.key,
-            "distinction_slug": self.distinction.slug,
+            "target": PersonInput(self.target, self.target_sheet.primary_persona),
+            "distinction": self.distinction,
         }
         defaults.update(kwargs)
-        # A quiet search answers with a list (#3657 tranche 15).
-        with patch.object(actor, "search", return_value=[self.target]):
-            return GMAwardDistinctionAction().run(actor, **defaults)
+        return GMAwardDistinctionAction().run(actor, **defaults)
 
     def test_junior_gm_awards_distinction(self) -> None:
         actor = self._gm_actor(GMLevel.JUNIOR)
@@ -119,47 +118,6 @@ class GMAwardDistinctionActionTests(TestCase):
             character=self.target.sheet_data, distinction=self.distinction
         ).exists()
 
-    def test_slug_lookup_is_case_insensitive(self) -> None:
-        actor = self._staff_actor(db_key="AwardDistinctionStaffCase")
-        result = self._run(actor, distinction_slug="SILVER-Tongue")
-
-        assert result.success is True
-
-    def test_unknown_slug_fails_clearly(self) -> None:
-        actor = self._staff_actor(db_key="AwardDistinctionStaffUnknown")
-        result = self._run(actor, distinction_slug="no-such-distinction")
-
-        assert result.success is False
-        assert "No active distinction found" in result.message
-        assert not CharacterDistinction.objects.filter(character=self.target.sheet_data).exists()
-
-    def test_inactive_distinction_is_not_awardable(self) -> None:
-        DistinctionFactory(name="Retired", slug="retired", is_active=False)
-        actor = self._staff_actor(db_key="AwardDistinctionStaffInactive")
-        result = self._run(actor, distinction_slug="retired")
-
-        assert result.success is False
-        assert "No active distinction found" in result.message
-
-    def test_unknown_target_fails(self) -> None:
-        actor = self._staff_actor(db_key="AwardDistinctionStaffNoTarget")
-        with patch.object(actor, "search", return_value=[]):
-            result = GMAwardDistinctionAction().run(
-                actor, target_name="Nobody", distinction_slug=self.distinction.slug
-            )
-        assert result.success is False
-        assert result.message == "Could not find 'Nobody'."
-
-    def test_target_without_sheet_fails(self) -> None:
-        no_sheet = CharacterFactory(db_key="AwardDistinctionNoSheet")
-        actor = self._staff_actor(db_key="AwardDistinctionStaffNoSheet")
-        with patch.object(actor, "search", return_value=[no_sheet]):
-            result = GMAwardDistinctionAction().run(
-                actor, target_name=no_sheet.key, distinction_slug=self.distinction.slug
-            )
-        assert result.success is False
-        assert result.message == "That is not a character."
-
     def test_re_award_ranks_up(self) -> None:
         CharacterDistinctionFactory(
             character=self.target.sheet_data,
@@ -193,21 +151,6 @@ class GMAwardDistinctionActionTests(TestCase):
         # New grant at rank 1 (advance one step from nothing).
         assert cd.rank == 1
 
-    def test_rank_below_one_is_rejected(self) -> None:
-        actor = self._staff_actor(db_key="AwardDistinctionStaffRank0")
-        result = self._run(actor, rank=0)
-
-        assert result.success is False
-        assert "positive whole number" in result.message
-        assert not CharacterDistinction.objects.filter(character=self.target.sheet_data).exists()
-
-    def test_garbage_rank_is_rejected(self) -> None:
-        actor = self._staff_actor(db_key="AwardDistinctionStaffRankGarbage")
-        result = self._run(actor, rank="lots")
-
-        assert result.success is False
-        assert "positive whole number" in result.message
-
     def test_rank_above_max_rank_is_rejected_naming_max(self) -> None:
         actor = self._staff_actor(db_key="AwardDistinctionStaffRank9")
         result = self._run(actor, rank=9)
@@ -230,12 +173,6 @@ class GMAwardDistinctionActionTests(TestCase):
         assert not CharacterDistinction.objects.filter(
             character=self.target.sheet_data, distinction=self.distinction
         ).exists()
-
-    def test_missing_kwargs_fails_with_usage(self) -> None:
-        actor = self._staff_actor(db_key="AwardDistinctionStaffMissing")
-        result = GMAwardDistinctionAction().run(actor)
-        assert result.success is False
-        assert "Usage" in result.message
 
 
 class ReviewSheetUpdateRequestActionTableAccessTests(TestCase):

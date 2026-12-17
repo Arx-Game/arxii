@@ -18,8 +18,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, PersonInput, TargetType
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 
@@ -147,8 +150,9 @@ class RevealToAction(Action):
     belongs to the concealment, so a failed re-roll, an unsneak or a new concealment
     starts it empty.
 
-    Telnet: ``sneak/reveal <name>``, the person in front of you by the face they wear.
-    Web: the persona menu's item, which sends ``target_persona_id``.
+    Telnet: ``sneak/reveal <person>``, the person in front of you by the face they wear.
+    Web: the persona menu's item, which sends ``target_persona_id``. A hider perceives
+    everyone, and the shape refuses a person she cannot perceive as not found.
     """
 
     key: str = "reveal_to"
@@ -156,7 +160,8 @@ class RevealToAction(Action):
     icon: str = "eye"
     category: str = "movement"
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -167,10 +172,7 @@ class RevealToAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
-        from typeclasses.mixins import ObjectParent  # noqa: PLC0415
         from world.conditions.services import (  # noqa: PLC0415
-            can_perceive,
             is_concealed,
             reveal_concealment_to,
         )
@@ -182,12 +184,13 @@ class RevealToAction(Action):
 
         if not is_concealed(actor):
             return ActionResult(success=False, message=NOT_HIDING_MESSAGE)
-        target = kwargs.get("target")
-        if not isinstance(target, ObjectParent) or target == actor:
-            return ActionResult(success=False, message=CANNOT_SEE_THEM_MESSAGE)
+        person = kwargs.get("target")
+        if not isinstance(person, PersonInput):
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        target = person.character
         sheet = target.character_sheet
-        if sheet is None or not can_perceive(actor, target):
-            return ActionResult(success=False, message=CANNOT_SEE_THEM_MESSAGE)
+        if sheet is None:
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         reveal_concealment_to(actor, [sheet])
         target.msg(REVEALED_BY_LINE.format(name=actor.get_display_name(target)))

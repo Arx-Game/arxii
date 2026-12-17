@@ -21,10 +21,11 @@ Expected values come from the spec (decision 18), the rows built here and the se
 tables (#5424). A resistance is toughness: its points become a share of a level at her own
 level, and the blow's mitigation is read from the gap between the blow's level and her
 toughness. The blade swings at level 1, whose damage range is 10 to 15, so a blow is 13 at
-the middle (12.5 rounded up). She has no toughness of her own, so the unformed gap is 1 and
-mitigation takes off 25 percent (13 less 25 percent is 10). A level is 8 points wide at her
-level, so the form's 4 points are half a level (gap 0.5, 32.5 percent off, 9 lost) and a
-form's 6 points are three quarters of a level (gap 0.25, 36.25 percent off, 8 lost).
+the middle (12.5 rounded up). A level 1 character has half a level of toughness of her own, so
+the unformed gap is 0.5 and mitigation takes off 32.5 percent (13 less 32.5 percent is 9). A
+level is 8 points wide at her level, so the form's 4 points are half a level more (toughness
+1, gap 0, 40 percent off, 8 lost) and a form's 6 points are three quarters of a level more
+(toughness 1.25, gap -0.25, 45 percent off, 7 lost).
 """
 
 from __future__ import annotations
@@ -66,9 +67,9 @@ from world.scenes.constants import RoundStatus
 
 FORM_COST = 3
 FORM_RESISTANCE = 4
-UNFORMED_BLOW = 10  # 13 at the middle of level 1's 10 to 15 range, less 25 percent
-SOFTENED_BLOW = 9  # the form's 4 points are half a level of toughness: 32.5 percent off 13
-BETTER_SOFTENED_BLOW = 8  # a roll one level better makes the form 6 points: 36.25 percent off 13
+UNFORMED_BLOW = 9  # 13 at the middle of level 1's 10 to 15 range, less 32.5 percent
+SOFTENED_BLOW = 8  # the form's 4 points are half a level more toughness: 40 percent off 13
+BETTER_SOFTENED_BLOW = 7  # a roll one level better makes the form 6 points: 45 percent off 13
 
 
 class _SmokeInTheCellar(_TheCellar):

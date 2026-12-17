@@ -44,6 +44,7 @@ from django.test import TestCase, override_settings, tag
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatRoundAction
@@ -84,7 +85,7 @@ def _advance_to_burning(target, template) -> None:
 
 @tag("postgres")  # apply_condition (Sunlight Exposure + capability grant) uses DISTINCT ON
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_succor_content gates on #2698
-class SuccorCombatE2ETests(TestCase):
+class SuccorCombatE2ETests(SeededLevelLadderMixin, TestCase):
     def setUp(self) -> None:
         from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
@@ -157,7 +158,9 @@ class SuccorCombatE2ETests(TestCase):
         # The ally can shelter allies via telekinesis (a seeded Succor capability).
         telekinesis = CapabilityType.objects.get(name="telekinesis")
         grant_template = ConditionTemplateFactory(name="TelekineticSuccorer")
-        ConditionCapabilityEffectFactory(condition=grant_template, capability=telekinesis, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=grant_template, capability=telekinesis, level_tenths=10
+        )
         apply_condition(self.ally, grant_template)
 
         # Real player-facing path: "combat succor <vampire>" via the shared

@@ -556,6 +556,7 @@ class OpponentTierTemplateAdmin(admin.ModelAdmin):
         "tier",
         "base_health",
         "base_soak",
+        "toughness_levels",
         "base_probing_threshold",
         "base_swarm_count",
         "boss_phase_count",

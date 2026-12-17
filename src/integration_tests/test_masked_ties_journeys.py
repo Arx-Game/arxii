@@ -21,9 +21,11 @@ from world.magic.factories import (
     ResonanceFactory,
     ThreadFactory,
     ThreadWeavingUnlockFactory,
+    WeavingCeremonyFactory,
     set_aura_split,
     wire_soul_tether_content,
 )
+from world.magic.models import PendingRitualEffect
 from world.magic.models.sessions import RitualSession
 from world.magic.services.pull_modulation_relationship import holds_relationship_thread_toward
 from world.progression.services.random_scene import _get_relationship_persona_ids
@@ -120,7 +122,7 @@ class MaskedTieJourneyTests(_StagCase):
         self.assertStagAlone(row)
 
     def test_a_public_tie_the_stag_holds_never_shows_on_rooks_sheet(self) -> None:
-        said = self.telnet(self.rook, "relationship declare Wren=Friend,public")
+        said = self.telnet(self.rook, "relationship declare Wren=Friend awareness=public")
         self.assertIn("Friend declared toward Wren.", said)
         [card] = self.sheet_ties(self.rook, self.rook_sheet)
         self.assertEqual(card["other_name"], "Wren")
@@ -214,8 +216,14 @@ class MaskedTieJourneyTests(_StagCase):
 
     def test_a_thread_is_not_woven_on_rooks_tie_by_naming_the_stag(self) -> None:
         ResonanceFactory(name="Ruin")
+        # The rite is waiting, so the line is read for its anchor and not refused before it.
+        PendingRitualEffect.objects.create(
+            character=self.wren_sheet, ritual=WeavingCeremonyFactory()
+        )
         self.unmask()
         self.told("relationship declare Rook=Friend")
         self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
-        told = self.told("thread weave resonance=Ruin track=Stag/Friend")
-        self.assertIn("You have no 'Friend' relationship with Stag.", told)
+        told = self.told("thread weave resonance=Ruin track=Stag:Friend")
+        self.assertIn(
+            "That is not a valid target. Stag is not someone you hold a Friend tie with.", told
+        )

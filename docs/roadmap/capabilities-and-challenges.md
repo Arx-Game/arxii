@@ -124,14 +124,14 @@ The core resolution loop is implemented end-to-end.
 - **Check integration** — DONE. ChallengeApproach.check_type connects to `perform_check()` pipeline. Difficulty indicator uses rank-based calculation from the check system.
 - **Capability modifiers folded into checks** (#2505) — DONE. `CheckTypeCapabilityModifier`
   (curated, authored `(check_type, capability)` pairs, `world/checks/models.py`) lets a
-  CheckType read the agency oracle (`get_effective_capability_value`) directly — an authored
-  row contributes `weight x (effective_capability_value - capability.innate_baseline)`
-  (summed, truncated toward zero) into `perform_check`'s `total_points`, alongside a
-  `CAPABILITY`-kind `ModifierContribution` in `collect_check_modifiers`'s provenance.
-  `resolve_challenge()` also folds its `capability_source.value` (the technique/trait/
-  condition/item capability that chose the approach) directly into `extra_modifiers` before
-  calling `perform_check` — the two capability oracles (availability's technique-grant read
-  vs. this agency-value read) now both reach the roll.
+  CheckType read the agency oracle directly — an authored row contributes
+  `weight x capability_points_from_innate` (the levels above or below the innate level, as
+  points; summed, truncated toward zero; #5350 [BUILT & WIRED]) into `perform_check`'s
+  `total_points`, alongside a `CAPABILITY`-kind `ModifierContribution` in
+  `collect_check_modifiers`'s provenance. `resolve_challenge()` no longer folds its
+  `capability_source.value` into `extra_modifiers` (removed in #5350, ADR-0145 as amended by
+  ADR-5350-B): the source that opens an approach only gates it, and a technique cast's value is
+  weighed through the check's authored links (`cast_link_points`) [BUILT & WIRED].
 - **Challenge rolls gather every modifier** (#4629): DONE. `resolve_challenge` (plain and
   action-template approaches) gathers `collect_check_modifiers` once before the roll, with the
   active scene at the challenge's location, so worn items, technique buffs, conditions and
@@ -139,7 +139,9 @@ The core resolution loop is implemented end-to-end.
   `ConsequenceOutcome` stores that same breakdown, where it used to rebuild one after the
   roll and store modifiers the roll had never counted. The action-template path no longer
   drops the capability source's value and the caller's bonus.
-- **Capability value ladder + deviation-scored check contribution** (#2704, ADR-0164) — DONE.
+- **Capability value ladder + deviation-scored check contribution** (#2704, ADR-0164) — DONE,
+  then reshaped by #5350 (see "Capabilities are levels on the check curve" below; the ladder
+  numbers and the `weight / 5` rule here are superseded, D2 and D3 stand).
   Built: (1) one shared, deliberately uncapped ladder for every `CapabilityType.innate_baseline`
   and effective value — 0 blocked, 1-3 impaired, 5 unimpaired mortal, 8-12 gifted, 25+ greater
   supernatural, 100+ mythic (D1); (2) blocking a foundational capability re-expressed as sized
@@ -478,11 +480,34 @@ Built capability and challenge content layer exercising the full pipeline end-to
   a property not on the challenge (e.g., Solve/analysis+mechanical on a door with locked/solid/breakable)
   are correctly filtered out. Approaches must be designed with property overlap in mind.
 
+### Capabilities are levels on the check curve (#5350, ADR-5350-B) — DONE [BUILT & WIRED]
+
+A capability is a level in tenths on the one check curve: `CapabilityType.innate_level_tenths`
+(10 is the unimpaired mortal), `ConditionCapabilityEffect.level_tenths`, a room's
+`LightingCapabilityEffect.level_tenths`, and power adding levels at
+`CapabilityPowerConfig.power_per_level`. The point sources keep their columns and are read as
+points. Built with it:
+
+- Strict, mirrored level tables (ADR-5350-C): an unauthored level raises, and a level below 0
+  mirrors its positive twin.
+- Things take damage into a pool (ADR-5350-E), a blow that needs no attack roll lands as a
+  critical hit (ADR-5350-D), repair is a project (ADR-5350-F), a lock has a level (ADR-5350-G).
+- Challenge retries: `ChallengeTemplate.once_per_scene` and `once_ever`, both off by default,
+  limited per character. The per-scene wait is scene memory (`LineCooldowns`), never a table. A
+  failed attempt can wear the tool used (`EffectType.WEAR_ITEM`), and a tool worn to 0
+  durability grants nothing. [BUILT & WIRED]
+- A water breather gets no held-breath countdown: `ConditionTemplate.breathed_with`. [BUILT &
+  WIRED]
+- `[BUILT, NOT WIRED]`: the three column drops held one release (ADR-5350-H): branches
+  `5350-contract-capability-columns`, `5350-contract-flight-ward-column`,
+  `5350-contract-lock-attributes`. `[ABSENT]`: a staff-authored `breathed_with` on the water
+  conditions, and `once_per_scene` or `once_ever` on any authored challenge. Both are authoring.
+
 ### Casting a technique for an approach — DONE (#5503)
 
 An approach a technique's capability opens casts that technique when taken: `resolve_challenge`
 runs `world.mechanics.technique_casts.cast_for_roll`, which pays anima and rolls with the grant's
-value at the cast's power. Knowing the technique gives the capability no standing value
+value at the cast's power, weighed through the check's authored links (`cast_link_points`). Knowing the technique gives the capability no standing value
 (ADR-5503). The action list names the cost ("Climb the face (2 anima)") and never hides an
 approach for lack of anima. Missions and support moves cast the same way.
 

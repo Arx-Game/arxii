@@ -32,7 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -40,6 +40,7 @@ from django.db.models import Q
 
 from actions.base import Action
 from actions.definitions.gm_stories import _actor_is_lead_gm
+from actions.inputs.kinds import InputKind, Number
 from actions.prerequisites import IsSceneGMPrerequisite, MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
@@ -674,6 +675,7 @@ class AdvanceClockAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SELF
     costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {"by": Number(minimum=1, optional=True)}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]

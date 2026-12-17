@@ -80,12 +80,15 @@ from actions.constants import (
     ActionCategory,
     TargetKind,
 )
-from actions.errors import ActionDispatchError
+from actions.errors import ActionDispatchError, InputRefused, cooldown_refusal
+from actions.inputs.binding import bind_inputs
+from actions.inputs.kinds import ShapedInput
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
 from actions.target_resolution import (
+    LABELS_KWARG,
     character_in_front_of,
-    persona_not_worn_refusal,
+    clean_labels,
     web_action_kwargs,
     web_object_ref_passes,
 )
@@ -98,7 +101,6 @@ from actions.types import (
     FuryResonanceTierIntensity,
     FuryTierOption,
     PlayerAction,
-    TargetFilters,
     TargetSpec,
     TargetType,
 )
@@ -110,6 +112,8 @@ from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.mechanics.services import attach_check_cards, get_available_actions
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from evennia.objects.models import ObjectDB
 
     from actions.base import Action
@@ -195,8 +199,11 @@ def dispatch_player_action(
     # and REST dispatch pass them through), so a forged ``account`` is dropped here and an
     # action that falls back to the actor's own account sees none (#3299).
     kwargs = {key: value for key, value in kwargs.items() if key not in SERVER_SUPPLIED_KWARGS}
+    # The labels the client's picker showed ride beside the kwargs and are read by nothing but
+    # the not-found line, which quotes them back (#5350).
+    labels = clean_labels(kwargs.pop(LABELS_KWARG, None))
     if from_telnet:
-        return _route_player_action(character, ref, kwargs, from_telnet=True)
+        return _route_player_action(character, ref, kwargs, from_telnet=True, labels=labels)
     # A web client names characters by number; each one is checked before anything reads it.
     ref, checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
     if refusal is not None:
@@ -205,7 +212,7 @@ def dispatch_player_action(
             deferred=False,
             detail=ActionResult(success=False, message=refusal),
         )
-    return _route_player_action(character, ref, checked, from_telnet=False)
+    return _route_player_action(character, ref, checked, from_telnet=False, labels=labels)
 
 
 def _route_player_action(
@@ -214,6 +221,7 @@ def _route_player_action(
     kwargs: dict[str, Any],
     *,
     from_telnet: bool,
+    labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
     """Send an action whose references are settled to its backend."""
     sheet = _get_character_sheet(character)
@@ -224,14 +232,14 @@ def _route_player_action(
 
     # REGISTRY: validate the key exists; no round gating — always immediate.
     if ref.backend == ActionBackend.REGISTRY:
-        return _dispatch_registry(character, ref, kwargs, ctx)
+        return _dispatch_registry(character, ref, kwargs, ctx, labels=labels)
 
     if ref.backend == ActionBackend.WORLD_INTERACTION:
         return _route_world_interaction(character, sheet, ref, ctx)
 
     # SCENE_ADAPTIVE: anti-spam gated, then immediate or declaration-deferred.
     if ref.backend == ActionBackend.SCENE_ADAPTIVE:
-        return _dispatch_scene_adaptive(character, ref, kwargs, ctx)
+        return _dispatch_scene_adaptive(character, ref, kwargs, ctx, labels=labels)
 
     # Step 2: recover authoritative resolution inputs (validates ref against current availability).
     if ref.backend == ActionBackend.CHALLENGE:
@@ -283,9 +291,15 @@ def _web_dispatch_kwargs(
 ) -> tuple[ActionRef, dict[str, Any], str | None]:
     """A web client's ``ref`` and ``kwargs`` with their references to characters checked.
 
-    Returns the ref and kwargs to dispatch and None, or the line refusing the request.
+    Returns the ref and kwargs to dispatch and None, or the line refusing the request. An
+    action that declares ``inputs`` checks its own ids in ``bind_inputs``, so a concealed id
+    and one nobody has both get the not-found line quoting the client's label (#5350).
     """
-    if ref.target_object_id is not None:
+    action_obj = get_action(ref.registry_key or "")
+    declares = action_obj is not None and bool(action_obj.inputs)
+    if declares:
+        kwargs = _declared_ids(action_obj, ref, kwargs)
+    elif ref.target_object_id is not None:
         if not web_object_ref_passes(character, ref.target_object_id):
             return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
     elif ref.target_persona_id is not None:
@@ -296,13 +310,36 @@ def _web_dispatch_kwargs(
     kwargs = _fight_object_kwargs(character, kwargs)
     if kwargs is None:
         return ref, {}, CANNOT_SEE_THEM_MESSAGE
-    action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         return ref, kwargs, None
+    if declares:
+        return ref, kwargs, action_obj.web_refusal(character, kwargs)
     checked = web_action_kwargs(character, action_obj, kwargs)
-    if checked is None:
-        return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
     return ref, checked, action_obj.web_refusal(character, checked)
+
+
+def _declared_ids(action_obj: Action, ref: ActionRef, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with the ids a client put on the action reference, under the keys the
+    action's inputs read (#5350).
+
+    An id on the reference (``target_persona_id``, ``target_object_id``) is read like one in
+    the kwargs, so a look at someone is checked as a look at someone and never shows the
+    room. Nothing is added for a key no input reads, and an id the client sent as a kwarg is
+    kept.
+    """
+    read = {
+        key
+        for name, kind in action_obj.inputs.items()
+        if isinstance(kind, ShapedInput)
+        for key in kind.web_keys(name)
+    }
+    wanted = {"target_persona_id": ref.target_persona_id, "target_id": ref.target_object_id}
+    added = {
+        key: value
+        for key, value in wanted.items()
+        if key in read and value is not None and kwargs.get(key) is None
+    }
+    return {**kwargs, **added} if added else kwargs
 
 
 # The objects a fight declaration names by number, which may be a character (#5403). They are
@@ -364,11 +401,32 @@ def _telnet_challenge_confirmation(
     )
 
 
+def _bound_kwargs(
+    action_obj: Action,
+    character: ObjectDB,
+    kwargs: dict[str, Any],
+    labels: Mapping[str, str] | None,
+) -> tuple[dict[str, Any], ActionResult | None]:
+    """``kwargs`` with the action's declared inputs found and checked, or the refusal.
+
+    The one place a dispatch reads the client's ``labels``: a not-found line quotes the label
+    the picker showed beside the id (#5350). ``run()`` checks again what it is handed.
+    """
+    if not (action_obj.inputs or action_obj.needs):
+        return kwargs, None
+    try:
+        return bind_inputs(action_obj, character, kwargs, labels=labels), None
+    except InputRefused as refused:
+        return kwargs, ActionResult(success=False, message=refused.user_message)
+
+
 def _dispatch_registry(
     character: ObjectDB,
     ref: ActionRef,
     kwargs: dict[str, Any],
     ctx: RoundContext | None = None,
+    *,
+    labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
     """Resolve and run a REGISTRY action immediately (no round gating).
 
@@ -392,6 +450,9 @@ def _dispatch_registry(
     # (pass refs carry the approach in kwargs).
     if ref.approach_id is not None:
         merged_kwargs["approach_id"] = ref.approach_id
+    merged_kwargs, refusal = _bound_kwargs(action_obj, character, merged_kwargs, labels)
+    if refusal is not None:
+        return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=refusal)
     result = action_obj.run(actor=character, **merged_kwargs)
     _drive_scene_round_for_turn_cost(action_obj, ctx)
     return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=result)
@@ -407,16 +468,26 @@ def _scene_adaptive_target(kwargs: dict[str, Any]) -> Any:
     return known_persona(target_persona_id)
 
 
-def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None) -> None:
-    """Raise ``ANTI_SPAM_COOLDOWN`` when the sheet acted too recently for a scene action."""
+def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None, ref: ActionRef) -> None:
+    """Raise ``ANTI_SPAM_COOLDOWN`` when the sheet acted too recently for a scene action.
+
+    The line is the shared "cannot be done now" with the cooldown reason, naming the act and
+    the seconds left."""
     from commands.pending_actions import check_anti_spam  # noqa: PLC0415
     from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
 
     if sheet is None:
         return
     cooldown = check_anti_spam(sheet.pk, get_scene_round_defaults_config().anti_spam_seconds)
-    if cooldown is not None:
-        raise ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN)
+    if cooldown is None:
+        return
+    action_obj = get_action(ref.registry_key or "")
+    if action_obj is None:
+        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+    raise ActionDispatchError(
+        ActionDispatchError.ANTI_SPAM_COOLDOWN,
+        user_message=cooldown_refusal(action_obj.name, cooldown).user_message,
+    )
 
 
 def _dispatch_scene_adaptive(
@@ -424,6 +495,8 @@ def _dispatch_scene_adaptive(
     ref: ActionRef,
     kwargs: dict[str, Any],
     ctx: RoundContext | None,
+    *,
+    labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
     """Resolve and run a SCENE_ADAPTIVE action: anti-spam gated, then immediate or deferred.
 
@@ -439,22 +512,22 @@ def _dispatch_scene_adaptive(
     from commands.pending_actions import mark_acted  # noqa: PLC0415
 
     sheet = _get_character_sheet(character)
-    _refuse_during_anti_spam_cooldown(sheet)
+    _refuse_during_anti_spam_cooldown(sheet, ref)
 
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    # A round declaration skips ``run()``, so the not-worn face is refused here as well (#5403).
-    not_worn = persona_not_worn_refusal(character, kwargs, action_obj.persona_target_kwargs)
-    if not_worn is not None:
-        refusal = ActionResult(success=False, message=not_worn)
-        return DispatchResult(backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal)
-
     target_persona = _scene_adaptive_target(kwargs)
     run_kwargs = dict(kwargs)
     if ref.technique_id is not None:
         run_kwargs.setdefault("technique_id", ref.technique_id)
+
+    # A round declaration skips ``run()``, so the inputs are checked here, before either path
+    # (#5350). Telnet and the web arrive here the same way, so neither skips the check.
+    run_kwargs, refusal = _bound_kwargs(action_obj, character, run_kwargs, labels)
+    if refusal is not None:
+        return DispatchResult(backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal)
 
     if ctx is not None:
         decl = action_obj.round_declaration(ctx, **run_kwargs)
@@ -795,7 +868,7 @@ def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[
       character knows whose ``ActionEnhancement`` rows reference the action's
       key/template).
     - ``target_spec``: ``TargetSpec`` for hand-coded actions that set
-      ``target_kind`` / ``target_filters`` on the class; synthesized for
+      ``target_kind`` on the class; synthesized for
       data-driven social ``ActionTemplate``-backed actions; ``None`` for
       self-actions or unknown shapes.
 
@@ -2596,9 +2669,9 @@ def _target_spec_for_action(action: PlayerAction) -> TargetSpec | None:
 
     Resolution order:
     1. Hand-coded ``Action`` subclass via the dispatch ref's ``registry_key``;
-       read its ``target_kind`` and ``target_filters`` class fields.
+       read its ``target_kind`` class field.
     2. Data-driven social ``ActionTemplate`` (category=="social"): synthesize
-       a PERSONA + SINGLE + in_same_scene/exclude_self target. A target's consent
+       a PERSONA + SINGLE target. A target's consent
        settings are read when the action is aimed (``social_action_closed_to_sender``),
        never here.
     3. COMBAT technique action (``ref.technique_id`` set): synthesize from
@@ -2612,16 +2685,11 @@ def _target_spec_for_action(action: PlayerAction) -> TargetSpec | None:
             return TargetSpec(
                 kind=registry_action.target_kind,
                 cardinality=registry_action.target_type,
-                filters=registry_action.target_filters or TargetFilters(),
             )
 
     template = action.action_template
     if template is not None and _template_is_social(template):
-        return TargetSpec(
-            kind=TargetKind.PERSONA,
-            cardinality=TargetType.SINGLE,
-            filters=TargetFilters(in_same_scene=True, exclude_self=True),
-        )
+        return TargetSpec(kind=TargetKind.PERSONA, cardinality=TargetType.SINGLE)
 
     if action.backend == ActionBackend.COMBAT and action.ref.technique_id is not None:
         return _target_spec_for_technique_action(action.ref.technique_id)
@@ -2633,12 +2701,10 @@ def _target_spec_for_technique_action(technique_id: int) -> TargetSpec | None:
     """Build a ``TargetSpec`` for a COMBAT technique action.
 
     Returns ``None`` for SELF-targeting techniques (no picker needed).
-    For all other cardinalities, returns a PERSONA spec with ``in_same_scene=True``
-    and ``exclude_self=True`` when the derived relationship is ENEMY or ALLY.
+    For all other cardinalities, returns a PERSONA spec of the technique's cardinality.
     """
     from actions.constants import ActionTargetType  # noqa: PLC0415
-    from world.magic.models.techniques import ConditionTargetKind, Technique  # noqa: PLC0415
-    from world.magic.services.targeting import derive_target_relationship  # noqa: PLC0415
+    from world.magic.models.techniques import Technique  # noqa: PLC0415
 
     try:
         technique = Technique.objects.get(pk=technique_id)
@@ -2648,16 +2714,7 @@ def _target_spec_for_technique_action(technique_id: int) -> TargetSpec | None:
     if technique.target_type == ActionTargetType.SELF:
         return None
 
-    relationship = derive_target_relationship(technique)
-    exclude_self = relationship in {ConditionTargetKind.ENEMY, ConditionTargetKind.ALLY}
-    return TargetSpec(
-        kind=TargetKind.PERSONA,
-        cardinality=TargetType(technique.target_type),
-        filters=TargetFilters(
-            in_same_scene=True,
-            exclude_self=exclude_self,
-        ),
-    )
+    return TargetSpec(kind=TargetKind.PERSONA, cardinality=TargetType(technique.target_type))
 
 
 def _action_category_for_action(action: PlayerAction) -> ActionCategory | None:

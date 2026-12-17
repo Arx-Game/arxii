@@ -18,9 +18,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from actions.base import Action
+from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.registry import get_action
-from actions.target_resolution import persona_not_worn_refusal
+from actions.target_resolution import persona_answers_for
 from actions.types import TargetType
 from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
@@ -324,11 +324,8 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         """
         actor = initiator_persona.character_sheet.character
         for target_id in target_ids:
-            refusal = persona_not_worn_refusal(
-                actor, {"target_persona_id": target_id}, Action.persona_target_kwargs
-            )
-            if refusal is not None:
-                raise DRFValidationError({"detail": refusal})
+            if target_id is not None and not persona_answers_for(actor, target_id):
+                raise DRFValidationError({"detail": CANNOT_SEE_THEM_MESSAGE})
 
     @staticmethod
     def _worn_ritual_partner(action_key: str, target_persona: Persona | None) -> Persona | None:

@@ -171,11 +171,12 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
 
         pc_sheet = CharacterSheetFactory()
         pc_persona = pc_sheet.primary_persona
-        CharacterVitals.objects.create(character_sheet=pc_sheet, health=10, max_health=200)
+        # One health left: a level-1 blow (about 9 after a level-1 PC's toughness) takes it past
+        # DEATH_HEALTH_THRESHOLD (0), so dmg_result.death_eligible is True. The seed does not
+        # lean on the blow's size, which the check curve's rows set.
+        CharacterVitals.objects.create(character_sheet=pc_sheet, health=1, max_health=200)
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=pc_sheet)
 
-        # base_damage=50 drives health_after to -40 <= DEATH_HEALTH_THRESHOLD (0),
-        # so dmg_result.death_eligible is True.
         entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 

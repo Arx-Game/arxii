@@ -14,7 +14,12 @@ from integration_tests.harness import JourneyCase
 from world.areas.factories import AreaFactory
 from world.areas.positioning.factories import PositionBlueprintFactory
 from world.areas.positioning.models import ObjectPosition, Position
-from world.areas.positioning.services import add_blueprint_position
+from world.areas.positioning.services import add_blueprint_position, place_in_position
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.distinctions.factories import DistinctionFactory
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import DistinctionOrigin
@@ -29,12 +34,15 @@ from world.projects.models import Project
 from world.relationships.factories import GrievanceOptionFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterEntry
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
 from world.secrets.factories import SecretFactory, SecretVictimFactory
 from world.secrets.services import grant_secret_knowledge
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.models import DomainHolding, HoldingKind, HouseStature, StatureBand
 from world.societies.houses.services import create_domain
 from world.societies.models import OrganizationOffice
+from world.traits.factories import ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities
 
 
@@ -82,6 +90,7 @@ class SettingTheStage(JourneyCase):
         gm(self, self.hobb, GMLevel.STARTING)
         staff(self, self.marrow)
         ensure_foundational_capabilities()  # taking a position asks whether one can move
+        ensure_level_ladder()  # and a capability is read as a level on the check ladder
         self.lone_dais = PositionBlueprintFactory(name="Lone Dais")
         add_blueprint_position(self.lone_dais, "Center", description="The centre")
         self.tight_alley = PositionBlueprintFactory(name="Tight Alley")
@@ -96,11 +105,11 @@ class SettingTheStage(JourneyCase):
         self.assertIn(f"  {self.lone_dais.pk}: Lone Dais", told)
         self.assertIn(f"  {self.tight_alley.pk}: Tight Alley", told)
         self.assertIn(
-            "Set the stage with which blueprint? (stage positions list to see them.)",
-            self.telnet(self.hobb, "stage positions replace"),
+            "stage positions[/replace] <blueprint>",
+            self.telnet(self.hobb, "stage positions/replace"),
         )
         self.assertIn(
-            "No such blueprint. (stage positions list to see them.)",
+            "'Grand Hall' not found.",
             self.telnet(self.hobb, "stage positions Grand Hall"),
         )
         self.assertIn("GM trust required.", self.telnet(self.ysmay, "stage positions Lone Dais"))
@@ -118,13 +127,13 @@ class SettingTheStage(JourneyCase):
         self.assertIn("Positions here:", told)
         self.assertIn("  Center", told)
 
-        # A second staging needs the word; a staged room is not silently doubled.
+        # A second staging needs the switch; a staged room is not silently doubled.
         self.assertIn(
             "This room is already staged.", self.telnet(self.hobb, "stage positions Tight Alley")
         )
         self.assertIn(
             "You set the stage with Tight Alley: Alley.",
-            self.telnet(self.hobb, "stage positions Tight Alley replace"),
+            self.telnet(self.hobb, "stage positions/replace Tight Alley"),
         )
         self.assertEqual(
             list(Position.objects.filter(room=self.solar).values_list("name", flat=True)),
@@ -136,9 +145,36 @@ class SettingTheStage(JourneyCase):
         self.assertTrue(ObjectPosition.objects.filter(position__room=self.solar).exists())
         self.assertIn(
             "Cannot restage an occupied room.",
-            self.telnet(self.hobb, f"stage positions {self.lone_dais.pk} replace"),
+            self.telnet(self.hobb, f"stage positions/replace {self.lone_dais.pk}"),
         )
         self.assertTrue(Position.objects.filter(room=self.solar, name="Alley").exists())
+
+    def test_the_positions_list_names_each_occupant_as_the_viewer_sees_her(self) -> None:
+        """An occupant is named by the face she wears, and one the viewer cannot perceive is a
+        nameless someone: the list never prints a real name (#5350, on the web as on telnet)."""
+        self.telnet(self.hobb, "stage positions Lone Dais")
+        center = Position.objects.get(room=self.solar, name="Center")
+        sheet = self.ysmay.sheet_data
+        sheet.active_persona = PersonaFactory(
+            character_sheet=sheet, persona_type=PersonaType.TEMPORARY, name="A Veiled Stranger"
+        )
+        sheet.save()
+        place_in_position(self.ysmay, center)
+
+        told = self.telnet(self.hobb, "position")
+        self.assertIn("A Veiled Stranger", told)
+        self.assertNotIn("Ysmay", told)
+
+        ConditionInstanceFactory(
+            target=self.ysmay,
+            condition=ConditionTemplateFactory(
+                name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+            ),
+        )
+        told = self.telnet(self.hobb, "position")
+        self.assertIn("someone", told)
+        self.assertNotIn("Ysmay", told)
+        self.assertNotIn("A Veiled Stranger", told)
 
     def test_staff_stage_by_id_and_the_hub_names_the_room_default(self) -> None:
         self.assertIn(
@@ -175,6 +211,7 @@ class AwardingADistinction(JourneyCase):
         self.cursed = DistinctionFactory(
             name="Cursed", slug="cursed", cost_per_rank=-50, max_rank=1
         )
+        DistinctionFactory(name="Retired", slug="retired", is_active=False)
 
     def held(self, character, distinction) -> CharacterDistinction | None:
         return CharacterDistinction.objects.filter(
@@ -190,27 +227,35 @@ class AwardingADistinction(JourneyCase):
             self.telnet(self.hobb, "gm grant distinction Ysmay=silver-tongue"),
         )
         self.assertIn(
-            "Usage: gm grant distinction <character>=<distinction slug>[,rank]",
+            "gm grant distinction[/remove] <target>=<distinction> [rank=<number>]",
             self.telnet(self.ravenna, "gm grant distinction Ysmay"),
         )
         self.assertIn(
-            "rank must be a whole number.",
-            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,lots"),
+            "'rank' must be a whole number of 1 or more.",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue rank=lots"),
+        )
+        self.assertIn(
+            "'rank' must be a whole number of 1 or more.",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue rank=0"),
         )
         self.assertIn(
             "Silver Tongue has a maximum rank of 3.",
-            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,9"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue rank=9"),
         )
         self.assertIn(
-            "No active distinction found with slug 'golden-tongue'.",
+            "'golden-tongue' not found.",
             self.telnet(self.ravenna, "gm grant distinction Ysmay=golden-tongue"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
+            "'retired' not found.",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=retired"),
+        )
+        self.assertIn(
+            "'Nobody' not found.",
             self.telnet(self.ravenna, "gm grant distinction Nobody=silver-tongue"),
         )
         self.assertIn(
-            "That is not a character.",
+            "'The Solar' not found.",
             self.telnet(self.ravenna, "gm grant distinction The Solar=silver-tongue"),
         )
         self.assertFalse(
@@ -233,7 +278,7 @@ class AwardingADistinction(JourneyCase):
         )
         self.assertIn(
             "Awarded 'Silver Tongue' (rank 3) to Ysmay.",
-            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,3"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=SILVER-Tongue rank=3"),
         )
         self.assertEqual(self.held(self.ysmay, self.silver_tongue).rank, 3)
         self.assertEqual(xp_spent(self, self.ysmay), 30)
@@ -254,7 +299,7 @@ class AwardingADistinction(JourneyCase):
 
     def test_a_curse_is_free_to_lay_and_costs_xp_to_lift(self) -> None:
         self.assertIn(
-            "Usage: gm grant distinction/remove <character>=<distinction slug>",
+            "gm grant distinction[/remove] <target>=<distinction> [rank=<number>]",
             self.telnet(self.ravenna, "gm grant distinction/remove Ysmay"),
         )
         self.assertIn(
@@ -298,25 +343,28 @@ class InvitingToAMission(JourneyCase):
         ).exists()
 
     def test_the_holder_invites_and_the_invitee_answers(self) -> None:
-        self.assertIn("Usage:", self.telnet(self.ysmay, "mission invite"))
         self.assertIn(
-            "Mission id must be a number.", self.telnet(self.ysmay, "mission invite letter Hobb")
+            "mission invite <target> to <mission>", self.telnet(self.ysmay, "mission invite")
         )
         self.assertIn(
-            "Invite whom? Usage: mission invite <id> <name>",
+            "'letter' not found.", self.telnet(self.ysmay, "mission invite Hobb to letter")
+        )
+        self.assertIn(
+            "mission invite <target> to <mission>",
             self.telnet(self.ysmay, f"mission invite {self.run.pk}"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
-            self.telnet(self.ysmay, f"mission invite {self.run.pk} Nobody"),
+            "'Nobody' not found.",
+            self.telnet(self.ysmay, f"mission invite Nobody to {self.run.pk}"),
         )
+        # Someone not on the mission finds no such mission, as for a number nobody holds.
         self.assertIn(
-            "You are not part of that mission.",
-            self.telnet(self.hobb, f"mission invite {self.run.pk} Ysmay"),
+            f"'{self.run.pk}' not found.",
+            self.telnet(self.hobb, f"mission invite Ysmay to {self.run.pk}"),
         )
         self.assertFalse(MissionInvite.objects.filter(instance=self.run).exists())
 
-        told = self.telnet(self.ysmay, f"mission invite {self.run.pk} Hobb")
+        told = self.telnet(self.ysmay, f"mission invite Hobb to {self.run.pk}")
         invite = MissionInvite.objects.get(
             instance=self.run, target_persona__character_sheet_id=self.hobb.pk
         )
@@ -327,13 +375,9 @@ class InvitingToAMission(JourneyCase):
 
         told = self.telnet(self.hobb, "mission")
         self.assertIn(f"[invite #{invite.pk}] Carry a letter", told)
+        self.assertIn("mission accept <invite>", self.telnet(self.hobb, "mission accept"))
         self.assertIn(
-            "Which invitation? Usage: mission accept <invite-id>",
-            self.telnet(self.hobb, "mission accept"),
-        )
-        self.assertIn(
-            "You are not part of that mission.",
-            self.telnet(self.maud, f"mission accept {invite.pk}"),
+            f"'{invite.pk}' not found.", self.telnet(self.maud, f"mission accept {invite.pk}")
         )
         self.assertFalse(self.on_the_mission(self.hobb))
 
@@ -348,18 +392,18 @@ class InvitingToAMission(JourneyCase):
         )
         self.assertIn(
             "They are already part of that mission.",
-            self.telnet(self.ysmay, f"mission invite {self.run.pk} Hobb"),
+            self.telnet(self.ysmay, f"mission invite Hobb to {self.run.pk}"),
         )
         self.assertNotIn("[invite #", self.telnet(self.hobb, "mission"))
 
         # A companion is on the mission but is not its holder.
         self.assertIn(
             "Only the contract holder may invite others.",
-            self.telnet(self.hobb, f"mission invite {self.run.pk} Maud"),
+            self.telnet(self.hobb, f"mission invite Maud to {self.run.pk}"),
         )
 
     def test_an_invitation_declined_leaves_the_party_as_it_was(self) -> None:
-        self.telnet(self.ysmay, f"mission invite {self.run.pk} Maud")
+        self.telnet(self.ysmay, f"mission invite Maud to {self.run.pk}")
         invite = MissionInvite.objects.get(instance=self.run)
         self.assertIn(
             f"You decline the invitation to mission #{self.run.pk}.",
@@ -372,9 +416,7 @@ class InvitingToAMission(JourneyCase):
             "You have already responded to that invitation.",
             self.telnet(self.maud, f"mission accept {invite.pk}"),
         )
-        self.assertIn(
-            "You are not part of that mission.", self.telnet(self.maud, "mission decline 999999")
-        )
+        self.assertIn("'999999' not found.", self.telnet(self.maud, "mission decline 999999"))
 
 
 class AnsweringAWrong(JourneyCase):
@@ -420,19 +462,19 @@ class AnsweringAWrong(JourneyCase):
         self.assertIn(f"[{self.quiet.pk}] Quiet Hurt", told)
 
         self.assertIn(
-            "Name the secret by its number (see +grievance).",
+            "'the poisoning' not found.",
             self.telnet(self.ysmay, "+grievance the poisoning = Furious Revelation"),
         )
         self.assertIn(
-            "That is not a secret you may answer with a grievance.",
+            f"'{self.unrelated.pk}' not found.",
             self.telnet(self.ysmay, f"+grievance {self.unrelated.pk} = Furious Revelation"),
         )
         self.assertIn(
-            "That is not a secret you may answer with a grievance.",
+            f"'{self.theft.pk}' not found.",
             self.telnet(self.ysmay, f"+grievance {self.theft.pk} = Furious Revelation"),
         )
         self.assertIn(
-            "That is not an available response (see +grievance).",
+            "'Shrug' not found.",
             self.telnet(self.ysmay, f"+grievance {self.poisoning.pk} = Shrug"),
         )
         self.assertFalse(
@@ -442,13 +484,13 @@ class AnsweringAWrong(JourneyCase):
         )
 
         told = self.telnet(self.ysmay, f"+grievance {self.poisoning.pk} = Furious Revelation")
-        self.assertIn("You answer the wrong against you:", told)
+        self.assertIn("You answer the grievance:", told)
         self.assertIn("Furious Revelation", told)
         self.assertEqual(self.conflict(), 50)
 
         # Answered once: it leaves the menu and cannot be answered again.
         self.assertIn(
-            "That is not a secret you may answer with a grievance.",
+            f"'{self.poisoning.pk}' not found.",
             self.telnet(self.ysmay, f"+grievance {self.poisoning.pk} = Quiet Hurt"),
         )
         self.assertIn(
@@ -492,36 +534,38 @@ class RunningADomain(JourneyCase):
         )
 
     def test_the_leader_runs_the_vale_and_appoints_a_steward(self) -> None:
-        self.assertIn("You don't run any domains.", self.telnet(self.hobb, "domain"))
+        self.assertIn(
+            "That cannot be done now. You don't run any domains.", self.telnet(self.hobb, "domain")
+        )
         told = self.telnet(self.ysmay, "domain")
         self.assertIn("Domains you run:", told)
         self.assertIn("  Westrock Vale  [prosperity", told)
-        self.assertIn(
-            # Spaced separators: a bare "|h" or "|i" is an Evennia colour code on telnet.
-            "Usage: domain [list | offices | holding | improve |",
-            self.telnet(self.ysmay, "domain plough"),
-        )
+        usage = self.telnet(self.ysmay, "domain plough")
+        for line in (
+            "domain offices <domain>",
+            "domain holding <domain> kind=<kind> [name=<name>]",
+            "domain appoint <domain> to <holder> [title=<title>] [check=<check>]",
+            "domain transfer <source> to <destination> amount=<number>",
+        ):
+            self.assertIn(line, usage)
 
         # A holding.
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "domain holding"))
         self.assertIn(
-            "Usage: domain holding <domain> <holding-kind> [name=<text>]",
-            self.telnet(self.ysmay, "domain holding"),
+            "'Vineyard' not found.",
+            self.telnet(self.ysmay, "domain holding Westrock Vale kind=Vineyard"),
         )
         self.assertIn(
-            "No holding kind called 'Vineyard'.",
-            self.telnet(self.ysmay, "domain holding Westrock Vale Vineyard"),
+            "'Eastmarch' not found.",
+            self.telnet(self.ysmay, "domain holding Eastmarch kind=Farmland"),
         )
         self.assertIn(
-            "You don't run a domain named 'Eastmarch'.",
-            self.telnet(self.ysmay, "domain holding Eastmarch Farmland"),
-        )
-        self.assertIn(
-            "You don't run any domains.",
-            self.telnet(self.hobb, "domain holding Westrock Vale Farmland"),
+            "'Westrock Vale' not found.",
+            self.telnet(self.hobb, "domain holding Westrock Vale kind=Farmland"),
         )
         self.assertIn(
             "Westrock Vale gains a new holding: South Fields.",
-            self.telnet(self.ysmay, "domain holding Westrock Vale Farmland name=South Fields"),
+            self.telnet(self.ysmay, "domain holding Westrock Vale kind=Farmland name=South Fields"),
         )
         south_fields = DomainHolding.objects.get(domain=self.vale, name="South Fields")
         self.assertEqual(south_fields.kind, self.farmland)
@@ -529,28 +573,28 @@ class RunningADomain(JourneyCase):
         # telnet (recorded on #3657).
         self.assertIn(
             "This holding needs ground to stand on.",
-            self.telnet(self.ysmay, "domain holding Orchard"),
+            self.telnet(self.ysmay, "domain holding kind=Orchard"),
         )
         self.assertEqual(DomainHolding.objects.filter(domain=self.vale).count(), 1)
 
         # The steward's office.
         self.assertIn("House Westrock has no offices.", self.telnet(self.ysmay, "domain offices"))
         self.assertIn(
-            "Usage: domain appoint <domain> <char> [title=<text>] [check=<trait>]",
+            "domain appoint <domain> to <holder> [title=<title>] [check=<check>]",
             self.telnet(self.ysmay, "domain appoint Hobb"),
         )
         self.assertIn(
-            "Could not find 'Nobody'.",
-            self.telnet(self.ysmay, "domain appoint Westrock Vale Nobody"),
+            "'Nobody' not found.",
+            self.telnet(self.ysmay, "domain appoint Westrock Vale to Nobody"),
         )
         self.assertIn(
-            "No trait called 'Bookkeeping'.",
-            self.telnet(self.ysmay, "domain appoint Westrock Vale Hobb check=Bookkeeping"),
+            "'Bookkeeping' not found.",
+            self.telnet(self.ysmay, "domain appoint Westrock Vale to Hobb check=Bookkeeping"),
         )
         self.assertIn(
             "Hobb is appointed Minister of the Domains.",
             self.telnet(
-                self.ysmay, "domain appoint Westrock Vale Hobb title=Minister of the Domains"
+                self.ysmay, "domain appoint Westrock Vale to Hobb title=Minister of the Domains"
             ),
         )
         office = OrganizationOffice.objects.get(organization=self.westrock, slug="domain-steward")
@@ -563,11 +607,11 @@ class RunningADomain(JourneyCase):
         self.assertIn("  Westrock Vale  [prosperity", self.telnet(self.hobb, "domain"))
         self.assertIn(
             "Westrock Vale gains a new holding: North Fields.",
-            self.telnet(self.hobb, "domain holding Farmland name=North Fields"),
+            self.telnet(self.hobb, "domain holding kind=Farmland name=North Fields"),
         )
         self.assertIn(
             "Only a house leader may appoint or vacate an office.",
-            self.telnet(self.hobb, "domain appoint Westrock Vale Maud"),
+            self.telnet(self.hobb, "domain appoint Westrock Vale to Maud"),
         )
         self.assertIn(
             "Only a house leader may appoint or vacate an office.",
@@ -582,17 +626,19 @@ class RunningADomain(JourneyCase):
             "The domain-steward office is vacated.", self.telnet(self.ysmay, "domain vacate")
         )
         self.assertIsNone(OrganizationOffice.objects.get(pk=office.pk).holder)
-        self.assertIn("You don't run any domains.", self.telnet(self.hobb, "domain"))
+        self.assertIn(
+            "That cannot be done now. You don't run any domains.", self.telnet(self.hobb, "domain")
+        )
         self.assertIn(
             "  Minister of the Domains: vacant", self.telnet(self.ysmay, "domain offices")
         )
 
     def test_improvements_transfers_and_the_stature_panel(self) -> None:
         self.assertIn(
-            "Usage: domain improve <domain> cost=<n>", self.telnet(self.ysmay, "domain improve")
+            "'cost' must be a whole number of 0 or more.", self.telnet(self.ysmay, "domain improve")
         )
         self.assertIn(
-            "Usage: domain improve <domain> cost=<n>",
+            "'cost' must be a whole number of 0 or more.",
             self.telnet(self.ysmay, "domain improve cost=lots"),
         )
         self.assertIn(
@@ -607,7 +653,7 @@ class RunningADomain(JourneyCase):
         project = Project.objects.get(kind=ProjectKind.DOMAIN_IMPROVEMENT)
         self.assertEqual(project.threshold_target, 5)
         self.assertEqual(project.owner_persona, self.ysmay.sheet_data.primary_persona)
-        self.telnet(self.ysmay, "domain holding Farmland name=South Fields")
+        self.telnet(self.ysmay, "domain holding kind=Farmland name=South Fields")
         holding = DomainHolding.objects.get(domain=self.vale)
         self.assertIn(
             "An improvement project for Westrock Vale begins.",
@@ -617,20 +663,20 @@ class RunningADomain(JourneyCase):
 
         # Food moves between granaries; the vale has none yet.
         self.assertIn(
-            "Usage: domain transfer <source-domain> <target-domain> amount=<n>",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Eastmarch"),
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Eastmarch"),
         )
         self.assertIn(
-            "Amount must be a positive number.",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Eastmarch amount=some"),
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Eastmarch amount=some"),
         )
         self.assertIn(
-            "No domain named 'Nowhere'.",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Nowhere amount=5"),
+            "'Nowhere' not found.",
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Nowhere amount=5"),
         )
         self.assertIn(
             "Westrock Vale has no food stockpile.",
-            self.telnet(self.ysmay, "domain transfer Westrock Vale Eastmarch amount=5"),
+            self.telnet(self.ysmay, "domain transfer Westrock Vale to Eastmarch amount=5"),
         )
 
         # The stature panel, before and after the house is reckoned.
@@ -664,15 +710,15 @@ class RunningADomain(JourneyCase):
         self.assertIn("Renown 5000 / military 2000 / economy 500 / allies 1500", told)
         self.assertIn("Open troubles drag them by 250.", told)
         self.assertIn("Ranked 2 of 7 polities of the realm.", told)
-        self.assertIn("You don't run any domains.", self.telnet(self.maud, "domain stature"))
+        self.assertIn(
+            "That cannot be done now. You don't run any domains.",
+            self.telnet(self.maud, "domain stature"),
+        )
 
         # Two domains need naming.
         create_domain(area=AreaFactory(), name="Westrock Mill", owner_org=self.westrock)
-        told = self.telnet(self.ysmay, "domain vacate")
-        self.assertIn("Which domain? You run:", told)
-        self.assertIn("Westrock Vale", told)
-        self.assertIn("Westrock Mill", told)
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "domain vacate"))
         self.assertIn(
-            "You don't run a domain named 'Nowhere'.",
+            "'Nowhere' not found.",
             self.telnet(self.ysmay, "domain offices Nowhere"),
         )

@@ -219,7 +219,7 @@ The pledge pays its award and its answer either way.
   null when none).
 - **Actions**: `pact_renounce` (`RenouncePactAction`, `actions/definitions/pacts.py`; kwargs
   `being_id` or `being_name`, resolved only among her own carded pacts; every refusal reads "You
-  hold no pact with that being." and names nothing); `pledge_close` (`ClosePledgeAction`) takes `accept_pact` (True or
+  hold no pact with that being." and names nothing); `pledge_close` (`ClosePledgeAction`) takes `accept` (a flag: True or
   `"true"`) and returns `pact_signed` in its data.
 - **Telnet**: `pact` (no args or `pact list`) shows the caller's being pact cards first, then the
   existing organization pacts; `pact/renounce <being>` (any other switch refuses with the usage

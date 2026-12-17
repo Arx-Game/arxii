@@ -1,18 +1,24 @@
-"""Telnet face of the frame-job mint surface (#1825).
+"""Telnet face of the frame-job mint surface (#1825, #5350).
 
-``CmdAccuse`` (``accuse <character> = <claim>``) is a thin ``ArxCommand`` over
-``MintAccusationAction`` (key ``mint_accusation``) — the same seam the web will dispatch
-through. It resolves the co-located target to their active persona and passes the claim; the
-Action owns the consent gate + the mint. No business logic in the command.
+``CmdAccuse`` (``accuse <character> = <claim>``) reads its line against the inputs of
+``MintAccusationAction`` (key ``mint_accusation``) and its siblings, the same seam the web
+dispatches through. The accused is the face named; the Action owns the consent gate and the
+mint. No business logic in the command.
 """
 
 from __future__ import annotations
 
-from typing import Any
-
-from actions.definitions.accusations import MintAccusationAction
+from actions.definitions.accusations import (
+    DenounceFramerAction,
+    FileCriminalAccusationAction,
+    ListDenounceableFramesAction,
+    ListRefutableAccusationsAction,
+    MintAccusationAction,
+    RefuteAccusationAction,
+)
+from actions.definitions.evidence import ListFrameEvidenceAction, StartFrameJobAction
 from commands.command import ArxCommand
-from commands.exceptions import CommandError
+from commands.syntax.forms import Form
 
 # The switch that routes a bare accusation into the criminal (heat-bearing) path.
 CRIME_SWITCH = "crime"
@@ -42,140 +48,18 @@ class CmdAccuse(ArxCommand):
     at a social hub, and this one is consent-gated: only someone the framer has opened
     themselves to may turn it back on them. Their reputation takes the exposure and
     the law takes an interest, scaled by how grave the frame was.
-
-    Usage:
-        accuse <character> = <the claim>
-        accuse/crime <character> = <crime-kind> : <the claim>
-        accuse/refute [<#>]
-        accuse/denounce [<#>]
     """
 
     key = "accuse"
-    takes_switches = True
     locks = "cmd:all()"
-    action = MintAccusationAction()
-
-    def _execute(self) -> None:
-        if REFUTE_SWITCH in self.switches:
-            self._refute((self.args or "").strip())
-            return
-        if DENOUNCE_SWITCH in self.switches:
-            self._denounce((self.args or "").strip())
-            return
-        super()._execute()
-
-    def _denounceable_secrets(self) -> list[Any]:
-        """The proven-fabrication authorship facts this character has come into."""
-        from world.justice.models import AccusationNullification  # noqa: PLC0415
-
-        return [
-            secret
-            for secret in self._known_secrets()
-            if AccusationNullification.objects.filter(authorship_secret=secret).exists()
-        ]
-
-    def _denounce(self, arg: str) -> None:
-        from actions.definitions.accusations import DenounceFramerAction  # noqa: PLC0415
-
-        secrets = self._denounceable_secrets()
-        if not arg:
-            if not secrets:
-                self.msg("You hold no proven fabrications to lay at anyone's feet.")
-                return
-            lines = ["|wFramers you could denounce:|n"]
-            lines += [f"  {index}. {secret.content}" for index, secret in enumerate(secrets, 1)]
-            lines.append("Use |waccuse/denounce <#>|n at a social hub to name them.")
-            self.msg("\n".join(lines))
-            return
-        try:
-            position = int(arg) - 1
-        except (ValueError, TypeError):
-            usage = "Usage: accuse/denounce [<#>]"
-            raise CommandError(usage) from None
-        if not 0 <= position < len(secrets):
-            self.msg(f"No fabrication #{arg}. See |waccuse/denounce|n for the list.")
-            return
-        result = DenounceFramerAction().run(self.caller, secret_id=secrets[position].pk)
-        self.msg(result.message)
-
-    def _known_secrets(self, **secret_filters: Any) -> list[Any]:
-        """The secrets this character has come into (recent first), optionally filtered."""
-        from world.roster.models import RosterEntry  # noqa: PLC0415
-        from world.secrets.services import known_secrets_for  # noqa: PLC0415
-
-        sheet = self.caller.character_sheet
-        if sheet is None:
-            return []
-        try:
-            entry = sheet.roster_entry
-        except RosterEntry.DoesNotExist:
-            return []
-        held = known_secrets_for(entry)
-        if secret_filters:
-            held = held.filter(**secret_filters)
-        return [knowledge.secret for knowledge in held]
-
-    def _refutable_secrets(self) -> list[Any]:
-        """The ACCUSATION secrets this character has come into (recent first)."""
-        from world.secrets.constants import SecretProvenance  # noqa: PLC0415
-
-        return self._known_secrets(secret__provenance=SecretProvenance.ACCUSATION)
-
-    def _refute(self, arg: str) -> None:
-        from actions.definitions.accusations import RefuteAccusationAction  # noqa: PLC0415
-
-        secrets = self._refutable_secrets()
-        if not arg:
-            if not secrets:
-                self.msg("You hold no manufactured scandals worth disputing.")
-                return
-            lines = ["|wScandals you could refute:|n"]
-            lines += [f"  {index}. {secret.content}" for index, secret in enumerate(secrets, 1)]
-            lines.append("Use |waccuse/refute <#>|n at a social hub to make your case.")
-            self.msg("\n".join(lines))
-            return
-        try:
-            position = int(arg) - 1
-        except (ValueError, TypeError):
-            usage = "Usage: accuse/refute [<#>]"
-            raise CommandError(usage) from None
-        if not 0 <= position < len(secrets):
-            self.msg(f"No scandal #{arg}. See |waccuse/refute|n for the list.")
-            return
-        result = RefuteAccusationAction().run(self.caller, secret_id=secrets[position].pk)
-        self.msg(result.message)
-
-    def resolve_action_args(self) -> dict[str, Any]:
-        raw = (self.args or "").strip()
-        name, sep, rest = raw.partition("=")
-        name, rest = name.strip(), rest.strip()
-        is_crime = CRIME_SWITCH in self.switches
-
-        crime_slug = ""
-        if is_crime:
-            crime_slug, csep, claim = rest.partition(":")
-            crime_slug, claim = crime_slug.strip(), claim.strip()
-            if not sep or not name or not csep or not crime_slug or not claim:
-                usage = "Usage: accuse/crime <character> = <crime-kind> : <the claim>"
-                raise CommandError(usage)
-        else:
-            claim = rest
-            if not sep or not name or not claim:
-                usage = "Usage: accuse <character> = <the claim>"
-                raise CommandError(usage)
-
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        target = self.search_or_raise(name)
-        sheet = target.character_sheet
-        if sheet is None:
-            no_identity = f"{target} has no character identity."
-            raise CommandError(no_identity)
-        persona = active_persona_for_sheet(sheet)
-        args: dict[str, Any] = {"target_persona_id": persona.pk, "content": claim}
-        if is_crime:
-            args["crime_kind_slug"] = crime_slug
-        return args
+    forms = (
+        Form("", ListRefutableAccusationsAction, sub_verb=REFUTE_SWITCH),
+        Form("<secret>", RefuteAccusationAction, sub_verb=REFUTE_SWITCH),
+        Form("", ListDenounceableFramesAction, sub_verb=DENOUNCE_SWITCH),
+        Form("<secret>", DenounceFramerAction, sub_verb=DENOUNCE_SWITCH),
+        Form("<target>=<crime>", FileCriminalAccusationAction, sub_verb=CRIME_SWITCH),
+        Form("<target>=<content>", MintAccusationAction),
+    )
 
 
 class CmdFrame(ArxCommand):
@@ -187,77 +71,11 @@ class CmdFrame(ArxCommand):
     checks (project/check); on completion the anchored accusation files and the
     law starts looking your patsy's way. Consent-gated, and re-checked when the
     frame completes. Bare ``frame`` lists the evidence you hold.
-
-    Usage:
-        frame <character> = <crime-kind> : <the claim>  (uses your held evidence)
     """
 
     key = "frame"
     locks = "cmd:all()"
-    action = None
-
-    def _execute(self) -> None:
-        raw = (self.args or "").strip()
-        if not raw:
-            self._list_held_evidence()
-            return
-        self._start_frame(raw)
-
-    def _held_evidence(self) -> list[Any]:
-        from world.justice.constants import EvidenceState  # noqa: PLC0415
-        from world.justice.models import CrimeEvidence  # noqa: PLC0415
-
-        sheet = self.caller.character_sheet
-        if sheet is None:
-            return []
-        return list(
-            CrimeEvidence.objects.filter(
-                state=EvidenceState.GATHERED,
-                item_instance__holder_character_sheet=sheet,
-                item_instance__destroyed_at__isnull=True,
-            ).select_related("deed")
-        )
-
-    def _list_held_evidence(self) -> None:
-        held = self._held_evidence()
-        if not held:
-            self.msg("You hold no gathered evidence to doctor.")
-            return
-        lines = ["|wEvidence you could pervert:|n"]
-        lines += [f"  {evidence.pk}. {evidence.deed.title}" for evidence in held]
-        lines.append("Use |wframe <character> = <crime-kind> : <the claim>|n at a workshop.")
-        self.msg("\n".join(lines))
-
-    def _start_frame(self, raw: str) -> None:
-        from actions.definitions.evidence import StartFrameJobAction  # noqa: PLC0415
-        from world.scenes.known_faces import faces_named  # noqa: PLC0415
-
-        name, sep, rest = raw.partition("=")
-        crime_slug, csep, claim = rest.partition(":")
-        name, crime_slug, claim = name.strip(), crime_slug.strip(), claim.strip()
-        if not sep or not name or not csep or not crime_slug or not claim:
-            usage = "Usage: frame <character> = <crime-kind> : <the claim>"
-            raise CommandError(usage)
-        held = self._held_evidence()
-        if not held:
-            self.msg("You hold no gathered evidence to doctor.")
-            return
-        # A patsy needn't be standing in your workshop, or wearing the face you frame: the
-        # claim is made against exactly the face named (#5403).
-        faces = faces_named(name)
-        if not faces:
-            msg = f"Could not find '{name}'."
-            raise CommandError(msg)
-        if len(faces) > 1:
-            msg = f"More than one persona is called '{name}'."
-            raise CommandError(msg)
-        persona = faces[0]
-        # One held evidence = the obvious pick; several = the most recent gather.
-        result = StartFrameJobAction().run(
-            self.caller,
-            evidence_id=held[0].pk,
-            target_persona_id=persona.pk,
-            crime_kind_slug=crime_slug,
-            content=claim,
-        )
-        self.msg(result.message)
+    forms = (
+        Form("", ListFrameEvidenceAction),
+        Form("<target>=<crime>", StartFrameJobAction),
+    )

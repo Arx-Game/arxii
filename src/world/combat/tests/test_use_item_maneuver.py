@@ -161,7 +161,9 @@ class ResolveUseItemTests(TestCase):
         from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        actor_char = CharacterFactory(db_key="UseItemHealer")
+        # A typed target is found in the actor's room, so the fight happens in one.
+        room = ObjectDBFactory(db_key="UseItemRoom", db_typeclass_path="typeclasses.rooms.Room")
+        actor_char = CharacterFactory(db_key="UseItemHealer", location=room)
         actor_sheet = CharacterSheetFactory(character=actor_char)
         actor_participant = CombatParticipantFactory(
             encounter=encounter,

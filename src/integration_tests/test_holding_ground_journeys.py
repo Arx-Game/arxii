@@ -7,7 +7,8 @@ and so does a leaper. NPCs obey the same rule when they route toward player char
 The causeway is five positions in a row, Lane - Gate - Yard - Hall - Tower, joined by open
 edges, with a fight in DECLARING round 1.
 
-- Kit has three hops a round (movement 5 + 10 = 15, five points a hop). A Bandit stands in
+- Kit has three hops a round (movement level 1 plus 26 points: the seeded ladder's second
+  level is 26 points in, and each level after it is 8 points wide). A Bandit stands in
   the Yard. Kit walks from the Gate into the Yard and is told "You are stopped by Bandit.";
   she has no hops left, and a step on to the Hall is refused.
 - A Bandit already DEFEATED holds nothing: Kit walks into the Yard and keeps two hops.
@@ -49,7 +50,7 @@ from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     CombatAllegiance,
@@ -120,7 +121,10 @@ from world.vitals.services import can_act
 
 FULL_HEALTH = 100
 BITE = 10
-EXTRA_MOVEMENT = 10  # baseline 5 + 10 = 15 movement = 3 hops a round
+# Movement is level 1, and one hop is a whole level: 26 points reach level 2 (18 points to
+# level 1, 8 a level) so level 3 is three hops a round, and 8 more is a fourth.
+EXTRA_MOVEMENT = 26
+ONE_MORE_HOP = 8
 CAPABILITY_RAISE = 3
 STOPPED_BY = "You are stopped by {name}."
 HELD_BY = "Held by {name}: you'd stop there."
@@ -153,7 +157,7 @@ def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
     return make_check_result(2)
 
 
-class _TheCauseway(JourneyCase):
+class _TheCauseway(SeededLevelLadderMixin, JourneyCase):
     """Lane - Gate - Yard - Hall - Tower, open edges, and a fight in DECLARING round 1."""
 
     def setUp(self) -> None:
@@ -163,11 +167,11 @@ class _TheCauseway(JourneyCase):
             ensure_foundational_capabilities()
         AerialPropertyFactory()
         OpponentTierTemplateFactory(tier=OpponentTier.MOOK, base_health=30, base_soak=0)
-        self.flight = CapabilityTypeFactory(name="winged flight", innate_baseline=0)
+        self.flight = CapabilityTypeFactory(name="winged flight", innate_level_tenths=0)
         MovementApplicationFactory(
             name="Fly", capability=self.flight, way_of_moving=CreatureTraversal.FLIES
         )
-        self.climbing = CapabilityTypeFactory(name="climbing", innate_baseline=0)
+        self.climbing = CapabilityTypeFactory(name="climbing", innate_level_tenths=0)
         MovementApplicationFactory(
             name="Climb", capability=self.climbing, way_of_moving=CreatureTraversal.CLIMBS
         )
@@ -356,7 +360,7 @@ class AWalkerStopsInHeldGround(_TheCauseway):
         bandit = self.creature("Bandit", at=self.yard)
         kit = self.fighter("Kit", at=self.gate, flies=True)
         movement = CapabilityType.objects.get(name=FoundationalCapability.MOVEMENT)
-        self.raise_capability(kit, movement, 5)  # four hops: up, across, down, one spare
+        self.raise_capability(kit, movement, ONE_MORE_HOP)  # four hops: up, across, down, one spare
         self.telnet(kit, "position/fly")
         above_yard = self.room.positions.get(kind=PositionKind.AERIAL, elevation_anchor=self.yard)
         self.web(kit, "move_to_position", position_id=above_yard.pk)
@@ -371,7 +375,7 @@ class AWalkerStopsInHeldGround(_TheCauseway):
     def test_landing_on_open_ground_keeps_her_spare_hop(self) -> None:
         kit = self.fighter("Kit", at=self.gate, flies=True)
         movement = CapabilityType.objects.get(name=FoundationalCapability.MOVEMENT)
-        self.raise_capability(kit, movement, 5)
+        self.raise_capability(kit, movement, ONE_MORE_HOP)
         self.telnet(kit, "position/fly")
 
         result = self.web(kit, "land")
@@ -542,7 +546,7 @@ class AnAcrobatGetsPast(_TheCauseway):
 
     def setUp(self) -> None:
         super().setUp()
-        self.acrobatics = CapabilityTypeFactory(name="acrobatics", innate_baseline=0)
+        self.acrobatics = CapabilityTypeFactory(name="acrobatics", innate_level_tenths=0)
         self.slip_past = ChallengeTemplateFactory(name="Slip Past")
         ChallengeApproachFactory(
             challenge_template=self.slip_past,
@@ -562,7 +566,9 @@ class AnAcrobatGetsPast(_TheCauseway):
         )
         ChallengeTemplateConsequenceFactory(challenge_template=self.slip_past, consequence=stumble)
         self.poise = ConditionTemplateFactory(name="Tumbler's Poise")
-        ConditionCapabilityEffectFactory(condition=self.poise, capability=self.acrobatics, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=self.poise, capability=self.acrobatics, level_tenths=10
+        )
         self.bandit = self.creature("Bandit", at=self.yard)
 
     def designate(self) -> None:
@@ -729,7 +735,8 @@ class AnAcrobatGetsPast(_TheCauseway):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(result.detail.message, GOT_PAST.format(name="Bandit"))
         self.assertEqual(position_of(kit), self.yard)
-        self.assertEqual(forced.call_args.kwargs["extra_modifiers"], CAPABILITY_RAISE)
+        # The capability is what lets her attempt the pass; it adds nothing to the roll itself.
+        self.assertEqual(forced.call_args.kwargs["extra_modifiers"], 0)
 
     def test_an_expired_acrobatics_modifier_counts_nowhere(self) -> None:
         """A lapsed modifier offers no pass and leaves her effective acrobatics at zero."""
@@ -809,14 +816,14 @@ class AnAcrobatGetsPast(_TheCauseway):
 
     def test_she_rolls_the_approach_she_names(self) -> None:
         self.designate()
-        vaulting = CapabilityTypeFactory(name="vaulting", innate_baseline=0)
+        vaulting = CapabilityTypeFactory(name="vaulting", innate_level_tenths=0)
         vault = ChallengeApproachFactory(
             challenge_template=self.slip_past,
             application=ApplicationFactory(name="Vault", capability=vaulting),
             display_name="Vault past",
         )
         springy = ConditionTemplateFactory(name="Springy Step")
-        ConditionCapabilityEffectFactory(condition=springy, capability=vaulting, value=5)
+        ConditionCapabilityEffectFactory(condition=springy, capability=vaulting, level_tenths=5)
         kit = self.acrobat()
         apply_condition(kit, springy)
 

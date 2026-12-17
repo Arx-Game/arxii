@@ -108,7 +108,7 @@ class _BandCapCase(JourneyCase):
         """She plans ``ap`` AP of training (5 points each at level 1) and the week ticks."""
         self.assertIn(
             f"Training allocation set for {self.skill.name}.",
-            self.telnet(self.ysmay, f"train skill add skill={self.skill.pk} ap={ap}"),
+            self.telnet(self.ysmay, f"train skill add {self.skill.pk} ap={ap}"),
         )
         run_weekly_skill_cron()
         return DevelopmentTransaction.objects.filter(
@@ -132,7 +132,7 @@ class TrainingStopsAtTheBandCap(_BandCapCase):
         self.made_with(29)
         self.author_breakthrough(30)
 
-        told = self.telnet(self.ysmay, f"progression unlock skill={self.skill.pk}")
+        told = self.telnet(self.ysmay, f"progression unlock skill {self.skill.pk}")
         self.assertIn(f"Breakthrough! {self.skill.name} rises to 30", told)
 
         transaction = self.train_a_week()
@@ -175,7 +175,7 @@ class ABreakthroughPastTheCapIsRefused(_BandCapCase):
         self.made_with(29)
         self.author_breakthrough(30)
 
-        told = self.telnet(self.ysmay, f"progression unlock skill={self.skill.pk}")
+        told = self.telnet(self.ysmay, f"progression unlock skill {self.skill.pk}")
 
         self.assertIn(f"{self.skill.name} is at 20, {CAP_MESSAGE}", told)
         self.assertEqual(self.skill_row().value, 29)

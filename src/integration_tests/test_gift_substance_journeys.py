@@ -359,7 +359,7 @@ class AnOpposedSubstanceWorksAgainstHer(_IceField):
         )
         self.assertEqual([offer["label"] for offer in self.offers()], ["ice"])
         refused = self.telnet(self.mira, "conjure steam")
-        self.assertIn("Name the substance to conjure", refused)
+        self.assertIn("'steam' not found.", refused)
 
     def test_unperceived_opposed_substance_is_never_named(self) -> None:
         self.stock(self.fire, 30)  # Rich fire
@@ -492,8 +492,15 @@ class TheGMMarksItPresent(_FireField):
 
         refused = self.web(self.tomas, "stage_substance", substance="fire")
 
-        self.assertIn("Only the scene's GM, owner, or staff may", refused.detail.message)
+        self.assertIn("You are not able to do that.", refused.detail.message)
         self.assertEqual(self.scene_marks(), [])
+
+    def test_the_stage_tab_marks_a_substance_by_its_number(self) -> None:
+        """The Stage tab sends the substance's number as ``substance``."""
+        marked = self.web(self.gm, "stage_substance", substance=self.substance.pk, present=True)
+
+        self.assertTrue(marked.detail.success, marked.detail.message)
+        self.assertEqual(len(self.scene_marks()), 1)
 
     def test_completing_the_event_clears_the_mark(self) -> None:
         event = EventFactory(location=self.profile, status=EventStatus.ACTIVE)

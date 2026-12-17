@@ -20,13 +20,11 @@ from typing import ClassVar
 
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
 from commands.command import ArxCommand
+from commands.syntax.forms import Form
 
 
 class CmdEndure(ArxCommand):
     """Stand your ground against a hazard that is harming you.
-
-    Usage:
-      hazard endure
 
     You stay exactly where you are and take what comes. Your instincts stop
     dragging you to safety for a while, which is the point, and the risk.
@@ -37,13 +35,11 @@ class CmdEndure(ArxCommand):
     locks = "cmd:all()"
     help_category = "General"
     action = HazardEndureAction()
+    forms = (Form("", HazardEndureAction),)
 
 
 class CmdRetreat(ArxCommand):
     """Retreat from a hazard to the nearest shelter.
-
-    Usage:
-      hazard retreat
 
     The same pathing your instincts would use if you froze, taken
     deliberately, and immediately.
@@ -54,3 +50,4 @@ class CmdRetreat(ArxCommand):
     locks = "cmd:all()"
     help_category = "General"
     action = HazardRetreatAction()
+    forms = (Form("", HazardRetreatAction),)

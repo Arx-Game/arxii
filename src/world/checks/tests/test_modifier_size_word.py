@@ -50,4 +50,4 @@ class ModifierSizeWordTests(SimpleTestCase):
 
 
 def _flat_baselines() -> BaselineTable:
-    return BaselineTable(levels=(1, 2, 3), baselines=(0, 10, 20))
+    return BaselineTable(levels=(1, 2, 3, 4), baselines=(0, 10, 20, 30))

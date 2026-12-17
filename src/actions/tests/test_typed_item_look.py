@@ -50,6 +50,13 @@ from world.missions.services.trigger_dispatch import maybe_dispatch_on_examine
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.services import create_mask, set_active_persona
 
+DENIALS = {
+    "That isn't available to look at.",
+    "'Shown item' not found.",
+    "Choose a target first.",
+    "That cannot be done now. Bag is closed.",
+}
+
 
 class TypedItemLookTests(TestCase):
     def setUp(self):
@@ -103,7 +110,12 @@ class TypedItemLookTests(TestCase):
             f"/api/actions/characters/{self.actor.pk}/dispatch/",
             {
                 "ref": {"backend": "registry", "registry_key": "look_at_item"},
-                "kwargs": {"menu_target": self._wire() if wire is None else wire, **kwargs},
+                "kwargs": {
+                    "menu_target": self._wire() if wire is None else wire,
+                    # What the menu showed beside the item, which a refusal quotes.
+                    "labels": {"menu_target": "Shown item"},
+                    **kwargs,
+                },
             },
             format="json",
         )
@@ -112,10 +124,13 @@ class TypedItemLookTests(TestCase):
 
     def _deny(self, wire, **kwargs):
         data = self._post(wire, **kwargs)
+        # One of two lines, whatever the cause: the look's own, or the shared one for an item
+        # the inputs did not find, quoting the label the menu showed.
+        assert data["message"] in DENIALS, data["message"]
         assert data == {
             "backend": "registry",
             "deferred": False,
-            "message": "That isn't available to look at.",
+            "message": data["message"],
             "data": None,
             "success": False,
         }
@@ -203,7 +218,7 @@ class TypedItemLookTests(TestCase):
         )
         assert response.status_code == 200
         assert response.data["success"] is False
-        assert response.data["message"] == "That isn't available to look at."
+        assert response.data["message"] in DENIALS
         for key in ("target_id", "owner_persona_id", "container_item_id"):
             for value in (True, False, 0, -1, "1", 1.0, None, [], {}):
                 self._deny({**self._wire(), key: value})

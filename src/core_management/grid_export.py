@@ -119,16 +119,24 @@ def _destination_fixture_key(exit_obj) -> str | None:
         return None
 
 
-def _exit_kind_and_open(exit_obj) -> tuple[str, bool]:
-    """The exit's (exit_kind, is_open), defaulting to DOOR/closed when no ExitProfile exists."""
-    from evennia_extensions.constants import ExitKind  # noqa: PLC0415
+def _exit_profile_fields(exit_obj) -> dict:
+    """The exit's profile columns a bundle carries.
+
+    An exit with no ``ExitProfile`` reads as the model's own defaults (a closed, unlocked door
+    with a level 1 lock), so a bundle never holds a row the grid does not.
+    """
     from evennia_extensions.models import ExitProfile  # noqa: PLC0415
 
     try:
         profile = exit_obj.exit_profile
     except ExitProfile.DoesNotExist:
-        return ExitKind.DOOR, False
-    return profile.exit_kind, profile.is_open
+        profile = ExitProfile(objectdb=exit_obj)
+    return {
+        "exit_kind": profile.exit_kind,
+        "is_open": profile.is_open,
+        "is_locked": profile.is_locked,
+        "lock_level": profile.lock_level,
+    }
 
 
 def _serialize_exits(exit_qs, room_fixture_by_objectdb_id: dict, reports: list[str]) -> list[dict]:
@@ -142,7 +150,6 @@ def _serialize_exits(exit_qs, room_fixture_by_objectdb_id: dict, reports: list[s
                 f"skipped exit {source_fixture_key} -> {exit_obj.db_key}: destination not authored"
             )
             continue
-        exit_kind, is_open = _exit_kind_and_open(exit_obj)
         exits_data.append(
             {
                 "source": source_fixture_key,
@@ -152,8 +159,7 @@ def _serialize_exits(exit_qs, room_fixture_by_objectdb_id: dict, reports: list[s
                 # per area are small; see sharedmemory-model skill for the general rule).
                 "aliases": sorted(exit_obj.aliases.all()),
                 "destination": dest_fixture_key,
-                "exit_kind": exit_kind,
-                "is_open": is_open,
+                **_exit_profile_fields(exit_obj),
             }
         )
     exits_data.sort(key=lambda e: (e["source"], e["key"]))

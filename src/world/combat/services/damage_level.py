@@ -49,7 +49,6 @@ from world.checks.levels import (
 )
 from world.checks.modifier_values import load_baselines
 from world.checks.types import round_half_up
-from world.combat.constants import OpponentTier
 from world.mechanics.level_terms import (
     LevelTermContext,
     collect_level_terms,
@@ -71,20 +70,6 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import Technique
     from world.magic.models.techniques import AbstractDamageProfile
-
-#: Placeholder levels an opponent's tier adds to its toughness: a boss is extremely hard to
-#: damage outside a vulnerability window, though no harder to hit (#5424 ruling 48). Staff
-#: tune the real offsets.
-OPPONENT_TIER_TOUGHNESS_LEVELS: dict[str, Decimal] = {
-    OpponentTier.SWARM: Decimal(0),
-    OpponentTier.MOOK: Decimal(0),
-    OpponentTier.ELITE: Decimal(1),
-    OpponentTier.BOSS: Decimal(2),
-    OpponentTier.HERO_KILLER: Decimal(3),
-}
-
-#: The share of a level mundane armor adds to its wearer's toughness (a placeholder size).
-ARMOR_TOUGHNESS_SIZE: int = ModifierSize.MODERATE
 
 #: Where inside a damage range a hit lands when no roll sets it (an NPC's blow, a forced roll).
 MIDDLE_OF_RANGE = Decimal("0.5")
@@ -175,6 +160,28 @@ def unmitigated_ratio(unmitigated: int, mitigated: int) -> Decimal:
 # ---------------------------------------------------------------------------
 # Tables
 # ---------------------------------------------------------------------------
+
+
+def tier_toughness_levels(tier: str) -> Decimal:
+    """The levels an opponent of ``tier`` adds to its toughness, read from the tier's row.
+
+    A boss is extremely hard to damage outside a vulnerability window, though no harder to hit
+    (#5424). The offset is the ``toughness_levels`` of the tier's ``OpponentTierTemplate``,
+    read once and served from memory until a row is written. Raises ``ModifierConfigError``
+    when the tier has no template row: nothing fills in a tier's offset.
+    """
+    from world.combat.models import OpponentTierTemplate  # noqa: PLC0415
+
+    rows = cached_table_rows(
+        OpponentTierTemplate,
+        "toughness-levels",
+        lambda: OpponentTierTemplate.objects.values_list("tier", "toughness_levels"),
+    )
+    for row_tier, levels in rows:
+        if row_tier == tier:
+            return Decimal(levels)
+    msg = f"The opponent tier {tier!r} has no OpponentTierTemplate row."
+    raise ModifierConfigError(msg)
 
 
 def impact_share(success_level: int) -> Decimal:
@@ -422,17 +429,16 @@ def attacker_base_level(
     The rating is the check's own points: her stat, skill and level-share points, with the
     capability and aspect points the check type adds. The gathered modifiers are not in it
     (they ride the roll as ``extra_modifiers``) and a boost counted as a level term is never
-    counted again here. 0 where the check ladder has no rows.
+    counted again here. Raises ``ModifierConfigError`` where the check ladder has no rows, or
+    the rating lies past its top: an undefined level is an error, never 0 (#5350), and
+    ``Action.run`` logs it and answers in the shared "cannot be done now" line.
     """
     from world.checks.services import compute_check_rating  # noqa: PLC0415
 
     rating = compute_check_rating(
         attacker.character, check_type, stat_override=stat_override, extra_traits=extra_traits
     )
-    try:
-        return points_to_level(rating)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level(rating)
 
 
 def technique_level_term(
@@ -633,11 +639,12 @@ def npc_attack_amount(opponent: CombatOpponent, entry: ThreatPoolEntry) -> int:
 
 
 def toughness_level(
-    target: CharacterSheet | CombatOpponent,
+    target: CharacterSheet | CombatOpponent | ObjectDB,
     *,
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,
     resistance_shift: int = 0,
+    is_area: bool = False,
 ) -> Decimal:
     """``target``'s toughness against a hit of ``damage_type``, as a level.
 
@@ -651,19 +658,38 @@ def toughness_level(
     threads, as points turned into a share of a level at the target's own level
     (``resistance_levels``). ``resistance_shift`` is points a hit takes off that resistance, a
     technique's ``resistance_shift`` or what a form's roll did not soften. May be below 0.
+
+    ``is_area`` says the hit is an area strike, which an NPC's or a thing's resistance profile may
+    be weak or strong against (``ResistanceProfile.area_extra_levels``, #5350).
     """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
     if isinstance(target, CombatOpponent):
-        return _opponent_toughness(target, damage_type, encounter, resistance_shift)
+        return _opponent_toughness(target, damage_type, encounter, resistance_shift, is_area)
+    if isinstance(target, ObjectDB):
+        return _thing_toughness(target, damage_type, is_area)
     return _sheet_toughness(target, damage_type, encounter, resistance_shift)
 
 
+def _thing_toughness(
+    thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
+    damage_type: DamageType | None,
+    is_area: bool,
+) -> Decimal:
+    """The toughness level of a struck thing (``thing_toughness_level``)."""
+    from world.combat.services.thing_damage import thing_toughness_level  # noqa: PLC0415
+
+    return thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+
+
 def hit_toughness(
-    target: CharacterSheet | CombatOpponent,
+    target: CharacterSheet | CombatOpponent | ObjectDB,
     parts: Sequence[tuple[DamageLevel, DamageType | None]],
     *,
     encounter: CombatEncounter | None = None,
+    is_area: bool = False,
 ) -> Decimal:
     """The toughness a hit's one impact roll is made against (#5424): the target's toughness
     to each part's damage type, averaged with each part weighted by the slice of the hit it takes.
@@ -678,7 +704,8 @@ def hit_toughness(
     """
     return sum(
         (
-            level.share * toughness_level(target, damage_type=damage_type, encounter=encounter)
+            level.share
+            * toughness_level(target, damage_type=damage_type, encounter=encounter, is_area=is_area)
             for level, damage_type in parts
         ),
         Decimal(0),
@@ -710,7 +737,10 @@ def resistance_levels(
     threads. ``shift_points`` is what this hit takes off. The net points turn into a signed
     share of a level at ``holder_level`` (``points_to_level_share``), so the same number counts
     for less against a higher level.
-    Untyped damage is Physical. 0 with no resistance, no Physical row, or no level ladder.
+    Untyped damage is Physical. 0 with no resistance or no Physical row. Raises
+    ``ModifierConfigError`` when the ladder cannot place the points: the CHECK lane has no
+    baseline rows, or the resistance reaches past the top authored level. An undefined level is
+    an error, never a silent 0 (#5350): the action seam logs it and refuses in the shared line.
     """
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
 
@@ -725,10 +755,7 @@ def resistance_levels(
     points -= shift_points
     if not points:
         return Decimal(0)
-    try:
-        return points_to_level_share(points, holder_level=holder_level)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level_share(points, holder_level=holder_level)
 
 
 def _sheet_toughness(
@@ -740,10 +767,7 @@ def _sheet_toughness(
     from world.checks.services import level_points  # noqa: PLC0415
 
     holder_level = holder_level_of(sheet)
-    try:
-        total = points_to_level(level_points(holder_level))
-    except ModifierConfigError:
-        total = Decimal(0)
+    total = points_to_level(level_points(holder_level))
     terms = collect_level_terms(
         sheet,
         target=LevelTarget.TOUGHNESS,
@@ -790,7 +814,7 @@ def _armor_toughness_levels(
     for item in pieces:
         if item.template_id not in covering:
             continue
-        share = item_level_share(item, ARMOR_TOUGHNESS_SIZE, holder_level)
+        share = item_level_share(item, item.template.toughness_size, holder_level)
         if share is not None and share > best:
             best = share
     tenths = defense_style_for(sheet.character).armor_share_tenths
@@ -802,6 +826,7 @@ def _opponent_toughness(
     damage_type: DamageType | None,
     encounter: CombatEncounter | None,
     resistance_shift: int = 0,
+    is_area: bool = False,
 ) -> Decimal:
     from world.combat.models import ResistanceProfileEntry  # noqa: PLC0415
     from world.combat.services.damage.soak import opponent_soak_against  # noqa: PLC0415
@@ -812,7 +837,7 @@ def _opponent_toughness(
         mirrored = opponent.mirrors_participant.character_sheet
         return _sheet_toughness(mirrored, damage_type, encounter, resistance_shift)
     level = max(1, opponent.level)
-    total = Decimal(level) + OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
+    total = Decimal(level) + tier_toughness_levels(opponent.tier)
     resolved = resolved_damage_type(damage_type)
     template = opponent.creature_template
     if template is not None and template.resistance_profile_id is not None and resolved is not None:
@@ -821,6 +846,8 @@ def _opponent_toughness(
         ).first()
         if entry is not None:
             total += Decimal(entry.extra_levels)
+    if template is not None and template.resistance_profile_id is not None and is_area:
+        total += Decimal(template.resistance_profile.area_extra_levels)
     total += _condition_toughness_levels(opponent, level)
     if opponent.objectdb is not None:
         total += resistance_levels(
@@ -840,12 +867,10 @@ def _opponent_toughness(
 def _points_as_toughness(points: int, level: int) -> Decimal:
     """``points`` of flat toughness (an opponent's soak) as a share of a level at ``level``.
 
-    0 where the check ladder has no width for the level, so an unseeded game never raises.
+    Raises ``ModifierConfigError`` where the check ladder has no width for the level or the
+    points lie past its top: an undefined level is an error, never 0 (#5350).
     """
-    try:
-        return points_to_level_share(points, holder_level=level)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level_share(points, holder_level=level)
 
 
 def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal:
@@ -864,10 +889,7 @@ def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal
         return Decimal(0)
     # level_opposition at level 0 is only the opponent's conditions and aspect match.
     points = level_opposition(check_type, level=0, character=opponent.objectdb)
-    try:
-        return points_to_level_share(points, holder_level=level) if points else Decimal(0)
-    except ModifierConfigError:
-        return Decimal(0)
+    return points_to_level_share(points, holder_level=level) if points else Decimal(0)
 
 
 #: The name of the check type whose condition modifiers raise or lower an opponent's toughness.
@@ -992,7 +1014,7 @@ def _middle_of_range(level: Decimal) -> Decimal:
 
 def mitigate_flat_damage(  # noqa: PLR0913 - the amount, its target, and what shapes the mitigation
     amount: int,
-    target: CharacterSheet | CombatOpponent,
+    target: CharacterSheet | CombatOpponent | ObjectDB,
     *,
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,

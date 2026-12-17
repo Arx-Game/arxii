@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.item_helpers import HELD_ITEM, OWN_OUTFIT
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import Choice, InputKind, Target, Text, sent_as
+from actions.inputs.shapes import ItemSeen
 from actions.prerequisites import OwnsOutfitPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from flows.object_states.outfit_state import OutfitState
@@ -20,6 +24,7 @@ from flows.service_functions.outfits import (
     save_outfit as save_outfit_service,
     undress as undress_service,
 )
+from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.exceptions import InventoryError, ItemError, NotReachable
 from world.items.models import Outfit
 
@@ -37,22 +42,17 @@ class ApplyOutfitAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {"outfit": Target(OWN_OUTFIT)}
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        outfit_id = kwargs.get("outfit_id")
-        if outfit_id is None:
-            return ActionResult(success=False, message="Wear which outfit?")
-        try:
-            outfit = Outfit.objects.get(pk=outfit_id)
-        except Outfit.DoesNotExist:
-            return ActionResult(
-                success=False,
-                message="That outfit no longer exists.",
-            )
+        outfit = kwargs.get("outfit")
+        if outfit is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
@@ -123,6 +123,11 @@ class SaveOutfitAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "wardrobe": Target(ItemSeen("", None)),
+        "name": Text(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -133,7 +138,7 @@ class SaveOutfitAction(Action):
         name = kwargs.get("name")
         description = kwargs.get("description", "")
         if wardrobe is None or not name:
-            return ActionResult(success=False, message="Save with which wardrobe, and what name?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             sheet = actor.sheet_data
         except AttributeError:
@@ -144,7 +149,9 @@ class SaveOutfitAction(Action):
             )
         except ItemError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, data={"outfit": outfit})
+        return ActionResult(
+            success=True, message=f"Saved outfit '{name}'.", data={"outfit": outfit}
+        )
 
 
 @dataclass
@@ -156,6 +163,11 @@ class RenameOutfitAction(Action):
     icon: str = "pencil"
     category: str = "items"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "outfit": Target(OWN_OUTFIT),
+        "name": Text(),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsOutfitPrerequisite()]
@@ -169,9 +181,9 @@ class RenameOutfitAction(Action):
         outfit = kwargs.get("outfit")
         name = kwargs.get("name")
         if outfit is None or not name:
-            return ActionResult(success=False, message="Rename which outfit, to what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         rename_outfit_service(outfit=outfit, name=name, description=kwargs.get("description", ""))
-        return ActionResult(success=True)
+        return ActionResult(success=True, message=f"Renamed to '{name}'.")
 
 
 @dataclass
@@ -184,6 +196,8 @@ class DeleteOutfitAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"outfit": Target(OWN_OUTFIT)}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsOutfitPrerequisite()]
 
@@ -195,9 +209,9 @@ class DeleteOutfitAction(Action):
     ) -> ActionResult:
         outfit = kwargs.get("outfit")
         if outfit is None:
-            return ActionResult(success=False, message="Delete which outfit?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         delete_outfit_service(outfit)
-        return ActionResult(success=True)
+        return ActionResult(success=True, message="Outfit deleted.")
 
 
 @dataclass
@@ -209,6 +223,13 @@ class AddOutfitSlotAction(Action):
     icon: str = "plus"
     category: str = "items"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item_instance": Target(HELD_ITEM, label="item"),
+        "outfit": Target(OWN_OUTFIT),
+        "region": sent_as("body_region", Choice(BodyRegion)),
+        "layer": sent_as("equipment_layer", Choice(EquipmentLayer)),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsOutfitPrerequisite()]
@@ -224,7 +245,7 @@ class AddOutfitSlotAction(Action):
         body_region = kwargs.get("body_region")
         equipment_layer = kwargs.get("equipment_layer")
         if outfit is None or item_instance is None or not body_region or not equipment_layer:
-            return ActionResult(success=False, message="Add what item, to which slot?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             slot = add_outfit_slot_service(
                 outfit=outfit,
@@ -234,7 +255,7 @@ class AddOutfitSlotAction(Action):
             )
         except ItemError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, data={"slot": slot})
+        return ActionResult(success=True, message="Slot added.", data={"slot": slot})
 
 
 @dataclass
@@ -246,6 +267,12 @@ class RemoveOutfitSlotAction(Action):
     icon: str = "minus"
     category: str = "items"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "outfit": Target(OWN_OUTFIT),
+        "region": sent_as("body_region", Choice(BodyRegion)),
+        "layer": sent_as("equipment_layer", Choice(EquipmentLayer)),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsOutfitPrerequisite()]
@@ -260,8 +287,35 @@ class RemoveOutfitSlotAction(Action):
         body_region = kwargs.get("body_region")
         equipment_layer = kwargs.get("equipment_layer")
         if outfit is None or not body_region or not equipment_layer:
-            return ActionResult(success=False, message="Remove which slot?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         remove_outfit_slot_service(
             outfit=outfit, body_region=body_region, equipment_layer=equipment_layer
         )
-        return ActionResult(success=True)
+        return ActionResult(success=True, message="Slot removed.")
+
+
+@dataclass
+class ListOutfitsAction(Action):
+    """Say which saved outfits the actor has (``outfit`` with nothing after it)."""
+
+    key: str = "list_outfits"
+    name: str = "List Outfits"
+    icon: str = "wardrobe"
+    category: str = "items"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        sheet = actor.character_sheet
+        if sheet is None:
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
+        outfits = list(Outfit.objects.filter(character_sheet=sheet).order_by("name"))
+        if not outfits:
+            return ActionResult(success=True, message="You have no saved outfits.")
+        lines = ["Your saved outfits:"]
+        lines.extend(f"  #{o.pk} - {o.name}" for o in outfits)
+        return ActionResult(success=True, message="\n".join(lines))

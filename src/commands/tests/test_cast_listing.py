@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from django.test import TestCase
 
+from actions.definitions.cast import castable_listing
 from actions.factories import ActionTemplateFactory
 from commands.combat import CmdDeclareTechnique
 from world.character_sheets.factories import CharacterFactory, CharacterSheetFactory
@@ -89,8 +90,7 @@ class CastListingTests(TestCase):
         hold.save(update_fields=["custom_name"])
         self.sheet.character.techniques.invalidate()
 
-        cmd = _RecordingCmd(self.character)
-        lines = cmd._castable_listing()
+        lines = castable_listing(self.character)
 
         self.assertIn("Winterbite (Scorch Lash)", "\n".join(lines))
 
@@ -114,9 +114,8 @@ class CastListingTests(TestCase):
         for name in ("Ward of Ash", "Ember Lash", "Cinder Step", "Ash Veil"):
             self._technique(name)
 
-        cmd = _RecordingCmd(self.character)
         with self.assertNumQueries(9):
-            lines = cmd._castable_listing()
+            lines = castable_listing(self.character)
 
         self.assertIn("Ash Veil", "\n".join(lines))
 

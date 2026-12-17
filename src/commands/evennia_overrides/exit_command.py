@@ -8,7 +8,7 @@ from actions.definitions.movement import TraverseExitAction
 from commands.command import ArxCommand
 
 
-class CmdExit(ArxCommand):
+class CmdExit(ArxCommand):  # noqa: COMMAND_FORMS - an exit's command takes no typed input; the exit it belongs to is the target
     """Traverse an exit.
 
     This command is dynamically created for each exit and allows characters

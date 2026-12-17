@@ -6,6 +6,10 @@ internal detail into an API response.
 
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class ChecksError(Exception):
     """Base for checks errors. Carries a player-safe message."""
@@ -27,3 +31,13 @@ class ModifierConfigError(ChecksError):
     """
 
     user_message = "The check scale is not fully configured."
+
+
+def log_missing_row(source: str, who: object) -> None:
+    """Log, with the traceback, that ``source`` needed an authored row that is missing.
+
+    Called from inside an ``except ModifierConfigError`` block, by the action seam
+    (``Action.run``) and by a page read that answers with what it can. One line for both, so
+    staff search the log for one phrase.
+    """
+    logger.exception("%s needs an authored row that is missing, running for %s", source, who)

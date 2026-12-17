@@ -8,7 +8,6 @@ from evennia_extensions.models import ObjectDisplayData
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.locations.constants import (
-    STAT_CLAMPS,
     STAT_DEFAULTS,
     KeyType,
     LocationParentType,
@@ -18,6 +17,7 @@ from world.locations.models import LocationValueModifier, LocationValueOverride
 from world.locations.services import (
     effective_value,
     resolve_area_art,
+    stat_bounds,
     upsert_room_resonance_modifier,
 )
 from world.magic.factories import ResonanceFactory
@@ -53,7 +53,7 @@ class CascadeDefaultsTests(TestCase):
             stat_key=StatKey.CRIME,
             value=999,
         )
-        clamp_max = STAT_CLAMPS[StatKey.CRIME][1]
+        clamp_max = stat_bounds(StatKey.CRIME)[1]
         self.assertEqual(
             effective_value(profile.objectdb, stat_key=StatKey.CRIME),
             clamp_max,
@@ -77,7 +77,7 @@ class CascadeDefaultsTests(TestCase):
             stat_key=StatKey.CRIME,
             value=80,
         )
-        clamp_max = STAT_CLAMPS[StatKey.CRIME][1]
+        clamp_max = stat_bounds(StatKey.CRIME)[1]
         # 0 default + 80 + 80 = 160, clamps to 100
         self.assertEqual(
             effective_value(profile.objectdb, stat_key=StatKey.CRIME),

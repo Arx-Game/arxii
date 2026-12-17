@@ -470,7 +470,11 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
     from world.buildings.room_constants import EXTENSION_THRESHOLD_PER_UNIT  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
 
     entry = building.entry_room
@@ -489,6 +493,7 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
         project = Project.objects.create(
             kind=ProjectKind.BUILDING_EXTENSION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),
@@ -579,7 +584,11 @@ def commission_decoration(
     from world.buildings.models import InteriorDesignDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import (  # noqa: PLC0415
+        CompletionMode,
+        ProjectKind,
+        ProjectStatus,
+    )
     from world.projects.models import Project  # noqa: PLC0415
 
     entry = building.entry_room
@@ -606,6 +615,7 @@ def commission_decoration(
         project = Project.objects.create(
             kind=ProjectKind.INTERIOR_DESIGN,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
+            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
             started_at=now,
             time_limit=now + timedelta(days=30),

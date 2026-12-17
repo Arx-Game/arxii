@@ -47,7 +47,7 @@ class ChoosingAPullForACast(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         # The anti-spam memory is process-wide and keyed by sheet pk: an earlier test's cast by
-        # the sheet with this pk would read as "You must wait before acting again."
+        # the sheet with this pk would be refused as still on cooldown
         pending_actions._LAST_ACTED.clear()
         self.addCleanup(pending_actions._LAST_ACTED.clear)
         CheckSystemSetupFactory.create()

@@ -520,15 +520,15 @@ class TobinEndorses(_AnAskedPartner):
         again = self.telnet(self.tobin, "ritual endorse Mara")
         stranger = self.telnet(self.hobb, "ritual endorse Mara")
 
-        self.assertIn("No ritual from Mara is waiting for your answer.", again)
-        self.assertIn("No ritual from Mara is waiting for your answer.", stranger)
+        self.assertIn("'Mara' not found.", again)
+        self.assertIn("'Mara' not found.", stranger)
         self.assertEqual(self.balance(self.resonance), 3)
         self.assertEqual(self.ruin_grants(), 1)
 
     def test_naming_nobody_who_performed_one_is_told_none_is_waiting(self) -> None:
         told = self.telnet(self.tobin, "ritual endorse Hobb")
 
-        self.assertIn("No ritual from Hobb is waiting for your answer.", told)
+        self.assertIn("'Hobb' not found.", told)
         self.assertEqual(self.balance(self.resonance), 0)
 
 
@@ -546,7 +546,7 @@ class TobinWithholds(_AnAskedPartner):
 
         later = self.telnet(self.tobin, "ritual endorse Mara")
 
-        self.assertIn("No ritual from Mara is waiting for your answer.", later)
+        self.assertIn("'Mara' not found.", later)
         self.assertEqual(self.balance(self.resonance), 0)
 
 
@@ -559,7 +559,7 @@ class TheSceneFinishesUnanswered(_AnAskedPartner):
         )
         late = self.telnet(self.tobin, "ritual endorse Mara")
 
-        self.assertIn("No ritual from Mara is waiting for your answer.", late)
+        self.assertIn("'Mara' not found.", late)
         self.assertEqual(self.balance(self.resonance), 0)
         self.assertEqual(self.ruin_grants(), 0)
 

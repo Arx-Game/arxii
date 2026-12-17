@@ -10,6 +10,11 @@ from world.checks.constants import (  # noqa: F401
     ModifierSize,
 )
 
+# The property whose ``PropertyDurability`` row says how tough a thing with no durable property
+# of its own is (``default_level``, #5350): nothing is unbreakable. It is authored content,
+# read by name (``default_durability``), and listed on the Required content dashboard.
+DEFAULT_DURABILITY_PROPERTY_NAME: str = "Unreinforced Thing"
+
 # ModifierCategory name constants (must match fixture data)
 STAT_CATEGORY_NAME = "stat"
 #: One target per ``Aspect`` row (#4827): a distinction's +N on an Aspect is a modifier on
@@ -548,3 +553,16 @@ MANEUVER_EFFECT_DEFAULT_SIZES: dict[str, int] = {
 # An action a technique opens names what its cast costs (#5503), as a blink entry does
 # (BLINK_ENTRY_PAID); a free cast keeps the action's own name.
 CAST_ENTRY_PAID = "{name} ({cost} anima)"
+
+
+class WayOfPerceiving(models.TextChoices):
+    """What an ``Application`` says its capability does for perceiving (#5350).
+
+    A source that matches the application perceives this way: SEES sees the room and what is
+    in it, so it satisfies ``look`` as sight does. FOLLOWS_SPEECH follows what is said, so it
+    stands in for hearing, and lip reading and mind reading are authored as capabilities that
+    carry it. Blank is not about perceiving.
+    """
+
+    SEES = "sees", "Sees"
+    FOLLOWS_SPEECH = "follows_speech", "Follows speech"

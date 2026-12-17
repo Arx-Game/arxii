@@ -1,8 +1,8 @@
 """Door lock/unlock Actions (#1866) and pick/break Actions (#2176).
 
-Lock state is a plain Evennia attribute on the Exit object (``db.locked``)
-— no new Django model, no migration. Room-owner/tenant gated, not
-key-item gated (user decision, spec #1866): the simplest option reusing the
+Lock state is two columns on the exit's ``ExitProfile``: ``is_locked`` and ``lock_level``
+(#5350). Locking and unlocking flip ``is_locked`` and leave the level as it was. Room-owner/tenant
+gated, not key-item gated (user decision, spec #1866): the simplest option reusing the
 existing room-ownership substrate.
 
 ``PickLockAction`` and ``BreakExitAction`` (#2176) are the intruder path past
@@ -14,20 +14,78 @@ Legend deeds.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any, ClassVar
+
+from evennia.objects.models import ObjectDB
 
 from actions.base import Action
+from actions.errors import (
+    TARGET_INVALID_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+    InputRefused,
+    RefusalReason,
+)
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import Shape, best_named, perceives
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import (
     HasCharacterSheetPrerequisite,
     IsExitRoomOwnerPrerequisite,
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType
+from evennia_extensions.models import ExitProfile
+from evennia_extensions.services.exits import is_locked, profile_of, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 
-if TYPE_CHECKING:
-    from evennia.objects.models import ObjectDB
+
+@dataclass(frozen=True)
+class ExitHere(Shape):
+    """An exit that stands in the actor's room and that she perceives, by its name or an alias.
+
+    The value is the exit object. The web sends its number under ``exit_id``.
+    """
+
+    needs_room: ClassVar[bool] = True
+
+    @staticmethod
+    def _exits(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[ObjectDB]:
+        """The exits of the room she stands in that she perceives."""
+        room = actor.location
+        if room is None:
+            return []
+        return [each for each in room.contents if each.destination and perceives(actor, each)]
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        return isinstance(value, ObjectDB) and any(
+            each.pk == value.pk for each in self._exits(actor)
+        )
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        return best_named(text, self._exits(actor), lambda each: [each.key, *each.aliases.all()])
+
+    def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
+        return self._exits(actor)
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        exit_id = id_kwarg(raw_id)
+        return next((each for each in self._exits(actor) if each.pk == exit_id), None)
+
+
+_EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere())}
+
+
+def _not_locked(actor: ObjectDB, exit_obj: ObjectDB) -> ActionResult:
+    """The refusal for an exit the act needs locked: the shared line and the property reason."""
+    refused = InputRefused(
+        TARGET_INVALID_MESSAGE,
+        RefusalReason.LACKS_PROPERTY,
+        {"target": f"The {exit_obj.get_display_name(actor)}", "property": "locked"},
+    )
+    return ActionResult(success=False, message=refused.user_message)
 
 
 @dataclass
@@ -40,6 +98,8 @@ class LockAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsExitRoomOwnerPrerequisite()]
 
@@ -49,10 +109,8 @@ class LockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = kwargs.get("exit")
-        if exit_obj is None:
-            return ActionResult(success=False, message="Lock which exit?")
-        exit_obj.db.locked = True
+        exit_obj = kwargs["exit"]
+        set_locked(exit_obj, True)
         return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
 
 
@@ -66,6 +124,8 @@ class UnlockAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsExitRoomOwnerPrerequisite()]
 
@@ -75,34 +135,14 @@ class UnlockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = kwargs.get("exit")
-        if exit_obj is None:
-            return ActionResult(success=False, message="Unlock which exit?")
-        exit_obj.db.locked = False
+        exit_obj = kwargs["exit"]
+        set_locked(exit_obj, False)
         return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
 
 
 # ---------------------------------------------------------------------------
 # Intruder Actions (#2176)
 # ---------------------------------------------------------------------------
-
-
-def _resolve_exit_obj(actor: ObjectDB, kwargs: dict) -> ObjectDB | None:
-    """Resolve an exit from kwargs — ObjectDB (telnet) or exit_id int (web).
-
-    Follows the same dual-path pattern as ``_resolve_room`` in
-    ``definitions/locations.py``: accept a resolved ObjectDB from telnet or
-    a raw int pk from web dispatch.
-    """
-    exit_obj = kwargs.get("exit")
-    if exit_obj is not None and hasattr(exit_obj, "pk"):
-        return exit_obj
-    exit_id = kwargs.get("exit_id")
-    if exit_id is not None:
-        from evennia.objects.models import ObjectDB as _ObjectDB  # noqa: PLC0415
-
-        return _ObjectDB.objects.filter(pk=exit_id, db_location=actor.location).first()
-    return None
 
 
 def _burglary_crime_kind():
@@ -178,7 +218,8 @@ def _record_breakin_deed(
 class PickLockAction(Action):
     """Pick a locked exit — quiet, check-gated (Wits + Skulduggery).
 
-    On success, unlocks the exit (``db.locked = False``). Either way,
+    The roll is against the difficulty of the lock's level (``ExitProfile.lock_level``). On
+    success, unlocks the exit. Either way,
     creates a concealed Legend deed tagged with the ``burglary`` CrimeKind
     so the justice/heat system tracks the attempt.
     """
@@ -189,6 +230,8 @@ class PickLockAction(Action):
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
 
@@ -198,27 +241,28 @@ class PickLockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = _resolve_exit_obj(actor, kwargs)
-        if exit_obj is None:
-            return ActionResult(success=False, message="Pick which exit?")
+        exit_obj = kwargs["exit"]
 
-        if not exit_obj.db.locked:
-            return ActionResult(success=False, message="That exit isn't locked.")
+        if not is_locked(exit_obj):
+            return _not_locked(actor, exit_obj)
 
         from world.checks.models import CheckType  # noqa: PLC0415
-        from world.checks.services import perform_check  # noqa: PLC0415
+        from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
 
         check_type = CheckType.objects.filter(name="Lockpicking", is_active=True).first()
         if check_type is None:
             return ActionResult(success=False, message="Lockpicking isn't available right now.")
 
-        check_result = perform_check(actor, check_type, target_difficulty=0)
+        lock_level = ExitProfile.get_or_create_for_exit(exit_obj).lock_level
+        check_result = perform_check(
+            actor, check_type, target_difficulty=difficulty_points(lock_level)
+        )
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
 
         if check_result.outcome and check_result.outcome.success_level > 0:
-            exit_obj.db.locked = False
+            set_locked(exit_obj, False)
             message_location(
                 actor_state,
                 "$You() $conj(pick) the lock on {target}.",
@@ -244,13 +288,15 @@ class PickLockAction(Action):
 
 @dataclass
 class BreakExitAction(Action):
-    """Break through a locked and/or barred exit — loud, always succeeds.
+    """Strike a locked and/or barred exit: damage against it, loud, and it may hold.
 
-    Forces through either gate: unlocks the exit (``db.locked = False``) if
-    locked, and/or drops any active ``ExitBarsDetails`` level by 1 (#2177),
-    dissolving the bars entirely once the level would drop below 1. Also
-    damages the building's condition tier by 1 (floored at DECAYED), emits
-    a loud room echo, and creates a non-concealed Legend deed tagged with
+    A strike is a blow to the exit's pool (``strike_thing``). While bars stand their level is
+    the exit's toughness; when the blows empty the pool the bars dissolve and the pool starts
+    over, so the next strike works on the door behind. With no bars the door's durability
+    property is its toughness (the default durability row when it holds none), and an emptied
+    pool breaks the lock (``is_locked`` cleared). Every strike echoes loud through the room.
+    When one breaks something (the bars or the lock) it also damages the building's condition
+    tier by 1 (floored at DECAYED) and creates a non-concealed Legend deed tagged with
     ``burglary``.
     """
 
@@ -259,6 +305,8 @@ class BreakExitAction(Action):
     icon: str = "hammer"
     category: str = "locations"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -269,34 +317,48 @@ class BreakExitAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = _resolve_exit_obj(actor, kwargs)
-        if exit_obj is None:
-            return ActionResult(success=False, message="Break which exit?")
+        exit_obj = kwargs["exit"]
 
-        from evennia_extensions.models import ExitProfile  # noqa: PLC0415
-        from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
-
-        exit_profile = ExitProfile.objects.filter(objectdb=exit_obj).first()
-        bars = (
-            ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().first()
-            if exit_profile is not None
-            else None
+        from world.combat.services.declarations.strike import (  # noqa: PLC0415
+            strike_weapon_options,
         )
-        was_locked = bool(exit_obj.db.locked)
-        if not was_locked and bars is None:
-            return ActionResult(success=False, message="That exit isn't locked.")
+        from world.combat.services.thing_damage import (  # noqa: PLC0415
+            StrikeNotSetUp,
+            strike_thing,
+        )
+        from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-        if was_locked:
-            exit_obj.db.locked = False
-        if bars is not None:
-            from django.utils import timezone as _tz  # noqa: PLC0415
+        exit_profile = profile_of(exit_obj)
+        barred = (
+            exit_profile is not None
+            and ExitBarsDetails.objects.filter(exit_profile=exit_profile).active().exists()
+        )
+        if not is_locked(exit_obj) and not barred:
+            return _not_locked(actor, exit_obj)
 
-            if bars.level <= 1:
-                bars.dissolved_at = _tz.now()
-                bars.save(update_fields=["dissolved_at"])
-            else:
-                bars.level -= 1
-                bars.save(update_fields=["level"])
+        # The bars' level, the dissolving of the bars and the breaking of the lock are
+        # strike_thing's, so a Strike at this exit in a fight breaks it the same way.
+        try:
+            struck = strike_thing(
+                actor.sheet_data,
+                exit_obj,
+                weapon=strike_weapon_options(actor)[0].item_instance,
+                technique=None,
+                scene=get_active_scene(actor.location),
+            )
+        except StrikeNotSetUp:
+            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
+
+        sdm = context.scene_data if context else SceneDataManager()
+        actor_state = sdm.initialize_state_for_object(actor)
+        if not struck.broken:
+            message_location(
+                actor_state,
+                "$You() $conj(batter) {target} and it holds. A loud crack echoes through the area.",
+                mapping={"target": exit_obj},
+            )
+            return ActionResult(success=True, message=f"You batter {exit_obj.key} and it holds.")
 
         from world.buildings.constants import ConditionTier  # noqa: PLC0415
         from world.buildings.room_services import building_for_room  # noqa: PLC0415
@@ -307,8 +369,6 @@ class BreakExitAction(Action):
             new_tier = max(ConditionTier.DECAYED, building.condition_tier - 1)
             set_condition_tier(building, new_tier)
 
-        sdm = context.scene_data if context else SceneDataManager()
-        actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
             "$You() $conj(break) through {target}! A loud crack echoes through the area.",

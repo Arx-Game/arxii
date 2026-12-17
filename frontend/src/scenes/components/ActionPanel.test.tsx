@@ -18,6 +18,13 @@ vi.mock('../actionQueries', async (importOriginal) => {
     createActionRequest: vi.fn(),
     castTechnique: vi.fn(),
     fetchCastableTechniques: vi.fn(),
+    // The scene picker's list is the server's: who she sees here, never the scene's roster.
+    fetchPeopleHere: vi.fn(() =>
+      Promise.resolve([
+        { persona_id: 100, name: 'Alice' },
+        { persona_id: 101, name: 'Bob' },
+      ])
+    ),
     // BoonAskForm's own useQuery call — kept a bare mock (never the real
     // fetchBoonOptions, which hits apiFetch) so a boon-dispatch test can render
     // the ask form without a network call.
@@ -56,9 +63,11 @@ vi.mock('../queries', async () => {
         description: '',
         date_started: '',
         location: null,
+        // Charlotte wrote in the scene but is concealed: the server's list leaves her out.
         participants: [
           { id: 100, name: 'Alice' },
           { id: 101, name: 'Bob' },
+          { id: 102, name: 'Charlotte' },
         ],
         is_active: true,
         is_owner: false,
@@ -1026,7 +1035,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         }),
       ],
@@ -1870,11 +1878,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -1900,7 +1903,7 @@ describe('ActionPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /charm/i }));
 
-    // TargetPicker should render with scene participants.  The string
+    // TargetPicker should render the people the server lists, never the scene's roster.  The string
     // "Select target" appears twice (a sr-only span on the popover trigger
     // and the visible header inside the popover) so getAllByText is correct.
     await waitFor(() => {
@@ -1908,6 +1911,7 @@ describe('ActionPanel', () => {
     });
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
+    expect(screen.queryByText('Charlotte')).not.toBeInTheDocument();
 
     // createActionRequest should NOT have been called yet
     expect(createActionRequest).not.toHaveBeenCalled();
@@ -1928,11 +1932,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2000,11 +1999,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2076,7 +2070,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
           ref: {
             backend: 'registry',
@@ -2193,11 +2186,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2257,11 +2245,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: {
-              in_same_scene: true,
-              exclude_self: false,
-              must_be_conscious: false,
-            },
           },
           ref: {
             backend: 'registry',
@@ -2543,7 +2526,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2611,7 +2593,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'filtered_group',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2680,7 +2661,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'filtered_group',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2762,7 +2742,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
-            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
           },
         },
       ],
@@ -2822,7 +2801,6 @@ describe('ActionPanel', () => {
           target_spec: {
             kind: 'persona',
             cardinality: 'self',
-            filters: { in_same_scene: false, exclude_self: false, must_be_conscious: false },
           },
         },
       ],

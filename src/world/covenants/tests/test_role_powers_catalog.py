@@ -12,6 +12,7 @@ and that end-to-end individualization through the passive-application pipeline
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.conditions.services import get_effective_capability_value
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -23,7 +24,7 @@ from world.magic.constants import TargetKind
 from world.magic.models import Thread, ThreadPullEffect
 
 
-class RolePowersCatalogTests(TestCase):
+class RolePowersCatalogTests(SeededLevelLadderMixin, TestCase):
     """Catalog seed: idempotent + individualized across holders of one role."""
 
     def test_catalog_is_idempotent_and_individualized(self):

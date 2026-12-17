@@ -9,10 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from actions.errors import TARGET_NOT_HERE_MESSAGE
+from actions.errors import (
+    NOT_ABLE_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+    InputRefused,
+    RefusalReason,
+    not_found,
+)
 
 CANNOT_BE_USED_MESSAGE = "That can't be used."
-CANNOT_SEE_MESSAGE = "You can't see that."
 NO_ACTIVE_CHARACTER_MESSAGE = "No active character."
 ONLY_CHARACTERS_MESSAGE = "Only characters can do that."
 NOT_HOLDING_MESSAGE = "You aren't holding that."
@@ -76,50 +81,6 @@ class HasCharacterSheetPrerequisite(Prerequisite):
 
 
 @dataclass
-class HoldsCapabilityPrerequisite(Prerequisite):
-    """Actor must hold the named capability (effective value >= 1)."""
-
-    capability_name: str
-
-    def is_met(
-        self,
-        actor: ObjectDB,
-        target: ObjectDB | None = None,
-        context: dict | None = None,
-    ) -> tuple[bool, str]:
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-        from world.conditions.models import CapabilityType  # noqa: PLC0415
-        from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
-        from world.magic.types.pull import PullActionContext  # noqa: PLC0415
-
-        try:
-            sheet = actor.sheet_data
-        except (AttributeError, ObjectDoesNotExist):
-            return False, NO_ACTIVE_CHARACTER_MESSAGE
-        capability = CapabilityType.objects.filter(name=self.capability_name).first()
-        if capability is None:
-            return False, "You cannot shift forms at will."
-        # #2708 Task 8: this is a generic capability gate — no technique or trait is
-        # knowable from a bare capability_name string, so this builds an honest context
-        # from what the prerequisite actually has (the optional target + the actor's
-        # current room) rather than fabricating involved_traits/involved_techniques.
-        # A TRAIT-thread grant of this capability stays exactly as dark here as it would
-        # under the ambient default — correct, since no trait is demonstrably in play at
-        # a generic gate like this one.
-        # NOTE: the oracle no longer reads action_ctx: the technique term it fed was
-        # removed in #5503 (a technique gives a capability only by being cast,
-        # ADR-5503). It is still passed so a future context-reading term gets it.
-        action_ctx = PullActionContext(
-            involved_objects=(actor.location.pk,) if actor.location else (),
-            target=target,
-        )
-        if get_effective_capability_value(sheet, capability, action_ctx=action_ctx) >= 1:
-            return True, ""
-        return False, "You cannot shift forms at will."
-
-
-@dataclass
 class StaffOnlyPrerequisite(Prerequisite):
     """The actor's account must be staff (GM tooling gate)."""
 
@@ -133,7 +94,7 @@ class StaffOnlyPrerequisite(Prerequisite):
 
         if is_staff_observer(actor):
             return True, ""
-        return False, "Staff only."
+        return False, NOT_ABLE_MESSAGE
 
 
 # BuildWarrantPrerequisite target kinds with non-BUILDING level semantics
@@ -149,7 +110,7 @@ class BuildWarrantPrerequisite(Prerequisite):
     """Staff bypass, or an ``AreaBuildGrant`` (#3477) over EVERY declared target area.
 
     Mirrors ``StaffOnlyPrerequisite``'s staff check exactly -- same
-    ``is_staff_observer(actor)`` call, same "Staff only." refusal -- so every
+    ``is_staff_observer(actor)`` call, same ``NOT_ABLE_MESSAGE`` refusal -- so every
     existing staff-actor world_builder test (#2449) keeps passing unchanged
     after this class replaces ``StaffOnlyPrerequisite`` on the registry: staff
     pass implicitly, with zero ``AreaBuildGrant`` rows in play.
@@ -330,14 +291,14 @@ class BuildWarrantPrerequisite(Prerequisite):
         kwargs = (context or {}).get("kwargs", {})
         resolved = self._resolve_declared_targets(kwargs)
         if not resolved:
-            return False, "Staff only."
+            return False, NOT_ABLE_MESSAGE
 
         try:
             account = actor.active_account
         except AttributeError:
             account = None
         if account is None:
-            return False, "Staff only."
+            return False, NOT_ABLE_MESSAGE
 
         for kind, area in resolved:
             level = self._resolve_required_level(kind, area, kwargs)
@@ -983,8 +944,11 @@ class ItemUsablePrerequisite(Prerequisite):
         return True, ""
 
 
-def _check_item_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
-    """Validate an ITEM-kind on-use target: must be a resolvable, reachable, visible item."""
+def _check_item_target(actor: ObjectDB, target: ObjectDB, typed: str) -> tuple[bool, str]:
+    """Validate an ITEM-kind on-use target: must be a resolvable, reachable, visible item.
+
+    ``typed`` is what the actor typed or her client sent, which a refusal for a target out of
+    sight quotes as not found."""
     from actions.definitions.item_helpers import resolve_item_instance  # noqa: PLC0415
     from flows.object_states.item_state import ItemState  # noqa: PLC0415
 
@@ -994,18 +958,18 @@ def _check_item_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
     if not ItemState(target_instance, context=None).is_reachable_by(actor):
         return False, "That isn't within reach."
     if not _is_visible_to(actor, target):
-        return False, CANNOT_SEE_MESSAGE
+        return False, not_found(typed).user_message
     return True, ""
 
 
-def _check_character_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
+def _check_character_target(actor: ObjectDB, target: ObjectDB, typed: str) -> tuple[bool, str]:
     """Validate a CHARACTER-kind on-use target: must be a character present and visible."""
     if not target.is_typeclass("typeclasses.characters.Character", exact=False):
         return False, "That can only be used on a character."
     if target.location != actor.location:
-        return False, TARGET_NOT_HERE_MESSAGE
+        return False, not_found(typed).user_message
     if not _is_visible_to(actor, target):
-        return False, CANNOT_SEE_MESSAGE
+        return False, not_found(typed).user_message
     return True, ""
 
 
@@ -1021,14 +985,14 @@ def room_use_is_visible(actor: ObjectDB, target: ObjectDB) -> bool:
     )
 
 
-def _check_room_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
+def _check_room_target(actor: ObjectDB, target: ObjectDB, typed: str) -> tuple[bool, str]:
     """Validate a ROOM-kind on-use target: must be a room the actor occupies and can see."""
     if not target.is_typeclass("typeclasses.rooms.Room", exact=False):
         return False, "That can only be used on a place."
     if actor.location != target:
-        return False, TARGET_NOT_HERE_MESSAGE
+        return False, not_found(typed).user_message
     if not room_use_is_visible(actor, target):
-        return False, CANNOT_SEE_MESSAGE
+        return False, not_found(typed).user_message
     return True, ""
 
 
@@ -1063,12 +1027,15 @@ class OnUseTargetPrerequisite(Prerequisite):
         if target is None:
             return False, "Use it on what?"
 
+        # What the actor typed or her client sent, as ``_UseTarget`` reads it; the target's
+        # number when a caller gave none, which names nothing.
+        typed = str((context or {}).get("typed") or target.pk)
         if kind == TargetKind.ITEM:
-            return _check_item_target(actor, target)
+            return _check_item_target(actor, target, typed)
         if kind == TargetKind.CHARACTER:
-            return _check_character_target(actor, target)
+            return _check_character_target(actor, target, typed)
         if kind == TargetKind.ROOM:
-            return _check_room_target(actor, target)
+            return _check_room_target(actor, target, typed)
 
         # TargetKind.PERSONA and any future unhandled kinds — fail closed.
         return False, "That can't be used on that."
@@ -1108,8 +1075,8 @@ class PendingRitualEffectPrerequisite(Prerequisite):
 class IsShipOwnerPrerequisite(Prerequisite):
     """The actor's active persona must own the target ship (#1832).
 
-    Resolves the ship from the ``ship`` (a ``ShipDetails`` instance) or
-    ``ship_id`` kwarg (the kwargs-via-context convention) when present, else
+    Resolves the ship from the ``ship`` kwarg (a ``ShipDetails`` instance, the
+    kwargs-via-context convention) when present, else
     the ship whose room the actor stands in — ``ShipDetails`` whose
     building's ``entry_room`` is ``actor.location`` (a ship currently has
     exactly one room, the deck).
@@ -1137,24 +1104,17 @@ class IsShipOwnerPrerequisite(Prerequisite):
         kwargs = (context or {}).get("kwargs", {})
         ship = kwargs.get("ship")
         if ship is None:
-            ship_id = kwargs.get("ship_id")
-            if ship_id:
-                ship = (
-                    ShipDetails.objects.filter(pk=ship_id)
-                    .select_related("building__entry_room")
-                    .first()
-                )
-            else:
-                room = actor.location
-                ship = (
-                    ShipDetails.objects.filter(building__entry_room__objectdb=room)
-                    .select_related("building__entry_room")
-                    .first()
-                    if room is not None
-                    else None
-                )
+            room = actor.location
+            ship = (
+                ShipDetails.objects.filter(building__entry_room__objectdb=room)
+                .select_related("building__entry_room")
+                .first()
+                if room is not None
+                else None
+            )
         if ship is None:
-            return False, "No such ship."
+            no_ship = InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NO_SHIP)
+            return False, no_ship.user_message
         try:
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
@@ -1165,7 +1125,7 @@ class IsShipOwnerPrerequisite(Prerequisite):
         entry_room = ship.building.entry_room
         if entry_room is not None and is_owner(persona, entry_room.objectdb):
             return True, ""
-        return False, "You don't own this ship."
+        return False, NOT_ABLE_MESSAGE
 
 
 @dataclass
@@ -1375,3 +1335,27 @@ class CombatMovementPrerequisite(Prerequisite):
         if hops_left(participant) <= 0:
             return False, "You have no movement left this round."
         return True, ""
+
+
+@dataclass
+class HoldsPermissionPrerequisite(Prerequisite):
+    """The actor's account holds ``permission`` (``Builder``, ``Admin``), as a lock reads it.
+
+    Read from the account: Evennia's ``check_permstring`` on a character reads the character's
+    own permissions (an account's only when it is a superuser), so a staff account puppeting an
+    ordinary character was refused by a check made on the character (#3657 tranche 13). The
+    refusal is the shared "You are not able to do that.".
+    """
+
+    permission: str
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        holder = actor.account or actor
+        if holder.check_permstring(self.permission):
+            return True, ""
+        return False, NOT_ABLE_MESSAGE

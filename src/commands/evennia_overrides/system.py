@@ -21,7 +21,7 @@ _SUGGESTION_CUTOFF = 0.7
 _SUGGESTION_MAX = 3
 
 
-class CmdAccounts(EvenniaCmdAccounts):
+class CmdAccounts(EvenniaCmdAccounts):  # noqa: COMMAND_FORMS - Evennia's staff account listing with no Arx action
     """Evennia's staff ``@accounts`` listing without its ``@account`` alias.
 
     Two commands are the same command to a cmdset merge when any key or alias
@@ -37,7 +37,7 @@ class CmdAccounts(EvenniaCmdAccounts):
     aliases: ClassVar[list[str]] = []
 
 
-class CmdNoMatch(ArxCommand):
+class CmdNoMatch(ArxCommand):  # noqa: COMMAND_FORMS - the CMD_NOMATCH system command: it answers a line no command matched, so there is no line of its own to read
     """Answer an unmatched command name with Evennia's own text, typed ``error``."""
 
     key = CMD_NOMATCH

@@ -13,11 +13,9 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from evennia.objects.models import ObjectDB
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import IsSceneGMPrerequisite
 from actions.target_menu_types import (
-    MENU_TARGET_KEY,
     MenuTargetKind,
     MenuTargetRequest,
     ResolvedMenuTarget,
@@ -29,6 +27,7 @@ from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.constants import PersonaType
 from world.scenes.known_faces import known_persona
+from world.scenes.models import Persona
 from world.scenes.name_search import face_reaches, finds_by_real_name, worn_persona
 from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.place_services import active_places
@@ -38,6 +37,31 @@ from world.scenes.services import active_persona_for_sheet
 if TYPE_CHECKING:
     from actions.base import Action
     from actions.types import PlayerAction
+
+
+# The kwarg a web client sends beside its ids: each web key mapped to the label its picker
+# showed. Only the not-found line reads it (#5350).
+LABELS_KWARG = "labels"
+
+
+def clean_labels(raw: object) -> dict[str, str]:
+    """The labels a client sent, kept only when well formed (#5350).
+
+    ``labels`` maps a web key (``recipient_persona_id``) to the label the picker showed. A
+    not-found line quotes it back to the same client, so it is never read as anything else.
+    Anything but a dict of short strings is dropped, entry by entry.
+    """
+    longest = Persona._meta.get_field("name").max_length  # noqa: SLF001 - the field's own cap
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        key: value
+        for key, value in raw.items()
+        if isinstance(key, str)
+        and isinstance(value, str)
+        and 0 < len(value) <= longest
+        and len(key) <= longest
+    }
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
@@ -57,24 +81,6 @@ def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
     """
     persona = known_persona(id_kwarg(persona_id))
     return persona is None or face_reaches(actor, persona)
-
-
-def persona_not_worn_refusal(
-    actor: ObjectDB, kwargs: dict[str, object], persona_kwargs: frozenset[str]
-) -> str | None:
-    """The refusal line when a persona id in ``kwargs`` names a face not worn now, else None.
-
-    ``persona_kwargs`` names the kwargs that carry a persona id for this action. A value that
-    is already a resolved character (telnet resolves a typed name to the face worn) or is
-    absent is not a persona id and is skipped.
-    """
-    for name in persona_kwargs:
-        value = kwargs.get(name)
-        if value is None or isinstance(value, ObjectDB):
-            continue
-        if not persona_answers_for(actor, value):
-            return CANNOT_SEE_THEM_MESSAGE
-    return None
 
 
 def character_for_web_ref(
@@ -128,51 +134,19 @@ def _object_id_answers_for(actor: ObjectDB, target: ObjectDB) -> bool:
     return IsSceneGMPrerequisite().is_met(actor)[0]
 
 
-def web_action_kwargs(
-    actor: ObjectDB, action: Action, kwargs: dict[str, Any]
-) -> dict[str, Any] | None:
-    """A web client's kwargs for ``action`` with characters checked, or None to refuse (#5403).
+def web_action_kwargs(actor: ObjectDB, action: Action, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """A web client's kwargs for an action that declares no inputs, with the sheet numbers
+    named in ``action.unplaced_character_kwargs`` checked (#5403).
 
-    For every name in ``action.objectdb_target_kwargs``: ``<name>_persona_id`` becomes the
-    character under ``<name>``, and an object id under ``<name>`` or ``<name>_id`` that is a
-    character must reach them (``character_for_web_ref``) and be someone the actor can
-    perceive. A caller refuses with ``CANNOT_SEE_THEM_MESSAGE``, which is what a character
-    who is not there is answered, so the two read alike. Things, places and numbers nobody
-    has are left for the action to answer. An action whose own GM gate runs before it reads
-    a target (``gm_gated_targets``) names people wherever they are.
+    A number the actor may not name that way is replaced by one nobody has, so the action
+    answers its own "not found". An action that declares inputs is checked by ``bind_inputs``.
     """
     resolved = dict(kwargs)
     for key in action.unplaced_character_kwargs:
         value = resolved.get(key)
         if value is not None:
             resolved[key] = _named_or_nobody_each(actor, value)
-    # A typed menu request carries its own wire, which its action resolves.
-    typed_menu = MENU_TARGET_KEY in kwargs
-    for name in action.objectdb_target_kwargs:
-        if not _settle_target_kwarg(actor, action, resolved, name, typed_menu=typed_menu):
-            return None
     return resolved
-
-
-def _settle_target_kwarg(
-    actor: ObjectDB,
-    action: Action,
-    resolved: dict[str, Any],
-    name: str,
-    *,
-    typed_menu: bool,
-) -> bool:
-    """Check one target name of ``resolved`` in place. False refuses the request."""
-    persona_key = f"{name}_persona_id"
-    reads_it = typed_menu or persona_key in action.persona_ids_it_reads
-    if not reads_it and resolved.get(persona_key) is not None:
-        target = character_for_web_ref(actor, persona_id=resolved.pop(persona_key))
-        if target is None or not (action.gm_gated_targets or _in_front_of(actor, target)):
-            return False
-        resolved[name] = target
-    if action.gm_gated_targets:
-        return True
-    return all(web_object_ref_passes(actor, resolved.get(key)) for key in (name, f"{name}_id"))
 
 
 # A primary key no row has, so an action answers it with its own "not found" line.

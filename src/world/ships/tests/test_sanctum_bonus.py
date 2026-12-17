@@ -14,6 +14,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from evennia_extensions.factories import RoomProfileFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.magic.constants import SanctumSlotKind, VitalBonusTarget
 from world.magic.factories import ResonanceFactory
@@ -145,6 +146,11 @@ class ShipSanctumStatBonusTests(TestCase):
 class ShipSanctumCapabilityGrantTests(TestCase):
     """The capability half: authored rows only, curved — never a minted name at a flat 1."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_doubling_ladder()
+
     def test_authored_row_grants_that_capability(self) -> None:
         ship = ShipDetailsFactory()
         sanctum = _sanctum_for_ship(ship)
@@ -171,9 +177,9 @@ class ShipSanctumCapabilityGrantTests(TestCase):
         """The curve is wired: level 60 beats level 30 off ONE row.
 
         Needs a ``CapabilityPowerConfig`` row and a sanctum level above 0 —
-        ``apply_capability_curve`` is inert without both, by design.
+        ``grant_points_from_power`` is inert without both, by design.
         """
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         resonance = ResonanceFactory()
         capability = CapabilityTypeFactory()
         _author_capability_row(resonance, capability, base=4)

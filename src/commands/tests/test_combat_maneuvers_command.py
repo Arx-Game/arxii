@@ -1,8 +1,8 @@
-"""Unit tests for CmdCombat — the ``combat <subverb>`` namespace (#1453, #1452).
+"""Tests for the ``combat <subverb>`` command and its listings (#1453, #1452, #5350).
 
-Verify subverb routing, REGISTRY ref construction, name-argument resolution, and
-the bare-``combat`` status hub, mirroring the mock-caller style of
-``test_combat_commands.py``.
+The command reads its line through its forms, so what is tested here is the table (each
+subverb reaches its action), what the bound inputs mean to a maneuver body (their wires),
+and the status and combo listings, which are actions.
 """
 
 from __future__ import annotations
@@ -11,9 +11,21 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
-from actions.constants import ActionBackend
-from commands.combat_maneuvers import CmdCombat
-from commands.exceptions import CommandError
+from actions.definitions import combat_status
+from actions.definitions.combat_status import combo_lines
+from actions.definitions.maneuver_inputs import (
+    AWAY,
+    BARE,
+    autopull_off_wire,
+    default_technique_wire,
+    destination_wire,
+    dodge_technique_wire,
+    fighter_wire,
+    soulfray_wire,
+    weapon_wire,
+)
+from actions.inputs.kinds import IdUnder
+from commands.combat_maneuvers import CmdCombat, CmdStrike
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -24,111 +36,98 @@ from world.combat.factories import (
 from world.combat.models import PendingOpponentAttack
 from world.combat.types import ComboSlotFill, ComboSlotMatch, RoundCombo
 
-_DISPATCH = "commands.command.dispatch_player_action"
+_ROUTES = {
+    "flee": "combat_flee",
+    "cover": "combat_cover",
+    "interpose": "combat_interpose",
+    "succor": "combat_succor",
+    "use": "combat_use",
+    "rally": "rally",
+    "digdeep": "combat_dig_deep",
+    "demoralize": "combat_demoralize",
+    "taunt": "taunt",
+    "parley": "combat_parley",
+    "mark": "combat_mark",
+    "dodge": "combat_dodge",
+    "dodgewith": "dodge_settings",
+    "dodgedefault": "dodge_settings",
+    "autopull": "dodge_settings",
+    "pull": "combat_pull",
+    "charge": "combat_charge",
+    "strike": "combat_strike",
+    "joust": "combat_joust",
+    "await": "combat_await_opening",
+    "engage": "combat_engage",
+    "disengage": "combat_disengage",
+    "join": "combat_join",
+    "leave": "combat_leave",
+    "ready": "combat_ready",
+    "combo": "combat_combo",
+    "revert": "combat_revert",
+    "yield": "yield",
+    "combos": "combat_combos",
+}
+
+# A subverb whose second form reaches a second action: a strike at a thing is its own action.
+_SECOND_FORMS = {("strike", "combat_strike_thing")}
 
 
-def _make_cmd(args: str) -> CmdCombat:
-    cmd = CmdCombat()
-    cmd.caller = MagicMock()
-    cmd.args = args
-    cmd.raw_string = f"combat {args}"
-    cmd.cmdname = "combat"
-    return cmd
+class CmdCombatFormsTests(TestCase):
+    def test_every_subverb_reaches_its_action(self) -> None:
+        routed = {(form.sub_verb, form.action.key) for form in CmdCombat.forms if form.sub_verb}
+        self.assertEqual(routed, set(_ROUTES.items()) | _SECOND_FORMS)
+
+    def test_bare_combat_is_the_status(self) -> None:
+        bare = [form for form in CmdCombat.forms if form.sub_verb is None]
+        self.assertEqual([form.action.key for form in bare], ["combat_status"])
+
+    def test_strike_is_its_own_command_with_the_same_action(self) -> None:
+        self.assertEqual(
+            [form.action.key for form in CmdStrike.forms],
+            ["combat_strike", "combat_strike_thing"],
+        )
 
 
-class CmdCombatRoutingTests(TestCase):
-    def test_flee_builds_registry_ref(self) -> None:
-        cmd = _make_cmd("flee")
-        cmd._subverb = "flee"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.backend, ActionBackend.REGISTRY)
-        self.assertEqual(ref.registry_key, "combat_flee")
+class WireTests(TestCase):
+    """What a bound input means to a maneuver body: the keys its ``wire`` writes."""
 
-    def test_yield_reuses_existing_yield_action(self) -> None:
-        cmd = _make_cmd("yield")
-        cmd._subverb = "yield"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.registry_key, "yield")
+    def test_a_bound_row_is_written_under_its_id_key(self) -> None:
+        self.assertEqual(
+            IdUnder("ally_participant_id")(MagicMock(pk=3)), {"ally_participant_id": 3}
+        )
+        self.assertEqual(IdUnder("opponent_id")(MagicMock(pk=4)), {"opponent_id": 4})
+        self.assertEqual(IdUnder("technique_id")(MagicMock(pk=5)), {"technique_id": 5})
 
-    def test_use_builds_registry_ref(self) -> None:
-        cmd = _make_cmd("use potion")
-        cmd._subverb = "use"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.backend, ActionBackend.REGISTRY)
-        self.assertEqual(ref.registry_key, "combat_use")
+    def test_a_value_that_is_no_row_writes_nothing(self) -> None:
+        self.assertEqual(IdUnder("technique_id")("default"), {})
+        self.assertEqual(IdUnder("technique_id")(None), {})
 
-    def test_charge_builds_registry_ref(self) -> None:
-        cmd = _make_cmd("charge Orc with Strike")
-        cmd._subverb = "charge"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.backend, ActionBackend.REGISTRY)
-        self.assertEqual(ref.registry_key, "combat_charge")
+    def test_soulfray_switch_is_the_soulfray_consent(self) -> None:
+        self.assertEqual(soulfray_wire(True), {"confirm_soulfray_risk": True})
+        self.assertEqual(soulfray_wire(False), {})
 
-    def test_joust_builds_registry_ref(self) -> None:
-        cmd = _make_cmd("joust with Lance Strike")
-        cmd._subverb = "joust"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.backend, ActionBackend.REGISTRY)
-        self.assertEqual(ref.registry_key, "combat_joust")
+    def test_a_fighter_is_an_ally_or_an_opponent_by_its_kind(self) -> None:
+        from world.combat.models import CombatOpponent
 
-    def test_engage_builds_registry_ref(self) -> None:
-        cmd = _make_cmd("engage Orc")
-        cmd._subverb = "engage"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.backend, ActionBackend.REGISTRY)
-        self.assertEqual(ref.registry_key, "combat_engage")
+        self.assertEqual(fighter_wire(MagicMock(pk=8)), {"ally_participant_id": 8})
+        self.assertEqual(fighter_wire(MagicMock(spec=CombatOpponent, pk=9)), {"opponent_id": 9})
 
-    def test_disengage_builds_registry_ref(self) -> None:
-        cmd = _make_cmd("disengage")
-        cmd._subverb = "disengage"
-        ref = cmd.resolve_action_ref()
-        self.assertEqual(ref.backend, ActionBackend.REGISTRY)
-        self.assertEqual(ref.registry_key, "combat_disengage")
+    def test_away_is_no_destination_and_bare_hands_no_weapon(self) -> None:
+        self.assertEqual(destination_wire(AWAY), {})
+        self.assertEqual(weapon_wire(BARE), {})
+        self.assertEqual(weapon_wire(MagicMock(pk=2)), {"weapon_id": 2})
 
-    def test_unknown_subverb_messages_and_does_not_dispatch(self) -> None:
-        cmd = _make_cmd("frobnicate")
-        with patch(_DISPATCH) as dispatch:
-            cmd.func()
-        dispatch.assert_not_called()
-        cmd.caller.msg.assert_called()
+    def test_dodgewith_default_clears_the_technique(self) -> None:
+        self.assertEqual(dodge_technique_wire("default"), {"technique_id": ""})
+        self.assertEqual(dodge_technique_wire(MagicMock(pk=6)), {"technique_id": 6})
 
-    def test_bare_combat_shows_status_hub(self) -> None:
-        cmd = _make_cmd("")
-        with (
-            patch.object(cmd, "_combat_participant_or_none", return_value=None) as participant,
-            patch.object(cmd, "_render_resource_state", return_value=[]) as resources,
-        ):
-            cmd.func()
-        # Outside combat the hub calls the resource readout collaborator with
-        # no participant/action and still prints the actions header.
-        participant.assert_called_once()
-        resources.assert_called_once_with(None, None)
-        cmd.caller.msg.assert_called_once()
-        self.assertIn("Combat actions", cmd.caller.msg.call_args.args[0])
+    def test_dodgedefault_saves_the_technique(self) -> None:
+        self.assertEqual(
+            default_technique_wire(MagicMock(pk=6)), {"technique_id": 6, "save_default": True}
+        )
 
-    def test_bare_combat_lists_pending_windups(self) -> None:
-        cmd = _make_cmd("")
-        participant = MagicMock()
-        participant.encounter.round_number = 2
-        pending = MagicMock()
-        pending.target_id = 1
-        pending.opponent.name = "Ogre"
-        pending.target.character_sheet.character = "Kira"
-        pending.resolves_round = 3
-        pending.called_out = True
-        pending.downgrades = 1
-        with (
-            patch.object(cmd, "_combat_participant_or_none", return_value=participant),
-            patch.object(cmd, "_render_resource_state", return_value=[]),
-            patch.object(cmd, "_render_mark_lines", return_value=[]),
-            patch("world.combat.models.CombatRoundAction.objects") as actions,
-            patch.object(cmd, "_pending_windups", return_value=[pending]),
-        ):
-            actions.select_related.return_value.filter.return_value.first.return_value = None
-            cmd.func()
-        text = cmd.caller.msg.call_args.args[0]
-        self.assertIn("Wind-ups", text)
-        self.assertIn("Ogre -> Kira, lands in 1 (called out, 1 stagger)", text)
+    def test_autopull_off_turns_the_defensive_pull_off(self) -> None:
+        self.assertEqual(autopull_off_wire("off"), {"auto_pull": False})
 
 
 class CmdCombatPendingWindupsQueryTests(TestCase):
@@ -168,7 +167,7 @@ class CmdCombatPendingWindupsQueryTests(TestCase):
         other_encounter = CombatEncounterFactory()
         self._pending(other_encounter, declared_round=0, resolves_round=1)
 
-        result = CmdCombat._pending_windups(self.encounter)
+        result = combat_status._pending_windups(self.encounter)
 
         self.assertEqual(result, [row_round_2_first, row_round_2_second, row_round_4])
         # select_related("opponent", "target__character_sheet__character") must
@@ -211,7 +210,7 @@ class CmdCombatRenderWindupLinesTests(TestCase):
         # Room-targeting (target=None): "no one in particular".
         no_target = self._pending(target=None, resolves_round=3)
 
-        lines = CmdCombat._render_windup_lines(
+        lines = combat_status._render_windup_lines(
             self.participant,
             [lands_now, staggers, no_target],
         )
@@ -226,140 +225,6 @@ class CmdCombatRenderWindupLinesTests(TestCase):
                 "  Ogre -> no one in particular, lands in 1",
             ],
         )
-
-
-class CmdCombatArgResolutionTests(TestCase):
-    def test_cover_resolves_ally_kwarg(self) -> None:
-        cmd = _make_cmd("cover Bob")
-        cmd._subverb, cmd._rest = "cover", "Bob"
-        with patch.object(cmd, "_resolve_ally_pk", return_value=5):
-            kwargs = cmd.resolve_action_args()
-        self.assertEqual(kwargs, {"ally_participant_id": 5})
-
-    def test_cover_without_ally_raises(self) -> None:
-        cmd = _make_cmd("cover")
-        cmd._subverb, cmd._rest = "cover", ""
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
-
-    def test_interpose_without_ally_passes_none(self) -> None:
-        cmd = _make_cmd("interpose")
-        cmd._subverb, cmd._rest = "interpose", ""
-        self.assertEqual(cmd.resolve_action_args(), {"ally_participant_id": None})
-
-    def test_interpose_soulfray_token_sets_consent(self) -> None:
-        cmd = _make_cmd("interpose Kira with Aegis Field soulfray")
-        with (
-            patch.object(cmd, "_resolve_ally_pk", return_value=5),
-            patch.object(cmd, "_find_technique_id", return_value=7),
-        ):
-            kwargs = cmd._resolve_interpose_args("Kira with Aegis Field soulfray")
-        self.assertEqual(kwargs["ally_participant_id"], 5)
-        self.assertEqual(kwargs["technique_id"], 7)
-        self.assertTrue(kwargs["confirm_soulfray_risk"])
-
-    def test_interpose_without_token_has_no_consent_key(self) -> None:
-        cmd = _make_cmd("interpose")
-        kwargs = cmd._resolve_interpose_args("")
-        self.assertNotIn("confirm_soulfray_risk", kwargs)
-
-    def test_combo_resolves_combo_kwarg(self) -> None:
-        cmd = _make_cmd("combo Whirlwind")
-        cmd._subverb, cmd._rest = "combo", "Whirlwind"
-        with patch.object(cmd, "_resolve_combo_pk", return_value=3):
-            kwargs = cmd.resolve_action_args()
-        self.assertEqual(kwargs, {"combo_id": 3})
-
-    def test_flee_takes_no_args(self) -> None:
-        cmd = _make_cmd("flee")
-        cmd._subverb, cmd._rest = "flee", ""
-        self.assertEqual(cmd.resolve_action_args(), {})
-
-    def test_use_item_only_resolves_item_name(self) -> None:
-        cmd = _make_cmd("use healing draught")
-        cmd._subverb, cmd._rest = "use", "healing draught"
-        self.assertEqual(cmd.resolve_action_args(), {"item_name": "healing draught"})
-
-    def test_use_item_on_ally_resolves_target_kwarg(self) -> None:
-        cmd = _make_cmd("use potion on Bob")
-        cmd._subverb, cmd._rest = "use", "potion on Bob"
-        with patch.object(
-            cmd, "_resolve_use_item_target", return_value={"ally_participant_id": 5}
-        ) as resolve_target:
-            kwargs = cmd.resolve_action_args()
-        resolve_target.assert_called_once_with("Bob")
-        self.assertEqual(kwargs, {"item_name": "potion", "ally_participant_id": 5})
-
-    def test_use_without_item_raises(self) -> None:
-        cmd = _make_cmd("use")
-        cmd._subverb, cmd._rest = "use", ""
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
-
-    def test_charge_resolves_opponent_and_technique(self) -> None:
-        cmd = _make_cmd("charge Orc with Strike")
-        cmd._subverb, cmd._rest = "charge", "Orc with Strike"
-        with (
-            patch.object(cmd, "_resolve_opponent_pk", return_value=9) as resolve_opp,
-            patch.object(cmd, "_find_technique_id", return_value=4) as resolve_tech,
-        ):
-            kwargs = cmd.resolve_action_args()
-        resolve_opp.assert_called_once_with("Orc")
-        resolve_tech.assert_called_once_with("Strike")
-        self.assertEqual(kwargs, {"opponent_id": 9, "technique_id": 4})
-
-    def test_charge_without_with_clause_raises(self) -> None:
-        cmd = _make_cmd("charge Orc")
-        cmd._subverb, cmd._rest = "charge", "Orc"
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
-
-    def test_charge_without_opponent_raises(self) -> None:
-        cmd = _make_cmd("charge with Strike")
-        cmd._subverb, cmd._rest = "charge", "with Strike"
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
-
-    def test_joust_resolves_technique_with_prefix(self) -> None:
-        cmd = _make_cmd("joust with Lance Strike")
-        cmd._subverb, cmd._rest = "joust", "with Lance Strike"
-        with patch.object(cmd, "_find_technique_id", return_value=6) as resolve_tech:
-            kwargs = cmd.resolve_action_args()
-        resolve_tech.assert_called_once_with("Lance Strike")
-        self.assertEqual(kwargs, {"technique_id": 6})
-
-    def test_joust_resolves_bare_technique(self) -> None:
-        cmd = _make_cmd("joust Lance Strike")
-        cmd._subverb, cmd._rest = "joust", "Lance Strike"
-        with patch.object(cmd, "_find_technique_id", return_value=6) as resolve_tech:
-            kwargs = cmd.resolve_action_args()
-        resolve_tech.assert_called_once_with("Lance Strike")
-        self.assertEqual(kwargs, {"technique_id": 6})
-
-    def test_joust_without_technique_raises(self) -> None:
-        cmd = _make_cmd("joust")
-        cmd._subverb, cmd._rest = "joust", ""
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
-
-    def test_engage_resolves_opponent_kwarg(self) -> None:
-        cmd = _make_cmd("engage Orc")
-        cmd._subverb, cmd._rest = "engage", "Orc"
-        with patch.object(cmd, "_resolve_opponent_pk", return_value=9) as resolve_opp:
-            kwargs = cmd.resolve_action_args()
-        resolve_opp.assert_called_once_with("Orc")
-        self.assertEqual(kwargs, {"opponent_id": 9})
-
-    def test_engage_without_opponent_raises(self) -> None:
-        cmd = _make_cmd("engage")
-        cmd._subverb, cmd._rest = "engage", ""
-        with self.assertRaises(CommandError):
-            cmd.resolve_action_args()
-
-    def test_disengage_takes_no_args(self) -> None:
-        cmd = _make_cmd("disengage")
-        cmd._subverb, cmd._rest = "disengage", ""
-        self.assertEqual(cmd.resolve_action_args(), {})
 
 
 def _slot(number: int, label: str) -> MagicMock:
@@ -380,7 +245,7 @@ def _match(number: int, participant_pk: int, name: str, technique: str) -> Combo
     return ComboSlotMatch(slot_number=number, participant=participant, action=action)
 
 
-class CmdCombatCombosListingTests(TestCase):
+class CombatCombosListingTests(TestCase):
     """``combat combos`` lists every slot of every combo taking shape (#3553)."""
 
     def _combo(self, name: str, *, bonus: int, bypass: bool) -> MagicMock:
@@ -391,7 +256,6 @@ class CmdCombatCombosListingTests(TestCase):
         return combo
 
     def test_lists_filled_and_open_slots_with_the_rider(self) -> None:
-        cmd = _make_cmd("combos")
         participant = MagicMock()
         participant.pk = 7
         participant.encounter.round_number = 2
@@ -412,14 +276,13 @@ class CmdCombatCombosListingTests(TestCase):
             known_by_participant=False,
         )
         with (
-            patch.object(cmd, "_combat_participant_or_none", return_value=participant),
+            patch.object(combat_status, "declaring_participant", return_value=participant),
             patch(
                 "world.combat.services.scan_round_combos", return_value=[partial, complete]
             ) as scan,
         ):
-            cmd.func()
+            text = "\n".join(combo_lines(MagicMock()))
         scan.assert_called_once_with(participant.encounter, 2)
-        text = cmd.caller.msg.call_args.args[0]
         self.assertIn("Combos this round", text)
         self.assertIn("Pincer (known): 1 of 2 slots filled; +7 damage", text)
         self.assertIn("  1. Attack - you (Firebolt)", text)
@@ -429,18 +292,16 @@ class CmdCombatCombosListingTests(TestCase):
         self.assertIn("  2. Attack - Bram (Cleave)", text)
 
     def test_nothing_taking_shape(self) -> None:
-        cmd = _make_cmd("combos")
         participant = MagicMock()
         participant.encounter.round_number = 1
         with (
-            patch.object(cmd, "_combat_participant_or_none", return_value=participant),
+            patch.object(combat_status, "declaring_participant", return_value=participant),
             patch("world.combat.services.scan_round_combos", return_value=[]),
         ):
-            cmd.func()
-        self.assertIn("No combos are taking shape", cmd.caller.msg.call_args.args[0])
+            lines = combo_lines(MagicMock())
+        self.assertIn("No combos are taking shape", lines[0])
 
     def test_outside_combat(self) -> None:
-        cmd = _make_cmd("combos")
-        with patch.object(cmd, "_combat_participant_or_none", return_value=None):
-            cmd.func()
-        self.assertIn("not currently declaring in combat", cmd.caller.msg.call_args.args[0])
+        with patch.object(combat_status, "declaring_participant", return_value=None):
+            lines = combo_lines(MagicMock())
+        self.assertIn("not currently declaring in combat", lines[0])

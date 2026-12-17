@@ -249,13 +249,13 @@ class TutorialChainJourneyE2ETests(TestCase):
 
         # `pick` on a solo beat steers to `resolve` (no GROUP_VOTE node exists
         # anywhere in this solo-only chain) — exercises the `pick` surface.
-        _run(self.pc, f"pick {instance_t1.pk} 1")
+        _run(self.pc, f"pick {instance_t1.pk} option=1")
         self.assertIn("resolve", _said(self.pc).lower())
 
         _run(self.pc, f"beat {instance_t1.pk}")  # the `beat` surface
         self.assertIn("1)", _said(self.pc))
 
-        _run(self.pc, f"resolve {instance_t1.pk} 1")
+        _run(self.pc, f"resolve {instance_t1.pk} option=1")
         instance_t1.refresh_from_db()
         # T1 now carries an explicit report_to_role (#3040 — a ROOM_TRIGGER
         # grant has no source_offer for report_to_role_for to fall back to),
@@ -267,7 +267,7 @@ class TutorialChainJourneyE2ETests(TestCase):
         # status transition.
         purse = get_or_create_purse(self.sheet)
         balance_before_report = purse.balance
-        _run(self.pc, f"report {instance_t1.pk} humble")
+        _run(self.pc, f"report {instance_t1.pk} style=humble")
         instance_t1.refresh_from_db()
         self.assertEqual(instance_t1.status, MissionStatus.COMPLETE)
         purse.refresh_from_db()
@@ -284,11 +284,11 @@ class TutorialChainJourneyE2ETests(TestCase):
         self.assertIsNotNone(instance_t2)
         self.assertEqual(instance_t2.template_id, self.t2.pk)
 
-        _run(self.pc, f"resolve {instance_t2.pk} 1")
+        _run(self.pc, f"resolve {instance_t2.pk} option=1")
         instance_t2.refresh_from_db()
         # Same #3040 fix as T1 — ENVIRONMENTAL_DETAIL carries no source_offer either.
         self.assertEqual(instance_t2.status, MissionStatus.RESOLVED)
-        _run(self.pc, f"report {instance_t2.pk} humble")
+        _run(self.pc, f"report {instance_t2.pk} style=humble")
         instance_t2.refresh_from_db()
         self.assertEqual(instance_t2.status, MissionStatus.COMPLETE)
 
@@ -328,7 +328,7 @@ class TutorialChainJourneyE2ETests(TestCase):
         # RESOLVED same as T4, not just templates with an explicit
         # report_to_role override.
         self.assertEqual(instance_t3.status, MissionStatus.RESOLVED)
-        _run(self.pc, f"report {instance_t3.pk} humble")  # the `report` surface
+        _run(self.pc, f"report {instance_t3.pk} style=humble")  # the `report` surface
         instance_t3.refresh_from_db()
         self.assertEqual(instance_t3.status, MissionStatus.COMPLETE)
 
@@ -349,12 +349,12 @@ class TutorialChainJourneyE2ETests(TestCase):
         )
         self.assertIsNotNone(instance_t4)
 
-        _run(self.pc, f"resolve {instance_t4.pk} 1")
+        _run(self.pc, f"resolve {instance_t4.pk} option=1")
         instance_t4.refresh_from_db()
         self.assertEqual(instance_t4.status, MissionStatus.RESOLVED)
 
         t5_offer = self._offer("Learn the loom's thread-work")
-        _run(self.pc, f"report {instance_t4.pk} humble")  # the `report` surface
+        _run(self.pc, f"report {instance_t4.pk} style=humble")  # the `report` surface
         instance_t4.refresh_from_db()
         self.assertEqual(instance_t4.status, MissionStatus.COMPLETE)
 
@@ -390,7 +390,7 @@ class TutorialChainJourneyE2ETests(TestCase):
 
         instance_t5.refresh_from_db()
         self.assertEqual(instance_t5.status, MissionStatus.RESOLVED)
-        _run(self.pc, f"report {instance_t5.pk} humble")  # the `report` surface
+        _run(self.pc, f"report {instance_t5.pk} style=humble")  # the `report` surface
         instance_t5.refresh_from_db()
         self.assertEqual(instance_t5.status, MissionStatus.COMPLETE)
 
@@ -431,7 +431,7 @@ class TutorialChainJourneyE2ETests(TestCase):
         self.assertEqual(instance_t6.status, MissionStatus.RESOLVED)
         # Still gated — has_completed_mission requires status=COMPLETE, not RESOLVED.
         self.assertFalse(template_visible_to(self.t7, self.pc, persona=persona))
-        _run(self.pc, f"report {instance_t6.pk} humble")  # the `report` surface
+        _run(self.pc, f"report {instance_t6.pk} style=humble")  # the `report` surface
         instance_t6.refresh_from_db()
         self.assertEqual(instance_t6.status, MissionStatus.COMPLETE)
 
@@ -465,10 +465,10 @@ class TutorialChainJourneyE2ETests(TestCase):
         self.assertIsNotNone(instance_t7)
         self.assertEqual(instance_t7.template_id, self.t7.pk)
 
-        _run(self.pc, f"resolve {instance_t7.pk} 1")
+        _run(self.pc, f"resolve {instance_t7.pk} option=1")
         instance_t7.refresh_from_db()
         self.assertEqual(instance_t7.status, MissionStatus.RESOLVED)
-        _run(self.pc, f"report {instance_t7.pk} humble")  # the `report` surface
+        _run(self.pc, f"report {instance_t7.pk} style=humble")  # the `report` surface
         instance_t7.refresh_from_db()
         self.assertEqual(instance_t7.status, MissionStatus.COMPLETE)
 

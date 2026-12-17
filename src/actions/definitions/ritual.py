@@ -23,9 +23,19 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.magic_shapes import OwnThread
+from actions.definitions.ritual_inputs import (
+    AFFINITY,
+    ANY_RESONANCE,
+    PERFORMABLE_RITUAL,
+    TRADITION,
+    HonoredFace,
+)
+from actions.definitions.row_inputs import RowByNumber
+from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -316,3 +326,201 @@ def _service_result_line(result: Any) -> str:
     if isinstance(result, ThreadImbueResult):
         return result.bonus_line
     return ""
+
+
+# -- the telnet verb of ``ritual``: perform one by name (#5350) ----------------------------------
+
+_TARGET_RESONANCE = "target_resonance"
+_HONORS_BOTH_GIVEN_MSG = (
+    "Give either deed=<deed> (to amplify an existing deed) or event=<event> "
+    "(to establish a new one), not both."
+)
+_HONORS_NEITHER_GIVEN_MSG = (
+    "Give either deed=<deed> (to amplify an existing deed) or event=<event> "
+    "(to establish a new one)."
+)
+_HONORS_DEED_TITLE_WITHOUT_EVENT_MSG = (
+    "name=<text> only makes sense together with event=<event> (establishing)."
+)
+_HONORS_AMPLIFY_USAGE = (
+    "Usage: ritual Rite of Honors honoree=<name> deed=<deed> title=<text> body=<text>"
+)
+_HONORS_ESTABLISH_USAGE = (
+    "Usage: ritual Rite of Honors honoree=<name> event=<event> name=<text> title=<text> body=<text>"
+)
+
+
+def _honors_inputs() -> dict[str, InputKind]:
+    from world.societies.models import LegendEntry, LegendEvent  # noqa: PLC0415
+
+    return {
+        "honoree": Record(HonoredFace(), optional=True),
+        "deed": Record(
+            RowByNumber(LegendEntry, lambda _actor: LegendEntry.objects.all()), optional=True
+        ),
+        "event": Record(
+            RowByNumber(LegendEvent, lambda _actor: LegendEvent.objects.all()), optional=True
+        ),
+        "name": sent_as("deed_title", Text(optional=True)),
+        "title": Text(optional=True),
+        "body": Text(optional=True),
+    }
+
+
+@dataclass
+class PerformNamedRitualAction(PerformRitualAction):
+    """Perform a ritual alone, by name, with what that ritual asks: a thread, a tradition, an
+    affinity, the resonances and amount of a retune, or the Rite of Honors' honoree and words."""
+
+    key: str = "perform_named_ritual"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ritual": Record(PERFORMABLE_RITUAL),
+        "thread": Record(OwnThread(), optional=True),
+        "tradition": Record(TRADITION, optional=True),
+        "affinity": Record(AFFINITY, optional=True),
+        "resonance": Record(ANY_RESONANCE, optional=True),
+        "from": Record(ANY_RESONANCE, optional=True),
+        "amount": Number(minimum=1, optional=True),
+        **_honors_inputs(),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.societies.honors import HONORS_SERVICE_PATH  # noqa: PLC0415
+
+        ritual = kwargs["ritual"]
+        if ritual.service_function_path == HONORS_SERVICE_PATH:
+            fields = self._honors_fields(kwargs)
+        else:
+            fields = self._service_fields(ritual, kwargs)
+        if isinstance(fields, ActionResult):
+            return fields
+        components = [
+            instance
+            for obj in actor.contents
+            if (instance := obj.item_instance_or_none) is not None
+        ]
+        return PerformRitualAction.execute(
+            self, actor, context, ritual=ritual, components_provided=components, **fields
+        )
+
+    # -- the Rite of Honors ----------------------------------------------------------------
+
+    @staticmethod
+    def _honors_fields(kwargs: dict[str, Any]) -> dict[str, Any] | ActionResult:
+        """The honors service's fields, refusing every mix of the rite's two forms.
+
+        Exactly one of ``deed`` (amplify an existing deed) or ``event`` (establish a new deed)
+        selects the form; giving both or neither is refused here, by name, before ``honor_deed``
+        runs (that service raises a plain ``ValueError`` for the same shape mistake).
+        """
+        deed, event = kwargs.get("deed"), kwargs.get("event")
+        if deed is not None and event is not None:
+            return ActionResult(success=False, message=_HONORS_BOTH_GIVEN_MSG)
+        if deed is None and event is None:
+            return ActionResult(success=False, message=_HONORS_NEITHER_GIVEN_MSG)
+        deed_title = (kwargs.get("name") or "").strip()
+        if deed_title and event is None:
+            return ActionResult(success=False, message=_HONORS_DEED_TITLE_WITHOUT_EVENT_MSG)
+        establishing = event is not None
+        usage = _HONORS_ESTABLISH_USAGE if establishing else _HONORS_AMPLIFY_USAGE
+        title = (kwargs.get("title") or "").strip()
+        body = (kwargs.get("body") or "").strip()
+        honoree = kwargs.get("honoree")
+        if honoree is None or not title or not body or (establishing and not deed_title):
+            return ActionResult(success=False, message=usage)
+        fields: dict[str, Any] = {
+            "honoree_persona": honoree,
+            "journal_title": title,
+            "journal_body": body,
+        }
+        if establishing:
+            return {**fields, "event": event, "deed_title": deed_title}
+        # The amplify call ignores ``honoree_persona`` (it honors whoever the deed belongs to),
+        # so a mismatched honoree would silently honor someone other than who was named.
+        if deed.persona_id != honoree.pk:
+            return ActionResult(
+                success=False,
+                message=(
+                    f"Deed #{deed.pk} belongs to {deed.persona.name}, not {honoree.name}. "
+                    "honoree= must name the deed's own persona."
+                ),
+            )
+        return {**fields, "deed": deed}
+
+    # -- every other ritual ----------------------------------------------------------------
+
+    @classmethod
+    def _service_fields(cls, ritual: Any, kwargs: dict[str, Any]) -> dict[str, Any] | ActionResult:
+        """The service's keyword arguments from what the line named."""
+        from world.magic.constants import is_imbuing_ritual  # noqa: PLC0415
+        from world.magic.services.thread_resonance import (  # noqa: PLC0415
+            THREAD_RESONANCE_SERVICE_PATH,
+        )
+
+        thread = kwargs.get("thread")
+        fields: dict[str, Any] = {}
+        for word, key in (
+            ("thread", "thread"),
+            ("tradition", "tradition"),
+            ("affinity", "target_affinity"),
+            ("amount", "amount"),
+            ("resonance", _TARGET_RESONANCE),
+        ):
+            if kwargs.get(word) is not None:
+                fields[key] = kwargs[word]
+        if ritual.service_function_path == THREAD_RESONANCE_SERVICE_PATH:
+            return cls._retune_fields(thread, kwargs, fields)
+        if thread is not None and is_imbuing_ritual(
+            name=ritual.name, service_function_path=ritual.service_function_path
+        ):
+            # The imbuing service takes ``resonance=``: the resonance that pays, the thread's
+            # leading one when none is named, as the web does.
+            fields["resonance"] = fields.pop(_TARGET_RESONANCE, None) or thread.resonance
+        return fields
+
+    @staticmethod
+    def _retune_fields(
+        thread: Any, kwargs: dict[str, Any], fields: dict[str, Any]
+    ) -> dict[str, Any] | ActionResult:
+        """The thread retune's fields, giving its syntax before dispatch when a thread or a
+        target is missing and listing where a thread can go when none is named."""
+        from world.magic.exceptions import ThreadResonanceChangeError  # noqa: PLC0415
+        from world.magic.services.thread_resonance import (  # noqa: PLC0415
+            options_sentence,
+            resolve_retune_amount,
+            thread_resonance_options,
+            thread_resonance_refusal,
+        )
+
+        if kwargs.get("from") is not None:
+            fields["from_resonance"] = kwargs["from"]
+        try:
+            amount = resolve_retune_amount(kwargs.get("amount"))
+        except ThreadResonanceChangeError as err:
+            return ActionResult(success=False, message=err.user_message)
+        if amount is not None:
+            fields["amount"] = amount
+        if thread is None:
+            msg = "Name the thread to move: thread=<thread>."
+            return ActionResult(success=False, message=msg)
+        if _TARGET_RESONANCE in fields:
+            return fields
+        refusal = thread_resonance_refusal(thread)
+        if refusal:
+            return ActionResult(success=False, message=refusal)
+        options = thread_resonance_options(
+            thread, fields.get("from_resonance"), fields.get("amount")
+        )
+        return ActionResult(
+            success=False,
+            message=(
+                "Name the resonance to move it to: resonance=<resonance>. "
+                f"{options_sentence(options, with_ids=True)}"
+            ),
+        )

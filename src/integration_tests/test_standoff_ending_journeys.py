@@ -59,9 +59,9 @@ from world.standoffs.models import CharacterStandoffProfile, StandoffConfig, Sta
 from world.standoffs.services.state import open_standoff
 from world.traits.factories import CheckOutcomeFactory
 
-TERMS_PREFIX = "standoff terms Spare Them (journey) "
+TERMS_PREFIX = "standoff terms Spare Them (journey) to "
 TERMS_LINE = f"{TERMS_PREFIX}Roadside Toughs"
-PRESS_LINE = "standoff press Hard Stare (journey) Roadside Toughs"
+PRESS_LINE = "standoff press Hard Stare (journey) on Roadside Toughs"
 
 
 class StandoffEndingBase(JourneyCase):
@@ -260,7 +260,7 @@ class OnlyTheEndingPays(StandoffEndingBase):
         self.assertFalse(self.deeds().exists())
         self.assertNoCredit()
         # The terms that settle the last band end it, and those pay.
-        self.say(self.success, "standoff terms Spare Them (journey) Hungry Wolves")
+        self.say(self.success, "standoff terms Spare Them (journey) to Hungry Wolves")
         self.assertEqual(self.earned(), 15)
         self.assertEqual(DramaticMomentTag.objects.filter(character_sheet=self.sheet).count(), 1)
         self.assertShownRow(self.corin, "Ysmay ends it with Spare Them (journey)")
@@ -291,7 +291,7 @@ class TwoCharactersOfOneAccountPayNothing(StandoffEndingBase):
             persona=maud.sheet_data.primary_persona,
         )
         self.say(self.success)  # the toughs settle; Maud's group is still live
-        self.say(self.success, "standoff terms Spare Them (journey) Maud")
+        self.say(self.success, "standoff terms Spare Them (journey) to Maud")
         self.assertEqual(
             self.encounter.standoff_groups.filter(state=StandoffGroupState.SETTLED).count(), 2
         )
@@ -384,7 +384,7 @@ class AnotherCharactersPressIsSuggestedForTheEnding(StandoffEndingBase):
     ) -> None:
         pressed = self.say(
             self.success,
-            "standoff press Commanding Presence (journey) Roadside Toughs",
+            "standoff press Commanding Presence (journey) on Roadside Toughs",
             who=self.corin,
         )
         self.assertIn("Success", pressed)

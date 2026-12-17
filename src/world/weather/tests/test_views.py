@@ -123,33 +123,33 @@ class WeatherConditionsApiTest(APITestCase):
 
 
 class TimeCommandHelperTests(APITestCase):
-    """CmdTime's celestial additions (#2845): server-clock line + night-only moon."""
+    """The time readout's celestial additions (#2845): server-clock line + night-only moon."""
 
     def test_server_time_line_renders_eastern(self):
-        from commands.weather import CmdTime
+        from actions.definitions import weather as time_readout
 
-        line = CmdTime._server_time_line()
+        line = time_readout.server_time_line()
         self.assertIn("Server time:", line)
         self.assertTrue("EST" in line or "EDT" in line)
 
     def test_moon_line_shown_at_night_only(self):
         from types import SimpleNamespace
 
-        from commands.weather import CmdTime
+        from actions.definitions import weather as time_readout
         from world.game_clock.constants import MoonPhase, TimePhase
 
         night = SimpleNamespace(phase=TimePhase.NIGHT, moon_phase=MoonPhase.FULL)
-        self.assertEqual(CmdTime._moon_lines(night), ["|wThe moon:|n Full Moon"])
+        self.assertEqual(time_readout.moon_lines(night), ["|wThe moon:|n Full Moon"])
         day = SimpleNamespace(phase=TimePhase.DAY, moon_phase=MoonPhase.FULL)
-        self.assertEqual(CmdTime._moon_lines(day), [])
+        self.assertEqual(time_readout.moon_lines(day), [])
         no_clock = SimpleNamespace(phase=None, moon_phase=None)
-        self.assertEqual(CmdTime._moon_lines(no_clock), [])
+        self.assertEqual(time_readout.moon_lines(no_clock), [])
 
     def test_time_line_names_the_month_in_the_game_calendar(self):
         """The IC date reads in the game's month names, not Gregorian ones (#4185)."""
         from types import SimpleNamespace
 
-        from commands.weather import CmdTime
+        from actions.definitions import weather as time_readout
         from world.game_clock.constants import Season, TimePhase
 
         conditions = SimpleNamespace(
@@ -158,6 +158,6 @@ class TimeCommandHelperTests(APITestCase):
             season=Season.SUMMER,
         )
         self.assertEqual(
-            CmdTime._time_line(conditions),
+            time_readout.time_line(conditions),
             "|wIt is Day in Summer — 12:05, the 15th of the Month of Enduring, Year 1010.|n",
         )

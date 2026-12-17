@@ -26,7 +26,7 @@ from world.checks.services import (
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import ExtraTraitTerm
 from world.conditions.factories import CapabilityTypeFactory
-from world.conditions.services import get_effective_capability_value
+from world.conditions.services import get_effective_capability_level
 from world.fatigue.constants import EffortLevel
 from world.progression.models import WeeklySkillUsage
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory, ensure_check_rank
@@ -181,8 +181,8 @@ class ExtraTraitTermTests(TestCase):
         term = self._term(self.skill)
 
         with patch(
-            "world.conditions.services.get_effective_capability_value",
-            wraps=get_effective_capability_value,
+            "world.conditions.services.get_effective_capability_level",
+            wraps=get_effective_capability_level,
         ) as oracle:
             perform_check(self.character, check_type, extra_traits=[term])
             roll_ctx = oracle.call_args.kwargs["action_ctx"]

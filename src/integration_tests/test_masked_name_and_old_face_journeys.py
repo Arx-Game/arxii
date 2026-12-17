@@ -10,11 +10,12 @@ task is the exception: its mark need not be present, so it may name a face not w
 from django.test import tag
 
 from actions.factories import ActionTemplateFactory
-from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase
+from integration_tests.test_look_and_glance_journeys import DESCRIPTION, _LookCase
 from world.societies.factories import OrganizationFactory
 
-# challenge, rally and send_away have their own line for somebody elsewhere, and read as
-# that (``OldFaceReadsAsElsewhereJourneyTests``). Study answers with the look's line.
+# challenge and rally have their own line for somebody elsewhere, and read as
+# that (``OldFaceReadsAsElsewhereJourneyTests``). A look, a study and a persuade name what was
+# sent, as every input does.
 FOX_ACTIONS = ("persuade", "study")
 
 
@@ -25,11 +26,11 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
         super().setUp()
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
 
-    def test_every_action_aimed_at_the_mask_gets_the_look_refusal(self) -> None:
+    def test_every_action_aimed_at_the_mask_refuses_as_for_a_face_that_is_not_here(self) -> None:
         for key in ("look", *FOX_ACTIONS):
             result = self.web(self.wren, key, target_persona_id=self.mask.pk).detail
             self.assertFalse(result.success, key)
-            self.assertEqual(result.message, NOT_VISIBLE_LINE, key)
+            self.assertEqual(result.message, f"'{self.mask.pk}' not found.", key)
             self.assertFalse(result.data, key)
 
     def test_an_invitation_to_an_organization_reads_the_mask_as_somebody_elsewhere(self) -> None:
@@ -37,10 +38,7 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
         result = self.web(
             self.wren, "org_invite", target_persona_id=self.mask.pk, organization_id=organization.pk
         ).detail
-        self.assertEqual(
-            (result.success, result.message),
-            (False, "You must be in the same room to invite someone."),
-        )
+        self.assertEqual((result.success, result.message), (False, f"'{self.mask.pk}' not found."))
 
 
 @tag("regression")
@@ -54,8 +52,13 @@ class OldFaceReadsAsElsewhereJourneyTests(_LookCase):
         self.away = ash.sheet_data.primary_persona
 
     def answer(self, key: str, **kwargs: int) -> tuple[bool, str | None, object]:
+        """What the action said, with the id sent written as ``<id>``: an input's not-found line
+        quotes what the client sent, and the two ids sent here differ."""
         result = self.web(self.wren, key, **kwargs).detail
-        return result.success, result.message, result.data or None
+        message = result.message
+        for sent in kwargs.values():
+            message = message and message.replace(f"'{sent}'", "'<id>'")
+        return result.success, message, result.data or None
 
     def test_every_action_answers_both_alike(self) -> None:
         for key in ("study", "challenge", "rally", "send_away"):
@@ -81,7 +84,9 @@ class OldFaceReadsAsElsewhereJourneyTests(_LookCase):
         for persona_id in (999999, self.away.pk, self.mask.pk):
             with self.subTest(persona_id=persona_id):
                 reply = sent(persona_id)
-                self.assertEqual((reply["success"], reply["message"]), (False, NOT_VISIBLE_LINE))
+                self.assertEqual(
+                    (reply["success"], reply["message"]), (False, f"'{persona_id}' not found.")
+                )
         # Somebody standing here is rolled against, and the reply reaches the browser.
         self.assertFalse(sent(self.rook_sheet.primary_persona.pk)["deferred"])
 
@@ -92,11 +97,12 @@ class RealNameJourneyTests(_LookCase):
     def test_a_real_name_finds_nobody_and_the_name_of_the_mask_finds_him(self) -> None:
         for line in ("look rook", "look roo", "glance rook"):
             typed = line.split(maxsplit=1)[1]
-            self.assertEqual(self.told(line), f"Could not find '{typed}'.", line)
+            # A look and a glance answer in the shared line.
+            self.assertEqual(self.told(line), f"'{typed}' not found.", line)
         self.assertIn(DESCRIPTION, self.told("look stag mask"))
 
     def test_taking_the_mask_off_swaps_which_name_answers(self) -> None:
         own = self.rook_sheet.primary_persona
         self.web(self.rook, "set_active_persona", persona_id=own.pk)
-        self.assertEqual(self.told("look stag mask"), "Could not find 'stag mask'.")
-        self.assertNotIn("Could not find", self.told("look rook"))
+        self.assertEqual(self.told("look stag mask"), "'stag mask' not found.")
+        self.assertNotIn("not found", self.told("look rook"))

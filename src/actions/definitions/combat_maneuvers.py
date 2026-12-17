@@ -17,12 +17,27 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.fight_shapes import ActiveAlly, ActiveOpponent, StrikeableThing
+from actions.definitions.magic_shapes import AnyResonance
+from actions.definitions.maneuver_inputs import (
+    AnyFighter,
+    RedirectDestination,
+    StrikeWeapon,
+    combo_named,
+    destination_wire,
+    fighter_wire,
+    item_wire,
+    soulfray_wire,
+    weapon_wire,
+)
+from actions.inputs.kinds import Flag, IdUnder, InputKind, Record, Target, Text, Tool
+from actions.inputs.shapes import Carried, KnownTechnique
 from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionContext, ActionResult, TargetType
 
@@ -122,8 +137,7 @@ def _resolve_opponent(
 def _resolve_object(object_id: int | None) -> ObjectDB | None:
     """Resolve an ObjectDB pk (#2210 redirect_object_target_id) to an instance.
 
-    The REST dispatch path passes raw ids straight to ``execute()`` (see
-    ``objectdb_target_kwargs`` note, actions/CLAUDE.md) — this is the id
+    The REST dispatch path passes raw ids straight to ``execute()`` — this is the id
     resolver both the telnet command and web dispatch converge on.
     """
     if object_id is None:
@@ -205,6 +219,12 @@ class CoverAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(
+            ActiveAlly(), kwarg_for_web="ally_participant_id", wire=IdUnder("ally_participant_id")
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -240,6 +260,23 @@ class InterposeAction(Action):
     category: str = "combat"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(
+            ActiveAlly(),
+            optional=True,
+            kwarg_for_web="ally_participant_id",
+            wire=IdUnder("ally_participant_id"),
+        ),
+        "technique": Tool(
+            KnownTechnique(),
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
+        "destination": Target(RedirectDestination(), optional=True, wire=destination_wire),
+        "soulfray": Flag(wire=soulfray_wire),
+    }
 
     def execute(  # noqa: PLR0913
         self,
@@ -298,6 +335,15 @@ class ChargeAction(Action):
     category: str = "combat"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        ),
+        "technique": Tool(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
+    }
 
     def execute(
         self,
@@ -387,6 +433,21 @@ class StrikeAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        ),
+        "weapon": Tool(StrikeWeapon(), optional=True, kwarg_for_web="weapon_id", wire=weapon_wire),
+        "technique": Tool(
+            KnownTechnique(),
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
+        "thrown": Flag(),
+        "soulfray": Flag(wire=soulfray_wire),
+    }
+
     def execute(  # noqa: PLR0913 - the Strike's picks arrive as kwargs
         self,
         actor: ObjectDB,
@@ -433,6 +494,59 @@ class StrikeAction(Action):
 
 
 @dataclass
+class StrikeThingAction(Action):
+    """Declare a Strike at a thing that can take damage (#5350): a conjured wall, a door.
+
+    ``thing_id`` names it; ``weapon_id`` (web) or ``weapon_name`` (telnet) names one of the
+    actor's equipped weapons, and neither means bare hands. A thing makes no defense roll, so
+    the round resolves the blow's damage into the thing's pool; the strike that empties it
+    breaks it. Wraps ``declare_strike_thing``; the Strike is the round's one action.
+    """
+
+    key: str = "combat_strike_thing"
+    name: str = "Strike a thing"
+    icon: str = "hammer"
+    category: str = "combat"
+    action_category: ActionCategory = ActionCategory.PHYSICAL
+    target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "thing": Target(StrikeableThing(), kwarg_for_web="thing_id", wire=IdUnder("thing_id")),
+        "weapon": Tool(StrikeWeapon(), optional=True, kwarg_for_web="weapon_id", wire=weapon_wire),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        thing_id: int | None = None,
+        weapon_id: int | None = None,
+        weapon_name: str | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.combat.services import declare_strike_thing  # noqa: PLC0415
+        from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+        participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
+        if participant is None:
+            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+        thing = _resolve_object(id_kwarg(thing_id))
+        if thing is None:
+            return ActionResult(success=False, message="There is nothing like that to strike.")
+        item = _resolve_strike_item(actor, weapon_id, weapon_name)
+        if item is False:
+            return ActionResult(success=False, message="You have no such weapon equipped.")
+        try:
+            declare_strike_thing(participant, thing, item)
+        except ValueError as err:
+            return ActionResult(success=False, message=str(err))
+        weapon = item.display_name if item is not None else "bare hands"
+        return ActionResult(
+            success=True, message=f"You ready a strike at {thing.key} with your {weapon}."
+        )
+
+
+@dataclass
 class AwaitOpeningAction(Action):
     """Declare a waiting strike: hold a melee technique for an enemy's approach (#4608).
 
@@ -446,6 +560,13 @@ class AwaitOpeningAction(Action):
     category: str = "combat"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "technique": Tool(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        ),
+        "soulfray": Flag(wire=soulfray_wire),
+    }
 
     def execute(
         self,
@@ -494,6 +615,12 @@ class JoustAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "technique": Tool(
+            KnownTechnique(), kwarg_for_web="technique_id", wire=IdUnder("technique_id")
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -527,6 +654,12 @@ class SuccorAction(Action):
     category: str = "combat"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(
+            ActiveAlly(), kwarg_for_web="ally_participant_id", wire=IdUnder("ally_participant_id")
+        )
+    }
 
     def execute(
         self,
@@ -562,7 +695,7 @@ def _resolve_held_item_instance(
 
     ``item_instance_id`` (web) is looked up directly; ``item_name`` (telnet) is
     resolved by searching only the actor's own held items -- mirrors ``CmdUse``'s
-    ``self.search_or_raise`` (``evennia_overrides/items.py``), but scoped to
+    held-item input (``evennia_overrides/items.py``), but scoped to
     ``location=actor`` rather than the room+inventory default, since a used item
     must be held. Returns ``None`` when nothing resolves; actual possession is
     re-validated by ``declare_use_item``.
@@ -600,6 +733,11 @@ class UseItemManeuverAction(Action):
     category: str = "combat"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Tool(Carried(), optional=True, wire=item_wire),
+        "who": Target(AnyFighter(), optional=True, wire=fighter_wire),
+    }
 
     def execute(  # noqa: PLR0913
         self,
@@ -698,6 +836,10 @@ class UpgradeComboAction(Action):
     icon: str = "layers"
     category: str = "combat"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "combo": Record(combo_named(), kwarg_for_web="combo_id", wire=IdUnder("combo_id"))
+    }
 
     def execute(
         self,
@@ -885,6 +1027,12 @@ class EngageAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -976,6 +1124,15 @@ class DigDeepAction(Action):
     action_category: ActionCategory = ActionCategory.MENTAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "resonance": Record(
+            AnyResonance(),
+            optional=True,
+            kwarg_for_web="resonance_id",
+            wire=IdUnder("resonance_id"),
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -1028,6 +1185,12 @@ class DemoralizeAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -1061,6 +1224,12 @@ class ParleyAction(Action):
     category: str = "combat"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
+    }
 
     def execute(
         self,
@@ -1100,6 +1269,12 @@ class MarkAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "opponent": Target(
+            ActiveOpponent(), kwarg_for_web="opponent_id", wire=IdUnder("opponent_id")
+        )
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -1124,6 +1299,9 @@ class MarkAction(Action):
 
 
 _DODGE_KWARG = "dodge"
+# ``dodge off`` turns magic off in defense; ``dodge here`` dodges in place.
+_DODGE_OFF_WORD = "off"
+_DODGE_HERE_WORD = "here"
 _NO_DODGE_MSG = "Nothing you have lets you dodge."
 _DODGE_OFF_MSG = "Your magic won't help you defend until you turn it on again."
 _DODGE_IN_PLACE_MSG = "If you're attacked, you'll dodge in place."
@@ -1152,6 +1330,8 @@ class DodgePlanAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"place": Text(optional=True)}
+
     def execute(
         self,
         actor: ObjectDB,
@@ -1168,6 +1348,11 @@ class DodgePlanAction(Action):
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
             return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+        typed_place = (kwargs.get("place") or "").strip().lower()
+        if typed_place == _DODGE_OFF_WORD:
+            kwargs = {**kwargs, _DODGE_KWARG: False}
+        elif typed_place == _DODGE_HERE_WORD:
+            kwargs = {**kwargs, "place": ""}
         if _DODGE_KWARG in kwargs and not truthy_kwarg(kwargs[_DODGE_KWARG]):
             participant.dodge_enabled = False
             participant.dodge_landing = None

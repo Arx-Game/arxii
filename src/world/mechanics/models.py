@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -19,6 +20,7 @@ from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.testing import register_test_cache_flusher
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
@@ -52,6 +54,7 @@ from world.mechanics.constants import (
     ManeuverEffectKey,
     PropertyHolder,
     ResolutionType,
+    WayOfPerceiving,
 )
 from world.scenes.action_constants import (
     DIFFICULTY_BAND_SHIFT_TENTHS,
@@ -1208,7 +1211,7 @@ class CharacterModifierQuerySet(ArxSharedMemoryQuerySet):
         return lookup
 
 
-class CharacterModifier(SharedMemoryModel):
+class CharacterModifier(PopsParentRowsMixin, SharedMemoryModel):
     """Actual modifier value on a character, with source tracking.
 
     Modifiers from various sources (distinctions, equipment, conditions) are
@@ -1255,6 +1258,10 @@ class CharacterModifier(SharedMemoryModel):
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = CharacterModifierQuerySet.as_manager()  # type: ignore[assignment]
+
+    # The sheet's ``cached_modifiers`` list (#5350): this row's save and delete, a queryset or
+    # cascade delete (a ``ModifierSource`` delete reaches it) and a bulk write all drop it.
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_modifiers")]
 
     class Meta:
         verbose_name = "Character modifier"
@@ -1325,11 +1332,15 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     ) -> "PrerequisiteEvaluation":
         """Evaluate this prerequisite against the current game state.
 
-        The holder's value is its stored ``ObjectProperty`` value, or 1 when an active
-        condition on it grants the property (its template's or its current stage's
-        ``properties``, #4811), whichever is higher. A granted property carries no
-        magnitude, so it meets a presence check (minimum 1) and nothing above it.
+        The holder's value is what the one property reader reports
+        (``world.mechanics.property_reader``): its stored ``ObjectProperty`` value, a tag on
+        its active persona, or an active condition that grants the property (#4811), whichever
+        is highest. A granted property carries no magnitude, so it meets a presence check
+        (minimum 1) and nothing above it.
         """
+        from actions.errors import REASON_TEMPLATES, property_refusal  # noqa: PLC0415
+        from actions.inputs.shapes import label_of  # noqa: PLC0415
+        from world.mechanics.property_reader import NO_PROPERTY, read_property  # noqa: PLC0415
         from world.mechanics.types import PrerequisiteEvaluation  # noqa: PLC0415
 
         entity_map = {
@@ -1339,51 +1350,19 @@ class Prerequisite(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         }
         entity = entity_map[self.property_holder]
 
-        obj_prop = ObjectProperty.objects.filter(
-            object=entity,
-            property=self.property,
-        ).first()
-        value = obj_prop.value if obj_prop is not None else None
-        if (value is None or value < self.minimum_value) and self._granted_by_condition(entity):
-            value = max(value or 0, 1)
+        reading = read_property(entity, self.property) if entity is not None else NO_PROPERTY
+        if reading.value >= max(self.minimum_value, 1):
+            return PrerequisiteEvaluation(met=True)
 
-        if value is None:
-            return PrerequisiteEvaluation(
-                met=False,
-                reason=(f"Requires {self.property.name} on {self.get_property_holder_display()}"),
-            )
-
-        if value < self.minimum_value:
-            return PrerequisiteEvaluation(
-                met=False,
-                reason=(
-                    f"Requires {self.property.name} >="
-                    f" {self.minimum_value} on"
-                    f" {self.get_property_holder_display()}"
-                    f" (current: {value})"
-                ),
-            )
-
-        return PrerequisiteEvaluation(met=True)
-
-    def _granted_by_condition(
-        self,
-        entity: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - the holder evaluate() resolved
-    ) -> bool:
-        """True when an active condition on ``entity`` grants this property, in one query.
-
-        Reads the template's and the current stage's ``properties`` together, with the
-        conditions app's notion of active (unsuppressed, not past an in-game expiry).
-        """
-        if entity is None:
-            return False
-        from world.conditions.services import _active_matching_instances  # noqa: PLC0415
-
-        return _active_matching_instances(
-            [entity],
-            models.Q(condition__properties=self.property)
-            | models.Q(current_stage__properties=self.property),
-        ).exists()
+        # The words the picker and the typed refusal use for the same miss (#5350).
+        reason, values = property_refusal(
+            label_of(entity) if entity is not None else self.get_property_holder_display(),
+            self.property.name,
+            self.minimum_value,
+            reading.value,
+            shows=reading.shows,
+        )
+        return PrerequisiteEvaluation(met=False, reason=REASON_TEMPLATES[reason].format(**values))
 
 
 class PropertyCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
@@ -1466,8 +1445,14 @@ class ChallengeTemplateProperty(RelatedCacheClearingMixin, SharedMemoryModel):
         return f"{self.challenge_template.name}: {self.property.name} ({self.value})"
 
 
-class ObjectProperty(SharedMemoryModel):
+class ObjectProperty(PopsParentRowsMixin, SharedMemoryModel):
     """Runtime property attachment on any game object."""
+
+    # The object's ``cached_object_properties`` list (#5350): its save and delete, a queryset
+    # or cascade delete and a bulk write all drop it.
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("object", "cached_object_properties"),
+    ]
 
     # ObjectDB by design (#2608)  noqa: OBJECTDB_FIELD
     # Affordances (flammable, volatile, aerial) attach to any physical object —
@@ -1592,6 +1577,73 @@ class PropertyDetonation(SharedMemoryModel):
         return f"{self.property.name} (volatile)"
 
 
+class PropertyDurability(SharedMemoryModel):
+    """Marks a Property as "tough": a thing holding it can be struck and broken (#5350).
+
+    A thing is tough when it holds an ``ObjectProperty`` whose ``property`` has this row.
+    The ``ObjectProperty.value`` is its toughness level; its pool is that level's HEALTH
+    lane value. ``resistance_profile`` adds levels against a damage type, or against area
+    strikes, the way a creature's profile does.
+    """
+
+    property = models.OneToOneField(
+        Property,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="durability",
+    )
+    resistance_profile = models.ForeignKey(
+        "arxii.ResistanceProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="durable_properties",
+        help_text="Levels this kind of thing adds or loses against a damage type.",
+    )
+    default_level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Set only on the one default property: the toughness level of a thing that holds "
+            "no durable property of its own."
+        ),
+    )
+    repair_threshold = models.PositiveIntegerField(
+        default=500,
+        validators=[MinValueValidator(1)],
+        help_text="Progress a project to repair damage to a thing of this kind must be funded to.",
+    )
+    repair_days = models.PositiveSmallIntegerField(
+        default=14,
+        validators=[MinValueValidator(1)],
+        help_text="Days a repair project of this kind has before it lapses unfinished.",
+    )
+
+    def __str__(self) -> str:
+        return f"{self.property.name} (durable)"
+
+
+class ObjectDamage(SharedMemoryModel):
+    """The damage a struck thing has taken into its pool (#5350).
+
+    One row per struck object, made on its first blow. ``broken_at`` is set when the pool
+    empties; a repair project clears both.
+    """
+
+    # Any object can be struck: a door, a wall, a vase.  noqa: OBJECTDB_FIELD
+    objectdb = models.OneToOneField(
+        OBJECTDB_MODEL,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="object_damage",
+    )
+    damage_taken = models.PositiveIntegerField(default=0)
+    broken_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.damage_taken} damage on object {self.objectdb_id}"
+
+
 class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """
     Pure eligibility record: Capability + Property = 'you can attempt this'.
@@ -1604,6 +1656,9 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     (``way_of_moving``), or dodges attacks automatically (``dodges``), landing by
     ``way_of_moving``. A null ``target_property`` means anywhere she moves; challenge
     matching never offers such an application (it has nothing to aim at).
+
+    It also says what a capability means for perceiving (#5350): a source that matches it
+    perceives this way (``way_of_perceiving``), by sight or by following speech.
     """
 
     name = models.CharField(max_length=100)
@@ -1656,6 +1711,19 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "moving."
         ),
     )
+    way_of_perceiving = models.CharField(
+        max_length=20,
+        choices=WayOfPerceiving.choices,
+        blank=True,
+        default="",
+        db_default="",
+        help_text=(
+            "How a source matching this perceives (#5350). Sees: it sees the room, so it "
+            "satisfies look as sight does. Follows speech: it stands in for hearing, so a "
+            "listener who cannot hear still follows what is said (lip reading, mind reading). "
+            "Blank: not about perceiving."
+        ),
+    )
     dodges = models.BooleanField(
         default=False,
         help_text=(
@@ -1682,12 +1750,13 @@ class Application(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 name="application_unique_cap_name_anywhere",
             ),
             # A null target means "anywhere she moves", so it is only meaningful for an
-            # application about moving (#5066).
+            # application about moving (#5066), or about perceiving (#5350).
             models.CheckConstraint(
                 condition=models.Q(target_property__isnull=False)
                 | ~models.Q(way_of_moving="")
+                | ~models.Q(way_of_perceiving="")
                 | models.Q(dodges=True),
-                name="application_anywhere_only_for_moving",
+                name="application_anywhere_only_for_moving_or_perceiving",
             ),
         ]
 
@@ -1883,6 +1952,24 @@ class ChallengeTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         through="ChallengeTemplateConsequence",
         related_name="challenge_templates",
         blank=True,
+    )
+    once_per_scene = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "A character may attempt this challenge once a scene: a second attempt in the same "
+            "scene is refused, and the next scene allows one again. Set it where a second try "
+            "would let a player fish for what the roll reveals or changes. The limit is each "
+            "character's own, never shared, and is kept in memory like a cooldown."
+        ),
+    )
+    once_ever = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "A character may attempt this challenge once: any later attempt by the same "
+            "character is refused. The limit is each character's own, never shared."
+        ),
     )
 
     objects = NaturalKeyManager()
@@ -2422,14 +2509,6 @@ class CharacterChallengeRecord(SharedMemoryModel):
         related_name="challenge_records",
     )
     resolved_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["character", "challenge_instance"],
-                name="character_challenge_record_unique",
-            ),
-        ]
 
     def __str__(self) -> str:
         return f"{self.character.db_key} resolved {self.challenge_instance}"

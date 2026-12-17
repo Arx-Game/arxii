@@ -13,10 +13,15 @@ Changing the ritual's picks after the free first setup: telnet (``ritual attune`
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.types import ActionResult, TargetType
+from actions.definitions.ritual_inputs import ResonanceOrNone, WaitingRitual
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
+from actions.inputs.kinds import InputKind, Record, Target
+from actions.inputs.shapes import PersonSeen
+from actions.types import ActionResult, TargetType, character_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -124,3 +129,148 @@ class AttuneAnimaRitualAction(Action):
         except (AnimaRitualPickError, ResonanceInsufficient) as err:
             return ActionResult(success=False, message=err.user_message)
         return ActionResult(success=True, message=result.message, data={"changed": result.changed})
+
+
+# -- the telnet verbs of ``ritual`` that belong to the anima ritual (#5350) ---------------------
+
+_NEEDS_IDENTITY = "You and your partner both need a character identity."
+_NEEDS_ANOTHER = "Name someone else to take part in your ritual."
+
+
+@dataclass
+class AskAnimaPartnerAction(Action):
+    """Ask someone in the scene to take part in your personal anima ritual, which is never done
+    alone (#5181, #5280).
+
+    Opens the same consent request the web scene-action menu opens, then tells the partner what
+    is asked, what it will do to their fatigue, and how to answer. A partner who is an NPC
+    answers at once, so is not asked.
+    """
+
+    key: str = "ask_anima_partner"
+    name: str = "Ask for a partner"
+    icon: str = "sparkles"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SINGLE
+
+    inputs: ClassVar[dict[str, InputKind]] = {"partner": Target(PersonSeen())}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from django.core.exceptions import ObjectDoesNotExist, ValidationError  # noqa: PLC0415
+
+        from world.magic.services.anima_ritual_action import (  # noqa: PLC0415
+            ritual_consent_sentence,
+            start_partner_ritual,
+        )
+        from world.magic.services.soul_tether import send_stored_notice  # noqa: PLC0415
+        from world.scenes.action_constants import ActionRequestStatus  # noqa: PLC0415
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        scene = get_active_scene(actor.location)
+        if scene is None:
+            return cannot_now(RefusalReason.NO_SCENE)
+        partner = character_of(kwargs["partner"])
+        if partner == actor:
+            return ActionResult(success=False, message=_NEEDS_ANOTHER)
+        sheets = (actor.character_sheet, partner.character_sheet)
+        if None in sheets:
+            return ActionResult(success=False, message=_NEEDS_IDENTITY)
+        try:
+            initiator_persona = active_persona_for_sheet(sheets[0])
+            target_persona = active_persona_for_sheet(sheets[1])
+        except ObjectDoesNotExist:
+            return ActionResult(success=False, message=_NEEDS_IDENTITY)
+        try:
+            request = start_partner_ritual(
+                scene=scene, initiator_persona=initiator_persona, target_persona=target_persona
+            )
+        except ValidationError as err:
+            return ActionResult(success=False, message="; ".join(err.messages))
+        if request.status != ActionRequestStatus.PENDING:
+            return ActionResult(success=True, message="")
+        sentence = ritual_consent_sentence(request)
+        asked = f"{initiator_persona.name} asks you to take part in their ritual."
+        how = f"Type |waccept {request.pk}|n to agree or |wdeny {request.pk}|n to refuse."
+        # Stored, as the ritual's result lines are: a partner who is offline reads it at login.
+        send_stored_notice(
+            sheets[1],
+            " ".join(part for part in (asked, sentence, how) if part),
+            ooc_note="Anima ritual request",
+        )
+        return ActionResult(
+            success=True,
+            message=(
+                f"You ask {target_persona.name} to take part in your ritual. "
+                f"Awaiting their response (request #{request.pk})."
+            ),
+        )
+
+
+@dataclass
+class AttuneRitualPicksAction(AttuneAnimaRitualAction):
+    """Pay to change the two resonances your anima ritual grows: a name or number for each, or
+    ``none`` for an empty slot."""
+
+    key: str = "attune_ritual_picks"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "primal": Record(ResonanceOrNone()),
+        "outward": Record(ResonanceOrNone()),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return AttuneAnimaRitualAction.execute(
+            self,
+            actor,
+            context,
+            primal_resonance_id=kwargs["primal"].pk,
+            outward_resonance_id=kwargs["outward"].pk,
+        )
+
+
+@dataclass
+class _AnswerWaitingRitualAction(EndorseAnimaRitualAction):
+    """Answer the newest ritual of a performer that waits for your answer."""
+
+    inputs: ClassVar[dict[str, InputKind]] = {"performer": Record(WaitingRitual())}
+    endorsing: ClassVar[bool] = False
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        return EndorseAnimaRitualAction.execute(
+            self,
+            actor,
+            context,
+            performance_id=kwargs["performer"].pk,
+            endorse=self.endorsing,
+        )
+
+
+@dataclass
+class EndorseWaitingRitualAction(_AnswerWaitingRitualAction):
+    """Say the ritual took hold of you: the performer's outward resonance grows."""
+
+    key: str = "endorse_waiting_ritual"
+    endorsing: ClassVar[bool] = True
+
+
+@dataclass
+class WithholdWaitingRitualAction(_AnswerWaitingRitualAction):
+    """Say the ritual did not take hold of you."""
+
+    key: str = "withhold_waiting_ritual"

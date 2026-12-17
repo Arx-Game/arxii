@@ -1,158 +1,45 @@
-"""Telnet bulletin board command (#3286).
+"""Telnet bulletin board command (#3286, #5350).
 
-One ``board`` command, scoped to the LOCATION board in the caller's current
-room — the telnet parity surface for a play verb (org boards are read/posted
-from the web OrgPage Board tab; the underlying Actions are shared either
-way). No business logic here: parse, resolve, call ``action.run()``.
+One ``board`` command, scoped to the LOCATION board in the caller's current room: the telnet
+parity surface for a play verb (org boards are read and posted from the web OrgPage Board tab;
+the underlying Actions are shared either way). The lines are read against the actions' inputs.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
+from actions.definitions.boards import (
+    ListBoardAction,
+    PostToBoardAction,
+    ReadBoardPostAction,
+    RemoveBoardPostAction,
+)
 from commands.command import ArxCommand
-from commands.exceptions import CommandError
-
-if TYPE_CHECKING:
-    from world.boards.models import Board, BoardPost
+from commands.syntax.forms import Form
 
 
 class CmdBoard(ArxCommand):
     """Read and post to the notice board in your current room.
 
-    Syntax:
-        board
-        board read <#>
-        board post <title>=<body>
-        board remove <#>
+    ``board`` lists the notices, ``board read <number>`` shows one, ``board remove <number>``
+    takes one down, and ``board post <title> body=<body>`` pins a new one.
     """
 
     key = "board"
     locks = "cmd:all()"
-    action = None  # routes to multiple actions
+    forms = (
+        Form("", ListBoardAction),
+        Form("<post>", ReadBoardPostAction, sub_verb="read"),
+        Form("<post>", RemoveBoardPostAction, sub_verb="remove"),
+    )
 
-    def func(self) -> None:
-        try:
-            self._dispatch()
-        except CommandError as err:
-            self.msg(str(err))
 
-    def _dispatch(self) -> None:
-        args = (self.args or "").strip()
-        if not args:
-            self._list()
-            return
-        tokens = args.split(None, 1)
-        first = tokens[0].lower()
-        rest = tokens[1] if len(tokens) > 1 else ""
+class CmdBoardPost(ArxCommand):
+    """Pin a notice to the board in your current room.
 
-        if first == "read":  # noqa: STRING_LITERAL
-            self._read(rest.strip())
-        elif first == "post":  # noqa: STRING_LITERAL
-            self._post(rest)
-        elif first == "remove":  # noqa: STRING_LITERAL
-            self._remove(rest.strip())
-        else:
-            msg = "Usage: board [read <#>|post <title>=<body>|remove <#>]"
-            raise CommandError(msg)
+    The title is what follows ``board post``, and ``body=`` carries the notice itself.
+    """
 
-    # ------------------------------------------------------------------
-    # Resolution helpers
-
-    def _current_board(self) -> Board:
-        from world.areas.services import get_room_profile  # noqa: PLC0415
-        from world.room_features.constants import RoomFeatureServiceStrategy  # noqa: PLC0415
-        from world.room_features.services import active_hub_feature  # noqa: PLC0415
-
-        location = self.caller.location
-        if location is None:
-            msg = "You're not anywhere."
-            raise CommandError(msg)
-        room_profile = get_room_profile(location)
-        hub = active_hub_feature(room_profile)
-        if (
-            hub is None
-            or hub.feature_kind.service_strategy != RoomFeatureServiceStrategy.NOTICE_BOARD
-        ):
-            msg = "There is no board here."
-            raise CommandError(msg)
-
-        from world.boards.services import get_or_create_location_board  # noqa: PLC0415
-
-        return get_or_create_location_board(room_profile)
-
-    def _visible_posts(self, board: Board) -> list[BoardPost]:
-        from world.boards.services import (  # noqa: PLC0415
-            exclude_blocked_and_muted_board_authors,
-            visible_posts_for_board,
-        )
-
-        posts = visible_posts_for_board(board)
-        account = self.caller.account
-        posts = exclude_blocked_and_muted_board_authors(posts, viewer_account=account)
-        return list(posts)
-
-    def _resolve_index(self, board: Board, token: str) -> BoardPost:
-        if not token.isdigit():
-            msg = "Which posting? Use a number from the board listing."
-            raise CommandError(msg)
-        posts = self._visible_posts(board)
-        index = int(token)
-        if index < 1 or index > len(posts):
-            msg = "No posting with that number."
-            raise CommandError(msg)
-        return posts[index - 1]
-
-    def _author_display(self, post: BoardPost) -> str:
-        from core_management.permissions import is_staff_observer  # noqa: PLC0415
-        from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
-
-        name, _ = resolve_display_for_viewer(
-            post.author_persona,
-            viewer_sheet=self.caller.character_sheet,
-            is_staff=is_staff_observer(self.caller),
-        )
-        return name
-
-    # ------------------------------------------------------------------
-    # Subverb handlers
-
-    def _list(self) -> None:
-        board = self._current_board()
-        posts = self._visible_posts(board)
-        if not posts:
-            self.msg(f"{board.name} carries no notices right now.")
-            return
-        lines = [f"|w{board.name}|n"]
-        for i, post in enumerate(posts, start=1):
-            lines.append(f"  {i}. {post.title} (by {self._author_display(post)})")
-        self.msg("\n".join(lines))
-
-    def _read(self, token: str) -> None:
-        board = self._current_board()
-        post = self._resolve_index(board, token)
-        self.msg(f"|w{post.title}|n\nBy {self._author_display(post)}\n\n{post.body}")
-
-    def _post(self, rest: str) -> None:
-        from actions.definitions.boards import PostToBoardAction  # noqa: PLC0415
-
-        if "=" not in rest:
-            msg = "Usage: board post <title>=<body>"
-            raise CommandError(msg)
-        title, body = rest.split("=", 1)
-        board = self._current_board()
-        result = PostToBoardAction().run(
-            actor=self.caller,
-            board_id=board.pk,
-            title=title.strip(),
-            body=body.strip(),
-        )
-        self.msg(result.message)
-
-    def _remove(self, token: str) -> None:
-        from actions.definitions.boards import RemoveBoardPostAction  # noqa: PLC0415
-
-        board = self._current_board()
-        post = self._resolve_index(board, token)
-        result = RemoveBoardPostAction().run(actor=self.caller, post_id=post.pk)
-        self.msg(result.message)
+    key = "board post"
+    locks = "cmd:all()"
+    action = PostToBoardAction()
+    forms = (Form("<title> [body=<body>]", PostToBoardAction),)

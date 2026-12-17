@@ -116,7 +116,7 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    - **Frontend target picker:** the existing `TargetPicker.tsx` (multi-select capable) is now
      driven by a technique's `target_spec`. `_target_spec_for_technique_action` in
      `actions/player_interface.py` builds the spec from `Technique.target_type` and
-     `derive_target_relationship`. The `TargetSpec`/`TargetType`/`TargetKind`/`TargetFilters`
+     `derive_target_relationship`. The `TargetSpec`/`TargetType`/`TargetKind`
      model in `actions/` was **reused** (already existed and wired) — not reinvented.
    - **Standalone condition application:** `apply_technique_conditions`
      (`world/magic/services/condition_application.py`) extracted from combat's
@@ -1962,7 +1962,9 @@ ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
   lists a technique source at ambient power so an action can be offered and ranked.
 - A challenge approach, a mission option and a support move a grant opens now cast the
   technique: `world.mechanics.technique_casts.cast_for_roll` pays anima through `use_technique`
-  and rolls with the grant's value at the cast's power. Movement and dodges already did (#5066).
+  and rolls with the grant's value at the cast's power, weighed through the check's authored
+  capability links (`cast_link_points`, #5350) [BUILT & WIRED]. Movement and dodges already did
+  (#5066).
 - The action list names the cast's anima cost when it is above 0 ("Climb the face (2 anima)");
   lack of anima never hides or greys out the action.
 - A lasting power is a cast's applied condition; a species-wide one is the species grant's

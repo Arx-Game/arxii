@@ -173,11 +173,11 @@ def rolled(check: str, who: str, outcome: str) -> str:
 
 def knock_out_condition():
     """Unconscious, which zeroes awareness so its bearer cannot act (``can_act`` False)."""
-    awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+    awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_level_tenths=10)
     unconscious = ConditionTemplateFactory(
         name=UNCONSCIOUS_CONDITION_NAME, default_duration_type=DurationType.UNTIL_CURED
     )
-    ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, value=-100)
+    ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, level_tenths=-100)
     return unconscious
 
 
@@ -1384,6 +1384,11 @@ class TwoCompulsionsAtOnce(_CompelledMira):
 
 STEADY_ANIMA = 3
 STEADY_PER_DEPTH = 2
+#: Points of a capability modifier that make one whole level (a level 1's baseline).
+ONE_LEVEL = 18
+#: The check points one level above innate is worth to a level 1 ally: the width of level 1
+#: on the seeded ladder (18 to 26).
+STEADY_BONUS = 8
 
 
 def _difficulty_of(call: tuple) -> int:
@@ -1398,7 +1403,7 @@ class _SteadyingAllies(_CompelledMira):
 
     def setUp(self) -> None:
         super().setUp()
-        self.steadying = CapabilityTypeFactory(name="steadying", innate_baseline=0)
+        self.steadying = CapabilityTypeFactory(name="steadying", innate_level_tenths=0)
         MovementConfig.objects.all().delete()
         MovementConfig.objects.create(
             pk=1,
@@ -1410,7 +1415,7 @@ class _SteadyingAllies(_CompelledMira):
         self.encounter.escalation_curve = EscalationCurveFactory()
         self.encounter.save(update_fields=["escalation_curve"])
 
-    def ally(self, name: str, *, capability: int = 4, bond_depth: int = 0):
+    def ally(self, name: str, *, capability: int = ONE_LEVEL, bond_depth: int = 0):
         """A fighter at Mira's side who holds the steadying capability at ``capability``."""
         character = self.make_player(name, room=self.road)
         sheet = character.sheet_data
@@ -1489,7 +1494,7 @@ class _SteadyingAllies(_CompelledMira):
 
 class AnAllyWhoSteadies(_SteadyingAllies):
     def test_a_rally_on_her_grants_a_second_roll_and_costs_anima(self) -> None:
-        brann = self.ally("Brann", capability=4)
+        brann = self.ally("Brann", capability=ONE_LEVEL)
         self.rally_mira(brann)
         self.telnet(self.mira, "combat flee")
 
@@ -1497,7 +1502,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
         first, second = calls[0][1]["extra_modifiers"], calls[1][1]["extra_modifiers"]
         self.assertEqual(len(calls), 2)
-        self.assertEqual(second - first, 4)
+        self.assertEqual(second - first, STEADY_BONUS)
         # A Rally adds to her second roll; the flee stays at 44 on both.
         self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
         # L2 and ruling 34: the steady line names the bonus the second roll carried, its
@@ -1516,7 +1521,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(self.declared().maneuver, CombatManeuver.FLEE)
 
     def test_without_a_rally_nobody_steadies(self) -> None:
-        brann = self.ally("Brann", capability=4)
+        brann = self.ally("Brann", capability=ONE_LEVEL)
         self.telnet(self.mira, "combat flee")
 
         calls = self.resolve_with_rolls(self.failure, self.success)
@@ -1526,8 +1531,8 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(self.anima(brann), 20)
 
     def test_steady_bonus_scales_with_bond_depth(self) -> None:
-        brann = self.ally("Brann", capability=4, bond_depth=10)
-        cade = self.ally("Cade", capability=4)
+        brann = self.ally("Brann", capability=ONE_LEVEL, bond_depth=10)
+        cade = self.ally("Cade", capability=ONE_LEVEL)
         for ally in (brann, cade):
             self.rally_mira(ally)
         self.telnet(self.mira, "combat flee")
@@ -1535,7 +1540,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         calls = self.resolve_with_rolls(self.failure, self.success)
 
         bonus = calls[1][1]["extra_modifiers"] - calls[0][1]["extra_modifiers"]
-        self.assertEqual(bonus, 4 + STEADY_PER_DEPTH * 10)
+        self.assertEqual(bonus, STEADY_BONUS + STEADY_PER_DEPTH * 10)
         self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
         self.assertRoomRow("Brann steadies Mira. [Resist compulsion")
         self.assertRoomRow("] Mira: Success.")
@@ -1543,8 +1548,8 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(self.anima(cade), 20)
 
     def test_equal_bonuses_go_to_the_lowest_participant_pk(self) -> None:
-        brann = self.ally("Brann", capability=4)
-        cade = self.ally("Cade", capability=4)
+        brann = self.ally("Brann", capability=ONE_LEVEL)
+        cade = self.ally("Cade", capability=ONE_LEVEL)
         for ally in (cade, brann):
             self.rally_mira(ally)
         self.telnet(self.mira, "combat flee")
@@ -1555,7 +1560,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(self.anima(cade), 20)
 
     def test_a_compelled_ally_cannot_steady(self) -> None:
-        cade = self.ally("Cade", capability=4)
+        cade = self.ally("Cade", capability=ONE_LEVEL)
         self.rally_mira(cade)
         apply_condition(cade, self.berserk, severity=3, duration_rounds=3)
         self.telnet(self.mira, "combat flee")
@@ -1568,7 +1573,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
     def test_an_ally_who_cannot_act_does_not_steady(self) -> None:
         """I4: Tomas rallied Mira, then was knocked out; he steadies nobody."""
-        tomas = self.ally("Tomas", capability=4)
+        tomas = self.ally("Tomas", capability=ONE_LEVEL)
         self.rally_mira(tomas)
         knock_out(tomas)
         self.telnet(self.mira, "combat flee")
@@ -1580,7 +1585,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(self.anima(tomas), 20)
 
     def test_an_ally_short_of_anima_cannot_steady(self) -> None:
-        brann = self.ally("Brann", capability=4)
+        brann = self.ally("Brann", capability=ONE_LEVEL)
         self.rally_mira(brann)
         CharacterAnima.objects.filter(character=brann.sheet_data).update_with_reason(
             reason="issue #4802: leave her short of the steady cost", current=STEADY_ANIMA - 1
@@ -1914,7 +1919,7 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         }
 
     def test_compulsion_payload_only_for_own_participant(self) -> None:
-        brann = self.ally("Brann", capability=4)
+        brann = self.ally("Brann", capability=ONE_LEVEL)
 
         own = self.payload(self.mira, self.seat)["compulsion"]
         others = self.payload(brann, self.seat)["compulsion"]

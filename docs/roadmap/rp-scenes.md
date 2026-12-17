@@ -329,7 +329,7 @@ The `dramatic_moment` queue above generalizes to a full GM prompt queue: six mor
 (`audere_surge`, `audere_ultimate`, `crossing`, `miracle`, `death`, `stake_outcome`), each
 fired by `route_narratable_event` from its own event source, that a GM narrates with a room
 line, a private line, or both, through an ordinary `EmitAction`/`PemitAction`
-(`gm_prompt_id` kwarg), then closes. The authored room/private defaults release only when
+(`prompt` kwarg), then closes. The authored room/private defaults release only when
 the prompt's event closes, never merely because a GM narrated one leg, and
 `GMPrompt.subject_persona` freezes the subject's face at routing time so a later disguise
 switch never rewrites an already-narrated prompt. Per-GM, per-group opt-out

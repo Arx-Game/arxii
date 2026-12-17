@@ -108,7 +108,7 @@ def _has_unimpaired_mobility(character_sheet: CharacterSheet) -> bool:
 
     Resolved the same way ``can_act`` resolves AWARENESS — via
     ``get_effective_capability_value`` — rather than the room-based positioning-graph
-    ``blocks_flight``/``elevation_anchor`` fields, which don't apply to location-less
+    ``flight_ward_level``/``elevation_anchor`` fields, which don't apply to location-less
     battles (see the #1733 spec's anti-reinvention ledger).
     """
     from world.conditions.constants import FoundationalCapability  # noqa: PLC0415

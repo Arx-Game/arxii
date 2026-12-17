@@ -86,10 +86,10 @@ class SurvivabilitySeedTests(TestCase):
     def test_awareness_capability_seeded_with_baseline(self) -> None:
         seed_survivability_content()
         awareness = CapabilityType.objects.get(name=FoundationalCapability.AWARENESS)
-        self.assertGreaterEqual(awareness.innate_baseline, 1)
+        self.assertGreaterEqual(awareness.innate_level_tenths, 1)
         unconscious = ConditionTemplate.objects.get(name=UNCONSCIOUS_CONDITION_NAME)
         effect = unconscious.conditioncapabilityeffect_set.get(capability=awareness)
-        self.assertLessEqual(effect.value, -100)
+        self.assertLessEqual(effect.level_tenths, -200)
 
     def test_dream_room_created_once(self) -> None:
         from evennia.utils.search import search_tag

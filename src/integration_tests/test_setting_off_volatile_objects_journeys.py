@@ -143,6 +143,7 @@ class _OilOnTheLanding(JourneyCase):
         super().setUp()
         CheckSystemSetupFactory.create()
         ensure_foundational_capabilities()  # the move panel asks how far each fighter can move
+        ensure_level_ladder()  # a capability is read as a level on the check ladder
         self.success = CheckOutcome.objects.get(name="Success")
         self.failure = CheckOutcome.objects.get(name="Failure")
         self.house = self.make_room("The Townhouse")
@@ -213,7 +214,7 @@ class _OilOnTheLanding(JourneyCase):
         self.volatile = PropertyFactory(name="Spilled lamp oil property")
         PropertyDetonationFactory(property=self.volatile, consequence_pool=pool)
 
-        self.force = CapabilityTypeFactory(name="force", innate_baseline=0)
+        self.force = CapabilityTypeFactory(name="force", innate_level_tenths=0)
         self.set_off_check = CheckTypeFactory()
         CheckTypeTraitFactory(
             check_type=self.set_off_check, trait=StatTraitFactory(name="Wits for the oil"), weight=1
@@ -433,7 +434,7 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
 
     def test_telnet_names_what_it_needs(self) -> None:
         self.assertIn("Usage: apply <capability> to <object>", self.telnet(self.ysmay, "apply"))
-        self.assertIn("Could not find 'moon'", self.telnet(self.ysmay, "apply force to moon"))
+        self.assertIn("'moon' not found.", self.telnet(self.ysmay, "apply force to moon"))
         place_in_position(self.ysmay, self.street)
         self.assertIn(
             "No available action applies force to Spilled lamp oil.",
@@ -851,7 +852,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
     def test_a_name_that_is_nothing_is_refused_as_before(self) -> None:
         told = self.telnet(self.ysmay, "cast Fireball at Plain crate")
 
-        self.assertIn("No active opponent named 'Plain crate'", told)
+        self.assertIn("'Plain crate' not found.", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
     def test_a_self_technique_never_falls_back_to_the_oil(self) -> None:
@@ -870,7 +871,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "cast Glow at Spilled lamp oil")
 
-        self.assertIn("No active ally named 'Spilled lamp oil'", told)
+        self.assertIn("'Spilled lamp oil' not found.", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
     def test_apply_echoes_the_name_the_player_typed(self) -> None:
@@ -1008,7 +1009,7 @@ class AnAmbiguousNameIsStillReported(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "cast Fireball at Hunter")
 
-        self.assertIn("More than one opponent named 'Hunter'", told)
+        self.assertIn("More than one match for 'Hunter'", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
 
@@ -1533,7 +1534,7 @@ class AConjuredBarrierInAFight(_OilOnTheLanding):
 
     def setUp(self) -> None:
         super().setUp()
-        climb = CapabilityTypeFactory(name="climb", innate_baseline=0)
+        climb = CapabilityTypeFactory(name="climb", innate_level_tenths=0)
         spider_climb = TechniqueFactory(
             name="Spider Climb", gift=GiftFactory(name="Spider gift"), damage_profile=False
         )

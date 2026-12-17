@@ -19,7 +19,12 @@ from world.magic.services.pose_marks import (
     pending_picks_payload,
 )
 from world.quirks.constants import EntryKind
-from world.scenes.constants import InteractionMode, PoseKind, ScenePrivacyMode
+from world.scenes.constants import (
+    FOLLOWED_BY_EAR_MODES,
+    InteractionMode,
+    PoseKind,
+    ScenePrivacyMode,
+)
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.line_rendering import render_line
 from world.scenes.models import (
@@ -48,6 +53,7 @@ if TYPE_CHECKING:
 
     from evennia_extensions.models import PlayerData
     from world.scenes.action_models import SceneActionRequest
+    from world.species.language_constants import Fluency
     from world.species.models import Language
 
 _MAX_POSE_LENGTH = 10_000
@@ -588,7 +594,11 @@ class InteractionListSerializer(serializers.ModelSerializer):
         check, so a non-writer/non-receiver always garbles. Deterministic
         seed - matches what the room heard live.
         """
-        if obj.language_id is None:
+        language = obj.language if obj.language_id else None
+        tagged = language is not None and not language.is_universal
+        # What is said is followed by ear (#5350); a pose or an emit is read.
+        followed_by_ear = obj.mode in FOLLOWED_BY_EAR_MODES
+        if not tagged and not followed_by_ear:
             return obj.content
         if bool(self.context.get("is_staff", False)):
             return obj.content
@@ -597,21 +607,42 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return obj.content
         viewer_persona_ids: set[int] = set(self.context.get("persona_ids", set()))
         receiver_persona_ids = {r.persona_id for r in obj.cached_receivers}
-        if viewer_persona_ids & receiver_persona_ids:
-            return obj.content
-        language = obj.language
-        if language.is_universal:
-            return obj.content
-        from world.species.language_constants import fluency_band  # noqa: PLC0415
+        from world.species.language_constants import Fluency, fluency_band  # noqa: PLC0415
         from world.species.language_services import render_speech  # noqa: PLC0415
 
-        speaker_band = fluency_band(
-            self._fluency_for_sheet(obj.persona.character_sheet_id, language)
-        )
+        if viewer_persona_ids & receiver_persona_ids:
+            # The speaker chose her, so the language never garbles it; her hearing still
+            # grades it (#5350).
+            if not followed_by_ear:
+                return obj.content
+            return render_speech(
+                obj.content,
+                language=None,
+                speaker_band=Fluency.FLUENT,
+                listener_value=0,
+                speech_band=self._speech_band_for_viewer(set()),
+            )
+
         if obj.scene_id is None:
             participant_sheet_ids: set[int] = set()
         else:
             participant_sheet_ids = self._scene_participant_sheet_id_map().get(obj.scene_id, set())
+        speech_band = (
+            self._speech_band_for_viewer(participant_sheet_ids)
+            if followed_by_ear
+            else Fluency.FLUENT
+        )
+        if not tagged or language is None:
+            return render_speech(
+                obj.content,
+                language=language,
+                speaker_band=Fluency.FLUENT,
+                listener_value=0,
+                speech_band=speech_band,
+            )
+        speaker_band = fluency_band(
+            self._fluency_for_sheet(obj.persona.character_sheet_id, language)
+        )
         listener_value = max(
             (self._comprehension_for_sheet(sid, language) for sid in participant_sheet_ids),
             default=0,
@@ -621,7 +652,34 @@ class InteractionListSerializer(serializers.ModelSerializer):
             language=language,
             speaker_band=speaker_band,
             listener_value=listener_value,
+            speech_band=speech_band,
         )
+
+    def _speech_band_for_viewer(self, participant_sheet_ids: set[int]) -> "Fluency | None":
+        """How well this viewer follows speech at all (#5350).
+
+        By the character she is playing (``viewer_sheet``, the account's durable selection),
+        so a hearing character of hers never gives a deaf one the words. With no such
+        character, by her best sheet that took part in the scene, or all of hers when none
+        did. Read once for the page, in one batch, and kept on the shared context; empty when
+        nobody's hearing can be lowered, which is a full reading for every sheet.
+        """
+        from world.species.language_constants import Fluency  # noqa: PLC0415
+        from world.species.language_services import highest_band, speech_bands  # noqa: PLC0415
+
+        viewer_sheet_ids: set[int] = set(self.context.get("viewer_sheet_ids", set()))
+        playing = self.context.get("viewer_sheet")
+        if "_speech_bands_cache" not in self.context:
+            known = viewer_sheet_ids | ({playing.pk} if playing is not None else set())
+            self.context["_speech_bands_cache"] = speech_bands(known)
+        bands: dict[int, Fluency | None] = self.context["_speech_bands_cache"]
+        if playing is not None:
+            heard_as = {playing.pk}
+        else:
+            heard_as = participant_sheet_ids & viewer_sheet_ids or viewer_sheet_ids
+        if not heard_as:
+            return Fluency.FLUENT
+        return highest_band(bands.get(sheet_id, Fluency.FLUENT) for sheet_id in heard_as)
 
     def _scene_participant_sheet_id_map(self) -> dict[int, set[int]]:
         """Context-cached scene_id -> set of viewer sheet_ids that PARTICIPATED

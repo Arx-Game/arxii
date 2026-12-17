@@ -128,7 +128,7 @@ class GMToolNameSearchTests(TestCase):
 
     def _protects(self, character) -> str:
         story = StoryFactory(owners=[character.active_account])
-        return self._types(character, f"story protect {story.pk} add npc_fate=Alice")
+        return self._types(character, f"story protect {story.pk} add kind=npc_fate subject=Alice")
 
     @tag("regression")
     def test_a_gm_tool_finds_her_by_real_name_from_an_ordinary_character(self) -> None:
@@ -138,22 +138,25 @@ class GMToolNameSearchTests(TestCase):
             self.gwen, target_name="Alice", template_name="<no such item>"
         )
         self.assertNotIn(missing, granted.message)
-        awarded = get_action("gm_award_distinction").run(
-            self.gwen, target_name="Alice", distinction_slug="no-such-distinction"
+        self.assertNotIn(
+            "'Alice' not found.",
+            self._types(self.gwen, "gm grant distinction Alice=no-such-distinction"),
         )
-        self.assertNotIn(missing, awarded.message)
-        self.assertNotIn(missing, self._types(self.gwen, "moment tag Alice=<no such moment>"))
+        self.assertNotIn(
+            "'Alice' not found.", self._types(self.gwen, "moment tag Alice=<no such moment>")
+        )
         self._types(self.gwen, "gm summon Alice")
         self.assertTrue(GMSummonOffer.objects.filter(target_sheet=self.alice.sheet_data).exists())
         self._protects(self.gwen)
         self.assertTrue(
             StoryProtectedSubject.objects.filter(subject_sheet=self.alice.sheet_data).exists()
         )
-        shade = get_action("gm_apply_shade").run(self.gwen, target_name="Alice")
-        self.assertTrue(shade.success, shade.message)
+        self.assertIn("is a Shade now", self._types(self.gwen, "gm shade Alice"))
 
     def test_the_same_tools_tell_an_ordinary_player_nothing(self) -> None:
-        self.assertIn("Could not find", self._types(self.pat, "moment tag Alice=<no such moment>"))
+        self.assertIn(
+            "'Alice' not found.", self._types(self.pat, "moment tag Alice=<no such moment>")
+        )
         self._types(self.pat, "gm summon Alice")
         self.assertFalse(GMSummonOffer.objects.exists())
         self.assertIn("No character found named", self._protects(self.pat))

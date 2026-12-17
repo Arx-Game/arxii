@@ -59,16 +59,9 @@ export interface ActionRef {
 // Inline shape carried by PlayerAction — target spec and enhancements
 // ---------------------------------------------------------------------------
 
-export interface TargetFilters {
-  in_same_scene: boolean;
-  exclude_self: boolean;
-  must_be_conscious: boolean;
-}
-
 export interface TargetSpec {
   kind: string;
   cardinality: string;
-  filters: TargetFilters;
 }
 
 export interface SoulfrayWarningData {
@@ -277,6 +270,16 @@ export interface ConjureOffer {
   cost_line: string;
   /** "Anima: 18 · after: 15". */
   balance_line: string;
+}
+
+/**
+ * One person the character can see here, by the face worn: a row of the scene picker's list
+ * (GET /api/actions/characters/<id>/people-here/). The server lists it by the rule a typed
+ * name is found by, so a concealed character is absent.
+ */
+export interface PersonHere {
+  persona_id: number;
+  name: string;
 }
 
 export interface PlayerActionsResponse {

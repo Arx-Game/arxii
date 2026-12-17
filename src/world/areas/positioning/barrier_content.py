@@ -2,18 +2,22 @@
 
 A spell-made wall gates its edge with an instance of the "Conjured Barrier"
 :class:`~world.mechanics.models.ChallengeTemplate` (``create_obstacle`` mints it by
-name), so anyone may climb over or smash through it (ADR-0109). Without the
+name), so anyone may climb over or break through it (ADR-0109). Without the
 template a Barricade cast fails, so the row is seeded here and listed on the
 Required content dashboard.
 
-Two approaches, each a capability matched to a property the challenge holds:
+One approach, a capability matched to a property the challenge holds:
 
-* **Climb Over** — the ``traversal`` capability against ``elevated`` ("Ascend");
-* **Smash Through** — the ``force`` capability against ``breakable`` ("Break").
+* **Climb Over** — the ``traversal`` capability against ``elevated`` ("Ascend").
 
-Both roll the Athletics check the "security" cluster composes. A clean success
+It rolls the Athletics check the "security" cluster composes. A clean success
 resolves the challenge for everyone (DESTROY), which opens the wall: the walker
 rule reads an inactive gate as open (``edge_blocks_crossing``).
+
+Breaking through is damage, not an approach (#5350): the wall's prop holds the
+``BARRIER_DURABILITY_PROPERTY_NAME`` property, which carries a ``PropertyDurability`` row,
+so a strike at it takes from its pool (``strike_thing``) and the blow that empties the pool
+resolves the challenge the same way.
 
 The challenge, its properties, capabilities, applications and approaches are
 content-repo-owned (#2698), so every row is looked up through
@@ -24,7 +28,11 @@ call repeatedly.
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
 from world.checks.models import CheckCategory, CheckType, Consequence
 from world.conditions.models import CapabilityType
-from world.mechanics.constants import ChallengeType, ResolutionType
+from world.mechanics.constants import (
+    DEFAULT_DURABILITY_PROPERTY_NAME,
+    ChallengeType,
+    ResolutionType,
+)
 from world.mechanics.models import (
     Application,
     ChallengeApproach,
@@ -34,6 +42,7 @@ from world.mechanics.models import (
     ChallengeTemplateProperty,
     Property,
     PropertyCategory,
+    PropertyDurability,
 )
 from world.seeds.sample_content import authored_or_sample
 from world.traits.models import CheckOutcome
@@ -41,6 +50,9 @@ from world.traits.models import CheckOutcome
 # 45 points (the old Normal band) converts to level 2 (#5093).
 _BARRIER_SEVERITY_LEVEL: int = 2
 _BARRIER_CHECK_TYPE_NAME: str = "Athletics"
+
+#: The property the wall's prop holds; its value is the wall's toughness level.
+BARRIER_DURABILITY_PROPERTY_NAME: str = "Conjured Barrier"
 
 # (property name, property category, capability, application, approach, fiction)
 _BARRIER_APPROACHES: tuple[tuple[str, str, str, str, str, str], ...] = (
@@ -51,14 +63,6 @@ _BARRIER_APPROACHES: tuple[tuple[str, str, str, str, str, str], ...] = (
         "Ascend",
         "Climb Over",
         "You find holds in the conjured wall and haul yourself over the top.",
-    ),
-    (
-        "breakable",
-        "Physical",
-        "force",
-        "Break",
-        "Smash Through",
-        "You throw your weight against the wall until it gives way.",
     ),
 )
 
@@ -85,8 +89,32 @@ def _ensure_destroy_on_success(template: ChallengeTemplate) -> None:
     )
 
 
+#: The toughness level a sample "Unreinforced Thing" gets (a placeholder; staff set the real one).
+_DEFAULT_DURABILITY_SAMPLE_LEVEL: int = 1
+
+
+def ensure_default_durability_content() -> None:
+    """Idempotently seed the default durability (#5350): the property whose durability row is
+    how tough a thing with none of its own is, so nothing is unbreakable. The level is a
+    placeholder that staff set; an authored row is left as it is."""
+    physical = authored_or_sample(PropertyCategory, {}, name="Physical")
+    if physical is None:
+        return
+    prop = authored_or_sample(
+        Property, {"category": physical}, name=DEFAULT_DURABILITY_PROPERTY_NAME
+    )
+    if prop is None:
+        return
+    authored_or_sample(
+        PropertyDurability,
+        {"default_level": _DEFAULT_DURABILITY_SAMPLE_LEVEL},
+        property=prop,
+    )
+
+
 def ensure_conjured_barrier_content() -> None:
-    """Idempotently seed the "Conjured Barrier" challenge and its two approaches."""
+    """Idempotently seed the "Conjured Barrier" challenge, its approach and its durability."""
+    ensure_default_durability_content()
     category = authored_or_sample(
         ChallengeCategory,
         {"description": "Physical obstacles and structures."},
@@ -148,3 +176,11 @@ def ensure_conjured_barrier_content() -> None:
             challenge_template=template,
             application=application,
         )
+    physical = authored_or_sample(PropertyCategory, {}, name="Physical")
+    if physical is None:
+        return
+    durable = authored_or_sample(
+        Property, {"category": physical}, name=BARRIER_DURABILITY_PROPERTY_NAME
+    )
+    if durable is not None:
+        PropertyDurability.objects.get_or_create(property=durable)

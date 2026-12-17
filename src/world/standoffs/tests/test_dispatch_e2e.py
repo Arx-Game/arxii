@@ -254,7 +254,7 @@ class NotInAStandoffTests(StandoffJourneyBase):
     def test_no_standoff_means_a_clear_refusal(self) -> None:
         result = self._do("standoff_fight")
         self.assertFalse(result.success)
-        self.assertEqual(result.message, "You are not in a standoff.")
+        self.assertEqual(result.message, "That cannot be done now. You are not in a standoff.")
 
 
 class ReadMessageTests(PredatorBase):

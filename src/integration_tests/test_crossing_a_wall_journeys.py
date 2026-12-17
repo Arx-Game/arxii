@@ -28,6 +28,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
+from evennia.objects.models import ObjectDB
 
 from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
@@ -44,12 +45,19 @@ from world.areas.positioning.models import PositionEdge, Rampart
 from world.areas.positioning.services import (
     connect_positions,
     create_conjured_obstacle,
+    damage_barrier,
     place_in_position,
     position_of,
     raise_rampart,
+    teardown_conjured_obstacles,
 )
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.checks.test_helpers import (
+    force_check_outcome,
+    force_every_check_outcome,
+    make_check_result,
+)
 from world.combat.clash import run_clash_round
 from world.combat.constants import ParticipantStatus, TargetingMode, TargetSelection
 from world.combat.factories import (
@@ -61,10 +69,16 @@ from world.combat.factories import (
     ThreatPoolFactory,
     WardClashFactory,
 )
+from world.combat.models import ResistanceProfile, ResistanceProfileEntry
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.thing_damage import reset_thing_damage, strike_thing
 from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import PreparedClashContribution
-from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCapabilityEffectFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
@@ -83,23 +97,34 @@ from world.mechanics.factories import (
     ModifierCategoryFactory,
     ModifierTargetFactory,
 )
-from world.mechanics.models import ChallengeApproach, ChallengeInstance, ModifierTarget
+from world.mechanics.models import (
+    ChallengeApproach,
+    ChallengeInstance,
+    ModifierTarget,
+    ObjectDamage,
+    ObjectProperty,
+    PropertyDurability,
+)
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneOwnerParticipationFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.security_checks import seed_security_check_content
+from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities
 
-RAMPART_INTEGRITY = 10
-BRUTE_SWING = 12
+# The brute's swing at a level-1 character: the middle of the seeded damage range at the gap to her
+# toughness, less her mitigation, worked out as 9 in the npcs-close-in journeys. A rampart one point
+# short of it falls to that one swing.
+BRUTE_SWING = 9
+RAMPART_INTEGRITY = BRUTE_SWING - 1
 # A botch rebounds the technique's committed power as lost ground: round(power x 0.5 x 0.5)
 # on the default clash config. The technique below (intensity 5) commits a power of a few
 # points, which rebounds as 1, so one point of integrity is what a single botch is sure to drain.
 CLASH_RAMPART_INTEGRITY = 1
 WALL_RUNNER = 4  # traversal from the Wall-Runner distinction at rank 1
-SURE_GRIP = 2  # traversal from the Sure Grip condition
+SURE_GRIP = 1  # tenths of a level of traversal from the Sure Grip condition: 1.8 -> 2 points
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 BLOCKED = "The way is blocked."
 GATED = f"Crossing that requires getting past {CONJURED_BARRIER_CHALLENGE_NAME}."
@@ -171,6 +196,7 @@ class ClimbingABarricade(_TheYard):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_damage_levels()  # the level tables a strike's damage is read from
         seed_security_check_content()
         ensure_conjured_barrier_content()
         ensure_obstacle_content()
@@ -193,7 +219,7 @@ class ClimbingABarricade(_TheYard):
         CharacterTechniqueFactory(character=self.hobb.sheet_data, technique=climbing)
 
     def raise_the_barricade(self) -> None:
-        told = self.telnet(self.maren, "cast Barricade position_a=West,position_b=Middle")
+        told = self.telnet(self.maren, "cast Barricade first=West second=Middle")
         self.assertNotIn("Could not", told)
         resolve_round(self.encounter, offense_check_fn=_clean_cast)
 
@@ -246,6 +272,94 @@ class ClimbingABarricade(_TheYard):
         self.assertNotIn(GATED, told)
         self.assertEqual(position_of(self.hobb), self.middle)
 
+    def get_ready_to_strike(self) -> None:
+        """A strike skill and a strong arm for Hobb."""
+        strength = StatTraitFactory(name="strength")
+        CheckTypeTraitFactory(
+            check_type=CheckTypeFactory(name="Unarmed Attack"), trait=strength, weight=1
+        )
+        CharacterTraitValueFactory(character=self.hobb.sheet_data, trait=strength, value=20)
+
+    def strike_until_it_breaks(self, prop, **kwargs) -> int:
+        """Hobb's strikes at ``prop``, each landing as a Success; how many broke it."""
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
+            for strike in range(1, 200):
+                result = strike_thing(
+                    self.hobb.sheet_data, prop, weapon=None, technique=None, scene=None, **kwargs
+                )
+                if result.broken:
+                    return strike
+        self.fail("the wall never broke")
+        return 0
+
+    def test_the_wall_is_climbed_or_broken_and_never_smashed_through_a_challenge(self) -> None:
+        self.raise_the_barricade()
+        gate = self.edge(self.west, self.middle).gating_challenge
+
+        offered = ChallengeApproach.objects.filter(challenge_template=gate.template)
+
+        self.assertEqual([a.display_name for a in offered], ["Climb Over"])
+
+    def test_striking_the_wall_until_its_pool_empties_opens_the_edge(self) -> None:
+        self.raise_the_barricade()
+        self.get_ready_to_strike()
+        gate = self.edge(self.west, self.middle).gating_challenge
+        prop = gate.target_object
+        self.assertTrue(PropertyDurability.objects.filter(property__object_properties__object=prop))
+
+        self.strike_until_it_breaks(prop)
+
+        self.assertFalse(ChallengeInstance.objects.get(pk=gate.pk).is_active)
+        self.assertIsNotNone(ObjectDamage.objects.get(objectdb=prop).broken_at)
+        told = self.telnet(self.hobb, "position Middle")
+        self.assertNotIn(GATED, told)
+        self.assertEqual(position_of(self.hobb), self.middle)
+
+    def test_a_wall_worn_down_to_nothing_takes_its_prop_with_it(self) -> None:
+        self.raise_the_barricade()
+        edge = self.edge(self.west, self.middle)
+        prop_id = edge.gating_challenge.target_object_id
+        gate_id = edge.gating_challenge_id
+
+        fell = damage_barrier(edge, edge.integrity)
+
+        self.assertTrue(fell)
+        self.assertTrue(self.edge(self.west, self.middle).is_passable)
+        self.assertFalse(ObjectDB.objects.filter(pk=prop_id).exists())
+        self.assertFalse(ChallengeInstance.objects.filter(pk=gate_id).exists())
+
+    def test_a_wall_the_scene_ends_takes_its_prop_with_it_and_so_does_a_broken_one(self) -> None:
+        self.raise_the_barricade()
+        self.get_ready_to_strike()
+        prop = self.edge(self.west, self.middle).gating_challenge.target_object
+        self.strike_until_it_breaks(prop)
+        self.assertTrue(ObjectDB.objects.filter(pk=prop.pk).exists())
+
+        teardown_conjured_obstacles(self.yard)
+
+        self.assertFalse(ObjectDB.objects.filter(pk=prop.pk).exists())
+        self.assertTrue(self.edge(self.west, self.middle).is_passable)
+
+    def test_a_wall_weak_to_one_kind_of_blow_breaks_in_fewer_strikes_of_that_kind(self) -> None:
+        self.raise_the_barricade()
+        self.get_ready_to_strike()
+        prop = self.edge(self.west, self.middle).gating_challenge.target_object
+        weak, plain = DamageTypeFactory(name="Wrecking"), DamageTypeFactory(name="Poking")
+        profile = ResistanceProfile.objects.create(name="Spell stone")
+        ResistanceProfileEntry.objects.create(profile=profile, damage_type=weak, extra_levels=-1)
+        durability = PropertyDurability.objects.get(property__object_properties__object=prop)
+        held = ObjectProperty.objects.get(object=prop, property=durability.property)
+        held.value = 5  # a tougher wall, so a single blow does not empty it
+        held.save()
+        durability.resistance_profile = profile
+        durability.save()
+
+        weak_strikes = self.strike_until_it_breaks(prop, damage_type=weak)
+        reset_thing_damage(prop)
+        plain_strikes = self.strike_until_it_breaks(prop, damage_type=plain)
+
+        self.assertLess(weak_strikes, plain_strikes)
+
 
 class ADistinctionClimbsTheBarricade(ClimbingABarricade):
     """Hobb climbs by a Wall-Runner distinction, not a technique, and is offered Climb Over.
@@ -283,13 +397,17 @@ class ADistinctionClimbsTheBarricade(ClimbingABarricade):
         self.assertEqual(len(offered), 1, [a.display_name for a in offered])
         self.assertEqual(offered[0].ref.challenge_instance_id, gate.pk)
 
-    def test_two_ways_to_climb_offer_one_climb_rolled_with_the_stronger(self) -> None:
-        """A Sure Grip condition (+2 traversal) beside Wall-Runner (+4): one entry, rolls 4."""
+    def test_two_ways_to_climb_offer_one_climb_and_neither_adds_to_the_roll(self) -> None:
+        """Sure Grip beside Wall-Runner: one entry, and the roll adds neither.
+
+        A capability decides whether the approach can be tried and adds nothing to the roll;
+        only an authored check link would (ADR-0145, amended in #5350).
+        """
         sure_grip = ConditionTemplateFactory(name="Sure Grip")
         ConditionCapabilityEffectFactory(
             condition=sure_grip,
             capability=CapabilityType.objects.get(name="traversal"),
-            value=SURE_GRIP,
+            level_tenths=SURE_GRIP,
         )
         apply_condition(self.hobb, sure_grip)
         self.raise_the_barricade()
@@ -314,7 +432,7 @@ class ADistinctionClimbsTheBarricade(ClimbingABarricade):
             )
 
         self.assertEqual(names.count("Climb Over"), 1, names)
-        self.assertEqual(rolled.call_args.kwargs["extra_modifiers"], WALL_RUNNER)
+        self.assertEqual(rolled.call_args.kwargs["extra_modifiers"], 0)
         self.assertFalse(ChallengeInstance.objects.get(pk=gate.pk).is_active)
 
 

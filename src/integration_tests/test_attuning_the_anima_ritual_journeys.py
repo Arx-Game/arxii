@@ -165,13 +165,13 @@ class AttuningByTelnet(_MarasRitual):
     def test_a_line_that_names_only_one_slot_gets_the_usage(self) -> None:
         told = self.telnet(self.mara, "ritual attune primal=Marrow")
 
-        self.assertIn("Usage: ritual attune primal=<name|none> outward=<name|none>", told)
+        self.assertIn("Choose a target first.", told)
         self.assert_nothing_spent()
 
     def test_an_unknown_resonance_is_refused(self) -> None:
         told = self.telnet(self.mara, "ritual attune primal=Marrow outward=Nowhere")
 
-        self.assertIn("There is no resonance called Nowhere.", told)
+        self.assertIn("'Nowhere' not found.", told)
         self.assert_nothing_spent()
 
     def test_too_few_action_points_refuses_before_anything_is_spent(self) -> None:

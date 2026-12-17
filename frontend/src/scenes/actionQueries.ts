@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
 import type {
+  PersonHere,
   PlayerActionsResponse,
   ActionRequest,
   ActionRequestResponse,
@@ -80,6 +81,22 @@ export function useAvailableActionsQuery(
     refetchInterval: options.refetchInterval,
   });
 }
+
+/**
+ * The people the character sees here, for the scene picker's target list.
+ *
+ * Calls GET /api/actions/characters/<characterId>/people-here/. The server builds the list,
+ * so the browser never decides who may be targeted.
+ */
+export async function fetchPeopleHere(characterId: number): Promise<PersonHere[]> {
+  const res = await apiFetch(`/api/actions/characters/${characterId}/people-here/`);
+  if (!res.ok) throw new Error('Failed to load the people here');
+  return res.json() as Promise<PersonHere[]>;
+}
+
+export const peopleHereKeys = {
+  forCharacter: (characterId: number) => ['people-here', characterId] as const,
+};
 
 /** The treat-condition action key — a backend registry key, not a UI string. */
 export const TREAT_CONDITION_ACTION_KEY = 'treat_condition';

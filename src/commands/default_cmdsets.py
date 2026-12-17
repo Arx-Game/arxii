@@ -27,8 +27,8 @@ from commands.agriculture import CmdHarvest
 from commands.allegiance import CmdRetain, CmdSendAway, CmdSettle
 from commands.alterations import CmdMageScar
 from commands.assets import CmdIntroduce
-from commands.battle import CmdBattle
-from commands.boards import CmdBoard
+from commands.battle import CmdBattle, CmdBattleCreate
+from commands.boards import CmdBoard, CmdBoardPost
 from commands.canon_review import CmdCanonReview
 from commands.captivity import CmdDemandRansom
 from commands.carry import CmdCarry, CmdSetDown  # #2852
@@ -154,15 +154,16 @@ from commands.persona import CmdPersona
 from commands.places import CmdPlaces  # #1866
 from commands.portals import CmdPortalAnchor  # #2222
 from commands.positions import CmdPosition  # #2005
-from commands.presence import CmdAfk, CmdHide
+from commands.presence import CmdAfk, CmdHide, CmdUnhide
 from commands.primum import CmdExtract
 from commands.progression import CmdProgressionUnlock, CmdTraining
 from commands.progression_rewards import CmdKudos, CmdNominate, CmdRandomScene
 from commands.projects import CmdProject
-from commands.quirks import CmdQuirk  # #5381: likes and struggles.
+from commands.quirks import CmdLike, CmdQuirk, CmdStruggle  # #5381: likes and struggles.
 from commands.react import CmdReact
 from commands.reflection import CmdReflect  # #5124
 from commands.relationships import CmdRelationship
+from commands.repair import CmdRepair  # #5350
 from commands.resonance import CmdResonance
 from commands.retire import CmdRetire  # #2287
 from commands.ritual import CmdRitual
@@ -197,9 +198,14 @@ from commands.speaker_queue import CmdLine  # #2356
 from commands.species_gm import CmdMakeShade  # #2862 gap close
 from commands.sphinx import CmdSphinx  # #2640
 from commands.standoff import CmdStandoff
-from commands.stealth import CmdSneak
+from commands.stealth import CmdSneak, CmdUnsneak
 from commands.story import CmdStory
-from commands.story_rooms import CmdJoinRoom, CmdLeaveRoom, CmdSceneRoom  # #2450
+from commands.story_rooms import (  # #2450
+    CmdCloseSceneRoom,
+    CmdJoinRoom,
+    CmdLeaveRoom,
+    CmdSceneRoom,
+)
 from commands.study import CmdStudy  # #5423
 from commands.tavern_games import CmdGame  # #3292
 from commands.technique import CmdTechnique
@@ -316,6 +322,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdUnlock,
             CmdPick,
             CmdBreak,
+            CmdRepair,
             CmdOpenWindow,
             CmdCloseWindow,
             CmdRitual,
@@ -420,8 +427,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #1463 — self-presence toggles: transient away + persistent quiet/hidden mode.
             CmdAfk,
             CmdHide,
+            CmdUnhide,
             # #3288 — mundane stealth stance: IC concealment, OOC presence disclosed.
             CmdSneak,
+            CmdUnsneak,
             # #1491 — telnet face of RestAction; spend AP to become Well-Rested.
             CmdRest,
             CmdSelect,
@@ -515,6 +524,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #2450 — GM story rooms: spin up/close a temp scene room; join/leave a
             # granted story or scene room.
             CmdSceneRoom,
+            CmdCloseSceneRoom,
             CmdJoinRoom,
             CmdLeaveRoom,
             # #1895 — staff set-situation: instantiate a SituationTemplate into the room.
@@ -542,6 +552,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdGoal,
             # #5381: likes and struggles (``quirk``, ``like``, ``struggle``).
             CmdQuirk,
+            CmdLike,
+            CmdStruggle,
             # #1485 — relationship-building namespace: impression/develop/capstone/
             # redistribute write verbs + list/show read surfaces.
             CmdRelationship,
@@ -574,12 +586,14 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdCovenant,
             # #3286 — player-postable bulletin boards.
             CmdBoard,
+            CmdBoardPost,
             # #2239 — in-play domain management + office delegation.
             CmdDomain,
             # #2999 — org pacts + betrothal telnet namespace.
             CmdPact,
             # #1592 — battle system: GM lifecycle + player declare namespace.
             CmdBattle,
+            CmdBattleCreate,
             # #1866 — facet/style attach/detach telnet namespace.
             CmdCraft,
             # #1866 — outfit CRUD + wear/undress/present telnet namespace.

@@ -775,7 +775,7 @@ the mission sibling of `EncounterRiskAcknowledgement`) gates `issue_mission`:
 a template at/above `MISSION_RISK_ACK_TIER` (`world.missions.constants`, 3)
 raises the typed `MissionRiskUnacknowledgedError` until the persona has a row.
 The two-phase opt-in lives inside the `npc_resolve` action
-(`acknowledge_risk=yes` kwarg; telnet `hire offer <id> acknowledge_risk=yes`,
+(`acknowledge_risk=yes` kwarg; telnet `hire/confirm offer <id>`,
 web `POST /api/npc-services/interactions/resolve/` with
 `acknowledge_risk: true`). `InteractionOfferSerializer.risk_tier` surfaces the
 tier pre-accept.
@@ -785,7 +785,7 @@ staked (`beat.risk != RenownRisk.NONE`), regardless of the template's own `risk_
 low-tier template attached to a high-stakes beat still requires acknowledgement.
 `MissionRiskUnacknowledgedError` carries that beat's `player_summary` stake lines
 (`beat.stakes.values_list("player_summary", ...)`) so the opt-in surface can show what is being
-wagered before the player re-runs with `acknowledge_risk=yes`. See ADR-0085 for why the FK lives
+wagered before the player re-runs with the `/confirm` switch. See ADR-0085 for why the FK lives
 on `MissionOfferDetails` rather than `NPCServiceOffer`.
 
 ### `declare_stakes` (GM action, key `"declare_stakes"`)

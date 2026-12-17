@@ -565,14 +565,14 @@ class TestPoseActionRefusesUnreachableTargets(TestCase):
         cmd.account = None
         cmd.obj = None
 
-        original_resolve = cmd.resolve_action_args
+        original_parse = cmd.parse_forms
 
-        def _resolve_with_place() -> dict[str, object]:
-            kwargs = original_resolve()
+        def _parse_with_place() -> tuple[object, dict[str, object]]:
+            ref, kwargs = original_parse()
             kwargs["place"] = place_a
-            return kwargs
+            return ref, kwargs
 
-        cmd.resolve_action_args = _resolve_with_place
+        cmd.parse_forms = _parse_with_place
         cmd.func()
 
         # Alice is in the room, so the pose's own room-wide broadcast

@@ -736,6 +736,8 @@ class PlaceViewSetTestCase(APITestCase):
             db_key="Tavern",
             db_typeclass_path="typeclasses.rooms.Room",
         )
+        # A place is joined from its own room.
+        cls.character.location = cls.room
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)

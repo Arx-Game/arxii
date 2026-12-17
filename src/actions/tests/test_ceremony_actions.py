@@ -6,9 +6,11 @@ from evennia.utils import create as evennia_create
 
 from actions.definitions.ceremonies import (
     AbandonCeremonyAction,
+    CeremonyHonoree,
     CeremonyOfferingAction,
     FinishCeremonyAction,
     OpenCeremonyAction,
+    OpenFuneralAction,
 )
 from actions.definitions.communication import EmitAction
 from world.ceremonies.constants import CeremonyStatus, CeremonyTypeKey
@@ -63,12 +65,12 @@ class CeremonyActionJourneyTests(TestCase):
         self.officiant.location = self.room
         self.ghost.location = self.room
 
+    def _honoree(self, name: str):
+        """The face a funeral reads ``name`` as, for the officiant."""
+        return CeremonyHonoree(CeremonyTypeKey.FUNERAL).named(self.officiant, name, {})
+
     def _open_funeral(self):
-        return OpenCeremonyAction().run(
-            actor=self.officiant,
-            type_key=CeremonyTypeKey.FUNERAL,
-            honoree_names=[self.ghost.key],
-        )
+        return OpenFuneralAction().run(actor=self.officiant, honorees=self._honoree(self.ghost.key))
 
     def test_full_funeral_journey_with_ghost_window(self) -> None:
         # Before the funeral: the ghost's voice is spent (died 30 days ago).
@@ -98,10 +100,8 @@ class CeremonyActionJourneyTests(TestCase):
         """Regression for #5403."""
         create_mask(self.dead_sheet, name="Heron Mask")
 
-        by_mask = OpenCeremonyAction().run(
-            actor=self.officiant,
-            type_key=CeremonyTypeKey.FUNERAL,
-            honoree_names=["Heron Mask"],
+        by_mask = OpenFuneralAction().run(
+            actor=self.officiant, honorees=self._honoree("Heron Mask")
         )
         self.assertFalse(by_mask.success)
         self.assertEqual(
@@ -125,9 +125,7 @@ class CeremonyActionJourneyTests(TestCase):
 
     def test_offering_requires_reachable_item(self) -> None:
         self._open_funeral()
-        result = CeremonyOfferingAction().run(
-            actor=self.officiant, item_names=["nonexistent relic"]
-        )
+        result = CeremonyOfferingAction().run(actor=self.officiant)
         self.assertFalse(result.success)
 
     def test_abandon_frees_location(self) -> None:
@@ -141,9 +139,7 @@ class CeremonyActionJourneyTests(TestCase):
         self.assertTrue(again.success, again.message)
 
     def test_open_requires_recognized_type(self) -> None:
-        result = OpenCeremonyAction().run(
-            actor=self.officiant, type_key="coronation", honoree_names=[]
-        )
+        result = OpenCeremonyAction().run(actor=self.officiant, type_key="coronation")
         self.assertFalse(result.success)
 
 

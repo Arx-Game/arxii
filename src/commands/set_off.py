@@ -12,6 +12,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionBackend
+from actions.errors import InputRefused
+from actions.inputs.binding import find_named
+from actions.inputs.shapes import Present
+from actions.types import PersonInput
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
 
@@ -21,11 +25,8 @@ if TYPE_CHECKING:
 _USAGE = "Usage: apply <capability> to <object>."
 
 
-class CmdSetOff(DispatchCommand):
+class CmdSetOff(DispatchCommand):  # noqa: COMMAND_FORMS - the action it runs is chosen at run time from the actions listed for the named object and capability (a world-interaction attempt or a minted challenge), so no single action exists to name in a form
     """Apply a capability you have to an object, such as fire to a pool of lamp oil.
-
-    Usage:
-        apply <capability> to <object>
 
     In a fight this is your action for the round, and it goes off when the round
     resolves. You must be at the object's spot or one step from it.
@@ -43,7 +44,11 @@ class CmdSetOff(DispatchCommand):
 
         # Lines echo the name the player typed, never the object's key (#4154).
         typed = name.strip()
-        target = self.search_or_raise(typed)
+        try:
+            found = find_named(self.caller, Present(), typed)
+        except InputRefused as refused:
+            raise CommandError(refused.user_message, plain=True) from refused
+        target = found.character if isinstance(found, PersonInput) else found
         # Only a volatile object is set off; any other object's actions are elsewhere.
         offered = self._actions_aimed_at(target.pk) if volatile_object_property(target) else []
         capability = wanted.strip().lower()

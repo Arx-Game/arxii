@@ -260,7 +260,7 @@ class ListingAndMarkingActsByTelnet(_Attested):
 
         told = self.telnet(self.daven, "acts")
 
-        self.assertIn("Your acts you have not marked:", told)
+        self.assertIn("Unmarked acts:", told)
         newest = told.index(f"{intimidated.pk}. Intimidated Hale (")
         older = told.index(f"{searched.pk}. Searched the cellar (")
         self.assertLess(newest, older)
@@ -653,17 +653,17 @@ class AWitnessProposesAndThePoserDecides(_Attested):
         self.telnet(self.brannoc, f"pose {PICK_ON_THE_BELL}")
 
     def test_a_pick_waits_is_changed_is_accepted_and_pays_at_the_weekly_settlement(self) -> None:
-        picked = self.telnet(self.ilsa, "endorse pose Brannoc #1 resonance=grief")
+        picked = self.telnet(self.ilsa, "endorse pose Brannoc pose=1 resonance=grief")
         self.assertIn(
             "You endorse Brannoc's pose #1 with Grief. It pays only if Brannoc accepts.", picked
         )
         self.assertIn(
             "Ilsa proposed Grief on your pose #1. "
-            "Use endorse accept Ilsa #1 or endorse decline Ilsa #1.",
+            "Use endorse accept Ilsa pose=1 or endorse decline Ilsa pose=1.",
             self.notices(self.brannoc),
         )
 
-        changed = self.telnet(self.ilsa, "endorse pose Brannoc #1 resonance=mercy")
+        changed = self.telnet(self.ilsa, "endorse pose Brannoc pose=1 resonance=mercy")
         self.assertIn(
             "You change your pick on Brannoc's pose #1 from Grief to Mercy. "
             "It pays only if Brannoc accepts.",
@@ -678,7 +678,7 @@ class AWitnessProposesAndThePoserDecides(_Attested):
         self.assertEqual(self.balance(self.brannoc, self.mercy), 0)
         self.assertIsNone(PoseEndorsement.objects.get().settled_at)
 
-        accepted = self.telnet(self.brannoc, "endorse accept Ilsa #1")
+        accepted = self.telnet(self.brannoc, "endorse accept Ilsa pose=1")
         self.assertIn(
             "You accept Ilsa's Mercy on your pose #1. It pays at the weekly settlement.", accepted
         )
@@ -689,26 +689,26 @@ class AWitnessProposesAndThePoserDecides(_Attested):
         self.assertNotIn("Fury", self.said(self.ilsa))
 
     def test_a_declined_pick_pays_nothing_and_a_withdrawn_one_is_gone(self) -> None:
-        self.telnet(self.ilsa, "endorse pose Brannoc #1 resonance=grief")
+        self.telnet(self.ilsa, "endorse pose Brannoc pose=1 resonance=grief")
 
-        declined = self.telnet(self.brannoc, "endorse decline Ilsa #1")
+        declined = self.telnet(self.brannoc, "endorse decline Ilsa pose=1")
 
         self.assertIn("You decline Ilsa's Grief on your pose #1. It pays nothing.", declined)
         self.assertFalse(PoseEndorsement.objects.exists())
 
-        self.telnet(self.ilsa, "endorse pose Brannoc #1 resonance=mercy")
-        withdrawn = self.telnet(self.ilsa, "endorse withdraw Brannoc #1")
+        self.telnet(self.ilsa, "endorse pose Brannoc pose=1 resonance=mercy")
+        withdrawn = self.telnet(self.ilsa, "endorse withdraw Brannoc pose=1")
 
         self.assertIn("You withdraw your Mercy endorsement of Brannoc's pose #1.", withdrawn)
         self.assertFalse(PoseEndorsement.objects.exists())
         # With nothing left to withdraw the command says so and changes nothing.
-        again = self.telnet(self.ilsa, "endorse withdraw Brannoc #1")
+        again = self.telnet(self.ilsa, "endorse withdraw Brannoc pose=1")
         self.assertIn("You have no endorsement waiting on that pose of Brannoc.", again)
         settle_weekly_pot(self.ilsa.sheet_data)
         self.assertEqual(self.balance(self.brannoc, self.mercy), 0)
 
     def test_a_witness_cannot_answer_her_own_pick_and_a_stranger_cannot_withdraw_it(self) -> None:
-        self.telnet(self.ilsa, "endorse pose Brannoc #1 resonance=grief")
+        self.telnet(self.ilsa, "endorse pose Brannoc pose=1 resonance=grief")
         pick = PoseEndorsement.objects.get()
 
         # Only the witness's own player may withdraw over the web: another player's pick is a 404.
@@ -723,8 +723,8 @@ class AWitnessProposesAndThePoserDecides(_Attested):
     def test_a_pick_the_poser_cannot_pay_for_this_week_stays_unsettled_and_pays_the_next(
         self,
     ) -> None:
-        self.telnet(self.ilsa, "endorse pose Brannoc #1 resonance=mercy")
-        self.telnet(self.brannoc, "endorse accept Ilsa #1")
+        self.telnet(self.ilsa, "endorse pose Brannoc pose=1 resonance=mercy")
+        self.telnet(self.brannoc, "endorse accept Ilsa pose=1")
         # Mercy is Celestial, so Brannoc pays for it, and she has nothing left this week.
         self.leave_room_for(self.brannoc, 0)
 
@@ -859,10 +859,10 @@ class EndorsingByTelnet(_Attested):
         self.assertIn("Endorseable poses from Brannoc in this scene:", told)
         self.assertIn("#1: polishes the cracked bell.", told)
         self.assertIn("#2: walks in and shakes the rain from his coat.", told)
-        self.assertIn("Use: endorse pose <char> #N resonance=<name>", told)
+        self.assertIn("Use: endorse pose <char> pose=N resonance=<name>", told)
 
     def test_a_number_picks_which_pose_and_the_pick_waits_for_the_poser(self) -> None:
-        told = self.telnet(self.ilsa, "endorse pose Brannoc #2 resonance=fury")
+        told = self.telnet(self.ilsa, "endorse pose Brannoc pose=2 resonance=fury")
 
         self.assertIn(
             "You endorse Brannoc's pose #2 with Fury. It pays only if Brannoc accepts.", told
@@ -874,17 +874,17 @@ class EndorsingByTelnet(_Attested):
     def test_a_pose_that_named_its_resonance_is_previewed_then_confirmed_once(self) -> None:
         PoseResonanceReachFactory(interaction=self.plain, resonance=self.fury)
 
-        preview = self.telnet(self.ilsa, "endorse pose Brannoc #1")
+        preview = self.telnet(self.ilsa, "endorse pose Brannoc pose=1")
         self.assertIn("confirm", preview.lower())
         self.assertFalse(PoseEndorsement.objects.exists())
 
-        confirmed = self.telnet(self.ilsa, "endorse pose Brannoc #1 confirm")
+        confirmed = self.telnet(self.ilsa, "endorse/confirm pose Brannoc pose=1")
         self.assertIn(
             "You endorse the pose for Fury. It will count toward the weekly pot.", confirmed
         )
         self.assertFalse(PoseEndorsement.objects.get().awaiting_acceptance)
 
-        again = self.telnet(self.ilsa, "endorse pose Brannoc #1 confirm")
+        again = self.telnet(self.ilsa, "endorse/confirm pose Brannoc pose=1")
         self.assertIn("Already endorsed this pose", again)
         self.assertEqual(PoseEndorsement.objects.count(), 1)
 

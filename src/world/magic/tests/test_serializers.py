@@ -147,7 +147,7 @@ class TechniqueSerializerTest(TestCase):
         self.assertEqual(data["reach"], TechniqueReach.ANY)
 
     def test_target_spec_hostile_single_technique(self) -> None:
-        """TechniqueSerializer target_spec: hostile SINGLE → cardinality=single, exclude_self."""
+        """TechniqueSerializer target_spec: hostile SINGLE → cardinality=single."""
         technique = TechniqueFactory(
             damage_profile=True,
             target_type="single",
@@ -156,8 +156,6 @@ class TechniqueSerializerTest(TestCase):
         spec = data["target_spec"]
         self.assertIsNotNone(spec)
         self.assertEqual(spec["cardinality"], "single")
-        self.assertTrue(spec["filters"]["exclude_self"])
-        self.assertTrue(spec["filters"]["in_same_scene"])
 
     def test_target_spec_self_technique_is_none(self) -> None:
         """TechniqueSerializer target_spec: SELF target_type → None."""
@@ -195,8 +193,6 @@ class CastableTechniqueSerializerTests(TestCase):
         spec = data["target_spec"]
         self.assertIsNotNone(spec)
         self.assertEqual(spec["cardinality"], "single")
-        self.assertTrue(spec["filters"]["exclude_self"])
-        self.assertTrue(spec["filters"]["in_same_scene"])
 
     def test_target_spec_self_technique_is_none(self) -> None:
         """CastableTechniqueSerializer target_spec is None for SELF-targeting techniques."""

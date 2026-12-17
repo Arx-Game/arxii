@@ -33,6 +33,7 @@ from world.magic.models.techniques import ConditionTargetKind, TechniqueTreatmen
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.tests.cast_test_helpers import CastScenarioMixin, grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
+from world.traits.factories import ensure_level_ladder
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
 from world.vitals.models import CharacterVitals, Wound
@@ -53,6 +54,8 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
     def setUp(self) -> None:
         super().setUp()
         seed_level_seam_tables()
+        # A caster's heal level reads the CHECK ladder, which a test database lacks.
+        ensure_level_ladder()
         # Plenty of headroom under both mend_wound() bounds (fraction cap +
         # max_health clamp) so the power difference isn't cap-masked.
         self._set_vitals(health=10, max_health=1_000_000)
@@ -174,17 +177,17 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
             mend_on_partial=5,
             mend_intensity_multiplier=Decimal(50),
         )
-        # damage_taken=10 -> fraction cap = floor(0.75 * 10) = 7. The cast's heal amount
-        # (at least the level 1 range minimum of 10, #5424) overwhelms it.
+        # damage_taken=3 -> fraction cap = floor(0.75 * 3) = 2. A level 1 caster's heal on the
+        # seeded healing range (#5424) is several points, which overwhelms it.
         technique = self._make_treatment_technique(
             intensity=1000, treatment_template=treatment_template
         )
-        self._make_wound(treatment_template=treatment_template, damage_taken=10)
+        self._make_wound(treatment_template=treatment_template, damage_taken=3)
         start_health = self._refresh_health()
 
         self._cast_with_deterministic_checks(technique)
 
         mended = self._refresh_health() - start_health
         self.assertEqual(
-            mended, 7, "mend must be clamped exactly at the never-to-full fraction cap"
+            mended, 2, "mend must be clamped exactly at the never-to-full fraction cap"
         )

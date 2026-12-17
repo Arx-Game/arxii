@@ -702,7 +702,9 @@ class OneRallyASceneRound(_RallyingHere):
         again = self.rally(hollis, self.brin, "Success")
 
         self.assertFalse(again.success, again.message)
-        self.assertEqual(again.message, RALLY_SPENT)
+        self.assertEqual(
+            again.message, "That cannot be done now. Rally has already been tried this turn."
+        )
         self.assertEqual(self.stage_of(self.brin, self.pulled), 1)
         # The other helper still has hers.
         self.assertEqual(self.rally(self.wren, self.sefa_here, "Failure").message, RALLY_MISSED)
@@ -748,7 +750,7 @@ class WaitsLastThroughLeaving(_RallyingHere):
 
         self.out_and_back()
 
-        self.assertEqual(self.break_free(sefa), BREAK_FREE_SPENT)
+        self.assertRegex(self.break_free(sefa), BREAK_FREE_SPENT)
         with self.minutes_later(2):
             self.assertEqual(
                 self.break_free_resisting(sefa, "Critical Failure"),
@@ -761,7 +763,7 @@ class WaitsLastThroughLeaving(_RallyingHere):
 
         self.out_and_back()
 
-        self.assertEqual(self.rally(self.helper, sefa, "Success").message, RALLY_SPENT)
+        self.assertRegex(self.rally(self.helper, sefa, "Success").message, RALLY_SPENT)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         with self.minutes_later(2):
             self.assertTrue(self.rally(self.helper, sefa, "Success").success)

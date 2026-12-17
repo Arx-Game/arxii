@@ -15,7 +15,8 @@ Covers:
        CharacterChallengeRecord and sets is_active=False on DESTROY outcomes.
     3. Resolving ALL ChallengeInstances leaves no active challenges in the
        Situation, which is the prerequisite for marking it complete.
-    4. Attempting to resolve a challenge twice raises ChallengeResolutionError.
+    4. Attempting to resolve a challenge flagged once-ever twice raises
+       ChallengeResolutionError.
 
 Architecture gaps documented:
     - No ``instantiate_situation(template, location)`` service function exists.
@@ -328,13 +329,15 @@ class TestSituationPipeline(TestCase):
     # -----------------------------------------------------------------------
 
     def test_resolving_challenge_twice_raises_error(self) -> None:
-        """Attempting to resolve the same challenge twice raises ChallengeResolutionError."""
+        """A challenge flagged once-ever refuses a second resolution."""
         from evennia_extensions.factories import ObjectDBFactory
         from world.mechanics.challenge_resolution import resolve_challenge
         from world.mechanics.factories import ChallengeInstanceFactory
         from world.mechanics.models import ChallengeApproach
         from world.mechanics.services import get_available_actions
 
+        self.darkness_template.once_ever = True
+        self.darkness_template.save(update_fields=["once_ever"])
         dupe_room = ObjectDBFactory(
             db_key="dupe_test_room", db_typeclass_path="typeclasses.rooms.Room"
         )

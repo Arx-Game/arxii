@@ -253,20 +253,22 @@ class GiftResistanceNettingTests(TestCase):
         more health than the bare character loses.
 
         19 reads as level 2.0526 on the seeded damage ranges (level 2 middle 18.5, level 3
-        middle 28). A toughness of 0 leaves a gap of 2.0526, which takes 14.47 percent off
-        (rows 2: 15, 3: 5), so 16 damage lands. The -3 points are 3/8 of a level at the
-        check ladder's 8-point width, a toughness of -0.375 and a gap of 2.4276, which takes
-        10.72 percent off, so 17 damage lands.
+        middle 28). A level-1 character's toughness is half a level: the check scale's share
+        of the level-1 baseline of 18 is 9 points, and level 0 is 0 points, so 9 points are
+        9/18 of the first step. The gap is 1.5526, which takes 19.47 percent off (rows 1: 25,
+        2: 15), so 15 damage lands. The -3 points leave 15 of the 18 points of level 1, a
+        share of -1/6 of a level and a toughness of 0.3333, a gap of 1.7193, which takes 17.81
+        percent off, so 16 damage lands.
         """
         self._set_level(0)
-        self.assertEqual(self._bare_hit(19), 100 - 16)
-        self.assertEqual(self._hit(19), 100 - 17)
+        self.assertEqual(self._bare_hit(19), 100 - 15)
+        self.assertEqual(self._hit(19), 100 - 16)
 
     def test_gift_resistance_offsets_vulnerability_at_threshold(self) -> None:
         """Thread at threshold: +3 resistance nets the -3 vulnerability, so the blow of 19
-        takes the 16 it takes from a character with no resistance at all."""
+        takes the 15 it takes from a character with no resistance at all."""
         self._set_level(10)
-        self.assertEqual(self._hit(19), 100 - 16)
+        self.assertEqual(self._hit(19), 100 - 15)
 
     def test_gift_thread_resistance_helper_nets_to_zero(self) -> None:
         self._set_level(10)

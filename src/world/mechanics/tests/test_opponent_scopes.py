@@ -208,14 +208,20 @@ class OpponentFactsTests(TestCase):
 
     def test_the_query_count_does_not_grow_with_conditions(self):
         ConditionInstanceFactory(target=self.victim, condition=self.cursed)
+        # A cold read: the stored rows, the persona's tags, the conditions and the template's.
         with self.assertNumQueries(4):
             opponent_facts(self.victim)
-        for n in range(3):
-            ConditionInstanceFactory(
-                target=self.victim, condition=ConditionTemplateFactory(name=f"Facts Extra {n}")
-            )
-        with self.assertNumQueries(4):
-            opponent_facts(self.victim)
+        # The reader keeps what it read (#5350), so a later read asks only for what is new: the
+        # victim's conditions again and the new templates' properties, one query each however
+        # many conditions land.
+        for batch in (3, 6):
+            for n in range(batch):
+                ConditionInstanceFactory(
+                    target=self.victim,
+                    condition=ConditionTemplateFactory(name=f"Facts Extra {batch}-{n}"),
+                )
+            with self.assertNumQueries(2):
+                opponent_facts(self.victim)
 
 
 class OpponentReaderTests(TestCase):

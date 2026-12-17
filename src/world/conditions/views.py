@@ -8,6 +8,7 @@ Provides read-only endpoints for:
 - Condition summaries with aggregated effects
 """
 
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Prefetch, Q, QuerySet
@@ -21,7 +22,8 @@ from rest_framework.response import Response
 
 from flows.models.triggers import TriggerDefinition
 from web.api.mixins import CharacterContextMixin
-from world.conditions.constants import TARGET_EFFECT_ALTERATION
+from world.checks.exceptions import ModifierConfigError, log_missing_row
+from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
 from world.conditions.models import (
     CapabilityType,
@@ -50,10 +52,12 @@ from world.conditions.serializers import (
 )
 from world.conditions.services import (
     can_perceive,
+    capability_value_at_level,
     get_active_conditions,
     get_aggro_priority,
     get_treatment_candidates,
     get_turn_order_modifier,
+    scaled_capability_effect_tenths,
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
@@ -258,6 +262,7 @@ def _resolve_instance(
 def _aggregate_capability_effects(lookups: EffectLookups) -> CapabilitySummary:
     """Batch query capability effects and aggregate into additive values per capability."""
     summary = CapabilitySummary()
+    points_unread: list[str] = []
     for effect in ConditionCapabilityEffect.objects.filter(lookups.effect_filter).select_related(
         "capability"
     ):
@@ -265,17 +270,23 @@ def _aggregate_capability_effects(lookups: EffectLookups) -> CapabilitySummary:
         if not inst:
             continue
         cap_name = effect.capability.name
-        modifier = effect.value
-        # effective_severity already folds in the stage multiplier, so scaling by
-        # severity and by the stage are mutually exclusive — if/elif, not two ifs,
-        # mirroring get_capability_status / get_all_capability_values (#2708).
-        if effect.scales_with_severity:
-            modifier = int(modifier * inst.effective_severity)
-        elif inst.current_stage:
-            modifier = int(modifier * inst.current_stage.severity_multiplier)
-        summary.values[cap_name] = summary.values.get(cap_name, 0) + modifier
-    # Floor at 0
-    summary.values = {name: max(0, val) for name, val in summary.values.items()}
+        # The one scaling rule (severity or stage, never both) is shared with the oracle
+        # (``get_capability_status``, #2708).
+        summary.values[cap_name] = summary.values.get(cap_name, 0) + (
+            scaled_capability_effect_tenths(effect, inst)
+        )
+    # Floor at 0, then read each total as check points
+    # A page is not an action: a level the ladder has no row for is logged once and the
+    # capability is left out of the answer, never shown as a number it does not have (#5350).
+    points: dict[str, int] = {}
+    for name, val in summary.values.items():
+        try:
+            points[name] = capability_value_at_level(Decimal(max(0, val)) / TENTHS_PER_LEVEL)
+        except ModifierConfigError:
+            if not points_unread:
+                log_missing_row("the conditions summary", name)
+            points_unread.append(name)
+    summary.values = points
     return summary
 
 

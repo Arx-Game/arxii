@@ -107,7 +107,7 @@ describe('DeclareStandingDialog', () => {
     expect(mutateAsyncMock).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'declare_standing' },
       kwargs: {
-        target: 3,
+        target_persona_id: 3,
         organization_id: 7,
         direction: 'favor',
         citation: 'For tireless service to the guild.',

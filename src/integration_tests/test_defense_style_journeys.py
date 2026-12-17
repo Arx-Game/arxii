@@ -259,9 +259,10 @@ class TheWardWithNoStyle(_TheYard):
         small_ward = 6
         ward = self.ward(bram, buffer=small_ward)
         self.blade()
-        # A level 1 blade reads the middle of the level 1 range (10 to 15), 13; Bram's toughness
-        # of level 0 is a gap of 1, which takes 25 percent off: 9.75, rounded to 10.
-        blow = 10
+        # A level 1 blade reads the middle of the level 1 range (10 to 15), 13. Bram is level 1,
+        # and his toughness is half of that level's points: half a level, a gap of 0.5. The gap
+        # table has 40 percent at 0 and 25 at 1, so 32.5 percent comes off: 8.775, rounded to 9.
+        blow = 9
         roll = RollsInTurn({"Bram": [0]})
 
         self.resolve(roll)

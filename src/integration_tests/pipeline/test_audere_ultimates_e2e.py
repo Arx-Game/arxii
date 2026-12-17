@@ -136,12 +136,16 @@ _SWORD_LABEL = "PLACEHOLDER edge"
 _DEATH_TEXT = "PLACEHOLDER the end waits"
 
 
-def _cast(caller: ObjectDB, args: str) -> None:
-    """Drive the real telnet ``cast`` command (CmdDeclareTechnique.func)."""
+def _cast(caller: ObjectDB, args: str, switches: tuple[str, ...] = ("soulfray",)) -> None:
+    """Drive the real telnet ``cast`` command (CmdDeclareTechnique.func).
+
+    Every cast here consents to Soulfray up front, as ``cast/soulfray`` does.
+    """
     cmd = CmdDeclareTechnique()
     cmd.caller = caller
     cmd.args = args
-    cmd.raw_string = f"cast {args}"
+    cmd.switches = list(switches)
+    cmd.raw_string = f"cast/{'/'.join(switches)} {args}" if switches else f"cast {args}"
     cmd.cmdname = "cast"
     cmd.func()
 
@@ -296,7 +300,7 @@ class AudereUltimateJourneyTests(_AudereCombatFixture):
 
     def _reach_audere(self, encounter: CombatEncounter, opponent: CombatOpponent) -> None:
         """Round 1 of an encounter: the ordinary cast opens the gate; accept it."""
-        _cast(self.character, f"{self.ordinary.name} at {opponent.name} soulfray")
+        _cast(self.character, f"{self.ordinary.name} at {opponent.name}")
         self.assertEqual(self._focused(encounter).focused_action, self.ordinary)
         self._resolve(encounter)
         self.assertTrue(PendingAudereOffer.objects.filter(character_sheet=self.sheet).exists())
@@ -348,7 +352,7 @@ class AudereUltimateJourneyTests(_AudereCombatFixture):
         }
         self.assertIn(self.ultimate.pk, offered)
         health_before = CombatOpponent.objects.get(pk=self.opponent.pk).health
-        _cast(self.character, f"{self.ultimate.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.ultimate.name} at {self.opponent.name}")
         self.assertEqual(self._focused(self.encounter).focused_action, self.ultimate)
         self._resolve(self.encounter)
         self.opponent.refresh_from_db()
@@ -461,7 +465,7 @@ class DeferredDeathJourneyTests(_LethalAudereFixture):
 
         # Round 1: the ordinary cast opens the gate (pool stays full, no Soulfray
         # accrues, so the lethal stage pool does not fire yet); accept Audere.
-        _cast(self.character, f"{self.ordinary.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.ordinary.name} at {self.opponent.name}")
         self._resolve_with_resilience_roll(self.encounter)
         self.assertEqual(self._vitals().life_state, CharacterLifeState.ALIVE)
         self.assertFalse(self._vitals().death_certain_pending)
@@ -472,7 +476,7 @@ class DeferredDeathJourneyTests(_LethalAudereFixture):
         # Audere defers it: certain, pending, still alive, told.
         begin_declaration_phase(self.encounter)
         self.encounter.refresh_from_db()
-        _cast(self.character, f"{self.overdraw.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.overdraw.name} at {self.opponent.name}")
         self._resolve_with_resilience_roll(self.encounter)
         vitals = self._vitals()
         self.assertTrue(vitals.death_certain_pending)
@@ -489,7 +493,7 @@ class DeferredDeathJourneyTests(_LethalAudereFixture):
         ]
         self.assertTrue(offered, "a certain-but-deferred death must not stop declaration")
         health_before = CombatOpponent.objects.get(pk=self.opponent.pk).health
-        _cast(self.character, f"{self.ordinary.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.ordinary.name} at {self.opponent.name}")
         self.assertEqual(self._focused(self.encounter).focused_action, self.ordinary)
         self._resolve_with_resilience_roll(self.encounter)
         self.opponent.refresh_from_db()
@@ -590,7 +594,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
 
     def test_patron_ultimate_brings_the_being_who_fights_and_the_death_lands_last(self) -> None:
         # Round 1: the ordinary cast opens the gate; accepting Audere prompts the GM.
-        _cast(self.character, f"{self.ordinary.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.ordinary.name} at {self.opponent.name}")
         self._resolve(self.encounter)
         self._accept_offer()
         self.assertTrue(self._in_audere())
@@ -615,7 +619,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         # succeeds, and the being arrives as an ally of the caster's side.
         begin_declaration_phase(self.encounter)
         self.encounter.refresh_from_db()
-        _cast(self.character, f"{self.ultimate.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.ultimate.name} at {self.opponent.name}")
         self.assertEqual(self._focused(self.encounter).focused_action, self.ultimate)
         self._resolve_rolling(self.encounter, self.fumble)
         avatar = CombatOpponent.objects.get(
@@ -630,7 +634,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         # from its pool against the enemy, which is what turns the fight.
         begin_declaration_phase(self.encounter)
         self.encounter.refresh_from_db()
-        _cast(self.character, f"{self.overdraw.name} at {self.opponent.name} soulfray")
+        _cast(self.character, f"{self.overdraw.name} at {self.opponent.name}")
         self._resolve_rolling(self.encounter, self.combat_outcome, death_check_fails=True)
         self.assertTrue(self._vitals().death_certain_pending)
         self.assertEqual(self._vitals().life_state, CharacterLifeState.ALIVE)

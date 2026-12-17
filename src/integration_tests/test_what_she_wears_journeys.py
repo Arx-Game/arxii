@@ -5,7 +5,7 @@ she has shared scenes with for months, makes her a riding coat marked as made fo
 commissions his Kestrel work and writes the coat's name herself. She also wears a Kestrel
 brooch bought off a stall for a great deal of silver. Every step goes through the real
 commands and actions (`craft create`, `give`, `market/commission`, `wear`, `invoke`,
-`check ... /invoke`, `sacrifice`) and reads back the ease, the record the GM's page shows,
+`check ... invoke=`, `sacrifice`) and reads back the ease, the record the GM's page shows,
 the earning rate, and what the pieces fed her once the trickle has run.
 """
 
@@ -66,6 +66,7 @@ def _carry(item: ItemInstance, holder) -> None:
     obj.save(update_fields=["db_location"])
     item.game_object = obj
     item.save(update_fields=["game_object"])
+    holder.carried_items.invalidate()  # a factory put it in her hands
 
 
 class WearingWhatTheWindFavors(JourneyCase):
@@ -143,8 +144,8 @@ class WearingWhatTheWindFavors(JourneyCase):
         with force_check_outcome(self.ok):
             self.telnet(
                 self.linnet,
-                f"market/commission {self.offer.pk}={coat.pk},{self.kestrel.pk}"
-                ";Highwind Coat;Grey wool, cut for riding.",
+                f"market/commission {self.offer.pk}=Craftable Dagger target={self.kestrel.pk}"
+                " name=Highwind Coat description=Grey wool, cut for riding.",
             )
         coat.refresh_from_db()
         # Five months on.
@@ -205,7 +206,7 @@ class WearingWhatTheWindFavors(JourneyCase):
         CheckTypeFactory(name="Perception")
 
         with force_check_outcome(self.success):
-            self.telnet(self.linnet, "check Perception at hard /invoke Highwind")
+            self.telnet(self.linnet, "check Perception band=hard invoke=Highwind")
 
         invocation = FavorInvocation.objects.get()
         self.assertGreater(invocation.worn_ease, 0)

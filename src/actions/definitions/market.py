@@ -8,13 +8,24 @@ REST (read-only); every mutation converges here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.types import ActionResult, TargetType
+from actions.errors import (
+    NOT_IN_ROOM_MESSAGE,
+    TARGET_UNAVAILABLE_MESSAGE,
+    InputRefused,
+    RefusalReason,
+)
+from actions.inputs.kinds import Choice, InputKind, Number, Record, Target, Text
+from actions.inputs.requirements import IsItem
+from actions.inputs.shapes import Carried, FaceScope, KnownFace, Shape, best_named, item_of
+from actions.kwarg_parsing import id_kwarg
+from actions.types import ActionResult, PersonInput, TargetType
+from world.items.crafting.constants import CraftingRecipeKind
 
 if TYPE_CHECKING:
     from actions.types import ActionContext
@@ -39,6 +50,269 @@ def _positive_amount(kwargs: dict[str, Any]) -> int | None:
     return None
 
 
+def _square_of(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The market square the actor stands in, or None."""
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+    from world.items.market.models import MarketSquare  # noqa: PLC0415
+
+    location = actor.location
+    profile = (
+        RoomProfile.objects.filter(objectdb=location).select_related("area").first()
+        if location
+        else None
+    )
+    if profile is None or profile.area_id is None:
+        return None
+    return MarketSquare.objects.filter(area=profile.area).first()
+
+
+def _number_or_names(text: str) -> tuple[int | None, str]:
+    typed = text.strip().lstrip("#")
+    return (int(typed) if typed.isdigit() else None), typed
+
+
+@dataclass(frozen=True)
+class StockListed(Shape):
+    """A stock listing: by its number, or by the item it sells among those in this square."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.items.market.models import StockListing  # noqa: PLC0415
+
+        return isinstance(value, StockListing)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.items.market.models import StockListing  # noqa: PLC0415
+
+        number, typed = _number_or_names(text)
+        if number is not None:
+            return list(StockListing.objects.filter(pk=number))
+        square = _square_of(actor)
+        if square is None:
+            return []
+        rows = StockListing.objects.filter(stall__square=square, is_active=True).select_related(
+            "template"
+        )
+        return best_named(typed, rows, lambda row: [row.template.name])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.items.market.models import StockListing  # noqa: PLC0415
+
+        listing_id = id_kwarg(raw_id)
+        return None if listing_id is None else StockListing.objects.filter(pk=listing_id).first()
+
+
+@dataclass(frozen=True)
+class WareListed(Shape):
+    """An unfinished ware for sale: by its number, or by its name among those in this square."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.items.market.models import WareListing  # noqa: PLC0415
+
+        return isinstance(value, WareListing)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.items.market.models import WareListing  # noqa: PLC0415
+
+        number, typed = _number_or_names(text)
+        if number is not None:
+            return list(WareListing.objects.filter(pk=number))
+        square = _square_of(actor)
+        if square is None:
+            return []
+        rows = WareListing.objects.filter(
+            stall__square=square, sold_at__isnull=True
+        ).select_related("item_instance")
+        return best_named(typed, rows, lambda row: [row.item_instance.display_name])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.items.market.models import WareListing  # noqa: PLC0415
+
+        listing_id = id_kwarg(raw_id)
+        return None if listing_id is None else WareListing.objects.filter(pk=listing_id).first()
+
+
+@dataclass(frozen=True)
+class StallHere(Shape):
+    """A stall: by its number, or by its name among the stalls in this square."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.items.market.models import MarketStall  # noqa: PLC0415
+
+        return isinstance(value, MarketStall)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.items.market.models import MarketStall  # noqa: PLC0415
+
+        number, typed = _number_or_names(text)
+        if number is not None:
+            return list(MarketStall.objects.filter(pk=number))
+        square = _square_of(actor)
+        if square is None:
+            return []
+        return best_named(typed, MarketStall.objects.filter(square=square), lambda s: [s.name])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.items.market.models import MarketStall  # noqa: PLC0415
+
+        stall_id = id_kwarg(raw_id)
+        return None if stall_id is None else MarketStall.objects.filter(pk=stall_id).first()
+
+
+@dataclass(frozen=True)
+class FinishingRight(Shape):
+    """A finishing right you hold after buying a ware, by its number (the buy line gives it).
+    Whose it is is the service's own check."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.items.market.models import FinishingPass  # noqa: PLC0415
+
+        return isinstance(value, FinishingPass)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.items.market.models import FinishingPass  # noqa: PLC0415
+
+        number, _ = _number_or_names(text)
+        return [] if number is None else list(FinishingPass.objects.filter(pk=number))
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.items.market.models import FinishingPass  # noqa: PLC0415
+
+        pass_id = id_kwarg(raw_id)
+        return None if pass_id is None else FinishingPass.objects.filter(pk=pass_id).first()
+
+
+@dataclass(frozen=True)
+class ServiceOffered(Shape):
+    """A crafter's standing service offer, by its number."""
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.items.market.models import CraftingServiceOffer  # noqa: PLC0415
+
+        return isinstance(value, CraftingServiceOffer)
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.items.market.models import CraftingServiceOffer  # noqa: PLC0415
+
+        number, _ = _number_or_names(text)
+        return [] if number is None else list(CraftingServiceOffer.objects.filter(pk=number))
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.items.market.models import CraftingServiceOffer  # noqa: PLC0415
+
+        offer_id = id_kwarg(raw_id)
+        if offer_id is None:
+            return None
+        return CraftingServiceOffer.objects.filter(pk=offer_id).first()
+
+
+@dataclass(frozen=True)
+class CraftTargetRef:
+    """A facet or style the web named by number, before the offer's kind says which it is."""
+
+    pk: int
+
+
+@dataclass(frozen=True)
+class CraftTarget(Shape):
+    """What a service craft attaches: a facet or a style, by name or number, as the offer's
+    recipe kind says. The web sends the number, and the action reads it against the kind."""
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        return ("offer",)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        offer = bound.get("offer")
+        if offer is None:
+            return False
+        if isinstance(value, CraftTargetRef):
+            return _resolve_craft_target(offer.recipe_kind, value.pk) is not None
+        return _kind_rows(offer.recipe_kind, value) is not None
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        offer = bound.get("offer")
+        if offer is None:
+            return []
+        number, typed = _number_or_names(text)
+        if number is not None:
+            found = _resolve_craft_target(offer.recipe_kind, number)
+            return [] if found is None else [found]
+        return best_named(typed, _kind_all(offer.recipe_kind), lambda row: [row.name])
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        target_id = id_kwarg(raw_id)
+        return None if target_id is None else CraftTargetRef(target_id)
+
+
+def _kind_all(recipe_kind: str) -> list[Any]:
+    if recipe_kind == CraftingRecipeKind.FACET_ATTACH:
+        from world.magic.models import Facet  # noqa: PLC0415
+
+        return list(Facet.objects.all())
+    if recipe_kind == CraftingRecipeKind.STYLE_ATTACH:
+        from world.items.models import Style  # noqa: PLC0415
+
+        return list(Style.objects.all())
+    return []
+
+
+def _kind_rows(recipe_kind: str, value: object) -> object | None:
+    """``value`` when it is a row of the kind ``recipe_kind`` attaches, else None."""
+    if recipe_kind == CraftingRecipeKind.FACET_ATTACH:
+        from world.magic.models import Facet  # noqa: PLC0415
+
+        return value if isinstance(value, Facet) else None
+    if recipe_kind == CraftingRecipeKind.STYLE_ATTACH:
+        from world.items.models import Style  # noqa: PLC0415
+
+        return value if isinstance(value, Style) else None
+    return None
+
+
+def _cannot_now(reason: RefusalReason) -> ActionResult:
+    """The shared line for an act that cannot be done now, with the reason it cannot."""
+    return ActionResult(
+        success=False, message=InputRefused(TARGET_UNAVAILABLE_MESSAGE, reason).user_message
+    )
+
+
+@dataclass
+class ListMarketAction(Action):
+    """List the stalls and listings of the market square you stand in. A listing: it changes
+    nothing."""
+
+    key: str = "market_browse"
+    name: str = "Browse the Market"
+    icon: str = "store"
+    category: str = "items"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        square = _square_of(actor)
+        if square is None:
+            return ActionResult(success=True, message="There is no market square here.")
+        lines = [f"|w{square.name}|n"]
+        for stall in square.stalls.all():
+            lines.append(f"  |c{stall.name}|n (stall #{stall.pk})")
+            stock_rows = stall.stock_listings.filter(is_active=True).select_related("template")
+            lines.extend(
+                f"    [{stock.pk}] {stock.template.name} - {stock.price}c" for stock in stock_rows
+            )
+            ware_rows = stall.ware_listings.filter(sold_at__isnull=True).select_related(
+                "item_instance"
+            )
+            lines.extend(
+                f"    [{ware.pk}] {ware.item_instance.display_name} - {ware.price}c "
+                "(unfinished: you name and describe it)"
+                for ware in ware_rows
+            )
+        return ActionResult(success=True, message="\n".join(lines))
+
+
 @dataclass
 class _MarketAction(Action):
     """Shared shape for market verbs."""
@@ -56,12 +330,15 @@ class BuyStockAction(_MarketAction):
     name: str = "Buy Stock"
     icon: str = "shopping-basket"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "listing": Record(StockListed(), kwarg_for_web="listing_id"),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from world.items.market.models import StockListing  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             purchase_stock,
@@ -70,9 +347,7 @@ class BuyStockAction(_MarketAction):
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        listing = StockListing.objects.filter(pk=kwargs.get("listing_id")).first()
-        if listing is None:
-            return ActionResult(success=False, message="No such stock listing.")
+        listing = kwargs["listing"]
         try:
             instance, price = purchase_stock(listing=listing, buyer=persona)
         except MarketServiceError as exc:
@@ -94,12 +369,15 @@ class BuyWareAction(_MarketAction):
     name: str = "Buy Ware"
     icon: str = "shopping-bag"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "listing": Record(WareListed(), kwarg_for_web="listing_id"),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from world.items.market.models import WareListing  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             purchase_ware,
@@ -108,9 +386,7 @@ class BuyWareAction(_MarketAction):
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        listing = WareListing.objects.filter(pk=kwargs.get("listing_id")).first()
-        if listing is None:
-            return ActionResult(success=False, message="No such ware listing.")
+        listing = kwargs["listing"]
         try:
             finishing_pass = purchase_ware(listing=listing, buyer=persona)
         except MarketServiceError as exc:
@@ -122,7 +398,7 @@ class BuyWareAction(_MarketAction):
             message=(
                 f"You buy {listing.item_instance.display_name} for {listing.price} "
                 "coppers. It is yours to name and describe; finish it with "
-                f"'market/finish {finishing_pass.pk}'."
+                f"'market/finish {finishing_pass.pk} name=<name> description=<description>'."
             ),
             data={"finishing_pass_id": finishing_pass.pk},
         )
@@ -140,30 +416,30 @@ class ListWareAction(_MarketAction):
     name: str = "List Ware"
     icon: str = "tag"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "stall": Record(StallHere(), kwarg_for_web="stall_id"),
+        "item": Target(Carried(), kwarg_for_web="item_instance_id", needs=(IsItem(),)),
+        "price": Number(minimum=1),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from world.items.market.models import MarketStall  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             list_ware,
         )
-        from world.items.models import ItemInstance  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        stall = MarketStall.objects.filter(pk=kwargs.get("stall_id")).first()
-        instance = ItemInstance.objects.filter(pk=kwargs.get("item_instance_id")).first()
-        price = kwargs.get("price")
-        if stall is None or instance is None or not price:
-            return ActionResult(success=False, message="Give a stall, an item, and a price.")
+        instance = item_of(kwargs["item"])
         try:
             listing = list_ware(
-                stall=stall,
+                stall=kwargs["stall"],
                 seller=persona,
                 item_instance=instance,
-                price=int(price),
+                price=kwargs["price"],
                 open_style_slot=bool(kwargs.get("open_style_slot", True)),
                 open_facet_slot=bool(kwargs.get("open_facet_slot", False)),
             )
@@ -178,17 +454,25 @@ class ListWareAction(_MarketAction):
 
 @dataclass
 class FinishWareAction(_MarketAction):
-    """Finish a purchased ware: your name, your prose. Kwargs: ``finishing_pass_id``,
-    ``item_name``, ``description``."""
+    """Finish a purchased ware: your name, your prose. Inputs: the
+    finishing right (``finishing_pass_id`` on the web), ``name``, ``description``."""
 
     key: str = "market_finish_ware"
     name: str = "Finish Ware"
     icon: str = "feather"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "finishing_pass": Record(
+            FinishingRight(), kwarg_for_web="finishing_pass_id", label="finish"
+        ),
+        # ``item_name`` is the key a tab opened before the move to the shared syntax still sends.
+        "name": Text(optional=True, text_keys=("item_name",)),
+        "description": Text(optional=True),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from world.items.market.models import FinishingPass  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             dual_provenance_line,
@@ -198,14 +482,11 @@ class FinishWareAction(_MarketAction):
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        finishing_pass = FinishingPass.objects.filter(pk=kwargs.get("finishing_pass_id")).first()
-        if finishing_pass is None:
-            return ActionResult(success=False, message="No such finishing right.")
         try:
             instance = finish_ware(
-                finishing_pass=finishing_pass,
+                finishing_pass=kwargs["finishing_pass"],
                 actor=persona,
-                name=(kwargs.get("item_name") or "").strip(),
+                name=(kwargs.get("name") or "").strip(),
                 description=(kwargs.get("description") or "").strip(),
             )
         except MarketServiceError as exc:
@@ -227,6 +508,11 @@ class SetServiceOfferAction(_MarketAction):
     name: str = "Offer Crafting Service"
     icon: str = "hammer"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "recipe_kind": Choice(CraftingRecipeKind, label="service"),
+        "fee": Number(minimum=0),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -239,16 +525,12 @@ class SetServiceOfferAction(_MarketAction):
         location = actor.location
         profile = RoomProfile.objects.filter(objectdb=location).first() if location else None
         if profile is None:
-            return ActionResult(success=False, message="You're not in a room.")
-        recipe_kind = (kwargs.get("recipe_kind") or "").strip()
-        fee = kwargs.get("fee")
-        if not recipe_kind or fee is None:
-            return ActionResult(success=False, message="Give a recipe kind and a fee.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         offer = set_service_offer(
             crafter=persona,
-            recipe_kind=recipe_kind,
+            recipe_kind=kwargs["recipe_kind"],
             shop_room=profile,
-            fee=int(fee),
+            fee=kwargs["fee"],
             is_active=bool(kwargs.get("active", True)),
         )
         state = "open" if offer.is_active else "closed"
@@ -271,35 +553,41 @@ class ServiceCraftAction(_MarketAction):
     name: str = "Commission Crafting"
     icon: str = "anvil"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "offer": Record(ServiceOffered(), kwarg_for_web="offer_id"),
+        "item": Target(Carried(), kwarg_for_web="item_instance_id", needs=(IsItem(),)),
+        "target": Record(CraftTarget(), kwarg_for_web="target_id"),
+        "name": Text(optional=True),
+        "description": Text(optional=True),
+        "made_for": Target(
+            KnownFace(FaceScope.RECORD),
+            optional=True,
+            kwarg_for_web="dedicate_to_id",
+            label="person",
+        ),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
         from world.items.exceptions import ItemError  # noqa: PLC0415
-        from world.items.market.models import CraftingServiceOffer  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             run_service_craft,
         )
-        from world.items.models import ItemInstance  # noqa: PLC0415
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        dedicate_to = None
-        if kwargs.get("dedicate_to_id"):
-            dedicate_to = known_persona(kwargs["dedicate_to_id"])
-            if dedicate_to is None:
-                return ActionResult(success=False, message="No such character to make it for.")
-        offer = CraftingServiceOffer.objects.filter(pk=kwargs.get("offer_id")).first()
-        instance = ItemInstance.objects.filter(pk=kwargs.get("item_instance_id")).first()
-        if offer is None or instance is None:
-            return ActionResult(success=False, message="Give a service offer and an item.")
-        target = _resolve_craft_target(offer.recipe_kind, kwargs.get("target_id"))
-        if target is None:
-            return ActionResult(success=False, message="No such facet or style.")
+        made_for = kwargs.get("made_for")
+        dedicate_to = made_for.persona if isinstance(made_for, PersonInput) else None
+        offer = kwargs["offer"]
+        instance = item_of(kwargs["item"])
+        target = kwargs["target"]
+        if isinstance(target, CraftTargetRef):
+            target = _resolve_craft_target(offer.recipe_kind, target.pk)
         try:
             result, fee = run_service_craft(
                 offer=offer,
@@ -350,6 +638,10 @@ class SellToFenceAction(_MarketAction):
     name: str = "Fence"
     icon: str = "hand-coins"
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "item": Target(Carried(), needs=(IsItem(),)),
+    }
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -358,7 +650,6 @@ class SellToFenceAction(_MarketAction):
             MarketServiceError,
             sell_to_fence,
         )
-        from world.items.models import ItemInstance  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
@@ -369,27 +660,8 @@ class SellToFenceAction(_MarketAction):
         if stall is None:
             stall = MarketStall.objects.filter(stall_kind=MarketStall.StallKind.FENCE).first()
         if stall is None:
-            return ActionResult(success=False, message="No fence will see you.")
-        item_name = (kwargs.get("item_name") or "").strip()
-        sheet = actor.character_sheet
-        instance = None
-        if item_name:
-            instance = (
-                ItemInstance.objects.in_play()
-                .filter(
-                    holder_character_sheet=sheet,
-                    game_object__db_key__iexact=item_name,
-                )
-                .first()
-                or ItemInstance.objects.in_play()
-                .filter(
-                    holder_character_sheet=sheet,
-                    template__name__iexact=item_name,
-                )
-                .first()
-            )
-        if instance is None:
-            return ActionResult(success=False, message="Fence what?")
+            return _cannot_now(RefusalReason.NO_FENCE)
+        instance = item_of(kwargs["item"])
         template_name = instance.template.name
         try:
             price = sell_to_fence(persona, stall, instance)

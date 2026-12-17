@@ -12,6 +12,7 @@ from evennia.objects.models import ObjectDB
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.definitions.item_helpers import (
+    ANY_TEMPLATE,
     MENU_TARGET_KEY,
     emit_typed_item_intent,
     resolve_item_instance,
@@ -37,6 +38,22 @@ from actions.definitions.use_item_helpers import (
     use_source,
     use_target,
 )
+from actions.errors import (
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+)
+from actions.inputs.binding import offered_rows
+from actions.inputs.kinds import Choice, InputKind, Record, Target
+from actions.inputs.requirements import IsItem, Open
+from actions.inputs.shapes import (
+    Carried,
+    ContainerInReach,
+    ItemOrRoomObject,
+    ItemSeen,
+    PersonSeen,
+    Present,
+    RealPerson,
+)
 from actions.prerequisites import (
     CanStealPrerequisite,
     MinimumGMLevelPrerequisite,
@@ -44,7 +61,7 @@ from actions.prerequisites import (
 )
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.target_resolution import resolve_menu_target
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType, character_of
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import ActionIntentPayload
@@ -161,9 +178,16 @@ class EquipAction(_EquipmentAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    missing_target_message: ClassVar[str] = "Equip what?"
-    invalid_target_message: ClassVar[str] = "That can't be equipped."
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+    }
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
     validate: ClassVar[Callable[[CharacterState, ItemState], None]] = staticmethod(validate_equip)
 
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
@@ -194,9 +218,16 @@ class UnequipAction(_EquipmentAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
-    missing_target_message: ClassVar[str] = "Remove what?"
-    invalid_target_message: ClassVar[str] = "That can't be removed."
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+    }
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
     validate: ClassVar[Callable[[CharacterState, ItemState], None]] = staticmethod(validate_unequip)
 
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
@@ -321,7 +352,15 @@ class PutInAction(Action):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target", "container"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+        "container": Target(ContainerInReach(), object_id_keys=("container_id",)),
+    }
     required_input_names: ClassVar[frozenset[str]] = frozenset({_PUT_CONTAINER})
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -385,22 +424,16 @@ class PutInAction(Action):
         """Read one stable page of visible carried containers."""
         if MENU_TARGET_KEY not in kwargs or not self.is_applicable(actor, kwargs=kwargs):
             return (), None
-        from django.db.models import Q  # noqa: PLC0415
-
-        scope = Q(game_object__db_location=actor)
-        if actor.location is not None:
-            scope |= Q(game_object__db_location=actor.location)
-        base = (
-            ItemInstance.objects.in_play()
-            .filter(scope, contained_in__isnull=True, template__is_container=True)
-            .select_related("game_object")
-            .order_by("pk")
+        # The containers the container shape offers: the one rule the typed line and the web
+        # share (#5350).
+        offered = sorted(
+            (row.value for row in offered_rows(self, actor, "container")),
+            key=lambda container: container.pk,
         )
         if after_pk is not None:
-            base = base.filter(pk__gt=after_pk)
-        page = list(base[: page_size + 1])
-        has_more = len(page) > page_size
-        containers = page[:page_size]
+            offered = [container for container in offered if container.pk > after_pk]
+        has_more = len(offered) > page_size
+        containers = offered[:page_size]
         rows = []
         item = _put_item(actor, kwargs)
         for container in containers:
@@ -548,10 +581,15 @@ class TakeOutAction(_TakingAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    # The container comes first: the item is read from what it holds (``ItemSeen``).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "owner": Target(PersonSeen(), optional=True),
+        "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
+        "target": Target(ItemSeen(), kwarg_for_web=MENU_TARGET_KEY),
+    }
     allowed_target_kinds: ClassVar[frozenset[MenuTargetKind]] = _TAKE_OUT_TARGET_KINDS
-    missing_target_message: ClassVar[str] = "Take what out?"
-    invalid_target_message: ClassVar[str] = "That can't be taken out."
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [*super().get_prerequisites(), _TakeOutPrerequisite()]
@@ -614,10 +652,16 @@ class StealAction(_TakingAction):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "owner": Target(PersonSeen(), optional=True),
+        "container": Target(ContainerInReach(), optional=True, needs=(Open(),)),
+        "target": Target(
+            ItemOrRoomObject(), kwarg_for_web=MENU_TARGET_KEY, object_id_keys=("target_id",)
+        ),
+    }
     allowed_target_kinds: ClassVar[frozenset[MenuTargetKind]] = _STEAL_TARGET_KINDS
-    missing_target_message: ClassVar[str] = "Steal what?"
-    invalid_target_message: ClassVar[str] = "That can't be stolen."
+    missing_target_message: ClassVar[str] = TARGET_MISSING_MESSAGE
+    invalid_target_message: ClassVar[str] = TARGET_INVALID_MESSAGE
     validate: ClassVar[Callable[[CharacterState, ItemState], None]] = staticmethod(validate_steal)
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -667,7 +711,10 @@ class SetContainerPolicyAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(ContainerInReach(), object_id_keys=("target_id",)),
+        "policy": Choice(ContainerAccessPolicy),
+    }
 
     def execute(
         self,
@@ -678,15 +725,11 @@ class SetContainerPolicyAction(Action):
         target = kwargs.get("target")
         policy = kwargs.get("policy")
         if target is None or not policy:
-            return ActionResult(success=False, message="Set the access policy on what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         item_instance = resolve_item_instance(target)
         if item_instance is None:
-            return ActionResult(success=False, message="That isn't a container.")
-
-        valid_policies = {choice.value for choice in ContainerAccessPolicy}
-        if policy not in valid_policies:
-            return ActionResult(success=False, message="That's not a valid access policy.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
@@ -732,8 +775,6 @@ class ActivatePermitAction(Action):
     category: str = "items"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
 
     def execute(
         self,
@@ -859,7 +900,14 @@ class UseItemAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"item", "target"})
+    # The item is named on the web by the item menu's typed wire; the effect target by the
+    # ``use_target`` wire the menu builds, so ``target`` is bound for a typed line only.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        # A used item is one the actor carries or one on the floor, so it reads no owner and no
+        # container (a name of ``""`` is no input).
+        "item": Target(ItemSeen("", None), kwarg_for_web=MENU_TARGET_KEY),
+        "target": Target(Present(held=True, room=True), optional=True),
+    }
 
     required_input_names: ClassVar[frozenset[str]] = frozenset({"use_target", "option_id"})
 
@@ -1236,11 +1284,9 @@ class GrantItemAction(Action):
 
     Dispatch convention
     -------------------
-    REGISTRY ActionRef: ``registry_key="grant_item"``, ``target_name=<str>``,
-    ``template_name=<str>``. Resolution (target search + template lookup)
-    happens in ``execute()``, mirroring the pre-#2117 ``CmdGrantItem._run``
-    lookups exactly (including the global-search breadth, unchanged by this
-    fix -- see the #2117 spec's deferred-follow-up note).
+    REGISTRY ActionRef: ``registry_key="grant_item"`` with ``target`` (the character) and
+    ``template`` (the item template), found through ``inputs`` on both clients. The character
+    is found game-wide, as a GM tool finds one.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`` (staff bypass
     preserved) -- creates a permanent ItemInstance with no shop/economy
@@ -1255,6 +1301,13 @@ class GrantItemAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    # The character is named as a GM tool names one (the real name too, for a masked
+    # character, once the GM standing has passed); the template by its name.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(RealPerson(GMLevel.JUNIOR), text_keys=("target_name",)),
+        "template": Record(ANY_TEMPLATE, text_keys=("template_name",)),
+    }
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
 
@@ -1264,49 +1317,25 @@ class GrantItemAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.items.models import ItemTemplate  # noqa: PLC0415
         from world.items.services.narrative_grants import (  # noqa: PLC0415
             grant_touchstone_item_to_character,
         )
-        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
-        target_name = (kwargs.get("target_name") or "").strip()
-        template_name = (kwargs.get("template_name") or "").strip()
-        if not target_name or not template_name:
-            return ActionResult(
-                success=False,
-                message="Usage: gm grant item <character>=<item template name>",
-            )
-
-        # Quiet: the loud search had told the actor "Could not find" as a bare
-        # untyped line the web cannot place, and the action then answered nothing
-        # (#3657 tranche 10). The refusal is this action's own, typed line.
-        matches = find_for_gm_tool(actor, target_name, global_search=True, quiet=True)
-        if not matches:
-            return ActionResult(success=False, message=f"Could not find '{target_name}'.")
-        if len(matches) > 1:
-            return ActionResult(
-                success=False,
-                message=f"More than one match for '{target_name}' (please narrow target).",
-            )
-        target = matches[0]
-
-        sheet = target.character_sheet
+        person = kwargs.get("target")
+        template = kwargs.get("template")
+        if not isinstance(person, PersonInput) or template is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        sheet = person.character.character_sheet
         if sheet is None:
-            return ActionResult(success=False, message="That is not a character.")
-
-        template = ItemTemplate.objects.filter(name__iexact=template_name).first()
-        if template is None:
-            return ActionResult(
-                success=False,
-                message=f"No item template found named '{template_name}'.",
-            )
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         granted_by = actor.account
         grant_touchstone_item_to_character(
             character_sheet=sheet, template=template, granted_by=granted_by
         )
-        return ActionResult(success=True, message=f"Granted '{template.name}' to {target.key}.")
+        return ActionResult(
+            success=True, message=f"Granted '{template.name}' to {person.character.key}."
+        )
 
 
 def _use_candidate_option_ids(item: ItemInstance, kwargs: dict[str, Any]) -> Any:
@@ -1337,11 +1366,19 @@ def _use_candidate_option_ids(item: ItemInstance, kwargs: dict[str, Any]) -> Any
 
 
 def _use_room_scope(actor: ObjectDB, kind: str) -> Any:
-    """The ids of the room's objects a use may be aimed at, in id order."""
-    scope = Q(db_location=actor.location)
+    """The ids of the room's objects a use may be aimed at, in id order.
+
+    The objects the ``target`` input's shape offers (the people and things she sees here, and
+    what she holds), herself, and for a room use the room: the one rule a typed name and the
+    web's list share (#5350).
+    """
+    seen = {actor.pk}
+    for row in offered_rows(UseItemAction(), actor, "target"):
+        seen.add(character_of(row.value).pk)
     if kind == TargetKind.ROOM:
-        scope |= Q(pk=actor.location.pk)
-    return ObjectDB.objects.filter(scope).order_by("pk").values_list("pk", flat=True)
+        seen.add(actor.location.pk)
+    scope = Q(db_location=actor.location) | Q(pk=actor.location.pk)
+    return ObjectDB.objects.filter(scope, pk__in=seen).order_by("pk").values_list("pk", flat=True)
 
 
 def _use_room_object_ids(

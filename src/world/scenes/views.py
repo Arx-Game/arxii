@@ -17,6 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from actions.errors import NOT_IN_ROOM_MESSAGE
 from evennia_extensions.models import PlayerData
 from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.filters import (
@@ -161,7 +162,7 @@ class SceneViewSet(viewsets.ModelViewSet):
                 {"location": "You must be in that room to start a scene there."},
             )
         if actor.location is None:
-            raise serializers.ValidationError({"detail": "You are not in a room."})
+            raise serializers.ValidationError({"detail": NOT_IN_ROOM_MESSAGE})
 
         result = StartSceneAction().run(actor=actor)
         if not result.success:
@@ -1063,9 +1064,9 @@ class PersonaViewSet(
                     "persona_id": persona.pk,
                     "scene_id": scene.pk,
                     "deed_id": deed.pk,
-                    "effort_level": data["effort_level"],
+                    "effort": data["effort_level"],
                     "specialization_id": specialization_id,
-                    "pose_text": data["pose_text"],
+                    "pose": data["pose_text"],
                     "requester_account_id": request.user.pk,
                 },
             )

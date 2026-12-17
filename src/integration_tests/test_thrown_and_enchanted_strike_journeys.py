@@ -28,6 +28,8 @@ damage only when it has a level of its own. So the journeys name relations, not 
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.test import tag
 
 from actions.constants import ActionBackend
@@ -52,6 +54,7 @@ from world.areas.positioning.services import connect_positions, place_in_positio
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.modifier_models import ModifierValue
+from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import OpponentTier, StrikeDelivery, TargetingMode, TargetSelection
 from world.combat.factories import (
     CombatOpponentFactory,
@@ -62,7 +65,8 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponent, CombatRoundAction, ThreatPoolEntry
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
-from world.combat.services.damage_level import npc_blow_damage
+from world.combat.services.damage_level import npc_blow_damage, toughness_level
+from world.combat.services.thing_damage import recoil_damage
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     DamageTypeFactory,
@@ -84,6 +88,7 @@ from world.magic.models.modifier_level import CastPowerLevel
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import CharacterTraitValueFactory, SkillTraitFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, Trait
+from world.vitals.models import CharacterVitals
 from world.vitals.services import get_vitals_consequence_config
 
 DAGGER_DAMAGE = 8
@@ -272,7 +277,7 @@ class ThrowingTheDagger(_ThrowingField):
         self.connect_telnet(self.hobb)
 
         said = self.telnet(
-            self.hobb, "strike Bandit archer with parrying dagger thrown using wreathe the blade"
+            self.hobb, "strike/thrown Bandit archer with parrying dagger using wreathe the blade"
         )
 
         self.assertIn("You ready a throw at Bandit archer", said)
@@ -658,3 +663,92 @@ class ArmorOnAPlayer(_TheYard):
 
         self.assertLess(armored, unarmored)
         self.assertEqual(self.health(mira), HEALTH - armored)
+
+
+class StrikingSomeoneToughCostsTheStriker(_ThrowingField):
+    """Recoil reaches strikes at people (#5350, owner ruling 2026-12-16): a mundane blow at an
+    opponent tougher than the striker costs her as a blow at a wall does, a bare hand health
+    and a weapon wear; a strike made with a technique costs nothing."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def setUp(self) -> None:
+        super().setUp()
+        lane = Position.objects.get(room=self.steading, name="Lane")
+        self.brute = CombatOpponentFactory(
+            encounter=self.encounter, name="Bandit brute", level=3, health=500, max_health=500
+        )
+        place_in_position(self.brute.objectdb, lane)
+        self.runt = CombatOpponentFactory(
+            encounter=self.encounter, name="Bandit runt", level=1, health=500, max_health=500
+        )
+        place_in_position(self.runt.objectdb, lane)
+
+    def hobb_health(self) -> int:
+        return CharacterVitals.objects.get(character_sheet=self.sheet).health
+
+    def strike_resolved(self, opponent: CombatOpponent, *outcomes: str, **kwargs) -> None:
+        result = self.web(self.hobb, "combat_strike", opponent_id=opponent.pk, **kwargs)
+        self.assertTrue(result.detail.success, result.detail.message)
+        with self.forced_rolls(*outcomes):
+            resolve_round(self.encounter)
+
+    def toughness_of(self, target) -> object:
+        return toughness_level(target, damage_type=self.physical, encounter=self.encounter)
+
+    def test_a_bare_hand_at_a_tougher_opponent_hurts_the_striker(self) -> None:
+        own = toughness_level(self.sheet, damage_type=None)
+        brute = self.toughness_of(CombatOpponent.objects.get(pk=self.brute.pk))
+        self.assertGreater(brute, own)
+        self.connect_telnet(self.hobb)
+
+        self.telnet(self.hobb, "strike Bandit brute")
+        with self.forced_rolls("Success", "Success"):
+            resolve_round(self.encounter)
+
+        # The recoil is damage like any other, so her own toughness softens it a little.
+        lost = 100 - self.hobb_health()
+        self.assertGreater(lost, 0)
+        self.assertLessEqual(lost, recoil_damage(striking_toughness=own, struck_toughness=brute))
+        self.assertTold(self.hobb, "The blow hurts you.")
+
+    def test_a_bare_hand_at_a_weaker_opponent_costs_nothing(self) -> None:
+        CharacterClassLevelFactory(character=self.sheet, level=10)
+        self.sheet.invalidate_class_level_cache()
+        self.assertLess(
+            self.toughness_of(CombatOpponent.objects.get(pk=self.runt.pk)),
+            self.toughness_of(self.sheet),
+        )
+
+        self.strike_resolved(self.runt, "Success", "Success")
+
+        self.assertEqual(self.hobb_health(), 100)
+
+    def test_a_missed_strike_costs_nothing(self) -> None:
+        self.strike_resolved(self.brute, "Failure")
+
+        self.assertEqual(self.hobb_health(), 100)
+
+    def test_a_weapon_takes_the_recoil_as_wear_and_the_striker_is_unhurt(self) -> None:
+        before = self.dagger.durability
+        brute = self.toughness_of(CombatOpponent.objects.get(pk=self.brute.pk))
+
+        self.strike_resolved(self.brute, "Success", "Success", weapon_id=self.dagger.pk)
+
+        self.dagger.refresh_from_db()
+        wear = recoil_damage(striking_toughness=Decimal(DAGGER_LEVEL), struck_toughness=brute)
+        self.assertGreater(wear, 0)
+        # The blow's own wear of one, then the recoil.
+        self.assertEqual(self.dagger.durability, before - 1 - wear)
+        self.assertEqual(self.hobb_health(), 100)
+
+    def test_a_strike_with_a_technique_costs_nothing(self) -> None:
+        technique = self.wreathe_the_blade()
+
+        self.strike_resolved(self.brute, "Success", "Success", "Success", technique_id=technique.pk)
+
+        self.assertEqual(self.anima(), 20 - ENCHANT_COST, "the technique was cast")
+        self.assertEqual(self.hobb_health(), 100)

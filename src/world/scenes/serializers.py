@@ -697,7 +697,7 @@ class SceneDetailSerializer(SceneListSerializer):
         """Return every edge (obstacle/gate visibility) for the scene's room (#2006).
 
         Unlike ``position_adjacency`` (the reach graph), carries every edge
-        with is_passable/blocks_flight/gating_challenge_name. Empty list when
+        with is_passable/flight_ward_level/gating_challenge_name. Empty list when
         the scene has no location.
         """
         if obj.location is None:

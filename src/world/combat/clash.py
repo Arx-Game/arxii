@@ -235,9 +235,9 @@ def tier_difficulty_points(opponent: CombatOpponent) -> int:
     """The points the opponent's tier adds to a roll against it: the tier's offset levels at its
     own level's width. The offset is the one the opponent's toughness reads, so a boss is as
     hard to hold, break or out-push as it is to hurt (#5424). 0 where the lane has no width."""
-    from world.combat.services.damage_level import OPPONENT_TIER_TOUGHNESS_LEVELS  # noqa: PLC0415
+    from world.combat.services.damage_level import tier_toughness_levels  # noqa: PLC0415
 
-    levels = OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
+    levels = tier_toughness_levels(opponent.tier)
     try:
         return levels_to_points(levels, holder_level=_opponent_level(opponent))
     except ModifierConfigError:

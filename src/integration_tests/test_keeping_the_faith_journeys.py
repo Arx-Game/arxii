@@ -132,13 +132,10 @@ class ConductingACeremony(JourneyCase):
     def test_a_blessing_with_an_offering_and_a_speech_is_concluded(self) -> None:
         self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony"))
         self.assertIn(
-            "Usage: ceremony/<funeral | blessing | sermon | conversion | rite | offering | "
-            "speech | finish | abandon>",
+            "ceremony funeral <honorees> [=<being>]",
             self.telnet(self.ysmay, "ceremony banquet"),
         )
-        self.assertIn(
-            "No ceremony is underway here.", self.telnet(self.ysmay, "ceremony/offering chalice")
-        )
+        self.assertIn("'chalice' not found.", self.telnet(self.ysmay, "ceremony/offering chalice"))
         self.assertIn(
             "Hobb still lives; the rite of passing is not theirs.",
             self.telnet(self.ysmay, "ceremony/funeral Hobb"),
@@ -147,11 +144,9 @@ class ConductingACeremony(JourneyCase):
             "A funeral needs at least one deceased to honor.",
             self.telnet(self.ysmay, "ceremony/funeral"),
         )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "ceremony/blessing Nobody"))
         self.assertIn(
-            "No character 'Nobody' found.", self.telnet(self.ysmay, "ceremony/blessing Nobody")
-        )
-        self.assertIn(
-            "No worshipped being 'The Void' is known.",
+            "'The Void' not found.",
             self.telnet(self.ysmay, "ceremony/blessing Hobb=The Void"),
         )
         # Marrow worships nobody publicly, so a rite of his must name its being.
@@ -194,9 +189,9 @@ class ConductingACeremony(JourneyCase):
         # The offering: an item in her hands is consumed and feeds the being's pool.
         chalice = carried(self.ysmay, "golden chalice")
         pool_before = pool_of(self.shepherd)
-        self.assertIn("Offer what?", self.telnet(self.ysmay, "ceremony/offering"))
+        self.assertIn("ceremony offering <items>", self.telnet(self.ysmay, "ceremony/offering"))
         self.assertIn(
-            "No offering 'candle' is within reach.",
+            "'candle' not found.",
             self.telnet(self.ysmay, "ceremony/offering candle"),
         )
         self.assertIn(
@@ -208,10 +203,10 @@ class ConductingACeremony(JourneyCase):
         self.assertEqual(ceremony.offerings.count(), 1)
 
         # The speech.
-        self.assertIn("Recognize whom?", self.telnet(self.ysmay, "ceremony/speech"))
         self.assertIn(
-            "No character 'Nobody' found.", self.telnet(self.ysmay, "ceremony/speech Nobody")
+            "ceremony speech <speaker> [=<honoree>]", self.telnet(self.ysmay, "ceremony/speech")
         )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "ceremony/speech Nobody"))
         self.assertIn(
             "'Ysmay' is not honored by this rite.",
             self.telnet(self.ysmay, "ceremony/speech Marrow=Ysmay"),
@@ -266,11 +261,9 @@ class ConductingACeremony(JourneyCase):
 
         # A tier 3 rite is a ceremony; a lesser rite and another being's are refused.
         self.assertIn(
-            "Name the rite this ceremony performs.", self.telnet(self.ysmay, "ceremony/rite")
+            "ceremony rite <rite>[,<honorees>] [=<being>]", self.telnet(self.ysmay, "ceremony/rite")
         )
-        self.assertIn(
-            "No rite 'Nothing' is known.", self.telnet(self.ysmay, "ceremony/rite Nothing")
-        )
+        self.assertIn("'Nothing' not found.", self.telnet(self.ysmay, "ceremony/rite Nothing"))
         self.assertIn(
             "That rite is a scene act, not a ceremony; perform it where you stand.",
             self.telnet(self.ysmay, "ceremony/rite The Morning Vigil"),
@@ -280,7 +273,7 @@ class ConductingACeremony(JourneyCase):
             self.telnet(self.ysmay, "ceremony/rite The Tide Hymn"),
         )
         self.assertIn(
-            "No rite 'The Walk of Ash' is known.",
+            "'The Walk of Ash' not found.",
             self.telnet(self.ysmay, "ceremony/rite The Walk of Ash=The Tide"),
         )
         self.assertIn(
@@ -462,17 +455,15 @@ class PrayingAndTheVision(JourneyCase):
         ShrineDetailsFactory(feature_instance__room_profile=chapel_profile, being=self.shepherd)
 
     def test_prayers_at_the_shrine_and_away_from_it(self) -> None:
-        usage = "Usage: pray[/ap <n>][/for <character>] <being>=<your words>"
+        usage = "pray [ap=<number>] <being>=<text>"
         self.assertIn(usage, self.telnet(self.ysmay, "pray"))
         self.assertIn(usage, self.telnet(self.ysmay, "pray The Shepherd"))
         self.assertIn(usage, self.telnet(self.ysmay, "pray The Shepherd="))
-        self.assertIn(
-            "No being 'The Void' is known.", self.telnet(self.ysmay, "pray The Void=hear me")
-        )
+        self.assertIn("'The Void' not found.", self.telnet(self.ysmay, "pray The Void=hear me"))
         self.assertFalse(Prayer.objects.exists())
 
         # Time given at the shrine earns favor: 15 AP at 5 AP a favor is 3.
-        told = self.telnet(self.ysmay, "pray/ap 15 The Shepherd=keep us whole")
+        told = self.telnet(self.ysmay, "pray ap=15 The Shepherd=keep us whole")
         self.assertIn("You pray to The Shepherd.", told)
         self.assertIn("You spend 15 AP in prayer: +3 favor with The Shepherd.", told)
         prayer = Prayer.objects.get()
@@ -481,7 +472,7 @@ class PrayingAndTheVision(JourneyCase):
         self.assertEqual((prayer.ap_spent, prayer.devotion_granted), (15, 3))
 
         # The weekly limit refuses what would pass it, and nothing is spent or logged.
-        told = self.telnet(self.ysmay, "pray/ap 20 The Shepherd=and keep us still")
+        told = self.telnet(self.ysmay, "pray ap=20 The Shepherd=and keep us still")
         self.assertIn(
             "You can spend 15 more action points praying to The Shepherd this week.", told
         )
@@ -497,7 +488,7 @@ class PrayingAndTheVision(JourneyCase):
         )
 
         # Away from any holy site a prayer is heard, spends nothing and pays nothing.
-        told = self.telnet(self.hobb, "pray/ap 10 The Shepherd=a word from the gallery")
+        told = self.telnet(self.hobb, "pray ap=10 The Shepherd=a word from the gallery")
         self.assertIn("You pray to The Shepherd.", told)
         self.assertNotIn("favor", told)
         hobbs = Prayer.objects.get(character_sheet=self.hobb.sheet_data)
@@ -510,30 +501,28 @@ class PrayingAndTheVision(JourneyCase):
         ysmays_prayer = Prayer.objects.get(character_sheet=self.ysmay.sheet_data)
 
         self.assertIn(
-            "Command 'vision Hobb/The Shepherd=A door opens.' is not available.",
-            self.telnet(self.ysmay, "vision Hobb/The Shepherd=A door opens."),
+            "Command 'vision Hobb from The Shepherd=A door opens.' is not available.",
+            self.telnet(self.ysmay, "vision Hobb from The Shepherd=A door opens."),
         )
-        usage = "Usage: vision[/reveal] <character>/<being>=<prose>"
+        usage = "vision[/reveal] [prayer=<number>] <recipient> from <being>=<body>"
         self.assertIn(usage, self.telnet(self.marrow, "vision"))
         self.assertIn(usage, self.telnet(self.marrow, "vision Hobb=A door opens."))
         self.assertIn(
-            "Usage: vision/prayer <id> <character>/<being>=<prose>",
-            self.telnet(self.marrow, "vision/prayer soon Hobb/The Shepherd=A door opens."),
+            "'prayer' must be a whole number of 1 or more.",
+            self.telnet(self.marrow, "vision prayer=soon Hobb from The Shepherd=A door opens."),
         )
         self.assertIn(
-            "No character 'Nobody' is known.",
-            self.telnet(self.marrow, "vision Nobody/The Shepherd=A door opens."),
+            "'Nobody' not found.",
+            self.telnet(self.marrow, "vision Nobody from The Shepherd=A door opens."),
         )
         self.assertIn(
-            "No being 'The Void' is known.",
-            self.telnet(self.marrow, "vision Hobb/The Void=A door opens."),
+            "'The Void' not found.",
+            self.telnet(self.marrow, "vision Hobb from The Void=A door opens."),
         )
-        self.assertIn(
-            "A vision needs its prose.", self.telnet(self.marrow, "vision Hobb/The Shepherd=")
-        )
+        self.assertIn(usage, self.telnet(self.marrow, "vision Hobb from The Shepherd="))
         self.assertIn(
             "That being's pool cannot pay for a vision.",
-            self.telnet(self.marrow, "vision Hobb/The Shepherd=A door opens."),
+            self.telnet(self.marrow, "vision Hobb from The Shepherd=A door opens."),
         )
         self.assertFalse(Vision.objects.exists())
 
@@ -541,7 +530,7 @@ class PrayingAndTheVision(JourneyCase):
         self.shepherd.save(update_fields=["resonance_pool"])
         self.assertIn(
             "A vision from The Shepherd reaches Hobb.",
-            self.telnet(self.marrow, "vision Hobb/The Shepherd=A door opens."),
+            self.telnet(self.marrow, "vision Hobb from The Shepherd=A door opens."),
         )
         vision = Vision.objects.get()
         self.assertEqual(vision.recipient_id, self.hobb.sheet_data.pk)
@@ -553,7 +542,7 @@ class PrayingAndTheVision(JourneyCase):
 
         self.assertIn(
             "A vision from The Shepherd reaches Hobb.",
-            self.telnet(self.marrow, "vision/reveal Hobb/The Shepherd=The road bends."),
+            self.telnet(self.marrow, "vision/reveal Hobb from The Shepherd=The road bends."),
         )
         revealed = Vision.objects.get(body="The road bends.")
         self.assertTrue(revealed.reveal_source)
@@ -565,17 +554,18 @@ class PrayingAndTheVision(JourneyCase):
         self.assertIn(
             "That prayer was not this character's.",
             self.telnet(
-                self.marrow, f"vision/prayer {ysmays_prayer.pk} Hobb/The Shepherd=Not yours."
+                self.marrow, f"vision prayer={ysmays_prayer.pk} Hobb from The Shepherd=Not yours."
             ),
         )
         self.assertIn(
             "No prayer with id 999999.",
-            self.telnet(self.marrow, "vision/prayer 999999 Hobb/The Shepherd=Nobody's."),
+            self.telnet(self.marrow, "vision prayer=999999 Hobb from The Shepherd=Nobody's."),
         )
         self.assertIn(
             "A vision from The Shepherd reaches Hobb.",
             self.telnet(
-                self.marrow, f"vision/prayer {hobbs_prayer.pk} Hobb/The Shepherd=The road is east."
+                self.marrow,
+                f"vision prayer={hobbs_prayer.pk} Hobb from The Shepherd=The road is east.",
             ),
         )
         self.assertEqual(Vision.objects.get(body="The road is east.").prayer_id, hobbs_prayer.pk)
@@ -592,9 +582,9 @@ class AskingTheSphinx(JourneyCase):
         self.sheet = self.ysmay.sheet_data
 
     def test_the_sphinx_judges_three_vows(self) -> None:
-        self.assertIn("Usage: sphinx <vow name>", self.telnet(self.ysmay, "sphinx"))
+        self.assertIn("sphinx <vow>", self.telnet(self.ysmay, "sphinx"))
         self.assertIn(
-            "The Sphinx does not know of a vow named 'Nonexistent Vow'.",
+            "'Nonexistent Vow' not found.",
             self.telnet(self.ysmay, "sphinx Nonexistent Vow"),
         )
 
@@ -677,7 +667,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
 
     def test_an_ally_prays_for_the_fallen_and_pays_the_price(self) -> None:
         with force_check_outcome(self.outcomes["Success"]):
-            told = self.telnet(self.ysmay, "pray/for Hobb The Shepherd=Spare him.")
+            told = self.telnet(self.ysmay, "pray for Hobb to The Shepherd=Spare him.")
 
         self.assertIn("You pray to The Shepherd.", told)
         self.assertIn(
@@ -692,7 +682,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
         )
         # The being now ignores her until the debt is paid: a second call rolls nothing.
         self.assertNotIn(
-            "answered", self.telnet(self.ysmay, "pray/for Hobb The Shepherd=Again, please.")
+            "answered", self.telnet(self.ysmay, "pray for Hobb to The Shepherd=Again, please.")
         )
 
     @tag("regression")
@@ -710,7 +700,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
         create_mask(self.hobb.sheet_data, name="Stag")
 
         with force_check_outcome(self.outcomes["Partial Success"]):
-            told = self.telnet(self.ysmay, "pray/for Stag The Shepherd=Spare them.")
+            told = self.telnet(self.ysmay, "pray for Stag to The Shepherd=Spare them.")
 
         self.assertIn("Warmed", told)
         self.assertIn("Stag", told)
@@ -723,7 +713,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
         create_mask(self.hobb.sheet_data, name="Stag")
 
         with force_check_outcome(self.outcomes["Success"]):
-            self.telnet(self.ysmay, "pray/for Stag The Shepherd=Spare them.")
+            self.telnet(self.ysmay, "pray for Stag to The Shepherd=Spare them.")
 
         feed = self.api(self.account_of(self.ysmay)).get(f"/api/interactions/?scene={scene.pk}")
         self.assertIn("A hand closes the wound.", str(feed.json()))
@@ -731,7 +721,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
 
     def test_a_stranger_far_from_the_god_is_told_nothing_on_a_failure(self) -> None:
         with force_check_outcome(self.outcomes["Failure"]):
-            told = self.telnet(self.ysmay, "pray/for Hobb The Shepherd=Spare him.")
+            told = self.telnet(self.ysmay, "pray for Hobb to The Shepherd=Spare him.")
 
         self.assertEqual(told.count("You pray to The Shepherd."), 1)
         self.assertNotIn("answered", told)
@@ -739,7 +729,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
         self.assertEqual((self.standing.favor, self.standing.owed_favor), (75, 0))
 
     def test_she_cannot_pray_for_someone_who_is_not_in_danger(self) -> None:
-        told = self.telnet(self.hobb, "pray/for Ysmay The Shepherd=Spare her.")
+        told = self.telnet(self.hobb, "pray for Ysmay to The Shepherd=Spare her.")
 
         self.assertIn("There is no one here you can pray for.", told)
         self.assertFalse(Prayer.objects.filter(character_sheet=self.hobb.sheet_data).exists())

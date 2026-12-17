@@ -61,10 +61,11 @@ class ComfortTelnetE2EJourneyTest(TestCase):
         self.assertIn("/10", msg, "should show the room level out of 10")
 
     def test_comfort_without_location_gives_fallback(self) -> None:
-        """``comfort`` with no location → fallback message."""
+        """``comfort`` with no location → the shared not-in-a-room refusal (#5350)."""
         self.character.location = None
         _run(self.character)
 
         self.character.msg.assert_called()
-        msg = self.character.msg.call_args[0][0]
-        self.assertIn("aren't anywhere", msg.lower())
+        # A refusal reaches the player as ``(line, {"type": "error"})``.
+        line, _options = self.character.msg.call_args[0][0]
+        self.assertEqual(line, "You must be in a room to do that.")

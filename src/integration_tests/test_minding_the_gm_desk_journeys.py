@@ -17,6 +17,7 @@ from evennia.utils.ansi import strip_ansi
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.gm.constants import GMLevel, GMPromptGroup, GMPromptKind, GMPromptStatus, GMTableStatus
 from world.gm.factories import (
     GMLevelCapFactory,
@@ -33,6 +34,7 @@ from world.magic.factories import (
 from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.narrative.constants import GemitReach
 from world.narrative.models import Gemit, NarrativeMessageDelivery
+from world.room_features.factories import TrapFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import (
     PersonaFactory,
@@ -44,7 +46,7 @@ from world.scenes.models import Interaction
 from world.societies.constants import RenownRisk
 from world.societies.factories import OrganizationFactory, SocietyFactory
 
-NOT_HERE = "Could not find '{}'."
+NOT_HERE = "'{}' not found."
 
 
 def staff(case: JourneyCase, character) -> None:
@@ -69,18 +71,16 @@ class KeepingATable(JourneyCase):
         staff(self, self.marrow)
 
     def test_a_table_is_opened_seated_cleared_and_handed_on(self) -> None:
-        self.assertIn("Only GMs may manage tables.", self.telnet(self.ysmay, "gm table"))
+        self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "gm table"))
         self.assertIn(
-            "You own no tables. Create one with: gm table create <name>",
+            "You own no tables.",
             self.telnet(self.hobb, "gm table"),
         )
-        self.assertIn("Usage:", self.telnet(self.hobb, "gm table frobnicate"))
-        self.assertIn("Usage:", self.telnet(self.hobb, "gm table create"))
-        self.assertIn(
-            "You need a GM profile to own a table.", self.telnet(self.marrow, "gm table list")
-        )
+        self.assertIn("gm table create <name>", self.telnet(self.hobb, "gm table frobnicate"))
+        self.assertIn("gm table create <name>", self.telnet(self.hobb, "gm table create"))
+        self.assertIn("You are not able to do that.", self.telnet(self.marrow, "gm table list"))
 
-        told = self.telnet(self.hobb, "gm table create Round Table=Weekly romp")
+        told = self.telnet(self.hobb, "gm table create Round Table description=Weekly romp")
         table = GMTable.objects.get(name="Round Table")
         self.assertIn(f"Created table #{table.pk}: Round Table", told)
         self.assertEqual(table.gm_id, self.hobb_gm.pk)
@@ -100,7 +100,7 @@ class KeepingATable(JourneyCase):
             table=table, persona=self.ysmay.sheet_data.primary_persona, left_at__isnull=True
         )
         self.assertIn(f"Added Ysmay to #{table.pk} (Round Table)", told)
-        self.assertIn(f"membership #{membership.pk}", told)
+        self.assertIn(f"Membership #{membership.pk}.", told)
         members = strip_ansi(self.telnet(self.hobb, f"gm table members {table.pk}"))
         self.assertIn(f"Members of #{table.pk} Round Table:", members)
         self.assertIn(f"membership #{membership.pk}: Ysmay", members)
@@ -110,23 +110,24 @@ class KeepingATable(JourneyCase):
             self.telnet(self.hobb, f"gm table invite {table.pk}=Masked One"),
         )
         self.assertIn(
-            "No persona 'Nobody'.", self.telnet(self.hobb, f"gm table invite {table.pk}=Nobody")
+            "'Nobody' not found.", self.telnet(self.hobb, f"gm table invite {table.pk}=Nobody")
         )
+        self.assertIn("'abc' not found.", self.telnet(self.hobb, "gm table invite abc=Ysmay"))
         self.assertIn(
-            "Table id must be a number.", self.telnet(self.hobb, "gm table invite abc=Ysmay")
+            "gm table invite <table>=<persona>",
+            self.telnet(self.hobb, f"gm table invite {table.pk}"),
         )
-        self.assertIn("Usage:", self.telnet(self.hobb, f"gm table invite {table.pk}"))
         self.assertEqual(GMTableMembership.objects.filter(table=table).count(), 1)
 
         # Another GM's hands are kept off it.
         self.assertIn(
-            "That is not your table.", self.telnet(self.bram, f"gm table invite {table.pk}=Bram")
+            f"'{table.pk}' not found.", self.telnet(self.bram, f"gm table invite {table.pk}=Bram")
         )
         self.assertIn(
-            "That is not your table.", self.telnet(self.bram, f"gm table members {table.pk}")
+            f"'{table.pk}' not found.", self.telnet(self.bram, f"gm table members {table.pk}")
         )
         self.assertIn(
-            "That membership is not at your table.",
+            f"'{membership.pk}' not found.",
             self.telnet(self.bram, f"gm table kick {membership.pk}"),
         )
         membership.refresh_from_db()
@@ -140,26 +141,25 @@ class KeepingATable(JourneyCase):
         membership.refresh_from_db()
         self.assertIsNotNone(membership.left_at)
         self.assertIn(
-            "That member has already left.",
+            f"'{membership.pk}' not found.",
             self.telnet(self.hobb, f"gm table kick {membership.pk}"),
         )
-        self.assertIn("No such membership.", self.telnet(self.hobb, "gm table kick 999999"))
+        self.assertIn("'999999' not found.", self.telnet(self.hobb, "gm table kick 999999"))
 
         # Archive and transfer are staff's.
         self.assertIn(
-            "Archiving a table is staff-only.",
-            self.telnet(self.hobb, f"gm table archive {table.pk}"),
-        )
-        self.assertIn(
-            "Transferring a table is staff-only.",
-            self.telnet(self.hobb, f"gm table transfer {table.pk}=Bram"),
-        )
-        self.assertIn("No such table.", self.telnet(self.marrow, "gm table archive 999999"))
-        self.assertIn(
-            "No GM with account 'nobody'.",
-            self.telnet(self.marrow, f"gm table transfer {table.pk}=nobody"),
+            "You are not able to do that.", self.telnet(self.hobb, f"gm table archive {table.pk}")
         )
         bram_name = self.account_of(self.bram).username
+        self.assertIn(
+            f"'{bram_name}' not found.",
+            self.telnet(self.hobb, f"gm table transfer {table.pk}={bram_name}"),
+        )
+        self.assertIn("'999999' not found.", self.telnet(self.marrow, "gm table archive 999999"))
+        self.assertIn(
+            "'nobody' not found.",
+            self.telnet(self.marrow, f"gm table transfer {table.pk}=nobody"),
+        )
         self.assertIn(
             f"Transferred #{table.pk} (Round Table) to {bram_name}.",
             self.telnet(self.marrow, f"gm table transfer {table.pk}={bram_name}"),
@@ -190,36 +190,42 @@ class TrustingAGM(JourneyCase):
         self.ysmay_name = self.account_of(self.ysmay).username
 
     def test_standing_is_read_and_changed_with_a_reason(self) -> None:
-        self.assertIn("You are not a GM.", self.telnet(self.ysmay, "gm trust show"))
-        self.assertIn("Usage: gm trust", self.telnet(self.hobb, "gm trust frobnicate"))
+        self.assertIn("You are not able to do that.", self.telnet(self.ysmay, "gm trust show"))
+        self.assertIn("gm trust evidence <gm>", self.telnet(self.hobb, "gm trust frobnicate"))
         shown = self.telnet(self.hobb, "gm trust show")
         self.assertIn(f"{self.hobb_name}: Junior GM", shown)
         self.assertIn("Max beat risk: Moderate", shown)
         self.assertIn("Custom stakes allowed: False", shown)
 
         # Looking at anyone else, the evidence and the ladder are staff's.
-        staff_only = "Only staff may do that."
-        self.assertIn(staff_only, self.telnet(self.hobb, f"gm trust show {self.ysmay_name}"))
-        self.assertIn(staff_only, self.telnet(self.hobb, f"gm trust evidence {self.hobb_name}"))
+        # An account name is only found by staff, so another GM's name is "not found".
         self.assertIn(
-            staff_only, self.telnet(self.hobb, f"gm trust promote {self.hobb_name}=gm reason=me")
+            f"'{self.ysmay_name}' not found.",
+            self.telnet(self.hobb, f"gm trust show {self.ysmay_name}"),
+        )
+        self.assertIn(
+            f"'{self.hobb_name}' not found.",
+            self.telnet(self.hobb, f"gm trust evidence {self.hobb_name}"),
+        )
+        self.assertIn(
+            f"'{self.hobb_name}' not found.",
+            self.telnet(self.hobb, f"gm trust promote {self.hobb_name}=gm reason=me"),
         )
         self.hobb_gm.refresh_from_db()
         self.assertEqual(self.hobb_gm.level, GMLevel.JUNIOR)
 
         self.assertIn("Junior GM", self.telnet(self.marrow, f"gm trust show {self.hobb_name}"))
         self.assertIn(
-            "No account named 'nobody-here'.", self.telnet(self.marrow, "gm trust show nobody-here")
+            "'nobody-here' not found.", self.telnet(self.marrow, "gm trust show nobody-here")
         )
+        # An account with no GM profile is not one staff can name here.
         self.assertIn(
-            "That account has no GM profile.",
+            f"'{self.ysmay_name}' not found.",
             self.telnet(self.marrow, f"gm trust show {self.ysmay_name}"),
         )
+        self.assertIn("gm trust evidence <gm>", self.telnet(self.marrow, "gm trust evidence"))
         self.assertIn(
-            "Usage: gm trust evidence <account>.", self.telnet(self.marrow, "gm trust evidence")
-        )
-        self.assertIn(
-            "That account has no GM profile.",
+            f"'{self.ysmay_name}' not found.",
             self.telnet(self.marrow, f"gm trust evidence {self.ysmay_name}"),
         )
         evidence = self.telnet(self.marrow, f"gm trust evidence {self.hobb_name}")
@@ -227,19 +233,18 @@ class TrustingAGM(JourneyCase):
         self.assertIn("Stories running: 0", evidence)
         self.assertIn("Recent level changes: none", evidence)
 
-        usage = "Usage: gm trust promote <account>=<level> reason=<why>."
+        usage = "gm trust promote <gm>=<starting||junior||gm||experienced||senior> reason=<reason>"
         self.assertIn(usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm"))
         self.assertIn(
             usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=gm reason=")
         )
         self.assertIn(usage, self.telnet(self.marrow, f"gm trust promote {self.hobb_name}"))
         self.assertIn(
-            "Unknown GM level 'nonsense'. Valid levels: Starting GM, Junior GM, GM, "
-            "Experienced GM, Senior GM.",
+            "'level' must be one of: starting, junior, gm, experienced, senior.",
             self.telnet(self.marrow, f"gm trust promote {self.hobb_name}=nonsense reason=whatever"),
         )
         self.assertIn(
-            "That account has no GM profile.",
+            f"'{self.ysmay_name}' not found.",
             self.telnet(self.marrow, f"gm trust promote {self.ysmay_name}=junior reason=a story"),
         )
         self.assertFalse(GMLevelChange.objects.exists())
@@ -320,9 +325,12 @@ class AnsweringAPrompt(JourneyCase):
         self.assertNotIn(f"gm prompt dismiss {moment.pk}", listed)
         self.assertIn("Narration prompts waiting: 1", self.telnet(self.hobb, "gm dashboard"))
 
-        usage = "Usage: gm prompt send <id> | gm prompt dismiss <id> | gm prompt done <id>"
+        usage = "gm prompt send <prompt>\ngm prompt dismiss <prompt>"
         self.assertIn(usage, self.telnet(self.hobb, "gm prompt frobnicate 1"))
-        self.assertIn(usage, self.telnet(self.hobb, "gm prompt send abc"))
+        self.assertIn(
+            "'prompt' must be a whole number of 1 or more.",
+            self.telnet(self.hobb, "gm prompt send abc"),
+        )
 
         with self.captureOnCommitCallbacks(execute=True):
             self.assertIn("Sent and closed.", self.telnet(self.hobb, f"gm prompt send {prompt.pk}"))
@@ -353,6 +361,8 @@ class AnsweringAPrompt(JourneyCase):
         elsewhere = self.make_room("The Road")
         self.hobb.location = elsewhere
         self.hobb.save()
+        # A GM works from a GM character, which finds the prompt's subject wherever they stand.
+        self.hobb.is_story_runner = True
         told = self.telnet(self.hobb, f"gm prompt send {his.pk}")
         self.assertIn("Narrate that prompt from the scene it happened in.", told)
         self.assertEqual(GMPromptNarration.objects.filter(prompt=his).count(), 0)
@@ -386,7 +396,7 @@ class AnsweringAPrompt(JourneyCase):
         )
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
             told = self.telnet(self.hobb, f"gm prompt dismiss {prompt.pk}")
-        self.assertIn("Dismissed; the authored text goes out on its own.", told)
+        self.assertIn("Dismissed. The authored text goes out on its own.", told)
         self.assertTold(self.orla, "A vision.")
         self.assertTold(self.caddoc, "A hush.")
         self.assertEqual(Interaction.objects.filter(content="A hush.").count(), 1)
@@ -398,11 +408,11 @@ class AnsweringAPrompt(JourneyCase):
         prompt = self.prompt_for(self.orla.sheet_data, private="A vision.", room="A hush.")
         self.assertNotIn(
             "The floor groans.",
-            self.telnet(self.orla, f"emit/prompt {prompt.pk} The floor groans."),
+            self.telnet(self.orla, f"emit prompt={prompt.pk} The floor groans."),
         )
         self.assertEqual(GMPromptNarration.objects.filter(prompt=prompt).count(), 0)
 
-        self.telnet(self.hobb, f"emit/prompt {prompt.pk} The floor groans.")
+        self.telnet(self.hobb, f"emit prompt={prompt.pk} The floor groans.")
         self.assertTold(self.caddoc, "The floor groans.")
         link = GMPromptNarration.objects.get(prompt=prompt)
         self.assertEqual(link.interaction.content, "The floor groans.")
@@ -413,7 +423,7 @@ class AnsweringAPrompt(JourneyCase):
         )
         self.assertIn("Narration prompts waiting: 1", self.telnet(self.hobb, "gm dashboard"))
 
-        self.telnet(self.hobb, f"pemit/prompt {prompt.pk} Orla=A whisper only you hear.")
+        self.telnet(self.hobb, f"pemit prompt={prompt.pk} Orla=A whisper only you hear.")
         self.assertTold(self.orla, "A whisper only you hear.")
         self.assertNotTold(self.caddoc, "A whisper only you hear.")
         self.assertEqual(GMPromptNarration.objects.filter(prompt=prompt).count(), 2)
@@ -457,9 +467,7 @@ class SuggestingADramaticMoment(JourneyCase):
         )
 
     def test_a_suggestion_is_listed_for_the_gm_alone_and_confirmed_once(self) -> None:
-        usage = (
-            "Usage: moment suggestions|confirm <id>|dismiss <id>|tag <character>=<type>|tag list"
-        )
+        usage = "moment tag <target>=<moment> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment"))
         self.assertIn(usage, self.telnet(self.hobb, "moment frobnicate"))
         listed = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
@@ -471,7 +479,7 @@ class SuggestingADramaticMoment(JourneyCase):
             self.assertIn("No pending dramatic-moment suggestions in this scene.", told)
             self.assertNotIn(str(self.suggestion.pk), told)
 
-        self.assertIn("Usage: moment confirm <id>", self.telnet(self.hobb, "moment confirm"))
+        self.assertIn("moment confirm <suggestion>", self.telnet(self.hobb, "moment confirm"))
         self.assertIn(
             "Only the scene's GM, owner, or staff may resolve dramatic-moment suggestions.",
             self.telnet(self.ysmay, f"moment confirm {self.suggestion.pk}"),
@@ -558,9 +566,7 @@ class SuggestingADramaticMoment(JourneyCase):
         self.assertIn("Available dramatic-moment types:", types)
         self.assertIn("A Flourish of Steel", types)
         self.assertIn("Steel (15)", types)
-        usage = (
-            "Usage: moment suggestions|confirm <id>|dismiss <id>|tag <character>=<type>|tag list"
-        )
+        usage = "moment tag <target>=<moment> [resonance=<resonance>]"
         self.assertIn(usage, self.telnet(self.hobb, "moment tag"))
         self.assertIn(usage, self.telnet(self.hobb, "moment tag Caddoc"))
         self.assertIn(
@@ -592,12 +598,11 @@ class SuggestingADramaticMoment(JourneyCase):
         )
         ObjectDBFactory(db_key="Pebble", location=self.lantern)
         self.assertIn(
-            "That is not a character.",
+            NOT_HERE.format("Pebble"),
             self.telnet(self.hobb, "moment tag Pebble=A Flourish of Steel"),
         )
         self.assertIn(
-            "No dramatic-moment type named 'Nothing'. Available: A Flourish of Steel",
-            self.telnet(self.hobb, "moment tag Caddoc=Nothing"),
+            NOT_HERE.format("Nothing"), self.telnet(self.hobb, "moment tag Caddoc=Nothing")
         )
         self.assertFalse(
             DramaticMomentTag.objects.filter(character_sheet=self.caddoc.sheet_data).exists()
@@ -638,7 +643,7 @@ class SuggestingADramaticMoment(JourneyCase):
             ),
         )
         self.assertIn(
-            "No resonance named 'Nothing'.",
+            NOT_HERE.format("Nothing"),
             self.telnet(self.hobb, "moment tag Ysmay=A Flourish of Steel resonance=Nothing"),
         )
 
@@ -655,7 +660,7 @@ class ProclaimingToTheRealm(JourneyCase):
 
     def test_a_gemit_goes_out_verbatim_to_its_reach(self) -> None:
         self.assertIn("is not available", self.telnet(self.ysmay, "gemit Hello."))
-        self.assertIn("Usage:", self.telnet(self.marrow, "gemit"))
+        self.assertIn("gemit <message>", self.telnet(self.marrow, "gemit"))
         self.assertIn(
             "Gemit sent game-wide.",
             self.telnet(self.marrow, "gemit |rWar|n has come to the realm."),
@@ -682,20 +687,83 @@ class ProclaimingToTheRealm(JourneyCase):
         self.assertEqual(list(Gemit.objects.latest("pk").reach_organizations.all()), [wardens])
 
         self.assertIn(
-            "No society named 'Nowhere'.",
-            self.telnet(self.marrow, "gemit/society Nowhere = Hello."),
+            "'Nowhere' not found.", self.telnet(self.marrow, "gemit/society Nowhere = Hello.")
         )
         self.assertIn(
-            "No organization named 'Nowhere'.",
-            self.telnet(self.marrow, "gemit/org Nowhere = Hello."),
+            "'Nowhere' not found.", self.telnet(self.marrow, "gemit/org Nowhere = Hello.")
         )
-        self.assertIn("Usage:", self.telnet(self.marrow, "gemit/society The Compact"))
         self.assertIn(
-            "The gemit needs a message after the '='.",
+            "gemit society <societies>=<message>",
+            self.telnet(self.marrow, "gemit/society The Compact"),
+        )
+        self.assertIn(
+            "gemit society <societies>=<message>",
             self.telnet(self.marrow, "gemit/society The Compact ="),
         )
         self.assertIn(
-            "Name at least one target before the '='.",
+            "gemit society <societies>=<message>",
             self.telnet(self.marrow, "gemit/society = Hello."),
         )
         self.assertEqual(Gemit.objects.count(), 3)
+
+
+class RunningTheTraps(JourneyCase):
+    """Hobb runs the scene in the Trapped Hall and arms and disarms its trap by number."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.hall = self.make_room("The Trapped Hall")
+        self.profile = RoomProfileFactory(objectdb=self.hall)
+        self.hobb = self.make_player("Hobb", room=self.hall)
+        self.ysmay = self.make_player("Ysmay", room=self.hall)
+        GMProfileFactory(account=self.account_of(self.hobb), level=GMLevel.JUNIOR)
+        scene = SceneFactory(location=self.profile, is_active=True)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.hobb), is_gm=True)
+        self.trap = TrapFactory(room_profile=self.profile, name="Spike Pit", is_armed=True)
+
+    def test_the_gm_lists_disarms_and_rearms_a_trap_by_its_number(self) -> None:
+        listed = self.telnet(self.hobb, "gm trap list")
+        self.assertIn(f"[{self.trap.pk}] Spike Pit - armed", listed)
+        self.assertIn(
+            "You disarm Spike Pit.", self.telnet(self.hobb, f"gm trap disarm {self.trap.pk}")
+        )
+        self.trap.refresh_from_db()
+        self.assertFalse(self.trap.is_armed)
+        self.assertIn("You arm Spike Pit.", self.telnet(self.hobb, f"gm trap arm {self.trap.pk}"))
+        self.trap.refresh_from_db()
+        self.assertTrue(self.trap.is_armed)
+
+    def test_what_the_line_refuses(self) -> None:
+        for line in ("gm trap arm", "gm trap frobnicate"):
+            self.assertIn("gm trap arm <trap>", self.telnet(self.hobb, line), line)
+        self.assertIn(
+            "'trap' must be a whole number of 1 or more.",
+            self.telnet(self.hobb, "gm trap arm banana"),
+        )
+        self.assertIn("There is no such trap here.", self.telnet(self.hobb, "gm trap arm 999999"))
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "gm trap list"))
+
+
+class MintingAStoryNpc(JourneyCase):
+    """Hobb mints a Story NPC from the line; a player without GM standing cannot."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lantern = self.make_room("The Lantern")
+        self.hobb = self.make_player("Hobb", room=self.lantern)
+        self.ysmay = self.make_player("Ysmay", room=self.lantern)
+        GMProfileFactory(account=self.account_of(self.hobb), level=GMLevel.JUNIOR)
+        GMLevelCapFactory(level=GMLevel.JUNIOR, max_story_npcs=2)
+
+    def test_the_name_and_the_description_are_written_as_clauses(self) -> None:
+        told = self.telnet(self.hobb, "gm npc name=Old Tom description=A grim watchman.")
+        self.assertIn("Old Tom minted as a Story NPC", told)
+        self.assertTrue(CharacterSheet.objects.filter(character__db_key="Old Tom").exists())
+
+    def test_what_the_line_refuses(self) -> None:
+        self.assertIn("gm npc name=<name>", self.telnet(self.hobb, "gm npc"))
+        self.assertIn(
+            "No statline preset named 'Nobody'.",
+            self.telnet(self.hobb, "gm npc name=Old Tom preset=Nobody"),
+        )
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "gm npc name=Old Tom"))

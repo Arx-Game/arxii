@@ -14,15 +14,25 @@ than propagating.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.item_helpers import (
+    ANY_FACET,
+    ANY_STYLE,
+    ATTACHED_FACET,
+    CRAFTABLE_TEMPLATE,
+    HELD_ITEM,
+)
+from actions.errors import TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Record, Target, Text
+from actions.inputs.shapes import FaceScope, KnownFace
 from actions.prerequisites import (
     HasCharacterSheetPrerequisite,
     OwnsItemInstancePrerequisite,
     Prerequisite,
 )
-from actions.types import ActionResult, TargetType
+from actions.types import ActionResult, PersonInput, TargetType
 from world.items.crafting.constants import CraftingRecipeKind
 from world.items.crafting.services import _resolve_recipe_for_run
 from world.items.exceptions import (
@@ -83,6 +93,11 @@ class AttachFacetAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "facet": Record(ANY_FACET),
+        "item_instance": Target(HELD_ITEM, label="item"),
+    }
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsItemInstancePrerequisite()]
 
@@ -95,7 +110,7 @@ class AttachFacetAction(Action):
         item_instance: ItemInstance | None = kwargs.get("item_instance")
         facet: Facet | None = kwargs.get("facet")
         if item_instance is None or facet is None:
-            return ActionResult(success=False, message="Attach what facet, to what item?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         crafter_account = get_account_for_character(actor)
         if crafter_account is None:
             return ActionResult(success=False, message=_NO_ACCOUNT_MSG)
@@ -128,6 +143,58 @@ def _worked_in_message(name: str, item_instance: ItemInstance, result: Any) -> s
 
 
 @dataclass
+class CraftQuoteAction(Action):
+    """Say what a facet or style attempt on a held piece would cost, and nothing more.
+
+    Nothing is rolled, spent or changed; the same ``build_crafting_quote`` the web quote
+    endpoints read answers it.
+    """
+
+    key: str = "craft_quote"
+    name: str = "Quote Craft"
+    icon: str = "calculator"
+    category: str = "items"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "facet": Record(ANY_FACET, optional=True),
+        "style": Record(ANY_STYLE, optional=True),
+        "item_instance": Target(HELD_ITEM, label="item"),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.items.crafting.services import build_crafting_quote  # noqa: PLC0415
+
+        facet = kwargs.get("facet")
+        style = kwargs.get("style")
+        if facet is None and style is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        kind = (
+            CraftingRecipeKind.FACET_ATTACH
+            if facet is not None
+            else CraftingRecipeKind.STYLE_ATTACH
+        )
+        quote = build_crafting_quote(
+            kind=kind,
+            crafter_character=actor,
+            crafter_character_sheet=actor.sheet_data,
+            target=facet if facet is not None else style,
+        )
+        return ActionResult(
+            success=True,
+            message=(
+                f"Cost: {quote.costs}. Affordable: {quote.affordable}. "
+                f"Max quality tier: {quote.max_quality_tier}."
+            ),
+        )
+
+
+@dataclass
 class CutGemAction(Action):
     """Roll the GEM_CUT crafting recipe and cut a held gem (Build 0b slice 3, #3006 Task 3).
 
@@ -154,6 +221,8 @@ class CutGemAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"item_instance": Target(HELD_ITEM, label="item")}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsItemInstancePrerequisite()]
 
@@ -165,7 +234,7 @@ class CutGemAction(Action):
     ) -> ActionResult:
         item_instance: ItemInstance | None = kwargs.get("item_instance")
         if item_instance is None:
-            return ActionResult(success=False, message="Cut what gem?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             recipe = _resolve_recipe_for_run(kind=CraftingRecipeKind.GEM_CUT)
             result = cut_gem(
@@ -200,6 +269,8 @@ class DetachFacetAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"item_facet": Target(ATTACHED_FACET, label="facet")}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsItemInstancePrerequisite()]
 
@@ -211,7 +282,7 @@ class DetachFacetAction(Action):
     ) -> ActionResult:
         item_facet: ItemFacet | None = kwargs.get("item_facet")
         if item_facet is None:
-            return ActionResult(success=False, message="Detach which facet?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             remove_facet_from_item(item_facet=item_facet)
         except _CRAFT_EXCEPTIONS as exc:
@@ -239,6 +310,11 @@ class AttachStyleAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "style": Record(ANY_STYLE),
+        "item_instance": Target(HELD_ITEM, label="item"),
+    }
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [OwnsItemInstancePrerequisite()]
 
@@ -251,7 +327,7 @@ class AttachStyleAction(Action):
         item_instance: ItemInstance | None = kwargs.get("item_instance")
         style = kwargs.get("style")
         if item_instance is None or style is None:
-            return ActionResult(success=False, message="Attach what style, to what item?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         crafter_account = get_account_for_character(actor)
         if crafter_account is None:
             return ActionResult(success=False, message=_NO_ACCOUNT_MSG)
@@ -293,6 +369,17 @@ class CreateItemAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
+    # ``made_for`` and ``worked_from`` are the typed line's words for the two optional
+    # inputs; ``dedicate_to`` (a Persona) is what the web view resolves and sends, and stays
+    # an undeclared kwarg the action reads second.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "output_template": Record(CRAFTABLE_TEMPLATE, label="template"),
+        "custom_name": Text(optional=True, label="name"),
+        "custom_description": Text(optional=True, label="description"),
+        "made_for": Target(KnownFace(FaceScope.RECORD), optional=True, label="person"),
+        "worked_from": Target(HELD_ITEM, optional=True, label="source"),
+    }
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
 
@@ -304,13 +391,16 @@ class CreateItemAction(Action):
     ) -> ActionResult:
         output_template: ItemTemplate | None = kwargs.get("output_template")
         if output_template is None:
-            return ActionResult(success=False, message="Create what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         custom_name = kwargs.get("custom_name", "")
         custom_description = kwargs.get("custom_description", "")
         accent_targets = kwargs.get("accent_targets") or []
         silhouette_id = kwargs.get("silhouette_id")
         styles = kwargs.get("styles") or []
-        dedicate_to = kwargs.get("dedicate_to")
+        made_for = kwargs.get("made_for")
+        dedicate_to = (
+            made_for.persona if isinstance(made_for, PersonInput) else kwargs.get("dedicate_to")
+        )
         worked_from = kwargs.get("worked_from")
         crafter_account = get_account_for_character(actor)
         if crafter_account is None:
@@ -365,7 +455,7 @@ class RemoveAccentAction(Action):
         item_instance: ItemInstance | None = kwargs.get("item_instance")
         target = kwargs.get("accent_target")
         if item_instance is None or target is None:
-            return ActionResult(success=False, message="Remove which accent, from what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             remove_item_accent(
                 item_instance=item_instance,
@@ -404,7 +494,7 @@ class RecycleItemAction(Action):
 
         item_instance: ItemInstance | None = kwargs.get("item_instance")
         if item_instance is None:
-            return ActionResult(success=False, message="Recycle what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         try:
             result = recycle_item(
                 item_instance=item_instance,

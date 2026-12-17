@@ -140,16 +140,13 @@ def _tell_skipped_setter(participant: CombatParticipant, req: ChallengeResolutio
         object_in_reach,
         tell_setter,
     )
-    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
+    from world.mechanics.property_reader import read_property  # noqa: PLC0415
 
     target = req.challenge_instance.target_object
     target_property = req.approach.application.target_property
     character = participant.character_sheet.character
     is_set_off = hasattr(target_property, "detonation")
-    if (
-        is_set_off
-        and not ObjectProperty.objects.filter(object=target, property=target_property).exists()
-    ):
+    if is_set_off and read_property(target, target_property).value == 0:
         tell_setter(character, ALREADY_GONE_LINE, presented_names([target])[target.pk])
     elif not object_in_reach(participant, target):
         tell_setter(character, OUT_OF_REACH_LINE, presented_names([target])[target.pk])

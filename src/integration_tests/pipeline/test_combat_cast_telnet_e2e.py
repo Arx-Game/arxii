@@ -61,11 +61,12 @@ from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
 
-def _make_cmd(caller: ObjectDB, args: str) -> CmdDeclareTechnique:
-    """Build a CmdDeclareTechnique instance wired to *caller* with *args*."""
+def _make_cmd(caller: ObjectDB, args: str, switches: tuple[str, ...] = ()) -> CmdDeclareTechnique:
+    """Build a CmdDeclareTechnique instance wired to *caller* with *args* and *switches*."""
     cmd = CmdDeclareTechnique()
     cmd.caller = caller
     cmd.args = args
+    cmd.switches = list(switches)
     cmd.raw_string = f"cast {args}"
     cmd.cmdname = "cast"
     return cmd
@@ -284,12 +285,12 @@ class CombatCastTelnetE2ETests(TestCase):
         )
 
     def test_cast_declares_secondary_action(self) -> None:
-        """cast <technique> secondary → CombatRoundAction.physical_passive = technique.
+        """cast/secondary <technique> → CombatRoundAction.physical_passive = technique.
 
         The setUp technique has action_category=PHYSICAL, so 'secondary' maps to
         CombatActionSlot.PASSIVE_PHYSICAL → physical_passive slot.
         """
-        cmd = _make_cmd(self.character, f"{self.technique.name} secondary")
+        cmd = _make_cmd(self.character, self.technique.name, ("secondary",))
         cmd.func()
         action = CombatRoundAction.objects.get(
             participant=self.participant,
@@ -298,7 +299,7 @@ class CombatCastTelnetE2ETests(TestCase):
         self.assertEqual(
             action.physical_passive_id,
             self.technique.pk,
-            "physical_passive should be the PHYSICAL technique declared with 'secondary'",
+            "physical_passive should be the PHYSICAL technique declared with the /secondary switch",
         )
         self.assertIsNone(
             action.focused_action_id,

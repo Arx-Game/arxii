@@ -96,7 +96,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   GM's room); `CreateJournalEntryAction` also takes `reach_act_id` and `reach_resonance_id` together (#5327: a journal entry marks an act and has no bare reach; the entry and its reflection are one transaction, but a mark refused late (the weekly table, a worn payer) does NOT undo the entry: it stays posted, and `data.mark_line` carries the private line or the refusal with `data.mark_recorded` saying which); `PoseAction` and `CreateJournalEntryAction` take optional `reflect_choice` with
   `reflect_grant_id`, `reflect_resonance_id` or (#5177) `reflect_tether_id` and record a `Reflection` with the writing (checked
   before the pose posts; the room sees only the pose; the result `data` carries
-  `reflection_recorded`); `PoseAction` also takes `sineating_role` (`entreat` or `perform`),
+  `reflection_recorded`); `PoseAction` declares four typed pair inputs for the telnet switches (#5350, `definitions/pose_inputs.py`): `reach`, `reflection`, `entreat` and `sineat`, each written under the `reach_*`, `reflect_*` and `sineating_*` kwargs below by its `wire`, so the web's kwargs and the typed line reach one body; it also takes `sineating_role` (`entreat` or `perform`),
   `sineating_partner_id` and `sineating_units` (#5177), refuses a pose that carries both a reflection and a
   Sineating, takes `reach_resonance_id` (#5308: the resonance the pose reaches for, written once the pose has posted, paid when another player endorses it) and, with it, `reach_act_id` (#5327: a mark, `pending_mark_from` before the pose posts and `record_pending_mark` after, which pays the resonance at once and writes no reach; it rides beside a reflection or a Sineating; the result `message` carries the private line and `data.mark_recorded` says whether it paid, and a mark that cannot pay leaves the pose posted), and refreshes the writer's impulses once the pose posts (`refresh_impulses_for_character`); `CastTechniqueAction` carries `fury_resonance_id` into the combat
   declaration kwargs;
@@ -281,7 +281,9 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   and `PendingActionResolution` carry `outcome_lift` (1 when a reverie was spent), so a
   paused GATED resolution lifts the same roll when it resumes;
   `npc_services.py` — `StartNPCInteractionAction` / `ResolveNPCOfferAction` /
-  `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), REGISTRY
+  `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), plus
+  `HireStatusAction` (`"npc_status"`), `AcceptSummonsAction` (`"npc_summons_accept"`) and
+  `DeclineSummonsAction` (`"npc_summons_decline"`) for the telnet `hire` forms (#5350); REGISTRY
   backend, `target_type=SELF`; thin wrappers around `world.npc_services.services.start_interaction`,
   `resolve_offer`, and `end_interaction`. Shared by telnet `CmdHire` and the web
   `InteractionViewSet`. The start message names whoever answered: the persona asked for
@@ -390,7 +392,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `membership` kwarg) and the web `TreasuryPanel` (`frontend/src/covenants/components/
   TreasuryPanel.tsx`), which dispatches through the generic action-dispatch endpoint with
   only `covenant_id`/`amount` (no membership id on the wire — REST kwargs are JSON-only,
-  see the `objectdb_target_kwargs`/REST-dispatch note above). Both actions' shared
+  see the raw-id note in `CLAUDE.md`). Both actions' shared
   `_resolve_actor_membership(actor, kwargs)` helper handles this dual shape: a genuine
   `CharacterCovenantRole` instance under `kwargs["membership"]` (telnet) is used as-is —
   gated by `isinstance()`, so a bare id under that same key (a malformed/forged web POST)
@@ -587,7 +589,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `accuse/denounce`). `investigation.py` gains `StartInvestigationAction`
   (`start_investigation`) — the first player start surface for RESEARCH projects:
   at an active LAB, from a held RESEARCH clue or held frame evidence; telnet
-  `search start [<#>]`.
+  `search start [<lead>]`; `ListResearchLeadsAction` (`list_research_leads`) lists the
+  held leads (#5350).
   `movement.py` (#2163) — alongside the existing `GetAction`/`DropAction`/`GiveAction`/
   `TraverseExitAction`/`HomeAction`, the "go there" auto-walk pair: `TravelAction`
   (key `"travel_to"`, `target_type=SINGLE`) computes a route via
@@ -616,8 +619,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `ChallengeTemplate` against a GM-named target object via the pre-existing
   `instantiate_challenge`, minting a standalone `ChallengeInstance`
   (`situation_instance=None`) — the lightweight path #2857's SENIOR gate on
-  `InvokeCatalogCheckAction` left missing. Kwargs: `challenge_template_id`,
-  `target_object_name`, and mutually exclusive `edge_reason`/`setback_reason`, which
+  `InvokeCatalogCheckAction` left missing. Inputs: `template` (a `ChallengeTemplate` found by name or
+  number, `template_id` from the web), `target`, and mutually exclusive `edge_reason`/`setback_reason`, which
   persist as `ChallengeInstance.severity_adjustment_tenths`/`adjustment_reason` (DB-constrained
   to exactly one `DIFFICULTY_BAND_STEP` either way, reason required). The whole placement
   runs in one `transaction.atomic()`. Band-shift resolution + bounds live in
@@ -660,7 +663,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
 
   **GM prompt narration (#4101).** `communication.py`'s `EmitAction`/`PemitAction`
   (keys `"emit"`/`"pemit"`) accept an optional
-  `gm_prompt_id` kwarg (telnet `emit/prompt <id> <text>` / `pemit/prompt <id>
+  `prompt` kwarg (telnet `emit prompt=<id> <text>` / `pemit/prompt <id>
   <name>[,<name>...]=<text>`, the web `GMPromptViewSet.narrate` dispatch): when
   present, `NarratesOwnPromptPrerequisite` gates it to the prompt's addressed GM
   (or staff), and `execute()` links the created Interaction back to the prompt via
@@ -683,7 +686,13 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   (`gm_open_standoff`, kwarg `encounter_id`) opens a standoff before round one. The last two
   are gated to the encounter scene's GM or staff. Web: `GMPromptViewSet` confirm/hold/override
   and `CombatEncounterViewSet` `standoff-morale`/`open-standoff`; telnet `gm prompt
-  confirm|hold|override` and `gm standoff shake|steady`.
+  confirm|hold|override` and `gm standoff shake|steady`, which reach `GMStandoffShakeAction` and
+  `GMStandoffSteadyAction` (`gm_standoff_shake`, `gm_standoff_steady`), thin subclasses of
+  `GMStandoffMoraleAction` that fix the direction. `actions/definitions/gm_dashboard.py` holds the
+  `gm` reads: `GMDashboardAction` (`gm_dashboard`), `ListGMPromptsAction` (`list_gm_prompts`)
+  and `SendGMPromptDefaultsAction` (`send_gm_prompt_defaults`); `gm_inputs.py` holds the
+  `GMStandoffGroup` shape and `as_target`, which writes a found character under `target` for the
+  GM actions that still read it (the web GM panel sends it there).
 
   **Battle-front composition (#2225):** `_execute_technique_entrance` calls
   `_resolve_battle_context(actor_sheet, scene)` before dispatching. When the
@@ -770,7 +779,7 @@ implementation is `CastTechniqueAction` (`actions/definitions/cast.py`, key `"ca
 ### Dispatch flow (`_dispatch_scene_adaptive` in `player_interface.py`)
 
 1. **Anti-spam check** — `commands.pending_actions.check_anti_spam(sheet_pk, anti_spam_seconds)`.
-   If a cooldown remains, raises `ActionDispatchError(ANTI_SPAM_COOLDOWN)`. The cooldown length
+   If a cooldown remains, raises `ActionDispatchError(ANTI_SPAM_COOLDOWN)` carrying the shared "That cannot be done now." with the cooldown reason ("<action name> is still on cooldown for <N> seconds."). The cooldown length
    comes from `get_scene_round_defaults_config().anti_spam_seconds`.
 2. **Registry lookup** — key resolved from `ref.registry_key`.
 3. **Round context branch** (when `ctx` is not None):

@@ -183,16 +183,14 @@ def _tier_difficulty_points(opponent: CombatOpponent) -> int:
     """The points a boss's tier adds to the difficulty of breaking a hold on it (#5424).
 
     The offset levels are the ones the opponent's toughness reads
-    (``OPPONENT_TIER_TOUGHNESS_LEVELS``), at the opponent's own level width, so a tier is as
+    (the tier template's ``toughness_levels``), at the opponent's own level width, so a tier is as
     hard to charm as it is to hurt. 0 where the level seam has no width.
     """
-    from decimal import Decimal  # noqa: PLC0415
-
     from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
     from world.checks.levels import levels_to_points  # noqa: PLC0415
-    from world.combat.services.damage_level import OPPONENT_TIER_TOUGHNESS_LEVELS  # noqa: PLC0415
+    from world.combat.services.damage_level import tier_toughness_levels  # noqa: PLC0415
 
-    levels = OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
+    levels = tier_toughness_levels(opponent.tier)
     try:
         return levels_to_points(levels, holder_level=max(1, opponent.level))
     except ModifierConfigError:

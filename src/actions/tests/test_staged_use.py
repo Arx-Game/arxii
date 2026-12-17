@@ -446,7 +446,7 @@ class StagedUseTests(TestCase):
 
     def test_room_use_current_concealed_detected_remote_and_actor_moved(self):
         from actions.factories import ConsequencePoolFactory
-        from actions.prerequisites import CANNOT_SEE_MESSAGE, OnUseTargetPrerequisite
+        from actions.prerequisites import OnUseTargetPrerequisite
         from world.conditions.services import register_detection
 
         template = ItemTemplateFactory(
@@ -467,13 +467,19 @@ class StagedUseTests(TestCase):
             False,
             "That can only be used on a place.",
         )
-        assert prerequisite.is_met(self.actor, self.remote, legacy) == (False, "They aren't here.")
+        assert prerequisite.is_met(self.actor, self.remote, legacy) == (
+            False,
+            f"'{self.remote.pk}' not found.",
+        )
         assert prerequisite.is_met(self.actor, self.room, legacy) == (True, "")
         assert self.pure(lambda: self.read(values)).available
         assert self.post(values)["success"]
         assert source.charges == 7
         condition = self.conceal(self.room)
-        assert prerequisite.is_met(self.actor, self.room, legacy) == (False, CANNOT_SEE_MESSAGE)
+        assert prerequisite.is_met(self.actor, self.room, legacy) == (
+            False,
+            f"'{self.room.pk}' not found.",
+        )
         assert not self.pure(lambda: self.read(values)).available
         assert self.action.use_candidates(self.actor, kwargs=values) == ()
         assert not self.post(values)["success"]
@@ -487,12 +493,18 @@ class StagedUseTests(TestCase):
         assert not self.read(remote_values).available
         assert not self.post(remote_values)["success"]
         self.actor.location = self.remote
-        assert prerequisite.is_met(self.actor, self.room, legacy) == (False, "They aren't here.")
+        assert prerequisite.is_met(self.actor, self.room, legacy) == (
+            False,
+            f"'{self.room.pk}' not found.",
+        )
         assert not self.read(values).available
         assert not self.post(values)["success"]
         assert source.charges == 6
         self.actor.location = None
-        assert prerequisite.is_met(self.actor, self.room, legacy) == (False, "They aren't here.")
+        assert prerequisite.is_met(self.actor, self.room, legacy) == (
+            False,
+            f"'{self.room.pk}' not found.",
+        )
         assert not self.read(values).available
         condition.delete()
 

@@ -16,7 +16,7 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 - **`CheckTypeTrait`**: Links CheckType to Trait with a weight multiplier. SharedMemoryModel.
 - **`CheckTypeAspect`**: Links CheckType to Aspect (from classes app) with a weight multiplier. SharedMemoryModel.
 - **`CheckTypeSpecialization`** (#1688): Links CheckType to a `skills.Specialization` with a weight — the third leg of stat + skill + specialization. The parent skill rides a `CheckTypeTrait` (a skill is Trait-backed); this folds in the owned specialization (0 when unowned). Social-check compositions are seeded in `world/seeds/social_checks.py` (authoritative). SharedMemoryModel.
-- **`CheckTypeCapabilityModifier`** (#2505): Links CheckType to a `conditions.CapabilityType` with a weight — curated gate: only an authored (check_type, capability) pair can ever move points, however large the character's raw capability value. Per-row contribution is `weight * (get_effective_capability_value(sheet, capability) - capability.innate_baseline)` (#2704, D3 — deviation from the innate baseline, not the raw value, so an unimpaired character contributes exactly 0) using the agency oracle in `world.conditions.services`, summed and truncated toward zero once. `related_name="capability_modifiers"` on CheckType. SharedMemoryModel.
+- **`CheckTypeCapabilityModifier`** (#2505): Links CheckType to a `conditions.CapabilityType` with a weight — curated gate: only an authored (check_type, capability) pair can ever move points, however large the character's raw capability value. Per-row contribution is `weight * capability_points_from_innate(sheet, capability)` (#2704, D3, #5350 — the levels the capability stands above or below its innate level as check points at the holder's level, so an unimpaired character contributes exactly 0) using the agency oracle in `world.conditions.services`, summed and truncated toward zero once. `related_name="capability_modifiers"` on CheckType. SharedMemoryModel.
 
 ### `services.py`
 - **`perform_check(character, check_type, target_difficulty, extra_modifiers)`**: Main resolution function. Returns CheckResult.
@@ -79,10 +79,14 @@ A feature that needs to show a check calls `describe_check` before the roll and 
    resist path; `None` (the default) is byte-identical to reading the character's own rows.
 4. Capability points from authored CheckTypeCapabilityModifier rows (#2505) — curated gate,
    0 with no authored rows (never calls the capability oracle) or no `sheet_data`. Scored as
-   deviation from `innate_baseline`, not the raw value (#2704, D3) — an unimpaired character
-   contributes exactly 0; impairment goes negative, superhuman capacity goes positive.
-5. Extra modifiers from caller (goals, magic, combat, conditions, `resolve_challenge`'s
-   `capability_source.value`)
+   the levels the capability stands above or below its innate level, as points at the holder's
+   level (`capability_points_from_innate`, #5350, ADR-5350-B), not the raw value (#2704, D3) —
+   an unimpaired character contributes exactly 0; impairment goes negative, superhuman capacity
+   goes positive. This is the ONLY way a capability reaches a roll.
+5. Extra modifiers from caller (goals, magic, combat, conditions). `resolve_challenge` adds no
+   capability value of its own: the source that opens an approach only gates it, and a
+   technique cast's value is weighed through the check's authored links (`cast_link_points`,
+   ADR-0145 as amended by ADR-5350-B).
 6. Total points -> CheckRank -> ResultChart -> roll 1-100 -> outcome
 7. Outcome guarantees (#2536 slice 2, ADR-0152): if a `situation_ctx` was passed, `TIER_FLOOR`/
    `BOTCH_IMMUNITY` covenant perks (`_apply_outcome_guarantees`) may raise the outcome to an
@@ -222,8 +226,8 @@ The CAPABILITY block (#2505) emits one contribution
 per authored `CheckTypeCapabilityModifier` row. Both the roll path
 (`_calculate_capability_points`) and this provenance path (`_capability_contributions`)
 share one arithmetic helper, `_capability_point_allocation` — it computes the raw
-`weight x (effective-capability-value - innate_baseline)` product per row (#2704, D3 —
-deviation from baseline, so an unimpaired character contributes exactly 0), truncates
+`weight x capability_points_from_innate` product per row (#2704, D3, #5350 — the levels
+above or below the innate level as points, so an unimpaired character contributes exactly 0), truncates
 the **summed** total toward zero ONCE (never per-row — per-row truncation before summing is what a
 prior version did and it could silently diverge from the roll path, e.g. two rows of
 weight 0.5/value 1 each: roll path truncates `1.0` once to `1`, but summing two

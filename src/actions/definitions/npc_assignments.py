@@ -12,12 +12,15 @@ NPC role," parameterized by `role`/message wording, not nine near-duplicate
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.inputs.kinds import InputKind, Record
+from actions.inputs.shapes import Shape
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import IsRoomOwnerPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 
@@ -25,13 +28,73 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 
+_FUNCTIONARY_SUFFIX = "functionary_id"
+_ASSET_SUFFIX = "asset_id"
+
+
+@dataclass(frozen=True)
+class AssignableNpc(Shape):
+    """An NPC the actor may post to a role in the room she stands in: a functionary placed
+    there, or an NPC asset her active persona promotes.
+
+    The value is the ``Functionary`` or the ``NPCAsset`` row. A functionary is named by its
+    placement or role name, or its number; an asset by the face it wears. The web sends the
+    number under ``<name>_functionary_id`` or ``<name>_asset_id``.
+    """
+
+    web_suffixes: ClassVar[tuple[str, ...]] = (_FUNCTIONARY_SUFFIX, _ASSET_SUFFIX)
+    needs_room: ClassVar[bool] = True
+
+    @staticmethod
+    def _assets(
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> Any:
+        """The NPC assets her active persona promotes."""
+        from world.assets.models import NPCAsset  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        sheet = actor.character_sheet
+        persona = active_persona_for_sheet(sheet) if sheet is not None else None
+        return NPCAsset.objects.filter(promoter_persona=persona)
+
+    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+        from world.assets.models import NPCAsset  # noqa: PLC0415
+        from world.npc_services.functionaries import functionaries_in_location  # noqa: PLC0415
+        from world.npc_services.models import Functionary  # noqa: PLC0415
+
+        if isinstance(value, Functionary):
+            return functionaries_in_location(actor.location).filter(pk=value.pk).exists()
+        return isinstance(value, NPCAsset) and self._assets(actor).filter(pk=value.pk).exists()
+
+    def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
+        from world.npc_services.functionaries import functionary_in_location  # noqa: PLC0415
+        from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
+
+        typed = text.strip()
+        placed = functionary_in_location(actor.location, typed)
+        if placed is not None:
+            return [placed]
+        asset = filter_by_face_name(self._assets(actor), "asset_persona", typed).first()
+        return [] if asset is None else [asset]
+
+    def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
+        from world.npc_services.functionaries import functionaries_in_location  # noqa: PLC0415
+
+        row_id = id_kwarg(raw_id)
+        if row_id is None:
+            return None
+        if suffix == _FUNCTIONARY_SUFFIX:
+            return functionaries_in_location(actor.location).filter(pk=row_id).first()
+        return self._assets(actor).filter(pk=row_id).first()
+
+
 @dataclass
 class AssignGuardAction(Action):
     """Assign a Functionary or NPCAsset as a guard to the actor's room.
 
     Kwargs:
-        source_type: ``"functionary"`` or ``"npc_asset"``.
-        npc_id: The pk of the Functionary or NPCAsset.
+        npc: The Functionary placed here or the NPCAsset the actor promotes (the web sends
+            ``npc_functionary_id`` or ``npc_asset_id``).
         room_id: Optional web canvas anchor (defaults to actor.location).
     """
 
@@ -42,6 +105,8 @@ class AssignGuardAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"npc": Record(AssignableNpc())}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
 
@@ -51,7 +116,7 @@ class AssignGuardAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        return _assign_npc_role(actor, kwargs, role="guard", on_duty_label="on guard duty")
+        return _post_npc(actor, kwargs, role="guard", on_duty_label="on guard duty")
 
 
 @dataclass
@@ -117,8 +182,8 @@ class AssignServantAction(Action):
     and the pampering ambience (meal/bath prep, ``servant_ambience.py``).
 
     Kwargs:
-        source_type: ``"functionary"`` or ``"npc_asset"``.
-        npc_id: The pk of the Functionary or NPCAsset.
+        npc: The Functionary placed here or the NPCAsset the actor promotes (the web sends
+            ``npc_functionary_id`` or ``npc_asset_id``).
         room_id: Optional web canvas anchor (defaults to actor.location).
     """
 
@@ -129,6 +194,8 @@ class AssignServantAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"npc": Record(AssignableNpc())}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
 
@@ -138,7 +205,7 @@ class AssignServantAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        return _assign_npc_role(actor, kwargs, role="servant", on_duty_label="on household duty")
+        return _post_npc(actor, kwargs, role="servant", on_duty_label="on household duty")
 
 
 @dataclass
@@ -196,8 +263,8 @@ class AssignDoormanAction(Action):
     (``doorman_services.announce_arrival``, wired at ``Character.at_post_move``).
 
     Kwargs:
-        source_type: ``"functionary"`` or ``"npc_asset"``.
-        npc_id: The pk of the Functionary or NPCAsset.
+        npc: The Functionary placed here or the NPCAsset the actor promotes (the web sends
+            ``npc_functionary_id`` or ``npc_asset_id``).
         room_id: Optional web canvas anchor (defaults to actor.location).
     """
 
@@ -208,6 +275,8 @@ class AssignDoormanAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"npc": Record(AssignableNpc())}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsRoomOwnerPrerequisite()]
 
@@ -217,7 +286,7 @@ class AssignDoormanAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        return _assign_npc_role(actor, kwargs, role="doorman", on_duty_label="posted at the door")
+        return _post_npc(actor, kwargs, role="doorman", on_duty_label="posted at the door")
 
 
 @dataclass
@@ -264,6 +333,22 @@ class ListDoormanAssignmentsAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         return _list_npc_role(actor, kwargs, role="doorman", noun="doorman")
+
+
+def _post_npc(
+    actor: ObjectDB,
+    kwargs: dict[str, Any],
+    *,
+    role: str,
+    on_duty_label: str,
+) -> ActionResult:
+    """Post the bound ``npc`` (a functionary or an NPC asset) to ``role`` in the actor's room."""
+    from world.npc_services.models import Functionary, NPCSourceType  # noqa: PLC0415
+
+    npc = kwargs["npc"]
+    source = NPCSourceType.FUNCTIONARY if isinstance(npc, Functionary) else NPCSourceType.NPC_ASSET
+    posted = {**kwargs, "source_type": source.value, "npc_id": npc.pk}
+    return _assign_npc_role(actor, posted, role=role, on_duty_label=on_duty_label)
 
 
 def _assign_npc_role(

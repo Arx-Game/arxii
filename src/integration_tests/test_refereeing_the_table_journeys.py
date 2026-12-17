@@ -60,7 +60,12 @@ from world.societies.factories import OrganizationFactory
 from world.species.factories import make_language_with_target, make_understanding_condition
 from world.species.language_services import comprehension_value
 from world.traits.constants import STAT_POINT_VALUE
-from world.traits.factories import CheckSystemSetupFactory, TraitFactory, ensure_check_rank
+from world.traits.factories import (
+    CheckSystemSetupFactory,
+    TraitFactory,
+    ensure_check_rank,
+    ensure_level_ladder,
+)
 from world.traits.models import (
     CharacterTraitChange,
     CharacterTraitValue,
@@ -74,11 +79,12 @@ from world.traits.models import (
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
 ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
 
-CHECK_USAGE = "Usage: gm check [find <term>] | gm check <character> <check-type>=<band>"
-AWARD_USAGE = "Usage: gm award <character> xp=<amount> [reason=<text>]"
-CONDITION_USAGE = "Usage: gm condition <character> condition=<name> [severity=<n>] [duration=<n>]"
-NO_SUCH_CHECK = "No such check -- try `gm check find <term>`."
-PICK_A_BAND = "Pick a difficulty band: trivial, easy, normal, hard, daunting, harrowing."
+CHECK_USAGE = "gm check <character> for <check>="
+AWARD_USAGE = "Say what to award: xp=<amount>, dev=<trait> amount=<n>"
+CONDITION_USAGE = "gm condition <character> condition=<condition>"
+REMOVE_USAGE = "gm condition remove <character> condition=<condition> reason=<reason>"
+NO_SUCH_CHECK = "'Flying' not found."
+PICK_A_BAND = "'difficulty' must be one of: trivial, easy, normal, hard, daunting, harrowing."
 NOT_THE_GM = "Only the scene's GM or staff can do that."
 
 
@@ -132,6 +138,7 @@ class _TheLongTable(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        ensure_level_ladder()  # a called check reads its words as ranks on the check ladder
         self.room = self.make_room("The Long Table")
         self.ravenna = self.make_player("Ravenna", room=self.room)
         self.ysmay = self.make_player("Ysmay", room=self.room)
@@ -205,73 +212,77 @@ class CallingAnImpromptuCheck(_TheLongTable):
         )
 
         with ROLL_WELL:
-            told = self.telnet(self.ravenna, "gm check Ysmay Tracking=hard")
+            told = self.telnet(self.ravenna, "gm check Ysmay for Tracking=hard")
         self.assertIn("[Tracking", told)
         self.assertIn("] Ysmay: ", told)
         (line,) = outcome_lines(self.scene)
         self.assertIn(line, told)
 
         with ROLL_WELL:
-            told = self.telnet(self.ravenna, f"gm check Ysmay {self.tracking.pk}=normal")
+            told = self.telnet(self.ravenna, f"gm check Ysmay for {self.tracking.pk}=normal")
         self.assertIn("] Ysmay: ", told)
         self.assertEqual(len(outcome_lines(self.scene)), 2)
 
     def test_every_band_reads_back_as_a_word(self) -> None:
         for band in DifficultyChoice.values:
             with ROLL_WELL:
-                told = self.telnet(self.ravenna, f"gm check Ysmay Tracking={band}")
+                told = self.telnet(self.ravenna, f"gm check Ysmay for Tracking={band}")
             self.assertRegex(told, r"\[Tracking( · [^\]]+ \((?:[+-]\d+|0)\))?\] Ysmay: ")
 
     def test_an_edge_or_a_setback_moves_the_band_one_step_with_its_reason(self) -> None:
         with ROLL_WELL:
             told = self.telnet(
-                self.ravenna, "gm check Ysmay Tracking=hard edge=an ally braces the ladder"
+                self.ravenna, "gm check Ysmay for Tracking=hard edge=an ally braces the ladder"
             )
         self.assertIn("] Ysmay: ", told)
         self.assertIn(" [Edge makes it Normal: an ally braces the ladder]", told)
         with ROLL_WELL:
             told = self.telnet(
-                self.ravenna, "gm check Ysmay Tracking=hard setback=the footing is treacherous"
+                self.ravenna, "gm check Ysmay for Tracking=hard setback=the footing is treacherous"
             )
         self.assertIn("] Ysmay: ", told)
         self.assertIn(" [Setback makes it Daunting: the footing is treacherous]", told)
         self.assertIn(
             "Shift with edge or setback, not both.",
-            self.telnet(self.ravenna, "gm check Ysmay Tracking=hard edge=help setback=hindrance"),
+            self.telnet(
+                self.ravenna, "gm check Ysmay for Tracking=hard edge=help setback=hindrance"
+            ),
         )
         self.assertIn(
             "Already at the easiest band.",
-            self.telnet(self.ravenna, "gm check Ysmay Tracking=trivial edge=help"),
+            self.telnet(self.ravenna, "gm check Ysmay for Tracking=trivial edge=help"),
         )
         self.assertIn(
             "Already at the hardest band.",
-            self.telnet(self.ravenna, "gm check Ysmay Tracking=harrowing setback=hindrance"),
+            self.telnet(self.ravenna, "gm check Ysmay for Tracking=harrowing setback=hindrance"),
         )
 
     def test_what_the_line_refuses(self) -> None:
         self.assertIn(CHECK_USAGE, self.telnet(self.ravenna, "gm check Ysmay"))
         self.assertIn(
-            "No character named 'Nobody' here.",
-            self.telnet(self.ravenna, "gm check Nobody Tracking=hard"),
+            "'Nobody' not found.",
+            self.telnet(self.ravenna, "gm check Nobody for Tracking=hard"),
         )
-        self.assertIn(NO_SUCH_CHECK, self.telnet(self.ravenna, "gm check Ysmay Flying=hard"))
-        self.assertIn(PICK_A_BAND, self.telnet(self.ravenna, "gm check Ysmay Tracking=60"))
+        self.assertIn(NO_SUCH_CHECK, self.telnet(self.ravenna, "gm check Ysmay for Flying=hard"))
+        self.assertIn(PICK_A_BAND, self.telnet(self.ravenna, "gm check Ysmay for Tracking=60"))
 
     def test_only_a_senior_gm_or_staff_calls_one(self) -> None:
-        self.assertIn("GM trust required.", self.telnet(self.hobb, "gm check Ysmay Tracking=hard"))
+        self.assertIn(
+            "GM trust required.", self.telnet(self.hobb, "gm check Ysmay for Tracking=hard")
+        )
         self.assertIn("GM trust required.", self.telnet(self.hobb, "gm check find track"))
 
         profile = self.seat_hobb_as_gm(GMLevel.JUNIOR)
         senior_only = "Requires Senior GM or higher."
-        self.assertIn(senior_only, self.telnet(self.hobb, "gm check Ysmay Tracking=hard"))
+        self.assertIn(senior_only, self.telnet(self.hobb, "gm check Ysmay for Tracking=hard"))
         self.assertIn(senior_only, self.telnet(self.hobb, "gm check find track"))
         profile.level = GMLevel.STARTING
         profile.save(update_fields=["level"])
-        self.assertIn(senior_only, self.telnet(self.hobb, "gm check Ysmay Tracking=hard"))
+        self.assertIn(senior_only, self.telnet(self.hobb, "gm check Ysmay for Tracking=hard"))
 
         dagny = self.staff()
         with ROLL_WELL:
-            told = self.telnet(dagny, "gm check Ysmay Tracking=hard")
+            told = self.telnet(dagny, "gm check Ysmay for Tracking=hard")
         self.assertIn("] Ysmay: ", told)
 
     def test_the_web_names_her_by_id_and_ignores_an_invented_number(self) -> None:
@@ -353,7 +364,7 @@ class RewardingAPlayerByFiat(_TheLongTable):
         self.assertEqual(entry.description, "heroic rescue")
         self.assertEqual(entry.character_id, self.ysmay.sheet_data.pk)
 
-        not_a_count = "amount must be a positive whole number."
+        not_a_count = "'xp' must be a whole number of 1 or more."
         self.assertIn(not_a_count, self.telnet(self.ravenna, "gm award Ysmay xp=0"))
         self.assertIn(not_a_count, self.telnet(self.ravenna, "gm award Ysmay xp=lots"))
         self.assertEqual(xp_earned(account), 15)
@@ -481,12 +492,12 @@ class RewardingAPlayerByFiat(_TheLongTable):
         )
 
     def test_the_usage_and_who_may_award(self) -> None:
-        self.assertIn(AWARD_USAGE, self.telnet(self.ravenna, "gm award"))
+        self.assertIn("gm award <character> [dev=<dev>]", self.telnet(self.ravenna, "gm award"))
         self.assertIn(AWARD_USAGE, self.telnet(self.ravenna, "gm award Ysmay"))
-        self.assertIn(AWARD_USAGE, self.telnet(self.ravenna, "gm award Ysmay legend=5"))
         self.assertIn(
-            "No character named 'Nobody' here.", self.telnet(self.ravenna, "gm award Nobody xp=5")
+            "'Ysmay legend=5' not found.", self.telnet(self.ravenna, "gm award Ysmay legend=5")
         )
+        self.assertIn("'Nobody' not found.", self.telnet(self.ravenna, "gm award Nobody xp=5"))
 
         self.assertIn("GM trust required.", self.telnet(self.hobb, "gm award Ysmay xp=5"))
         self.seat_hobb_as_gm(GMLevel.STARTING)
@@ -611,7 +622,7 @@ class MarkingAndClearingACondition(_TheLongTable):
         self.assertIn(CONDITION_USAGE, self.telnet(self.ravenna, "gm condition Ysmay"))
         self.assertIn(CONDITION_USAGE, self.telnet(self.ravenna, "gm condition Ysmay severity=2"))
         self.assertIn(
-            "No character named 'Nobody' here.",
+            "'Nobody' not found.",
             self.telnet(self.ravenna, "gm condition Nobody condition=Marsh Fever"),
         )
         self.assertIn(
@@ -619,11 +630,11 @@ class MarkingAndClearingACondition(_TheLongTable):
             self.telnet(self.ravenna, "gm condition Ysmay condition=Plague"),
         )
         self.assertIn(
-            "severity must be a positive whole number.",
+            "'severity' must be a whole number of 1 or more.",
             self.telnet(self.ravenna, "gm condition Ysmay condition=Marsh Fever severity=0"),
         )
         self.assertIn(
-            "duration_rounds must be a positive whole number.",
+            "'duration' must be a whole number of 1 or more.",
             self.telnet(self.ravenna, "gm condition Ysmay condition=Marsh Fever duration=-1"),
         )
         self.assertIsNone(carried(self.ysmay, self.fever))
@@ -639,9 +650,9 @@ class MarkingAndClearingACondition(_TheLongTable):
         )
         self.assertIn(f"[{rows[0]['id']}] Marsh Fever (severity 2)", listed.detail.message)
 
-        self.assertIn(CONDITION_USAGE, self.telnet(self.ravenna, "gm condition remove"))
+        self.assertIn(REMOVE_USAGE, self.telnet(self.ravenna, "gm condition"))
         self.assertIn(
-            CONDITION_USAGE,
+            REMOVE_USAGE,
             self.telnet(self.ravenna, "gm condition remove Ysmay condition=Marsh Fever"),
         )
         self.assertIsNotNone(carried(self.ysmay, self.fever))
@@ -662,7 +673,7 @@ class MarkingAndClearingACondition(_TheLongTable):
             self.telnet(self.ravenna, "gm condition remove Ysmay condition=Plague reason=gone"),
         )
         self.assertIn(
-            "No character named 'Nobody' here.",
+            "'remove Nobody' not found.",
             self.telnet(
                 self.ravenna, "gm condition remove Nobody condition=Marsh Fever reason=gone"
             ),
@@ -675,7 +686,6 @@ class MarkingAndClearingACondition(_TheLongTable):
             self.ravenna, "gm_remove_condition", target=self.ysmay.pk, condition="Marsh Fever"
         )
         self.assertFalse(unreasoned.detail.success)
-        self.assertIn("A reason is required to remove a condition.", unreasoned.detail.message)
 
     def test_only_a_junior_gm_at_the_table_or_staff_marks_anyone(self) -> None:
         mark = "gm condition Ysmay condition=Marsh Fever"

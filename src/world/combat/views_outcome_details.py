@@ -23,6 +23,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.combat.constants import OpponentStatus
 from world.combat.models import ClashContribution, CombatRoundAction
 from world.combat.permissions import can_view_encounter_effects
@@ -30,6 +31,7 @@ from world.conditions.control_loss import display_name_of
 from world.scenes.action_serializers import PowerLedgerSerializer, PowerPartSerializer
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import PowerPart
     from world.scenes.models import Interaction
@@ -40,6 +42,12 @@ _ERR_NON_INTEGER_IDS = "action_interaction_ids must be comma-separated integers.
 # ---------------------------------------------------------------------------
 # Domain types
 # ---------------------------------------------------------------------------
+
+
+#: What an outcome row says of an ally whose state needs a level row nobody has authored.
+_STATE_NOT_WORKED_OUT = "has a state that could not be worked out"
+_STATE_DEAD = "dead"
+_STATE_INCAPACITATED = "incapacitated"
 
 
 @dataclass(frozen=True)
@@ -179,29 +187,44 @@ class _RoundActionEffects:
                     is_critical=True,
                 )
             )
+        self._add_ally_status_row(result)
+
+    def _add_ally_status_row(self, result: list[EffectRow]) -> None:
         target_ally = self.action.focused_ally_target
-        if target_ally is not None:
-            from world.vitals.services import (  # noqa: PLC0415
-                can_act,
-                is_dead,
+        if target_ally is None:
+            return
+        ally_character_sheet = target_ally.character_sheet
+        status_word = self._ally_status_word(ally_character_sheet)
+        if status_word is not None:
+            result.append(
+                EffectRow(
+                    kind="status",
+                    label=f"{display_name_of(ally_character_sheet.character)} {status_word}",
+                    deep_link=DeepLinkRef(modal="participant", id=target_ally.pk),
+                    is_critical=status_word != _STATE_NOT_WORKED_OUT,
+                )
             )
 
-            ally_character_sheet = target_ally.character_sheet
-            status_word: str | None = None
-            if is_dead(ally_character_sheet):
-                status_word = "dead"
-            elif not can_act(ally_character_sheet):
-                # Not dead but cannot act → incapacitated (Unconscious condition).
-                status_word = "incapacitated"
-            if status_word is not None:
-                result.append(
-                    EffectRow(
-                        kind="status",
-                        label=f"{display_name_of(ally_character_sheet.character)} {status_word}",
-                        deep_link=DeepLinkRef(modal="participant", id=target_ally.pk),
-                        is_critical=True,
-                    )
-                )
+    @staticmethod
+    def _ally_status_word(ally_character_sheet: CharacterSheet) -> str | None:
+        """What the ally's state reads as: dead, incapacitated, a state that could not be worked
+        out, or None for an ally who can act."""
+        from world.vitals.services import (  # noqa: PLC0415
+            can_act,
+            is_dead,
+        )
+
+        if is_dead(ally_character_sheet):
+            return _STATE_DEAD
+        try:
+            acts = can_act(ally_character_sheet)
+        except ModifierConfigError:
+            # A page is not an action: log the missing level row and say the state
+            # could not be worked out, never guess it (#5350).
+            log_missing_row("the outcome details", ally_character_sheet)
+            return _STATE_NOT_WORKED_OUT
+        # Not dead but cannot act → incapacitated (Unconscious condition).
+        return None if acts else _STATE_INCAPACITATED
 
     def _add_condition_rows(self, result: list[EffectRow]) -> None:
         """Conditions applied around this action's resolution.

@@ -596,7 +596,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     model, each fired by `world.gm.prompt_services.route_narratable_event` from its own
     event source (`world.magic.audere`/`audere_majora`/`services.ultimates`,
     `world.worship.services`, `world.vitals.services`, `world.stories.services
-    .stake_resolution`). A GM narrates via `EmitAction`/`PemitAction` (`gm_prompt_id`
+    .stake_resolution`). A GM narrates via `EmitAction`/`PemitAction` (`prompt`
     kwarg) linked back by `GMPromptNarration`; the authored room/private defaults
     release only when the prompt's event CLOSES, never on narration alone. Per-GM
     opt-out via `GMPromptFilter` (`GMPromptGroup`). Full detail + the release/
@@ -1570,8 +1570,8 @@ Check resolution engine — converts trait values to ranks and rolls against res
 - **Niche botch immunity (#4386, ADR-4386, amends ADR-0152):** a `botch_immunity` `ModifierCategory` (`world.mechanics.constants.BOTCH_IMMUNITY_CATEGORY_NAME`) whose targets name one `CheckCategory` (`target_check_category`) or one `CheckType` (`target_scope_check_type`); any modifier source can grant it. `world/checks/services.py`: `is_botch_immune(sheet, check_type)` (positive `get_modifier_total` + `get_condition_modifier_total`), `botch_immunity_sources` (the named sources), `botch_floor_level(levels)` (the level a botch rises to, for the odds previews). `_apply_outcome_guarantees(..., check_type)` floors a raw botch at Failure on every rolled check, no situation context needed, unannounced; `collect_check_modifiers` adds a value-0 `ModifierSourceKind.BOTCH_IMMUNITY` "Cannot botch: <source>" line shown to the roller and staff only. `compute_matchup(botch_immune=)` and `EvalContext.botch_immune` price it in the tuning previews. See `docs/systems/checks.md`, "Niche botch immunity".
 - **The slide (#4601, slice (b) of #4551, ADR-4601-A; pin removed by #4723, ADR-4723-A):** `world/checks/slide.py` (`band_position`, `slide_chart`, `resolve_standing` -> `CheckStanding`, `CheckRoll`). Each total has a band position; the fractional difference picks chart `lo` and slides it toward `lo + 1` over its own outcomes only; one d100 face plus a fraction. Both totals count every point, modifiers included, so enough buffs lift a check off an impossible chart (#4723). Guarantees capped at the chart's best outcome. `CheckResult.standing` / `rank_text` / `standing_text`; tuning dashboard `compute_slide_table`. See `docs/systems/checks.md`, "The slide".
 - **Key Types:** `CheckResult` (outcome, chart, roller_rank, target_rank, rank_difference, trait_points, aspect_bonus, level_points, specialization_points, capability_points, standing)
-- **Pipeline:** trait points (weighted via CheckTypeTrait) + aspect bonus (path level) + level points (`level_points(class level)` = `CheckScaleConfig.level_share` x the CHECK baseline at the level, guaranteed on EVERY check — #2707, ADR-0166, #5093) + capability points (weighted via authored `CheckTypeCapabilityModifier` as `weight x (effective value − innate_baseline)`, curated gate — #2505, deviation-scored per #2704/ADR-0164) + modifiers → CheckRank + band position (both sides) → the slid ResultChart (#4601) → roll+rollmod plus a fraction inside the face → outcome
-- **Integrates with:** traits (lookup tables), skills (check bonuses), progression (`get_character_path_level` — sole source of a character's class level, #2707), conditions (check modifiers + `get_effective_capability_value` agency oracle for authored capability points), goals (bonuses), scenes (active resistance via `compute_resist_increment`), combat (opposed difficulty on offense/penetration/NPC-attack defense, and `CombatOpponent.level` fed into the resist path for social verbs), mechanics (`resolve_challenge()` gathers `collect_check_modifiers` once before the roll, adds `capability_source.value` and the gathered `extra_modifiers_total` to `extra_modifiers`, and stores that same breakdown on the `ConsequenceOutcome`, #4629)
+- **Pipeline:** trait points (weighted via CheckTypeTrait) + aspect bonus (path level) + level points (`level_points(class level)` = `CheckScaleConfig.level_share` x the CHECK baseline at the level, guaranteed on EVERY check — #2707, ADR-0166, #5093) + capability points (weighted via authored `CheckTypeCapabilityModifier` as `weight x capability_points_from_innate`, the levels above or below the innate level as points, curated gate — #2505, #5350, ADR-5350-B) + modifiers → CheckRank + band position (both sides) → the slid ResultChart (#4601) → roll+rollmod plus a fraction inside the face → outcome
+- **Integrates with:** traits (lookup tables), skills (check bonuses), progression (`get_character_path_level` — sole source of a character's class level, #2707), conditions (check modifiers + `get_effective_capability_value` agency oracle for authored capability points), goals (bonuses), scenes (active resistance via `compute_resist_increment`), combat (opposed difficulty on offense/penetration/NPC-attack defense, and `CombatOpponent.level` fed into the resist path for social verbs), mechanics (`resolve_challenge()` gathers `collect_check_modifiers` once before the roll, adds the gathered `extra_modifiers_total` to `extra_modifiers` (no capability value of its own since #5350: a technique cast's value is weighed through the check's links, `cast_link_points`, and recorded as a CAPABILITY row in the stored breakdown so its modifiers add up to the roll), and stores that same breakdown on the `ConsequenceOutcome`, #4629)
 - **One check display (#5373, ADR-5373-A):** `world/checks/display.py` `describe_check(character,
   check_type, target_difficulty, consequences=(), *, ...) -> CheckCard` (check name, `difficulty_word`,
   `rank_gap`, `can_kill`, one `CardResult` per success level with its `chance_percent` and `CardOutcome`
@@ -1717,8 +1717,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   / `break_free_severity` / `forced_burn_percent`, #5347), `struggle_situation`,
   `break_free_effect`; the one Rally in `conditions/rally.py`, ADR-5347-D),
   `BreathHoldConfig` + `BreathHoldDurationAward` (held-breath rounds per outcome, #4741;
-  `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath`,
-  services `take_breath`, `breath_hold_rounds`, action `take_breath`, telnet `breathe`),
+  `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath` /
+  `breathed_with` (the capability that breathes it; a bearer with it above 0 gets no breath roll
+  and no runs-out condition, #5350), services `take_breath`, `breath_hold_rounds`, `breathes_it`, action `take_breath`, telnet `breathe`),
   `ConditionCheckModifier`, `ConditionResistanceModifier`, `ConditionDamageDealtModifier`
   (the bearer's outgoing damage of one type, as a percent, #4742), `ConditionDamageOverTime`,
   `ConditionDamageInteraction`, `ConditionConditionInteraction`, `TreatmentTemplate`
@@ -1760,12 +1761,19 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `condition_target_contributions(sheet, modifier_target, *, lane)` (#4726: one CONDITION
   contribution per matching `ConditionModifierEffect`, a sized instance valued from the lane's
   table; the stat read's condition source)
+- **Capabilities are levels in tenths (#5350, ADR-5350-B):** `CapabilityType.innate_level_tenths`,
+  `ConditionCapabilityEffect.level_tenths` and `LightingCapabilityEffect.level_tenths` count tenths of a level on the
+  check curve (10 is level 1); `get_effective_capability_level` is the sum and
+  `get_effective_capability_value` reads it back as points (`capability_value_at_level`). The
+  old `innate_baseline`, `ConditionCapabilityEffect.value` and `power_per_doubling` stay one
+  release and nothing reads them (ADR-5350-H).
 - **Capability magnitude curve (#2708 — `magic.CapabilityPowerConfig`):** staff-tunable
-  singleton (`power_per_doubling`, default 10) driving
-  `world.magic.services.capability_curve.apply_capability_curve` /
-  `get_capability_power_config()` — `value = round(base * 2 ** (sensitivity * power /
-  power_per_doubling))`, replacing the old linear `base + intensity_multiplier * power`
-  shape on `TechniqueCapabilityGrant.calculate_value()`. **No config row = every
+  singleton (`power_per_level`, since #5350; the old `power_per_doubling` is unread) driving
+  `world.magic.services.capability_curve.grant_points_from_power` /
+  `capability_levels_from_power` / `get_capability_power_config()` — power adds
+  `sensitivity * power / power_per_level` levels to a grant read as a level, replacing the
+  doubling `base * 2 ** (sensitivity * power / power_per_doubling)` and the older linear
+  `base + intensity_multiplier * power` shape on `TechniqueCapabilityGrant.calculate_value()`. **No config row = every
   consumer's pre-#2708 number, bit-for-bit** — both oracles check for the row FIRST and,
   when absent, skip power derivation entirely and call `calculate_value()` bare rather
   than deriving a real power figure and feeding it to the retired formula (a regression
@@ -1794,7 +1802,7 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   distinguish "concealed" from "never there"). Typed-name search itself is filtered too
   (#5350): `ObjectParent.get_search_result` (`typeclasses/mixins.py`) drops from a
   character's local search any match failing `passes_concealment_check`, so every verb that
-  resolves a name through `search` / `search_or_raise` answers a concealed target with the
+  resolves a name through `search` or an input's shape answers a concealed target with the
   same "Could not find" line an unknown name gets, never a numbered list naming it; global and
   `#dbref` searches, searches by rooms or things, and searches by staff or a GM acting as one
   (`finds_by_real_name`) are unfiltered. The global presence directories (`where_listing`,
@@ -2393,7 +2401,7 @@ consequence effects for graph mutation and flight), and Rampart living barriers
 - **Models:** `Position` (`PositionKind` discriminator; `elevation_anchor` self-FK —
   the ground node an AERIAL or CHASM node is anchored to; `layout_x`/`layout_y`
   nullable-small-integer cosmetic tactical-map coordinates, #2006), `PositionEdge` (optional
-  `gating_challenge` FK + `is_passable` + `blocks_flight`; a conjured wall's nullable
+  `gating_challenge` FK + `is_passable` + `flight_ward_level` (a level a flier must out-level, #5350); a conjured wall's nullable
   `integrity`/`max_integrity` and `source_rampart` FK, #4606), `ObjectPosition` (OneToOne
   occupancy); **abstract bases** `PositionNodeBase` (with the cover facts `is_roofed` /
   `screens_ranged`, #4608, ADR-4608-A: no strike between the air and a roofed position, a
@@ -3423,6 +3431,24 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   none, so the disguised fall out — by design). History is reach-scoped so a specified gemit never
   leaks to outsiders (staff see all).
   Faces: telnet `gemit` (`CmdGemit`, staff `perm(Admin)`) + web `POST /api/narrative/gemits/`.
+### Command syntax (#5350, ADR-5350)
+
+- **Inputs, forms and shared refusals:** an `Action` declares `inputs` (kinds in
+  `src/actions/inputs/kinds.py`: `Target`, `Tool`, `Record`, `Choice`, `Number`, `Flag`, `Text`,
+  with `many=True` and `Pair`) and `needs`; a command declares `forms`
+  (`src/commands/syntax/forms.py`: `Form`, `Clause`, `parse_line`) and its usage lines are
+  generated (`syntax/usage.py`). `bind_inputs` (`actions/inputs/binding.py`) finds each input
+  through its `Shape` (`shapes.py`: `Present`, `PersonSeen`, `KnownFace`, `RealPerson`,
+  `ItemSeen`, `ContainerInReach`, `OpponentInFight`, `NamedRow` and others), checks its
+  `Requirement` (`requirements.py`: `HasCapability`, `HasWayOfPerceiving`, `HasProperty`, `Open`,
+  `IsItem`), and refuses with the shared lines of `actions/errors.py` (`not_found`,
+  `TARGET_INVALID_MESSAGE`, `TARGET_UNAVAILABLE_MESSAGE` plus a `RefusalReason`,
+  `NOT_ABLE_MESSAGE`, `NOT_IN_ROOM_MESSAGE`; `cannot_now` in
+  `actions/definitions/state_refusals.py`). Web keys: `kwarg_for_web`, `sent_as`, `text_keys`,
+  `id_keys`, `object_id_keys`, `wire`, `label`, and the web's `labels` dict. The `command-forms`
+  hook rejects a command with a `key` and no `forms`; a suppression carries its reason. Details:
+  [command-syntax.md](command-syntax.md).
+
 ### Consent
 OOC visibility groups and per-category social consent preferences for player-controlled
 content sharing and social action targeting (#1141). Consent mutations are shared REGISTRY actions
@@ -4389,8 +4415,8 @@ GM at a given level may author (#2000, ADR-0097).
   `magic.learn_technique` seam, passing `origin=AcquisitionOrigin.GM_GRANT` and
   `source=AccessChangeSource.GM_AWARD` with `ap_cost=0` for an immediate mint),
   `GMApplyConditionAction` (key `gm_apply_condition` — `apply_condition` against an
-  authored `ConditionTemplate` via `get_by_name`, same JUNIOR floor). Telnet: `gm check [find
-  <term>]` / `gm check <char> <check-type>=<band> [edge=<reason>|setback=<reason>]`, `gm award
+  authored `ConditionTemplate` via `get_by_name`, same JUNIOR floor). Telnet: `gm check find
+  <term>` / `gm check <char> for <check>=<band> [edge=<reason>] [setback=<reason>]`, `gm award
   <char> xp=<amount>|dev=<trait> amount=<n>|hare=<organization> reason=<text>|stat=<trait>|
   technique=<name>`, `gm condition <char>
   condition=<name> [severity=<n>] [duration=<n>] [note=<text>]` (`commands/gm_ops.py`'s
@@ -4402,8 +4428,8 @@ GM at a given level may author (#2000, ADR-0097).
   `POST /api/actions/characters/{id}/dispatch/`) — mirroring
   `PersonaContextMenu.tsx`'s `challenge`/`identify` items, since none of these five
   actions carry an `ActionTemplate` and so are absent from `get_player_actions`. The
-  REST dispatch path does no ObjectDB resolution of its own (`objectdb_target_kwargs`
-  only helps the websocket inputfunc), so `_resolve_gm_target`
+  REST dispatch path does no ObjectDB resolution of its own (nor does the websocket
+  inputfunc), so `_resolve_gm_target`
   (`actions/definitions/gm_adjudication.py`) resolves the `target` kwarg from either
   an already-resolved `ObjectDB` (telnet) or a plain int pk (the web panel sends the
   target character's id — a `CharacterSheet`'s pk equals its owning `ObjectDB`'s pk).
@@ -4599,10 +4625,10 @@ GM at a given level may author (#2000, ADR-0097).
   `InvokeCatalogCheckAction` via `actions/definitions/gm_shift.py`.
   `FindSituationAction` also searches `ChallengeTemplate` now, so one browse surface
   covers both placement verbs. Telnet: `stage situation challenge
-  <template>=<target name> [edge=<why>|setback=<why>]`. **Web (#3070):**
+  <template>=<target name> [edge=<why>] [setback=<why>]`. **Web (#3070):**
   `GMAdjudicationPanel`'s Situation tab dispatches `set_situation`
-  (`situation_template_id`) or `place_challenge` (`challenge_template_id` +
-  `target_object_name` + optional edge/setback) the same generic REST way as the
+  (`situation_id`) or `place_challenge` (`template_id` +
+  `target` + optional `edge_reason`/`setback_reason`) the same generic REST way as the
   check/award/condition tabs above — both act on the GM's own room
   (`target_type=SELF`), so this tab has no participant picker. **Since #3564**
   the same tab embeds `SituationFinder` behind a "Browse the catalog" toggle;
@@ -4697,7 +4723,7 @@ GM at a given level may author (#2000, ADR-0097).
   character on the NPC shelf with the same tenure hand-off instead of tenure-less
   on Available, gated by the same `check_story_npc_cap`. **Action + telnet:**
   `MintStoryNPCAction` (key `mint_story_npc`, `actions/definitions/gm_npcs.py`,
-  `MinimumGMLevelPrerequisite(JUNIOR)`); `gm npc <name>[=<description>]`
+  `MinimumGMLevelPrerequisite(JUNIOR)`); `gm npc name=<name> [description=<text>]`
   (`CmdGMDashboard`, `commands/gm_ops.py`). **API:**
   `CharacterDraftViewSet.finalize_gm`'s `claim_as_npc` body flag;
   `FinalizeForTableDialog`'s matching checkbox. **Leak fix:** `RosterEntryViewSet`
@@ -6563,8 +6589,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   giver that mounts the pre-existing `NPCInteractionDialog` (previously only reachable from
   `OrgBooksPage`) — same dialog, no fork. The Opportunities tab is deliberately untouched
   (ADR-0094: it stays the map, never a door).
-- **Telnet:** `CmdMission` (`commands/missions.py`) — thin face over `services.play`, no
-  separate Action; `mission`/`mission beat`/`mission resolve`/`mission report`/`mission take`/
+- **Telnet:** `CmdMission` (`commands/missions.py`) — forms over the sub-verb actions in
+  `actions/definitions/mission_commands.py`, which call `services.play`; `mission`/`mission beat`/`mission resolve`/`mission report`/`mission take`/
   `mission invite`/`mission pick`/`mission vote`.
 - **Integrates with:** `npc_services` (`NPCServiceOffer(kind=MISSION)`, Notice Board givers,
   Directed Summons via `OfferSummons`), `magic` (thread weaves, technique casts),
@@ -6808,6 +6834,10 @@ captivity's RANSOM ownership).
 - **Constants:** `ProjectKind`, `ProjectStatus`, `CompletionMode`, `ContributionKind`
   (AP/MONEY/ITEM/CHECK/**MISSION** — #2045 adds MISSION for mission→project payouts),
   `ContributionPrivacy`
+- **A project is created ACTIVE (#5350):** `Project.status` defaults to PLANNING, and
+  `add_contribution` and `scan_active_projects` handle ACTIVE only, so every creator passes
+  `status=ProjectStatus.ACTIVE` (building, ship, defense install, room feature, gang turf and
+  structure repair projects). A PLANNING project can be neither funded nor finished.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on
   success), `set_contribution_story`. Telnet `CmdProject` (`+project`, `project/donate`,
@@ -7191,7 +7221,7 @@ the hull stat IS `Building.fortification_level`, reused not duplicated. Full det
   `breached` as `needs_repair`, gating further investment until a `SHIP_REPAIR`
   Project clears it. `battles` imports nothing from `ships` (ADR-0010).
 - **Telnet:** `CmdShip` (`ship`, `src/commands/ships.py`) — `ship [status]`,
-  `ship commission ship_type=<name> [covenant=<name>] name=<ship name>`,
+  `ship commission ship=<name> [covenant=<name>] name=<ship name>`,
   `ship upgrade stat=<handling | armament | hull> level=<n>`, `ship repair`; the three
   commission values each run to the next `key=`, and a ship reads as its area name
   (`Sloop 'Wavecutter'`; #3657 tranche 17).
@@ -7902,6 +7932,14 @@ Field+Granary/crop) are split to `needs-design` follow-up issues.
 ### Mechanics
 Unified modifier system — categories, types, sources, and per-character modifier values.
 
+- **Challenge retries (#5350):** `ChallengeTemplate.once_per_scene` and `once_ever` (both off by
+  default; per character), checked in `challenge_resolution._validate`; the per-scene wait is
+  scene memory (`LineCooldowns`, `CHALLENGE_ATTEMPT`, forgotten by `Scene._forget_scene_memory`),
+  never a table; `CharacterChallengeRecord` has no unique constraint. `EffectType.WEAR_ITEM`
+  (`_wear_item` in `effect_handlers.py`) wears the tool used, through
+  `ResolutionContext.used_item`; a tool worn to 0 grants nothing (`_item_source`). See
+  `mechanics.md` "Retrying a challenge".
+
 - **Casting a capability (#5503, ADR-5503):** a technique's capability counts only when cast. `world.mechanics.technique_casts.cast_for_roll(character, technique_id, capability_id, roll)` (pays anima through `use_technique`, rolls with the grant's value at the cast's power); `resolve_challenge` casts for a TECHNIQUE source; `castable_technique_sources` (`services.py`); missions' `technique_to_cast` (`world.missions.services.challenge_options`); `CAST_ENTRY_PAID` names the cost on the action list (`actions.player_interface._name_cast_costs`). See `mechanics.md` "Casting a capability".
 - **Condition percent targets (#5381):** the `condition_intensity_percent` (build rate), `condition_penalty_percent` and `condition_control_percent` categories (`CONDITION_PERCENT_CATEGORY_NAMES`); `ModifierTarget.target_condition` (FK `ConditionTemplate`, SET_NULL) names the condition, required in those categories and refused elsewhere (`clean()`, one target per category and condition); `ModifierTarget.get_for_condition(category_name, condition_id)` (cached). Readers in `world.conditions.services`: `get_condition_build_rate_percent_modifier`, `get_condition_penalty_percent_modifier`, `get_condition_control_percent_modifier` (each `(character_sheet, condition)`), applied by `_built_severity` in `apply_condition`, `bulk_apply_conditions` and `advance_condition_severity` (opt out with `apply_build_rate=False`) and by `_check_modifier_for_target`. Required content row `condition-percent-targets-linked`. See `conditions.md` "A card's percent on a condition".
 - **Botch immunity targets (#4386, ADR-4386):** the `botch_immunity` category; `ModifierTarget.target_check_category` (FK `CheckCategory`) and `target_scope_check_type` (FK `CheckType`), exactly one set on such a target and neither elsewhere (`clean()`, a unique constraint per scope); `ModifierTarget.botch_immunity_targets_for(check_type)` (cached, the active targets for a check's type or category). The `ModifierTarget` admin shows the scope fields and lists every authored grantor. See `mechanics.md` "Levers" and `checks.md` "Niche botch immunity".
@@ -7950,6 +7988,21 @@ Unified modifier system — categories, types, sources, and per-character modifi
   applies the pool's damage for the check's outcome tier. Equipment as a capability source
   stays open as #4445. See `mechanics.md` "Volatile objects" and `magic.md` "Cast at a
   volatile object".
+- **Things take damage (#5350):** `PropertyDurability` (a property's toughness level and profile)
+  and `ObjectDamage` (a pool's damage and `broken_at`, play state) in `world/mechanics/models.py`;
+  `world.combat.services.thing_damage` (`strike_thing`, `damage_thing`, `thing_pool`,
+  `things_to_strike`) serves `door break`, the conjured barrier and a Strike declared at a thing
+  in a fight round (`declare_strike_thing`). A blow at a target that cannot defend itself lands
+  as a critical hit; a point-blank ranged blow at one that can lands as an ordinary hit
+  (`world.combat.services.defenselessness`). See `mechanics.md` "Things take
+  damage".
+- **Repair is a project (#5350):** `StructureRepairDetails` in `world/room_features/models.py`,
+  `start_structure_repair` / `complete_structure_repair` in `world/room_features/services.py`,
+  `StartStructureRepairAction` (`repair <thing>`), the `STRUCTURE_REPAIR` project kind, and
+  `PropertyDurability.repair_threshold` / `repair_days`. See `mechanics.md` "Repair is a project".
+- **Locks carry a level (#5350):** `ExitProfile.is_locked` and `lock_level`, read through
+  `is_locked` / `set_locked` in `evennia_extensions/services/exits.py`. See `mechanics.md` "Locks
+  carry a level".
 - **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the
@@ -9997,7 +10050,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     shape-aware `position_params` dispatch kwargs, state lifted to `CombatRail` (#2197: renders
     in-scene on `/scenes/:id`, formerly the now-deleted `CombatScenePage`'s own route), and
     map-click picking via `TacticalMap.onPickPosition` (`frontend/src/areas/components/`).
-  - **Telnet needed zero changes** — #2019's `position=`/`position_a=,position_b=` command
+  - **Telnet needed zero changes** — #2019's `position=`/`first= second=` command
     grammar (`commands/combat.py`) already produced a `position_params` kwarg; #2206 is what
     makes that kwarg actually reach validation and persistence in the combat round.
   - Proven at the round seam by `world/combat/tests/test_cast_position_declaration.py`
@@ -11342,7 +11395,7 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `invocation_services.invocation_difficulty`, `invocation_refusal`, `invoke_favor`
   (returns the FAVOR `ModifierContribution`), `invocation_options`. Wired into mission option
   checks, scene self-checks and scene action requests; `GET /api/worship/beings/
-  invocation-options/`; telnet `invoke` and `/invoke <being>[=<line>]`.
+  invocation-options/`; telnet `invoke` and `invoke=<being> [line=<line>]`.
 - **Pledges and sacrifices** (#4333 slice 2, ADR-4362): `Pledge` (a being's pledge type:
   favor target, span in game weeks, a tier 1 or 2 closing rite; credited content),
   `PledgeDetails` (the PLEDGE `Project`'s sidecar: sheet, pledge, prayer, closing
@@ -11697,6 +11750,12 @@ combat, poison, spells, exhaustion, and any damage source.
 - **Key Services (`world/vitals/services.py`):**
   - `is_dead(sheet)`, `is_alive(sheet)`, `can_act(sheet)` — mortality/agency gates.
   - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive at read time.
+  - `derive_status_for_a_page(sheet, *, source, context=None) -> str` — the same for a page read
+    (combat detail, vitals page, telnet `sheet/status`). Awareness is a level on the check ladder, so
+    a missing level row raises `ModifierConfigError`; a page is not an action, so the row is logged
+    once (`world.checks.exceptions.log_missing_row`, the line `Action.run` uses) and the status is
+    `unknown`, never a guess. The conditions summary leaves a capability it cannot read out of its
+    answer, and the outcome details say an ally's state could not be worked out (#5350).
   - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline:
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
     `spare_death=True` skips the death check; `apply_resolved_damage(..., lethal=False)` passes it and

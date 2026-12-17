@@ -51,6 +51,7 @@ from world.conditions.models import (
     TreatmentTemplate,
 )
 from world.contributors.admin import CREDIT_FIELDSET
+from world.mechanics.property_reader import forget_listed_properties
 
 # =============================================================================
 # Lookup Table Admins
@@ -72,9 +73,10 @@ class CapabilityTypeAdmin(admin.ModelAdmin):
     ``military``, ``missions``, ``mechanics`` and ``conditions`` itself — see
     ``get_connections`` (#3679)."""
 
-    list_display = ["name", "innate_baseline"]
+    list_display = ["name", "innate_level_tenths"]
     search_fields = ["name"]
     readonly_fields = ["get_connections"]
+    exclude = ["innate_baseline"]
 
     @admin.display(description="Connections")
     def get_connections(self, obj):
@@ -179,6 +181,8 @@ def for_stage(inline: type[ConditionEffectInline]) -> type[ConditionEffectInline
 class ConditionCapabilityEffectInline(ConditionEffectInline):
     model = ConditionCapabilityEffect
     autocomplete_fields = ["capability"]
+    # The level columns only: the old points columns are being retired (#5350).
+    fields = ["capability", "level_tenths", "scales_with_severity"]
 
 
 class ConditionModifierEffectInline(ConditionEffectInline):
@@ -247,8 +251,13 @@ def _effect_line(inline: type[ConditionEffectInline], row: ConditionOrStageEffec
     table = inline.verbose_name or inline.model._meta.verbose_name  # noqa: SLF001
     touched = str(row).partition(": ")[2]
     # The other tables put their number in the row's own text.
-    has_bare_value = isinstance(row, ConditionModifierEffect | ConditionCapabilityEffect)
-    number = f" {row.value:+d}" if has_bare_value else ""
+    if isinstance(row, ConditionCapabilityEffect):
+        # A capability effect is read in levels: its tenths column, not the retired points.
+        number = f" {row.level_tenths / 10:+g} levels"
+    elif isinstance(row, ConditionModifierEffect):
+        number = f" {row.value:+d}"
+    else:
+        number = ""
     return f"{table}: {touched}{number}"
 
 
@@ -445,7 +454,12 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Held Breath",
             {
-                "fields": ["holds_breath", "breath_runs_out_condition", "breaks_held_breath"],
+                "fields": [
+                    "holds_breath",
+                    "breath_runs_out_condition",
+                    "breathed_with",
+                    "breaks_held_breath",
+                ],
             },
         ),
         (
@@ -653,6 +667,18 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         per-instance to drop here.
         """
         super().save_related(request, form, formsets, change)
+        # The condition's own properties and each stage's: a many-to-many write calls no
+        # ``save()``, so the reader's cached lists are dropped here (#5350).
+        forget_listed_properties(
+            form.instance,
+            *(
+                stage_form.instance
+                for formset in formsets
+                if formset.model is ConditionStage
+                for stage_form in formset.forms
+                if stage_form.instance.pk
+            ),
+        )
         from world.magic.services.technique_effects import (  # noqa: PLC0415
             bump_technique_catalog_revision,
         )
@@ -676,6 +702,11 @@ class ConditionStageAdmin(admin.ModelAdmin):
     autocomplete_fields = ["condition", "resist_check_type", "properties"]
     #: A stage's own effect rows are entered here, where the stage is their parent (#5555).
     inlines = STAGE_EFFECT_INLINES
+
+    def save_related(self, request, form, formsets, change):
+        """Save the stage's properties, then drop its cached list of them (#5350)."""
+        super().save_related(request, form, formsets, change)
+        forget_listed_properties(form.instance)
 
     @admin.display(boolean=True, description="Has Thumbnail")
     def has_thumbnail(self, obj):

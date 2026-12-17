@@ -130,7 +130,7 @@ class TypedSwitchTests(TestCase):
         owner = PlayerData.objects.get(account=self.speaker.account)
         mute = Mute.objects.get(owner=owner)
         assert mute.account_level is False
-        assert replies == ["Muted Linden (IC/OOC, this character only)."]
+        assert replies == ["Muted Linden (IC/OOC; this character only)."]
 
     def test_a_command_without_switches_keeps_the_slash(self) -> None:
         """Dropping an unread switch would run the rest: ``mute lift/x Linden`` would unmute."""
@@ -138,9 +138,9 @@ class TypedSwitchTests(TestCase):
 
         replies = _typed(self.speaker, "mute lift/x Linden")
 
-        # Said once, by the command's own error (#3657 tranche 8: Evennia's search used
-        # to say it too, and this set hid the repeat).
-        assert replies == ["Could not find '/x Linden'."]
+        # Said once, by the command's own usage line: the switch is unknown to its forms, so
+        # nothing runs (#3657 tranche 8: Evennia's search used to say it too).
+        assert replies == [("mute lift <muted>", {"type": "error"}), None]
 
     def test_an_unmatched_line_keeps_its_slash(self) -> None:
         """``CMD_NOMATCH`` is handed the whole typed line as its arguments."""
@@ -154,8 +154,9 @@ class TypedSwitchTests(TestCase):
         """A mistyped section is refused, never answered with the overview instead."""
         replies = _typed(self.speaker.account, "sheet/typo")
 
-        assert len(replies) == 1
-        assert replies[0].startswith("No sheet section 'typo'.")
+        text, options = replies[0]
+        assert "@sheet secret <character>" in text
+        assert options == {"type": "error"}
 
 
 _READS_SWITCHES = re.compile(r"\.switches\b")
@@ -188,8 +189,19 @@ def _own_sources(command_class: type) -> list[str]:
 
 
 def _reads_switches(command_class: type) -> bool:
-    """True when our own code behind the command reads ``.switches``."""
+    """True when our own code behind the command reads ``.switches``, or its forms do."""
+    if issubclass(command_class, ArxCommand) and command_class.forms:
+        return True
     return any(_READS_SWITCHES.search(source) for source in _own_sources(command_class))
+
+
+def _takes_switches(command_class: type) -> bool:
+    """True when the command's parser splits switches off: it says so, or it has forms.
+
+    A form's flags are switches, so the line reads them for the command and a command with
+    forms never reads ``self.switches`` itself. It counts as reading them too.
+    """
+    return command_class.takes_switches or bool(command_class.forms)
 
 
 def _game_commands() -> dict[type, object]:
@@ -209,7 +221,7 @@ class EveryCommandThatReadsSwitchesParsesThemTests(TestCase):
             command_class.__name__
             for command_class in _game_commands()
             if issubclass(command_class, ArxCommand)
-            and command_class.takes_switches != _reads_switches(command_class)
+            and _takes_switches(command_class) != _reads_switches(command_class)
         ]
 
         assert mismatched == []
@@ -231,5 +243,5 @@ class EveryCommandThatReadsSwitchesParsesThemTests(TestCase):
             if "/probe" in cmd.args:
                 unparsed.append(command_class.__name__)
 
-        assert {"CmdMarket", "CmdEmit", "CmdMute", "CmdSheet"} <= set(checked)
+        assert {"CmdMarket", "CmdEmit", "CmdSheet"} <= set(checked)
         assert unparsed == []

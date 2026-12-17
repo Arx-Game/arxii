@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING
 
 from flows.constants import EventName
 from flows.events.payloads import AttackPreResolvePayload
-from world.checks.constants import LevelTarget, ModifierSourceKind
+from world.checks.constants import (
+    CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+    LevelTarget,
+    ModifierSourceKind,
+)
 from world.checks.services import level_opposition
 from world.checks.types import ModifierContribution
 from world.combat import services as _svc
@@ -20,6 +24,7 @@ from world.combat.models import (
     ThreatPoolEntry,
 )
 from world.combat.services.auto_pull import auto_pull_for_defense
+from world.combat.services.defenselessness import UNDEFENDED_LEVEL, undefended_level
 from world.combat.services.npc.defense_roll import defense_result_line, record_defense_roll
 from world.combat.services.npc.npc_movement import strike_pool_key
 from world.combat.services.npc.npc_targeting import _set_npc_action_targets
@@ -211,6 +216,30 @@ def _prepare_defense_dodge(
     return dodge, modifier
 
 
+def resolve_flat_npc_attack(
+    opponent_action: CombatOpponentAction,
+    participant: CombatParticipant,
+) -> ParticipantDamageResult:
+    """One NPC attack at one PC for an entry with no defense check authored (#5350).
+
+    She has nothing to roll against it, so the blow lands as a critical hit, the same one a
+    blow that skips her defense roll is (``UNDEFENDED_LEVEL``), and it goes through
+    ``land_npc_blow`` as every other blow does: a barrier defender's pool soaks it, her forms
+    soften it, and the toughness roll's cap is the grade's own ceiling.
+    """
+    character = participant.character_sheet.character
+    landed = land_npc_blow(
+        opponent_action,
+        participant,
+        None,
+        defense_success_level=UNDEFENDED_LEVEL,
+        npc_grade=CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+        barrier=barrier_pool_for(character),
+        is_area=opponent_action.threat_entry.targeting_mode != TargetingMode.SINGLE,
+    )
+    return landed.damage_result
+
+
 def resolve_npc_attack(
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,
@@ -342,24 +371,41 @@ def resolve_npc_attack(
     # anima-paid dodge after the first costs more (#5424). A place-covering attack is escaped
     # only by landing outside it.
     covered = covered_place(opponent_action, participant)
-    dodge, dodge_modifier = _prepare_defense_dodge(participant, check_type, covered)
-    result: CheckResult = perform_check_fn(
+    # A defender who cannot defend herself, or a missile at her own position, is struck with no
+    # roll to answer it (#5350). The blow is a critical hit only when she cannot defend herself;
+    # a missile at point blank at a defender who can lands as an ordinary hit.
+    undefended = undefended_level(
+        opponent_action.opponent.objectdb,
         character,
-        check_type,
-        target_difficulty=difficulty,
-        extra_modifiers=breakdown.extra_modifiers_total + dodge_modifier,
-        situation_ctx=situation_ctx,
-        stat_override=DEFENSE_STAT,
-        extra_traits=style_traits,
+        ranged=opponent_action.threat_entry.delivery == StrikeDelivery.MISSILE,
     )
-    spend_contributing_conditions(breakdown)
-    award_defense_deed(participant, opponent_action.opponent, result.outcome, result.check_type)
-    moved_out = dodge is not None and land_dodge(participant, dodge, result.success_level)
+    result: CheckResult | None = None
+    dodge: Dodge | None = None
+    dodge_modifier = 0
+    moved_out = False
+    if undefended is not None:
+        defense_level = undefended
+        grade: int | None = npc_attack_grade(defense_level)
+    else:
+        dodge, dodge_modifier = _prepare_defense_dodge(participant, check_type, covered)
+        result = perform_check_fn(
+            character,
+            check_type,
+            target_difficulty=difficulty,
+            extra_modifiers=breakdown.extra_modifiers_total + dodge_modifier,
+            situation_ctx=situation_ctx,
+            stat_override=DEFENSE_STAT,
+            extra_traits=style_traits,
+        )
+        spend_contributing_conditions(breakdown)
+        award_defense_deed(participant, opponent_action.opponent, result.outcome, result.check_type)
+        moved_out = dodge is not None and land_dodge(participant, dodge, result.success_level)
+        defense_level = result.success_level
+        grade = npc_attack_grade(defense_level)
 
     # A defense roll of Success or better avoids the hit (#5424). A barrier defender's roll
     # does not: it sets what leaks past her pool, and only a critical deflects the blow.
     barrier = barrier_pool_for(character)
-    grade = npc_attack_grade(result.success_level)
     avoided = (covered is not None and moved_out) or (grade is None and barrier is None)
     if avoided:
         landed = no_landed_blow(participant)
@@ -368,7 +414,7 @@ def resolve_npc_attack(
             opponent_action,
             participant,
             check_type,
-            defense_success_level=result.success_level,
+            defense_success_level=defense_level,
             npc_grade=grade,
             barrier=barrier,
             toughness_modifiers=toughness_modifiers_total(
@@ -383,7 +429,7 @@ def resolve_npc_attack(
         )
     damage_result = landed.damage_result
 
-    if interaction_factory is not None:
+    if interaction_factory is not None and result is not None:
         record_defense_roll(
             participant,
             attacker_name=opponent_action.opponent.name,
@@ -400,7 +446,7 @@ def resolve_npc_attack(
         )
 
     return DefenseResult(
-        success_level=result.success_level,
+        success_level=defense_level,
         damage_multiplier=0.0 if avoided or landed.deflected else 1.0,
         final_damage=landed.final_damage,
         damage_result=damage_result,

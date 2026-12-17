@@ -2,6 +2,7 @@
 
 from django.test import TestCase, tag
 
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import (
     ENTITY_TYPE_NPC,
     ENTITY_TYPE_PC,
@@ -27,7 +28,7 @@ from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 
 
-class GetResolutionOrderTest(TestCase):
+class GetResolutionOrderTest(SeededLevelLadderMixin, TestCase):
     """Tests for get_resolution_order."""
 
     def setUp(self) -> None:
@@ -82,9 +83,13 @@ class GetResolutionOrderTest(TestCase):
             max_health=100,
         )
         # Unconscious zeroes the foundational AWARENESS capability → can_act False.
-        awareness = CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        awareness = CapabilityTypeFactory(
+            name=FoundationalCapability.AWARENESS, innate_level_tenths=10
+        )
         unconscious = UnconsciousConditionFactory()
-        ConditionCapabilityEffectFactory(condition=unconscious, capability=awareness, value=-100)
+        ConditionCapabilityEffectFactory(
+            condition=unconscious, capability=awareness, level_tenths=-100
+        )
         apply_condition(target=pc.character_sheet.character, condition=unconscious)
         npc = CombatOpponentFactory(encounter=self.encounter)
 
@@ -119,7 +124,7 @@ class GetResolutionOrderTest(TestCase):
         keeps acting — replacing the old DYING + dying_final_round gate.
         Bleeding-Out is progressive → apply_condition uses PG DISTINCT ON.
         """
-        CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+        CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_level_tenths=10)
         dying_pc = CombatParticipantFactory(
             encounter=self.encounter,
             covenant_role=CovenantRoleFactory(speed_rank=1),

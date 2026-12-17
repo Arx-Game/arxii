@@ -153,10 +153,11 @@ class CalculateCapabilityPointsTests(TestCase):
     def setUpTestData(cls):
         ensure_level_ladder()
         cls.check_type = CheckTypeFactory(name="test_svc_capability_check")
-        cls.capability = CapabilityTypeFactory(name="test_svc_fire_control", innate_baseline=5)
+        cls.capability = CapabilityTypeFactory(name="test_svc_fire_control", innate_level_tenths=10)
 
     def test_authored_row_shifts_points_by_weighted_deviation(self):
-        """An authored row contributes int(weight * (value - innate_baseline))."""
+        """An authored row contributes weight * the points between the innate level and the
+        effective level, walking the ladder (18 + 8 per level) from the holder's level 1."""
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
         character = CharacterFactory()
@@ -168,19 +169,20 @@ class CalculateCapabilityPointsTests(TestCase):
             capability=self.capability,
             weight=Decimal("2.0"),
         )
-        # baseline 5, effective 10 -> deviation 5, weight 2.0 -> 10
+        # +5 points is 5/18 of the first step: level 1.2778. The walk from level 1 (18 points)
+        # reaches 18 + 5/18 * 8 = 20.22, so 2.22 points -> 2; weight 2.0 -> 4
         points = _calculate_capability_points(character, self.check_type)
-        assert points == 10
+        assert points == 4
 
     def test_no_authored_row_returns_zero_even_with_huge_capability_value(self):
         """CURATED GATE: a huge capability value has zero effect with no authored row."""
         character = CharacterFactory()
         CharacterSheetFactory(character=character)
         huge_capability = CapabilityTypeFactory(
-            name="test_svc_huge_unlisted_capability", innate_baseline=99999
+            name="test_svc_huge_unlisted_capability", innate_level_tenths=32767
         )
         # No CheckTypeCapabilityModifier links huge_capability to self.check_type.
-        assert huge_capability.innate_baseline == 99999
+        assert huge_capability.innate_level_tenths == 32767
         points = _calculate_capability_points(character, self.check_type)
         assert points == 0
 
@@ -190,18 +192,20 @@ class CalculateCapabilityPointsTests(TestCase):
 
         character = CharacterFactory()
         sheet = CharacterSheetFactory(character=character)
-        # baseline 0 -> deviation equals the raw value.
-        odd_capability = CapabilityTypeFactory(name="test_svc_odd_capability", innate_baseline=0)
+        odd_capability = CapabilityTypeFactory(
+            name="test_svc_odd_capability", innate_level_tenths=0
+        )
         target = ModifierTargetFactory(target_capability=odd_capability)
-        CharacterModifierFactory(character=sheet, target=target, value=3)
+        CharacterModifierFactory(character=sheet, target=target, value=12)
         CheckTypeCapabilityModifierFactory(
             check_type=self.check_type,
             capability=odd_capability,
             weight=Decimal("0.5"),
         )
-        # 0.5 * 3 = 1.5 -> int = 1
+        # 12 points is 12/18 of the first step; from level 1 the walk is 12/18 * 8 = 5.33 -> 5;
+        # 0.5 * 5 = 2.5 -> int = 2
         points = _calculate_capability_points(character, self.check_type)
-        assert points == 1
+        assert points == 2
 
     def test_sheetless_character_returns_zero_without_raising(self):
         """A character with no CharacterSheet (sheet_data) contributes 0, never raises."""
@@ -237,13 +241,13 @@ class CalculateCapabilityPointsTests(TestCase):
             fatigue_penalty=0,
             specialization=None,
         )
-        assert breakdown.capability_points == 10
-        # total = capability_points(10) + level_points(9: half of level 1's baseline, the
+        assert breakdown.capability_points == 4
+        # total = capability_points(4) + level_points(9: half of level 1's baseline, the
         # default level for a character with no CharacterClassLevel row) (#2707, #5093)
-        assert breakdown.total_points == 10 + LEVEL_ONE_TERM
+        assert breakdown.total_points == 4 + LEVEL_ONE_TERM
 
     def test_unimpaired_character_contributes_zero(self):
-        """D3: value == innate_baseline contributes exactly 0 — no inflation."""
+        """D3: an unimpaired level contributes exactly 0 — no inflation."""
         character = CharacterFactory()
         CharacterSheetFactory(character=character)
         CheckTypeCapabilityModifierFactory(
@@ -251,7 +255,7 @@ class CalculateCapabilityPointsTests(TestCase):
             capability=self.capability,
             weight=Decimal("2.0"),
         )
-        # innate_baseline=5, effective value 5 -> deviation 0 -> 2.0 * 0 == 0
+        # unimpaired: level == innate level -> gap 0 -> 2.0 * 0 == 0
         points = _calculate_capability_points(character, self.check_type)
         assert points == 0
 
@@ -261,7 +265,7 @@ class CalculateCapabilityPointsTests(TestCase):
 
         character = CharacterFactory()
         sheet = CharacterSheetFactory(character=character)
-        impaired = CapabilityTypeFactory(name="test_svc_impaired_sense", innate_baseline=5)
+        impaired = CapabilityTypeFactory(name="test_svc_impaired_sense", innate_level_tenths=10)
         target = ModifierTargetFactory(target_capability=impaired)
         CharacterModifierFactory(character=sheet, target=target, value=-5)
         CheckTypeCapabilityModifierFactory(
@@ -269,7 +273,8 @@ class CalculateCapabilityPointsTests(TestCase):
             capability=impaired,
             weight=Decimal("2.0"),
         )
-        # effective value max(0, 5 - 5) == 0 -> deviation -5 -> 2.0 * -5 == -10
+        # -5 points off level 1 stays below it, where the ladder is 18 points a level, so it
+        # walks 0.7222 * 18 = 13 -> -5 points from level 1; 2.0 * -5 == -10
         points = _calculate_capability_points(character, self.check_type)
         assert points == -10
 
@@ -279,7 +284,7 @@ class CalculateCapabilityPointsTests(TestCase):
 
         character = CharacterFactory()
         sheet = CharacterSheetFactory(character=character)
-        mythic = CapabilityTypeFactory(name="test_svc_mythic_endurance", innate_baseline=5)
+        mythic = CapabilityTypeFactory(name="test_svc_mythic_endurance", innate_level_tenths=10)
         target = ModifierTargetFactory(target_capability=mythic)
         CharacterModifierFactory(character=sheet, target=target, value=195)
         CheckTypeCapabilityModifierFactory(
@@ -287,17 +292,18 @@ class CalculateCapabilityPointsTests(TestCase):
             capability=mythic,
             weight=Decimal("1.0"),
         )
-        # effective value 200 -> deviation 195 -> 1.0 * 195 == 195
+        # +195 points reaches level 23.125 on the ladder, so the capability stands at level
+        # 24.125 (baseline 203 at 24.125) against level 1's 18: 185 points; 1.0 * 185
         points = _calculate_capability_points(character, self.check_type)
-        assert points == 195
+        assert points == 185
 
     def test_baseline_zero_capability_math_is_unchanged(self):
-        """D3 is a no-op for the 30 baseline-0 capabilities: deviation == value."""
+        """D3 is a no-op for a capability with no innate level: the gap is the whole level."""
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
         character = CharacterFactory()
         sheet = CharacterSheetFactory(character=character)
-        granted = CapabilityTypeFactory(name="test_svc_granted_only", innate_baseline=0)
+        granted = CapabilityTypeFactory(name="test_svc_granted_only", innate_level_tenths=0)
         target = ModifierTargetFactory(target_capability=granted)
         CharacterModifierFactory(character=sheet, target=target, value=5)
         CheckTypeCapabilityModifierFactory(
@@ -305,9 +311,9 @@ class CalculateCapabilityPointsTests(TestCase):
             capability=granted,
             weight=Decimal("2.0"),
         )
-        # baseline 0 -> deviation == effective value == 5 -> 2.0 * 5 == 10
+        # +5 points is 5/18 of a level; the walk from level 1 reaches 2.22 points -> 2; 2.0 * 2
         points = _calculate_capability_points(character, self.check_type)
-        assert points == 10
+        assert points == 4
 
     def test_mixed_sign_rows_allocation_sums_to_total(self):
         """Provenance rows must sum EXACTLY to the roll total when signs are mixed."""
@@ -317,8 +323,8 @@ class CalculateCapabilityPointsTests(TestCase):
 
         character = CharacterFactory()
         sheet = CharacterSheetFactory(character=character)
-        up = CapabilityTypeFactory(name="test_svc_mixed_up", innate_baseline=5)
-        down = CapabilityTypeFactory(name="test_svc_mixed_down", innate_baseline=5)
+        up = CapabilityTypeFactory(name="test_svc_mixed_up", innate_level_tenths=10)
+        down = CapabilityTypeFactory(name="test_svc_mixed_down", innate_level_tenths=10)
         up_target = ModifierTargetFactory(target_capability=up)
         down_target = ModifierTargetFactory(target_capability=down)
         CharacterModifierFactory(character=sheet, target=up_target, value=3)
@@ -335,7 +341,8 @@ class CalculateCapabilityPointsTests(TestCase):
         contribs = [
             c for c in breakdown.contributions if c.source_kind == ModifierSourceKind.CAPABILITY
         ]
-        # up: 0.5 * (8-5) = 1.5 ; down: 0.5 * (3-5) = -1.0 ; sum 0.5 -> truncates to 0
+        # up: +3 points walks 1.33 -> 1, 0.5 * 1 = 0.5 ; down: -2 points walks -2, 0.5 * -2
+        # = -1.0 ; sum -0.5 -> truncates toward zero to 0
         assert roll_total == 0
         assert sum(c.value for c in contribs) == roll_total
 
@@ -343,13 +350,17 @@ class CalculateCapabilityPointsTests(TestCase):
 class BlindedSightBridgeTests(TestCase):
     """#2704 end-to-end: a sense-blocking condition moves a sense-weighted check."""
 
+    @classmethod
+    def setUpTestData(cls):
+        ensure_level_ladder()
+
     def test_blocked_sense_penalizes_a_sight_weighted_check(self):
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
         character = CharacterFactory()
         sheet = CharacterSheetFactory(character=character)
         check_type = CheckTypeFactory(name="test_2704_sight_check")
-        sight = CapabilityTypeFactory(name="test_2704_sight", innate_baseline=5)
+        sight = CapabilityTypeFactory(name="test_2704_sight", innate_level_tenths=10)
         CheckTypeCapabilityModifierFactory(
             check_type=check_type, capability=sight, weight=Decimal("6.0")
         )
@@ -357,10 +368,11 @@ class BlindedSightBridgeTests(TestCase):
         # Unimpaired: contributes nothing.
         assert _calculate_capability_points(character, check_type) == 0
 
-        # A potent block drives the effective value to 0 -> deviation -5 -> -30.
+        # A potent block drives the capability to level 0: one whole level below level 1,
+        # which is the 18 points of level 1 -> -18; weight 6.0 -> -108.
         target = ModifierTargetFactory(target_capability=sight)
         CharacterModifierFactory(character=sheet, target=target, value=-100)
-        assert _calculate_capability_points(character, check_type) == -30
+        assert _calculate_capability_points(character, check_type) == -108
 
 
 class PerformCheckTests(TestCase):
@@ -918,19 +930,19 @@ class PerformCheckDevelopmentAwardTests(TestCase):
         assert dev.total_earned == expected_dp
 
     def test_threading_effort_level_matches_pre_3066_manual_fold(self):
-        """Regression (#3066): production callers used to fold EFFORT_CHECK_MODIFIER
+        """Regression (#3066): production callers used to fold the effort check modifier
         into extra_modifiers themselves and always pass effort_level=None. #3066
         moved every one of those call sites to pass effort_level directly instead
         (so DP actually accrues) and delete the manual fold. This pins that the two
         calling conventions produce byte-identical total_points -- i.e. the roll
         math is unchanged, only DP accrual differs."""
-        from world.fatigue.constants import EFFORT_CHECK_MODIFIER
+        from world.fatigue.services import effort_check_modifier
 
         pre_3066_style = perform_check(
             self.character,
             self.check_type,
             target_difficulty=0,
-            extra_modifiers=EFFORT_CHECK_MODIFIER[EffortLevel.HIGH],
+            extra_modifiers=effort_check_modifier(EffortLevel.HIGH),
             effort_level=None,
         )
         post_3066_style = perform_check(
@@ -967,10 +979,12 @@ class CapabilityCountedOnceTests(TestCase):
         self.character = CharacterFactory()
         self.sheet = CharacterSheetFactory(character=self.character)
         self.check_type = CheckTypeFactory(name="test_svc_capability_counted_once")
-        capability = CapabilityTypeFactory(name="test_svc_counted_once_fire", innate_baseline=5)
+        capability = CapabilityTypeFactory(
+            name="test_svc_counted_once_fire", innate_level_tenths=10
+        )
         target = ModifierTargetFactory(target_capability=capability)
         CharacterModifierFactory(character=self.sheet, target=target, value=5)
-        # baseline 5, effective 10, weight 2.0 -> +10, once.
+        # +5 points walks 2 points above level 1, weight 2.0 -> +4, once.
         CheckTypeCapabilityModifierFactory(
             check_type=self.check_type, capability=capability, weight=Decimal("2.0")
         )
@@ -978,21 +992,23 @@ class CapabilityCountedOnceTests(TestCase):
     def test_wrapper_total_equals_perform_check_total(self):
         bare = perform_check(self.character, self.check_type)
         wrapped = perform_check_with_modifiers(self.character, self.check_type)
-        # Pinned: level 1's term (9) + capability 10, counted once.
-        assert bare.total_points == LEVEL_ONE_TERM + 10
-        assert wrapped.total_points == LEVEL_ONE_TERM + 10
+        # Pinned: level 1's term (9) + capability 4, counted once.
+        assert bare.total_points == LEVEL_ONE_TERM + 4
+        assert wrapped.total_points == LEVEL_ONE_TERM + 4
 
     def test_impairment_is_counted_once(self):
         from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 
-        impaired = CapabilityTypeFactory(name="test_svc_counted_once_impaired", innate_baseline=5)
+        impaired = CapabilityTypeFactory(
+            name="test_svc_counted_once_impaired", innate_level_tenths=10
+        )
         target = ModifierTargetFactory(target_capability=impaired)
         CharacterModifierFactory(character=self.sheet, target=target, value=-5)
         impaired_check = CheckTypeFactory(name="test_svc_counted_once_impaired_check")
         CheckTypeCapabilityModifierFactory(
             check_type=impaired_check, capability=impaired, weight=Decimal("2.0")
         )
-        # effective 0 vs baseline 5 -> deviation -5, weight 2.0 -> -10, once.
+        # -5 points below level 1 walks -5 points, weight 2.0 -> -10, once.
         bare = perform_check(self.character, impaired_check)
         wrapped = perform_check_with_modifiers(self.character, impaired_check)
         assert bare.total_points == LEVEL_ONE_TERM - 10
@@ -1015,6 +1031,6 @@ class CapabilityCountedOnceTests(TestCase):
         capability = [
             c for c in breakdown.contributions if c.source_kind == ModifierSourceKind.CAPABILITY
         ]
-        assert [c.value for c in capability] == [10]
-        assert breakdown.total == 13
+        assert [c.value for c in capability] == [4]
+        assert breakdown.total == 7
         assert breakdown.extra_modifiers_total == 0

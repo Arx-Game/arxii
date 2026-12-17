@@ -11,6 +11,7 @@ from typing import Any
 
 from evennia.objects.models import ObjectDB
 
+from actions.inputs.shapes import NamedRow
 from actions.target_menu_types import (
     MENU_TARGET_KEY,
     MenuTargetKind,
@@ -19,7 +20,9 @@ from actions.target_menu_types import (
 )
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionContext, ActionResult
-from world.items.models import ItemInstance
+from world.forms.models import FormMarking, FormType
+from world.items.models import EquippedItem, ItemFacet, ItemInstance, ItemTemplate, Outfit, Style
+from world.magic.models import Facet
 
 
 def resolve_item_instance(target: ObjectDB | ItemInstance | None) -> ItemInstance | None:
@@ -152,3 +155,60 @@ def emit_typed_item_intent(
         wire["container_item_id"] = request.container_item_id
     context.kwargs["menu_target"] = wire
     return None
+
+
+# -- What a crafting, outfit or fashion verb names: rows the actor holds or may choose from -----
+# One shape per kind of row, read by every action that takes it, so a typed name, a web id and a
+# REST caller's row are checked by the one rule (#5350).
+
+
+def _held_items(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The items in play whose holder is the actor's own sheet, in a container or not: the
+    ownership ``OwnsItemInstancePrerequisite`` reads. The piece need not be in their hands."""
+    return ItemInstance.objects.in_play().filter(holder_character_sheet=actor.character_sheet)
+
+
+def _worn_items(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The items the actor's sheet has equipped."""
+    worn = EquippedItem.objects.filter(character=actor.character_sheet).values("item_instance")
+    return ItemInstance.objects.in_play().filter(pk__in=worn)
+
+
+def _own_outfits(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    return Outfit.objects.filter(character_sheet=actor.character_sheet)
+
+
+def _attached_facets(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The facets still on items the actor holds."""
+    return ItemFacet.attached().filter(
+        item_instance__holder_character_sheet=actor.character_sheet,
+        item_instance__destroyed_at__isnull=True,
+    )
+
+
+def _own_markings(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The markings on the actor's TRUE form."""
+    return FormMarking.objects.filter(
+        form__character=actor.character_sheet, form__form_type=FormType.TRUE
+    )
+
+
+HELD_ITEM = NamedRow(ItemInstance, _held_items, name_field="display_name")
+WORN_ITEM = NamedRow(ItemInstance, _worn_items, name_field="display_name")
+OWN_OUTFIT = NamedRow(Outfit, _own_outfits)
+ATTACHED_FACET = NamedRow(ItemFacet, _attached_facets, name_field="facet.name")
+OWN_MARKING = NamedRow(FormMarking, _own_markings)
+ANY_FACET = NamedRow(Facet, lambda _: Facet.objects.all())
+ANY_STYLE = NamedRow(Style, lambda _: Style.objects.all())
+CRAFTABLE_TEMPLATE = NamedRow(ItemTemplate, lambda _: ItemTemplate.objects.filter(is_active=True))
+ANY_TEMPLATE = NamedRow(ItemTemplate, lambda _: ItemTemplate.objects.all())

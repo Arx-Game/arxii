@@ -36,7 +36,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   (_Avoid_: motive, reaction, regard rule, spark, ask, hook, aura, sway, persona opponent,
   aggro, re-aggro, timer)
 - [battles](src/world/battles/AGENT_GLOSSARY.md)
-- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and Sight (a capability since #5423), Aura veil and Revealed by (#5423), and the Break Free terms (#5353, #5354; the word for people since 2026-12-06, where the code names still say `struggle`): Break Free meter, Break Free roll, Break Free band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
+- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and capability level and way of perceiving (#5350, which retired the capability ladder), and Sight (a capability since #5423), Aura veil and Revealed by (#5423), and the Break Free terms (#5353, #5354; the word for people since 2026-12-06, where the code names still say `struggle`): Break Free meter, Break Free roll, Break Free band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
   (ADR-4091): Settle, Settle pool, Hold strength; and (ADR-4120) Settled round / Settle round
   effects
 - [vitals](src/world/vitals/AGENT_GLOSSARY.md) - also holds Certain death (deferred) (#4098), Mend fraction (#4600), Wound, Minor wound, Major wound and Healable share (#5436)
@@ -53,8 +53,8 @@ term is chosen and the rest are listed under `_Avoid_`.
   Backfire, Lesser answer, Intervention pool, Owed favor, Minimum wait
 - [ceremonies](src/world/ceremonies/AGENT_GLOSSARY.md)
 - [estates](src/world/estates/AGENT_GLOSSARY.md)
-- [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386); and check card, difficulty word and rank gap (#5373); and Level share, Size ladder and Level term (#5424, ADR-5424-B)
-- [mechanics](src/world/mechanics/AGENT_GLOSSARY.md) - also holds the favor categories and
+- [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds defenseless and level table (#5350), Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386); and check card, difficulty word and rank gap (#5373); and Level share, Size ladder and Level term (#5424, ADR-5424-B)
+- [mechanics](src/world/mechanics/AGENT_GLOSSARY.md) - also holds durability, pool and retry limit (#5350), the favor categories and
   `ModifierTarget.target_being` (#4333), and maneuver effects and effect kinds (#4783), and
   Application (way of moving, dodges), movement source, strength and reach band (#5066), and the botch_immunity
   category's scope fields (#4386), and Volatile, PropertyDetonation and Set off (#4154)
@@ -159,8 +159,42 @@ A function in `src/flows/service_functions/` that performs an actual state chang
 Actions and Flows call service functions rather than mutating state inline. _Avoid_: helper, util, manager method.
 
 **Command**:
-The thin telnet-compatibility wrapper (`src/commands/`) that parses text and calls
-`action.run()`; it carries no business logic. _Avoid_: action.
+The thin telnet-compatibility wrapper (`src/commands/`) that declares its typed line as `forms`
+and calls `action.run()`; it carries no business logic and no parser of its own. _Avoid_: action.
+
+**Input**:
+One thing an Action takes, declared by name in `Action.inputs` (#5350, ADR-5350) as a kind:
+Target, Tool, Record, Choice, Number, Flag or Text. A command or a web control reads it, and
+`bind_inputs` finds, reads and checks it the same way for both. A player types an input as a
+plain word. _Avoid_: argument, parameter, kwarg.
+
+**Shape**:
+The one rule for what a Target, Tool or Record input may be (`src/actions/inputs/shapes.py`):
+`admits` is the rule, `named` finds what typed text names, `offered` is the web picker's list.
+_Avoid_: filter, resolver.
+
+**Form**:
+Where one Action's inputs sit in a typed line: the verb and sub-verb, the head, the clauses,
+then switches and `name=value` options. A Command declares `forms`, and `parse_line` is the one
+parser. _Avoid_: syntax string, usage block.
+
+**Requirement**:
+What an act needs of an input or of the actor (`HasCapability`, `HasProperty`, `Open`,
+`IsItem`), checked beside the shape. A miss is refused with a shared line and a reason.
+_Avoid_: precondition, gate (a Prerequisite is the older check on the action itself).
+
+**Named free text**:
+A Text input typed in a clause whose word is a name ending in `=` (`note=`, `reason=`,
+`description=`). It runs to the next such word or the end of the line and keeps its spacing.
+_Avoid_: keyword argument, option text.
+
+**`many`**:
+A flag on an input that lets it take a list: typed as comma-separated entries, sent by the web as
+a list, each entry found and checked as one value would be. _Avoid_: multi-select.
+
+**Pair**:
+An input kind of two parts typed `a:b` and bound to `PairValue(first, second)`, each half any
+input kind. `cast` pulls and burns are `many` Pairs. _Avoid_: tuple argument.
 
 **ActionRef / dispatch_player_action**:
 The reference and dispatch path by which the web frontend names an Action (by registry

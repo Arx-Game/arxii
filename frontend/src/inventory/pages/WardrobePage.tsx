@@ -27,7 +27,7 @@
  *     action dispatcher. We listen for the `ACTION_RESULT` reply on the bus
  *     and invalidate inventory + equipped queries on success.
  *
- * The dispatcher's `objectdb_target_kwargs` resolve `<name>_id` kwargs
+ * The dispatcher's inputs read `<name>_id` kwargs
  * against `ObjectDB.pk` — items carry that as `game_object_id`, distinct
  * from the `id` (ItemInstance pk) used to key React state/props.
  */

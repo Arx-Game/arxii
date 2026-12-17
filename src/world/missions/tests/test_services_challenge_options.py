@@ -28,9 +28,19 @@ from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
     ChallengeTemplateFactory,
+    ChallengeTemplatePropertyFactory,
 )
 from world.missions.services.challenge_options import challenge_options_for_character
 from world.traits.factories import ensure_level_ladder
+
+
+def approach_on(challenge, **kwargs):
+    """An approach of ``challenge`` whose application aims at a property the challenge carries."""
+    approach = ChallengeApproachFactory(challenge_template=challenge, **kwargs)
+    ChallengeTemplatePropertyFactory(
+        challenge_template=challenge, property=approach.application.target_property
+    )
+    return approach
 
 
 class ChallengeOptionsForCharacterTests(TestCase):
@@ -48,12 +58,14 @@ class ChallengeOptionsForCharacterTests(TestCase):
         cls.cap_climb = CapabilityTypeFactory(name="co-climbing")
         climb_condition = ConditionTemplateFactory(name="co-Wall Crawler")
         ConditionCapabilityEffectFactory(
-            condition=climb_condition, capability=cls.cap_climb, value=10
+            condition=climb_condition, capability=cls.cap_climb, level_tenths=10
         )
         ConditionInstanceFactory(target=cls.char_with, condition=climb_condition)
         cls.cap_fly = CapabilityTypeFactory(name="co-flight")
         fly_condition = ConditionTemplateFactory(name="co-Winged")
-        ConditionCapabilityEffectFactory(condition=fly_condition, capability=cls.cap_fly, value=10)
+        ConditionCapabilityEffectFactory(
+            condition=fly_condition, capability=cls.cap_fly, level_tenths=10
+        )
         ConditionInstanceFactory(target=cls.char_with, condition=fly_condition)
 
         cls.char_without = CharacterFactory()
@@ -61,19 +73,19 @@ class ChallengeOptionsForCharacterTests(TestCase):
 
         # Three approaches: capability-keyed, capability-keyed + auto-success,
         # and an is_default fallback anyone may attempt.
-        cls.approach_climb = ChallengeApproachFactory(
-            challenge_template=cls.challenge,
+        cls.approach_climb = approach_on(
+            cls.challenge,
             application=ApplicationFactory(name="co-app-climb", capability=cls.cap_climb),
             display_name="Scale the wall",
         )
-        cls.approach_fly = ChallengeApproachFactory(
-            challenge_template=cls.challenge,
+        cls.approach_fly = approach_on(
+            cls.challenge,
             application=ApplicationFactory(name="co-app-fly", capability=cls.cap_fly),
             auto_succeeds=True,
             display_name="Fly out",
         )
-        cls.approach_default = ChallengeApproachFactory(
-            challenge_template=cls.challenge,
+        cls.approach_default = approach_on(
+            cls.challenge,
             is_default=True,
             display_name="Climb bare-handed",
         )
@@ -94,9 +106,9 @@ class ChallengeOptionsForCharacterTests(TestCase):
         capability possessed via a non-condition source (here an innate
         baseline; also covers distinction/equipment/role-passive grants)
         qualifies an approach — not only condition-granted capabilities."""
-        cap_swim = CapabilityTypeFactory(name="co-swim", innate_baseline=1)
-        approach_swim = ChallengeApproachFactory(
-            challenge_template=self.challenge,
+        cap_swim = CapabilityTypeFactory(name="co-swim", innate_level_tenths=10)
+        approach_swim = approach_on(
+            self.challenge,
             application=ApplicationFactory(name="co-app-swim", capability=cap_swim),
             display_name="Swim across",
         )
@@ -130,8 +142,8 @@ class ChallengeOptionsForCharacterTests(TestCase):
 
     def test_empty_when_no_default_and_no_capability_match(self) -> None:
         bare_challenge = ChallengeTemplateFactory(name="Sealed Vault")
-        ChallengeApproachFactory(
-            challenge_template=bare_challenge,
+        approach_on(
+            bare_challenge,
             application=ApplicationFactory(
                 name="co-app-locked",
                 capability=CapabilityTypeFactory(name="co-lockpicking"),
@@ -147,8 +159,8 @@ class ChallengeOptionsForCharacterTests(TestCase):
         # The two flags are orthogonal: a is_default + auto_succeeds approach
         # reaches everyone (capability gate skipped via is_default) AND
         # carries the auto_succeeds flag forward to the resolver.
-        miracle = ChallengeApproachFactory(
-            challenge_template=self.challenge,
+        miracle = approach_on(
+            self.challenge,
             is_default=True,
             auto_succeeds=True,
             display_name="Miracle",
@@ -171,13 +183,13 @@ class ChallengeOptionsTechniqueGrantTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.challenge = ChallengeTemplateFactory(name="tf-The Vault")
-        cls.cap = CapabilityTypeFactory(name="tf-lockpicking", innate_baseline=0)
+        cls.cap = CapabilityTypeFactory(name="tf-lockpicking", innate_level_tenths=0)
         cls.technique = TechniqueFactory(name="tf-Arcane Unlock", intensity=1)
         cls.grant = TechniqueCapabilityGrantFactory(
             technique=cls.technique, capability=cls.cap, base_value=5, intensity_multiplier=0
         )
-        cls.approach = ChallengeApproachFactory(
-            challenge_template=cls.challenge,
+        cls.approach = approach_on(
+            cls.challenge,
             application=ApplicationFactory(name="tf-app-unlock", capability=cls.cap),
             display_name="Unlock arcanely",
         )

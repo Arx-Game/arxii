@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.magic.factories import (
     GiftFactory,
@@ -101,7 +102,7 @@ class InertOracleAtNonzeroSensitivityTests(TestCase):
 
     def test_ambient_gift_thread_bump_does_not_move_the_inert_value(self) -> None:
         sheet = CharacterSheetFactory()
-        cap = CapabilityTypeFactory(innate_baseline=0)
+        cap = CapabilityTypeFactory(innate_level_tenths=0)
         gift = GiftFactory()
         technique = TechniqueFactory(gift=gift, intensity=3)
         TechniqueCapabilityGrantFactory(
@@ -306,7 +307,7 @@ class TechniqueSourceQueryCountTests(TestCase):
 
         from world.magic.models import CapabilityPowerConfig
 
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         small_character = self._character_with_technique_sweep(3)
         large_character = self._character_with_technique_sweep(10)
 
@@ -347,7 +348,7 @@ class TechniqueSourceQueryCountTests(TestCase):
 
         from world.magic.models import CapabilityPowerConfig
 
-        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=10)
+        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
         character = self._character_with_technique_sweep(10, label="withcfg")
         with CaptureQueriesContext(connection) as ctx:
             sources = get_capability_sources_for_character(character)
@@ -374,14 +375,16 @@ class ConditionSourceTests(TestCase):
             ConditionTemplateFactory,
         )
 
+        # 0.5 of a level is 5 points and -0.3 is -3 on the doubling ladder's first step of 10.
+        seed_doubling_ladder()
         sheet = CharacterSheetFactory()
         traversal = CapabilityTypeFactory(name="traversal_condsrc")
         incorporeal = PropertyFactory(name="incorporeal_condsrc")
         smoke = ConditionTemplateFactory(name="Smoke Form condsrc")
         smoke.properties.add(incorporeal)
-        ConditionCapabilityEffectFactory(condition=smoke, capability=traversal, value=5)
+        ConditionCapabilityEffectFactory(condition=smoke, capability=traversal, level_tenths=5)
         mired = ConditionTemplateFactory(name="Mired condsrc")
-        ConditionCapabilityEffectFactory(condition=mired, capability=traversal, value=-3)
+        ConditionCapabilityEffectFactory(condition=mired, capability=traversal, level_tenths=-3)
         ConditionInstanceFactory(target=sheet.character, condition=smoke)
         ConditionInstanceFactory(target=sheet.character, condition=mired)
 

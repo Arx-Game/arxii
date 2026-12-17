@@ -44,6 +44,7 @@ def _run_cmd(caller: object, args: str) -> list[str]:
     cmd = CmdGMDashboard()
     cmd.caller = caller
     cmd.args = args
+    cmd.switches = []
     cmd.raw_string = f"gm {args}".strip()
     cmd.func()
     return [str(c.args[0]) for c in caller.msg.call_args_list if c.args]
@@ -94,7 +95,7 @@ class CmdGMDramaticTests(TestCase):
 
     def test_missing_reason_shows_usage(self) -> None:
         messages = _run_cmd(self.gm_actor, f"dramatic {self.target.key}")
-        self.assertTrue(any("Usage: gm dramatic" in m for m in messages))
+        self.assertTrue(any("gm dramatic <character> reason=<reason>" in m for m in messages))
         self.assertFalse(
             DramaticSurgeRecord.objects.filter(
                 encounter=self.encounter, trigger_kind=SurgeTriggerKind.GM_MANUAL

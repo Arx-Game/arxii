@@ -216,7 +216,7 @@ class BuildWarrantPrerequisiteTests(TestCase):
         actor, _account = _gm_actor_and_account(db_key="NoAreaKwarg")
         met, reason = BuildWarrantPrerequisite(targets=self.AREA).is_met(actor)
         self.assertFalse(met)
-        self.assertEqual(reason, "Staff only.")
+        self.assertEqual(reason, "You are not able to do that.")
 
     def test_empty_targets_non_staff_refused_regardless_of_kwargs(self) -> None:
         """The dataclass default declares nothing, so nothing can authorize."""
@@ -227,7 +227,7 @@ class BuildWarrantPrerequisiteTests(TestCase):
             actor, context={"kwargs": {"area_id": area.pk}}
         )
         self.assertFalse(met)
-        self.assertEqual(reason, "Staff only.")
+        self.assertEqual(reason, "You are not able to do that.")
 
     def test_actor_with_no_resolvable_account_refused(self) -> None:
         actor = CharacterFactory(db_key="NoAccountBuildWarrant")
@@ -236,7 +236,7 @@ class BuildWarrantPrerequisiteTests(TestCase):
             actor, context={"kwargs": {"area_id": area.pk}}
         )
         self.assertFalse(met)
-        self.assertEqual(reason, "Staff only.")
+        self.assertEqual(reason, "You are not able to do that.")
 
     def test_area_target_no_grant_refused(self) -> None:
         actor, _account = _gm_actor_and_account(db_key="NoGrantAreaId")
@@ -361,7 +361,7 @@ class BuildWarrantPrerequisiteTests(TestCase):
             targets=(("parent", "parent_id"),), level_param="level"
         ).is_met(actor, context={"kwargs": {"level": int(AreaLevel.CONTINENT)}})
         self.assertFalse(met)
-        self.assertEqual(reason, "Staff only.")
+        self.assertEqual(reason, "You are not able to do that.")
 
     def test_present_but_unresolvable_target_refuses_instead_of_skipping(self) -> None:
         """A garbled id on a two-target action must not downgrade it to a
@@ -373,7 +373,7 @@ class BuildWarrantPrerequisiteTests(TestCase):
             targets=(("room", "room_id"), ("room_container", "area_id"))
         ).is_met(actor, context={"kwargs": {"room_id": 999999999, "area_id": destination.pk}})
         self.assertFalse(met)
-        self.assertEqual(reason, "Staff only.")
+        self.assertEqual(reason, "You are not able to do that.")
 
     def test_exit_kind_resolves_through_the_source_room(self) -> None:
         actor, account = _gm_actor_and_account(db_key="ExitKindGrant")

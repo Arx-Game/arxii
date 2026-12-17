@@ -318,13 +318,12 @@ rule. This is independent of, and does not change, the existing `CheckType`
 
 `CheckTypeCapabilityModifier` is **authored content** — every row is a deliberate,
 curated (check_type, capability) pairing, never auto-derived. `weight` is calibrated
-from the intended full-impairment penalty, not picked freely: `weight = intended
-full-impairment penalty ÷ 5`, because 5 is the unimpaired-mortal rung on the
-capability ladder (ADR-0164 D1) and the contribution is scored as deviation from
-`innate_baseline` (D3) — a fully-impaired capability (value 0, baseline 5) deviates
-by −5, so `weight × -5` must equal the intended penalty. E.g. a row meant to cost a
-character −30 points on `Melee Attack` when `movement`-style impairment zeroes out a
-baseline-5 capability is authored with `weight = 6` (`30 ÷ 5`).
+from the intended full-impairment penalty, not picked freely. The contribution is scored
+as the levels the capability stands above or below its innate level, read as points at the
+holder's level (ADR-0164 D3, ADR-5350-B). A fully impaired capability with an innate level
+of 1 sits one level down, so `weight 1` costs what one level step down costs on the CHECK
+rows at the holder's level, and `weight 2` costs twice that. Author the weight from the
+penalty you want at a stated level, and re-check it when the CHECK rows are retuned.
 
 ---
 
@@ -720,14 +719,14 @@ value), the recorded results `difficulty_points`, `resolved_difficulty` and
    No authored rows on check_type -> 0, capability oracle never called (curated gate).
    character.sheet_data missing -> 0, never raises.
    capability_points = int(sum(
-       row.weight * (get_effective_capability_value(sheet, row.capability) - row.capability.innate_baseline)
+       row.weight * capability_points_from_innate(sheet, row.capability)
        for row in check_type.capability_modifiers.all()
    ))  # truncated toward zero ONCE, after summing every row -- never per-row
-   # Scored as DEVIATION from innate_baseline (#2704, ADR-0164 D3), not the raw
-   # value -- an unimpaired character (effective value == baseline) contributes
+   # Scored as DEVIATION from the innate level (#2704, ADR-0164 D3), not the raw
+   # value -- an unimpaired character (effective level == innate level) contributes
    # exactly 0 to every check that reads the capability, so authoring a
-   # capability across many checks never inflates them. Arithmetically a no-op
-   # for capabilities whose innate_baseline is 0 (most of them).
+   # capability across many checks never inflates them. The deviation is levels,
+   # read as points at the holder's level (levels_to_points, #5350, ADR-5350-B).
    # `_capability_point_allocation` is the ONE place this arithmetic is computed;
    # collect_check_modifiers's CAPABILITY provenance calls the same helper and
    # allocates the same truncated total back across rows by largest remainder
@@ -1293,8 +1292,8 @@ _calculate_aspect_bonus(character, check_type, level) -> int
 # 0 with no authored rows (curated gate, never calls the capability oracle) or no sheet_data
 _calculate_capability_points(character, check_type, *, extra_traits=()) -> int
 
-# Shared arithmetic (#2505): raw per-row `weight * (value - innate_baseline)` products
-# (#2704, ADR-0164 D3 -- deviation from baseline, not the raw value), truncated-toward-zero
+# Shared arithmetic (#2505): raw per-row `weight * capability_points_from_innate` products
+# (#2704, ADR-0164 D3, #5350 -- deviation from the innate level, not the raw value), truncated-toward-zero
 # total, and largest-remainder allocation of that total back across rows (mixed-sign safe).
 # The ONE place either _calculate_capability_points (roll path) or _capability_contributions
 # (provenance path, in collect_check_modifiers) computes this, so the two paths cannot drift.
@@ -1401,8 +1400,8 @@ SENIOR-tier GM trust). JUNIOR/STARTING player GMs are funneled to
 `SetSituationAction` (`stage situation`) and `PlaceChallengeAction` (below), where
 checks emerge from authored content with pre-set outcomes. The ad-hoc check is a
 staff/senior stopgap for impromptu moments no authored challenge covers — it
-returns a bare graded result with no consequences. Telnet: `gm check [find
-<term>]` / `gm check <character> <check-type>=<band> [edge=<reason>|setback=<reason>]`
+returns a bare graded result with no consequences. Telnet: `gm check find
+<term>` / `gm check <character> for <check>=<band> [edge=<reason>] [setback=<reason>]`
 (`commands/gm_ops.py`). Sibling actions `GMAwardAction` (`gm_award_progression`) and
 `GMApplyConditionAction` (`gm_apply_condition`) round out the GM adjudication toolkit — see
 `docs/systems/INDEX.md` and `docs/roadmap/gm-system.md`.
@@ -1544,7 +1543,9 @@ the consequences, and the discovery type are the template's own.
   from the finder when a character is active.
 - Gated `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`, matching `SetSituationAction`
   — it mints the same class of live row (ADR-0091). Telnet:
-  `stage situation challenge <template>=<target name> [edge=<why>|setback=<why>]`.
+  `stage situation challenge <template>=<target name> [edge=<why>] [setback=<why>]`
+  (a form: the template found by name or number, the target the rest of the line up to an
+  `edge=` or `setback=` word).
 
 ### `ChallengeTemplate.severity_level` is a level (#2865, #5093)
 

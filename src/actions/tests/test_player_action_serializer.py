@@ -11,7 +11,6 @@ from actions.serializers import (
 from actions.types import (
     ActionRef,
     PlayerAction,
-    TargetFilters,
     TargetSpec,
     TargetType,
 )
@@ -23,16 +22,11 @@ class PlayerActionSerializerTests(TestCase):
             backend=ActionBackend.CHALLENGE,
             display_name="Intimidate",
             ref=ActionRef(backend=ActionBackend.CHALLENGE, challenge_instance_id=1),
-            target_spec=TargetSpec(
-                kind=TargetKind.PERSONA,
-                cardinality=TargetType.SINGLE,
-                filters=TargetFilters(in_same_scene=True, exclude_self=True),
-            ),
+            target_spec=TargetSpec(kind=TargetKind.PERSONA, cardinality=TargetType.SINGLE),
         )
         data = PlayerActionSerializer(action).data
         self.assertEqual(data["target_spec"]["kind"], "persona")
         self.assertEqual(data["target_spec"]["cardinality"], "single")
-        self.assertTrue(data["target_spec"]["filters"]["in_same_scene"])
         self.assertEqual(list(data["enhancements"]), [])
         self.assertFalse(data["is_movement"])
 

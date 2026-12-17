@@ -34,11 +34,15 @@ from world.combat.factories import (
     CombatOpponentFactory,
     CombatParticipantFactory,
 )
+from world.conditions.constants import FoundationalCapability
+from world.conditions.factories import CapabilityTypeFactory
 from world.mechanics.factories import AerialPropertyFactory, ChallengeInstanceFactory
 
 
 class _Yard(TestCase):
     def setUp(self) -> None:
+        # The baseline a flier with no flying source flies at is this row's innate level.
+        CapabilityTypeFactory(name=FoundationalCapability.MOVEMENT, innate_level_tenths=10)
         self.room = create_object("typeclasses.rooms.Room", key="The Yard", nohome=True)
         self.a = PositionFactory(room=self.room, name="A", kind=PositionKind.PRIMARY)
         self.b = PositionFactory(room=self.room, name="B")
@@ -53,9 +57,9 @@ class _Yard(TestCase):
         disconnect_positions(self.a, self.d)
         disconnect_positions(self.d, self.c)
 
-    def hard_seal(self, *, blocks_flight: bool = False) -> None:
+    def hard_seal(self, *, flight_ward_level: int = 0) -> None:
         create_conjured_obstacle(
-            self.b, self.c, caster_sheet=None, integrity=10, blocks_flight=blocks_flight
+            self.b, self.c, caster_sheet=None, integrity=10, flight_ward_level=flight_ward_level
         )
 
     def gate(self) -> None:

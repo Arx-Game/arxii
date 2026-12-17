@@ -13,7 +13,7 @@ from world.skills.factories import SpecializationFactory
 from world.traits.factories import ensure_level_ladder
 
 
-# Level 1 on the standard ladder: Easy is -16, Normal 0 and Hard 26.
+# Level 1 on the standard ladder: Normal is 0, and Easy is -26 (rank -2 mirrors level 2's baseline).
 class ResolvePerceptionCheckTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -50,7 +50,7 @@ class ResolvePerceptionCheckTests(TestCase):
         mock_perform.assert_called_once_with(
             self.sheet.character,
             self.check_type,
-            target_difficulty=-16,
+            target_difficulty=-26,
             specialization=specialization,
             scene=None,
             silent=False,

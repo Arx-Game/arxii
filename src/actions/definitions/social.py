@@ -13,16 +13,20 @@ the action is driven through ``run()`` or through the scene consent resolution.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
-from actions.target_resolution import character_in_front_of
-from actions.types import ActionResult, TargetFilters, TargetType
+from actions.definitions.gm_inputs import as_target
+from actions.definitions.magic_shapes import AnyResonance, ScenePersona
+from actions.definitions.maneuver_inputs import AnyFighter, fighter_wire
+from actions.inputs.kinds import IdUnder, InputKind, Record, Target, Tool
+from actions.inputs.shapes import KnownTechnique, PersonSeen
+from actions.types import ActionResult, TargetType, character_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -65,6 +69,9 @@ def _maybe_fire_decisive_for_direct_action(
     )
 
 
+_TARGET_PERSONA_ID = "target_persona_id"
+
+
 @dataclass
 class _SocialTemplateAction(Action):
     """Base for social ActionTemplate-driven actions.
@@ -74,12 +81,14 @@ class _SocialTemplateAction(Action):
     are supplied here so concrete classes only declare what differs.
     """
 
+    # The person aimed at, found as every input finds a person, so a face not worn now, or
+    # somebody who is not here, answers ``'<what was sent>' not found.`` as a look, a glance
+    # and a study do (#5350). Left out, the action is a check with no one to aim at.
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(), optional=True)}
+
     category: str = "social"
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind | None = TargetKind.PERSONA
-    target_filters: TargetFilters | None = field(
-        default_factory=lambda: TargetFilters(in_same_scene=True, exclude_self=True)
-    )
     action_category: ActionCategory | None = ActionCategory.SOCIAL
     costs_turn: bool = True
 
@@ -87,16 +96,6 @@ class _SocialTemplateAction(Action):
         from actions.prerequisites import SocialConsentPrerequisite  # noqa: PLC0415
 
         return [SocialConsentPrerequisite(action=self)]
-
-    def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
-        """Refuse a persona id that reaches nobody here (#5403).
-
-        An unused number, somebody elsewhere and a face not worn now read the same.
-        """
-        persona_id = kwargs.get("target_persona_id")
-        if persona_id is None or character_in_front_of(actor, persona_id) is not None:
-            return None
-        return CANNOT_SEE_THEM_MESSAGE
 
     def execute(
         self,
@@ -128,7 +127,7 @@ class _SocialTemplateAction(Action):
 
         scene_data = context.scene_data if context is not None else None
         attempt = None
-        target = kwargs.get("target")
+        target = character_of(kwargs.get("target"))
         if isinstance(self, PersuadeAction):
             from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
             from world.scenes.pending_actions import clean_aim  # noqa: PLC0415
@@ -262,6 +261,20 @@ class TauntAction(_SocialTemplateAction):
     either in a fight. Exactly one target.
     """
 
+    # What ``combat taunt <name>`` types: an ally or an opponent of her fight. Optional: a taunt
+    # out of a fight names its target as ``target``.
+    # The web persona menu sends the face as ``target_persona_id``, or as an integer ``target``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "who": Target(AnyFighter(), optional=True, wire=fighter_wire),
+        "person": Target(
+            PersonSeen(not_self=True),
+            optional=True,
+            kwarg_for_web="target_persona_id",
+            id_keys=("target",),
+            wire=as_target,
+        ),
+    }
+
     key: str = "taunt"
     name: str = "Taunt"
     icon: str = "target"
@@ -322,7 +335,7 @@ def _taunt_target_character(kwargs: dict[str, Any]) -> ObjectDB | None:
 
     target = kwargs.get("target")
     if target is not None and not isinstance(target, int):
-        return target
+        return character_of(target)
     persona_id = target if isinstance(target, int) else kwargs.get("target_persona_id")
     if persona_id is None:
         return None
@@ -511,6 +524,9 @@ def _lay_taunted_after_roll(actor: ObjectDB, kwargs: dict[str, Any], result: Act
 
 @dataclass
 class PersuadeAction(_SocialTemplateAction):
+    # The person persuaded: unlike the other social actions, one must be named.
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen())}
+
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
@@ -756,8 +772,27 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
         result.message = f"{result.message}\n{note}" if result.message else note
 
 
+def _aim_wire(face: Persona) -> dict[str, int]:
+    """The face an entrance is aimed at, under the key the consent check and the cast read."""
+    return {"target_persona_id": face.pk}
+
+
 @dataclass
 class EntranceAction(_SocialTemplateAction):
+    # What ``entry <technique>=<aim>`` types: a technique she knows, and a face that took part in
+    # the scene. Both are optional: a plain entrance is a social check with no technique.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "technique": Tool(
+            KnownTechnique(),
+            optional=True,
+            kwarg_for_web="technique_id",
+            wire=IdUnder("technique_id"),
+        ),
+        "aim": Target(
+            ScenePersona(), optional=True, kwarg_for_web="target_persona_id", wire=_aim_wire
+        ),
+    }
+
     key: str = "entrance"
     name: str = "Entrance"
     icon: str = "sparkles"
@@ -770,6 +805,8 @@ class EntranceAction(_SocialTemplateAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        kwargs.pop("technique", None)
+        kwargs.pop("aim", None)
         technique_id = kwargs.pop("technique_id", None)
         if technique_id is not None:
             return self._execute_technique_entrance(
@@ -1253,19 +1290,34 @@ class ResolveFlourishOfferAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
+    # What ``entry flourish <resonance>`` types: any resonance, by name or number. One she has
+    # not claimed yet is earned by the flourish (#5308).
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "resonance": Record(AnyResonance(), kwarg_for_web="resonance_id")
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
-        offer: object,
         resonance: object,
+        offer: object | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
-        from world.magic.entry_flourish import resolve_entry_flourish_offer  # noqa: PLC0415
+        from world.magic.entry_flourish import (  # noqa: PLC0415
+            PendingEntryFlourishOffer,
+            resolve_entry_flourish_offer,
+        )
         from world.magic.exceptions import EntryFlourishOfferNotFoundError  # noqa: PLC0415
 
+        if offer is None:
+            offer = PendingEntryFlourishOffer.objects.filter(
+                character_sheet=actor.character_sheet
+            ).first()
+        if offer is None:
+            return _ActionResult(success=False, message="You have no pending flourish offer.")
         try:
             entry_result = resolve_entry_flourish_offer(offer, resonance=resonance)
         except EntryFlourishOfferNotFoundError:

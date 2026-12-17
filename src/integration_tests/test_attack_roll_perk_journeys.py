@@ -80,6 +80,7 @@ from world.covenants.perks.constants import (
 )
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import get_or_create_fatigue_pool
+from world.magic.constants import TechniqueReach
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -245,6 +246,9 @@ class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
             damage_profile=False,
             action_category=ActionCategory.PHYSICAL,
             action_template=ActionTemplateFactory(check_type=self.bolt_check),
+            # A bolt that reaches anywhere, cast from the blade's own position, is a ranged blow
+            # at point blank, which needs no attack roll: this one is a melee reach.
+            reach=TechniqueReach.ADJACENT,
         )
         CharacterTechniqueFactory(character=self.sheet, technique=self.bolt)
         self.parry = CheckTypeFactory(name="Parry")
@@ -292,7 +296,7 @@ class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
     def test_a_dodge_that_round_takes_no_attack_bonus(self) -> None:
         """Hobb can dodge: the blade's swing is answered by a dodge, which is not an attack on
         an opponent, so "Attack rolls" leaves the defense roll at +0 while the bolt takes it."""
-        traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         MovementApplicationFactory(name="Tumble", capability=traversal, dodges=True)
         target, _ = ModifierTarget.objects.get_or_create(
             name=f"capability_{traversal.pk}",

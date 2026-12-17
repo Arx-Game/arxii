@@ -15,11 +15,14 @@ gated ``sense_mood`` on.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.inputs.kinds import InputKind, Record
+from actions.inputs.shapes import NamedRow
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
+from world.character_sheets.models import MoodOption
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -27,14 +30,23 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 
+def _active_moods(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+    return MoodOption.objects.filter(is_active=True)
+
+
+# A mood anyone may declare: an active option, by its name (any case, else the start of one) or
+# its number.
+DECLARABLE_MOOD = NamedRow(MoodOption, _active_moods)
+
+
 @dataclass
 class SetMoodAction(Action):
     """Set (or clear) the actor's sticky declared mood.
 
-    kwargs:
-        mood_id: pk of the ``MoodOption`` to declare, or ``None``/omitted to clear
-            the declaration. Requires the option be ``is_active``. INTERNAL and
-            SILENT -- message only to self, no room echo, no recorded Interaction.
+    inputs:
+        mood: the active ``MoodOption`` to declare, or left out to clear the declaration (the
+            web sends ``mood_id``). INTERNAL and SILENT -- message only to self, no room echo,
+            no recorded Interaction.
     """
 
     key: str = "set_mood"
@@ -42,6 +54,8 @@ class SetMoodAction(Action):
     icon: str = "heart"
     category: str = "social"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"mood": Record(DECLARABLE_MOOD, optional=True)}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -51,21 +65,15 @@ class SetMoodAction(Action):
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
-        mood_id: int | None = None,
+        mood: MoodOption | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         sheet = actor.sheet_data
 
-        if mood_id is None:
+        if mood is None:
             sheet.current_mood = None
             sheet.save(update_fields=["current_mood"])
             return ActionResult(success=True, message="Your feelings settle.")
-
-        from world.character_sheets.models import MoodOption  # noqa: PLC0415
-
-        mood = MoodOption.objects.filter(pk=mood_id, is_active=True).first()
-        if mood is None:
-            return ActionResult(success=False, message="There is no such mood.")
 
         sheet.current_mood = mood
         sheet.save(update_fields=["current_mood"])

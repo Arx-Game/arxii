@@ -17,6 +17,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.checks.types import CheckResult
 from world.conditions.factories import CapabilityTypeFactory
 from world.missions.constants import (
@@ -46,8 +47,9 @@ class SupportMovesForTests(TestCase):
     """Tests for the fan: what moves surface for a participant."""
 
     def setUp(self) -> None:
+        seed_doubling_ladder()
         self.check_type = CheckTypeFactory()
-        self.capability = CapabilityTypeFactory(innate_baseline=1)
+        self.capability = CapabilityTypeFactory(innate_level_tenths=10)
         self.capability.save()
         self.character = _pc()
 
@@ -234,11 +236,12 @@ class DeclareSupportTests(TestCase):
     """Tests for declare_support: guards, roll, easing, complication."""
 
     def setUp(self) -> None:
+        seed_doubling_ladder()
         from world.missions.services.resolution import enter_node
         from world.missions.services.run import share_mission, staff_assign_mission
 
         self.check_type = CheckTypeFactory()
-        self.capability = CapabilityTypeFactory(innate_baseline=1)
+        self.capability = CapabilityTypeFactory(innate_level_tenths=10)
         self.capability.save()
         self.holder = _pc()
         self.helper = _pc()

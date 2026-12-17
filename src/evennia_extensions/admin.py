@@ -15,6 +15,7 @@ from django.utils.html import format_html
 
 from evennia_extensions.models import (
     Artist,
+    ExitProfile,
     Media,
     ObjectDisplayData,
     PageBackground,
@@ -374,6 +375,22 @@ class RoomProfileAdmin(admin.ModelAdmin):
         RoomDescVariantInline,
         PlacePrimumInline,
     ]
+
+
+@admin.register(ExitProfile)
+class ExitProfileAdmin(admin.ModelAdmin):
+    """Staff set an exit's kind and its lock here: whether it is locked and at what level."""
+
+    list_display: ClassVar[list[str]] = [
+        "objectdb",
+        "exit_kind",
+        "is_open",
+        "is_locked",
+        "lock_level",
+    ]
+    list_filter: ClassVar[list[str]] = ["exit_kind", "is_open", "is_locked"]
+    search_fields: ClassVar[list[str]] = ["objectdb__db_key"]
+    autocomplete_fields: ClassVar[list[str]] = ["objectdb"]
 
 
 @admin.register(RoomSizeTier)

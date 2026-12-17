@@ -29,9 +29,10 @@ from world.checks.constants import (
     ModifierSize,
     is_vow_only_size,
 )
+from world.checks.exceptions import ModifierConfigError
 from world.contributors.models import CreditedContent
 from world.covenants.constants import RoleArchetype
-from world.locations.constants import STAT_CLAMPS, StatKey
+from world.locations.constants import StatKey
 from world.magic.constants import (
     CREATION_PERSONALIZATION_MAX_LEVEL,
     CUSTOM_TECHNIQUE_NAME_MAX_LENGTH,
@@ -388,7 +389,12 @@ class Restriction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def _surroundings_bound_errors(self) -> dict[str, str]:
         """Each bound inside the room condition's range, and at least no higher than at most."""
-        low, high = STAT_CLAMPS[StatKey(self.surroundings_stat)]
+        from world.locations.services import stat_bounds  # noqa: PLC0415
+
+        try:
+            low, high = stat_bounds(StatKey(self.surroundings_stat))
+        except ModifierConfigError:
+            return {"surroundings_stat": "This room condition has no bounds row yet."}
         errors = {
             field: f"This room condition runs from {low} to {high}."
             for field, value in (
@@ -1478,11 +1484,13 @@ class TechniqueCapabilityGrant(NaturalKeyMixin, AbstractCapabilityGrant):
         effective_power: int | None = None,
         config: "CapabilityPowerConfig | None" = _CONFIG_UNSET,  # type: ignore[assignment]
     ) -> int:
-        """Calculate effective Capability value on the ADR-0164 ladder.
+        """Calculate the effective capability value, in check points.
 
-        With a CapabilityPowerConfig row (#2708):
+        With a CapabilityPowerConfig row (#2708, #5350), ``base_value`` is read as a level on
+        the check curve, power adds ``intensity_multiplier * power / power_per_level`` levels
+        to it, and the result is read back as points:
 
-            base_value * 2 ** (intensity_multiplier * power / power_per_doubling)
+            value_at_level(level_of(base_value) + intensity_multiplier * power / power_per_level)
 
         ``intensity_multiplier`` is the grant's **sensitivity** — how responsive this
         capability is to the caster's power. 0 (the authored default) means a flat,
@@ -1500,13 +1508,13 @@ class TechniqueCapabilityGrant(NaturalKeyMixin, AbstractCapabilityGrant):
         issues one config query total, not one per grant (#2708 Task 5 review — this
         helper was placed inside both oracles' per-grant loops, and its own single-fetch
         default previously meant a real row was fetched TWICE per grant: once here for the
-        inert check, once more inside ``apply_capability_curve``). Omit the argument
+        inert check, once more inside ``grant_points_from_power``). Omit the argument
         entirely to self-fetch — the single-call convenience path callers used before this
         param existed.
         """
         from world.magic.services.capability_curve import (  # noqa: PLC0415
-            apply_capability_curve,
             get_capability_power_config,
+            grant_points_from_power,
         )
 
         power = effective_power if effective_power is not None else self.technique.intensity
@@ -1514,7 +1522,7 @@ class TechniqueCapabilityGrant(NaturalKeyMixin, AbstractCapabilityGrant):
             config = get_capability_power_config()
         if config is None:
             return int(self.base_value + (self.intensity_multiplier * Decimal(power)))
-        return apply_capability_curve(
+        return grant_points_from_power(
             self.base_value,
             power=power,
             sensitivity=self.intensity_multiplier,

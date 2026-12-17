@@ -19,8 +19,6 @@ from world.relationships.constants import LabelAwareness
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship, RelationshipBump, RelationshipLabel
 
-NOT_HERE = "Could not find '{}'."
-
 
 class KeepingTies(JourneyCase):
     """Ysmay names what Hobb is to her, changes her mind, and tells the world (or not)."""
@@ -61,9 +59,7 @@ class KeepingTies(JourneyCase):
         self.assertIn("Hobb: Friend (private)", shown)
         self.assertIn("ap this week 0", shown)
         self.assertIn("Hobb:", self.telnet(self.ysmay, f"relationship show #{self.her_side().pk}"))
-        self.assertIn(
-            "Usage: relationship show <name|#>.", self.telnet(self.ysmay, "relationship show")
-        )
+        self.assertIn("relationship show <who>", self.telnet(self.ysmay, "relationship show"))
         self.make_player("Bram", room=self.lantern)
         self.assertIn(
             "No relationship with 'Bram' found.", self.telnet(self.ysmay, "relationship show Bram")
@@ -72,18 +68,18 @@ class KeepingTies(JourneyCase):
         # Made known, never hidden again.
         self.assertIn(
             "Friend is now public.",
-            self.telnet(self.ysmay, "relationship reveal Hobb=Friend,public"),
+            self.telnet(self.ysmay, "relationship reveal Hobb=Friend awareness=public"),
         )
         self.assertIn(
             "A label can be made known, never hidden again.",
-            self.telnet(self.ysmay, "relationship reveal Hobb=Friend,private"),
+            self.telnet(self.ysmay, "relationship reveal Hobb=Friend awareness=private"),
         )
         self.assertIn("Hobb: Friend | depth", self.telnet(self.ysmay, "relationship"))
 
         # A shift ends the old label and opens the new one with the note kept.
         self.assertIn(
             "Friend becomes Lover.",
-            self.telnet(self.ysmay, "relationship shift Hobb=Friend,Lover,at the gate"),
+            self.telnet(self.ysmay, "relationship shift Hobb=Friend to=Lover note=at the gate"),
         )
         (label,) = self.open_labels()
         self.assertEqual(label.type_id, self.lover.pk)
@@ -91,42 +87,39 @@ class KeepingTies(JourneyCase):
         self.assertFalse(RelationshipLabel.objects.filter(ended_at__isnull=True, type=self.friend))
         self.assertIn(
             "You have not declared Friend toward them.",
-            self.telnet(self.ysmay, "relationship shift Hobb=Friend,Lover"),
+            self.telnet(self.ysmay, "relationship shift Hobb=Friend to=Lover"),
         )
         self.assertIn("Lover ended.", self.telnet(self.ysmay, "relationship end Hobb=Lover"))
         self.assertEqual(self.open_labels(), [])
         self.assertIn("Lover (former)", self.telnet(self.ysmay, "relationship"))
 
     def test_the_lines_that_go_nowhere(self) -> None:
-        usage = "Usage: relationship declare <name>=<type>[,private|clandestine|public]"
+        usage = "relationship declare <who>=<type>"
         self.assertIn(usage, self.telnet(self.ysmay, "relationship declare =Friend"))
         self.assertIn(usage, self.telnet(self.ysmay, "relationship declare Hobb"))
         self.assertIn(
-            "No relationship type 'Nemesis'.",
+            "'Nemesis' not found.",
             self.telnet(self.ysmay, "relationship declare Hobb=Nemesis"),
         )
         # Once, not twice: the loud search had said it first.
         self.assertEqual(
-            NOT_HERE.format("Nobody"),
+            "'Nobody' not found.",
             self.telnet(self.ysmay, "relationship declare Nobody=Friend").strip(),
         )
+        self.assertIn("relationship show <who>", self.telnet(self.ysmay, "relationship frobnicate"))
+        self.assertIn("relationship plus <who>", self.telnet(self.ysmay, "relationship plus"))
         self.assertIn(
-            "Usage: relationship [list|show", self.telnet(self.ysmay, "relationship frobnicate")
+            "Choose a target first.", self.telnet(self.ysmay, "relationship shift Hobb=Friend")
         )
         self.assertIn(
-            "Usage: relationship plus <name>", self.telnet(self.ysmay, "relationship plus")
-        )
-        self.assertIn(
-            "Usage: relationship shift <name>=<from>,<to>[,note]",
-            self.telnet(self.ysmay, "relationship shift Hobb=Friend"),
-        )
-        self.assertIn(
-            "Usage: relationship reveal <name>=<type>,<clandestine|public>",
+            "'awareness' must be one of: private, clandestine, public.",
             self.telnet(self.ysmay, "relationship reveal Hobb=Friend"),
         )
         self.assertIn(
-            "Usage: relationship end <name>=<type>",
-            self.telnet(self.ysmay, "relationship end Hobb"),
+            "relationship end <who>=<type>", self.telnet(self.ysmay, "relationship end Hobb")
+        )
+        self.assertIn(
+            "relationship end <who>=<type>", self.telnet(self.ysmay, "relationship end Hobb")
         )
         self.assertEqual(RelationshipLabel.objects.count(), 0)
         self.assertIn(
@@ -143,10 +136,11 @@ class KeepingTies(JourneyCase):
         )
         self.assertEqual(self.her_side().allocation.ap_amount, 9)
         self.assertIn("ap this week 9", self.telnet(self.ysmay, "relationship show Hobb"))
-        self.assertIn("AP must be a number.", self.telnet(self.ysmay, "relationship ap Hobb=nine"))
         self.assertIn(
-            "Usage: relationship ap <name>=<n>", self.telnet(self.ysmay, "relationship ap Hobb")
+            "'ap' must be a whole number of 0 or more.",
+            self.telnet(self.ysmay, "relationship ap Hobb=nine"),
         )
+        self.assertIn("relationship ap <who>=<ap>", self.telnet(self.ysmay, "relationship ap Hobb"))
 
         self.assertIn(
             "Summary saved.", self.telnet(self.ysmay, "relationship summary Hobb=A throat I owe.")
@@ -161,11 +155,11 @@ class KeepingTies(JourneyCase):
         )
         theirs = JournalEntryFactory(author=self.hobb.sheet_data, about=self.ysmay.sheet_data)
         self.assertIn(
-            f"No journal entry #{theirs.pk} of yours found.",
+            f"'{theirs.pk}' not found.",
             self.telnet(self.ysmay, f"relationship advance Hobb={theirs.pk}"),
         )
         self.assertIn(
-            "journal entry id must be a number.",
+            "'the one about the gate' not found.",
             self.telnet(self.ysmay, "relationship advance Hobb=the one about the gate"),
         )
 
@@ -201,7 +195,8 @@ class KeepingTies(JourneyCase):
         self.assertEqual(RelationshipLabel.objects.filter(relationship=side).count(), 1)
         self.assertIn("Ash: Loyalty (private)", self.telnet(self.ysmay, "relationship"))
         self.assertIn("Ash: Loyalty (private)", self.telnet(self.ysmay, "relationship show Ash"))
+        entry = JournalEntryFactory(author=self.ysmay.sheet_data, about=self.hobb.sheet_data)
         self.assertIn(
             "A relationship tier can only be advanced with a character.",
-            self.telnet(self.ysmay, "relationship advance Ash=1"),
+            self.telnet(self.ysmay, f"relationship advance Ash={entry.pk}"),
         )

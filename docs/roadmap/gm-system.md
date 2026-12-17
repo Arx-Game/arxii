@@ -177,7 +177,7 @@ unlocks, never grants" makes XP scarce, so this is the pull). Built:
   mirroring `PersonaContextMenu.tsx`'s pre-existing `challenge`/`identify` items —
   none of these five actions carry an `ActionTemplate`, so they never appear in the
   generic `get_player_actions` listing. The REST dispatch path does no ObjectDB
-  resolution of its own (`objectdb_target_kwargs` only helps the websocket
+  resolution of its own (nor does the websocket
   inputfunc), so `_resolve_gm_target` (`actions/definitions/gm_adjudication.py`) now
   resolves the `target` kwarg from either an already-resolved `ObjectDB` (telnet) or
   a plain int pk (the web panel sends the target character's id directly — a
@@ -657,7 +657,7 @@ Delivered:
   category (Audere, miracles, deaths, stake outcomes, dramatic moments) rather than every
   prompt one by one; no row means prompted.
 - **Narration is an ordinary EMIT/PEMIT.** A GM narrates through `EmitAction`/`PemitAction`'s
-  `gm_prompt_id` kwarg (telnet `emit/prompt`/`pemit/prompt`, the web composer's two send
+  `prompt` kwarg (telnet `emit prompt=<id>`/`pemit prompt=<id>`, the web composer's two send
   buttons); `GMPromptNarration` links the resulting `Interaction` back to the prompt. No cap
   on how many times a prompt may be narrated.
 - **Release-on-close, never on narration.** A prompt's authored room/private defaults go

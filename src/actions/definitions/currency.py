@@ -16,12 +16,20 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.definitions.item_helpers import resolve_item_instance
+from actions.definitions.item_helpers import (
+    MENU_TARGET_KEY,
+    resolve_item_instance,
+)
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import InputKind, Number, Target
+from actions.inputs.requirements import HasCapability, IsItem, Requirement
+from actions.inputs.shapes import Carried, PersonSeen
 from actions.prerequisites import resolve_actor_sheet
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
-from world.currency.constants import format_coppers
+from world.conditions.constants import FoundationalCapability
+from world.currency.constants import format_coppers, parse_coppers
 from world.currency.services import (
     get_or_create_purse,
     mint_loose_cache,
@@ -52,6 +60,10 @@ class WithdrawCoinsAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "amount": Number(minimum=1, reader=parse_coppers),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -60,7 +72,7 @@ class WithdrawCoinsAction(Action):
     ) -> ActionResult:
         amount = _positive_amount(kwargs)
         if amount is None:
-            return ActionResult(success=False, message="Withdraw how much?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         sheet = resolve_actor_sheet(actor)
         if sheet is None:
@@ -100,7 +112,14 @@ class DepositCoinsAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(
+            Carried(),
+            kwarg_for_web=MENU_TARGET_KEY,
+            object_id_keys=("target_id",),
+            needs=(IsItem(),),
+        ),
+    }
 
     def execute(
         self,
@@ -110,11 +129,11 @@ class DepositCoinsAction(Action):
     ) -> ActionResult:
         target = kwargs.get("target")
         if target is None:
-            return ActionResult(success=False, message="Deposit what?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         item_instance = resolve_item_instance(target)
         if item_instance is None:
-            return ActionResult(success=False, message="That can't be deposited.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         sheet = resolve_actor_sheet(actor)
         if sheet is None:
@@ -144,9 +163,8 @@ class DepositCoinsAction(Action):
 class GiveCoinsAction(Action):
     """Hand coppers directly to a co-located character's purse (#1909).
 
-    Telnet's ``give <amount> to <recipient>`` and the web give-flow swap to
-    this action (instead of ``GiveAction``) when the item-name text parses as
-    money — see ``CmdGive.resolve_action_args``.
+    Telnet's ``give <amount> to <recipient>`` reaches this action, and ``give <item> to
+    <recipient>`` reaches ``GiveAction``, by the first form of ``CmdGive`` that reads the line.
     """
 
     key: str = "give_coins"
@@ -156,7 +174,11 @@ class GiveCoinsAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"recipient"})
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "amount": Number(minimum=1, reader=parse_coppers),
+        "recipient": Target(PersonSeen(not_self=True)),
+    }
+    needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.LIMB_USE),)
 
     def execute(
         self,
@@ -164,10 +186,10 @@ class GiveCoinsAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        recipient = kwargs.get("recipient")
+        recipient = character_of(kwargs.get("recipient"))
         amount = _positive_amount(kwargs)
         if recipient is None or amount is None:
-            return ActionResult(success=False, message="Give how much to whom?")
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         actor_sheet = resolve_actor_sheet(actor)
         if actor_sheet is None:

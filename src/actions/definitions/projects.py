@@ -9,20 +9,41 @@ ships.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.types import TargetType
+from actions.definitions.row_inputs import RowByNumber
+from actions.inputs.kinds import IdUnder, InputKind, Number, Record, Text
+from actions.inputs.shapes import NamedRow
+from actions.types import ActionResult, TargetType
+from world.projects.models import Project
+from world.societies.models import PropagandaCampaignTier
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from actions.types import ActionContext, ActionResult
+    from actions.types import ActionContext
 
 
 _MSG_NO_CHARACTER_SHEET = "You have no character sheet."
 _MSG_NO_SUCH_PROJECT = "No such project."
 _MSG_NO_ACTIVE_PERSONA = "You have no active persona."
+_KWARG_PROJECT_ID = "project_id"
+
+
+def _any_project(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return Project.objects.all()
+
+
+def _offered_scales(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    return PropagandaCampaignTier.objects.filter(is_active=True)
+
+
+# A project is told apart by its number, as ``+project`` and the contribution lines print it.
+PROJECT = RowByNumber(Project, _any_project)
+# A campaign scale is named or numbered; only the scales on offer can be launched.
+CAMPAIGN_SCALE = NamedRow(PropagandaCampaignTier, _offered_scales)
+_PROJECT_INPUT = Record(PROJECT, kwarg_for_web=_KWARG_PROJECT_ID, wire=IdUnder(_KWARG_PROJECT_ID))
 
 
 @dataclass
@@ -39,6 +60,11 @@ class DonateToProjectAction(Action):
     icon: str = "coins"
     category: str = "projects"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "project": _PROJECT_INPUT,
+        "amount": Number(minimum=1),
+    }
 
     def execute(
         self,
@@ -111,13 +137,18 @@ class CheckContributeAction(Action):
     category: str = "projects"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "project": _PROJECT_INPUT,
+        "method": Text(kwarg_for_web="method_name"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
         project_id: int | None = None,
-        method_name: str | None = None,
+        method: str | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
@@ -130,7 +161,7 @@ class CheckContributeAction(Action):
         from world.scenes.models import Persona  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-        if project_id is None or not method_name:
+        if project_id is None or not method:
             return _ActionResult(success=False, message="Contribute to which project, and how?")
         sheet = actor.sheet_data
         if sheet is None:
@@ -143,17 +174,15 @@ class CheckContributeAction(Action):
         project = Project.objects.filter(pk=project_id).first()
         if project is None:
             return _ActionResult(success=False, message=_MSG_NO_SUCH_PROJECT)
-        method = ContributionMethod.objects.filter(
-            kind=project.kind, name__iexact=method_name, is_active=True
+        authored = ContributionMethod.objects.filter(
+            kind=project.kind, name__iexact=method, is_active=True
         ).first()
-        if method is None:
-            return _ActionResult(
-                success=False, message=f"No '{method_name}' method for this project."
-            )
+        if authored is None:
+            return _ActionResult(success=False, message=f"No '{method}' method for this project.")
 
         try:
             contribution = contribute_check_to_project(
-                project, actor=actor, contributor_persona=persona, method=method
+                project, actor=actor, contributor_persona=persona, method=authored
             )
         except (ContributionMethodError, ProjectNotActiveError) as exc:
             return _ActionResult(success=False, message=str(exc))
@@ -166,7 +195,7 @@ class CheckContributeAction(Action):
         return _ActionResult(
             success=True,
             message=(
-                f"Your {method.name} check {verb} project #{project.pk}. Progress: {progress}."
+                f"Your {authored.name} check {verb} project #{project.pk}. Progress: {progress}."
             ),
         )
 
@@ -180,6 +209,8 @@ class StoryContributeAction(Action):
     icon: str = "scroll"
     category: str = "projects"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"project": _PROJECT_INPUT, "text": Text()}
 
     def execute(
         self,
@@ -225,7 +256,7 @@ class LaunchPropagandaCampaignAction(Action):
     Creates an ACTIVE PROPAGANDA project at a chosen authored tier; anyone may
     then fund it via ``project/donate``. At threshold the campaign completes
     instantly and fires the sponsor's renown award (the only project→fame
-    path). Telnet: ``project/launch <tier> name=<text>``.
+    path). Telnet: ``project/launch <tier>=<name>``.
     """
 
     key: str = "launch_propaganda_campaign"
@@ -234,13 +265,18 @@ class LaunchPropagandaCampaignAction(Action):
     category: str = "projects"
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "scale": Record(CAMPAIGN_SCALE, kwarg_for_web="tier_id", wire=IdUnder("tier_id")),
+        "campaign": Text(kwarg_for_web="campaign_name"),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         *,
         tier_id: int | None = None,
-        campaign_name: str = "",
+        campaign: str = "",
         description: str = "",
         **kwargs: Any,
     ) -> ActionResult:
@@ -253,7 +289,7 @@ class LaunchPropagandaCampaignAction(Action):
             launch_propaganda_campaign,
         )
 
-        if tier_id is None or not campaign_name.strip():
+        if tier_id is None or not campaign.strip():
             return _ActionResult(
                 success=False, message="Pick a campaign scale and give the campaign a name."
             )
@@ -273,7 +309,7 @@ class LaunchPropagandaCampaignAction(Action):
             project = launch_propaganda_campaign(
                 owner_persona=persona,
                 tier=tier,
-                campaign_name=campaign_name.strip(),
+                campaign_name=campaign.strip(),
                 description=description,
             )
         except PropagandaError as exc:
@@ -282,8 +318,68 @@ class LaunchPropagandaCampaignAction(Action):
         return _ActionResult(
             success=True,
             message=(
-                f"Campaign '{campaign_name.strip()}' launched (project #{project.pk}). "
+                f"Campaign '{campaign.strip()}' launched (project #{project.pk}). "
                 f"Fund it with project/donate {project.pk}=<amount>."
             ),
             data={"project_id": project.pk},
         )
+
+
+@dataclass
+class ProjectStatusAction(Action):
+    """A project's kind, state, description, progress and, for a money project, what is left to
+    fund. A listing."""
+
+    key: str = "project_status"
+    name: str = "Project Status"
+    icon: str = "clipboard-list"
+    category: str = "projects"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"project": Record(PROJECT)}
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        from world.currency.constants import format_coppers  # noqa: PLC0415
+        from world.projects.constants import CompletionMode  # noqa: PLC0415
+
+        project = kwargs["project"]
+        target = project.threshold_target
+        progress = (
+            f"{project.current_progress}/{target}"
+            if target is not None
+            else str(project.current_progress)
+        )
+        lines = [f"|wProject #{project.pk}|n - {project.get_kind_display()} [{project.status}]"]
+        if project.description:
+            lines.append(project.description)
+        lines.append(f"Progress: {progress}")
+        if target is not None and project.completion_mode == CompletionMode.SINGLE_THRESHOLD:
+            # Money projects fund at 1 progress per 100 coppers; show the coin cost left.
+            remaining = max(0, target - project.current_progress)
+            lines.append(f"Remaining to fund: {format_coppers(remaining * 100)}")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ListCampaignScalesAction(Action):
+    """The propaganda campaign scales on offer and what each costs to fund. A listing."""
+
+    key: str = "list_campaign_scales"
+    name: str = "Campaign Scales"
+    icon: str = "megaphone"
+    category: str = "projects"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        from world.currency.constants import format_coppers  # noqa: PLC0415
+
+        tiers = list(PropagandaCampaignTier.objects.filter(is_active=True))
+        if not tiers:
+            return ActionResult(success=True, message="No campaign scales are currently offered.")
+        lines = ["|wPropaganda campaign scales|n (project/launch <scale>=<campaign>):"]
+        lines.extend(f"  {tier.name} - {format_coppers(tier.threshold_coppers)}" for tier in tiers)
+        return ActionResult(success=True, message="\n".join(lines))

@@ -80,7 +80,7 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
-from world.seeds.modifier_values import seed_modifier_value_tables
+from world.seeds.modifier_values import seed_check_level_baselines, seed_modifier_value_tables
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
@@ -353,10 +353,11 @@ class OtherRollVariations(BossFightScenarioCase):
         ensure_catch_content()
         ensure_maneuver_effects()
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
+        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
-            value=10,
+            level_tenths=10,
         )
         apply_condition(character, telekinetic)
         for name, value in (("wits", 30), ("agility", 1), ("Melee Combat", 1)):

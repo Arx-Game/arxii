@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -11,12 +11,15 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.errors import NOT_IN_ROOM_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.inputs.kinds import Flag, InputKind, Record, Target
+from actions.inputs.shapes import NamedRow, Present, perceives
 from actions.prerequisites import (
     CombatMovementPrerequisite,
     MinimumGMLevelPrerequisite,
     Prerequisite,
 )
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, PersonInput, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import send_room_state
@@ -102,6 +105,55 @@ STOPPED_BY_HOLDER = "You are stopped by {name}."
 _ERR_SQUARE_PAIR = "Pick a square with both coordinates."
 
 
+def _positions_here(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The places staged in the actor's room."""
+    return Position.objects.filter(room=actor.location)
+
+
+def _features_here(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The features of the place the actor stands in; none when she is placed nowhere."""
+    current = position_of(actor)
+    if current is None:
+        return PositionFeature.objects.none()
+    return PositionFeature.objects.filter(position=current).select_related(
+        "feature_type__challenge_template", "position"
+    )
+
+
+@dataclass(frozen=True)
+class RoomPosition(NamedRow):
+    """A place staged in the actor's room, by its name (any case, else the start of one).
+
+    ``placed`` narrows what a typed name finds to the state of the typer: ``False`` for one
+    standing nowhere yet (she takes a place), ``True`` for one already placed (she moves). The
+    web sends the place's number, which any place in the room answers to.
+    """
+
+    placed: bool | None = None
+    needs_room: ClassVar[bool] = True
+
+    def named(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+        text: str,
+        bound: dict[str, Any],
+    ) -> list[Any]:
+        if self.placed is not None and (position_of(actor) is not None) != self.placed:
+            return []
+        return super().named(actor, text, bound)
+
+
+def _place_in_room(*, placed: bool | None = None) -> Record:
+    """The ``position`` input every place-naming action declares; the web sends ``position_id``."""
+    return Record(
+        RoomPosition(Position, _positions_here, placed=placed), kwarg_for_web="position_id"
+    )
+
+
 def _square_from(kwargs: dict[str, Any]) -> tuple[int, int] | None:
     """The optional ``square_x``/``square_y`` pair; both or neither (#4670)."""
     x, y = kwargs.get("square_x"), kwargs.get("square_y")
@@ -121,8 +173,7 @@ class MoveToPositionAction(Action):
 
     Position is NOT an ObjectDB, so this action does not use the ObjectDB
     target resolution path. The destination is passed as ``position_id``
-    (an int pk) in the action kwargs. ``objectdb_target_kwargs`` is left
-    empty — the inputfunc resolver would not know how to handle a Position pk.
+    (an int pk) in the action kwargs.
 
     Dispatch convention
     -------------------
@@ -141,6 +192,8 @@ class MoveToPositionAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"position": _place_in_room(placed=True)}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         """In a live encounter a move costs a hop and is refused outside declaration (#4607)."""
         return [CombatMovementPrerequisite()]
@@ -151,14 +204,9 @@ class MoveToPositionAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        position_id = kwargs.get("position_id")
-        if position_id is None:
-            return ActionResult(success=False, message="Move where?")
-
-        try:
-            target = Position.objects.get(pk=position_id)
-        except Position.DoesNotExist:
-            return ActionResult(success=False, message=_ERR_POSITION_NOT_FOUND)
+        target = kwargs.get("position")
+        if target is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         try:
             square = _square_from(kwargs)
@@ -430,6 +478,8 @@ class PassHeldGroundAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"position": _place_in_room()}
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [CombatMovementPrerequisite()]
 
@@ -439,13 +489,9 @@ class PassHeldGroundAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        position_id = kwargs.get("position_id")
-        if position_id is None:
-            return ActionResult(success=False, message="Get past into where?")
-        try:
-            target = Position.objects.get(pk=position_id)
-        except Position.DoesNotExist:
-            return ActionResult(success=False, message=_ERR_POSITION_NOT_FOUND)
+        target = kwargs.get("position")
+        if target is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         cost = _move_cost(actor, target, traversals_of(actor))
         participant = _declaring_participant(actor)
@@ -488,17 +534,9 @@ def _resolve_stunt(
     kwargs: dict[str, Any],
 ) -> tuple[PositionFeature, Position, ChallengeApproach | None] | ActionResult:
     """The feature, destination and optional approach a stunt names, or a refusal."""
-    feature_id, position_id = kwargs.get("feature_id"), kwargs.get("position_id")
-    if feature_id is None or position_id is None:
-        return ActionResult(success=False, message="Stunt to where, with what?")
-    feature = (
-        PositionFeature.objects.filter(pk=feature_id)
-        .select_related("feature_type__challenge_template", "position")
-        .first()
-    )
-    destination = Position.objects.filter(pk=position_id).first()
+    feature, destination = kwargs.get("feature"), kwargs.get("position")
     if feature is None or destination is None:
-        return ActionResult(success=False, message=STUNT_CANT_FROM_HERE)
+        return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
     approach = None
     approach_id = kwargs.get("approach_id")
     if approach_id is not None:
@@ -529,6 +567,16 @@ class PerformStuntAction(Action):
     category: str = "movement"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
+
+    # The feature in her place and the place it reaches; the web sends ``feature_id`` and
+    # ``position_id``. The approach is the strongest she has unless the web names one.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "feature": Record(
+            NamedRow(PositionFeature, _features_here, name_field="feature_type.name"),
+            kwarg_for_web="feature_id",
+        ),
+        "position": _place_in_room(),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [CombatMovementPrerequisite()]
@@ -795,20 +843,17 @@ class TakePositionAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    inputs: ClassVar[dict[str, InputKind]] = {"position": _place_in_room(placed=False)}
+
     def execute(
         self,
         actor: ObjectDB,
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        position_id = kwargs.get("position_id")
-        if position_id is None:
-            return ActionResult(success=False, message="Take position where?")
-
-        try:
-            target = Position.objects.get(pk=position_id)
-        except Position.DoesNotExist:
-            return ActionResult(success=False, message=_ERR_POSITION_NOT_FOUND)
+        target = kwargs.get("position")
+        if target is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         try:
             take_position(actor, target, square=_square_from(kwargs))
@@ -859,9 +904,6 @@ class StepToSquareAction(Action):
 
 _ERR_NO_GM_PERMISSION = "Only staff or the scene's GM can do that."
 _ERR_NO_POSITION = "Place at which position?"
-_ERR_NO_TARGET = "Place which object?"
-_ERR_TARGET_NOT_FOUND = "That object does not exist."
-_ERR_TARGET_NOT_CO_LOCATED = "That object is not here."
 _ERR_POSITION_NOT_FOUND = "That position does not exist."
 _ERR_CANNOT_FLY = "You cannot fly."
 _ERR_MOVE_ROOFED = "A roof is in the way."
@@ -888,27 +930,6 @@ def _actor_may_gm_place(actor: ObjectDB) -> bool:
         return False
     scene = _active_scene_for_room(room)
     return scene is not None and scene.is_gm(account)
-
-
-def _resolve_gm_place_target(
-    actor: ObjectDB, target_object_id: int, position_id: int
-) -> tuple[ObjectDB, Position] | ActionResult:
-    """Resolve + validate the (target, position) pair for GM placement.
-
-    Returns an error ``ActionResult`` when the target doesn't exist, isn't
-    co-located with *actor*, or the position doesn't exist.
-    """
-    try:
-        target = ObjectDB.objects.get(pk=target_object_id)
-    except ObjectDB.DoesNotExist:
-        return ActionResult(success=False, message=_ERR_TARGET_NOT_FOUND)
-    if target.db_location_id != actor.db_location_id:
-        return ActionResult(success=False, message=_ERR_TARGET_NOT_CO_LOCATED)
-    try:
-        position = Position.objects.get(pk=position_id)
-    except Position.DoesNotExist:
-        return ActionResult(success=False, message=_ERR_POSITION_NOT_FOUND)
-    return target, position
 
 
 @dataclass
@@ -943,6 +964,13 @@ class GMPlaceInPositionAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    # What is placed (anything in the room) and where; the web sends ``target_object_id`` and
+    # ``position_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(Present(), kwarg_for_web="target_object_id"),
+        "position": _place_in_room(),
+    }
+
     def execute(
         self,
         actor: ObjectDB,
@@ -952,18 +980,11 @@ class GMPlaceInPositionAction(Action):
         if not _actor_may_gm_place(actor):
             return ActionResult(success=False, message=_ERR_NO_GM_PERMISSION)
 
-        position_id = kwargs.get("position_id")
-        if position_id is None:
-            return ActionResult(success=False, message=_ERR_NO_POSITION)
-
-        target_object_id = kwargs.get("target_object_id")
-        if target_object_id is None:
-            return ActionResult(success=False, message=_ERR_NO_TARGET)
-
-        resolved = _resolve_gm_place_target(actor, target_object_id, position_id)
-        if isinstance(resolved, ActionResult):
-            return resolved
-        target, position = resolved
+        target, position = kwargs.get("target"), kwargs.get("position")
+        if isinstance(target, PersonInput):
+            target = target.character
+        if target is None or position is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
 
         try:
             place_in_position(target, position)
@@ -1101,6 +1122,16 @@ class SetTheStageAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SELF
 
+    # The blueprint, by name or number, and whether it replaces the places already staged; the
+    # web sends ``blueprint_id`` and ``replace``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "blueprint": Record(
+            NamedRow(PositionBlueprint, lambda _actor: PositionBlueprint.objects.all()),
+            kwarg_for_web="blueprint_id",
+        ),
+        "replace": Flag(),
+    }
+
     def get_prerequisites(self) -> list:
         return [MinimumGMLevelPrerequisite(GMLevel.STARTING)]
 
@@ -1110,14 +1141,11 @@ class SetTheStageAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        blueprint_id = kwargs.get("blueprint_id")
-        if blueprint_id is None:
-            return ActionResult(success=False, message="Set the stage with which blueprint?")
-
-        try:
-            blueprint = PositionBlueprint.objects.get(pk=blueprint_id)
-        except PositionBlueprint.DoesNotExist:
-            return ActionResult(success=False, message="That blueprint does not exist.")
+        blueprint = kwargs.get("blueprint")
+        if blueprint is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        if actor.location is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         replace = bool(kwargs.get("replace", False))
 
@@ -1135,3 +1163,135 @@ class SetTheStageAction(Action):
         return ActionResult(
             success=True, message=f"You set the stage with {blueprint.name}: {names}."
         )
+
+
+@dataclass
+class ListPositionsAction(Action):
+    """List the places staged in the actor's room, who stands in each and what is held (#2005).
+
+    Each place shows its occupants and the places next to it; in a fight, a place an enemy
+    holds against her says so (#4663), and a place's features are named (#4675).
+    """
+
+    key: str = "list_positions"
+    name: str = "Positions here"
+    icon: str = "list"
+    category: str = "movement"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.areas.positioning.models import ObjectPosition  # noqa: PLC0415
+        from world.areas.positioning.services import room_position_adjacency  # noqa: PLC0415
+        from world.combat.services.held_ground import held_place_holders  # noqa: PLC0415
+
+        room = actor.location
+        if room is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        positions = list(Position.objects.filter(room=room).order_by("pk"))
+        if not positions:
+            return ActionResult(success=True, message="This room has no positions staged.")
+
+        name_by_id = {p.pk: p.name for p in positions}
+        adjacency = {a.position_id: a.adjacent_position_ids for a in room_position_adjacency(room)}
+        occupants_by_position: dict[int, list[str]] = {p.pk: [] for p in positions}
+        for obj_pos in ObjectPosition.objects.filter(position__room=room).select_related(
+            "objectdb", "position"
+        ):
+            # Each occupant by the face she wears to this viewer; one the viewer cannot
+            # perceive is a nameless someone, never her real name.
+            occupant = obj_pos.objectdb
+            shown = occupant.get_display_name(actor) if perceives(actor, occupant) else "someone"
+            occupants_by_position.setdefault(obj_pos.position_id, []).append(shown)
+
+        # Places an enemy holds against her in a live fight, read once (#4663).
+        holders = held_place_holders(actor)
+        # Each place's features, read once (#4675).
+        features_by_position: dict[int, list[str]] = {}
+        for feature in (
+            PositionFeature.objects.filter(position__room=room)
+            .select_related("feature_type")
+            .order_by("pk")
+        ):
+            features_by_position.setdefault(feature.position_id, []).append(
+                feature.feature_type.name
+            )
+
+        lines = ["Positions here:"]
+        for p in positions:
+            occupants = occupants_by_position.get(p.pk, [])
+            occupants_text = ", ".join(occupants) if occupants else "empty"
+            adjacent_names = [
+                name_by_id[pid] for pid in adjacency.get(p.pk, []) if pid in name_by_id
+            ]
+            adjacent_text = ", ".join(adjacent_names) if adjacent_names else "none"
+            held_text = f"; held by {holders[p.pk]}" if p.pk in holders else ""
+            features = features_by_position.get(p.pk)
+            features_text = f"; features: {', '.join(features)}" if features else ""
+            lines.append(
+                f"  {p.name} ({p.get_kind_display()}) — "
+                f"occupants: {occupants_text}; adjacent: {adjacent_text}{held_text}"
+                f"{features_text}"
+            )
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ListStagedPositionsAction(Action):
+    """Show the places staged in the actor's room and its default blueprint (#1498)."""
+
+    key: str = "list_staged_positions"
+    name: str = "Staged positions"
+    icon: str = "list"
+    category: str = "gm"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        room = actor.location
+        if room is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        positions = Position.objects.filter(room=room).order_by("name")
+        if positions:
+            lines = ["Positions here:"]
+            lines += [f"  {p.name}" for p in positions]
+        else:
+            lines = ["No positions are set in this room yet."]
+        profile = room.room_profile_or_none
+        default = profile.default_blueprint if profile is not None else None
+        if default is not None:
+            lines.append(f"Default blueprint here: {default.name} (pk {default.pk})")
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+@dataclass
+class ListBlueprintsAction(Action):
+    """List every position blueprint that could be staged (#1498)."""
+
+    key: str = "list_blueprints"
+    name: str = "Position blueprints"
+    icon: str = "list"
+    category: str = "gm"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        blueprints = PositionBlueprint.objects.all().order_by("name")
+        if blueprints:
+            lines = ["Position blueprints:"]
+            lines += [f"  {bp.pk}: {bp.name}" for bp in blueprints]
+        else:
+            lines = ["No position blueprints are defined."]
+        return ActionResult(success=True, message="\n".join(lines))

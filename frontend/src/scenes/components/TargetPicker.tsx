@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { CheckCard } from '@/checks/CheckCard';
@@ -13,13 +13,6 @@ import type { TargetSpec } from '../actionTypes';
 export interface TargetCandidate {
   id: number;
   name: string;
-  /**
-   * Optional flag describing the candidate.  These fields are not currently
-   * exposed on the generated Persona type — when they are, filtering kicks
-   * in.  Until then, exclude_self and must_be_conscious are documented TODOs.
-   */
-  is_self?: boolean;
-  is_conscious?: boolean;
 }
 
 interface TargetPickerProps {
@@ -40,11 +33,6 @@ interface TargetPickerProps {
  *
  * The picker is opened-by-default and controlled by the parent: when the
  * picker closes (via confirm/cancel), the parent unmounts it.
- *
- * TODO(target-filters): the generated Persona type currently does not expose
- * `is_self` or `is_conscious` flags.  Filtering scaffolding is in place but
- * skipped when the candidate lacks the relevant flag — once the backend
- * surfaces these, no caller-side changes will be needed.
  */
 export function TargetPicker({
   spec,
@@ -56,18 +44,6 @@ export function TargetPicker({
 }: TargetPickerProps) {
   const isMulti = spec.cardinality === 'area' || spec.cardinality === 'filtered_group';
   const [selected, setSelected] = useState<Set<number>>(new Set());
-
-  const filteredCandidates = useMemo(() => {
-    return candidates.filter((candidate) => {
-      if (spec.filters.exclude_self && candidate.is_self === true) {
-        return false;
-      }
-      if (spec.filters.must_be_conscious && candidate.is_conscious === false) {
-        return false;
-      }
-      return true;
-    });
-  }, [candidates, spec.filters.exclude_self, spec.filters.must_be_conscious]);
 
   function handleSingleSelect(id: number) {
     onConfirm([id]);
@@ -106,11 +82,11 @@ export function TargetPicker({
           {card ? <CheckCard card={card} title={actionName} /> : null}
           <p className="text-sm font-medium">Select target{isMulti ? 's' : ''}</p>
 
-          {filteredCandidates.length === 0 ? (
+          {candidates.length === 0 ? (
             <p className="text-xs text-muted-foreground">No valid targets.</p>
           ) : (
             <ul className="space-y-1">
-              {filteredCandidates.map((candidate) => {
+              {candidates.map((candidate) => {
                 if (!isMulti) {
                   return (
                     <li key={candidate.id}>

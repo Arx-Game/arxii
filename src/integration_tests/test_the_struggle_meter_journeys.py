@@ -274,7 +274,9 @@ class OneRallyOutsideAFight(_HeldByACharm):
 
         told = self.rally_at("Success")
 
-        self.assertIn("You must wait before acting again.", told)
+        self.assertRegex(
+            told, r"That cannot be done now\. Rally is still on cooldown for (59|60) seconds\."
+        )
 
     def test_a_rally_eases_by_its_row_and_by_the_bond(self) -> None:
         """Rules 6 and 7: an ease of 2 on the row, plus 1 per point of Hobb's depth (3) with
@@ -444,7 +446,7 @@ class TheBondHelpsATreatment(JourneyCase):
         side.save()
 
     def test_his_bond_adds_two_per_point_of_depth(self) -> None:
-        self.telnet(self.hobb, "treat Ysmay 1")
+        self.telnet(self.hobb, "treat Ysmay=1")
         with force_check_outcome(outcome("Success")) as capture:
             self.telnet(self.ysmay, "accept")
 

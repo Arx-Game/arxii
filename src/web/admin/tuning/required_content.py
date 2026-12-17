@@ -413,17 +413,74 @@ def _probe_mfa_secrets_key() -> ProbeResult:
     return ProbeResult(present=True)
 
 
+def _highest_capability_level_needing_a_row() -> int:
+    """The highest CHECK row a capability's level can need: 0 when no capability is authored.
+
+    A capability reads as a level on the CHECK curve, and a level between two whole levels
+    walks to the row above it (``baseline_at_level``). The highest level one can reach is its
+    innate level plus the largest effect any condition gives it, so the row above that is the
+    one a roll or a requirement can be refused for. Reading at the top of that level in
+    tenths, the whole levels are rounded up.
+    """
+    from django.db.models import Max  # noqa: PLC0415
+
+    from world.conditions.models import CapabilityType, ConditionCapabilityEffect  # noqa: PLC0415
+
+    best_effect = dict(
+        ConditionCapabilityEffect.objects.filter(level_tenths__gt=0)
+        .values("capability_id")
+        .annotate(best=Max("level_tenths"))
+        .values_list("capability_id", "best")
+    )
+    highest_tenths = max(
+        (
+            innate + best_effect.get(pk, 0)
+            for pk, innate in CapabilityType.objects.values_list("pk", "innate_level_tenths")
+        ),
+        default=0,
+    )
+    return -(-highest_tenths // 10)
+
+
+def _highest_held_level_needing_a_row() -> int:
+    """The highest CHECK row a held character level can need: 0 when nobody holds a level.
+
+    An attack is rated in points (the character's level term plus her stat and skill points) and
+    turned into a level once, walking the baselines from her own level up (``attacker_base_level``
+    through ``points_to_level``, #5350). A level-``n`` holder reading any progress past her own
+    baseline needs the row above it for the step's width, so the highest level held needs the
+    next level's row too. Without it every attack she makes raises.
+    """
+    from django.db.models import Max  # noqa: PLC0415
+
+    from world.classes.models import CharacterClassLevel  # noqa: PLC0415
+
+    highest = CharacterClassLevel.objects.aggregate(top=Max("level"))["top"] or 0
+    return highest + 1 if highest else 0
+
+
 def _probe_check_level_baselines() -> ProbeResult:
-    """The CHECK lane has a baseline row for every level the ladder reads (#5093).
+    """The CHECK lane has a baseline row for every level the ladder reads (#5093, #5350).
 
     The ladder and every bonus read ``ModifierLevelBaseline`` (``level_baseline``,
-    ``level_width``), and a lane with no row at or below a level raises. Levels 1 up to the
-    highest authored row, or the highest ``CheckRank`` when that is higher, must each have
-    a row: a gap reads as a repeated threshold, a rank that starts where the one below it
-    does.
+    ``level_width``) at exactly the level asked for, and a level with no row of its own
+    raises: nothing reads the level below it in its place. Levels 1 up to the highest
+    authored row, or the highest ``CheckRank`` when that is higher, or the row above the
+    highest level a character holds (an attack's rating is turned into a level, #5350), must
+    each have a row.
+
+    A GM's difficulty word reads the rank its gap above or below the measuring level, so the
+    words that reach furthest need rows past the levels players hold. Each word with no rank
+    at the highest authored level is listed as ``"<word> above level <n>"``, where ``n`` is
+    the highest authored level the word still resolves at. Staff author rows past the highest
+    reachable level, and no setting names that level.
     """
     from world.checks.constants import ModifierLane  # noqa: PLC0415
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.modifier_models import ModifierLevelBaseline  # noqa: PLC0415
+    from world.checks.services import load_difficulty_tables  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
     from world.traits.models import CheckRank  # noqa: PLC0415
 
     present = set(
@@ -432,14 +489,136 @@ def _probe_check_level_baselines() -> ProbeResult:
         )
     )
     top_rank = max(CheckRank.objects.values_list("rank", flat=True), default=0)
-    top = max([*present, top_rank])
+    top = max(
+        [
+            *present,
+            top_rank,
+            _highest_capability_level_needing_a_row(),
+            _highest_held_level_needing_a_row(),
+        ]
+    )
     if top == 0:
         return ProbeResult(present=False, detail="No check-lane ModifierLevelBaseline rows exist.")
-    missing = tuple(f"level {level}" for level in range(1, top + 1) if level not in present)
-    detail = (
-        f"No check-lane ModifierLevelBaseline row for: {', '.join(missing)}." if missing else ""
+    gaps = tuple(f"level {level}" for level in range(1, top + 1) if level not in present)
+    tables = load_difficulty_tables()
+    levels_high_to_low = sorted(present, reverse=True)
+
+    def _resolves(word: str, level: int) -> bool:
+        try:
+            gm_word_difficulty(word, level, tables)
+        except ModifierConfigError:
+            return False
+        return True
+
+    words = tuple(
+        f"{choice.label} above level "
+        f"{next((lv for lv in levels_high_to_low if _resolves(choice, lv)), 0)}"
+        for choice in DifficultyChoice
+        if levels_high_to_low and not _resolves(choice, levels_high_to_low[0])
     )
+    resistances = _resistances_past_the_ladder()
+    missing = (*gaps, *words, *resistances)
+    parts = []
+    if gaps:
+        parts.append(f"No check-lane ModifierLevelBaseline row for: {', '.join(gaps)}.")
+    if words:
+        parts.append(
+            f"GM difficulty words with no rank past the authored levels: {', '.join(words)}."
+        )
+    if resistances:
+        parts.append(
+            "Flat toughness the ladder cannot place for a level 1 holder: "
+            f"{', '.join(resistances)}. Staff author rows past the highest level."
+        )
+    return ProbeResult(present=not missing, missing=missing, detail=" ".join(parts))
+
+
+def _resistances_past_the_ladder() -> tuple[str, ...]:
+    """The largest flat points a toughness is built from, when the ladder ends before them.
+
+    Flat points become a share of a level at the holder's own level (``points_to_level_share``),
+    and a total past the top authored baseline raises rather than reading 0 (#5350). The lowest
+    holder (level 1) reaches the farthest, so each of these must still land on the ladder from
+    level 1: the largest magnitude any ``ConditionResistanceModifier`` carries (listed as
+    ``"<n> points"``), the largest opponent or boss phase ``soak_value`` (``"soak <n> points"``)
+    and the largest condition modifier on the toughness check type (``"toughness <n> points"``).
+    Empty when none is authored or the ladder places them. Gift thread resistance is a sum of
+    thread levels and has no authored row to read here.
+    """
+    from django.db.models import Max, Min  # noqa: PLC0415
+
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.levels import points_to_level_share  # noqa: PLC0415
+    from world.combat.models import (  # noqa: PLC0415
+        BossPhase,
+        CombatOpponent,
+        CreaturePhaseTemplate,
+    )
+    from world.combat.services.damage_level import TOUGHNESS_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.conditions.models import (  # noqa: PLC0415
+        ConditionCheckModifier,
+        ConditionResistanceModifier,
+    )
+
+    extremes = ConditionResistanceModifier.objects.aggregate(
+        most=Max("modifier_value"), least=Min("modifier_value")
+    )
+    toughness_extremes = ConditionCheckModifier.objects.filter(
+        check_type__name=TOUGHNESS_CHECK_TYPE_NAME
+    ).aggregate(most=Max("modifier_value"), least=Min("modifier_value"))
+    strongest_soak = max(
+        (
+            model.objects.aggregate(most=Max("soak_value"))["most"] or 0
+            for model in (CombatOpponent, BossPhase, CreaturePhaseTemplate)
+        ),
+        default=0,
+    )
+    candidates = (
+        ("", max(abs(extremes["most"] or 0), abs(extremes["least"] or 0))),
+        ("soak ", strongest_soak),
+        (
+            "toughness ",
+            max(abs(toughness_extremes["most"] or 0), abs(toughness_extremes["least"] or 0)),
+        ),
+    )
+    unplaced = []
+    for label, points in candidates:
+        if not points:
+            continue
+        try:
+            points_to_level_share(points, holder_level=1)
+        except ModifierConfigError:
+            unplaced.append(f"{label}{points} points")
+    return tuple(unplaced)
+
+
+def _probe_rows_for_every_key(label: str, field: str, keys: Iterable[str]) -> ProbeResult:
+    """Every key in ``keys`` has a row on ``label`` (a table read once per key, #5350)."""
+    present = set(apps.get_model("arxii", label).objects.values_list(field, flat=True))
+    missing = tuple(key for key in keys if key not in present)
+    detail = f"No {label} row for: {', '.join(missing)}." if missing else ""
     return ProbeResult(present=not missing, missing=missing, detail=detail)
+
+
+def _probe_tier_toughness_rows() -> ProbeResult:
+    """Each opponent tier has an ``OpponentTierTemplate`` row, which holds its toughness offset."""
+    from world.combat.constants import OpponentTier  # noqa: PLC0415
+
+    return _probe_rows_for_every_key("OpponentTierTemplate", "tier", OpponentTier.values)
+
+
+def _probe_effort_modifier_rows() -> ProbeResult:
+    """Each effort level has an ``EffortCheckModifier`` row, which holds its check modifier."""
+    from world.fatigue.constants import EffortLevel  # noqa: PLC0415
+
+    return _probe_rows_for_every_key("EffortCheckModifier", "effort_level", EffortLevel.values)
+
+
+def _probe_stat_bound_rows() -> ProbeResult:
+    """Each location stat has a ``LocationStatBound`` row, which holds its range."""
+    from world.locations.constants import StatKey  # noqa: PLC0415
+
+    return _probe_rows_for_every_key("LocationStatBound", "stat_key", StatKey.values)
 
 
 def _probe_pool_lane_baselines() -> ProbeResult:
@@ -449,8 +628,8 @@ def _probe_pool_lane_baselines() -> ProbeResult:
     per gift, the six rung lanes (rescue budget, moon tuning, facet effect bonus and the three
     vow effect lanes) and the seven level-shape lanes (the damage and healing minimum and
     maximum, toughness, the barrier pool and health; #5424) read one ``ModifierLevelBaseline``
-    row per level of their own lane (``level_baseline``), and a lane with no row at or below a
-    level raises. A lane with no row at all, or a gap below its highest row, is reported. The
+    row per level of their own lane (``level_baseline``), and a level with no row of its own raises
+    (#5350). A lane with no row at all, or a gap below its highest row, is reported. The
     fatigue level bonus is not checked: with no rows it adds nothing.
     """
     from world.checks.constants import ModifierLane  # noqa: PLC0415
@@ -3749,10 +3928,17 @@ def _declarations() -> tuple[ContentDependency, ...]:
     """
     from evennia_extensions.seeds import DEFAULT_ROOM_SIZE_NAME  # noqa: PLC0415
     from web.admin.tuning.combat_role_flags import combat_role_declarations  # noqa: PLC0415
+    from world.areas.positioning.barrier_content import (  # noqa: PLC0415
+        BARRIER_DURABILITY_PROPERTY_NAME,
+    )
     from world.areas.positioning.constants import (  # noqa: PLC0415
         AERIAL_PROPERTY_NAME,
         CATCH_THE_FALLER_NAME,
         CONJURED_BARRIER_CHALLENGE_NAME,
+    )
+    from world.checks.constants import (  # noqa: PLC0415
+        CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+        SUCCESS_TIER_MIN_LEVEL,
     )
     from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.clues.constants import SEARCH_CHECK_TYPE_NAME  # noqa: PLC0415
@@ -3789,6 +3975,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
     from world.magic.services.technique_training import (  # noqa: PLC0415
         TECHNIQUE_TRAINING_CHECK_TYPE_NAME,
     )
+    from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME  # noqa: PLC0415
     from world.mechanics.succor_shared import SUCCOR_CHALLENGE_NAME  # noqa: PLC0415
     from world.room_features.seeds import SANCTUM_KIND_NAME  # noqa: PLC0415
     from world.secrets.constants import (  # noqa: PLC0415
@@ -4474,6 +4661,77 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 label="ChallengeTemplate", names=(CONJURED_BARRIER_CHALLENGE_NAME,)
             ),
         ),
+        ContentDependency(
+            key="conjured-barrier-durability",
+            label="Conjured Barrier durability property",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/magic/services/effect_handlers.py _barrier_prop()",
+            consequence=(
+                "A conjured wall's prop holds no durability property, so no strike can wear "
+                "it down: the wall can be climbed but never broken."
+            ),
+            probe=FilteredRowProbe(
+                label="PropertyDurability",
+                filters=(("property__name", BARRIER_DURABILITY_PROPERTY_NAME),),
+                absent_detail=(
+                    f"No durability row for the {BARRIER_DURABILITY_PROPERTY_NAME} property."
+                ),
+            ),
+        ),
+        ContentDependency(
+            key="default-durability",
+            label="Default durability for a thing with none of its own",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/thing_damage.py default_durability()",
+            consequence=(
+                "A strike at a door, a vase or any other thing that holds no durable property "
+                "raises a configuration error, because nothing says how tough it is: nothing "
+                "is unbreakable, so the thing takes the default row's level."
+            ),
+            probe=FilteredRowProbe(
+                label="PropertyDurability",
+                filters=(
+                    ("property__name", DEFAULT_DURABILITY_PROPERTY_NAME),
+                    ("default_level__isnull", False),
+                ),
+                absent_detail=(
+                    f"No {DEFAULT_DURABILITY_PROPERTY_NAME} property with a durability row "
+                    "and a default level."
+                ),
+            ),
+        ),
+        ContentDependency(
+            key="critical-outcome-tier",
+            label="A Critical Success outcome tier",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/defenselessness.py landed_as_critical()",
+            consequence=(
+                "A blow that needs no attack roll at a target who cannot defend herself "
+                "raises a configuration error, because no outcome tier at the critical level "
+                "exists to land it as."
+            ),
+            probe=FilteredRowProbe(
+                label="CheckOutcome",
+                filters=(("success_level__gte", CRITICAL_SUCCESS_TIER_MIN_LEVEL),),
+                absent_detail="No check outcome at the critical success level or above.",
+            ),
+        ),
+        ContentDependency(
+            key="success-outcome-tier",
+            label="A Success outcome tier",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/defenselessness.py landed_as_hit()",
+            consequence=(
+                "A missile at point blank, or an NPC's missile at point blank, at a target who "
+                "can still defend raises a configuration error, because no outcome tier at the "
+                "success level exists to land it as an ordinary hit."
+            ),
+            probe=FilteredRowProbe(
+                label="CheckOutcome",
+                filters=(("success_level__gte", SUCCESS_TIER_MIN_LEVEL),),
+                absent_detail="No check outcome at the success level or above.",
+            ),
+        ),
         # --- RoomFeatureKind, Property, KudosSourceCategory, Ritual ---------------------
         ContentDependency(
             key="sanctum-room-feature-kind",
@@ -4532,16 +4790,34 @@ def _declarations() -> tuple[ContentDependency, ...]:
         # --- CapabilityType --------------------------------------------------------------
         ContentDependency(
             key="movement-capability-type",
-            label="Movement capability type",
+            label="Movement, limb use, speech, sight and hearing capability types",
             tier=DependencyTier.REQUIRED,
-            consumer="world/areas/positioning/services.py:783 _can_move()",
+            consumer=(
+                "world/areas/positioning/services.py _can_move() and baseline_flight_level(); "
+                "actions/definitions/communication.py, movement.py, currency.py, "
+                "perception.py needs=(HasCapability(...),)"
+            ),
             consequence=(
                 "Checking whether a character can move raises "
                 "CapabilityType.DoesNotExist and crashes movement resolution - "
                 "documented in the call site itself as a fatal configuration error "
-                "by design."
+                "by design. A flier with no flying source of her own (an NPC flier, or "
+                "a character who took flight by an effect) flies at this row's innate "
+                "level, so without it a flier's crossing of any aerial edge raises the "
+                "same error. Without the speech, limb use, sight and hearing rows no "
+                "condition can lower them, so a gag, a bound hand, blindness and "
+                "deafness have no effect."
             ),
-            probe=NamedRowsProbe(label="CapabilityType", names=(FoundationalCapability.MOVEMENT,)),
+            probe=NamedRowsProbe(
+                label="CapabilityType",
+                names=(
+                    FoundationalCapability.MOVEMENT,
+                    FoundationalCapability.LIMB_USE,
+                    FoundationalCapability.SPEECH,
+                    FoundationalCapability.SIGHT,
+                    FoundationalCapability.HEARING,
+                ),
+            ),
         ),
         ContentDependency(
             key="sight-capability-types",
@@ -5617,7 +5893,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             consequence=(
                 "A check cannot place anyone on the rank ladder and raises a configuration "
-                "error instead of rolling; a gap in the levels repeats a rank threshold."
+                "error instead of rolling; a level with no row raises when a roll reaches it, "
+                "and a GM difficulty word with no rank at a level raises the same way."
             ),
             probe=CustomProbe(fn=_probe_check_level_baselines),
             admin_model="ModifierLevelBaseline",
@@ -5645,6 +5922,70 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_pool_lane_baselines),
             admin_model="ModifierLevelBaseline",
+        ),
+        ContentDependency(
+            key="opponent-tier-toughness",
+            label="Opponent tier templates (toughness offsets)",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/combat/services/damage_level.py tier_toughness_levels(), read by an "
+                "opponent's toughness, world/combat/clash.py tier_difficulty_points() and "
+                "world/npc_services/allegiance_outcomes.py _tier_difficulty_points()"
+            ),
+            consequence=(
+                "A blow against an opponent of a tier with no template row raises a "
+                "configuration error instead of landing; so does a clash or an allegiance "
+                "break against it."
+            ),
+            probe=CustomProbe(fn=_probe_tier_toughness_rows),
+            admin_model="OpponentTierTemplate",
+        ),
+        ContentDependency(
+            key="effort-check-modifiers",
+            label="Effort check modifiers",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/fatigue/services.py effort_check_modifier(), read by "
+                "world/checks/services.py perform_check and compute_resist_increment() and by "
+                "world/fatigue/action_pipeline.py"
+            ),
+            consequence=(
+                "A check made at an effort level with no row raises a configuration error "
+                "instead of rolling."
+            ),
+            probe=CustomProbe(fn=_probe_effort_modifier_rows),
+            admin_model="EffortCheckModifier",
+        ),
+        ContentDependency(
+            key="location-stat-bounds",
+            label="Location stat bounds",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/locations/services.py stat_bounds(), read by every cascade-resolved "
+                "stat value, and by the substance and restriction forms' own checks"
+            ),
+            consequence=(
+                "Reading a room's stat (crime, lighting, comfort and the rest) with no bounds "
+                "row for that stat raises a configuration error instead of returning a value."
+            ),
+            probe=CustomProbe(fn=_probe_stat_bound_rows),
+            admin_model="LocationStatBound",
+        ),
+        ContentDependency(
+            key="speech-following-bands",
+            label="Speech following bands",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/species/language_services.py speech_band_for(), read for every "
+                "listener of a say (#5350)"
+            ),
+            consequence=(
+                "Partial hearing garbles nothing: a listener with any hearing at all follows "
+                "speech in full until staff author the bands. Complete deafness still reads "
+                '"..." because that reading is a rule, not a row.'
+            ),
+            probe=AnyRowProbe(label="SpeechFollowingBand"),
+            admin_model="SpeechFollowingBand",
         ),
         ContentDependency(
             key="development-cost-config",

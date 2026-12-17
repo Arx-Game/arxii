@@ -30,6 +30,7 @@ from flows.object_states.item_state import ItemState
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.inventory import drop, pick_up, put_in, take_out
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
 from world.conditions.factories import CapabilityTypeFactory
 from world.conditions.services import get_effective_capability_value
 from world.items.exceptions import InventoryError
@@ -73,11 +74,12 @@ class _AWorld(HypothesisTestCase):
 
     def build(self) -> None:
         flush_cache()
+        seed_doubling_ladder()
         self.room = ObjectDBFactory(db_key="Cellar", db_typeclass_path="typeclasses.rooms.Room")
         self.character = CharacterFactory(db_key="Ysmay", location=self.room)
         CharacterSheetFactory(character=self.character)
         self.capabilities = [
-            CapabilityTypeFactory(name=f"<capability {n}>", innate_baseline=0) for n in range(2)
+            CapabilityTypeFactory(name=f"<capability {n}>", innate_level_tenths=0) for n in range(2)
         ]
         self.kinds = []
         for index, grants in enumerate(KIND_GRANTS):

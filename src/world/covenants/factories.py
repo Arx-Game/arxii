@@ -1050,14 +1050,14 @@ def wire_covenant_role_powers_catalog() -> "tuple[CovenantRole, list[CapabilityT
         name="Warblade: Sundering Strike",
         defaults={
             "description": "Channel the covenant's war-fire to shatter a foe's guard.",
-            "innate_baseline": 0,
+            "innate_level_tenths": 0,
         },
     )
     cap_keening, _ = CapabilityType.objects.get_or_create(
         name="Warblade: Seam-Finder",
         defaults={
             "description": "Read the singing edge to strike unerringly through any gap.",
-            "innate_baseline": 0,
+            "innate_level_tenths": 0,
         },
     )
 

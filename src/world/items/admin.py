@@ -234,6 +234,7 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
         "weight",
         "size",
         "value",
+        "toughness_size",
         "is_active",
         "is_container",
         "is_stackable",
@@ -271,6 +272,7 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
                     "base_armor_soak",
                     "also_protects_against",
                     "max_durability",
+                    "toughness_size",
                     "minimum_quality_tier",
                 ]
             },

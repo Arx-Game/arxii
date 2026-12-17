@@ -15,12 +15,15 @@ gate and calls a ``world.standoffs.services`` function; no game logic lives here
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.gm_inputs import GMStandoffGroup
+from actions.inputs.kinds import IdUnder, InputKind, Number, Record, Text, sent_as
+from actions.kwarg_parsing import acting_account
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, TargetType
-from world.standoffs.constants import ProposalResolution
+from world.standoffs.constants import MoraleDirection, ProposalResolution
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -36,7 +39,7 @@ _MSG_NO_ENCOUNTER = "No such encounter."
 
 
 def _account(kwargs: dict[str, Any], actor: ObjectDB | None) -> AccountDB | None:
-    account = kwargs.get("account")
+    account = acting_account(actor, kwargs)
     if account is None and actor is not None:
         from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
 
@@ -73,6 +76,8 @@ class _GMStandoffActionBase(Action):
 @dataclass
 class _ResolveProposalAction(_GMStandoffActionBase):
     resolution: str = ""
+
+    inputs: ClassVar[dict[str, InputKind]] = {"prompt": sent_as("prompt_id", Number(minimum=1))}
 
     def execute(
         self,
@@ -136,6 +141,11 @@ class GMStandoffOverrideAction(_ResolveProposalAction):
     icon: str = "shield"
     resolution: str = ProposalResolution.OVERRIDE
 
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "prompt": sent_as("prompt_id", Number(minimum=1)),
+        "reason": Text(),
+    }
+
 
 @dataclass
 class GMStandoffMoraleAction(_GMStandoffActionBase):
@@ -144,6 +154,13 @@ class GMStandoffMoraleAction(_GMStandoffActionBase):
     key: str = "gm_standoff_morale"
     name: str = "Move standoff morale"
     icon: str = "activity"
+    # The way to move it: set by ``gm standoff shake`` and ``steady``, sent by the web.
+    direction: str = ""
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "group": Record(GMStandoffGroup(), wire=IdUnder("group_id")),
+        "reason": Text(),
+    }
 
     def execute(
         self,
@@ -166,13 +183,33 @@ class GMStandoffMoraleAction(_GMStandoffActionBase):
             return ActionResult(success=False, message=_MSG_GM_ONLY)
         outcome = shift_group_morale(
             group,
-            str(kwargs.get("direction") or ""),
+            self.direction or str(kwargs.get("direction") or ""),
             str(kwargs.get("reason") or ""),
             ruled_by=account,
         )
         if outcome.success:
             _announce(group.encounter, outcome.room_line, outcome.attack_line)
         return ActionResult(success=outcome.success, message=outcome.message)
+
+
+@dataclass
+class GMStandoffShakeAction(GMStandoffMoraleAction):
+    """``gm standoff shake <group>=<reason>``: one morale state down."""
+
+    key: str = "gm_standoff_shake"
+    name: str = "Shake standoff morale"
+    icon: str = "trending-down"
+    direction: str = MoraleDirection.SHAKE
+
+
+@dataclass
+class GMStandoffSteadyAction(GMStandoffMoraleAction):
+    """``gm standoff steady <group>=<reason>``: one morale state up."""
+
+    key: str = "gm_standoff_steady"
+    name: str = "Steady standoff morale"
+    icon: str = "trending-up"
+    direction: str = MoraleDirection.STEADY
 
 
 @dataclass

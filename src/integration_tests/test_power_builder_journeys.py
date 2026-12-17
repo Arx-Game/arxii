@@ -11,7 +11,7 @@ authored, around the capability ``traversal``:
 - Shadow Walk (Shadow): shadow only, grants base 2 + 1 per power. One property away.
 - Radiant Mark (Storm): carries teleport, grants nothing. One grant away.
 - Agility -> traversal, base 0 + 1.00 per point (trained ability).
-- Smoke Form, a condition carrying teleport, traversal +4, scaling with severity.
+- Smoke Form, a condition carrying teleport, traversal +1 level, scaling with severity.
 - Fleet of Foot, a distinction, traversal 2 per rank.
 - Climb, a second application of traversal needing no property.
 
@@ -21,9 +21,11 @@ top.
 
 Expected numbers are worked by hand from those rows and the field defaults (no
 CapabilityPowerConfig row, so a grant is base + per power x power; MovementConfig's
-strength_per_success_level_percent 50, so one level better is 150 percent, rounded down):
+strength_per_success_level_percent 50, so one level better is 150 percent, rounded down;
+a condition's tenths of a level are read as check points, and level 1 is 18 points on the seeded
+ladder):
 at the default reference (power 6, trait 3, rank 2, severity 1) Shadow Step gives 3 + 6 = 9
-and 13 one level better, Storm Jump 5 and 7, Agility 3, Smoke Form 4, Fleet of Foot 4. At
+and 13 one level better, Storm Jump 5 and 7, Agility 3, Smoke Form 18, Fleet of Foot 4. At
 power 10 Shadow Step gives 13 and 19.
 """
 
@@ -43,6 +45,7 @@ from django.urls import reverse
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.constants import CreatureTraversal
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.classes.factories import PathFactory
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -68,6 +71,7 @@ from world.mechanics.factories import (
     TraitCapabilityDerivationFactory,
 )
 from world.mechanics.models import Application
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import TraitFactory
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "web" / "templates" / "admin" / "power_builder"
@@ -164,7 +168,7 @@ def _row(section: str, name: str) -> str:
     raise AssertionError(msg)
 
 
-class PowerBuilder(JourneyCase):
+class PowerBuilder(SeededLevelLadderMixin, JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         self.staff = get_user_model().objects.create_superuser(
@@ -175,7 +179,7 @@ class PowerBuilder(JourneyCase):
         self.client = Client()
         self.client.force_login(self.staff)
 
-        self.traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+        self.traversal = CapabilityTypeFactory(name="traversal", innate_level_tenths=0)
         self.teleport = PropertyFactory(name="teleport")
         self.shadow = PropertyFactory(name="shadow")
         self.flame = PropertyFactory(name="flame")
@@ -229,8 +233,9 @@ class PowerBuilder(JourneyCase):
         )
         smoke = ConditionTemplateFactory(name="Smoke Form")
         smoke.properties.add(self.teleport)
+        seed_check_level_baselines()
         self.smoke = ConditionCapabilityEffectFactory(
-            condition=smoke, capability=self.traversal, value=4, scales_with_severity=True
+            condition=smoke, capability=self.traversal, level_tenths=10, scales_with_severity=True
         )
         self.fleet = DistinctionEffectFactory(
             distinction=DistinctionFactory(name="Fleet of Foot"),
@@ -292,7 +297,7 @@ class PowerBuilder(JourneyCase):
         self.assertIn('<span class="pb-no">no</span>: no property', agility)
         self.assertIn("1 physical fatigue", agility)
         smoke = _row(others, "Smoke Form")
-        self.assertIn("<td>4</td>", smoke)
+        self.assertIn("<td>18</td>", smoke)
         self.assertIn('<span class="pb-yes">yes</span>', smoke)
         fleet = _row(others, "Fleet of Foot")
         self.assertIn("<td>4</td>", fleet)

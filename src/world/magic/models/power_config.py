@@ -161,11 +161,9 @@ class CovenantRoleBlendConfig(SharedMemoryModel):
 class CapabilityPowerConfig(SharedMemoryModel):
     """Staff-tunable singleton controlling how power curves capability magnitude (#2708).
 
-    Capability values live on the ADR-0164 ladder (0 blocked, 5 unimpaired mortal,
-    8-12 gifted, 25+ greater supernatural, 100+ mythic). That ladder's tier anchors are
-    roughly geometric, so power multiplies a capability rather than adding to it:
+    A capability is a level on the check curve, so power adds levels to it:
 
-        value = base * 2 ** (sensitivity * power / power_per_doubling)
+        level = base_level + sensitivity * power / power_per_level
 
     **No row = the curve is disabled** and every consumer falls back to its pre-#2708
     arithmetic, matching the "zero values disable the term entirely" convention on
@@ -181,6 +179,16 @@ class CapabilityPowerConfig(SharedMemoryModel):
             "Power required to double a capability's value. Lower = steeper curve. "
             "At 10, a character at power 30 sits two tiers up the ADR-0164 ladder. "
             "Must be at least 1 (0 would divide by zero)."
+        ),
+    )
+    power_per_level = models.PositiveIntegerField(
+        default=10,
+        db_default=10,
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "Power required to add one level to a capability. Lower = steeper curve. "
+            "At 10, a character at power 30 sits three levels up. Must be at least 1 "
+            "(0 would divide by zero)."
         ),
     )
 

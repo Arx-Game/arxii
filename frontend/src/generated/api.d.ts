@@ -437,6 +437,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/actions/characters/{character_id}/people-here/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The people this character can see here, by the face each wears (#5350).
+     *
+     *     The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
+     *     typed name and a sent id are read by, so a concealed character is absent and a face is
+     *     never the real name of a character the viewer may not know. Bounded by the room.
+     */
+    get: operations['actions_characters_people_here_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/actions/characters/{character_id}/personas/{persona_id}/menu/': {
     parameters: {
       query?: never;
@@ -33200,9 +33223,10 @@ export interface components {
      *     * `dying` - dying
      *     * `incapacitated` - incapacitated
      *     * `dead` - dead
+     *     * `unknown` - unknown
      * @enum {string}
      */
-    CharacterVitalsStatusEnum: 'alive' | 'dying' | 'incapacitated' | 'dead';
+    CharacterVitalsStatusEnum: 'alive' | 'dying' | 'incapacitated' | 'dead' | 'unknown';
     /**
      * @description Response for CharacterSheetViewSet.xp-ledger (#3748): what this character cost.
      *
@@ -47979,8 +48003,8 @@ export interface components {
        * @description Return a coarse, read-only life status — only if viewer has permission.
        *
        *     Derived at read time from life_state + active conditions + agency (there
-       *     is no persisted status field anymore). The richer frontend status surface
-       *     is tracked by #521/#522.
+       *     is no persisted status field anymore). "unknown" when the level row it reads is
+       *     missing. The richer frontend status surface is tracked by #521/#522.
        */
       readonly character_status: string | null;
       /**
@@ -50603,6 +50627,11 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    /** @description One person the character can see here, by the face worn: the scene picker's row. */
+    PersonHere: {
+      readonly persona_id: number;
+      readonly name: string;
+    };
     /** @description A persona as a list or a profile shows it. */
     Persona: {
       readonly id: number;
@@ -51353,7 +51382,7 @@ export interface components {
       readonly position_a_id: number;
       readonly position_b_id: number;
       readonly is_passable: boolean;
-      readonly blocks_flight: boolean;
+      readonly flight_ward_level: number;
       readonly gating_challenge_name: string | null;
       readonly integrity: number | null;
       readonly max_integrity: number | null;
@@ -56725,12 +56754,6 @@ export interface components {
      * @enum {string}
      */
     TargetEffectTypeEnum: 'condition' | 'alteration' | 'wound';
-    /** @description Read-only serializer for TargetFilters — boolean filter flags. */
-    TargetFilters: {
-      readonly in_same_scene: boolean;
-      readonly exclude_self: boolean;
-      readonly must_be_conscious: boolean;
-    };
     /**
      * @description * `none` - None
      *     * `room` - Room
@@ -56749,11 +56772,10 @@ export interface components {
       groups: components['schemas']['MenuGroup'][];
       entries: components['schemas']['MenuEntry'][];
     };
-    /** @description Read-only serializer for TargetSpec — entity kind + cardinality + filters. */
+    /** @description Read-only serializer for TargetSpec — entity kind + cardinality. */
     TargetSpec: {
       readonly kind: string;
       readonly cardinality: string;
-      readonly filters: components['schemas']['TargetFilters'];
     };
     /**
      * @description * `persona` - Persona
@@ -60130,6 +60152,27 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  actions_characters_people_here_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        character_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonHere'][];
+        };
       };
     };
   };

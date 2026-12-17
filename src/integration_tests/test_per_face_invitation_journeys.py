@@ -204,14 +204,14 @@ class AJobInvitationKeepsTheFaceInvited(_TheLantern):
         self.assertEqual(self.invite(invitee_persona_id=self.mask.pk).status_code, 201)
         again = self.invite(invitee_persona_id=self.mask.pk)
         self.assertEqual((again.status_code, again.json()), (400, ["You've already invited them."]))
-        told = self.telnet(self.bob, f"mission invite {self.job.pk} Owl")
+        told = self.telnet(self.bob, f"mission invite Owl to {self.job.pk}")
         self.assertIn("You've already invited them.", told)
 
     def test_telnet_invites_the_face_it_names(self) -> None:
         """Regression for #5403."""
         record_persona_discovery(self.mask, self.alice_face, self.bob.sheet_data)
-        self.telnet(self.bob, f"mission invite {self.job.pk} Alice")
-        self.telnet(self.bob, f"mission invite {self.job.pk} Owl")
+        self.telnet(self.bob, f"mission invite Alice to {self.job.pk}")
+        self.telnet(self.bob, f"mission invite Owl to {self.job.pk}")
         invited = MissionInvite.objects.filter(instance=self.job)
         self.assertEqual(
             {invite.target_persona_id for invite in invited}, {self.alice_face.pk, self.mask.pk}

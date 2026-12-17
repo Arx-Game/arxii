@@ -130,33 +130,51 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
     return True, f"{target_name} has been shown out and barred from returning."
 
 
-def lift_expulsion_bar(*, actor: ObjectDB, room: ObjectDB, name: str) -> tuple[bool, str]:
-    """Lift the active ``ExpulsionBar`` in ``room`` that ``name`` names (#5403).
+def bars_named(actor: ObjectDB, room: ObjectDB, typed: str) -> list[tuple[ExpulsionBar, str]]:
+    """The active bars in ``room`` that ``typed`` names, each with what to call the barred one.
 
     A bar is matched by the face it was made against (``matches_face_name``), whatever the
-    character wears now, and the reply names that face. A bar with no stored face is matched
-    as any typed name is (``matches_typed_name``).
-    Returns ``(success, message)``.
+    character wears now. A bar with no stored face is matched as any typed name is
+    (``matches_typed_name``). The label is that face's name, or the character's name as
+    ``actor`` sees it (#5403).
     """
-    from world.areas.services import get_room_profile  # noqa: PLC0415
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
 
-    profile = get_room_profile(room)
+    profile = RoomProfile.objects.filter(objectdb=room).first()
     if profile is None:
-        return False, "This room has no profile."
-
+        return []
     active_bars = ExpulsionBar.objects.filter(room=profile, lifted_at__isnull=True)
     # Read from the table: a deleted persona leaves its id on a cached bar (Persona is not
     # on ``ArxSharedMemoryModel``, so SET_NULL does not reach the identity map).
     face_ids = dict(active_bars.values_list("pk", "barred_persona_id"))
-
+    found = []
     for bar in active_bars.select_related("barred_sheet"):
-        label = _barred_name(actor, bar, face_ids[bar.pk], name)
+        label = _barred_name(actor, bar, face_ids[bar.pk], typed)
         if label is not None:
-            bar.lifted_at = timezone.now()
-            bar.save(update_fields=["lifted_at"])
-            return True, f"The bar on {label} has been lifted."
+            found.append((bar, label))
+    return found
 
-    return False, f"No active bar on '{name}' here."
+
+def bar_label(actor: ObjectDB, bar: ExpulsionBar) -> str:
+    """What ``actor`` calls the one ``bar`` holds out: the face it was made against, else the
+    character as ``actor`` sees them."""
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+    face_id = ExpulsionBar.objects.filter(pk=bar.pk).values_list("barred_persona_id", flat=True)[0]
+    face = known_persona(face_id) if face_id is not None else None
+    if face is not None:
+        return face.name
+    return bar.barred_sheet.character.get_display_name(actor)
+
+
+def lift_bar(*, actor: ObjectDB, bar: ExpulsionBar) -> tuple[bool, str]:
+    """Lift one active ``bar`` (#5403). Returns ``(success, message)``."""
+    if bar.lifted_at is not None:
+        return False, "That bar is already lifted."
+    label = bar_label(actor, bar)
+    bar.lifted_at = timezone.now()
+    bar.save(update_fields=["lifted_at"])
+    return True, f"The bar on {label} has been lifted."
 
 
 def _barred_name(actor: ObjectDB, bar: ExpulsionBar, face_id: int | None, typed: str) -> str | None:

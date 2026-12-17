@@ -220,7 +220,9 @@ function healthWord(vitals: CharacterVitalsData): string {
 function plainSight(vitals: CharacterVitalsData | null): string {
   if (!vitals) return 'What you can tell by looking is what the scene shows you.';
   if (vitals.status === 'dead') return 'They are dead.';
-  if (vitals.status !== 'alive') return 'They are in a bad way.';
+  if (vitals.status === 'dying' || vitals.status === 'incapacitated') {
+    return 'They are in a bad way.';
+  }
   if (vitals.health_percentage >= 0.99) {
     return 'They stand straight and move without favouring anything.';
   }

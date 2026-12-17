@@ -21,7 +21,11 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import (
+    SeededLevelLadderMixin,
+    force_check_outcome,
+    seed_doubling_ladder,
+)
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -59,8 +63,8 @@ from world.vitals.services import advance_bleed_out, can_act
 
 
 def _seed_awareness_capability() -> world.conditions.models.CapabilityType:  # type: ignore[name-defined]
-    """Get-or-create AWARENESS capability with innate_baseline=1."""
-    return CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_baseline=1)
+    """Get-or-create AWARENESS capability with innate_level_tenths=10."""
+    return CapabilityTypeFactory(name=FoundationalCapability.AWARENESS, innate_level_tenths=10)
 
 
 def _make_alive_vitals(sheet: world.character_sheets.models.CharacterSheet) -> CharacterVitals:  # type: ignore[name-defined]
@@ -100,7 +104,7 @@ def _unconscious_condition() -> world.conditions.models.ConditionTemplate:  # ty
     ConditionCapabilityEffectFactory(
         condition=condition,
         capability=awareness,
-        value=-100,
+        level_tenths=-100,
     )
     return condition
 
@@ -118,6 +122,7 @@ class UnconsciousAgencyTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_doubling_ladder()
         cls.gift = GiftFactory()
         cls.effect_attack = EffectTypeFactory(name="Attack-Agency", base_power=10)
 
@@ -174,7 +179,7 @@ class UnconsciousAgencyTests(TestCase):
 
 
 @tag("postgres")
-class DyingAgencyTests(TestCase):
+class DyingAgencyTests(SeededLevelLadderMixin, TestCase):
     """Dying-but-conscious PC (Bleeding-Out, awareness intact) can still declare.
 
     Bleeding-Out is progressive → apply_condition uses DISTINCT ON → @tag("postgres").
@@ -182,6 +187,7 @@ class DyingAgencyTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.gift = GiftFactory()
         cls.effect_attack = EffectTypeFactory(name="Attack-Dying", base_power=10)
 
@@ -374,6 +380,11 @@ class EncounterLossWhenAllPCsDownTests(TestCase):
 
     Uses Unconscious (non-progressive) to avoid DISTINCT ON → SQLite-safe.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_doubling_ladder()
 
     def _setup_encounter_with_active_opponent(self) -> tuple:
         """Return (encounter, participants) — opponent still active."""

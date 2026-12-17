@@ -10,7 +10,7 @@ _ACCEPT_KEY = "accept seance"
 _DECLINE_KEY = "decline seance"
 
 
-class CmdSeance(ArxCommand):
+class CmdSeance(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it answers a seance offer for the account, so there is no acting character
     """Answer a pending seance's call to speak again.
 
     Usage:

@@ -6,10 +6,14 @@ The retire and death-kudos actions from the same issue also live here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.types import ActionResult, TargetType
+from actions.errors import NOT_ABLE_MESSAGE, TARGET_INVALID_MESSAGE
+from actions.inputs.kinds import InputKind, Target
+from actions.inputs.shapes import FaceScope, KnownFace, PersonSeen, RealPerson
+from actions.types import ActionResult, PersonInput, TargetType
+from world.gm.constants import GMLevel
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -22,10 +26,15 @@ class RetireCharacterAction(Action):
     """Lay a dead character to rest: the final, player-fired release (#2287).
 
     Self-retire requires the actor to be dead ("well, time to shuffle off").
-    Staff may pass ``target_name`` to force-retire another dead character
+    Staff may name a ``target`` to force-retire another dead character
     (offscreen deaths). Auto-retire after the grace window is the
     ``vitals.auto_retire`` scheduler task, not this action.
     """
+
+    # Another dead character, named as a GM tool names one, wherever they are.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "target": Target(RealPerson(GMLevel.JUNIOR), optional=True),
+    }
 
     key: str = "retire"
     name: str = "Retire"
@@ -43,9 +52,9 @@ class RetireCharacterAction(Action):
 
         from world.vitals.services import retire_character  # noqa: PLC0415
 
-        target_name = kwargs.get("target_name")
-        if target_name:
-            return self._force_retire(actor, target_name)
+        target = kwargs.get("target")
+        if isinstance(target, PersonInput):
+            return self._force_retire(actor, target)
 
         try:
             sheet = actor.sheet_data
@@ -63,7 +72,7 @@ class RetireCharacterAction(Action):
         )
 
     @staticmethod
-    def _force_retire(actor: ObjectDB, target_name: str) -> ActionResult:
+    def _force_retire(actor: ObjectDB, person: PersonInput) -> ActionResult:
         """Staff force path: retire another dead character (offscreen deaths)."""
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
@@ -71,15 +80,12 @@ class RetireCharacterAction(Action):
         from world.vitals.services import retire_character  # noqa: PLC0415
 
         if not is_staff_observer(actor):
-            return ActionResult(success=False, message="Only staff may retire another character.")
-        found = actor.search(target_name, global_search=True, quiet=True)
-        target = found[0] if found else None
-        if target is None:
-            return ActionResult(success=False, message=f"No character '{target_name}' found.")
+            return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
+        target = person.character
         try:
             sheet = target.sheet_data
         except (AttributeError, ObjectDoesNotExist):
-            return ActionResult(success=False, message="That is not a character.")
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         try:
             retire_character(sheet, forced_by=actor.db_account)
         except ValueError as exc:
@@ -96,6 +102,9 @@ class GiveDeathKudosAction(Action):
     cap, and the retire-closed window all live in the service.
     """
 
+    # Whoever died, named wherever they are, by the face the actor knows.
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(KnownFace(FaceScope.ANYWHERE))}
+
     key: str = "death_kudos"
     name: str = "Honor a Death"
     icon: str = "wreath"
@@ -108,20 +117,10 @@ class GiveDeathKudosAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from evennia.objects.models import ObjectDB as ObjectDBModel  # noqa: PLC0415
-
-        from world.scenes.known_faces import person_named_anywhere  # noqa: PLC0415
         from world.vitals.death_kudos import DeathKudosError, award_death_kudos  # noqa: PLC0415
 
-        target = kwargs.get("target")
-        if isinstance(target, int):
-            target = ObjectDBModel.objects.filter(pk=target).first()
-        if target is None:
-            target_name = kwargs.get("target_name")
-            if target_name:
-                target, _face = person_named_anywhere(actor, target_name, quiet=True)
-        if target is None:
-            return ActionResult(success=False, message="Honor whose death?")
+        # ``bind_inputs`` found the person named, wherever they are.
+        target = kwargs["target"].character
         account = actor.db_account
         if account is None:
             return ActionResult(success=False, message="Only players may give death kudos.")
@@ -227,6 +226,9 @@ class CarryBodyAction(Action):
     character can act again.
     """
 
+    # The body is a person the actor sees here.
+    inputs: ClassVar[dict[str, InputKind]] = {"target": Target(PersonSeen(not_self=True))}
+
     key: str = "carry_body"
     name: str = "Carry"
     icon: str = "person-standing"
@@ -241,14 +243,7 @@ class CarryBodyAction(Action):
     ) -> ActionResult:
         from world.vitals.carry_services import CarryError, pick_up_body  # noqa: PLC0415
 
-        target = kwargs.get("target")
-        if target is None:
-            target_name = kwargs.get("target_name")
-            if target_name:
-                found = actor.search(target_name, quiet=True)
-                target = found[0] if found else None
-        if target is None:
-            return ActionResult(success=False, message="Carry whom?")
+        target = kwargs["target"].character
         try:
             pick_up_body(actor, target)
         except CarryError as exc:

@@ -115,7 +115,7 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
         """Regression for #5373."""
         settle_mission_pause(self.ysmay.sheet_data)
 
-        told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} 1")
+        told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} option=1")
 
         self.assertNotIn("fight", told.lower())
         self.assertIn("paused", told.lower())
@@ -143,7 +143,7 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
     def test_telnet_prints_the_check_line_of_the_roll_before_the_story(self) -> None:
         """Regression for #5373. Telnet printed an outcome name and no line for the roll."""
         with patch("world.checks.services.random.randint", return_value=95):
-            told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} 1")
+            told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} option=1")
 
         self.assertRegex(told, re.compile(r"\[<Climb> · [^()\]]+ \([+-]?\d+\)\] You: [A-Za-z ]+\."))
 
@@ -184,10 +184,10 @@ class AGroupMissionOptionRolledByOneOfTheParty(JourneyCase):
 
     def climb_together(self) -> None:
         for player in (self.ysmay, self.hobb):
-            self.telnet(player, f"mission pick {self.instance.pk} 1")
+            self.telnet(player, f"mission pick {self.instance.pk} option=1")
         with patch("world.checks.services.random.randint", return_value=95):
             for player in (self.ysmay, self.hobb):
-                self.telnet(player, f"mission vote {self.instance.pk} 1")
+                self.telnet(player, f"mission vote {self.instance.pk} option=1")
 
     def test_every_member_of_the_party_reads_the_roll_naming_who_rolled(self) -> None:
         """Regression for #5373. A group option's roll showed no check line to anyone."""

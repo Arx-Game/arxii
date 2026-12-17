@@ -122,7 +122,7 @@ class SendAwayNamedNPCTests(TestCase):
         result = get_action("send_away").run(actor=self.wren, target_persona_id=self.npc_persona.pk)
 
         self.assertFalse(result.success)
-        self.assertIn("not here", result.message)
+        self.assertEqual(result.message, f"'{self.npc_persona.pk}' not found.")
         self.npc_char.refresh_from_db()
         self.assertEqual(self.npc_char.db_location_id, self.room.pk)
 

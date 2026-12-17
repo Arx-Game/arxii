@@ -279,6 +279,7 @@ class OrganizationLifecycleE2EJourneyTest(TestCase):
         cmd = _run(self.officer_char, "")
         cmd.func()
         self.officer_char.msg.assert_called()
-        hub_msg = self.officer_char.msg.call_args[0][0]
+        # The usage lines are the first thing sent: a ``(text, {"type": "error"})`` pair.
+        hub_msg = self.officer_char.msg.call_args_list[0][0][0][0]
         for verb in ("invite", "apply", "join", "leave", "promote", "demote", "expel"):
             self.assertIn(verb, hub_msg, f"hub should list '{verb}'")

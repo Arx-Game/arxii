@@ -7,12 +7,11 @@ and must find no one by his real name, so nobody can work through the roster to 
 
 from django.test import TestCase, tag
 
+from actions.definitions.battle_shapes import ally_named
+from actions.definitions.companion_inputs import OrderAlly
+from actions.definitions.fight_shapes import ActiveAlly
+from actions.definitions.maneuver_inputs import AnyFighter
 from actions.definitions.rounds import _resolve_guard_and_ally
-from commands.battle import CmdBattle
-from commands.combat import CmdDeclareTechnique
-from commands.combat_maneuvers import CmdCombat
-from commands.companion import CmdCompanion
-from commands.exceptions import CommandError
 from evennia_extensions.factories import RoomProfileFactory
 from world.battles.factories import BattleFactory, BattleParticipantFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
@@ -39,18 +38,6 @@ class _MaskedAllyCase(TestCase):
             character.move_to(cls.room, quiet=True)
         cls.mask = create_mask(cls.rook.sheet_data, name="Stag Mask")
 
-    def _command(self, command_class):
-        command = command_class()
-        command.caller = self.wren
-        return command
-
-    def _takes(self, find, typed: str) -> object:
-        """What the resolver returns for the typed name, or None when it refuses."""
-        try:
-            return find(typed)
-        except CommandError:
-            return None
-
 
 class CombatAllyNameTests(_MaskedAllyCase):
     @classmethod
@@ -64,55 +51,33 @@ class CombatAllyNameTests(_MaskedAllyCase):
             encounter=cls.encounter, character_sheet=cls.rook.sheet_data
         )
 
-    def _declare(self, typed: str):
-        command = self._command(CmdDeclareTechnique)
-        command._target_name = typed
-        return self._takes(
-            lambda _name: command._resolve_ally_target_id(self.wren_in_fight),
-            typed,
-        )
+    def ally_named(self, typed: str) -> list:
+        return ActiveAlly().named(self.wren, typed, {})
 
     @tag("regression")
     def test_a_real_name_finds_no_ally_to_target(self) -> None:
-        """Regression for #5403."""
-        self.assertIsNone(self._declare("Rook"))
-        self.assertEqual(self._declare("Stag Mask"), self.rook_in_fight.pk)
-
-    @tag("regression")
-    def test_a_real_name_finds_no_ally_for_a_maneuver(self) -> None:
-        """Regression for #5403."""
-        command = self._command(CmdCombat)
-        self.assertIsNone(self._takes(command._resolve_ally_pk, "Rook"))
-        self.assertEqual(
-            self._takes(command._resolve_ally_pk, "Stag Mask"),
-            self.rook_in_fight.pk,
-        )
+        """Regression for #5403. Every fight command that names an ally reads this shape."""
+        self.assertEqual(self.ally_named("Rook"), [])
+        self.assertEqual(self.ally_named("Stag Mask"), [self.rook_in_fight])
 
     @tag("regression")
     def test_a_real_name_finds_neither_ally_nor_opponent_for_an_item(self) -> None:
         """Regression for #5403."""
-        command = self._command(CmdCombat)
-        self.assertIsNone(self._takes(command._resolve_use_item_target, "Rook"))
-        found = command._resolve_use_item_target("Stag Mask")
-        self.assertEqual(found, {"ally_participant_id": self.rook_in_fight.pk})
+        self.assertEqual(AnyFighter().named(self.wren, "Rook", {}), [])
+        self.assertEqual(AnyFighter().named(self.wren, "Stag Mask", {}), [self.rook_in_fight])
 
     @tag("regression")
     def test_a_companion_order_finds_an_ally_only_by_the_face_worn(self) -> None:
         """Regression for #5403."""
-        command = self._command(CmdCompanion)
-        self.assertIsNone(self._takes(command._resolve_order_ally, "Rook"))
-        self.assertEqual(
-            self._takes(command._resolve_order_ally, "Stag Mask"),
-            self.rook_in_fight.pk,
-        )
+        self.assertEqual(OrderAlly().named(self.wren, "Rook", {}), [])
+        self.assertEqual(OrderAlly().named(self.wren, "Stag Mask", {}), [self.rook_in_fight])
 
     def test_one_who_has_seen_through_the_mask_may_use_either_name(self) -> None:
         record_persona_discovery(
             self.mask, self.rook.sheet_data.primary_persona, self.wren.sheet_data
         )
-        command = self._command(CmdCombat)
-        self.assertEqual(command._resolve_ally_pk("Rook"), self.rook_in_fight.pk)
-        self.assertEqual(command._resolve_ally_pk("Stag Mask"), self.rook_in_fight.pk)
+        self.assertEqual(self.ally_named("Rook"), [self.rook_in_fight])
+        self.assertEqual(self.ally_named("Stag Mask"), [self.rook_in_fight])
 
 
 class BattleAllyNameTests(_MaskedAllyCase):
@@ -124,9 +89,8 @@ class BattleAllyNameTests(_MaskedAllyCase):
         rook_in = BattleParticipantFactory(
             battle=battle, side=wren_in.side, character_sheet=self.rook.sheet_data
         )
-        command = self._command(CmdBattle)
-        self.assertIsNone(self._takes(lambda n: command._resolve_ally(wren_in, n), "Rook"))
-        self.assertEqual(command._resolve_ally(wren_in, "Stag Mask"), rook_in)
+        self.assertIsNone(ally_named(self.wren, wren_in, "Rook"))
+        self.assertEqual(ally_named(self.wren, wren_in, "Stag Mask"), rook_in)
 
 
 class SceneRoundAllyNameTests(_MaskedAllyCase):

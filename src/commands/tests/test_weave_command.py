@@ -1,19 +1,28 @@
-"""Tests for CmdWeaveThread — the thin telnet shell over WeaveThreadAction (#1337, #2033)."""
+"""``thread weave`` typed through Evennia's command handler (#1337, #2033, #5350).
+
+The line is read through the command's form and reaches ``WeaveThreadAction``. Whether an anchor
+may be woven (unlock, ownership, clearance) is the ``weave_thread`` service's rule, covered in
+``world/magic/tests/``; these tests prove which anchor a typed line names and what a line that
+names none, or two, or something unknown, is answered with.
+"""
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import patch
 
 from django.test import TestCase
 
-from commands.exceptions import CommandError
-from commands.weave import CmdWeaveThread
+from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.covenants.factories import CovenantRoleFactory
+from world.items.factories import MantleFactory
 from world.journals.factories import JournalEntryFactory
 from world.magic.constants import TargetKind
 from world.magic.factories import (
     CharacterThreadWeavingUnlockFactory,
+    FacetFactory,
     ResonanceFactory,
+    TechniqueFactory,
     ThreadWeavingUnlockFactory,
     WeavingCeremonyFactory,
 )
@@ -27,86 +36,95 @@ from world.relationships.factories import (
 from world.traits.factories import TraitFactory
 
 
-class CmdWeaveThreadTests(TestCase):
+def _played(name: str, room):
+    """A character in ``room`` with a sheet and an account behind it."""
+    character = CharacterFactory(db_key=name, location=room)
+    # Evennia's command handler reads the account's nicks before it runs anything.
+    character.db_account = AccountFactory(username=f"weave_{name.lower()}")
+    character.save()
+    sheet = CharacterSheetFactory(character=character)
+    return character, sheet
+
+
+def _typed(character, line: str) -> str:
+    """Type ``line`` as ``character`` through Evennia's command handler; the replies joined."""
+    with patch.object(character, "msg") as msg:
+        character.execute_cmd(line)
+    texts = [call.args[0] if call.args else call.kwargs.get("text") for call in msg.call_args_list]
+    return "\n".join(str(text[0] if isinstance(text, tuple) else text) for text in texts if text)
+
+
+class _WeaveCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.sheet = CharacterSheetFactory()
+        cls.room = RoomProfileFactory().objectdb
+        cls.character, cls.sheet = _played("Rowan", cls.room)
         cls.resonance = ResonanceFactory(name="Embers")
-        cls.trait = TraitFactory()
-        unlock = ThreadWeavingUnlockFactory(target_kind=TargetKind.TRAIT, unlock_trait=cls.trait)
-        CharacterThreadWeavingUnlockFactory(character=cls.sheet, unlock=unlock, xp_spent=100)
         cls.weaving_ritual = WeavingCeremonyFactory()
 
     def setUp(self) -> None:
-        self.character = self.sheet.character
-        self.character.msg = MagicMock()
         # Each test needs a fresh PendingRitualEffect since the action consumes it.
         PendingRitualEffect.objects.get_or_create(character=self.sheet, ritual=self.weaving_ritual)
 
-    def _run(self, args: str) -> None:
-        cmd = CmdWeaveThread()
-        cmd.caller = self.character
-        cmd.args = args
-        cmd.raw_string = f"thread weave {args}"
-        cmd.func()
+    def weave(self, args: str) -> str:
+        return _typed(self.character, f"thread weave {args}")
 
-    def test_weave_creates_thread(self) -> None:
-        self._run(f"resonance=Embers trait={self.trait.pk}")
+
+class WeaveByTraitTests(_WeaveCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.trait = TraitFactory()
+        unlock = ThreadWeavingUnlockFactory(target_kind=TargetKind.TRAIT, unlock_trait=cls.trait)
+        CharacterThreadWeavingUnlockFactory(character=cls.sheet, unlock=unlock, xp_spent=100)
+
+    def test_a_trait_is_named_by_its_number(self) -> None:
+        told = self.weave(f"resonance=Embers trait={self.trait.pk}")
+        self.assertIn("You weave a new thread channeling", told)
         self.assertTrue(Thread.objects.filter(owner=self.sheet, resonance=self.resonance).exists())
-        self.character.msg.assert_called()
 
-    def test_weave_passes_optional_name(self) -> None:
-        self._run(f"resonance=Embers trait={self.trait.pk} name=My Bright Thread")
-        thread = Thread.objects.get(owner=self.sheet, resonance=self.resonance)
-        self.assertEqual(thread.name, "My Bright Thread")
+    def test_a_trait_is_named_by_its_name(self) -> None:
+        self.weave(f"resonance=Embers trait={self.trait.name}")
+        self.assertTrue(Thread.objects.filter(owner=self.sheet, resonance=self.resonance).exists())
 
-    def test_unknown_resonance_reports_error(self) -> None:
-        self._run(f"resonance=Nope trait={self.trait.pk}")
+    def test_the_thread_name_runs_to_the_end_of_the_line(self) -> None:
+        self.weave(f"resonance=Embers trait={self.trait.pk} name=My Bright Thread")
+        self.assertEqual(Thread.objects.get(owner=self.sheet).name, "My Bright Thread")
+
+    def test_an_unknown_resonance_is_not_found(self) -> None:
+        told = self.weave(f"resonance=Nope trait={self.trait.pk}")
+        self.assertIn("'Nope' not found.", told)
         self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
 
-    def test_missing_trait_reports_error(self) -> None:
-        self._run("resonance=Embers")
+    def test_an_unknown_trait_is_not_found(self) -> None:
+        told = self.weave("resonance=Embers trait=99999")
+        self.assertIn("'99999' not found.", told)
         self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
 
-    def test_unknown_trait_reports_error(self) -> None:
-        self._run("resonance=Embers trait=99999")
+    def test_a_line_naming_no_anchor_is_a_target_left_out(self) -> None:
+        self.assertIn("Choose a target first.", self.weave("resonance=Embers"))
         self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
 
-    def test_weave_fails_without_pending_effect(self) -> None:
+    def test_two_anchors_are_not_a_valid_target(self) -> None:
+        facet = FacetFactory()
+        told = self.weave(f"resonance=Embers trait={self.trait.pk} facet={facet.pk}")
+        self.assertIn("That is not a valid target.", told)
+        self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
+
+    def test_without_the_pending_rite_nothing_is_woven(self) -> None:
         PendingRitualEffect.objects.filter(
             character=self.sheet, ritual=self.weaving_ritual
         ).delete()
-        self._run(f"resonance=Embers trait={self.trait.pk}")
+        told = self.weave(f"resonance=Embers trait={self.trait.pk}")
+        self.assertIn("Rite of Weaving", told)
         self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
-
-    def test_resolve_trait_by_name(self) -> None:
-        self._run(f"resonance=Embers trait={self.trait.name}")
-        self.assertTrue(Thread.objects.filter(owner=self.sheet, resonance=self.resonance).exists())
-
-    def test_resolve_trait_by_pk(self) -> None:
-        # Re-create the effect because the name test above consumed it.
-        PendingRitualEffect.objects.get_or_create(character=self.sheet, ritual=self.weaving_ritual)
-        self._run(f"resonance=Embers trait={self.trait.pk}")
-        self.assertTrue(Thread.objects.filter(owner=self.sheet, resonance=self.resonance).exists())
-
-    def test_specifying_two_anchors_reports_error(self) -> None:
-        self._run(f"resonance=Embers trait={self.trait.pk} facet=1")
-        self.assertFalse(Thread.objects.filter(owner=self.sheet, resonance=self.resonance).exists())
-        self.character.msg.assert_called()
 
 
-class CmdWeaveThreadRelationshipTrackTests(TestCase):
-    """``weave track=<partner>/<type name>`` — RELATIONSHIP_TRACK anchor (#2033, #3957)."""
-
+class WeaveByRelationshipTests(_WeaveCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.sheet = CharacterSheetFactory()
-        cls.partner_sheet = CharacterSheetFactory()
-        cls.resonance = ResonanceFactory(name="Embers")
+        super().setUpTestData()
+        cls.partner, cls.partner_sheet = _played("Marcus", cls.room)
         cls.rel_type = RelationshipTypeFactory(name="Trust")
         cls.relationship = CharacterRelationshipFactory(source=cls.sheet, target=cls.partner_sheet)
         # tier=2 clears the default RelationshipGrowthConfig.thread_min_tier gate.
@@ -115,67 +133,10 @@ class CmdWeaveThreadRelationshipTrackTests(TestCase):
         cls.relationship.save()
         RelationshipLabelFactory(relationship=cls.relationship, type=cls.rel_type)
         unlock = ThreadWeavingUnlockFactory(
-            target_kind=TargetKind.RELATIONSHIP_TRACK,
-            unlock_trait=None,
-            unlock_type=cls.rel_type,
+            target_kind=TargetKind.RELATIONSHIP_TRACK, unlock_trait=None, unlock_type=cls.rel_type
         )
         CharacterThreadWeavingUnlockFactory(character=cls.sheet, unlock=unlock, xp_spent=100)
-        cls.weaving_ritual = WeavingCeremonyFactory()
-
-    def setUp(self) -> None:
-        self.character = self.sheet.character
-        self.character.msg = MagicMock()
-        self.character.search = MagicMock(return_value=[self.partner_sheet.character])
-        PendingRitualEffect.objects.get_or_create(character=self.sheet, ritual=self.weaving_ritual)
-
-    def _run(self, args: str) -> None:
-        cmd = CmdWeaveThread()
-        cmd.caller = self.character
-        cmd.args = args
-        cmd.raw_string = f"thread weave {args}"
-        cmd.func()
-
-    def test_weave_creates_relationship_track_thread(self) -> None:
-        self._run("resonance=Embers track=Marcus/Trust")
-        self.assertTrue(
-            Thread.objects.filter(
-                owner=self.sheet,
-                resonance=self.resonance,
-                target_kind=TargetKind.RELATIONSHIP_TRACK,
-                target_relationship=self.relationship,
-            ).exists()
-        )
-        self.character.msg.assert_called()
-
-    def test_weave_track_missing_slash_reports_error(self) -> None:
-        self._run("resonance=Embers track=Marcus")
-        self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
-
-    def test_weave_track_unknown_partner_reports_error(self) -> None:
-        self.character.search = MagicMock(return_value=[])
-        self._run("resonance=Embers track=Nobody/Trust")
-        self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
-
-    def test_weave_track_undeveloped_track_reports_error(self) -> None:
-        self._run("resonance=Embers track=Marcus/Respect")
-        self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
-
-
-class CmdWeaveThreadRelationshipCapstoneTests(TestCase):
-    """``weave capstone=<id or title>`` — RELATIONSHIP_CAPSTONE anchor (#2033, #3957)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.sheet = CharacterSheetFactory()
-        cls.partner_sheet = CharacterSheetFactory()
-        cls.resonance = ResonanceFactory(name="Embers")
-        cls.rel_type = RelationshipTypeFactory(name="Trust")
-        cls.relationship = CharacterRelationshipFactory(source=cls.sheet, target=cls.partner_sheet)
-        # A non-ritual capstone's title comes from its journal_entry — RelationshipCapstone
-        # carries no authored title column anymore (#3957).
+        # A non-ritual capstone's title comes from its journal_entry (#3957).
         cls.capstone = RelationshipCapstoneFactory(
             relationship=cls.relationship,
             tier_claimed=1,
@@ -183,128 +144,85 @@ class CmdWeaveThreadRelationshipCapstoneTests(TestCase):
             is_ritual_capstone=False,
             journal_entry=JournalEntryFactory(author=cls.sheet, title="TheVow"),
         )
-        # RELATIONSHIP_CAPSTONE weaving inherits from any RELATIONSHIP_TRACK unlock —
-        # no per-type label needed on the relationship (#3957).
-        unlock = ThreadWeavingUnlockFactory(
-            target_kind=TargetKind.RELATIONSHIP_TRACK,
-            unlock_trait=None,
-            unlock_type=cls.rel_type,
-        )
-        CharacterThreadWeavingUnlockFactory(character=cls.sheet, unlock=unlock, xp_spent=100)
-        cls.weaving_ritual = WeavingCeremonyFactory()
 
-    def setUp(self) -> None:
-        self.character = self.sheet.character
-        self.character.msg = MagicMock()
-        PendingRitualEffect.objects.get_or_create(character=self.sheet, ritual=self.weaving_ritual)
-
-    def _run(self, args: str) -> None:
-        cmd = CmdWeaveThread()
-        cmd.caller = self.character
-        cmd.args = args
-        cmd.raw_string = f"thread weave {args}"
-        cmd.func()
-
-    def test_weave_creates_capstone_thread_by_id(self) -> None:
-        self._run(f"resonance=Embers capstone={self.capstone.pk}")
+    def test_a_track_is_the_partner_here_and_the_kind_of_tie(self) -> None:
+        self.weave("resonance=Embers track=Marcus:Trust")
         self.assertTrue(
             Thread.objects.filter(
                 owner=self.sheet,
-                target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
-                target_capstone=self.capstone,
-            ).exists()
-        )
-        self.character.msg.assert_called()
-
-    def test_weave_creates_capstone_thread_by_title(self) -> None:
-        self._run("resonance=Embers capstone=TheVow")
-        self.assertTrue(
-            Thread.objects.filter(
-                owner=self.sheet,
-                target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
-                target_capstone=self.capstone,
+                target_kind=TargetKind.RELATIONSHIP_TRACK,
+                target_relationship=self.relationship,
             ).exists()
         )
 
-    def test_weave_capstone_unknown_reports_error(self) -> None:
-        self._run("resonance=Embers capstone=99999")
+    def test_a_kind_of_tie_she_does_not_hold_is_not_a_valid_target(self) -> None:
+        RelationshipTypeFactory(name="Respect")
+        told = self.weave("resonance=Embers track=Marcus:Respect")
+        self.assertIn("That is not a valid target.", told)
         self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
-        self.character.msg.assert_called()
+
+    def test_a_partner_who_is_not_here_is_not_found(self) -> None:
+        told = self.weave("resonance=Embers track=Nobody:Trust")
+        self.assertIn("'Nobody' not found.", told)
+        self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
+
+    def test_a_capstone_is_named_by_its_number(self) -> None:
+        self.weave(f"resonance=Embers capstone={self.capstone.pk}")
+        self.assertTrue(
+            Thread.objects.filter(
+                owner=self.sheet,
+                target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+                target_capstone=self.capstone,
+            ).exists()
+        )
+
+    def test_a_capstone_is_named_by_its_title(self) -> None:
+        self.weave("resonance=Embers capstone=TheVow")
+        self.assertTrue(Thread.objects.filter(target_capstone=self.capstone).exists())
+
+    def test_an_unknown_capstone_is_not_found(self) -> None:
+        told = self.weave("resonance=Embers capstone=99999")
+        self.assertIn("'99999' not found.", told)
+        self.assertFalse(Thread.objects.filter(owner=self.sheet).exists())
 
 
-class CmdWeaveThreadAnchorResolutionTests(TestCase):
-    """Direct ``resolve_action_args()`` calls proving each new anchor kwarg dispatches
-    to the correct ``TargetKind`` and resolves the right target object (#2033).
+class WeaveAnchorKindTests(_WeaveCase):
+    """Each anchor input names its own kind of thread target. The service is mocked: whether the
+    anchor may be woven is its rule, not the line's."""
 
-    Full weave-success gating for these anchor kinds (unlock/ownership/mantle
-    clearance) is already covered by the service-level tests in
-    ``world/magic/tests/``; this class proves only the command-layer parsing +
-    resolution wiring this issue adds.
-    """
+    def _anchor_of(self, args: str) -> tuple[str, object]:
+        with patch("world.magic.services.weave_thread") as weave:
+            self.weave(args)
+        call = weave.call_args.kwargs
+        return call["target_kind"], call["target"]
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.sheet = CharacterSheetFactory()
-        cls.resonance = ResonanceFactory(name="Embers")
-
-    def setUp(self) -> None:
-        self.character = self.sheet.character
-
-    def _cmd(self, args: str) -> CmdWeaveThread:
-        cmd = CmdWeaveThread()
-        cmd.caller = self.character
-        cmd.args = args
-        cmd.raw_string = f"thread weave {args}"
-        return cmd
-
-    def test_resolve_facet_anchor_by_id(self) -> None:
-        from world.magic.factories import FacetFactory
-
+    def test_a_facet(self) -> None:
         facet = FacetFactory()
-        result = self._cmd(f"resonance=Embers facet={facet.pk}").resolve_action_args()
-        self.assertEqual(result["target_kind"], TargetKind.FACET)
-        self.assertEqual(result["target"], facet)
+        self.assertEqual(
+            self._anchor_of(f"resonance=Embers facet={facet.pk}"), (TargetKind.FACET, facet)
+        )
 
-    def test_resolve_facet_anchor_unknown_reports_error(self) -> None:
-        with self.assertRaises(CommandError):
-            self._cmd("resonance=Embers facet=NoSuchFacet").resolve_action_args()
-
-    def test_resolve_technique_anchor_by_id(self) -> None:
-        from world.magic.factories import TechniqueFactory
-
+    def test_a_technique(self) -> None:
         technique = TechniqueFactory()
-        result = self._cmd(f"resonance=Embers technique={technique.pk}").resolve_action_args()
-        self.assertEqual(result["target_kind"], TargetKind.TECHNIQUE)
-        self.assertEqual(result["target"], technique)
+        self.assertEqual(
+            self._anchor_of(f"resonance=Embers technique={technique.pk}"),
+            (TargetKind.TECHNIQUE, technique),
+        )
 
-    def test_resolve_technique_anchor_unknown_reports_error(self) -> None:
-        with self.assertRaises(CommandError):
-            self._cmd("resonance=Embers technique=999999").resolve_action_args()
-
-    def test_resolve_role_anchor_by_id(self) -> None:
-        from world.covenants.factories import CovenantRoleFactory
-
+    def test_a_covenant_role(self) -> None:
         role = CovenantRoleFactory()
-        result = self._cmd(f"resonance=Embers role={role.pk}").resolve_action_args()
-        self.assertEqual(result["target_kind"], TargetKind.COVENANT_ROLE)
-        self.assertEqual(result["target"], role)
+        self.assertEqual(
+            self._anchor_of(f"resonance=Embers role={role.pk}"), (TargetKind.COVENANT_ROLE, role)
+        )
 
-    def test_resolve_role_anchor_unknown_reports_error(self) -> None:
-        with self.assertRaises(CommandError):
-            self._cmd("resonance=Embers role=NoSuchRole").resolve_action_args()
-
-    def test_resolve_mantle_anchor_by_id(self) -> None:
-        from world.items.factories import MantleFactory
-
+    def test_a_mantle(self) -> None:
         mantle = MantleFactory()
-        result = self._cmd(f"resonance=Embers mantle={mantle.pk}").resolve_action_args()
-        self.assertEqual(result["target_kind"], TargetKind.MANTLE)
-        self.assertEqual(result["target"], mantle)
+        self.assertEqual(
+            self._anchor_of(f"resonance=Embers mantle={mantle.pk}"), (TargetKind.MANTLE, mantle)
+        )
 
-    def test_resolve_mantle_anchor_unknown_reports_error(self) -> None:
-        with self.assertRaises(CommandError):
-            self._cmd("resonance=Embers mantle=NoSuchMantle").resolve_action_args()
-
-    def test_specifying_no_anchor_reports_error(self) -> None:
-        with self.assertRaises(CommandError):
-            self._cmd("resonance=Embers").resolve_action_args()
+    def test_an_unknown_anchor_is_not_found(self) -> None:
+        for kind in ("facet", "technique", "role", "mantle"):
+            with self.subTest(kind=kind):
+                told = self.weave(f"resonance=Embers {kind}=NoSuchRow")
+                self.assertIn("'NoSuchRow' not found.", told)

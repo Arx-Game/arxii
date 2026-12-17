@@ -106,7 +106,7 @@ one. See "Rumors of likes, struggles and goals" below.
   as "Grey Fox" on every surface (known-secrets list, Alice's own sheet, the tidings feed), its
   heat lands on the Grey Fox persona, and Alice's own tab (`?subject=<her sheet>`, which lists
   her PRIMARY face's secrets through `about_face_q`) never shows it. Accuse, smear, frame job and
-  coerce may therefore name a face not worn now (`persona_target_kwargs` is empty on all four).
+  coerce may therefore name a face not worn now (none declares an input that needs the face worn).
 - `has_leverage(*, holder_sheet, subject_persona)` (#1680, #5403) — leverage is over the face
   its founding secret is about (`subject_face`). Leverage from a secret about Alice reaches her
   own face; it reaches her mask only once the holder's `PersonaDiscovery` links the two

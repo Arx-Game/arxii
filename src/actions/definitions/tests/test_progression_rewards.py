@@ -18,6 +18,7 @@ from world.classes.factories import PathFactory
 from world.game_clock.week_services import get_current_game_week
 from world.progression.constants import NominationTargetType
 from world.progression.factories import (
+    CharacterPathHistoryFactory,
     KudosClaimCategoryFactory,
     KudosPointsDataFactory,
     RandomSceneTargetFactory,
@@ -175,9 +176,26 @@ class PathIntentActionTests(TestCase):
     def test_set_then_clear(self) -> None:
         actor, _ = _actor_with_account()
         path = PathFactory(name="Champion")
+        current = PathFactory()
+        current.child_paths.add(path)
+        CharacterPathHistoryFactory(character=actor.sheet_data, path=current)
         result = SetPathIntentAction().run(actor=actor, path_id=path.pk)
         self.assertTrue(result.success)
         self.assertTrue(PathIntent.objects.filter(character_sheet=actor.sheet_data).exists())
         cleared = ClearPathIntentAction().run(actor=actor)
         self.assertTrue(cleared.success)
+        self.assertFalse(PathIntent.objects.filter(character_sheet=actor.sheet_data).exists())
+
+    def test_a_path_that_is_not_a_next_option_is_refused(self) -> None:
+        """Only the character's own next-stage paths may be declared, by number or by name."""
+        actor, _ = _actor_with_account()
+        elsewhere = PathFactory(name="Elsewhere")
+        CharacterPathHistoryFactory(character=actor.sheet_data, path=PathFactory())
+        by_id = SetPathIntentAction().run(actor=actor, path_id=elsewhere.pk)
+        by_name = SetPathIntentAction().run(actor=actor, path="Elsewhere")
+        self.assertFalse(by_id.success)
+        # A web id with no label is quoted back as the id the client chose (shared binding).
+        self.assertEqual(by_id.message, f"'{elsewhere.pk}' not found.")
+        self.assertFalse(by_name.success)
+        self.assertEqual(by_name.message, "'Elsewhere' not found.")
         self.assertFalse(PathIntent.objects.filter(character_sheet=actor.sheet_data).exists())

@@ -4,27 +4,28 @@ Pure readers over ``ModifierSizeFraction``, ``ModifierValue``, ``ModifierLevelBa
 ``LevelTier`` and ``ModifierTaper``. Each reads a lane's rows through
 ``core.table_cache``: loaded once per process and again after a write to that table.
 
-A modifier's value is derived: its size's fraction times one level's width at the level
-it was applied at. A ``ModifierValue`` row at exactly that level and size overrides the
-derived number.
+A modifier's value is derived: a step of its size's fraction of a level, walked up the
+baseline table from the level it was applied at (a penalty walks down). A ``ModifierValue``
+row at exactly that level and size overrides the derived number.
 
 The baselines are the check ladder and the unit of every bonus (#5093): rank N starts at
 the level-N baseline total, and ``level_width`` is one level's worth of points. The
-baseline rows are dense (one per level); a level above the top row reuses the top row.
+baseline rows are dense (one per level) and read exactly: a level with no row raises, and
+nothing fills it in. Level 0 is 0 points, and a level below 0 mirrors its positive twin.
 
 A ``LevelTier`` row adds a jump of ``bonus_points`` to every level from its start level up
 (``tier_bonus``). It is added in full wherever a level's strength is read, and it does not
-change ``level_width``.
+change ``level_width``. Below level 0 a tier bonus is negated, like the baseline.
 """
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 from core.table_cache import cached_table_rows
-from world.checks.constants import ModifierLane, step_up
+from world.checks.constants import LANES_READ_FROM_LEVEL_ZERO, ModifierLane, step_up
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_models import (
     LevelTier,
@@ -45,35 +46,36 @@ class BaselineTable:
     levels: tuple[int, ...] = ()
     baselines: tuple[int, ...] = ()
 
-    def _index(self, level: int) -> int:
-        """The position of the row at ``level``, or of the highest row below it."""
-        index = bisect_right(self.levels, level) - 1
-        if index < 0:
-            msg = f"No {self.lane} level baseline at or below level {level}."
-            raise ModifierConfigError(msg)
-        return index
-
     def baseline(self, level: int) -> int:
-        """The typical total at ``level``: its row, else the highest row below it.
+        """The typical total at ``level``, read from the row authored at exactly that level.
 
-        Raises ``ModifierConfigError`` when no row sits at or below ``level``.
+        Level 0 is 0 points by definition, except on a lane staff author from level 0
+        (``LANES_READ_FROM_LEVEL_ZERO``: a thread starts at level 0 and earns perk points
+        there), which reads its row at 0. A level below 0 mirrors its positive twin: level
+        ``-n`` is ``-baseline(n)``. Raises ``ModifierConfigError`` when a level that is read
+        from a row has none of its own; nothing fills it in.
         """
-        return self.baselines[self._index(level)]
+        if level == 0 and self.lane not in LANES_READ_FROM_LEVEL_ZERO:
+            return 0
+        if level < 0:
+            return -self.baseline(-level)
+        index = bisect_left(self.levels, level)
+        if index == len(self.levels) or self.levels[index] != level:
+            msg = f"The {self.lane} lane has no level baseline row at level {level}."
+            raise ModifierConfigError(msg)
+        return self.baselines[index]
 
     def width(self, level: int) -> int:
         """One level's width at ``level``: the next level's baseline minus this one's.
 
-        At or above the top authored level, the top row's width: its baseline minus the
-        row below it. Raises ``ModifierConfigError`` when no row sits at or below
-        ``level``, or when the lane has a single row and so no width to read.
+        The width at ``-n`` equals the width at ``n``: the step read below zero is the one
+        leading away from zero. The top authored level has no width, because the step up from
+        it needs the next row; so does a level whose own row is missing. Raises
+        ``ModifierConfigError`` in both cases.
         """
-        index = self._index(level)
-        if index + 1 < len(self.levels):
-            return self.baseline(level + 1) - self.baselines[index]
-        if index == 0:
-            msg = f"The {self.lane} lane needs two level baseline rows to have a level width."
-            raise ModifierConfigError(msg)
-        return self.baselines[index] - self.baselines[index - 1]
+        if level < 0:
+            return self.width(-level)
+        return self.baseline(level + 1) - self.baseline(level)
 
 
 @dataclass(frozen=True)
@@ -90,8 +92,11 @@ class TierTable:
     def bonus(self, level: int) -> int:
         """The sum of ``bonus_points`` over every tier starting at or below ``level``.
 
-        0 when no tier starts at or below ``level`` (and so on a database with no tiers).
+        0 when no tier starts at or below ``level`` (and so on a database with no tiers). A
+        level below 0 mirrors its positive twin: ``bonus(-n) == -bonus(n)``.
         """
+        if level < 0:
+            return -self.bonus(-level)
         index = bisect_right(self.starts, level)
         return self.totals[index - 1] if index else 0
 
@@ -112,10 +117,12 @@ class ValueTable:
         """The modifier's magnitude at ``level`` and ``size``, or None when none is defined.
 
         The override row at exactly this level and size wins. Otherwise the size's
-        fraction times one level's width at ``level``, rounded half up, never below 1
-        while the fraction is nonzero. None when the size has no fraction and no override.
-        Raises ``ModifierConfigError`` when a fraction needs a width the lane's baseline
-        rows cannot give.
+        fraction is a step up the table from ``level``: the baseline ``fraction`` of a level
+        above, minus the baseline at ``level``, rounded half up, never below 1 while the
+        fraction is nonzero. A fraction of 1 or less is the fraction times one level's width;
+        a fraction above 1 keeps walking the rows and stays on the curve. None when the size
+        has no fraction and no override. Raises ``ModifierConfigError`` when the walk needs a
+        baseline row the lane does not have.
         """
         override = self.overrides.get((level, size))
         if override is not None:
@@ -123,40 +130,69 @@ class ValueTable:
         fraction = self.fractions.get(size)
         if fraction is None:
             return None
-        magnitude = round_half_up(fraction * self.baselines.width(level))
+        from world.checks.levels import baseline_at_level  # noqa: PLC0415 - levels imports us
+
+        rise = baseline_at_level(self.baselines, Decimal(level) + fraction) - Decimal(
+            self.baselines.baseline(level)
+        )
+        magnitude = round_half_up(rise)
         return max(1, magnitude) if fraction > 0 else magnitude
 
     def signed_value(self, authored_value: int, level: int | None, size: int | None) -> int | None:
         """The table's number for a sized modifier, signed like its authored row, or None.
 
-        The magnitude comes from ``value`` at ``level`` and ``size``; the authored value's
-        sign says bonus or penalty, so a debuff or a heavy-armour penalty stays a penalty,
-        and a small penalty never rounds to 0. None (keep the flat authored value) when
-        the source has no level or no size, its authored value is 0, or no override or
-        fraction covers the pair. Shared by every sized source on a lane: technique buffs
-        (#4594) and worn items (#4628).
+        A bonus is ``value`` at ``level`` and ``size``: the baseline the size's fraction of a
+        level above ``level``, minus the baseline at ``level``. A penalty walks the table down
+        instead: the baseline at ``level`` minus the baseline ``fraction`` of a level lower,
+        which may cross level 0 into the mirror. An override row at the exact level and size
+        gives either sign its magnitude. A penalty never rounds to 0 while the fraction is
+        nonzero. None (keep the flat authored value) when the source has no level or no size,
+        its authored value is 0, or no override or fraction covers the pair. Shared by every
+        sized source on a lane: technique buffs (#4594) and worn items (#4628). Raises
+        ``ModifierConfigError`` when the walk needs a baseline row the lane does not have.
         """
         if level is None or size is None or authored_value == 0:
             return None
-        magnitude = self.value(level, size)
-        if magnitude is None:
+        if authored_value > 0 or (level, size) in self.overrides:
+            magnitude = self.value(level, size)
+            if magnitude is None:
+                return None
+            return magnitude if authored_value > 0 else -magnitude
+        fraction = self.fractions.get(size)
+        if fraction is None:
             return None
-        return magnitude if authored_value > 0 else -magnitude
+        from world.checks.levels import baseline_at_level  # noqa: PLC0415 - levels imports us
+
+        drop = Decimal(self.baselines.baseline(level)) - baseline_at_level(
+            self.baselines, Decimal(level) - fraction
+        )
+        magnitude = round_half_up(drop)
+        return -max(1, magnitude) if fraction > 0 else -magnitude
 
     def vow_step(self, authored_value: int, level: int, size: int, tenths: int) -> int:
         """A vow's size step on a ``size`` modifier at the vow thread's ``level`` (#4747).
 
-        (fraction(step_up(size)) - fraction(size)) x width(level) x tenths / 10, rounded half
-        up and signed like the authored value, so a debuff's step is a further penalty. Read
-        from the fractions and the width alone, so an override row never changes it. 0 when
-        either size has no fraction, the size is the top anchor, or the authored value is 0.
+        The modifier moves ``tenths`` tenths of the way from its size's fraction to the next
+        size's, and the step is the points that move spans on the walked table: the baseline at
+        ``level`` plus the stepped fraction, minus the baseline at ``level`` plus the size's own
+        fraction. Rounded half up and signed like the authored value, so a debuff's step is a
+        further penalty. Read from the fractions and the baseline rows alone, so an override row
+        never changes it. 0 when either size has no fraction, the size is the top anchor, or the
+        authored value is 0. Raises ``ModifierConfigError`` when the walk needs a baseline row
+        the lane does not have.
         """
         next_size = step_up(size)
         stepped = self.fractions.get(next_size) if next_size is not None else None
         base = self.fractions.get(size)
         if stepped is None or base is None or authored_value == 0:
             return 0
-        step = round_half_up((stepped - base) * self.baselines.width(level) * tenths / 10)
+        from world.checks.levels import baseline_at_level  # noqa: PLC0415 - levels imports us
+
+        reached = base + (stepped - base) * Decimal(tenths) / Decimal(10)
+        rise = baseline_at_level(self.baselines, Decimal(level) + reached) - baseline_at_level(
+            self.baselines, Decimal(level) + base
+        )
+        step = round_half_up(rise)
         return step if authored_value > 0 else -step
 
 

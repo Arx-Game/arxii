@@ -23,10 +23,14 @@ value.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from world.areas.positioning.constants import CreatureTraversal, ReactionReach
-from world.areas.positioning.services import edge_crossing_cost
+from world.areas.positioning.constants import (
+    CreatureTraversal,
+    ReactionReach,
+)
+from world.areas.positioning.services import baseline_flight_level, edge_crossing_cost
 from world.mechanics.constants import CapabilitySourceType
 
 if TYPE_CHECKING:
@@ -152,6 +156,24 @@ def turn_movement_sources(objectdb: ObjectDB, way: str) -> list[MovementSource]:
         seen.add(key)
         found.append(ms)
     return found
+
+
+def flight_level_of(objectdb: ObjectDB) -> Decimal:
+    """How high she flies, on the check curve (#5350): the best effective level among the
+    capabilities of her sources that fly on her turn. A flier with no such source of her own
+    (she took flight by an effect) flies at the baseline level, ``baseline_flight_level()``."""
+    from world.conditions.models import CapabilityType  # noqa: PLC0415
+    from world.conditions.services import get_effective_capability_level  # noqa: PLC0415
+
+    sources = turn_movement_sources(objectdb, CreatureTraversal.FLIES)
+    if not sources:
+        return baseline_flight_level()
+    sheet = objectdb.sheet_data
+    capability_ids = {ms.source.capability_id for ms in sources}
+    return max(
+        get_effective_capability_level(sheet, CapabilityType.objects.get(pk=capability_id))
+        for capability_id in capability_ids
+    )
 
 
 def reach_for_strength(strength: int) -> str:

@@ -186,22 +186,22 @@ class SettlingByEmbracing(_TheAura):
     def test_nothing_settles_without_a_reflection(self) -> None:
         told = self.telnet(self.hobb, "aura settle anything")
 
-        self.assertIn("You have no reflections waiting.", told)
+        self.assertIn("'anything' not found.", told)
         self.assertEqual(self.abyssal_settled(self.hobb), 10)
         self.assertEqual(self.abyssal_settled(self.ysmay), 10)
 
     def test_the_old_accept_verb_and_endpoint_are_gone(self) -> None:
-        self.assertIn("Usage: aura", self.telnet(self.ysmay, "aura accept"))
+        self.assertIn("aura settle <offering>", self.telnet(self.ysmay, "aura accept"))
         aura = _aura_payload(self.api(self.account_of(self.ysmay)), self.ysmay)
         response = self.api(self.account_of(self.ysmay)).post(f"{AURAS}{aura['id']}/accept/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(self.abyssal_settled(self.ysmay), 10)
 
     def test_an_unknown_subverb_prints_the_usage(self) -> None:
-        self.assertIn("Usage: aura", self.telnet(self.ysmay, "aura frobnicate"))
+        self.assertIn("aura settle <offering>", self.telnet(self.ysmay, "aura frobnicate"))
 
     def test_the_old_drift_verb_is_gone(self) -> None:
-        self.assertNotIn("Usage: aura", self.telnet(self.ysmay, "drift"))
+        self.assertNotIn("aura settle <offering>", self.telnet(self.ysmay, "drift"))
         self.assertNotIn("unsettled", self.telnet(self.ysmay, "drift"))
 
 
@@ -251,7 +251,7 @@ class PullingWithANamedPayer(_BurningResonance):
         stranger = ResonanceFactory(name="Dusk", affinity=self.primal)
         for name in ("Nonesuch", stranger.name):
             told = self.cast(f"{self.thread.name}:{name}")
-            self.assertIn(f"You hold no resonance called '{name}'.", told)
+            self.assertIn(f"'{name}' not found.", told)
             self.assertNotIn("Traceback", told)
 
         self.assertEqual(self.balance(self.ysmay, self.veil), 10)
@@ -366,26 +366,28 @@ class ImbuingWithAResonance(JourneyCase):
         # A level from stored level 0 costs ten points: three points bank toward it.
         self.assertEqual((self.thread.level, self.thread.developed_points), (0, 3))
 
-    def test_a_stray_word_after_the_amount_is_ignored_and_resonance_still_reads(self) -> None:
-        told = self.imbue("amount=2 please resonance=ember")
-
-        self.assertIn("You complete the rite, imbuing Loom Strand.", told)
-        self.assertEqual(self.balance(self.ember), 10 - 2)
+    def test_a_stray_word_is_read_by_no_form_and_the_usage_is_shown(self) -> None:
+        usage = "thread imbue thread=<thread> [resonance=<resonance>] amount=<number>"
+        self.telnet(self.ysmay, "ritual Rite of Imbuing")
+        self.assertIn(usage, self.telnet(self.ysmay, "thread imbue amount=3 please"))
         self.assertEqual(self.balance(self.veil), 10)
-
-    def test_a_stray_word_after_the_amount_alone_still_takes_the_amount(self) -> None:
-        told = self.imbue("amount=3 please")
-
-        self.assertIn("You complete the rite, imbuing Loom Strand.", told)
-        self.assertEqual(self.balance(self.veil), 10 - 3)
         self.assertEqual(self.balance(self.ember), 10)
+
+    def test_a_missing_amount_or_thread_and_an_unknown_thread_are_the_shared_lines(self) -> None:
+        self.telnet(self.ysmay, "ritual Rite of Imbuing")
+        self.assertIn(
+            "'amount' must be a whole number of 1 or more.",
+            self.telnet(self.ysmay, f"thread imbue thread={self.thread.pk}"),
+        )
+        self.assertIn("Choose a target first.", self.telnet(self.ysmay, "thread imbue amount=1"))
+        self.assertIn(
+            "'99999' not found.", self.telnet(self.ysmay, "thread imbue thread=99999 amount=1")
+        )
 
     def test_a_named_resonance_she_does_not_hold_is_refused_in_words(self) -> None:
         told = self.imbue("amount=3 resonance=Nonesuch")
 
-        self.assertIn(
-            "You hold no resonance called 'Nonesuch'. Your resonances: Ember, Veil.", told
-        )
+        self.assertIn("'Nonesuch' not found.", told)
         self.assertEqual(self.balance(self.ember), 10)
         self.assertEqual(self.balance(self.veil), 10)
 
@@ -416,17 +418,15 @@ class ImbuingWithAResonance(JourneyCase):
         self.assertIn("Loom Strand", told)
 
     def test_a_threads_own_name_that_is_another_threads_anchor_name_is_refused(self) -> None:
-        gift_thread = self._gift_thread()
-        named = ThreadFactory(
+        self._gift_thread()
+        ThreadFactory(
             owner=self.sheet, resonance=self.ember, level=2, _trait_value=200, name="Flame"
         )
 
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
         told = strip_ansi(self.telnet(self.ysmay, "thread imbue thread=Flame amount=3"))
 
-        self.assertIn("More than one thread answers to 'Flame'", told)
-        self.assertIn(f"number {gift_thread.pk} is Veil", told)
-        self.assertIn(f"number {named.pk} is Ember", told)
+        self.assertIn("More than one match for 'Flame' (please narrow target):", told)
         self.assertEqual(self.balance(self.ember), 10)
         self.assertEqual(self.balance(self.veil), 10)
 
@@ -451,9 +451,9 @@ class ImbuingWithAResonance(JourneyCase):
             ThreadResonance.objects.get(thread=gift_thread, resonance=self.ember).amount, 3
         )
 
-    def test_a_name_two_anchors_share_is_refused_with_the_numbers(self) -> None:
-        first = self._gift_thread()
-        second = ThreadFactory(
+    def test_a_name_two_anchors_share_is_refused_with_the_numbered_list(self) -> None:
+        self._gift_thread()
+        ThreadFactory(
             owner=self.sheet,
             resonance=self.ember,
             target_trait=TraitFactory(name="Flame"),
@@ -464,9 +464,7 @@ class ImbuingWithAResonance(JourneyCase):
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
         told = strip_ansi(self.telnet(self.ysmay, "thread imbue thread=Flame amount=3"))
 
-        self.assertIn("More than one thread answers to 'Flame'", told)
-        self.assertIn(f"number {first.pk} is Veil", told)
-        self.assertIn(f"number {second.pk} is Ember", told)
+        self.assertIn("More than one match for 'Flame' (please narrow target):", told)
         self.assertEqual(self.balance(self.veil), 10)
 
     def test_threads_lists_the_mix_in_words(self) -> None:

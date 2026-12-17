@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import models
 
 from actions.base import Action
+from actions.errors import NOT_IN_ROOM_MESSAGE
+from actions.inputs.kinds import Choice, InputKind, Number, Target
+from actions.inputs.shapes import PersonSeen
 from actions.prerequisites import Prerequisite
-from actions.types import ActionContext, ActionResult, TargetType
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from world.scenes.constants import (
     ACTIVE_SCENE_ROUND_STATUSES,
     RoundStatus,
@@ -27,7 +31,6 @@ from world.scenes.round_services import (
 )
 
 # Repeated ActionResult failure messages, extracted to satisfy S1192.
-NOT_IN_A_ROOM_MESSAGE = "You are not in a room."
 NO_CHARACTER_SHEET_MESSAGE = "No character sheet found."
 NO_ACTIVE_ROUND_MESSAGE = "There is no active round here."
 
@@ -56,6 +59,7 @@ def _resolve_guard_and_ally(
     ally_name: str | None,
     ally_persona_id: object,
     no_ally_message: str,
+    ally_character: ObjectDB | None = None,
 ) -> tuple[SceneRoundParticipant, SceneRoundParticipant] | str:
     """The caller's and the ally's ACTIVE participants, or the refusal text (#1744, #4030).
 
@@ -66,7 +70,7 @@ def _resolve_guard_and_ally(
     """
     room = actor.db_location
     if room is None:
-        return NOT_IN_A_ROOM_MESSAGE
+        return NOT_IN_ROOM_MESSAGE
     scene_round = _active_round_for_room(room)
     if scene_round is None:
         return NO_ACTIVE_ROUND_MESSAGE
@@ -83,6 +87,33 @@ def _resolve_guard_and_ally(
     active_allies = SceneRoundParticipant.objects.filter(
         scene_round=scene_round, status=SceneRoundParticipantStatus.ACTIVE
     )
+    ally = _find_ally(
+        actor,
+        active_allies,
+        ally_name=ally_name,
+        ally_persona_id=ally_persona_id,
+        ally_character=ally_character,
+    )
+    if isinstance(ally, str):
+        return no_ally_message if ally == _NO_ALLY_NAMED else ally
+    return participant, ally
+
+
+_NO_ALLY_NAMED = ""
+
+
+def _find_ally(
+    actor: ObjectDB,
+    active_allies: Any,
+    *,
+    ally_name: str | None,
+    ally_persona_id: object,
+    ally_character: ObjectDB | None,
+) -> SceneRoundParticipant | str:
+    """The ACTIVE participant the ally is, or the refusal text (``_NO_ALLY_NAMED`` for none)."""
+    if ally_character is not None:
+        ally = active_allies.filter(character_sheet__character=ally_character).first()
+        return ally or "They aren't an active participant here."
     if ally_persona_id is not None:
         from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
 
@@ -92,11 +123,9 @@ def _resolve_guard_and_ally(
             if ally_character is not None
             else None
         )
-        if ally is None:
-            return "They aren't an active participant here."
-        return participant, ally
+        return ally or "They aren't an active participant here."
     if not ally_name:
-        return no_ally_message
+        return _NO_ALLY_NAMED
     from world.scenes.name_search import rows_named  # noqa: PLC0415
 
     named = rows_named(
@@ -105,10 +134,7 @@ def _resolve_guard_and_ally(
         ally_name,
         character=lambda row: row.character_sheet.character,
     )
-    ally = named[0] if named else None
-    if ally is None:
-        return f"No active ally named '{ally_name}' here."
-    return participant, ally
+    return named[0] if named else f"No active ally named '{ally_name}' here."
 
 
 @dataclass
@@ -130,6 +156,7 @@ class GuardAllyPrerequisite(Prerequisite):
             ally_name=kwargs.get("ally_name"),
             ally_persona_id=kwargs.get("target_persona_id"),
             no_ally_message=self.no_ally_message,
+            ally_character=character_of(kwargs.get("ally")),
         )
         if isinstance(resolved, str):
             return False, resolved
@@ -242,7 +269,7 @@ class StartRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -304,7 +331,7 @@ class SetRoundModeAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         scene = _Scene.objects.active_for_room(room).first()
         if scene is None:
@@ -364,7 +391,7 @@ class JoinRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -399,7 +426,7 @@ class LeaveRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -434,7 +461,7 @@ class EndRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         rnd = _active_round_for_room(room)
         if rnd is None:
@@ -470,7 +497,7 @@ class PassRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         if sheet is None:
             return ActionResult(success=False, message=NO_CHARACTER_SHEET_MESSAGE)
 
@@ -523,7 +550,7 @@ class ForceResolveRoundAction(Action):
         room = actor.location
 
         if room is None:
-            return ActionResult(success=False, message=NOT_IN_A_ROOM_MESSAGE)
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
         rnd = _active_round_for_room(room)
         if rnd is None:
@@ -540,6 +567,50 @@ SUCCOR_NO_ALLY_MESSAGE = "Succor requires an ally to shelter."
 INTERPOSE_NO_ALLY_MESSAGE = "Interpose requires an ally to guard."
 
 
+class RoundModeWord(models.TextChoices):
+    """The round modes a scene's owner may set by typing."""
+
+    OPEN = "open", "open"
+    POSE_ORDER = "pose_order", "pose order"
+    STRICT = "strict", "strict"
+
+
+class OnOff(models.TextChoices):
+    """A setting typed as on or off."""
+
+    ON = "on", "on"
+    OFF = "off", "off"
+
+
+@dataclass
+class SetSceneRoundAction(SetRoundModeAction):
+    """Change the mode and the knobs of the scene's round: the telnet verb, over the web's
+    ``set_round_mode``."""
+
+    key: str = "set_scene_round"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "mode": Choice(RoundModeWord, optional=True),
+        "quorum": Number(minimum=1, maximum=100, optional=True),
+        "cap": Number(minimum=1, optional=True),
+        "lock": Choice(OnOff, optional=True),
+    }
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        lock = kwargs.get("lock")
+        return SetRoundModeAction.execute(
+            self,
+            actor,
+            context,
+            mode=None if kwargs.get("mode") is None else RoundModeWord(kwargs["mode"]).value,
+            advance_quorum_pct=kwargs.get("quorum"),
+            max_actions_per_round=kwargs.get("cap"),
+            per_target_repeat_lock=None if lock is None else OnOff(lock) == OnOff.ON,
+        )
+
+
 @dataclass
 class SuccorSceneAction(Action):
     """Shelter a specific ally from environmental hazards in a non-combat scene round.
@@ -553,6 +624,10 @@ class SuccorSceneAction(Action):
     icon: str = "umbrella"
     category: str = "scene"
     target_type: TargetType = TargetType.SINGLE
+    # The web persona menu sends the ally as ``target_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(PersonSeen(), optional=True, kwarg_for_web="target_persona_id")
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [GuardAllyPrerequisite(no_ally_message=SUCCOR_NO_ALLY_MESSAGE)]
@@ -571,6 +646,7 @@ class SuccorSceneAction(Action):
             ally_name=ally_name,
             ally_persona_id=kwargs.get("target_persona_id"),
             no_ally_message=SUCCOR_NO_ALLY_MESSAGE,
+            ally_character=character_of(kwargs.get("ally")),
         )
         if isinstance(resolved, str):
             return ActionResult(success=False, message=resolved)
@@ -596,6 +672,10 @@ class InterposeSceneAction(Action):
     icon: str = "shield"
     category: str = "scene"
     target_type: TargetType = TargetType.SINGLE
+    # The web persona menu sends the ally as ``target_persona_id``.
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "ally": Target(PersonSeen(), optional=True, kwarg_for_web="target_persona_id")
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [GuardAllyPrerequisite(no_ally_message=INTERPOSE_NO_ALLY_MESSAGE)]
@@ -614,6 +694,7 @@ class InterposeSceneAction(Action):
             ally_name=ally_name,
             ally_persona_id=kwargs.get("target_persona_id"),
             no_ally_message=INTERPOSE_NO_ALLY_MESSAGE,
+            ally_character=character_of(kwargs.get("ally")),
         )
         if isinstance(resolved, str):
             return ActionResult(success=False, message=resolved)
@@ -623,3 +704,23 @@ class InterposeSceneAction(Action):
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
         return ActionResult(success=True, message="You ready yourself to guard your ally.")
+
+
+@dataclass
+class SuccorAllyAction(SuccorSceneAction):
+    """Shelter an ally who is here from a hazard this round: the telnet verb, over
+    ``scene_succor``."""
+
+    key: str = "succor_ally"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"ally": Target(PersonSeen())}
+
+
+@dataclass
+class InterposeForAllyAction(InterposeSceneAction):
+    """Guard an ally who is here from sudden harm this round: the telnet verb, over
+    ``scene_interpose``."""
+
+    key: str = "interpose_for_ally"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"ally": Target(PersonSeen())}

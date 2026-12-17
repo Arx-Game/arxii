@@ -50,6 +50,12 @@ def _run(cmd_cls: type, caller: object, args: str = "") -> object:
     return cmd
 
 
+def _said(char: object) -> str:
+    """The text of the last message sent to ``char``: a failure goes out as ``(text, options)``."""
+    sent = next(call.args[0] for call in reversed(char.msg.call_args_list) if call.args)
+    return sent[0] if isinstance(sent, tuple) else sent
+
+
 def _setup_durance_participants(path):
     """Return (officiant_char, officiant_sheet, inductee_char, inductee_sheet, inductee_class).
 
@@ -150,7 +156,7 @@ class DuranceAutoFireOnJoinTests(TestCase):
         )
 
         # Caller received a completion message (not the normal "joined" message).
-        msg_text = self.inductee_char.msg.call_args[0][0]
+        msg_text = _said(self.inductee_char)
         self.assertNotIn("You have joined", msg_text)
         self.assertIn(str(self.session_pk), msg_text)
 
@@ -160,7 +166,7 @@ class DuranceAutoFireOnJoinTests(TestCase):
             cmd = _run(CmdRitual, self.inductee_char, f"join {self.session_pk}")
             cmd.func()
 
-        msg_text = self.inductee_char.msg.call_args[0][0]
+        msg_text = _said(self.inductee_char)
         self.assertIn("Requires 50 Legend", msg_text)
 
 
@@ -199,7 +205,7 @@ class NonSiteDuranceJoinFallsThrough(TestCase):
         # Session still exists — no auto-fire fired it.
         self.assertTrue(RitualSession.objects.filter(pk=self.session.pk).exists())
 
-        msg_text = self.inductee_char.msg.call_args[0][0]
+        msg_text = _said(self.inductee_char)
         self.assertIn("joined", msg_text.lower())
 
 
@@ -256,7 +262,7 @@ class DuranceSiteOfficiantPlainDraftNoAutoFireTests(TestCase):
         # Session must still exist (no auto-fire fired it).
         self.assertTrue(RitualSession.objects.filter(pk=self.session.pk).exists())
 
-        msg_text = self.inductee_char.msg.call_args[0][0]
+        msg_text = _said(self.inductee_char)
         self.assertIn("joined", msg_text.lower())
 
     def test_no_class_level_advancement_written_on_plain_join(self) -> None:
@@ -312,7 +318,7 @@ class DuranceHandleFireAdvancementErrorTests(TestCase):
             cmd = _run(CmdRitual, self.officiant_char, f"fire {self.session_pk}")
             cmd.func()
 
-        msg_text = self.officiant_char.msg.call_args[0][0]
+        msg_text = _said(self.officiant_char)
         self.assertIn("Requires 50 Legend", msg_text)
 
     def test_fire_multiple_failed_reasons_joined_with_semicolon(self) -> None:
@@ -322,7 +328,7 @@ class DuranceHandleFireAdvancementErrorTests(TestCase):
             cmd = _run(CmdRitual, self.officiant_char, f"fire {self.session_pk}")
             cmd.func()
 
-        msg_text = self.officiant_char.msg.call_args[0][0]
+        msg_text = _said(self.officiant_char)
         self.assertIn("Requires 50 Legend", msg_text)
         self.assertIn("Must complete training", msg_text)
         self.assertIn(";", msg_text)

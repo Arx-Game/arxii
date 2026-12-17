@@ -116,6 +116,8 @@ character's real state rather than a marker on `PullActionContext`. The paid pul
 `_anchor_in_action` is deliberately unchanged and still treats an organization thread as
 always involved, because a pull is paid for and the character chooses it.
 
+*Superseded in part by ADR-5350-B (2026-12-15):* power no longer doubles a value. A grant's `base_value` is authored in check points and read as the level those points reach, power adds `sensitivity * power / power_per_level` levels, and the result is read back as check points (`grant_points_from_power`, `capability_levels_from_power`). `apply_capability_curve` and `power_per_doubling` are retired; the column stays for one release (ADR-5350-H). The rules about whose power is read (D4, D6) are unchanged.
+
 > Status: accepted · Source: issue #2708 (should technique/capability grants scale with
 > power); builds on ADR-0164 (capability value ladder + emergent blocking), ADR-0034
 > (grant individuation by MAX); relates to ADR-0144 (one-oracle merge, #2504); supersedes

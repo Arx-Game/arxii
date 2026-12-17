@@ -13,6 +13,10 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 - The attacker gathers a damage level: the level its own check rating reaches, the
   technique's `damage_size`, the equipped weapon's level and every boost (pulls, kindling,
   burned resonance, covenant and charge terms).
+  The rating is turned into a level once (`attacker_base_level`, which a heal's level shares). A
+  check ladder with no rows, or a rating past its top row, raises `ModifierConfigError`, never
+  reads level 0: `Action.run` logs it and refuses in the shared line, and the Required content
+  probe lists the row above the highest level a character holds.
 - A hit has one damage level however many damage parts it has. The base, the boosts and the size
   of every part count once (`DamageGatherer.levels`), the damage is read from that range once,
   and each part takes the slice its own size earns. A part keeps its own damage type, so it meets
@@ -30,8 +34,16 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
   damage-type resistance a creature's conditions carry (a vulnerability is negative) and a
   character's gift-thread resistance are points. `resistance_levels` turns them into a signed
   share of a level at the holder's own level width (`points_to_level_share`), so the same
-  number counts for less against a higher level. An opponent's `soak_value` (and its boss phase's)
-  becomes a share of a level the same way. Nothing subtracts a resistance or a soak from the
+  number counts for less against a higher level. A resistance the check ladder cannot place (no
+  baseline rows, or points past the top authored level) raises `ModifierConfigError`, never reads 0:
+  `Action.run` logs it and answers with the shared "cannot be done now" line, and the Required
+  content probe for the check level baselines lists the largest authored resistance the ladder
+  ends before. A page read (the combat detail, the vitals page) answers 200 instead: it logs the
+  same line once and reports the status as `unknown` (`derive_status_for_a_page`). An opponent's `soak_value` (and its boss phase's)
+  becomes a share of a level the same way, and so do the points a condition adds on the
+  toughness check type and the level points of a character's own level: each raises
+  `ModifierConfigError` where the ladder cannot place them, and the probe lists the largest soak and
+  toughness condition the ladder ends before. Nothing subtracts a resistance or a soak from the
   damage afterwards.
 
 The three authored effect fields are read as levels (#5424). `ignores_soak` gives the hit no

@@ -321,7 +321,7 @@ class AGmKindlingByHand(_KindledField):
     def test_only_the_scenes_gm_may_kindle(self) -> None:
         told = self.telnet(self.tomas, "stage kindle Mira=Fury")
 
-        self.assertIn("Only the scene's GM, owner, or staff may kindle a resonance.", told)
+        self.assertIn("You are not able to do that.", told)
         self.assertFalse(Kindling.objects.exists())
 
     def test_a_resonance_the_character_does_not_hold_is_refused(self) -> None:
@@ -329,7 +329,7 @@ class AGmKindlingByHand(_KindledField):
 
         told = self.telnet(self.gm, "stage kindle Mira=Wonder")
 
-        self.assertIn("They do not hold that resonance.", told)
+        self.assertIn("'Wonder' not found.", told)
         self.assertFalse(Kindling.objects.exists())
 
     def test_the_web_stage_tab_lists_what_she_holds_and_kindles_by_id(self) -> None:
@@ -348,8 +348,7 @@ class AGmKindlingByHand(_KindledField):
             self.gm,
             "stage_kindle",
             target_id=self.mira.pk,
-            resonance=str(self.mercy.pk),
-            strength="2",
+            kindle={"resonance_id": self.mercy.pk, "strength_id": 2},
         )
 
         self.assertTrue(done.detail.success, done.detail.message)
@@ -360,6 +359,27 @@ class AGmKindlingByHand(_KindledField):
             [{"resonance_id": self.mercy.pk, "strength": 2, "by_viewer": True}],
         )
 
+    def test_the_stage_tab_sends_the_resonance_and_the_strength_as_two_keys(self) -> None:
+        """The Stage tab's payload is ``resonance`` and ``strength`` (as text) beside the target;
+        each binds as the pair's half it is, and a strength left out is the weakest."""
+        done = self.web(
+            self.gm,
+            "stage_kindle",
+            target_id=self.mira.pk,
+            resonance=str(self.mercy.pk),
+            strength="2",
+        )
+
+        self.assertTrue(done.detail.success, done.detail.message)
+        self.assertEqual(self.mira_strength(self.mercy), 2)
+
+        bare = self.web(
+            self.gm, "stage_kindle", target_id=self.mira.pk, resonance=str(self.fury.pk)
+        )
+
+        self.assertTrue(bare.detail.success, bare.detail.message)
+        self.assertEqual(self.mira_strength(self.fury), 1)
+
     def test_the_stage_list_reads_only_characters_in_the_gms_room(self) -> None:
         elsewhere = self.make_player("Wren", room=self.make_room("The Ford"))
         CharacterResonanceFactory(character_sheet=elsewhere.sheet_data, resonance=self.fury)
@@ -369,4 +389,4 @@ class AGmKindlingByHand(_KindledField):
 
         for refused in (away, junk):
             self.assertFalse(refused.detail.success)
-            self.assertEqual(refused.detail.message, "Whose resonance? Name a character here.")
+            self.assertEqual(refused.detail.message, "That is not a valid target.")

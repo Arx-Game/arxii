@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.table_cache import TableCachedModel
 from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.locations.constants import (
     HolderType,
@@ -104,7 +105,9 @@ class LocationValueOverride(DiscriminatorMixin, SharedMemoryModel):
         related_name="cascade_overrides",
     )
     value = models.IntegerField(
-        help_text=("The absolute value asserted at this level. Final read clamps to STAT_CLAMPS."),
+        help_text=(
+            "The absolute value asserted at this level. Final read clamps to the stat's bounds row."
+        ),
     )
     last_updated = models.DateTimeField(auto_now=True)
 
@@ -327,6 +330,80 @@ class LocationValueModifier(DiscriminatorMixin, SharedMemoryModel):
     def __str__(self) -> str:
         target = self.get_active_target_name()
         return f"Modifier {self.stat_key}+{self.value} @ {target}"
+
+
+class LocationStatBound(TableCachedModel, SharedMemoryModel):
+    """The inclusive range a stat's final cascade-resolved value is held to (#5350).
+
+    One row per stat. A stat with no row is a configuration error, not unbounded. Lighting is
+    signed and symmetric around 0; the other stats are non-negative, and a minimum of 0 is
+    what keeps a counter from ever harming (#1514). The numbers are placeholders that staff
+    tune.
+    """
+
+    stat_key = models.CharField(
+        max_length=20,
+        choices=StatKey.choices,
+        unique=True,
+        help_text="The stat these bounds hold.",
+    )
+    minimum = models.IntegerField(help_text="The lowest value the stat can read (inclusive).")
+    maximum = models.IntegerField(help_text="The highest value the stat can read (inclusive).")
+
+    class Meta:
+        ordering = ["stat_key"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(minimum__lte=models.F("maximum")),
+                name="locationstatbound_minimum_lte_maximum",
+            ),
+        ]
+        verbose_name = "Location stat bound"
+        verbose_name_plural = "Location stat bounds"
+
+    def __str__(self) -> str:
+        return f"{self.stat_key}: {self.minimum} to {self.maximum}"
+
+
+class LightingCapabilityEffect(SharedMemoryModel):
+    """How much one felt lighting level lowers or raises a capability (#5350).
+
+    A room's felt lighting (the lighting stat, signed and symmetric around 0) moves each
+    capability that has a row here by ``level_tenths`` of a level: dim light takes half a
+    level off sight, pitch dark takes all of it, and a blinding glare can take it from a
+    sense that has a row at that lighting. A capability or lighting with no row is not
+    moved. Staff author the rows; the numbers are placeholders that staff tune.
+    """
+
+    lighting = models.SmallIntegerField(
+        help_text="The felt lighting this row applies at (the lighting stat's value).",
+    )
+    capability = models.ForeignKey(
+        "arxii.CapabilityType",
+        on_delete=models.CASCADE,
+        related_name="lighting_effects",
+        help_text="The capability this lighting moves.",
+    )
+    level_tenths = models.SmallIntegerField(
+        help_text=(
+            "How far the lighting moves the capability, in tenths of a level on the check "
+            "curve. Negative lowers it (-5 is half a level); positive raises it."
+        ),
+    )
+
+    class Meta:
+        ordering = ["lighting", "capability"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lighting", "capability"],
+                name="lightingcapabilityeffect_unique_lighting_capability",
+            ),
+        ]
+        verbose_name = "Lighting capability effect"
+        verbose_name_plural = "Lighting capability effects"
+
+    def __str__(self) -> str:
+        return f"lighting {self.lighting}: {self.capability} {self.level_tenths:+d}"
 
 
 class LocationOwnership(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):

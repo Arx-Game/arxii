@@ -101,8 +101,9 @@ def _resolve_soul_tether_role(token: str) -> str:
 class SoulTetherAdapter(RitualDraftAdapter):
     """Adapter for the soul-tether BILATERAL session ritual.
 
-    Translates ``role=``, ``resonance=`` and ``sineater_resonance=`` tokens into the
-    ``draft_session`` kwargs that ``accept_soul_tether_via_session`` expects.
+    Translates ``role=``, ``resonance=`` and ``channel=`` tokens (the resonance the Sineater's
+    own thread channels) into the ``draft_session`` kwargs that
+    ``accept_soul_tether_via_session`` expects.
     """
 
     def parse_draft(self, *, kwargs: dict[str, str], caller: Any) -> DraftParse:
@@ -126,7 +127,7 @@ class SoulTetherAdapter(RitualDraftAdapter):
                 msg = f"No resonance named '{resonance_name}'."
                 raise CommandError(msg)
             session_kwargs[_SESSION_RESONANCE_ID_KEY] = resonance.pk
-        sineater_resonance_token = kwargs.get("sineater_resonance", "")
+        sineater_resonance_token = kwargs.get("channel", "")
         if sineater_resonance_token:
             sineater_resonance_name = sineater_resonance_token.strip()
             sineater_resonance = Resonance.objects.filter(

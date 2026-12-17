@@ -129,19 +129,23 @@ def _capability_effect_rows(
 ) -> list[PayloadValuation]:
     """One row per ``ConditionCapabilityEffect`` on *template* (#3390).
 
-    magnitude = ``effect.value * (at_severity if effect.scales_with_severity else 1)``;
+    magnitude = the effect's ``level_tenths``, times ``at_severity`` when it scales with
+    severity, read as check points on the CHECK curve (#5350);
     priced by multiplying that magnitude against the effect's capability's own
     DE-per-point (``capability_power_eval.evaluate_capability``) — an ESTIMATE
     compounding two documented estimates, labeled as such in ``detail``.
     """
     from world.conditions.models import ConditionCapabilityEffect  # noqa: PLC0415
+    from world.conditions.services import capability_points_for_tenths  # noqa: PLC0415
 
     effects = list(
         ConditionCapabilityEffect.objects.filter(condition=template).select_related("capability")
     )
     rows: list[PayloadValuation] = []
     for effect in effects:
-        magnitude = effect.value * (at_severity if effect.scales_with_severity else 1)
+        magnitude = capability_points_for_tenths(
+            effect.level_tenths * (at_severity if effect.scales_with_severity else 1)
+        )
         cap_report = capability_power_eval.evaluate_capability(
             effect.capability, context=context, reference=reference
         )
