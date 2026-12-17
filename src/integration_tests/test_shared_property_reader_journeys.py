@@ -215,9 +215,7 @@ class _OnePropertyReaderScenes:
 
     def test_a_condition_stage_grants_through_its_template_visibility(self) -> None:
         gate = self.a_gate()
-        template = ConditionTemplateFactory(
-            name="Rising blood", has_progression=True, is_visible_to_others=False
-        )
+        template = ConditionTemplateFactory(name="Rising blood", is_visible_to_others=False)
         stage = ConditionStageFactory(condition=template, stage_order=1)
         stage.properties.add(self.noble)
         ConditionInstanceFactory(target=gate, condition=template, current_stage=stage)
@@ -379,9 +377,7 @@ class OnePropertyReader(_OnePropertyReaderScenes, SeededLevelLadderMixin, Journe
 
     def test_a_property_added_to_a_condition_stage_through_its_admin_is_seen(self) -> None:
         gate = self.a_gate()
-        template = ConditionTemplateFactory(
-            name="Rising blood", has_progression=True, is_visible_to_others=False
-        )
+        template = ConditionTemplateFactory(name="Rising blood", is_visible_to_others=False)
         stage = ConditionStageFactory(condition=template, stage_order=1)
         ConditionInstanceFactory(target=gate, condition=template, current_stage=stage)
         self.assertEqual(read_property(gate, self.noble), NO_PROPERTY)
