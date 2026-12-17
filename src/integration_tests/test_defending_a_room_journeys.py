@@ -11,7 +11,7 @@ from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
 from world.combat.models import CombatParticipant
-from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.factories import ConditionTemplateFactory
 from world.currency.services import get_or_create_purse
 from world.locations.constants import LocationRole
 from world.locations.factories import LocationTenancyFactory
@@ -138,12 +138,8 @@ class DefendingARoom(WatchhouseCase):
 
     def test_a_ward_names_a_resonance_and_may_react_with_a_harmful_condition(self) -> None:
         resonance = ResonanceFactory(name="Wrath")
-        burning = ConditionTemplateFactory(
-            name="Burning", category=ConditionCategoryFactory(is_negative=True)
-        )
-        ConditionTemplateFactory(
-            name="Empowered", category=ConditionCategoryFactory(is_negative=False)
-        )
+        burning = ConditionTemplateFactory(name="Burning", is_negative=True)
+        ConditionTemplateFactory(name="Empowered", is_negative=False)
         self.assertIn("Choose a target first.", self.telnet(self.ysmay, "defense install ward"))
         self.assertIn(
             "'Nonexistent' not found.",
@@ -154,7 +150,7 @@ class DefendingARoom(WatchhouseCase):
             self.telnet(self.ysmay, "defense install ward resonance=Wrath condition=Phantom"),
         )
         self.assertIn(
-            "That is not a valid target.",
+            "That is not a valid target. Empowered is not harmful.",
             self.telnet(self.ysmay, "defense install ward resonance=Wrath condition=Empowered"),
         )
         self.assertFalse(Project.objects.exists())

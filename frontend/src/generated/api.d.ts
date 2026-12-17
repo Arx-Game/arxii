@@ -33929,8 +33929,6 @@ export interface components {
       readonly id: number;
       readonly name: string;
       readonly description: string;
-      /** @description Are conditions in this category generally harmful? */
-      readonly is_negative: boolean;
       readonly display_order: number;
     };
     /** @description One condition a technique applies or strips (#2898). */
@@ -34053,6 +34051,7 @@ export interface components {
       readonly name: string;
       readonly category: number;
       readonly category_name: string;
+      /** @description Is this condition harmful to its bearer? */
       readonly is_negative: boolean;
       readonly description: string;
       /** @description Narrative description shown to the affected player */
@@ -34087,6 +34086,7 @@ export interface components {
       readonly name: string;
       readonly category: number;
       readonly category_name: string;
+      /** @description Is this condition harmful to its bearer? */
       readonly is_negative: boolean;
       readonly description: string;
       /** @description Narrative description shown to the affected player */

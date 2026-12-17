@@ -528,7 +528,7 @@ class WebPayloadContract:
         resonance_id, reaction_condition_id, reaction_damage_amount}``."""
         self._owner_of_the_room()
         resonance = ResonanceFactory()
-        burn = ConditionTemplateFactory(category=ConditionCategoryFactory(is_negative=True))
+        burn = ConditionTemplateFactory(is_negative=True)
         response = self._rest_post(
             self.ysmay,
             "/api/room-features/defenses/install/",

@@ -68,11 +68,13 @@ class GetActiveConditionsTest(TestCase):
         cls.target = ObjectDBFactory(db_key="TestTarget")
 
         CharacterSheetFactory(character=cls.target)
-        cls.category1 = ConditionCategoryFactory(name="debuff", is_negative=True)
-        cls.category2 = ConditionCategoryFactory(name="buff", is_negative=False)
+        cls.category1 = ConditionCategoryFactory(name="debuff")
+        cls.category2 = ConditionCategoryFactory(name="buff")
 
         cls.condition1 = ConditionTemplateFactory(name="burning", category=cls.category1)
-        cls.condition2 = ConditionTemplateFactory(name="empowered", category=cls.category2)
+        cls.condition2 = ConditionTemplateFactory(
+            name="empowered", category=cls.category2, is_negative=False
+        )
 
     def test_get_active_conditions_empty(self):
         """Test getting conditions when none exist."""
@@ -1097,11 +1099,13 @@ class ClearAllConditionsTest(TestCase):
         cls.target = ObjectDBFactory(db_key="TestTarget")
 
         CharacterSheetFactory(character=cls.target)
-        cls.debuff_category = ConditionCategoryFactory(name="debuff", is_negative=True)
-        cls.buff_category = ConditionCategoryFactory(name="buff", is_negative=False)
+        cls.debuff_category = ConditionCategoryFactory(name="debuff")
+        cls.buff_category = ConditionCategoryFactory(name="buff")
 
         cls.debuff = ConditionTemplateFactory(name="weakened", category=cls.debuff_category)
-        cls.buff = ConditionTemplateFactory(name="empowered", category=cls.buff_category)
+        cls.buff = ConditionTemplateFactory(
+            name="empowered", category=cls.buff_category, is_negative=False
+        )
 
     def test_clear_all_conditions(self):
         """Test clearing all conditions."""

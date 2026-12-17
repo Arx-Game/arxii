@@ -112,7 +112,6 @@ def ensure_defend_content() -> None:
         name="Defensive",
         defaults={
             "description": "Protective conditions granted by allies.",
-            "is_negative": False,
             "display_order": 10,
         },
     )
@@ -124,6 +123,7 @@ def ensure_defend_content() -> None:
                 "Halves incoming damage while the condition persists."
             ),
             "category": condition_category,
+            "is_negative": False,
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
             "max_stacks": 1,

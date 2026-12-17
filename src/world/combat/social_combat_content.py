@@ -196,7 +196,6 @@ def _ensure_inspired_condition() -> ConditionTemplate | None:
         ConditionCategory,
         {
             "description": "Rallying and inspirational effects that bolster allies.",
-            "is_negative": False,
             "alters_behavior": False,
         },
         name="Inspiration",
@@ -205,6 +204,7 @@ def _ensure_inspired_condition() -> ConditionTemplate | None:
         ConditionTemplate,
         {
             "category": category,
+            "is_negative": False,
             "description": "Inspired by an ally's rallying words; the next action lands harder.",
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
@@ -231,7 +231,6 @@ def _ensure_social_strain_conditions() -> tuple[ConditionTemplate | None, Condit
         ConditionCategory,
         {
             "description": _PLACEHOLDER_TEXT,
-            "is_negative": True,
             "alters_behavior": False,
             "self_shakeable": True,
         },

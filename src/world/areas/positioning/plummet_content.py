@@ -72,7 +72,6 @@ def _ensure_falling_category() -> ConditionCategory | None:
         ConditionCategory,
         {
             "description": "Uncontrolled descent through the air toward an impact.",
-            "is_negative": True,
         },
         name=FALLING_CATEGORY_NAME,
     )

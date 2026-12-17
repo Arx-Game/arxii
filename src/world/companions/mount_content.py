@@ -33,7 +33,6 @@ def ensure_mount_conditions() -> None:
         name="Mount State",
         defaults={
             "description": "Conditions describing a character's mount-riding state.",
-            "is_negative": False,
             "display_order": 50,
         },
     )
@@ -45,6 +44,7 @@ def ensure_mount_conditions() -> None:
                 "passive check bonuses."
             ),
             "category": category,
+            "is_negative": False,
             "default_duration_type": DurationType.PERMANENT,
             "default_duration_value": 0,
             "max_stacks": 1,
@@ -56,6 +56,7 @@ def ensure_mount_conditions() -> None:
         defaults={
             "description": "Thrown from the saddle in a joust. Forces an immediate dismount.",
             "category": category,
+            "is_negative": False,
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 1,
             "max_stacks": 1,

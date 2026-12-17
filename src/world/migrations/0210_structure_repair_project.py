@@ -7,7 +7,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0206_things_as_damage_targets"),
+        ("arxii", "0209_things_as_damage_targets"),
     ]
 
     operations = [

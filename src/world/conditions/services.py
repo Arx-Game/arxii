@@ -1094,7 +1094,7 @@ def _send_condition_line(instance: ConditionInstance, line: str) -> None:
         or instance.place_scene_id is not None
     ):
         return
-    negative = instance.condition.category.is_negative
+    negative = instance.condition.is_negative
     tone = PLACE_LINE_BAD_TONE if negative else PLACE_LINE_GOOD_TONE
     instance.target.msg(condition_change_message(line, tone=tone))
 
@@ -4251,7 +4251,10 @@ def _advance_stage(instance: ConditionInstance, result: RoundTickResult) -> bool
     """Count the instance's current stage down a round, advancing it when it runs out.
 
     A progressive condition with no stage left to reach simply stops counting and
-    stays at its final stage. Returns whether the instance entered a new stage.
+    stays at its final stage. So does one whose next stage has a severity threshold
+    (#5566): that stage is entered when severity reaches it
+    (``_new_stage_for_severity``), never by the timer on the row before it. Returns
+    whether the instance entered a new stage.
     """
     if instance.stage_rounds_remaining is None:
         return False
@@ -4259,7 +4262,7 @@ def _advance_stage(instance: ConditionInstance, result: RoundTickResult) -> bool
     if instance.stage_rounds_remaining > 0:
         return False
     next_stage = _get_next_stage(instance)
-    if next_stage is None:
+    if next_stage is None or next_stage.severity_threshold is not None:
         instance.stage_rounds_remaining = None
         return False
     instance.current_stage = next_stage
@@ -4415,7 +4418,7 @@ def clear_all_conditions(
     qs = ConditionInstance.objects.filter(target=target)
 
     if only_negative:
-        qs = qs.filter(condition__category__is_negative=True)
+        qs = qs.filter(condition__is_negative=True)
 
     if only_category:
         qs = qs.filter(condition__category=only_category)
@@ -7249,7 +7252,6 @@ def _ensure_poison_category() -> ConditionCategory:
         name=POISON_CATEGORY_NAME,
         defaults={
             "description": "Toxins and venoms that linger and harm over time.",
-            "is_negative": True,
         },
     )
     return obj

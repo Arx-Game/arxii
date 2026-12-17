@@ -7513,7 +7513,7 @@ registering a service strategy + per-kind details model.
     services.py`); reserve hitting 0 sets `lapsed_at` (ward stops reacting, but is
     never dissolved by lapsing alone — a lapsed ward can be refunded). Reaction is
     **deterministic, not a CheckType roll** (Decision 5): applies `reaction_condition`
-    (FK to `conditions.ConditionTemplate`, filtered to `ConditionCategory.is_negative=True`
+    (FK to `conditions.ConditionTemplate`, filtered to `ConditionTemplate.is_negative=True`
     at install time per #2280) and/or `reaction_damage_amount` to an
     unauthorized entrant. Both fields are set at install/upgrade time through
     `StartDefenseInstallationAction` (kwargs `reaction_condition`/`reaction_condition_id`
@@ -7538,8 +7538,8 @@ registering a service strategy + per-kind details model.
     `defense upgrade` / `defense fund`) through the same seam. Ward installs
     accept optional `condition=<name>` (telnet) / `reaction_condition_id` (web)
     and `damage=<n>` / `reaction_damage_amount` kwargs (#2280) to configure the
-    ward's reaction at install time; the condition must be from a harmful
-    (`is_negative=True`) category.
+    ward's reaction at install time; the condition must be a harmful
+    (`is_negative=True`) one.
 
 ### Boards (player-postable bulletin boards - #3286)
 The IC read/write layer the Notice Board room feature and org pages were

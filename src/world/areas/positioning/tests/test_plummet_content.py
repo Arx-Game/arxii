@@ -38,7 +38,7 @@ class EnsureFallContentTests(TestCase):
     def test_seeds_falling_category(self):
         ensure_fall_content()
         category = ConditionCategory.objects.get(name=FALLING_CATEGORY_NAME)
-        self.assertTrue(category.is_negative)
+        self.assertTrue(all(condition.is_negative for condition in category.conditions.all()))
 
     def test_seeds_plummeting_condition_non_progressive(self):
         ensure_fall_content()

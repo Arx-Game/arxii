@@ -162,7 +162,6 @@ class ClashContent:
             name="Clash (Test)",
             defaults={
                 "description": "Conditions seeded for clash integration tests.",
-                "is_negative": True,
                 "display_order": 99,
             },
         )

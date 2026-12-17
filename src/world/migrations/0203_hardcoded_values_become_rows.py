@@ -7,7 +7,7 @@ import core.table_cache
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0199_remove_condition_flags"),
+        ("arxii", "0202_remove_condition_category_is_negative"),
     ]
 
     operations = [

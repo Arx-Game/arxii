@@ -817,7 +817,7 @@ class DefenseProgressionDetails(SharedMemoryModel):
         related_name="defense_progression_projects",
         help_text=(
             "Optional ward reaction condition (ROOM_WARD installs only). "
-            "Must be from a ConditionCategory with is_negative=True."
+            "Must be a ConditionTemplate with is_negative=True."
         ),
     )
     reaction_damage_amount = models.PositiveIntegerField(

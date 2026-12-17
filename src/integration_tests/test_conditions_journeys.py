@@ -10,8 +10,10 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.test import override_settings, tag
+from django.urls import reverse
 
-from integration_tests.harness import JourneyCase
+from evennia_extensions.models import RoomProfile
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import ConsequenceEffect
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
@@ -37,15 +39,18 @@ from world.conditions.services import (
 )
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
+from world.locations.services import transfer_ownership
 from world.magic.factories import (
     BerserkConditionTemplateFactory,
     CharacterAnimaFactory,
+    ResonanceFactory,
     RestoreToSenseActionTemplateFactory,
     ensure_conversion_pairs,
 )
+from world.room_features.models import DefenseProgressionDetails
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
 from world.seeds.game_content.social import SocialContent
 from world.traits.factories import CheckSystemSetupFactory
@@ -804,3 +809,106 @@ class BreathingUnderwater(SeededLevelLadderMixin, JourneyCase):
 
         self.assertTrue(has_condition(self.hobb, self.drowning))
         self.assertTrue(has_condition(self.ysmay, self.drowning))
+
+
+class OneCategoryHoldsAHelpAndAHarm(JourneyCase):
+    """Ysmay is steadied by a draught and has an ague, both filed under one category (#5568).
+
+    Helpful or harmful is each condition's own tick. Her conditions list shows the steadiness
+    as helpful and the ague as harmful, and the ward she sets on her own room takes the
+    ague as its reaction and refuses the steadiness.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Stillroom")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        sheet = self.ysmay.sheet_data
+        sheet.active_persona = PersonaFactory(character_sheet=sheet)
+        sheet.save(update_fields=["active_persona"])
+        room_profile, _ = RoomProfile.objects.get_or_create(objectdb=self.room)
+        transfer_ownership(room_profile=room_profile, to_persona=sheet.active_persona)
+        ResonanceFactory(name="Stillness")
+        apothecary = ConditionCategoryFactory(name="Apothecary")
+        draught = ConditionTemplateFactory(
+            name="Steadiness", category=apothecary, is_negative=False
+        )
+        cough = ConditionTemplateFactory(name="Ague", category=apothecary, is_negative=True)
+        ConditionInstanceFactory(target=self.ysmay, condition=draught)
+        ConditionInstanceFactory(target=self.ysmay, condition=cough)
+
+    def rows(self) -> dict[str, dict]:
+        """Ysmay's own conditions as her conditions list sends them to the web, by name."""
+        response = self.api(self.account_of(self.ysmay)).get(
+            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return {row["name"]: row for row in response.json()}
+
+    def test_her_list_shows_one_helpful_and_one_harmful_in_the_same_category(self) -> None:
+        rows = self.rows()
+
+        self.assertEqual(rows["Steadiness"]["category_name"], "Apothecary")
+        self.assertEqual(rows["Ague"]["category_name"], "Apothecary")
+        self.assertIs(rows["Steadiness"]["is_negative"], False)
+        self.assertIs(rows["Ague"]["is_negative"], True)
+
+    def test_her_ward_refuses_the_helpful_one_as_its_reaction(self) -> None:
+        told = self.telnet(
+            self.ysmay,
+            "defense install ward level=1 resonance=Stillness condition=Steadiness",
+        )
+
+        self.assertIn("That is not a valid target. Steadiness is not harmful.", told)
+        self.assertFalse(DefenseProgressionDetails.objects.exists())
+
+    def test_her_ward_takes_the_harmful_one_as_its_reaction(self) -> None:
+        self.telnet(
+            self.ysmay,
+            "defense install ward level=1 resonance=Stillness condition=Ague",
+        )
+
+        details = DefenseProgressionDetails.objects.get()
+        self.assertEqual(details.reaction_condition.name, "Ague")
+
+
+class StaffMarkAConditionHelpful(AdminJourneyCase):
+    """Staff clear the harmful tick on a condition's own page; its bearer's list follows (#5568).
+
+    Ysmay has an ague, harmful as a new condition is. The tick is on the condition's page
+    and no longer on its category's.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Stillroom")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.apothecary = ConditionCategoryFactory(name="Apothecary")
+        self.ague = ConditionTemplateFactory(name="Ague", category=self.apothecary)
+        ConditionInstanceFactory(target=self.ysmay, condition=self.ague)
+
+    def listed_as_harmful(self) -> bool:
+        """Whether Ysmay's own conditions list sends the ague to the web as harmful."""
+        response = self.api(self.account_of(self.ysmay)).get(
+            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        (row,) = [row for row in response.json() if row["name"] == "Ague"]
+        return row["is_negative"]
+
+    def test_clearing_the_tick_on_the_condition_makes_her_ague_helpful(self) -> None:
+        self.assertIs(self.listed_as_harmful(), True)
+        url = reverse("admin:arxii_conditiontemplate_change", args=[self.ague.pk])
+        data = self.change_post(url)
+        self.assertIn("is_negative", data)
+        del data["is_negative"]  # a browser sends nothing for a cleared tick
+
+        saved = self.client.post(url, data)
+
+        self.assertEqual(saved.status_code, 302, saved.context and saved.context.get("errors"))
+        self.assertIs(self.listed_as_harmful(), False)
+
+    def test_the_categorys_page_has_no_such_tick(self) -> None:
+        url = reverse("admin:arxii_conditioncategory_change", args=[self.apothecary.pk])
+
+        self.assertNotIn("is_negative", self.change_post(url))

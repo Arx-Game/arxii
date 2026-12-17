@@ -24,8 +24,8 @@ class EnsureGmEdgeContentTest(TestCase):
         setback = ConditionTemplate.objects.get(name=SETBACK_CONDITION_NAME)
         self.assertEqual(edge.default_duration_value, 1)
         self.assertEqual(setback.default_duration_value, 1)
-        self.assertFalse(edge.category.is_negative)
-        self.assertFalse(setback.category.is_negative)
+        self.assertFalse(edge.is_negative)
+        self.assertFalse(setback.is_negative)
 
     def test_seed_is_idempotent(self) -> None:
         ensure_gm_edge_content()

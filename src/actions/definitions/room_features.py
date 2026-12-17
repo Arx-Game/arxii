@@ -511,15 +511,20 @@ class StartDefenseInstallationAction(Action):
         """The optional ward reaction condition: ``(reaction_condition, rejection)``.
 
         Only meaningful for ``ROOM_WARD`` installs, which may name a ``condition``; a condition
-        from a category that is not harmful is found and is not a valid target. Returns
+        not ticked as harmful is found and is not a valid target. Returns
         ``(None, None)`` for other kinds.
         """
         if defense_kind != DefenseKind.ROOM_WARD:
             return None, None
 
         condition = kwargs.get("condition")
-        if condition is not None and not condition.category.is_negative:
-            return None, TARGET_INVALID_MESSAGE
+        if condition is not None and not condition.is_negative:
+            refused = InputRefused(
+                TARGET_INVALID_MESSAGE,
+                RefusalReason.LACKS_PROPERTY,
+                {"target": condition.name, "property": "harmful"},
+            )
+            return None, refused.user_message
 
         return condition, None
 

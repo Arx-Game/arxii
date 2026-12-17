@@ -352,7 +352,6 @@ def _ensure_wound_category() -> ConditionCategory | None:
                 "Permanent-wound conditions from grievous damage — cleansable "
                 "(severity decay/dispel) and treatable (bounded HP mend), #2644."
             ),
-            "is_negative": True,
         },
         name="Wound",
     )

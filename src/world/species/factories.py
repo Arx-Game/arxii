@@ -366,12 +366,13 @@ def ensure_moonlit_unease_condition() -> "ConditionTemplate":
 
     category, _created = ConditionCategory.objects.get_or_create(
         name="Instinct",
-        defaults={"description": "Instinctive species states.", "is_negative": False},
+        defaults={"description": "Instinctive species states."},
     )
     template, _created = ConditionTemplate.objects.get_or_create(
         name=MOONLIT_UNEASE_NAME,
         defaults={
             "category": category,
+            "is_negative": False,
             "description": "PLACEHOLDER: the moon watches, and the blood remembers (#2845).",
             "player_description": (
                 "The moonlight prickles along your spine — something in you "

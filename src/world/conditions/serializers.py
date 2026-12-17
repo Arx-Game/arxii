@@ -43,7 +43,7 @@ class ConditionCategorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ConditionCategory
-        fields = ["id", "name", "description", "is_negative", "display_order"]
+        fields = ["id", "name", "description", "display_order"]
         read_only_fields = fields
 
 
@@ -118,7 +118,6 @@ class ConditionTemplateSerializer(serializers.ModelSerializer):
     """Serializer for condition template definitions."""
 
     category_name = serializers.CharField(source="category.name", read_only=True)
-    is_negative = serializers.BooleanField(source="category.is_negative", read_only=True)
     # Read-only exposure of the reactive-trigger wiring M2M (#3417 task 12):
     # the flows authoring UI's "wire to template" picker needs the template's
     # CURRENT full set before calling `set_reactive_triggers` (`.set()`
@@ -254,7 +253,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
 
     # Category info
     category_name = serializers.CharField(source="condition.category.name", read_only=True)
-    is_negative = serializers.BooleanField(source="condition.category.is_negative", read_only=True)
+    is_negative = serializers.BooleanField(source="condition.is_negative", read_only=True)
 
     # Stage info for progressive conditions
     stage_name = serializers.CharField(source="current_stage.name", read_only=True, allow_null=True)
@@ -462,7 +461,7 @@ class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
     icon = serializers.CharField(source="condition.icon", read_only=True)
     color_hex = serializers.CharField(source="condition.color_hex", read_only=True)
     category_name = serializers.CharField(source="condition.category.name", read_only=True)
-    is_negative = serializers.BooleanField(source="condition.category.is_negative", read_only=True)
+    is_negative = serializers.BooleanField(source="condition.is_negative", read_only=True)
 
     # Stage info (visible to observers)
     stage_name = serializers.CharField(source="current_stage.name", read_only=True, allow_null=True)

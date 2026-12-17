@@ -57498,10 +57498,6 @@ components:
         description:
           type: string
           readOnly: true
-        is_negative:
-          type: boolean
-          readOnly: true
-          description: Are conditions in this category generally harmful?
         display_order:
           type: integer
           readOnly: true
@@ -57509,7 +57505,6 @@ components:
       - description
       - display_order
       - id
-      - is_negative
       - name
     ConditionEffect:
       type: object
@@ -57795,6 +57790,7 @@ components:
         is_negative:
           type: boolean
           readOnly: true
+          description: Is this condition harmful to its bearer?
         description:
           type: string
           readOnly: true
@@ -57881,6 +57877,7 @@ components:
         is_negative:
           type: boolean
           readOnly: true
+          description: Is this condition harmful to its bearer?
         description:
           type: string
           readOnly: true

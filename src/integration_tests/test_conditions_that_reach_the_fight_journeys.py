@@ -22,11 +22,17 @@ back from the code under test:
   range. A mook brute's toughness is its own level 1, a gap of 0, which mitigates 40 percent
   (the seeded placeholder row). So 6 less 40 percent is 3.6, 4 rounded up, and the brute goes
   from 50 health to 46 when the round ends.
+- "Mounting Strain" is counted in points (#5566). Its stages are "Worn" at 5 points and "Frayed"
+  at 10, and each stage row also carries a round timer of 1. A stage with a severity threshold
+  is entered when severity reaches it (the field's help text), so Brenna at 5 points is Worn
+  and stays Worn while rounds pass, and at 10 points she is Frayed.
 """
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
+
+from django.test import tag
 
 from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
@@ -52,12 +58,18 @@ from world.combat.models import CombatOpponentAction, ThreatRecord
 from world.combat.services import get_resolution_order, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
+from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionDamageOverTimeFactory,
+    ConditionStageFactory,
     ConditionTemplateFactory,
     DamageTypeFactory,
 )
-from world.conditions.services import apply_condition
+from world.conditions.services import (
+    advance_condition_severity,
+    apply_condition,
+    set_stage_from_severity,
+)
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -77,6 +89,8 @@ BRUTE_HEALTH = 50
 BLEED_DAMAGE = 6
 BLEED_LOST = 4  # 6 less the 40 percent a gap of 0 mitigates, rounded half up
 PC_HEALTH = 100
+STRAIN_WORN = 5
+STRAIN_FRAYED = 10
 
 
 def _plain_success(*args: object, **kwargs: object) -> MagicMock:
@@ -257,6 +271,76 @@ class ConditionsThatReachTheFight(JourneyCase):
 
         self.brute.refresh_from_db()
         self.assertEqual(self.brute.health, BRUTE_HEALTH)
+
+    # -- a condition counted in points keeps the stage its points have reached --
+
+    def _strain_brenna(self):
+        """Brenna gains Mounting Strain at 5 points, placed the way a points condition is."""
+        strain = ConditionTemplateFactory(
+            name="Mounting Strain", default_duration_type=DurationType.PERMANENT
+        )
+        ConditionStageFactory(
+            condition=strain,
+            stage_order=1,
+            name="Worn",
+            severity_threshold=STRAIN_WORN,
+            rounds_to_next=1,
+        )
+        ConditionStageFactory(
+            condition=strain,
+            stage_order=2,
+            name="Frayed",
+            severity_threshold=STRAIN_FRAYED,
+            rounds_to_next=1,
+        )
+        instance = apply_condition(self.brenna, strain, severity=STRAIN_WORN).instance
+        set_stage_from_severity(instance)
+        return instance
+
+    def _strain_row(self) -> dict:
+        """Mounting Strain as Brenna's own conditions list sends it to the web."""
+        response = self.api(self.account_of(self.brenna)).get(
+            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.brenna.pk)
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = [row for row in response.json() if row["name"] == "Mounting Strain"]
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_a_strain_at_its_first_stage_shows_that_stage(self) -> None:
+        self._strain_brenna()
+
+        row = self._strain_row()
+
+        self.assertEqual(row["stage_name"], "Worn")
+        self.assertEqual(row["severity"], STRAIN_WORN)
+
+    @tag("regression")
+    def test_a_round_does_not_move_a_points_condition_to_its_next_stage(self) -> None:
+        """Regression for #5566. Her points have reached Worn only, so a round leaves her Worn.
+
+        Previously the round timer on the Worn row moved her to Frayed when the round ended,
+        at 5 of the 10 points Frayed asks for.
+        """
+        self._strain_brenna()
+        self._brenna_declares()
+
+        self._round()
+
+        row = self._strain_row()
+        self.assertEqual(row["stage_name"], "Worn")
+        self.assertEqual(row["severity"], STRAIN_WORN)
+
+    def test_points_that_reach_the_next_stage_move_her_there(self) -> None:
+        instance = self._strain_brenna()
+        self._brenna_declares()
+        self._round()
+
+        advance_condition_severity(instance, STRAIN_FRAYED - STRAIN_WORN)
+
+        row = self._strain_row()
+        self.assertEqual(row["stage_name"], "Frayed")
+        self.assertEqual(row["severity"], STRAIN_FRAYED)
 
     # -- who goes first -------------------------------------------------------
 

@@ -508,12 +508,13 @@ class ChallengeContent:
             ConditionTemplateFactory,
         )
 
-        bonus_cat = ConditionCategoryFactory(name="Bonus", is_negative=False)
+        bonus_cat = ConditionCategoryFactory(name="Bonus")
         conditions: dict[str, ConditionTemplate] = {}
         for name, description in BONUS_CONDITIONS:
             conditions[name] = ConditionTemplateFactory(
                 name=name,
                 category=bonus_cat,
+                is_negative=False,
                 description=description,
             )
         return conditions

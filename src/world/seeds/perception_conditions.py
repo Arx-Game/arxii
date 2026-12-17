@@ -31,7 +31,6 @@ def seed_perception_condition_content() -> None:
                 "(invisibility, magical concealment, stealth) — pierced per-observer "
                 "via a detection check, never revealed via a check to everyone at once."
             ),
-            "is_negative": False,
             "display_order": 40,
             "alters_behavior": False,
             "conceals_from_perception": True,
@@ -43,6 +42,7 @@ def seed_perception_condition_content() -> None:
         {
             "description": "The bearer cannot be perceived by anyone who hasn't detected them.",
             "category": category,
+            "is_negative": False,
             "default_duration_type": DurationType.PERMANENT,
             "default_duration_value": 0,
             "max_stacks": 1,

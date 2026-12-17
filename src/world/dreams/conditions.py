@@ -30,7 +30,6 @@ def _ensure_nightmares_category() -> ConditionCategory:
         name=NIGHTMARES_CATEGORY_NAME,
         defaults={
             "description": "Persistent dream afflictions — debuffs from dream trauma.",
-            "is_negative": True,
             "alters_behavior": False,
             "display_order": 60,
         },
@@ -44,7 +43,6 @@ def _ensure_madness_category() -> ConditionCategory:
         name=MADNESS_CATEGORY_NAME,
         defaults={
             "description": "Severe psychological damage from dream trauma.",
-            "is_negative": True,
             "alters_behavior": True,
             "display_order": 61,
         },

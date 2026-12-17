@@ -1044,7 +1044,7 @@ failed attempt can be tried again, and the limit is per character.
   `Scene.finish_scene` forgets it (`_forget_scene_memory`), so the next scene allows one. An
   instance with no location, or a room with no `line_cooldowns`, is not limited.
 - **`once_ever`** - a `CharacterChallengeRecord` row for the character and instance ends it for
-  good. The old unique constraint on the record is gone (migration `0210_challenge_retry_limits`),
+  good. The old unique constraint on the record is gone (migration `0213_challenge_retry_limits`),
   so a character may hold several records of one instance when neither flag is set.
 - Both refuse with the one line "Character has already resolved this challenge." The flags key on
   the instance, so a reaction, stunt or held-ground pass that mints a fresh instance each time is
