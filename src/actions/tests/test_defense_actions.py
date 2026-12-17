@@ -265,7 +265,7 @@ class WardReactionConditionInstallTests(TestCase):
             condition=condition,
         )
         assert not result.success
-        assert result.message == TARGET_INVALID_MESSAGE
+        assert result.message == f"{TARGET_INVALID_MESSAGE} {condition.name} is not harmful."
 
     def test_install_ward_rejects_nonexistent_condition_id(self):
         from world.magic.factories import ResonanceFactory
