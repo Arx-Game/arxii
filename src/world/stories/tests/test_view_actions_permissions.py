@@ -135,26 +135,27 @@ class StoryViewActionsTestCase(APITestCase):
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_apply_to_participate_action(self):
-        """Test applying to participate in a story"""
-        non_participant_character = CharacterSheetFactory().character
-        play_as(self.non_participant_account, non_participant_character.sheet_data, select=True)
-
-        self.client.force_authenticate(user=self.non_participant_account)
+        """A player and a staff account each apply with a character they play."""
         url = reverse("story-apply-to-participate", kwargs={"pk": self.public_story.pk})
-        data = {
-            "character_id": non_participant_character.id,
-            "participation_level": ParticipationLevel.OPTIONAL,
-        }
-        response = self.client.post(
-            url,
-            json.dumps(data),
-            content_type="application/json",
-        )
+        for account in (self.non_participant_account, self.staff_account):
+            with self.subTest(account=account.username):
+                character = CharacterSheetFactory().character
+                play_as(account, character.sheet_data, select=True)
+                self.client.force_authenticate(user=account)
+                data = {
+                    "character_id": character.id,
+                    "participation_level": ParticipationLevel.OPTIONAL,
+                }
+                response = self.client.post(
+                    url,
+                    json.dumps(data),
+                    content_type="application/json",
+                )
 
-        assert response.status_code == status.HTTP_201_CREATED
-        assert StoryParticipation.objects.filter(
-            story=self.public_story, character_id=non_participant_character.pk
-        ).exists()
+                assert response.status_code == status.HTTP_201_CREATED
+                assert StoryParticipation.objects.filter(
+                    story=self.public_story, character_id=character.pk
+                ).exists()
 
     @tag("regression")
     @suppress_permission_errors
