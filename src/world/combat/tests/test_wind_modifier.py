@@ -24,9 +24,6 @@ from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
 from world.combat.constants import StrikeDelivery
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -36,12 +33,11 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_npc_attack,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
-from world.vitals.models import CharacterVitals
 
 _FELT_EXPOSURE_PATH = "world.locations.services.felt_exposure"
 
@@ -68,15 +64,13 @@ class WindOffenseModifierTests(TestCase):
     "Wind" SCENE contribution from the encounter room's felt WIND exposure."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
         self.character = CharacterFactory(db_key="WindOffenseChar")
         self.sheet = CharacterSheetFactory(character=self.character)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
+        fight = make_fight(pcs=[self.sheet], opponent_fields={"threat_pool": pool})
+        self.encounter, self.opponent = fight.encounter, fight.opponent
+        self.participant = fight.participant
         self.technique = TechniqueFactory(
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Attack", base_power=20),
@@ -217,16 +211,12 @@ class WindDefenseModifierTests(TestCase):
 
     def setUp(self) -> None:
         seed_damage_levels()
-        self.encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
         self.missile_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MISSILE)
         self.melee_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MELEE)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
-        self.sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
+        fight = make_fight(pc_health=200, pc_max_health=200, opponent_fields={"threat_pool": pool})
+        self.encounter, self.opponent = fight.encounter, fight.opponent
+        self.participant, self.sheet = fight.participant, fight.sheet
         self.check_type = CheckTypeFactory()
 
     def _action_for(self, entry) -> CombatOpponentAction:

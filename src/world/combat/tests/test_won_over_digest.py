@@ -11,13 +11,10 @@ from evennia.objects.objects import ObjectSessionHandler
 from world.checks.factories import CheckTypeFactory
 from world.combat.aftermath import build_aftermath_digest, render_aftermath_digest
 from world.combat.constants import EncounterOutcome, OpponentStatus
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.factories import CombatOpponentFactory
 from world.combat.serializers import ParticipantSerializer
 from world.combat.services import complete_encounter
+from world.combat.test_helpers import make_fight
 from world.combat.won_over import won_over_rows
 from world.conditions.constants import Allegiance, DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -53,9 +50,9 @@ class WonOverDigestTests(TestCase):
         )
 
     def setUp(self):
-        self.enc = CombatEncounterFactory()
-        self.pc_a = CombatParticipantFactory(encounter=self.enc)
-        self.pc_b = CombatParticipantFactory(encounter=self.enc)
+        fight = make_fight(pcs=2, opponents=0)
+        self.enc = fight.encounter
+        self.pc_a, self.pc_b = fight.participants
         self.source = self.pc_a.character_sheet.character
 
         persona_a = self.pc_a.character_sheet.primary_persona
