@@ -71,7 +71,7 @@ Challenges are the atomic problems characters face. Situations compose Challenge
 - **Effect handlers** for: APPLY_CONDITION, REMOVE_CONDITION, ADD_PROPERTY, REMOVE_PROPERTY, LAUNCH_FLOW, GRANT_CODEX, MAGICAL_SCARS (DEAL_DAMAGE and LAUNCH_ATTACK stubbed)
 
 ### Generic Consequence Pipeline (checks app)
-- **`select_consequence(character, check_type, difficulty, consequences)`** — perform check, select weighted consequence from any pool, apply character loss filtering. Returns `PendingResolution` (not yet applied). Context-independent — usable by challenges, scenes, reactive checks, etc.
+- **`select_consequence(character, check_type, consequences, *, target_difficulty=0, difficulty_level=None)`** — perform check, select weighted consequence from any pool, apply character loss filtering. Returns `PendingResolution` (not yet applied). Context-independent — usable by challenges, scenes, reactive checks, etc.
 - **`select_consequence_from_result(character, check_result, consequences)`** — same as above but reuses an existing CheckResult instead of rolling. Used for context pools sharing the main action's roll.
 - **`apply_resolution(pending, context)`** — dispatch ConsequenceEffects via handlers using `ResolutionContext`. Returns list of `AppliedEffect` with optional `created_instance` for caller bookkeeping.
 - **`ResolutionContext`** — carries typed optional refs (challenge_instance, action_context, future fields). Replaces direct ChallengeInstance coupling in effect handlers.

@@ -149,7 +149,8 @@ if effect.valence == OPPOSED and effect.kind in (REJECT, REPEL):
     if pool is None: return inert              # no authored content for this pairing yet
     pending = select_consequence(
         caster, endure_hallowed_ground_check_type,
-        effect.backfire_difficulty, pool.cached_consequences,  # cached_property, not a query
+        pool.cached_consequences,  # cached_property, not a query
+        target_difficulty=effect.backfire_difficulty,
     )
     apply_resolution(pending, ResolutionContext(... caster, room, technique ...))
 # ALIGNED is NOT handled here — it is presence-tied (Integration point B).

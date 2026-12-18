@@ -48,7 +48,9 @@ over the existing pipeline:
 
 ```python
 pool_consequences = resolve_pool_consequences(pool)            # full list, all tiers
-pending = select_consequence(character, check_type, target_difficulty, pool_consequences)
+pending = select_consequence(
+    character, check_type, pool_consequences, target_difficulty=target_difficulty
+)
 applied = apply_resolution(pending, ResolutionContext(character=character))
 ```
 

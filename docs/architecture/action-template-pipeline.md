@@ -578,7 +578,7 @@ note for the full authorization/telnet detail.
 
 1. Character enters room with Property("trapped").
 2. ContextConsequencePool for "trapped" has `check_type` set (reactive mode).
-3. System calls `select_consequence(character, pool.check_type, trap_severity, consequences)`.
+3. System calls `select_consequence(character, pool.check_type, consequences, difficulty_level=trap_level)`.
 4. `apply_resolution()` — trap effects fire (damage, condition, etc.).
 5. No ActionTemplate involved. No player-initiated action.
 
