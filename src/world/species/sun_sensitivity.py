@@ -35,11 +35,12 @@ def sun_sensitivity_for(sheet) -> SunSensitivity:
     """The worst sun-sensitivity tier among *sheet*'s held distinctions."""
     if sheet is None:
         return SunSensitivity.NONE
-    slugs = set(
-        sheet.distinctions.filter(
-            distinction__tags__slug__in=(SUN_BANE_TAG, SUN_ALLERGY_TAG),
-        ).values_list("distinction__tags__slug", flat=True)
-    )
+    slugs = {
+        tag.slug
+        for held in sheet.cached_distinctions
+        for tag in held.distinction.cached_tags
+        if tag.slug in (SUN_BANE_TAG, SUN_ALLERGY_TAG)
+    }
     if SUN_BANE_TAG in slugs:
         return SunSensitivity.BANE
     if SUN_ALLERGY_TAG in slugs:

@@ -392,6 +392,18 @@ def get_active_conditions(
     return qs
 
 
+def condition_template_named(name: str) -> ConditionTemplate | None:
+    """The condition template called ``name``, or None when no such template exists.
+
+    Read off the whole template catalog, which is loaded once, so a repeat call costs no
+    query (#5557).
+    """
+    for template in ConditionTemplate.objects.cached_all():
+        if template.name == name:
+            return template
+    return None
+
+
 def has_condition(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     condition: ConditionTemplate,

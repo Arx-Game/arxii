@@ -286,13 +286,23 @@ def clear_caster_substance(
     *,
     keep_room: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> int:
-    """Delete what she conjured, everywhere but ``keep_room`` (she left, or went offline)."""
-    rows = PrimumConjuring.objects.filter(caster=sheet)
+    """Delete what she conjured, everywhere but ``keep_room`` (she left, or went offline).
+
+    A sheet that conjured nothing outside ``keep_room`` costs no query: the rows are read
+    off her cached conjurings.
+    """
+    kept = None
     if keep_room is not None:
         profile = _room_profile(keep_room)
         if profile is not None:
-            rows = rows.exclude(room_profile=profile)
-    deleted, _ = rows.delete()
+            kept = profile.pk
+    rows = [row for row in sheet.cached_primum_conjurings if row.room_profile_id != kept]
+    if not rows:
+        return 0
+    doomed = PrimumConjuring.objects.filter(caster=sheet)
+    if kept is not None:
+        doomed = doomed.exclude(room_profile_id=kept)
+    deleted, _ = doomed.delete()
     return deleted
 
 

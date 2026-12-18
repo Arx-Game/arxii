@@ -1091,6 +1091,43 @@ class CharacterSheet(SharedMemoryModel):
         return list(self.distinctions.select_related("distinction"))
 
     @PrunedCachedProperty
+    def cached_carried_bodies(self) -> list:
+        """The bodies this character is carrying, with each carried sheet joined in (#5557).
+
+        At most one, as the database allows one carry per carrier. Every step reads it, to
+        weigh the load and to bring the body along. Cleared by any ``CarriedBody`` save,
+        delete or bulk create (``PopsParentRowsMixin``).
+        """
+        from world.vitals.models import CarriedBody  # noqa: PLC0415
+
+        return list(CarriedBody.objects.filter(carrier=self).select_related("carried"))
+
+    @PrunedCachedProperty
+    def cached_primum_conjurings(self) -> list:
+        """The Primum this character has conjured, loaded once (#5557). Cleared by any
+        ``PrimumConjuring`` save, delete or bulk create (``PopsParentRowsMixin``)."""
+        from world.magic.models import PrimumConjuring  # noqa: PLC0415
+
+        return list(PrimumConjuring.objects.filter(caster=self))
+
+    @PrunedCachedProperty
+    def cached_primum_sightings(self) -> list:
+        """The Primum and charge this character has perceived in places, loaded once (#5557).
+        Cleared by any ``PrimumSighting`` save, delete or bulk create."""
+        from world.magic.models import PrimumSighting  # noqa: PLC0415
+
+        return list(PrimumSighting.objects.filter(character_sheet=self))
+
+    @PrunedCachedProperty
+    def cached_character_gifts(self) -> list:
+        """The gifts this character holds, each with its gift joined in (#5557). The sheet
+        serializer's prefetch lands on this name. Cleared by any ``CharacterGift`` save,
+        delete or bulk create (``PopsParentRowsMixin``)."""
+        from world.magic.models import CharacterGift  # noqa: PLC0415
+
+        return list(CharacterGift.objects.filter(character=self).select_related("gift"))
+
+    @PrunedCachedProperty
     def cached_modifiers(self) -> list:
         """Every ``CharacterModifier`` this character holds, with its target joined in, loaded
         once (#5350). Whether a temporary one has run out is read off its own ``expires_at``

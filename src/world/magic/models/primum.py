@@ -10,6 +10,7 @@ sightings are harvestable.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import ClassVar
 
 from django.db import models
 from django.db.models import F, Q
@@ -17,6 +18,7 @@ from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 
 _SUBSTANCE_MODEL = "arxii.Substance"
 _ROOM_PROFILE_MODEL = "arxii.RoomProfile"
@@ -172,12 +174,15 @@ class CreaturePrimum(NaturalKeyMixin, SharedMemoryModel):
         return f"{self.substance} in {self.creature_template_id}"
 
 
-class PrimumConjuring(SharedMemoryModel):
+class PrimumConjuring(PopsParentRowsMixin, SharedMemoryModel):
     """A caster raising a place's Primum of a substance by one step (#5125).
 
     A conjuring belongs to the caster, or to the scene when it is not tied to one caster, and
     vanishes when the caster leaves, logs out, or the scene ends. It is never harvestable.
+    Every write drops the caster sheet's ``cached_primum_conjurings`` list (#5557).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("caster", "cached_primum_conjurings")]
 
     room_profile = models.ForeignKey(
         _ROOM_PROFILE_MODEL,
@@ -236,14 +241,19 @@ class PrimumConjuring(SharedMemoryModel):
         return f"Conjuring of {self.substance_id} in {self.room_profile_id}"
 
 
-class PrimumSighting(SharedMemoryModel):
+class PrimumSighting(PopsParentRowsMixin, SharedMemoryModel):
     """A character having perceived a substance's Primum, or a resonance's charge, in a place.
 
     One row says one thing: she perceived X here, where X is a substance (#5125) or a resonance
     (#3771). The table keeps its name for the substance rows it began with. Exactly one of
     ``substance`` and ``resonance`` is set. A Magesight check writes the rows, and
-    ``clear_sightings`` takes them all back when she leaves.
+    ``clear_sightings`` takes them all back when she leaves. Every write drops the sheet's
+    ``cached_primum_sightings`` list (#5557).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_primum_sightings")
+    ]
 
     character_sheet = models.ForeignKey(
         _CHARACTER_SHEET_MODEL,

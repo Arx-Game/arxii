@@ -106,7 +106,7 @@ def leaning_substance_ids(room: ObjectDB, substances: Sequence[Substance]) -> se
 
 
 def _steps() -> list[PrimumStep]:
-    return list(PrimumStep.objects.all())
+    return sorted(PrimumStep.objects.cached_all(), key=lambda step: step.rank)
 
 
 def primum_steps() -> list[PrimumStep]:
