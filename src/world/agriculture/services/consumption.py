@@ -3,13 +3,26 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from django.db import transaction
 
 from world.agriculture.models import FoodStockpile
 from world.agriculture.services.production import get_food_config
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
+
+    from world.agriculture.models import FoodConfig
+    from world.societies.houses.models import Domain
+
 logger = logging.getLogger(__name__)
+
+#: Why the tick writes its rows in bulk (``bulk_update_with_reason`` asks for one).
+BULK_WRITE_REASON = (
+    "The weekly food tick runs on the server's main thread: one write for every "
+    "domain, not one each (#5575). The rows written are the cached rows themselves."
+)
 
 
 def domain_consumption_tick() -> dict[str, int]:
@@ -22,79 +35,151 @@ def domain_consumption_tick() -> dict[str, int]:
       Sufficient → subtract needed, no penalty. Insufficient → subtract what's
       available (→ 0), apply penalties.
 
-    Per-domain atomic; exceptions isolated.
+    The tick costs the same queries however many domains there are (#5575): the
+    stockpiles and the domains with an open crisis are each read once, every domain's
+    numbers are worked out in memory, and the changed rows are written together. Only
+    a crisis that opens costs queries of its own. A domain whose step raises is logged
+    and skipped.
 
     Returns:
-        Telemetry dict with ``domains_processed`` and ``shortages``.
+        Telemetry dict with ``domains_processed``, ``shortages`` and ``crises_opened``.
     """
-    from world.societies.houses.models import Domain  # noqa: PLC0415
+    from world.societies.houses.models import Domain, DomainCrisis  # noqa: PLC0415
     from world.societies.houses.services import maybe_open_unrest_crisis  # noqa: PLC0415
 
     config = get_food_config()
 
     domains = list(Domain.objects.all())
-    domains_processed = 0
-    shortages = 0
-    crises_opened = 0
+    stockpiles = {stockpile.pk: stockpile for stockpile in FoodStockpile.objects.all()}
+    week = _Week()
+    processed = [
+        domain
+        for domain, _ in _each(
+            domains,
+            "consumption",
+            lambda domain: _consume_domain(domain, stockpiles.get(domain.pk), config, week),
+        )
+    ]
+    week.write()
 
-    for domain in domains:
-        try:
-            had_shortage = _consume_domain(domain, config)
-            # After the food-driven civ update, simmering unrest may boil over (#2238).
-            crisis = maybe_open_unrest_crisis(domain)
-        except Exception:
-            logger.exception(
-                "Domain consumption tick failed for domain %s; continuing.",
-                domain.pk,
-            )
-            continue
-        domains_processed += 1
-        if had_shortage:
-            shortages += 1
-        if crisis is not None:
-            crises_opened += 1
+    # After the food-driven civ update, simmering unrest may boil over (#2238).
+    in_crisis = set(
+        DomainCrisis.objects.filter(domain__isnull=False, resolved_at__isnull=True).values_list(
+            "domain_id", flat=True
+        )
+    )
+    rolls = _each(
+        processed,
+        "unrest crisis roll",
+        lambda domain: maybe_open_unrest_crisis(domain, has_open_crisis=domain.pk in in_crisis),
+    )
+    crises_opened = sum(1 for _, crisis in rolls if crisis is not None)
 
     return {
-        "domains_processed": domains_processed,
-        "shortages": shortages,
+        "domains_processed": len(processed),
+        "shortages": week.shortages,
         "crises_opened": crises_opened,
     }
 
 
-@transaction.atomic
-def _consume_domain(domain, config) -> bool:
-    """Consume food for one domain. Returns True if a shortage occurred."""
+def _each[T](
+    domains: Iterable[Domain], what: str, step: Callable[[Domain], T]
+) -> Iterator[tuple[Domain, T]]:
+    """Run ``step`` for each domain. One that raises is logged and skipped, so a single
+    domain never stops the tick for the others."""
+    for domain in domains:
+        try:
+            result = step(domain)
+        except Exception:
+            logger.exception(
+                "Weekly food tick: %s failed for domain %s; continuing.", what, domain.pk
+            )
+            continue
+        yield domain, result
+
+
+class _Week:
+    """One tick's results, held until they are written together."""
+
+    def __init__(self) -> None:
+        self.shortages = 0
+        self._stockpiles: dict[FoodStockpile, int] = {}
+        self._domains: dict[Domain, tuple[int, int]] = {}
+
+    def store(self, stockpile: FoodStockpile, stored: int) -> None:
+        """Set a stockpile's food, remembering what the database holds."""
+        if stored == stockpile.stored:
+            return
+        self._stockpiles[stockpile] = stockpile.stored
+        stockpile.stored = stored
+
+    def set_mood(self, domain: Domain, *, unrest: int, prosperity: int) -> None:
+        """Set a domain's unrest and prosperity, remembering what the database holds."""
+        if unrest == domain.unrest and prosperity == domain.prosperity:
+            return
+        self._domains[domain] = (domain.unrest, domain.prosperity)
+        domain.unrest = unrest
+        domain.prosperity = prosperity
+
+    def write(self) -> None:
+        """Write every changed row, both tables or neither.
+
+        The rows are the cached ones, so a write that fails puts each back to what the
+        database holds before the error goes on to the rollover, which logs it.
+        """
+        from world.societies.houses.models import Domain  # noqa: PLC0415
+
+        written = False
+        try:
+            with transaction.atomic():
+                if self._stockpiles:
+                    FoodStockpile.objects.bulk_update_with_reason(
+                        list(self._stockpiles), ["stored"], reason=BULK_WRITE_REASON
+                    )
+                if self._domains:
+                    Domain.objects.bulk_update_with_reason(
+                        list(self._domains), ["unrest", "prosperity"], reason=BULK_WRITE_REASON
+                    )
+            written = True
+        finally:
+            if not written:
+                for stockpile, stored in self._stockpiles.items():
+                    stockpile.stored = stored
+                for domain, (unrest, prosperity) in self._domains.items():
+                    domain.unrest = unrest
+                    domain.prosperity = prosperity
+
+
+def _consume_domain(
+    domain: Domain, stockpile: FoodStockpile | None, config: FoodConfig, week: _Week
+) -> None:
+    """Work out one domain's week of food. Nothing is written here: ``week`` holds it."""
     needed = domain.population * config.consumption_per_capita
 
-    try:
-        stockpile = domain.food_stockpile
-    except FoodStockpile.DoesNotExist:
-        # No stockpile → perpetual shortage.
-        _apply_shortage(domain, config)
-        return True
+    if stockpile is not None and stockpile.stored >= needed:
+        unrest, prosperity = _recovery(domain, config)
+        week.store(stockpile, stockpile.stored - needed)
+        week.set_mood(domain, unrest=unrest, prosperity=prosperity)
+        return
 
-    if stockpile.stored >= needed:
-        stockpile.stored -= needed
-        stockpile.save(update_fields=["stored"])
-        _apply_recovery(domain, config)
-        return False
-
-    # Shortage: consume what's available, apply penalties.
-    stockpile.stored = 0
-    stockpile.save(update_fields=["stored"])
-    _apply_shortage(domain, config)
-    return True
+    # No stockpile is a perpetual shortage. A short one is emptied.
+    unrest, prosperity = _shortage(domain, config)
+    if stockpile is not None:
+        week.store(stockpile, 0)
+    week.set_mood(domain, unrest=unrest, prosperity=prosperity)
+    week.shortages += 1
 
 
-def _apply_shortage(domain, config) -> None:
-    """Apply unrest/prosperity penalties for a food shortage."""
-    domain.unrest = min(100, domain.unrest + config.shortage_unrest_penalty)
-    domain.prosperity = max(0, domain.prosperity - config.shortage_prosperity_penalty)
-    domain.save(update_fields=["unrest", "prosperity"])
+def _shortage(domain: Domain, config: FoodConfig) -> tuple[int, int]:
+    """Unrest and prosperity after a week of food shortage."""
+    return (
+        min(100, domain.unrest + config.shortage_unrest_penalty),
+        max(0, domain.prosperity - config.shortage_prosperity_penalty),
+    )
 
 
-def _apply_recovery(domain, config) -> None:
-    """A well-fed week relaxes unrest and recovers prosperity toward equilibrium (#2238).
+def _recovery(domain: Domain, config: FoodConfig) -> tuple[int, int]:
+    """Unrest and prosperity after a well-fed week (#2238).
 
     Unrest always eases toward 0; prosperity only climbs back *up to* the
     equilibrium, so a single missed harvest isn't permanently punitive — but
@@ -106,7 +191,4 @@ def _apply_recovery(domain, config) -> None:
         prosperity = min(
             config.prosperity_equilibrium, prosperity + config.recovery_prosperity_gain
         )
-    if unrest != domain.unrest or prosperity != domain.prosperity:
-        domain.unrest = unrest
-        domain.prosperity = prosperity
-        domain.save(update_fields=["unrest", "prosperity"])
+    return unrest, prosperity

@@ -7811,6 +7811,10 @@ point as a tenth of a level above Normal at the level of the collector's scene (
     prosperity toward `FoodConfig.prosperity_equilibrium` (#2238, recovery drift);
     then rolls `houses.maybe_open_unrest_crisis` per domain. No stockpile row =
     perpetual shortage. Telemetry: `domains_processed` / `shortages` / `crises_opened`.
+    It costs the same queries however many domains exist (#5575): stockpiles and
+    open crises are each read once, and the changed stockpiles and domains are
+    written together with `bulk_update_with_reason`, both tables or neither. Only
+    a crisis that opens costs queries of its own.
   - `provision_army(covenant)` (#2375) — called at battle covenant mobilization
     (`rise_battle_covenant_via_session`). Counts engaged members, computes
     `needed = engaged_count × army_food_per_member`, deducts from the covenant's

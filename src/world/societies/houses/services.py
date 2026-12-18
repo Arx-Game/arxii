@@ -1459,17 +1459,25 @@ def unrest_crisis_chance(unrest: int) -> float:
     return min(1.0, (unrest - UNREST_CRISIS_THRESHOLD) * UNREST_CRISIS_PCT_PER_POINT / 100)
 
 
-def maybe_open_unrest_crisis(domain: Domain, *, roll: float | None = None) -> DomainCrisis | None:
+def maybe_open_unrest_crisis(
+    domain: Domain, *, roll: float | None = None, has_open_crisis: bool | None = None
+) -> DomainCrisis | None:
     """Roll for an unrest-driven crisis on the weekly tick (#2238).
 
     Skips while an unresolved crisis is already open on the domain (one at a
     time). ``roll`` (0..1) is overridable for tests; defaults to random. Returns
     the opened ``DomainCrisis`` or None. Surfacing the crisis (feed / mission
     conversion) is the GM's move — this only opens it.
+
+    ``has_open_crisis`` is for a caller that has already read which domains have an
+    unresolved crisis, as the weekly food tick does for every domain in one query
+    (#5575). Left out, this reads it for the one domain.
     """
     import random  # noqa: PLC0415
 
-    if domain.crises.filter(resolved_at__isnull=True).exists():
+    if has_open_crisis is None:
+        has_open_crisis = domain.crises.filter(resolved_at__isnull=True).exists()
+    if has_open_crisis:
         return None
     chance = unrest_crisis_chance(domain.unrest)
     if chance <= 0:
