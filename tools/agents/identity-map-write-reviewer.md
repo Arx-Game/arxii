@@ -41,6 +41,19 @@ is the paths around it.
    cache-bypassing write is a stated decision. Read the stated reason and check it is
    true: "no instance is resident" has to hold for every caller, including the admin and
    long-running scripts, not only the test that exercises it.
+   - Most of these carry the same stock reason ("issue #3817: intentional atomic write"),
+     which says nothing about the cache. The daily heat decay wrote
+     `value=Greatest(F("value") - n, 0)` this way. Every heat row in memory kept its old
+     value, so a guard read heat that never cooled, and the next crime added to the old
+     value and saved it back over the cooled one. Its test hid this by calling
+     `flush_instance_cache()` before it read (#5557).
+   - Popping a parent's cached list does not help. The list reloads and the identity map
+     hands back the same stale row. So ask of each such write: does any reader check the
+     written column in Python, on a row it got from a list or held from before. If one
+     does, the write saves each row, or copies the new values onto the rows in memory, or
+     the list's loader filters on that column in the database.
+   - A test that flushes the identity map between a write and its read is hiding this
+     shape. Ask for the read without the flush.
 3. **A model not on `ArxSharedMemoryModel`.** Only that base carries the guarded
    queryset and the identity-map delete. A model on Evennia's `SharedMemoryModel`
    directly, or a third-party model whose delete cascades into ours, gets neither.
