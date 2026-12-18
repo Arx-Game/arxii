@@ -7,7 +7,7 @@ to a test file (#5584).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -65,7 +65,10 @@ def make_fight(  # noqa: PLR0913 - one keyword for each thing combat tests vary
     status: str = RoundStatus.DECLARING,
     round_number: int = 1,
     pc_health: int | None = 100,
+    pc_max_health: int | None = None,
     pc_anima: int | None = None,
+    seat_fields: Mapping[str, object] | None = None,
+    opponent_fields: Mapping[str, object] | None = None,
     **encounter_fields: object,
 ) -> Fight:
     """A fight in progress: an encounter, its player characters and its opponents.
@@ -76,9 +79,12 @@ def make_fight(  # noqa: PLR0913 - one keyword for each thing combat tests vary
 
     ``pcs`` is how many player characters to make, or the sheets to seat. ``pc_health`` gives
     each character a vitals row at that health (``None`` makes no row), and a sheet that
-    already has vitals keeps them. ``pc_anima`` gives each character that much anima.
-    ``opponents`` is how many mooks to make; a test that needs a particular opponent or an
-    attack entry passes ``opponents=0`` and adds its own with ``CombatOpponentFactory``.
+    already has vitals keeps them. ``pc_max_health`` is the maximum when the character starts
+    hurt (``pc_health=40, pc_max_health=100``). ``pc_anima`` gives each character that much
+    anima. ``seat_fields`` are fields of every seat (``{"covenant_role": role}``).
+    ``opponents`` is how many opponents to make and ``opponent_fields`` the fields each one
+    gets (``{"tier": OpponentTier.BOSS, "health": 500}``); a test whose opponents differ
+    passes ``opponents=0`` and adds its own with ``CombatOpponentFactory``.
     Anything else (``room``, ``scene``, ``risk_level``, ``encounter_type``, ...) is a field of
     the encounter.
     """
@@ -98,15 +104,20 @@ def make_fight(  # noqa: PLR0913 - one keyword for each thing combat tests vary
             CharacterVitalsFactory(
                 character_sheet=sheet,
                 health=pc_health,
-                max_health=pc_health,
-                base_max_health=pc_health,
+                max_health=pc_max_health or pc_health,
+                base_max_health=pc_max_health or pc_health,
             )
         if pc_anima is not None:
             CharacterAnimaFactory(character=sheet, current=pc_anima, maximum=pc_anima)
         made_participants.append(
-            CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
+            CombatParticipantFactory(
+                encounter=encounter, character_sheet=sheet, **(seat_fields or {})
+            )
         )
-    made_opponents = [CombatOpponentFactory(encounter=encounter) for _ in range(opponents)]
+    made_opponents = [
+        CombatOpponentFactory(encounter=encounter, **(opponent_fields or {}))
+        for _ in range(opponents)
+    ]
     return Fight(
         encounter=encounter,
         participants=cast("list[CombatParticipant]", made_participants),
