@@ -400,7 +400,7 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     check_result = perform_check(
         persona.character_sheet.character,
         offer.check_type,
-        target_difficulty=difficulty_points(offer.check_difficulty_level),
+        difficulty_level=offer.check_difficulty_level,
         extra_modifiers=ease,
     )
     # CheckResult.success_level (world.checks.types) safely returns 0 when
@@ -1367,7 +1367,7 @@ def run_clue_reveal_offer(offer: NPCServiceOffer, persona: Persona) -> EffectRes
         check_result = perform_check(
             character,
             offer.check_type,
-            target_difficulty=difficulty_points(offer.check_difficulty_level),
+            difficulty_level=offer.check_difficulty_level,
         )
         succeeded = check_result.success_level > 0
     else:

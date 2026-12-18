@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.assets.constants import AssetRoleContext
-from world.checks.services import difficulty_points
 from world.npc_services.effects import EffectResult
 
 if TYPE_CHECKING:
@@ -81,7 +80,7 @@ def _promote_functionary(
     check_result = perform_check_with_modifiers(
         character,
         offer.check_type,
-        target_difficulty=difficulty_points(offer.check_difficulty_level),
+        difficulty_level=offer.check_difficulty_level,
         extra_modifiers=preference_modifier(functionary.persona, offer.check_type),
     )
     if check_result.success_level <= 0:
@@ -188,7 +187,7 @@ def run_asset_intel_task(offer: NPCServiceOffer, persona: Persona) -> EffectResu
         check_result = perform_check_with_modifiers(
             character,
             offer.check_type,
-            target_difficulty=difficulty_points(offer.check_difficulty_level),
+            difficulty_level=offer.check_difficulty_level,
         )
         if check_result.success_level <= 0:
             return EffectResult(
