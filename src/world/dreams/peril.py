@@ -62,7 +62,6 @@ def resolve_dream_peril_collapse(
         resolve_pool_consequences,
         select_consequence,
     )
-    from world.checks.services import difficulty_points  # noqa: PLC0415
     from world.checks.text import result_text  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
@@ -116,8 +115,9 @@ def resolve_dream_peril_collapse(
     pending = select_consequence(
         character,
         config.resist_check_type,
-        difficulty_points(base_level + config.resist_difficulty_level),
+        0,
         candidates,
+        difficulty_level=base_level + config.resist_difficulty_level,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
     )
 

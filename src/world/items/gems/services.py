@@ -221,7 +221,7 @@ def cut_gem(
             raise CraftingCostUnaffordable(msg)
 
     check_result = perform_check_with_modifiers(
-        crafter_character, recipe.check_type, difficulty_points(recipe.base_difficulty_level)
+        crafter_character, recipe.check_type, difficulty_level=recipe.base_difficulty_level
     )
 
     if check_result.success_level < recipe.min_success_level:

@@ -13,7 +13,6 @@ import logging
 from typing import TYPE_CHECKING
 
 from world.ceremonies.models import Ceremony, get_ceremony_config
-from world.checks.services import difficulty_points
 from world.clues.constants import ClueResolution, ClueTargetKind
 from world.clues.models import Clue
 
@@ -89,7 +88,7 @@ def run_twisted_rite_leak(*, ceremony: Ceremony, officiant_sheet: "CharacterShee
     # The setting's number of levels above the level of the rite's scene (#5405). A ceremony
     # opened with no scene of its own takes the scene running in its room.
     scene = ceremony.scene or get_active_scene(room)
-    difficulty = difficulty_points(scene_level(scene) + config.leak_detect_difficulty_level)
+    difficulty_level = scene_level(scene) + config.leak_detect_difficulty_level
     # Every witness rolls with the same SENSING_MAGIC terms: read them once.
     sensing_terms = activity_skill_terms(MagicActivity.SENSING_MAGIC)
     minted = 0
@@ -105,7 +104,7 @@ def run_twisted_rite_leak(*, ceremony: Ceremony, officiant_sheet: "CharacterShee
             observer_sheet=observer_sheet,
             officiant_sheet=officiant_sheet,
             check_type=check_type,
-            difficulty=difficulty,
+            difficulty_level=difficulty_level,
             worship_secret=worship_secret,
             sensing_terms=sensing_terms,
         ):
@@ -119,7 +118,7 @@ def _observer_senses_twist(  # noqa: PLR0913
     observer_sheet,
     officiant_sheet,
     check_type,
-    difficulty,
+    difficulty_level,
     worship_secret,
     sensing_terms,
 ) -> bool:
@@ -136,7 +135,7 @@ def _observer_senses_twist(  # noqa: PLR0913
     result = perform_check_with_modifiers(
         observer,
         check_type,
-        target_difficulty=difficulty,
+        difficulty_level=difficulty_level,
         extra_traits=sensing_terms,
     )
     if result.outcome is None or result.outcome.success_level <= 0:

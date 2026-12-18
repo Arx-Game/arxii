@@ -21,7 +21,6 @@ from world.checks.consequence_resolution import (
     apply_resolution,
     resolve_pool_consequences,
 )
-from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
 from world.consent.constants import ConsentOutcome
 from world.items.constants import MAKEOVER_CONSENT_CATEGORY_KEY, OwnershipEventType
@@ -357,8 +356,8 @@ def _apply_on_use_pool(template: ItemTemplate, user: ObjectDB, context: Resoluti
     pending, announced = roll_and_announce(
         user,
         template.on_use_check_type,
-        difficulty_points(template.on_use_difficulty_level or 0),
-        resolve_pool_consequences(template.on_use_pool),
+        difficulty_level=template.on_use_difficulty_level or 0,
+        consequences=resolve_pool_consequences(template.on_use_pool),
         pool=template.on_use_pool,
     )
     applied = apply_resolution(pending, context)

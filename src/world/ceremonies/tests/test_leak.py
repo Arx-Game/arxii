@@ -32,7 +32,7 @@ class TwistedRiteLeakTests(TestCase):
                 observer_sheet=sheet,
                 officiant_sheet=self.officiant_entry.character_sheet,
                 check_type=self.check_type,
-                difficulty=1,
+                difficulty_level=1,
                 worship_secret=self.secret,
                 sensing_terms=(),
             )
@@ -57,7 +57,7 @@ class TwistedRiteLeakTests(TestCase):
                 observer_sheet=sheet,
                 officiant_sheet=self.officiant_entry.character_sheet,
                 check_type=self.check_type,
-                difficulty=1,
+                difficulty_level=1,
                 worship_secret=self.secret,
                 sensing_terms=(),
             )

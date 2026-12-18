@@ -139,7 +139,6 @@ def _issue(
 ) -> Proclamation:
     """Ungated core — callers have already authorized the speaker."""
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
         perform_check_with_modifiers,
     )
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
@@ -153,7 +152,7 @@ def _issue(
     result = perform_check_with_modifiers(
         character,
         check_type,
-        target_difficulty=difficulty_points(level_for_character_scene(character) + levels_above),
+        difficulty_level=level_for_character_scene(character) + levels_above,
     )
     apply_stance_reception(persona, stance, result.success_level)
     return Proclamation.objects.create(

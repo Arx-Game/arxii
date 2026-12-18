@@ -57,7 +57,7 @@ from world.battles.constants import (
 )
 from world.battles.exceptions import BattleError
 from world.battles.models import BattleParticipant, BattleRound
-from world.checks.services import difficulty_points, perform_check
+from world.checks.services import perform_check
 from world.mechanics.meters import advance, keys as meter_keys
 from world.scenes.constants import RoundStatus
 from world.vitals.health import move_health
@@ -1265,8 +1265,8 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
     pending, _announced = roll_and_announce(
         character,
         entry_stage.resist_check_type,
-        difficulty_points(entry_stage.resist_difficulty_level),
-        candidates,
+        difficulty_level=entry_stage.resist_difficulty_level,
+        consequences=candidates,
         pool=pool,
         extra_modifiers=extra_modifiers,
         extra_traits=loss_of_self_terms(template),
