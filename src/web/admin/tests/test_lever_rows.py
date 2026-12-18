@@ -71,6 +71,8 @@ class CreateTheMissingLeverRows(AdminCase):
 
         self.assertEqual(len(page.context["missing"]), len(LEVER_TARGETS))
         self.assertContains(page, "income (new category)")
+        # The submit row's rules are in forms.css, which only a change form links (#3667).
+        self.assertContains(page, "admin/css/forms.css")
         self.assertEqual(held_levers(), set())
 
         pressed = self.client.post(reverse(PAGE), follow=True)
