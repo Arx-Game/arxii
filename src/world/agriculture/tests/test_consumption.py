@@ -1,6 +1,6 @@
 """Tests for the weekly domain consumption tick."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.agriculture.services import domain_consumption_tick
 
@@ -122,3 +122,46 @@ class DomainConsumptionTickTests(TestCase):
 
         self.assertEqual(result["crises_opened"], 1)
         self.assertEqual(DomainCrisis.objects.filter(domain=domain).count(), 1)
+
+
+class DomainConsumptionTickQueryCountTests(TestCase):
+    @tag("regression")
+    def test_query_count_does_not_grow_with_the_number_of_domains(self):
+        """Regression for #5575. The tick costs the same queries for eight domains as for two.
+
+        The weekly rollover runs on the server's main thread, so a cost for each domain
+        is time in which nothing else is answered. Every domain here changes on every
+        tick (a fed one eats and calms, an unfed one grows restless), so each run does
+        both of the tick's writes. None is restless enough to roll for a crisis.
+        """
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from world.agriculture.models import FoodStockpile
+        from world.areas.factories import AreaFactory
+        from world.societies.factories import OrganizationFactory
+        from world.societies.houses.models import Domain
+
+        org = OrganizationFactory()
+
+        def add_domains(count: int) -> None:
+            for number in range(count):
+                domain = Domain.objects.create(
+                    area=AreaFactory(), name="", owner_org=org, population=100
+                )
+                if number % 2 == 0:
+                    FoodStockpile.objects.create(domain=domain, stored=10_000)
+
+        add_domains(2)
+        domain_consumption_tick()  # the first run also makes the food config row
+        with CaptureQueriesContext(connection) as two_domains:
+            result = domain_consumption_tick()
+        self.assertEqual(result["domains_processed"], 2)
+
+        add_domains(6)
+        with CaptureQueriesContext(connection) as eight_domains:
+            result = domain_consumption_tick()
+        self.assertEqual(result["domains_processed"], 8)
+        self.assertEqual(result["crises_opened"], 0)
+
+        self.assertEqual(len(eight_domains), len(two_domains))
