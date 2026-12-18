@@ -77,7 +77,6 @@ def _apply_aftermath_rules(
         pending = select_consequence(
             character,
             rule.check_type,
-            0,
             consequences,
             difficulty_level=difficulty_level,
             extra_modifiers=breakdown.extra_modifiers_total,

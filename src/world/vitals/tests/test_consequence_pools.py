@@ -340,7 +340,9 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         full_consequences = resolve_pool_consequences(pool)
         tier_items = [c for c in full_consequences if c.outcome_tier == failure_outcome]
         with force_check_outcome(failure_outcome):
-            pending = select_consequence(character, _ensure_death_check_type(), 20, tier_items)
+            pending = select_consequence(
+                character, _ensure_death_check_type(), tier_items, target_difficulty=20
+            )
         display = build_outcome_display(tier_items, pending.selected_consequence)
         self.assertIn(
             "Lethal",

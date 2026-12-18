@@ -29,23 +29,23 @@ if TYPE_CHECKING:
     from world.traits.models import CheckOutcome
 
 
-def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors perform_check
+def select_consequence(  # noqa: PLR0913 - the roll's own keywords, passed through
     character: ObjectDB,
     check_type: CheckType,
-    target_difficulty: int,
     consequences: Sequence[Consequence | WeightedConsequence],
-    extra_modifiers: int = 0,
     *,
+    target_difficulty: int = 0,
+    difficulty_level: int | None = None,
+    extra_modifiers: int = 0,
     extra_traits: Sequence[ExtraTraitTerm] = (),
     interaction: Interaction | None = None,
     rolled: CheckResult | None = None,
-    difficulty_level: int | None = None,
 ) -> PendingResolution:
     """Perform a check, then select a consequence from the pool with the roll's result.
 
-    ``target_difficulty`` is a difficulty the rules computed in points; a caller holding an
-    authored level passes ``0`` there and the level as ``difficulty_level`` (see
-    :func:`world.checks.services.perform_check`).
+    The difficulty is given the way the roll takes it: ``difficulty_level`` for an authored
+    level, ``target_difficulty`` for a difficulty the rules computed in points, never both
+    (see :func:`world.checks.services.perform_check`).
 
     ``rolled`` is a roll the caller already made (a death check rolled through its own seam,
     #5424): it is used as the result and nothing is rolled again.

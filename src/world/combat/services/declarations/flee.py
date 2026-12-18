@@ -243,8 +243,8 @@ def _resolve_flee(
     pending = select_consequence(
         character,
         config.check_type,
-        difficulty,
         consequences,
+        target_difficulty=difficulty,
         interaction=interaction,
         # A strained compulsion resist (#4802) lands its penalty on the flee roll.
         extra_modifiers=breakdown.extra_modifiers_total - action.compulsion_penalty,

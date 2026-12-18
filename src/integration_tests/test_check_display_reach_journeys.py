@@ -157,7 +157,7 @@ class AnOwnedCheckIsNamedByItsCategory(_Wheels):
         """Regression for #5373. The wheel title named the check's own name, with the sheet id."""
         pose = InteractionFactory(persona=self.sheet.primary_persona, scene=self.scene)
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
-            select_consequence(self.kell, self.owned, 0, [self.deadly], interaction=pose)
+            select_consequence(self.kell, self.owned, [self.deadly], interaction=pose)
         (wheel,) = self.wheels_sent_to(self.hobb)
         self.assert_named_by_category(wheel["title"])
         self.assert_named_by_category(wheel["check_name"])

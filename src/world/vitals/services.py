@@ -2405,8 +2405,8 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
     pending = select_consequence(
         character,
         check_type,
-        target_difficulty,
         consequences,
+        target_difficulty=target_difficulty,
         extra_modifiers=extra_modifiers,
         interaction=interaction,
         rolled=rolled,

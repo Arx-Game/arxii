@@ -144,9 +144,8 @@ def roll_and_announce(  # noqa: PLR0913 - mirrors select_consequence, plus the p
         pending = select_consequence(
             character,
             check_type,
-            0,
             consequences,
-            extra_modifiers,
+            extra_modifiers=extra_modifiers,
             extra_traits=extra_traits,
             difficulty_level=difficulty_level,
         )

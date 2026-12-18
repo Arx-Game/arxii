@@ -115,7 +115,6 @@ def resolve_dream_peril_collapse(
     pending = select_consequence(
         character,
         config.resist_check_type,
-        0,
         candidates,
         difficulty_level=base_level + config.resist_difficulty_level,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
