@@ -16,6 +16,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 
 from world.character_sheets.models import CharacterSheet
+from world.roster.selectors import played_by
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
 _ERR_NO_ACTIVE_SHEET = "No active character sheet for this account."
@@ -50,12 +51,7 @@ def _resolve_actor_sheet(
     - Multiple tenures with valid key → return that sheet.
     """
     account = request.user
-    sheets = list(
-        CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=account,
-            roster_entry__tenures__end_date__isnull=True,
-        )
-    )
+    sheets = list(CharacterSheet.objects.filter(played_by(account, "")))
     if not sheets:
         raise PermissionDenied(_ERR_NO_ACTIVE_SHEET)
     if len(sheets) == 1:

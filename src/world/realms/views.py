@@ -22,8 +22,8 @@ from rest_framework.response import Response
 from world.realms.models import Realm
 from world.realms.serializers import RealmDetailSerializer, RealmListSerializer
 from world.realms.services import realm_by_slug
+from world.roster.selectors import played_by
 from world.societies.models import Organization
-from world.societies.permissions import active_persona_q
 from world.societies.ranking_services import get_realm_legend_top_n, get_realm_renown_top_n
 from world.societies.ranking_views import RankingRowSerializer
 from world.societies.serializers import OrganizationShopWindowSerializer
@@ -79,7 +79,7 @@ class RealmViewSet(viewsets.ReadOnlyModelViewSet):
         visible = Q(is_covert=False)
         if request.user.is_authenticated:
             visible |= Q(
-                active_persona_q(request.user, path="memberships__persona"),
+                played_by(request.user, "memberships__persona__character_sheet"),
                 memberships__left_at__isnull=True,
                 memberships__exiled_at__isnull=True,
             )

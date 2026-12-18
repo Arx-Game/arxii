@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from evennia_extensions.models import PlayerData
 from world.character_sheets.models import CharacterSheet
 from world.narrative.permissions import IsStoryLeadGMOrStaff
+from world.roster.selectors import played_by
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatVisibility,
@@ -1947,11 +1948,8 @@ class GroupStoryRequestViewSet(viewsets.ReadOnlyModelViewSet):
             gm_q = models.Q()
 
         member_q = models.Q(
+            played_by(user, "covenant__memberships__character_sheet"),
             covenant__memberships__left_at__isnull=True,
-            covenant__memberships__character_sheet__roster_entry__tenures__end_date__isnull=True,
-            covenant__memberships__character_sheet__roster_entry__tenures__player_data__account=(
-                user
-            ),
         )
         return GroupStoryRequest.objects.filter(gm_q | member_q).distinct()
 

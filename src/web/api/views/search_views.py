@@ -21,9 +21,7 @@ class OnlineCharacterSearchAPIView(APIView):
         # Autocomplete endpoint returning custom dicts, not a model queryset
         term = request.query_params.get("search", "")  # noqa: USE_FILTERSET
         connected = AccountDB.objects.get_connected_accounts()
-        qs = RosterEntry.objects.filter(
-            tenures__player_data__account__in=connected, tenures__end_date__isnull=True
-        )
+        qs = RosterEntry.objects.currently_played(player_data__account__in=connected)
         if term:
             qs = qs.filter(
                 character_sheet__character__db_key__icontains=term  # noqa: PERSON_LOOKUP - picker

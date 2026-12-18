@@ -105,6 +105,7 @@ from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAM
 from world.magic.types.perks import RefundedPerkText
 from world.magic.types.training import AcceptedTeachingOffer
 from world.roster.models import RosterEntry
+from world.roster.selectors import played_by
 from world.scenes.known_faces import contact_face
 from world.scenes.name_search import worn_name, worn_persona_of_sheet
 from world.scenes.persona_display import sheet_id_for_request
@@ -1815,12 +1816,7 @@ class ThreadWeavingTeachingOfferSerializer(serializers.ModelSerializer):
             setattr(
                 request,
                 cache_attr,
-                list(
-                    CharacterSheet.objects.filter(
-                        roster_entry__tenures__player_data__account=request.user,
-                        roster_entry__tenures__end_date__isnull=True,
-                    )
-                ),
+                list(CharacterSheet.objects.filter(played_by(request.user, ""))),
             )
         return getattr(request, cache_attr)
 

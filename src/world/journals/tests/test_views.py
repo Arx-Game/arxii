@@ -179,6 +179,23 @@ class JournalEntryFeedBlockMuteTests(TestCase):
         self.assertNotIn("From Blocked", titles)
         self.assertIn("From Control", titles)
 
+    @tag("regression")
+    def test_blocking_a_former_player_leaves_the_current_players_entries(self) -> None:
+        """Regression for #5585. A block on a character's former player also hid the entries
+        of the player who has the character now."""
+        RosterTenureFactory(
+            player_data=self.blocked_player,
+            roster_entry=self.control_tenure.roster_entry,
+            end_date=timezone.now(),
+        )
+        Block.objects.create(
+            owner=self.viewer_player, blocked_player=self.blocked_player, account_level=True
+        )
+        self.client.force_authenticate(user=self.viewer_player.account)
+        titles = self._titles()
+        self.assertNotIn(self.blocked_entry.title, titles)
+        self.assertIn(self.control_entry.title, titles)
+
     def test_block_hides_the_viewers_own_entries_from_the_blocked_author_too(self) -> None:
         """Both directions (#2996): the blocked account also loses the viewer's entries."""
         Block.objects.create(

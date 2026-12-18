@@ -256,12 +256,12 @@ def hidden_persona_ids_for_viewer(*, viewer_account: Any) -> set[int]:
             hidden.add(block.blocker_persona_id)
 
     if account_level_owner_ids:
+        from world.roster.selectors import current_tenure  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
 
         hidden.update(
             Persona.objects.filter(
-                character_sheet__roster_entry__tenures__player_data_id__in=account_level_owner_ids,
-                character_sheet__roster_entry__tenures__end_date__isnull=True,
+                current_tenure(player_data_id__in=account_level_owner_ids)
             ).values_list("pk", flat=True)
         )
     return hidden

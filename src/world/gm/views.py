@@ -911,10 +911,7 @@ class LookingForTableBrowseView(APIView):
         from world.roster.models import RosterEntry  # noqa: PLC0415
 
         entries = (
-            RosterEntry.objects.filter(
-                tenures__end_date__isnull=True,
-                tenures__player_data__looking_for_table=True,
-            )
+            RosterEntry.objects.currently_played(player_data__looking_for_table=True)
             .select_related("character_sheet__character")
             .prefetch_related("tenures__player_data")  # noqa: PREFETCH_STRING
             .distinct()
