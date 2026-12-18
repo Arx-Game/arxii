@@ -135,7 +135,8 @@ so the stat_key CharField (default `""`) works alongside the resonance FK.
 
 For any `(room, axis_key)`:
 
-1. Walk the closure chain from the room outward via `world.areas.AreaClosure`.
+1. Walk the areas from the room outward through `Area.parent`
+   (`world.areas.services.containing_areas`): the room's own area, then each parent.
 2. **If any level in the chain has authored an Override for the matching axis** → use the
    most-specific Override's value (clamped for stats only). All Modifiers ignored.
 3. **Otherwise** → sum every Modifier's `current_value()` across the
@@ -143,8 +144,15 @@ For any `(room, axis_key)`:
    clamp to `STAT_CLAMPS[stat_key]`; resonance starts from 0 and is not
    clamped.
 
-`AreaClosure` includes self at depth 0, so a Room's own area is in the
-ancestor set.
+The walk starts at the room's own area, so that area is in the set.
+
+**The rows are kept in memory (#5557).** A room profile and each area keep their
+own override, modifier, ownership and tenancy rows in a list
+(`world/locations/row_lists.py`), and every single-room reader folds those lists.
+A second read of the same room asks the database nothing. The four models carry
+`PopsParentRowsMixin`, so a row's save or delete drops the list it is in. Never
+write one of these rows with a queryset `.update()`: it skips `save()` and leaves
+the list stale.
 
 ## Authoring discipline
 
@@ -269,10 +277,11 @@ for tenancy in current_tenants(room):
     tenant = tenancy.get_active_target()
 ```
 
-Both services share the `_room_profile_and_ancestors(room)` helper which
-walks `AreaClosure` once and returns `(profile, ancestor_ids)`.
+Both services share the `_room_profile_and_chain(room)` helper, which returns
+the profile and the areas the room sits in, and both read the lists those keep.
 `effective_owner` uses most-specific-wins selection; `current_tenants`
-returns a `QuerySet` filtered for `ends_at IS NULL OR ends_at > now()`.
+returns a `list` of the rows whose `ends_at` is unset or still ahead of the
+clock, checked on every call.
 
 ### Authoring discipline
 
@@ -334,7 +343,7 @@ moment grants gained a rung that became "holds something, we are not saying what
 so every call site that read `is_owner(p, r) or is_tenant(p, r)` silently started
 meaning "guest included". It was removed rather than redefined, and the eleven sites
 that used it now each name a rung. If you want the old any-grant predicate, it is
-`tenancies_for(persona, room).exists()`.
+`bool(tenancies_for(persona, room))`.
 
 ### The access ladder (#3902)
 
@@ -409,13 +418,14 @@ are a separate concern.
 
 ### Query budgets
 
-- `is_owner` / `ownership_for` with PERSONA-holder match: **2 queries**
-  (the org_ids fetch is short-circuited via early return)
-- `is_owner` / `ownership_for` with ORGANIZATION-holder match: **3 queries**
-- `has_standing` / `tenancies_for`: **3 queries** (org_ids + closure walk
-  + tenancy fetch)
+- The first read of a room loads one list per place: the room's, then each
+  area's. An organization check also loads the persona's memberships once
+  (`Persona.cached_organization_memberships`).
+- Every later read of the same room is **0 queries**, until a write drops a list.
 
-Budgets are locked via `assertNumQueries` tests.
+Both are locked via `assertNumQueries` tests, and the journeys in
+`integration_tests/test_repeat_reads_location_journeys.py` show a write
+reaching the next read.
 
 ## Lifecycle write helpers (added 2026-05-11)
 
@@ -476,15 +486,14 @@ tenant_map = tenancies_for_rooms(rooms)
 ```
 
 All three share a private `_bulk_room_profiles_and_ancestors(rooms)`
-helper that batches `RoomProfile` resolution and emits ONE
-`AreaClosure` query for the union of areas. Per-room resolution
-happens in Python.
+helper that batches `RoomProfile` resolution and walks each room's areas
+in memory. Per-room resolution happens in Python.
 
 ### Query budgets
 
-- `effective_stats_for_rooms`: **4 queries** (profiles + closure + overrides + modifiers)
-- `effective_owners_for_rooms`: **3 queries** (profiles + closure + active ownership rows)
-- `tenancies_for_rooms`: **3 queries** (profiles + closure + active tenancy rows)
+- `effective_stats_for_rooms`: **3 queries** (profiles + overrides + modifiers)
+- `effective_owners_for_rooms`: **2 queries** (profiles + active ownership rows)
+- `tenancies_for_rooms`: **2 queries** (profiles + active tenancy rows)
 
 All budgets are independent of room count (one bulk SQL query per kind
 of row) and locked via `assertNumQueries` tests.
@@ -493,8 +502,8 @@ of row) and locked via `assertNumQueries` tests.
 
 Grouping in Python after the bulk fetch precludes lazy evaluation —
 the rows are already materialized once. Returning a list per room is
-honest about that. The singular `current_tenants` still returns a
-QuerySet because it doesn't need to group.
+honest about that. The singular `current_tenants` returns a list too: it
+reads the rows the room and its areas keep in memory.
 
 ### Rooms without a RoomProfile
 

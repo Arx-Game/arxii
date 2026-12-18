@@ -119,7 +119,7 @@ path = area_grid_path(market_area)
 # not this helper's — each entry is only meaningful among its own siblings.
 ```
 
-### Ancestry Queries (via AreaClosure materialized view)
+### Ancestry Queries
 
 ```python
 from world.areas.services import (
@@ -130,14 +130,15 @@ from world.areas.services import (
 )
 from world.areas.constants import AreaLevel
 
-# Get full ancestry (single indexed query via materialized view)
+# Get full ancestry, root first. It walks parent links, which each area keeps once
+# read, so a second call for the same area asks the database nothing (#5557).
 ancestry = get_ancestry(market_area)
 # Returns: [Plane, World, Continent, Kingdom, County, Barony, Ward, Market District]
 
 # Find the barony (the city) this area belongs to
 city = get_ancestor_at_level(market_area, AreaLevel.BARONY)
 
-# The same chain by walking parent links, self first (no matview; safe on the SQLite tier)
+# The same chain the other way round: self first, then each parent
 chain = containing_areas(market_area)
 
 # Walk up to find the nearest realm assignment
@@ -430,7 +431,10 @@ The `AreaClosure` model is backed by a Postgres materialized view that stores ev
 
 - **Refreshed automatically** when any `Area` is saved or deleted via `refresh_area_closure()`
 - **Not Django-managed** (`managed = False`), created via migration with raw SQL
-- Enables single-query ancestry lookups instead of walking parent chains
+- Enables single-query descendant lookups and joins across the tree. A read of one
+  area's ancestors uses `containing_areas` or `get_ancestry` instead: both walk
+  `Area.parent` in memory, cost nothing once the areas are read, and work on the
+  SQLite test tier, where the view is an empty table (#5557)
 
 ```python
 from world.areas.models import AreaClosure, refresh_area_closure

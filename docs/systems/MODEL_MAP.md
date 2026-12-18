@@ -3642,6 +3642,7 @@
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
 - `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None) -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
+- `attempt_refusal(name: str, waits: 'Sequence[float | None]') -> 'InputRefused' - The shared refusal for a try that is held back, naming the act.`
 - `available_rally_holds(holds, context) - Lock in a stable order and recheck before rolling or spending an attempt.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
 - `break_free_check_type(template: world.conditions.models.ConditionTemplate) -> world.checks.models.CheckType | None - The check a break-free attempt rolls: the template's own, else its resist check.`
@@ -3654,6 +3655,7 @@
 - `can_break_free(instance: world.conditions.models.ConditionInstance) -> bool - Whether its bearer's Break Free would roll against ``instance`` (#3771).`
 - `can_perceive(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Whether *actor* can perceive *target*.`
 - `capability_level_from_conditions(target: 'ObjectDB', capability: world.conditions.models.CapabilityType) -> decimal.Decimal - An object's capability level from its innate level and its active conditions (#5350).`
+- `capability_level_from_points(capability: world.conditions.models.CapabilityType, points: int) -> decimal.Decimal - A capability's level: its innate level plus the level ``points`` reach, floored at 0.`
 - `capability_points_for_tenths(tenths: int) -> int - Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.`
 - `capability_points_from_innate(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - How many check points the capability stands above (or below) its innate level (#5350).`
 - `capability_value_at_level(level: decimal.Decimal) -> int - A capability level read as check points on the CHECK curve (#5350).`
@@ -3665,6 +3667,7 @@
 - `condition_contributions(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType, active_instances: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Adapt get_check_modifier's breakdown into a list of ModifierContribution.`
 - `condition_modifier_totals_by_sheet(sheet_ids: collections.abc.Iterable[int], modifier_target: 'ModifierTarget') -> dict[int, int] - Batched ``get_condition_modifier_total`` across many sheets (#4090).`
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
+- `condition_template_named(name: str) -> world.conditions.models.ConditionTemplate | None - The condition template called ``name``, or None when no such template exists.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
 - `deal_condition_harm(*, payload: object, damage_type: str) -> None - Deal the applied condition's severity as damage that never kills (#3771).`
 - `decay_all_conditions_tick() -> world.conditions.types.DecayTickSummary - Scheduler entry point. Decays all opt-in conditions by one tick.`
@@ -3693,7 +3696,7 @@
 - `get_condition_modifier_total(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False, active_conditions: 'Sequence[ConditionInstance] | None' = None) -> int - Sum active-condition contributions to a mechanics ModifierTarget (#636).`
 - `get_condition_modifier_vow_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list['ConditionModifierVowContribution'] - Vow-keyed sibling of get_condition_modifier_breakdown (#2643).`
 - `get_condition_penalty_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to check penalties for a condition.`
-- `get_effective_capability_level(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> decimal.Decimal - Effective capability level = the innate level, plus every active condition effect's`
+- `get_effective_capability_level(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> decimal.Decimal - Effective capability level = the innate level, plus the level the summed points of every`
 - `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value: the effective level read as check points (#5350).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_resistance_modifier(character_sheet: 'CharacterSheet', damage_type: world.conditions.models.DamageType | None = None) -> world.conditions.types.ResistanceModifierResult - Get the total resistance modifier for a damage type from active conditions.`
@@ -3734,6 +3737,7 @@
 - `process_round_start(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process start-of-round effects for all conditions on a target.`
 - `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
 - `rally_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Rally try for now. Break Free is counted apart.`
+- `rally_attempt_wait(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> float | None - Seconds left on ``instance``'s Rally try, None when a turn holds it or it is free.`
 - `rally_bonus_contributions(bonus: int) -> list[world.checks.types.ModifierContribution] - The rows a pending rally bonus adds to a Break Free roll and to its card.`
 - `rally_target_instance(target: 'ObjectDB', *, condition_id: int | None = None) -> world.conditions.models.ConditionInstance | None - The condition instance a rally on *target* reaches, or None when nothing holds them.`
 - `rally_target_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - Every condition instance one Rally on *target* eases, the worst first (#5347).`
@@ -3743,6 +3747,7 @@
 - `remove_condition_by_name(*, payload: object, condition_name: str) -> bool - Remove a named condition from the character carried by the payload.`
 - `remove_conditions_by_category(target: 'ObjectDB', category: 'ConditionCategory') -> list[world.conditions.models.ConditionTemplate] - Remove all conditions in a category from a target.`
 - `resist_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Break Free try for now.`
+- `resist_attempt_wait(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> float | None - Seconds left on ``instance``'s Break Free try, None when a turn holds it or it is free.`
 - `resolved_damage_type(damage_type: 'DamageType | None') -> 'DamageType | None' - The damage type a hit really is: untyped damage is Physical (#4742).`
 - `retaliating_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active strike-back instances, oldest first, in one query (#4584).`
 - `reveal_concealment_to(target: 'ObjectDB', observer_sheets: collections.abc.Iterable['CharacterSheet']) -> None - Let each of ``observer_sheets`` perceive ``target`` through its active concealment.`
@@ -3767,6 +3772,8 @@
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
 - `tapered_condition_total(contributions: collections.abc.Sequence[world.checks.types.ModifierContribution]) -> int - Condition lines summed as ``collect_check_modifiers(...).extra_modifiers_total`` sums`
+- `tell_condition_landed(instance: world.conditions.models.ConditionInstance) -> None - Tell the bearer that a condition has landed on them (#5560, ruled 2026-12-15).`
+- `tell_stage_reached(instance: world.conditions.models.ConditionInstance, previous_stage: world.conditions.models.ConditionStage | None = None) -> None - Tell the bearer the description of the stage ``instance`` has risen into (#5560).`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
 - `treatment_effect_for_wound(treatment: world.conditions.models.TreatmentTemplate, wound: 'Wound') -> world.conditions.models.ConditionInstance | None - The condition a treatment eases while it mends ``wound``, or None (#5436).`
 - `treatment_mends(treatment: world.conditions.models.TreatmentTemplate) -> bool - Whether ``treatment`` authors a mend at all: any of its ``mend_on_*`` columns is above 0.`
@@ -6386,14 +6393,16 @@
 - `assign_room_tenant(*, persona: 'Persona', room: 'DefaultObject', tenant_persona: 'Persona', kind: 'str' = LocationRole.TENANT, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - The player seam over ``grant_tenancy`` (#670, ladder #3902).`
 - `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
 - `can_grant(persona: 'Persona | None', room: 'DefaultObject', kind: 'str') -> 'bool' - Whether ``persona`` may hand out a grant of ``kind`` at ``room`` (#3902).`
+- `cascade_modifiers(room: 'DefaultObject') -> 'list[LocationValueModifier]' - Every modifier that reaches ``room``: its own and those of each area it sits in.`
 - `cleanup_decayed_modifiers(now: 'datetime | None' = None) -> 'int' - Delete LocationValueModifier rows whose current_value() has`
 - `climate_exposure_base(climate: 'Climate | None', stat_key: 'StatKey', *, temperature_shift: 'int' = 0) -> 'int' - A climate's contribution to one exposure axis, before local modifiers/floor (#1522).`
 - `comfort_level(room: 'DefaultObject', *, comfort_offset: 'int' = 0) -> 'int' - A room's comfort level (1–10) for an occupant (#1514).`
 - `comfort_level_for_points(points: 'int') -> 'int' - Map raw comfort points to a 1–10 comfort level (#1514).`
 - `comfort_points(room: 'DefaultObject') -> 'int' - A room's raw comfort points (#1514): ``amenities − felt discomfort``.`
 - `comfort_summary(room: 'DefaultObject') -> 'ComfortSummary' - Resolve a room's comfort readout (#1514): level, points, the biting exposures, amenity.`
+- `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
 - `current_temperature_shift(*, real_now: 'datetime | None' = None) -> 'int' - The current global seasonal temperature shift from the IC clock (#1522).`
-- `current_tenants(room: 'DefaultObject') -> 'QuerySet[LocationTenancy]' - Return all currently-active tenancies that apply to a room.`
+- `current_tenants(room: 'DefaultObject') -> 'list[LocationTenancy]' - Return all currently-active tenancies that apply to a room.`
 - `effective_enclosure_for_room(room_obj: 'ObjectDB') -> 'RoomEnclosure' - Return the room's effective enclosure, treating open windows as a breach.`
 - `effective_owner(room: 'DefaultObject') -> 'LocationOwnership | None' - Cascade-resolve the most-specific active owner of a room.`
 - `effective_owner_for_area(area: 'Area | None') -> 'LocationOwnership | None' - Cascade-resolve the most-specific active owner of an area itself (#696).`
@@ -6425,7 +6434,7 @@
 - `set_room_display_data(*, room: 'DefaultObject', persona: 'Persona | None' = None, name: 'str | None' = None, description: 'str | None' = None, is_public: 'bool | None' = None, bypass_ownership: 'bool' = False) -> 'None' - Owner-or-tenant-gated edit of a room's display name, description, and public listing.`
 - `set_room_stat_modifier(room_profile: 'RoomProfile', stat_key: 'StatKey', *, source: 'str', value: 'int') -> 'LocationValueModifier | None' - Set the room-level ``(room_profile, stat_key, source)`` cascade row to ``value``.`
 - `stat_bounds(stat_key: 'StatKey') -> 'tuple[int, int]' - The inclusive ``(minimum, maximum)`` a stat's final value is held to, from its row.`
-- `tenancies_for(persona: 'Persona', room: 'DefaultObject') -> 'QuerySet[LocationTenancy]' - Return the QuerySet of currently-active tenancies that give this`
+- `tenancies_for(persona: 'Persona', room: 'DefaultObject') -> 'list[LocationTenancy]' - Return the currently-active tenancies that give this persona standing`
 - `tenancies_for_rooms(rooms: 'Iterable[DefaultObject]') -> 'dict[int, list[LocationTenancy]]' - Bulk-resolve currently-active tenancies for many rooms.`
 - `tenancy_history_for(*, area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None) -> 'QuerySet[LocationTenancy]' - Return ALL LocationTenancy rows (active and ended) for a`
 - `transfer_ownership(*, area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None, to_persona: 'Persona | None' = None, to_organization: 'Organization | None' = None, notes: 'str' = '', transferred_at: 'datetime | None' = None) -> 'LocationOwnership' - Atomically transfer (or claim) ownership of a location.`
@@ -8390,10 +8399,12 @@
   - capability -> conditions.CapabilityType [FK]
 
 ### Service Functions
+- `approach_sources(approach: 'ChallengeApproach', property_ids: 'set[int]', cap_id_to_sources: 'dict[int, list[CapabilitySource]]') -> 'list[CapabilitySource]' - The capability sources that open ``approach`` on a challenge carrying those properties.`
 - `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
 - `capability_points_for_tenths(tenths: int) -> int - Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.`
 - `castable_technique_sources(character: 'ObjectDB', capability_id: 'int', *, sources: 'list[CapabilitySource] | None' = None) -> 'list[CapabilitySource]' - The known techniques ``character`` could cast for ``capability_id``, strongest first.`
+- `challenge_property_ids(template: 'ChallengeTemplate') -> 'set[int]' - The properties a challenge carries: what an approach's target property is matched to.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `covenant_level_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the authored covenant-level passive bonus across engaged PRIMARY`
@@ -12159,7 +12170,6 @@
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
 - `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet') -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
-- `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
 - `provision_species_gifts(sheet: 'CharacterSheet', *, resonances: 'Sequence[Resonance]' = ()) -> 'list[CharacterGift]' - Mint the species' Minor Gift(s) + latent GIFT thread + any drawback. Idempotent.`
 - `provision_starting_languages(sheet: 'CharacterSheet', *, beginnings: 'Beginnings | None') -> 'list[Language]' - Grant CG starting languages as fluent CharacterTraitValue rows. Idempotent.`
 - `reconcile_sun_exposure_safely(character) -> 'None' - Best-effort sun reconcile for hook/cron call sites (#2846).`
@@ -13059,6 +13069,7 @@
 - `definition(owner, key, *, slot='')`
 - `derive_base_max_health(character_sheet: 'CharacterSheet') -> 'int' - Derive base_max_health = class stage-rate sum + stamina term + covenant-role armor.`
 - `derive_character_status(character_sheet: 'CharacterSheet | None') -> 'str' - Derive a coarse, read-only life-status string for the wire/API.`
+- `derive_status_for_a_page(character_sheet: 'CharacterSheet | None', *, source: 'str', context: 'dict | None' = None) -> 'str' - ``derive_character_status`` for a page read, which never fails on a missing level row.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
 - `frailty_floor_reached(character_sheet: 'CharacterSheet') -> 'bool' - True when age-bled max health has crossed the dying floor (#2756).`
@@ -13486,6 +13497,7 @@
 - `broadcast_prayer_line(character, text: str, scene=None) -> None - Post a prayer's room line as an EMIT to the scene (#4349): an ally praying for a fallen`
 - `bump_devotion(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, amount: int, *, source: 'FavorSource | None' = None) -> world.worship.types.DevotionBump - Upsert the (sheet, being) standing and run the God's Favorite check.`
 - `convert_public_worship(character_sheet: 'CharacterSheet', new_being: world.worship.models.WorshippedBeing, *, is_sincere: bool = True) -> world.worship.models.WorshipDeclaration - Repoint a character's PUBLIC worship declaration (#2361).`
+- `cooldown_refusal(name: str, seconds_left: float) -> actions.errors.InputRefused - The refusal for an act tried again before its wait is over: the shared "cannot be done`
 - `establish_patronage(sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, *, valence: world.worship.models.PatronageValence) -> world.worship.models.DevotionStanding - Get-or-create a DevotionStanding and mark it as a patronage.`
 - `get_chosen_favor_config() -> world.worship.models.ChosenFavorConfig - Lazy-create the ChosenFavorConfig singleton (pk=1).`
 - `get_divine_intervention_config() -> 'DivineInterventionConfig' - Lazy-create the singleton (pk=1) divine intervention config (#2360).`
@@ -13495,9 +13507,10 @@
 - `grant_worship(being: world.worship.models.WorshippedBeing, amount: int, *, granted_by: 'CharacterSheet | None' = None, reason: str = '') -> world.worship.models.WorshipGrant - Add worship to a being's pool and record the audit ledger row.`
 - `install_divine_intervention_trigger(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing) -> None - Install the divine intervention Trigger on the character's ObjectDB.`
 - `intervention_cooldown_active(character) -> bool - Whether the divine intervention cooldown condition is on ``character``.`
+- `intervention_cooldown_seconds(character) -> int - Seconds the divine intervention cooldown has left on ``character``, 0 when it is clear.`
 - `is_birth_favored_by(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, *, today: 'date | None' = None) -> bool - Whether character_sheet is birth-favored by being today (#3776).`
 - `maybe_fire_divine_intervention(character=None, payload=None) -> None - Trigger handler: divine intercession, a being stepping in for a fallen character (#4349).`
-- `miracle_ineligibility(character_sheet: 'CharacterSheet', miracle: 'Miracle', *, favor: int | None = None, on_cooldown: bool | None = None, cfg: 'DivineInterventionConfig | None' = None) -> str - Why ``miracle`` cannot be performed for ``character_sheet`` now, or "" when it can.`
+- `miracle_ineligibility(character_sheet: 'CharacterSheet', miracle: 'Miracle', *, favor: int | None = None, cooldown_seconds: int | None = None, cfg: 'DivineInterventionConfig | None' = None) -> str - Why ``miracle`` cannot be performed for ``character_sheet`` now, or "" when it can.`
 - `perform_divine_intervention(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, miracle: 'Miracle', *, scene=None, trigger_event: str = 'character_incapacitated', outcome_tier: 'CheckOutcome | None' = None, context_text: str = '') -> 'MiraclePerformance' - Commit seam for a divine intervention: spend pool, apply conditions, audit.`
 - `release_patronage(standing: world.worship.models.DevotionStanding) -> None - Mark a patronage as released (dormant).`
 - `remove_divine_intervention_trigger(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing) -> None - Remove the divine intervention trigger when favor drops below threshold.`

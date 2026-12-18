@@ -6686,8 +6686,9 @@ Cached accessors (never query directly):
 ### Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B) [BUILT & WIRED]
 
 A room's charge is the magnitude of its resonance rows (the locations cascade), read through
-`room_resonance_values` (`services/resonance_environment.py`: one bulk read,
-`effective_values_for_rooms`). A charge step (`ResonanceChargeStep`) names how much charge counts
+`room_resonance_values` (`services/resonance_environment.py`: it reads the modifier rows the
+room and its areas keep in memory, `locations.services.cascade_modifiers`, and resolves each
+resonance with `effective_value`, so a repeat read makes no query, #5557). A charge step (`ResonanceChargeStep`) names how much charge counts
 as how strong. The staff-authored pairings and rows decide which places and which characters are
 affected: no code names an affinity, a resonance, a skill or a condition. The seeded design is an
 Abyssal place that strengthens Abyssal resonance and tests Primal and Celestial casts.

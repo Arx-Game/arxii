@@ -74,7 +74,12 @@ enforcing society's dominion. ADR-0080 records the jurisdiction decision.
   scene-witnessed deed and a mission-reported deed are judged identically.
 - `tag_deed_crimes(deed, crime_kinds)` — idempotent tagging.
 - `heat_decay_tick()` — daily cron (`justice.heat_decay` in `game_clock/tasks.py`),
-  decays toward zero and deletes cold rows. Magnitudes PLACEHOLDER.
+  decays toward zero and deletes cold rows. Magnitudes PLACEHOLDER. The decay is one UPDATE,
+  so the tick then copies each new value onto the heat rows already in memory; before #5557
+  those rows kept their old value and the next crime saved it back.
+- `heat_value_for(persona, area)` and `ExileDecree.active_for(persona, area)` read the
+  persona's `cached_heat_rows` and `cached_exile_decrees` (#5557), which a `PersonaHeat` or
+  `ExileDecree` save, delete or `update_with_reason` clears.
 - **Accusation heat bridge (#1825):**
   - `record_accusation_crime(*, secret, crime_kind, real_deed=None)` — attaches (or
     updates, idempotent per secret) the alleged crime to an ACCUSATION secret.
