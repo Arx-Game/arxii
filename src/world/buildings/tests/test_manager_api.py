@@ -178,7 +178,9 @@ class ManagerDetailTests(ManagerApiBase):
         url = self._url()
         # Warm-up request so SharedMemoryModel identity-map effects settle.
         self.client.get(url, {"character_id": self.owner_sheet.pk})
-        with self.assertNumQueries(12):
+        # Two fewer than before #5557: the rooms' tenancies and the building's room
+        # profile now come from lists the rows keep.
+        with self.assertNumQueries(10):
             response = self.client.get(url, {"character_id": self.owner_sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 

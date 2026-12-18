@@ -5,6 +5,7 @@ owner/stranger boundary and the display tests pin the SAFE-renders-nothing rule.
 """
 
 from django.test import TestCase
+from evennia.objects.models import ObjectDB
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
@@ -74,13 +75,19 @@ class DisplayLineTests(TestCase):
         """Apostate 2026-07-03: the line is specific to the area's law enforcement."""
         from world.societies.models import Society
 
-        # Mutate through the identity-mapped instance (the deep-copied test
-        # fixture diverges from the cached row the jurisdiction walk returns).
+        # Rename the society the game holds and read through the room the game holds.
+        # ``self.crown`` and ``self.city_room`` are this test's deep copies, and the
+        # walk from a copied room reaches a copied society (#5557: the walk follows
+        # the rows the room keeps and asks the database nothing).
         crown = Society.objects.get(pk=self.crown.pk)
+        default_name = crown.enforcer_name
         crown.enforcer_name = "The Honest"
         crown.save(update_fields=["enforcer_name"])
+        # The rollback restores the table, never the row in memory.
+        self.addCleanup(setattr, crown, "enforcer_name", default_name)
         self._heat(_floor(HeatTier.DANGEROUS))
-        line = room_heat_line(self.character, self.city_room)
+        room = ObjectDB.objects.get(pk=self.city_room.pk)
+        line = room_heat_line(self.character, room)
         self.assertIn("The Honest have been looking for you here", line)
 
     def test_sanctuary_renders_nothing_even_when_hot_outside(self) -> None:
