@@ -23,7 +23,7 @@ from actions.types import ActionRef, PlayerAction
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import CombatParticipantFactory
 from world.combat.models import CombatRoundAction
-from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -105,7 +105,7 @@ class TestFocusedTargetRecordDeclaration(FightSetup, django.test.TestCase):
 
     def test_opponent_target_id_from_other_encounter_rejected(self) -> None:
         """An opponent belonging to a different encounter must not be targetable."""
-        foreign_opponent = make_fight(pcs=0).opponent
+        foreign_opponent = self.new_fight(pcs=0).opponent
         technique = _damage_technique()
         with self.assertRaises(ActionDispatchError):
             self.ctx.record_declaration(

@@ -369,12 +369,12 @@ class DeclareJoustTests(FightSetup, TestCase):
             declare_joust(self.participant, self._technique())
 
     def test_rejected_without_second_duelist(self):
-        solo = make_fight(opponents=0, encounter_type=EncounterType.DUEL).participant
+        solo = self.new_fight(encounter_type=EncounterType.DUEL).participant
         with self.assertRaises(ValueError):
             declare_joust(solo, self._technique())
 
     def test_rejected_when_not_both_mounted_and_lanced(self):
-        a, _ = make_fight(pcs=2, opponents=0, encounter_type=EncounterType.DUEL).participants
+        a, _ = self.new_fight(pcs=2, encounter_type=EncounterType.DUEL).participants
         _mount(a.character_sheet.character)
         _equip_weapon(a.character_sheet.character, archetype=GearArchetype.LANCE)
         # The second duelist is neither mounted nor lanced.
@@ -382,7 +382,7 @@ class DeclareJoustTests(FightSetup, TestCase):
             declare_joust(a, self._technique())
 
     def test_happy_path_declares_joust(self):
-        fight = make_fight(pcs=2, opponents=0, encounter_type=EncounterType.DUEL)
+        fight = self.new_fight(pcs=2, encounter_type=EncounterType.DUEL)
         a, b = fight.participants
         for combatant in (a, b):
             _mount(combatant.character_sheet.character)

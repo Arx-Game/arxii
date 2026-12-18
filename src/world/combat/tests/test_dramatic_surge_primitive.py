@@ -7,7 +7,7 @@ from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
 from world.combat.factories import CombatParticipantFactory, EscalationCurveFactory
 from world.combat.models import DramaticSurgeRecord
-from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -79,7 +79,7 @@ class ApplyDramaticSurgeTests(FightSetup, TestCase):
 
     def test_blank_curve_narration_uses_default_line(self):
         plain_curve = EscalationCurveFactory()
-        fight = make_fight(opponents=0, escalation_curve=plain_curve)
+        fight = self.new_fight(escalation_curve=plain_curve)
         encounter = fight.encounter
         participant = fight.participant
         character = participant.character_sheet.character
@@ -101,7 +101,7 @@ class ApplyDramaticSurgeTests(FightSetup, TestCase):
         leaky_curve = EscalationCurveFactory(
             surge_narration="{character} reacts to {subject}'s peril."
         )
-        fight = make_fight(opponents=0, escalation_curve=leaky_curve)
+        fight = self.new_fight(escalation_curve=leaky_curve)
         encounter = fight.encounter
         participant = fight.participant
         character = participant.character_sheet.character

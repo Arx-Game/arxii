@@ -31,7 +31,7 @@ from world.combat.services import (
     scan_round_combos,
     upgrade_action_to_combo,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.covenants.constants import RoleArchetype
 from world.magic.factories import EffectTypeFactory, GiftFactory, ResonanceFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
@@ -380,13 +380,15 @@ class DetectAvailableCombosTests(TestCase):
         self.assertEqual(len(available), 0)
 
 
-class UpgradeRevertComboTests(TestCase):
+class UpgradeRevertComboTests(FightSetup, TestCase):
     """Tests for upgrade_action_to_combo and revert_combo_upgrade."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
-        fight = make_fight(opponents=0)
-        cls.encounter, cls.participant = fight.encounter, fight.participant
+        super().setUpTestData()
         cls.technique = TechniqueFactory()
         cls.combo = ComboDefinitionFactory()
 
@@ -681,8 +683,11 @@ class ComboSlotRequirementLabelTests(TestCase):
         self.assertEqual(slot.requirement_label, "Attack-Label (Fire-Label, Shield role)")
 
 
-class ScanRoundCombosTests(TestCase):
+class ScanRoundCombosTests(FightSetup, TestCase):
     """``scan_round_combos`` lists every slot, filled or open (#3553)."""
+
+    fight_options = {"pcs": 2, "opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -695,9 +700,8 @@ class ScanRoundCombosTests(TestCase):
         cls.fire_gift.resonances.add(cls.fire)
         cls.water_gift = GiftFactory(name="WaterGift-Scan")
         cls.water_gift.resonances.add(cls.water)
-        fight = make_fight(pcs=2, opponents=0)
-        cls.encounter = fight.encounter
-        cls.attacker, cls.defender = fight.participants
+        super().setUpTestData()
+        cls.attacker, cls.defender = cls.fight.participants
         cls.attack_technique = TechniqueFactory(
             gift=cls.gift, effect_type=cls.effect_attack, name="Firebolt-Scan"
         )

@@ -227,7 +227,7 @@ class SelectNpcActionsTest(FightSetup, TestCase):
         """An entry on cooldown should not be selected."""
         # Use round 3 so cooldown math is clear: cooldown=2 means
         # earliest_allowed = max(1, 3-2+1) = 2, and we used it at round 2.
-        encounter = make_fight(round_number=3, opponents=0).encounter
+        encounter = self.new_fight(round_number=3).encounter
         pool = ThreatPoolFactory()
         normal_entry = ThreatPoolEntryFactory(pool=pool, weight=1)
         cooldown_entry = ThreatPoolEntryFactory(
@@ -533,7 +533,7 @@ class DeclareCoverTest(FightSetup, TestCase):
             declare_cover(self.participant, self.ally)
 
         # Foreign encounter ally
-        foreign_ally = make_fight(opponents=0, pc_health=50, pc_max_health=100).participant
+        foreign_ally = self.new_fight(pcs=1).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_cover(self.participant, foreign_ally)
 

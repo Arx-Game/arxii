@@ -17,7 +17,7 @@ from world.combat.factories import (
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import assess_break_bar, check_and_advance_boss_phase
-from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.test_helpers import FightSetup
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.magic.factories import EffectTypeFactory
 from world.mechanics.constants import EngagementType
@@ -179,7 +179,7 @@ class BossBeatSurgeLegTests(FightSetup, TestCase):
         self.assertEqual(DramaticSurgeRecord.objects.count(), 2)
 
     def test_no_curve_surges_nobody(self):
-        fight = make_fight(opponents=0, escalation_curve=None, round_number=3)
+        fight = self.new_fight(escalation_curve=None)
         plain, participant = fight.encounter, fight.participant
         boss = BossOpponentFactory(encounter=plain)
         begin_engagement(participant.character_sheet.character, EngagementType.COMBAT, source=plain)
@@ -223,7 +223,7 @@ class BossBeatSurgeLegTests(FightSetup, TestCase):
             boss_enrage_spike_intensity_amount=0,
             boss_phase_spike_intensity_amount=3,
         )
-        fight = make_fight(opponents=0, escalation_curve=curve, round_number=3)
+        fight = self.new_fight(escalation_curve=curve)
         encounter, participant = fight.encounter, fight.participant
         boss = BossOpponentFactory(encounter=encounter, health=40, max_health=100, current_phase=1)
         begin_engagement(

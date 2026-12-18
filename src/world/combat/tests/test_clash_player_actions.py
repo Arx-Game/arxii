@@ -29,7 +29,7 @@ from world.combat.factories import (
     CombatEncounterFactory,
 )
 from world.combat.models import ClashContributionDeclaration
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.magic.factories import TechniqueFactory
 from world.scenes.constants import RoundStatus
 
@@ -48,14 +48,16 @@ def _clash_contribution_actions_for(character: object) -> list:
     ]
 
 
-class ClashPlayerActionsNoClashesTests(django.test.TestCase):
+class ClashPlayerActionsNoClashesTests(FightSetup, django.test.TestCase):
     """No active clashes → no clash PlayerActions."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        fight = make_fight(opponents=0)
-        cls.encounter, cls.participant = fight.encounter, fight.participant
+        super().setUpTestData()
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
 
@@ -69,14 +71,16 @@ class ClashPlayerActionsNoClashesTests(django.test.TestCase):
         )
 
 
-class ClashPlayerActionsOneClashTests(django.test.TestCase):
+class ClashPlayerActionsOneClashTests(FightSetup, django.test.TestCase):
     """One active clash → two PlayerActions (FOCUSED + PASSIVE)."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        fight = make_fight(opponents=0)
-        cls.encounter, cls.participant = fight.encounter, fight.participant
+        super().setUpTestData()
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         cls.clash = ClashFactory(
@@ -138,14 +142,16 @@ class ClashPlayerActionsOneClashTests(django.test.TestCase):
             self.assertEqual(action.prerequisite_reasons, [])
 
 
-class ClashPlayerActionsTwoClashesTests(django.test.TestCase):
+class ClashPlayerActionsTwoClashesTests(FightSetup, django.test.TestCase):
     """Two active clashes → four PlayerActions (2 × FOCUSED + 2 × PASSIVE)."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        fight = make_fight(opponents=0)
-        cls.encounter, cls.participant = fight.encounter, fight.participant
+        super().setUpTestData()
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
 
@@ -188,7 +194,7 @@ class ClashPlayerActionsTwoClashesTests(django.test.TestCase):
             )
 
 
-class ClashPlayerActionsAlreadyDeclaredTests(django.test.TestCase):
+class ClashPlayerActionsAlreadyDeclaredTests(FightSetup, django.test.TestCase):
     """PC with an existing ClashContributionDeclaration still sees the FOCUSED descriptor.
 
     Combat-resolution-loop spec: clashes are committed via the focused
@@ -197,11 +203,13 @@ class ClashPlayerActionsAlreadyDeclaredTests(django.test.TestCase):
     (changing the technique or strain) until the round resolves.
     """
 
+    fight_options = {"opponents": 0, "round_number": 2}
+    fight_once_for_class = True
+
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        fight = make_fight(opponents=0, round_number=2)
-        cls.encounter, cls.participant = fight.encounter, fight.participant
+        super().setUpTestData()
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         cls.clash = ClashFactory(
@@ -235,14 +243,16 @@ class ClashPlayerActionsAlreadyDeclaredTests(django.test.TestCase):
         self.assertEqual(clash_actions[0].ref.clash_action_slot, ClashActionSlot.FOCUSED)
 
 
-class ClashPlayerActionsResolvedClashTests(django.test.TestCase):
+class ClashPlayerActionsResolvedClashTests(FightSetup, django.test.TestCase):
     """RESOLVED clash does not appear in get_player_actions."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        fight = make_fight(opponents=0)
-        cls.encounter, cls.participant = fight.encounter, fight.participant
+        super().setUpTestData()
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         ClashFactory(
@@ -260,16 +270,19 @@ class ClashPlayerActionsResolvedClashTests(django.test.TestCase):
         )
 
 
-class ClashPlayerActionsOtherEncounterTests(django.test.TestCase):
+class ClashPlayerActionsOtherEncounterTests(FightSetup, django.test.TestCase):
     """Clashes in another PC's encounter do not leak into this PC's action list."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
 
         # PC A — the character under test
-        fight_a = make_fight(opponents=0)
-        cls.encounter_a, cls.participant_a = fight_a.encounter, fight_a.participant
+        super().setUpTestData()
+        cls.encounter_a, cls.participant_a = cls.encounter, cls.participant
         cls.character_a = cls.participant_a.character_sheet.character
 
         # PC B — a different PC in a different encounter with an active clash

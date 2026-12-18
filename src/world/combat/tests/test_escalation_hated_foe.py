@@ -12,7 +12,7 @@ from world.combat.factories import (
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import add_opponent, join_encounter
-from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -133,7 +133,7 @@ class HatedFoeSpikeTests(FightSetup, TestCase):
         self.assertEqual(self._intensity(), 0)
 
     def test_no_surge_without_curve(self):
-        fight = make_fight(opponents=0, escalation_curve=None)
+        fight = self.new_fight(escalation_curve=None)
         plain_encounter, pc = fight.encounter, fight.participant
         begin_engagement(
             pc.character_sheet.character, EngagementType.COMBAT, source=plain_encounter

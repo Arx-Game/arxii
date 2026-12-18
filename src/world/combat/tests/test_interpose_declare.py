@@ -5,7 +5,7 @@ import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.services import declare_interpose
-from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.test_helpers import FightSetup
 from world.scenes.constants import RoundStatus
 
 
@@ -62,7 +62,7 @@ class DeclareInterposeServiceTest(FightSetup, TestCase):
             declare_interpose(self.participant, self.ally)
 
         # Foreign encounter ally
-        foreign_ally = make_fight(opponents=0).participant
+        foreign_ally = self.new_fight(pcs=1).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_interpose(self.participant, foreign_ally)
 

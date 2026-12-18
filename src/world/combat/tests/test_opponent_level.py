@@ -27,19 +27,21 @@ from world.combat.factories import (
 )
 from world.combat.serializers import OpponentSerializer
 from world.combat.services import add_opponent
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 
 
-class BlankOpponentLevelTest(TestCase):
+class BlankOpponentLevelTest(FightSetup, TestCase):
     """A blank level is the scene's level, whatever the party's levels are (#5405)."""
+
+    fight_options = {"pcs": 2, "opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         seed_scaling_defaults()
-        fight = make_fight(pcs=2, opponents=0)
-        cls.encounter = fight.encounter
+        super().setUpTestData()
         # Two ACTIVE participants at levels 4 and 6 -> average 5.
-        for sheet, level in zip(fight.sheets, (4, 6), strict=True):
+        for sheet, level in zip(cls.fight.sheets, (4, 6), strict=True):
             CharacterClassLevelFactory(character=sheet, level=level, is_primary=True)
 
     def test_blank_opponent_takes_the_scene_level_not_the_party_average(self) -> None:

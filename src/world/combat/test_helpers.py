@@ -140,17 +140,22 @@ class FightSetup:
             fight_options = {"pcs": 2, "opponent_fields": {"tier": OpponentTier.BOSS}}
 
     A row the fight needs is stated the same way, as a FactoryBoy declaration that the
-    builder makes fresh for each test::
+    builder makes fresh for each fight::
 
         fight_options = {
             "escalation_curve": factory.SubFactory(EscalationCurveFactory, start_round=2),
         }
 
-    A class's own ``setUp`` calls ``super().setUp()`` and then adds to the fight. A test
-    that needs a second fight, or a different fight in each test, calls ``make_fight``.
+    The fight is built before each test. ``fight_once_for_class = True`` builds it once, in
+    ``setUpTestData``, for a class whose own ``setUpTestData`` adds to it.
+
+    A class's own ``setUp`` (or ``setUpTestData``) calls ``super()`` and then adds to the
+    fight. A test that needs one more fight calls ``self.new_fight(...)`` and names only
+    what differs from the class's fight.
     """
 
     fight_options: ClassVar[Mapping[str, Any]] = {}
+    fight_once_for_class: ClassVar[bool] = False
 
     fight: Fight
     encounter: CombatEncounter
@@ -158,15 +163,31 @@ class FightSetup:
     sheet: CharacterSheet
     opponent: CombatOpponent
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()  # TestCase's, since this is mixed in ahead of it
+        if cls.fight_once_for_class:
+            _hold_fight(cls, make_fight(**cls.fight_options))
+
     def setUp(self) -> None:
         super().setUp()  # TestCase's, since this is mixed in ahead of it
-        self.fight = make_fight(**self.fight_options)
-        self.encounter = self.fight.encounter
-        if self.fight.participants:
-            self.participant = self.fight.participant
-            self.sheet = self.fight.sheet
-        if self.fight.opponents:
-            self.opponent = self.fight.opponent
+        if not self.fight_once_for_class:
+            _hold_fight(self, make_fight(**self.fight_options))
+
+    def new_fight(self, **changes: Any) -> Fight:
+        """One more fight like the class's own, with ``changes`` to its options."""
+        return make_fight(**{**self.fight_options, **changes})
+
+
+def _hold_fight(holder: FightSetup | type[FightSetup], fight: Fight) -> None:
+    """Put the fight and its first seat and opponent on a test, or on a test class."""
+    holder.fight = fight
+    holder.encounter = fight.encounter
+    if fight.participants:
+        holder.participant = fight.participant
+        holder.sheet = fight.sheet
+    if fight.opponents:
+        holder.opponent = fight.opponent
 
 
 def seed_damage_levels() -> None:

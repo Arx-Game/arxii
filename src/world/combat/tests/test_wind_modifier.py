@@ -16,6 +16,7 @@ climate machinery is already covered in world.locations tests.
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
+import factory
 
 from actions.constants import ActionCategory
 from evennia_extensions.factories import CharacterFactory
@@ -33,7 +34,7 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_npc_attack,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
@@ -199,7 +200,7 @@ class WindOffenseModifierTests(TestCase):
         self.assertEqual(self._wind_contributions(captured), [])
 
 
-class WindDefenseModifierTests(TestCase):
+class WindDefenseModifierTests(FightSetup, TestCase):
     """resolve_npc_attack: symmetric positive "Wind" SCENE contribution on the
     PC's defense check when the NPC's threat entry is MISSILE-delivered.
 
@@ -209,14 +210,18 @@ class WindDefenseModifierTests(TestCase):
     (mirrors world.combat.tests.test_defense.ResolveNpcAttackTests).
     """
 
+    fight_options = {
+        "pc_health": 200,
+        "pc_max_health": 200,
+        "opponent_fields": {"threat_pool": factory.SubFactory(ThreatPoolFactory)},
+    }
+
     def setUp(self) -> None:
         seed_damage_levels()
-        pool = ThreatPoolFactory()
+        super().setUp()
+        pool = self.opponent.threat_pool
         self.missile_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MISSILE)
         self.melee_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MELEE)
-        fight = make_fight(pc_health=200, pc_max_health=200, opponent_fields={"threat_pool": pool})
-        self.encounter, self.opponent = fight.encounter, fight.opponent
-        self.participant, self.sheet = fight.participant, fight.sheet
         self.check_type = CheckTypeFactory()
 
     def _action_for(self, entry) -> CombatOpponentAction:

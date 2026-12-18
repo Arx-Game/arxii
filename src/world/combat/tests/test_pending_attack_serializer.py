@@ -2,13 +2,14 @@
 
 from django.test import TestCase
 from drf_spectacular.drainage import get_override
+import factory
 from rest_framework.serializers import ListSerializer
 
 from world.combat.constants import WINDUP_FIZZLE_DOWNGRADES
 from world.combat.factories import ThreatPoolEntryFactory, ThreatPoolFactory
 from world.combat.models import PendingOpponentAttack
 from world.combat.serializers import EncounterDetailSerializer
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 
 
 def _serialize(encounter: object) -> dict:
@@ -19,12 +20,16 @@ def _serialize(encounter: object) -> dict:
     return EncounterDetailSerializer(encounter, context={}).data
 
 
-class PendingAttackSerializerTests(TestCase):
+class PendingAttackSerializerTests(FightSetup, TestCase):
+    fight_options = {
+        "round_number": 2,
+        "opponent_fields": {"threat_pool": factory.SubFactory(ThreatPoolFactory), "name": "Ogre"},
+    }
+
     def setUp(self) -> None:
-        pool = ThreatPoolFactory()
-        self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=2)
-        fight = make_fight(round_number=2, opponent_fields={"threat_pool": pool, "name": "Ogre"})
-        self.enc, self.opp, self.part = fight.encounter, fight.opponent, fight.participant
+        super().setUp()
+        self.enc, self.opp, self.part = self.encounter, self.opponent, self.participant
+        self.entry = ThreatPoolEntryFactory(pool=self.opp.threat_pool, windup_rounds=2)
 
     def _pending(self, **overrides: object) -> PendingOpponentAttack:
         fields = {

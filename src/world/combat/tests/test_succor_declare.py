@@ -5,7 +5,7 @@ import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.services import declare_succor
-from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.test_helpers import FightSetup
 from world.scenes.constants import RoundStatus
 
 
@@ -47,6 +47,6 @@ class DeclareSuccorServiceTest(FightSetup, TestCase):
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_succor(self.succorer, self.ally)
 
-        foreign_ally = make_fight(opponents=0, pc_health=50, pc_max_health=100).participant
+        foreign_ally = self.new_fight(pcs=1).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_succor(self.succorer, foreign_ally)

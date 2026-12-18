@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from django.test import TestCase
+import factory
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -60,18 +61,17 @@ def _only_text(mock_msg: mock.MagicMock) -> str:
     return texts[0]
 
 
-class WindupDeclarationTests(TestCase):
+class WindupDeclarationTests(FightSetup, TestCase):
+    fight_options = {"opponent_fields": {"threat_pool": factory.SubFactory(ThreatPoolFactory)}}
+
     def setUp(self) -> None:
-        pool = ThreatPoolFactory()
+        super().setUp()
         self.entry = ThreatPoolEntryFactory(
-            pool=pool,
+            pool=self.opponent.threat_pool,
             windup_rounds=1,
             weight=100,
             windup_telegraph="{opponent} winds up something huge!",
         )
-        fight = make_fight(opponent_fields={"threat_pool": pool})
-        self.encounter, self.opponent = fight.encounter, fight.opponent
-        self.participant, self.sheet = fight.participant, fight.sheet
 
     def _telnet_listener(self) -> ObjectDB:
         """A character in the room with one bare telnet session."""
