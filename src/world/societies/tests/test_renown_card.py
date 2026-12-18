@@ -142,7 +142,7 @@ class PerceptionOffsetTests(TestCase):
 
 
 class RenownCardEndpointTests(TestCase):
-    """HTTP-level integration: permission + viewer_persona security gates."""
+    """HTTP-level integration: permission and viewer gates."""
 
     def _build_account_with_persona(self, username: str):
         """Account + roster-tenured character with one primary persona."""
@@ -167,51 +167,15 @@ class RenownCardEndpointTests(TestCase):
 
     def test_foreign_authenticated_viewer_can_read_card(self) -> None:
         """B1 — the canonical use case: alice looks at bob's sheet."""
-        alice_account, alice_persona = self._build_account_with_persona("alice")
+        alice_account, _alice_persona = self._build_account_with_persona("alice")
         _, bob_persona = self._build_account_with_persona("bob")
         self.client.force_login(alice_account)
-        response = self.client.get(
-            f"/api/personas/{bob_persona.pk}/renown-card/",
-            {"viewer_persona": alice_persona.pk},
-        )
+        response = self.client.get(f"/api/personas/{bob_persona.pk}/renown-card/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["persona_id"], bob_persona.pk)
 
-    def test_viewer_persona_belonging_to_other_account_403s(self) -> None:
-        """B2 — alice cannot pass charlie's persona pk as viewer."""
-        alice_account, _alice_persona = self._build_account_with_persona("alice2")
-        _, bob_persona = self._build_account_with_persona("bob2")
-        _, charlie_persona = self._build_account_with_persona("charlie2")
-        self.client.force_login(alice_account)
-        response = self.client.get(
-            f"/api/personas/{bob_persona.pk}/renown-card/",
-            {"viewer_persona": charlie_persona.pk},
-        )
-        self.assertEqual(response.status_code, 403)
-
-    def test_nonexistent_viewer_persona_pk_400s(self) -> None:
-        """H1 — bad pk should 400, not silently fall back to anonymous."""
-        alice_account, _alice_persona = self._build_account_with_persona("alice3")
-        _, bob_persona = self._build_account_with_persona("bob3")
-        self.client.force_login(alice_account)
-        response = self.client.get(
-            f"/api/personas/{bob_persona.pk}/renown-card/",
-            {"viewer_persona": 999_999},
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_non_integer_viewer_persona_400s(self) -> None:
-        alice_account, _alice_persona = self._build_account_with_persona("alice4")
-        _, bob_persona = self._build_account_with_persona("bob4")
-        self.client.force_login(alice_account)
-        response = self.client.get(
-            f"/api/personas/{bob_persona.pk}/renown-card/",
-            {"viewer_persona": "abc"},
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_no_viewer_persona_param_defaults_to_users_own_persona(self) -> None:
-        """When the query param is omitted, the viewer resolves from request.user."""
+    def test_viewer_is_the_users_own_persona(self) -> None:
+        """The viewer is the face of the character the request acts as."""
         alice_account, alice_persona = self._build_account_with_persona("alice5")
         _, bob_persona = self._build_account_with_persona("bob5")
         # Wire alice into a society so something would be visible if she's the viewer.
@@ -232,7 +196,7 @@ class RenownCardEndpointTests(TestCase):
     def test_default_viewer_is_the_selected_character_not_the_accounts_first_persona(
         self,
     ) -> None:
-        """Regression for #5288. With no viewer_persona the card defaulted to the
+        """Regression for #5288. The card defaulted to the
         alphabetically first persona across every character the account plays, so a second
         character's lens answered for the character the player had selected."""
         from world.roster.factories import RosterEntryFactory, RosterTenureFactory

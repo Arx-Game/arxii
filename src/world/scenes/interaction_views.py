@@ -18,6 +18,7 @@ from rest_framework.serializers import BaseSerializer
 from actions.definitions.sineating import run_pose_sineating
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
+from web.api.mixins import ActingPersonaMixin
 from world.checks.outcome_models import ConsequenceOutcome
 from world.magic.exceptions import MarkError, ReachError, ReflectionError, SoulTetherError
 from world.magic.models import (
@@ -959,7 +960,7 @@ class InteractionFavoriteViewSet(viewsets.ModelViewSet):
         )
 
 
-class InteractionReactionViewSet(viewsets.ModelViewSet):
+class InteractionReactionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """Toggle emoji reactions on interactions.
 
     A cataloged emoji with nonzero valence additionally fires an ambient
@@ -992,7 +993,7 @@ class InteractionReactionViewSet(viewsets.ModelViewSet):
         )
         if not created:
             return Response(status=status.HTTP_204_NO_CONTENT)
-        bump_applied, bump_message = self._maybe_apply_bump(request, interaction, emoji)
+        bump_applied, bump_message = self._maybe_apply_bump(interaction, emoji)
         return Response(
             {
                 **InteractionReactionSerializer(reaction).data,
@@ -1002,20 +1003,17 @@ class InteractionReactionViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    def _maybe_apply_bump(
-        self, request: Request, interaction: Any, emoji: str
-    ) -> tuple[bool, str | None]:
+    def _maybe_apply_bump(self, interaction: Any, emoji: str) -> tuple[bool, str | None]:
         """Fire the relationship bump for a valenced catalog emoji; never raise."""
         from actions.definitions.relationships import RelationshipBumpAction  # noqa: PLC0415
 
         catalog_entry = ReactionEmoji.objects.filter(emoji=emoji, is_active=True).first()
         if catalog_entry is None or catalog_entry.valence == 0:
             return False, None
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        actor = character_for_request(request, entry_id=None)
-        if actor is None:
+        acting = self.acting_persona
+        if acting is None:
             return False, None
+        actor = acting.character_sheet.character
         author_persona = interaction.persona
         if author_persona is None or author_persona.character_sheet is None:
             return False, None

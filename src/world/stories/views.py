@@ -20,6 +20,7 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from evennia_extensions.models import PlayerData
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.narrative.permissions import IsStoryLeadGMOrStaff
 from world.roster.selectors import played_by
@@ -276,23 +277,20 @@ from world.stories.types import (
 )
 
 if TYPE_CHECKING:
-    from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
-
     from world.gm.models import GMProfile
+    from world.scenes.models import Persona
 
 
-def _acting_sheet_ids(user: "AbstractBaseUser | AnonymousUser") -> list[int]:
-    """The sheet id of the character ``user`` is acting as, or an empty list (#5288).
+def _acting_sheet_ids(persona: "Persona | None") -> list[int]:
+    """The sheet id of the character a request is acting as, or an empty list (#5288).
 
-    A list page shows the selected character's rows. The character is found through the
-    durable selection, so a character nobody is logged in as keeps its rows and a second
-    character on the same account does not leak in. An empty list matches nothing in an
-    ``__in`` filter, which is the right answer when no character is selected.
+    A list page shows the acting character's rows: the one the tab names, else the account's
+    saved selection (``ActingPersonaMixin.acting_persona``). A character nobody is logged in
+    as keeps its rows and a second character on the same account does not leak in. An empty
+    list matches nothing in an ``__in`` filter, which is the right answer when the request
+    plays no character.
     """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-
-    character = selected_character(user)
-    return [] if character is None else [character.pk]
+    return [] if persona is None else [persona.character_sheet_id]
 
 
 class EraViewSet(viewsets.ModelViewSet):
@@ -352,7 +350,7 @@ class EraViewSet(viewsets.ModelViewSet):
         return Response(EraSerializer(updated, context={"request": request}).data)
 
 
-class StoryViewSet(viewsets.ModelViewSet):
+class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """
     ViewSet for Story model.
     Provides CRUD operations with proper permissions and filtering.
@@ -416,7 +414,7 @@ class StoryViewSet(viewsets.ModelViewSet):
 
         # CHARACTER-owned: story belongs to the character the user is acting as, found
         # through the selection and not through db_account (#5288).
-        acting_sheet_ids = _acting_sheet_ids(user)
+        acting_sheet_ids = _acting_sheet_ids(self.acting_persona)
         character_sheet_q = models.Q(
             owner=StoryOwner.CHARACTER,
             character_sheet_id__in=acting_sheet_ids,
@@ -1101,7 +1099,7 @@ class StoryFeedbackViewSet(viewsets.ModelViewSet):
 # ---------------------------------------------------------------------------
 
 
-class GroupStoryProgressViewSet(viewsets.ModelViewSet):
+class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
     Read access: active members of the GMTable.
@@ -1134,7 +1132,7 @@ class GroupStoryProgressViewSet(viewsets.ModelViewSet):
         # Active members: the persona's sheet is the character the user is acting as.
         member_q = models.Q(
             gm_table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.request.user
+                self.acting_persona
             ),
             gm_table__memberships__left_at__isnull=True,
         )
@@ -1160,7 +1158,7 @@ class GlobalStoryProgressViewSet(viewsets.ModelViewSet):
     ordering = ["-last_advanced_at"]
 
 
-class AggregateBeatContributionViewSet(viewsets.ReadOnlyModelViewSet):
+class AggregateBeatContributionViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet for AggregateBeatContribution.
 
     Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
@@ -1187,7 +1185,7 @@ class AggregateBeatContributionViewSet(viewsets.ReadOnlyModelViewSet):
             return qs
         # Limit to contributions for characters this user owns, or stories they own
         return qs.filter(
-            models.Q(character_sheet_id__in=_acting_sheet_ids(self.request.user))
+            models.Q(character_sheet_id__in=_acting_sheet_ids(self.acting_persona))
             | models.Q(beat__episode__chapter__story__owners=self.request.user)
         ).distinct()
 
@@ -1361,7 +1359,7 @@ class AssistantGMClaimViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(AssistantGMClaimSerializer(updated).data, status=status.HTTP_200_OK)
 
 
-class SessionRequestViewSet(viewsets.ReadOnlyModelViewSet):
+class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """ViewSet for SessionRequest.
 
     Read: ReadOnlyModelViewSet (list + retrieve).
@@ -1400,7 +1398,7 @@ class SessionRequestViewSet(viewsets.ReadOnlyModelViewSet):
             gm_profile = None
         filters_q = models.Q(
             episode__chapter__story__participants__character_id__in=_acting_sheet_ids(
-                self.request.user
+                self.acting_persona
             ),
             episode__chapter__story__participants__is_active=True,
         ) | models.Q(episode__chapter__story__owners=self.request.user)
@@ -1493,7 +1491,7 @@ class SessionRequestViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(SessionRequestSerializer(updated).data, status=status.HTTP_200_OK)
 
 
-class BeatViewSet(viewsets.ModelViewSet):
+class BeatViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for Beat — includes all Phase 2 predicate config fields.
 
     Access delegated to episode story ownership (same as EpisodeViewSet).
@@ -1563,7 +1561,7 @@ class BeatViewSet(viewsets.ModelViewSet):
         # ... or active participants. INVITE_ONLY additionally requires
         # trusted_by_owner (mirrors _can_read_story's invite-only branch).
         participant_q = models.Q(
-            **{f"{story__}participants__character_id__in": _acting_sheet_ids(user)},
+            **{f"{story__}participants__character_id__in": _acting_sheet_ids(self.acting_persona)},
             **{f"{story__}participants__is_active": True},
         )
         trusted_participant_q = participant_q & models.Q(
@@ -2312,7 +2310,7 @@ class TransitionRequiredOutcomeViewSet(viewsets.ModelViewSet):
 # ---------------------------------------------------------------------------
 
 
-class MyActiveStoriesView(APIView):
+class MyActiveStoriesView(ActingPersonaMixin, APIView):
     """GET /api/stories/my-active/
 
     Returns the requesting account's active stories across all three owners
@@ -2328,7 +2326,7 @@ class MyActiveStoriesView(APIView):
             active_stories_for_sheet_ids,
         )
 
-        return Response(active_stories_for_sheet_ids(_acting_sheet_ids(request.user)))
+        return Response(active_stories_for_sheet_ids(_acting_sheet_ids(self.acting_persona)))
 
 
 def _serialize_eligible_transitions(
@@ -3288,7 +3286,7 @@ class StoryNoteViewSet(
 # ---------------------------------------------------------------------------
 
 
-class TableBulletinPostViewSet(viewsets.ModelViewSet):
+class TableBulletinPostViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for TableBulletinPost — bulletin posts on GMTables.
 
     Read access: Lead GM / staff (always) + active table members (table-wide
@@ -3335,14 +3333,16 @@ class TableBulletinPostViewSet(viewsets.ModelViewSet):
 
         # Active table member — sees table-wide posts (story=None).
         active_member_table_wide_q = models.Q(
-            table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(user),
+            table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
+                self.acting_persona
+            ),
             table__memberships__left_at__isnull=True,
             story__isnull=True,
         )
 
         # Active story participant — sees story-scoped posts for their stories.
         active_participant_q = models.Q(
-            story__participants__character_id__in=_acting_sheet_ids(user),
+            story__participants__character_id__in=_acting_sheet_ids(self.acting_persona),
             story__participants__is_active=True,
         )
 
@@ -3369,7 +3369,9 @@ class TableBulletinPostViewSet(viewsets.ModelViewSet):
         """Create a bulletin post using the three-layer pattern."""
         from world.stories.services.bulletin import create_bulletin_post  # noqa: PLC0415
 
-        ser = CreateBulletinPostInputSerializer(data=request.data, context={"request": request})
+        ser = CreateBulletinPostInputSerializer(
+            data=request.data, context={"request": request, "view": self}
+        )
         ser.is_valid(raise_exception=True)
         vd = ser.validated_data
         post = create_bulletin_post(
@@ -3413,7 +3415,7 @@ class TableBulletinPostViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class TableBulletinReplyViewSet(viewsets.ModelViewSet):
+class TableBulletinReplyViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for TableBulletinReply — replies to bulletin posts.
 
     Read access: same as the parent post (reader must have read access to post).
@@ -3451,12 +3453,14 @@ class TableBulletinReplyViewSet(viewsets.ModelViewSet):
             pass
 
         active_member_table_wide_q = models.Q(
-            post__table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(user),
+            post__table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
+                self.acting_persona
+            ),
             post__table__memberships__left_at__isnull=True,
             post__story__isnull=True,
         )
         active_participant_q = models.Q(
-            post__story__participants__character_id__in=_acting_sheet_ids(user),
+            post__story__participants__character_id__in=_acting_sheet_ids(self.acting_persona),
             post__story__participants__is_active=True,
         )
 
@@ -3482,7 +3486,9 @@ class TableBulletinReplyViewSet(viewsets.ModelViewSet):
         """Create a reply using the three-layer pattern."""
         from world.stories.services.bulletin import reply_to_post  # noqa: PLC0415
 
-        ser = CreateBulletinReplyInputSerializer(data=request.data, context={"request": request})
+        ser = CreateBulletinReplyInputSerializer(
+            data=request.data, context={"request": request, "view": self}
+        )
         ser.is_valid(raise_exception=True)
         vd = ser.validated_data
         reply = reply_to_post(

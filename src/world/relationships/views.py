@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.mechanics.models import ModifierTarget
 from world.relationships.constants import TieAudience
 from world.relationships.faces import face_is_known
@@ -158,7 +159,7 @@ class RelationshipCapstoneViewSet(ReadOnlyModelViewSet):
         )
 
 
-class CharacterRelationshipViewSet(GenericViewSet):
+class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
     """One tie per audience: list is the caller's own sides; retrieve shapes by viewer (#3957).
 
     ``list`` and ``retrieve`` both emit ``TieSerializer`` rows built by
@@ -389,24 +390,12 @@ class CharacterRelationshipViewSet(GenericViewSet):
 
     # -- write plumbing -------------------------------------------------------------
 
-    def _resolve_actor(self, request):
-        """Return the caller's selected character if they own its sheet."""
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-        from web.api.permissions import account_may_play  # noqa: PLC0415
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        actor = character_for_request(request, entry_id=None)
-        if actor is None:
+    def _resolve_actor(self):
+        """Return the character this request acts as, or an error message."""
+        persona = self.acting_persona
+        if persona is None:
             return None, NO_ACTIVE_CHARACTER_MESSAGE
-        try:
-            sheet = actor.sheet_data
-        except ObjectDoesNotExist:
-            return None, NO_ACTIVE_CHARACTER_MESSAGE
-        # The current tenure, not a live login: ``db_account`` is None when logged out (#5288).
-        if not account_may_play(request.user, sheet.pk):
-            return None, NO_ACTIVE_CHARACTER_MESSAGE
-        return actor, ""
+        return persona.character_sheet.character, ""
 
     def _resolve_target_companion(self, target_companion_id: int):
         """Resolve a bonded, unreleased Companion by pk, or None (#3575)."""
@@ -473,7 +462,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """Name a type on the caller's side of a tie (#3957)."""
         from actions.definitions.relationships import DeclareLabelAction  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = DeclareWriteSerializer(data=request.data)
@@ -500,7 +489,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """Change one label into another (#3957)."""
         from actions.definitions.relationships import ShiftLabelAction  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = ShiftWriteSerializer(data=request.data)
@@ -524,7 +513,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """End an open label; it shows as former from then on (#3957)."""
         from actions.definitions.relationships import EndLabelAction  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = LabelWriteSerializer(data=request.data)
@@ -543,7 +532,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """Move a label's awareness forward (#3957)."""
         from actions.definitions.relationships import AdvanceLabelAwarenessAction  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = AwarenessWriteSerializer(data=request.data)
@@ -564,7 +553,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """Set this week's AP toward one side of a tie (#3957)."""
         from actions.definitions.relationships import SetTieAllocationAction  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = AllocationWriteSerializer(data=request.data)
@@ -588,7 +577,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         from actions.definitions.relationships import AdvanceRelationshipTierAction  # noqa: PLC0415
         from world.journals.models import JournalEntry  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = AdvanceWriteSerializer(data=request.data)
@@ -611,7 +600,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """Set the player's own paragraph on one side of a tie (#3957)."""
         from actions.definitions.relationships import SetTieSummaryAction  # noqa: PLC0415
 
-        actor, error = self._resolve_actor(request)
+        actor, error = self._resolve_actor()
         if actor is None:
             return self._error_response(error)
         serializer = SummaryWriteSerializer(data=request.data)
