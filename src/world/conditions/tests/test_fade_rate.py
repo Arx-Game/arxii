@@ -18,25 +18,36 @@ its scheduler entry point, ``decay_all_conditions_tick``. The journey
 page and the scheduler's tick over three days; these are the variations it does not make.
 """
 
-from django.test import TestCase
+from unittest.mock import MagicMock, patch
+
+from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.conditions.constants import DurationType
-from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.checks.factories import CheckTypeFactory
+from world.conditions.constants import DurationType, TreatmentTargetKind
+from world.conditions.factories import (
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+    TreatmentTemplateFactory,
+)
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import (
     _passive_fade,
     decay_all_conditions_tick,
     decay_condition_severity,
     get_condition_fade_percent_modifier,
+    perform_treatment,
 )
+from world.magic.factories import SoulfrayContentFactory
 from world.mechanics.constants import (
     CONDITION_FADE_PERCENT_CATEGORY_NAME,
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
 )
 from world.mechanics.models import ModifierTarget
 from world.mechanics.test_helpers import grant_condition_percent
+from world.scenes.factories import SceneFactory
+from world.traits.factories import CheckOutcomeFactory
 
 FADE = CONDITION_FADE_PERCENT_CATEGORY_NAME
 
@@ -158,6 +169,58 @@ class OnlyTheDailyFadeTests(FadeRateCase):
         decay_condition_severity(self.holders, 2)
 
         self.assertEqual(self.severity_of(self.holders), 1)
+
+    def test_a_treatment_still_eases_the_condition_on_the_cards_holder(self) -> None:
+        """The issue: "A rally, a treatment, a cure ... work as they do now."
+
+        The treatment eases Spotless by 2 on a success, so the holder's 3 becomes 1
+        whatever her card says about the daily fade. Only the roll is replaced.
+        """
+        grant_condition_percent(self.holder, FADE, self.spotless, -100)
+        treatment = TreatmentTemplateFactory(
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=self.spotless,
+            scene_required=False,
+            reduction_on_success=2,
+            check_type=CheckTypeFactory(),
+        )
+        success = MagicMock()
+        success.outcome = CheckOutcomeFactory(name="Fade rate test success", success_level=1)
+        success.success_level = 1
+
+        with patch("world.checks.services.perform_check", return_value=success):
+            outcome = perform_treatment(
+                helper_sheet=self.other,
+                target_sheet=self.holder,
+                scene=SceneFactory(is_active=True),
+                treatment=treatment,
+                target_effect=self.holders,
+            )
+
+        self.assertEqual(outcome.severity_reduced, 2)
+        self.assertEqual(self.severity_of(self.holders), 1)
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # SoulfrayContentFactory gates on #2698
+    def test_soulfray_still_fades_by_its_daily_amount_on_the_cards_holder(self) -> None:
+        """Soulfray has no fade target, so the job takes its authored 1 a day.
+
+        The seeded Soulfray fades by 1 a day while its severity is under the second
+        stage's threshold. The holder's card names Spotless only.
+        """
+        grant_condition_percent(self.holder, FADE, self.spotless, -100)
+        content = SoulfrayContentFactory()
+        self.assertEqual(content.template.passive_decay_per_day, 1)
+        frayed = ConditionInstanceFactory(
+            target=self.holder.character,
+            condition=content.template,
+            severity=3,
+            current_stage=content.stages[0],
+        )
+
+        decay_all_conditions_tick()
+
+        self.assertEqual(self.severity_of(frayed), 2)
+        self.assertEqual(self.severity_of(self.holders), 3)
 
     def test_a_condition_nobody_authored_a_fade_target_for_costs_no_query(self) -> None:
         ModifierTarget.get_for_condition(FADE, self.spotless.pk)  # builds the cached map
