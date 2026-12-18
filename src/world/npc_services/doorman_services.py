@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from world.npc_services.models import AssignmentRole, NPCAssignment
+from world.npc_services.models import AssignmentRole
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -39,14 +39,13 @@ def announce_arrival(character: ObjectDB, room: ObjectDB) -> None:
     if profile is None:
         return
 
-    doorman = (
-        NPCAssignment.objects.filter(
-            room=profile,
-            assignment_role=AssignmentRole.DOORMAN,
-            is_active=True,
-        )
-        .select_related("functionary", "npc_asset")
-        .first()
+    doorman = next(
+        (
+            row
+            for row in profile.cached_npc_assignments
+            if row.assignment_role == AssignmentRole.DOORMAN
+        ),
+        None,
     )
     if doorman is None:
         return

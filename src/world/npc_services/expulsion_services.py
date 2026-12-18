@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.npc_services.models import AssignmentRole, ExpulsionBar, NPCAssignment
+from world.npc_services.models import AssignmentRole, ExpulsionBar
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -51,14 +51,13 @@ def _escort(room: ObjectDB, *, fallback: ObjectDB) -> ObjectDB | str:
     profile = get_room_profile(room)
     if profile is None:
         return fallback
-    servant = (
-        NPCAssignment.objects.filter(
-            room=profile,
-            assignment_role=AssignmentRole.SERVANT,
-            is_active=True,
-        )
-        .select_related("functionary", "npc_asset")
-        .first()
+    servant = next(
+        (
+            row
+            for row in profile.cached_npc_assignments
+            if row.assignment_role == AssignmentRole.SERVANT
+        ),
+        None,
     )
     return servant.get_active_target_name() if servant else fallback
 
@@ -204,6 +203,6 @@ def active_bar_for(room: ObjectDB, sheet) -> ExpulsionBar | None:
     profile = room.room_profile_or_none
     if profile is None:
         return None
-    return ExpulsionBar.objects.filter(
-        room=profile, barred_sheet=sheet, lifted_at__isnull=True
-    ).first()
+    return next(
+        (bar for bar in profile.cached_expulsion_bars if bar.barred_sheet_id == sheet.pk), None
+    )

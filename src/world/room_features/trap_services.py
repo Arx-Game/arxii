@@ -35,7 +35,6 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Q
 
 from world.checks.announce import AnnouncedRoll, roll_and_announce, unread_roll_line
 from world.checks.consequence_resolution import (
@@ -109,10 +108,26 @@ def _resolve_relevant_traps(character, profile, sheet, position) -> None:
     """Shared filter: room-wide traps (position=None) plus the trap anchored
     to ``position`` (if any), excluding traps already resolved for ``sheet``.
     """
-    query = Q(position__isnull=True)
-    if position is not None:
-        query |= Q(position=position)
-    armed_traps = list(profile.traps.filter(query, is_armed=True).exclude(detected_by=sheet))
+    from world.room_features.models import Trap  # noqa: PLC0415
+
+    candidates = [
+        trap
+        for trap in profile.cached_armed_traps
+        if trap.position_id is None or (position is not None and trap.position_id == position.pk)
+    ]
+    # The ``detected_by`` many-to-many has no model of its own to drop a list from, so a room
+    # with a trap here still asks which of them this sheet has resolved; a room with none asks
+    # nothing.
+    resolved_ids = (
+        set(
+            Trap.detected_by.through.objects.filter(
+                trap_id__in=[trap.pk for trap in candidates], charactersheet=sheet
+            ).values_list("trap_id", flat=True)
+        )
+        if candidates
+        else set()
+    )
+    armed_traps = [trap for trap in candidates if trap.pk not in resolved_ids]
     for trap in armed_traps:
         resolve_trap_on_character(trap, character)
 

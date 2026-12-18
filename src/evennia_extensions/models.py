@@ -16,6 +16,7 @@ from evennia.objects.models import ObjectDB
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.constants import ExitKind, RoomEnclosure
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from server.conf.serversession import ServerSession
@@ -23,6 +24,7 @@ from world.areas.constants import GridOrigin
 from world.contributors.models import CreditedContent
 from world.game_clock.constants import Season, TimePhase
 from world.locations.row_lists import LocationRowListsMixin
+from world.room_features.row_lists import RoomRowListsMixin
 from world.roster.models import ApplicationStatus, ApprovalScope, RosterApplication, RosterEntry
 
 # Type for Evennia command callers - can be Account, Session, or ObjectDB instance
@@ -640,7 +642,7 @@ def room_is_publicly_listed(room: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - a
     return profile.is_public
 
 
-class RoomProfile(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
+class RoomProfile(RoomRowListsMixin, LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
     """Links an Evennia room to the spatial hierarchy.
 
     Thin extension model — only area FK for now. Future game systems
@@ -648,6 +650,13 @@ class RoomProfile(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
     """
 
     location_parent_field = "room_profile"
+
+    @PrunedCachedProperty
+    def cached_active_speaker_queues(self) -> list:
+        """The speaker queue open in this room, loaded once (#5557). At most one is open
+        (``one_active_speaker_queue_per_room``). Opening or closing a queue saves it,
+        which drops this list (``PopsParentRowsMixin``)."""
+        return list(self.speaker_queues.filter(is_active=True).order_by("pk"))
 
     # noqa: OBJECTDB_FIELD
     # ObjectDB by design (#2608): the canonical room↔ObjectDB extension bridge (room

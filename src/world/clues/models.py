@@ -10,12 +10,15 @@ this module owns only the pointer and the per-character held-clue record.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.clues.constants import ClueResolution, ClueTargetKind
 from world.contributors.models import CreditedContent
 
@@ -338,7 +341,7 @@ class RoomClue(SharedMemoryModel):
         return f"{self.clue.name} hidden in {self.room_profile}"
 
 
-class ClueTrigger(SharedMemoryModel):
+class ClueTrigger(PopsParentRowsMixin, SharedMemoryModel):
     """A clue granted passively on entering a room — no search, just a precondition (#1160).
 
     The trigger counterpart to ``RoomClue``: where a RoomClue is found by an active Search
@@ -347,6 +350,9 @@ class ClueTrigger(SharedMemoryModel):
     several. Which clues trigger where, and the eligibility predicate, are staff-editable
     data (placeholder magnitudes deferred to a later author pass per #1143).
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room_profile", "cached_clue_triggers")]
 
     room_profile = models.ForeignKey(
         "arxii.RoomProfile",
