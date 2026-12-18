@@ -185,13 +185,13 @@ class MyLanguagesViewTests(APITestCase):
     def test_query_count_fixed_for_one_language(self) -> None:
         self._query_count_fixture(1)
         self.client.force_authenticate(user=self.user)
-        with self.assertNumQueries(14):
+        with self.assertNumQueries(15):
             response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
 
     def test_query_count_fixed_for_three_languages(self) -> None:
         self._query_count_fixture(3)
         self.client.force_authenticate(user=self.user)
-        with self.assertNumQueries(14):
+        with self.assertNumQueries(15):
             response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK

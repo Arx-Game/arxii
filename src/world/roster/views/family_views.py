@@ -63,7 +63,7 @@ def _viewer_entry(request: Request) -> object:
     return character.sheet_data.roster_entry_or_none
 
 
-def _acting_viewer_entry(request: Request, persona: Persona | None) -> object:
+def _acting_viewer_entry(request: Request, persona: "Persona | None") -> object:
     """``_viewer_entry`` for a view that reads ``acting_persona`` (#5593).
 
     Staff → OMNISCIENT; the acting character's RosterEntry; no character yet

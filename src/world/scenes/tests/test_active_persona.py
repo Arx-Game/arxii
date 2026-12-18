@@ -168,7 +168,7 @@ class ConvertedResolverTests(TestCase):
     """A converted call site resolves the ACTIVE persona, not always-primary."""
 
     def test_books_viewer_persona_follows_active_face(self):
-        from world.currency.views import _viewer_persona
+        from web.api.mixins import ActingPersonaMixin
 
         _character, sheet = _sheet()
         alt = PersonaFactory(character_sheet=sheet, persona_type=PersonaType.ESTABLISHED)
@@ -176,11 +176,12 @@ class ConvertedResolverTests(TestCase):
         entry = RosterEntryFactory(character_sheet=sheet)
         tenure = RosterTenureFactory(player_data__account=account, roster_entry=entry)
         set_selected_entry(tenure.player_data, entry)
-        request = SimpleNamespace(user=account)
+        view = ActingPersonaMixin()
+        view.request = SimpleNamespace(user=account, headers={})
 
         # Default: on primary.
-        self.assertEqual(_viewer_persona(request), sheet.primary_persona)
+        self.assertEqual(view.acting_persona, sheet.primary_persona)
         # Switch to the alt → the resolver follows it (so the alt's org books
         # become reachable and the primary's stay hidden).
         set_active_persona(sheet, alt)
-        self.assertEqual(_viewer_persona(request), alt)
+        self.assertEqual(view.acting_persona, alt)
