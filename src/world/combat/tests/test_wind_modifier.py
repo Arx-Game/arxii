@@ -16,7 +16,6 @@ climate machinery is already covered in world.locations tests.
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
-import factory
 
 from actions.constants import ActionCategory
 from evennia_extensions.factories import CharacterFactory
@@ -210,11 +209,7 @@ class WindDefenseModifierTests(FightSetup, TestCase):
     (mirrors world.combat.tests.test_defense.ResolveNpcAttackTests).
     """
 
-    fight_options = {
-        "pc_health": 200,
-        "pc_max_health": 200,
-        "opponent_fields": {"threat_pool": factory.SubFactory(ThreatPoolFactory)},
-    }
+    fight_options = {"pc_health": 200, "pc_max_health": 200}
 
     def setUp(self) -> None:
         seed_damage_levels()

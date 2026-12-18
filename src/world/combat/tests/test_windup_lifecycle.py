@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from django.test import TestCase
-import factory
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -62,8 +61,6 @@ def _only_text(mock_msg: mock.MagicMock) -> str:
 
 
 class WindupDeclarationTests(FightSetup, TestCase):
-    fight_options = {"opponent_fields": {"threat_pool": factory.SubFactory(ThreatPoolFactory)}}
-
     def setUp(self) -> None:
         super().setUp()
         self.entry = ThreatPoolEntryFactory(

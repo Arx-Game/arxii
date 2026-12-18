@@ -58,7 +58,6 @@ class ClashPlayerActionsNoClashesTests(FightSetup, django.test.TestCase):
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
         super().setUpTestData()
-        cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
 
     def test_no_active_clashes_returns_no_clash_actions(self) -> None:
@@ -81,7 +80,6 @@ class ClashPlayerActionsOneClashTests(FightSetup, django.test.TestCase):
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
         super().setUpTestData()
-        cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         cls.clash = ClashFactory(
             encounter=cls.encounter,
@@ -152,7 +150,6 @@ class ClashPlayerActionsTwoClashesTests(FightSetup, django.test.TestCase):
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
         super().setUpTestData()
-        cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
 
         cls.clash_a = ClashFactory(
@@ -210,7 +207,6 @@ class ClashPlayerActionsAlreadyDeclaredTests(FightSetup, django.test.TestCase):
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
         super().setUpTestData()
-        cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         cls.clash = ClashFactory(
             encounter=cls.encounter,
@@ -253,7 +249,6 @@ class ClashPlayerActionsResolvedClashTests(FightSetup, django.test.TestCase):
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
         super().setUpTestData()
-        cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         ClashFactory(
             encounter=cls.encounter,
@@ -282,8 +277,7 @@ class ClashPlayerActionsOtherEncounterTests(FightSetup, django.test.TestCase):
 
         # PC A — the character under test
         super().setUpTestData()
-        cls.encounter_a, cls.participant_a = cls.encounter, cls.participant
-        cls.character_a = cls.participant_a.character_sheet.character
+        cls.character_a = cls.sheet.character
 
         # PC B — a different PC in a different encounter with an active clash
         encounter_b = CombatEncounterFactory(

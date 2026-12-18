@@ -222,9 +222,15 @@ them, and a test starts from that builder and changes only what it is about.
   `fight_options = {"pcs": 2, "opponents": 0}`. A row the fight needs is stated the same
   way, as a FactoryBoy declaration:
   `{"escalation_curve": factory.SubFactory(EscalationCurveFactory, start_round=2)}`. A
-  class's own `setUp` calls `super().setUp()` and then adds to the fight. Call
-  `make_fight` directly only for a second fight, for a fight that differs from test to
-  test, or in `setUpTestData`.
+  class's own `setUp` calls `super().setUp()` and then adds to the fight. A class that
+  wants one fight for all its tests sets `fight_once_for_class = True`; the mixin then
+  builds the fight in `setUpTestData`, and the class's own `setUpTestData` calls
+  `super().setUpTestData()`. That shared fight is held on the class as model instances,
+  so it suits tests that only read it; a class whose tests change the fight keeps the
+  default and gets a new fight per test. A test that needs one more fight calls
+  `self.new_fight(round_number=3)` and names only what differs from the class's fight.
+  Call `make_fight` directly only when no fight is shared by the class's tests, or when
+  the fight seats a character the test made first.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test

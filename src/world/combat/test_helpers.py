@@ -29,9 +29,9 @@ if TYPE_CHECKING:
 class Fight:
     """A fight in progress, as ``make_fight`` built it.
 
-    The room and the scene are ``encounter.room`` and ``encounter.scene``. A class that builds
-    its fight in ``setUpTestData`` keeps primary keys on the class, never this object (see
-    "Many rules on one situation" in ``docs/testing/README.md``).
+    The room and the scene are ``encounter.room`` and ``encounter.scene``. A class whose tests
+    change a fight they share keeps primary keys on the class, never this object (see "Many
+    rules on one situation" in ``docs/testing/README.md``).
     """
 
     encounter: CombatEncounter
