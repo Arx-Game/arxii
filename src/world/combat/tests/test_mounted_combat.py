@@ -22,12 +22,6 @@ from world.combat.constants import (
     JOUST_DECISIVE_MARGIN,
     CombatManeuver,
     EncounterType,
-    ParticipantStatus,
-)
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import (
@@ -37,7 +31,7 @@ from world.combat.services import (
     declare_charge,
     declare_joust,
 )
-from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
+from world.combat.test_helpers import damage_dealt_by, make_fight, seed_damage_levels
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.companions.mount_content import (
     MOUNTED_CONDITION_NAME,
@@ -51,7 +45,6 @@ from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import EquippedItem
 from world.magic.factories import CharacterTechniqueFactory, TechniqueDamageProfileFactory
 from world.mechanics.constants import MANEUVER_EFFECT_DEFAULTS, ManeuverEffectKey
-from world.scenes.constants import RoundStatus
 from world.skills.factories import SkillFactory
 
 
@@ -109,11 +102,12 @@ class MountedCombatConstantsTests(TestCase):
 class DeclareChargeTests(TestCase):
     def setUp(self) -> None:
         ensure_mount_conditions()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
+        fight = make_fight()
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
         )
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.rider = self.participant.character_sheet.character
         self.rider.move_to(self.encounter.room, quiet=True)
 
@@ -161,9 +155,8 @@ class DeclareChargeTests(TestCase):
 
 class ChargeMovementTests(TestCase):
     def test_resolve_charge_movement_moves_rider_onto_target_position(self):
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-        opponent = CombatOpponentFactory(encounter=encounter)
+        fight = make_fight()
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
         rider = participant.character_sheet.character
         rider.move_to(encounter.room, quiet=True)
 
@@ -189,9 +182,8 @@ class ChargeDispatchSeamTests(TestCase):
     """CHARGE declares through the same dispatch_player_action seam telnet/web use."""
 
     def test_charge_declares_through_dispatch(self):
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-        opponent = CombatOpponentFactory(encounter=encounter)
+        fight = make_fight()
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
         rider = participant.character_sheet.character
         rider.move_to(encounter.room, quiet=True)
         _mount(rider)
@@ -374,12 +366,8 @@ class LanceUnmountedPenaltyTests(TestCase):
 
 class DeclareJoustTests(TestCase):
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, encounter_type=EncounterType.PARTY_COMBAT
-        )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def _technique(self):
         resolver = _build_resolver()
@@ -390,19 +378,12 @@ class DeclareJoustTests(TestCase):
             declare_joust(self.participant, self._technique())
 
     def test_rejected_without_second_duelist(self):
-        duel = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, encounter_type=EncounterType.DUEL
-        )
-        solo = CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
+        solo = make_fight(opponents=0, encounter_type=EncounterType.DUEL).participant
         with self.assertRaises(ValueError):
             declare_joust(solo, self._technique())
 
     def test_rejected_when_not_both_mounted_and_lanced(self):
-        duel = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, encounter_type=EncounterType.DUEL
-        )
-        a = CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
-        CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
+        a, _ = make_fight(pcs=2, opponents=0, encounter_type=EncounterType.DUEL).participants
         _mount(a.character_sheet.character)
         _equip_weapon(a.character_sheet.character, archetype=GearArchetype.LANCE)
         # The second duelist is neither mounted nor lanced.
@@ -410,11 +391,8 @@ class DeclareJoustTests(TestCase):
             declare_joust(a, self._technique())
 
     def test_happy_path_declares_joust(self):
-        duel = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, encounter_type=EncounterType.DUEL
-        )
-        a = CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
-        b = CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(pcs=2, opponents=0, encounter_type=EncounterType.DUEL)
+        a, b = fight.participants
         for combatant in (a, b):
             _mount(combatant.character_sheet.character)
             _equip_weapon(combatant.character_sheet.character, archetype=GearArchetype.LANCE)
@@ -430,13 +408,9 @@ class JoustResolutionTests(TestCase):
     def _duel_pair(self):
         ensure_mount_conditions()
         seed_damage_levels()
-        duel = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, encounter_type=EncounterType.DUEL
-        )
-        a = CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
-        b = CombatParticipantFactory(encounter=duel, status=ParticipantStatus.ACTIVE)
-        mirror_a = CombatOpponentFactory(encounter=duel)
-        mirror_b = CombatOpponentFactory(encounter=duel)
+        fight = make_fight(pcs=2, opponents=2, encounter_type=EncounterType.DUEL)
+        a, b = fight.participants
+        mirror_a, mirror_b = fight.opponents
         mirror_a.mirrors_participant = a
         mirror_a.save(update_fields=["mirrors_participant"])
         mirror_b.mirrors_participant = b

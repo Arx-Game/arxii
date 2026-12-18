@@ -4,20 +4,17 @@ from django.test import TestCase, override_settings
 
 from world.combat.constants import TargetingMode, TargetSelection
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.services import select_npc_actions
+from world.combat.test_helpers import make_fight
 from world.conditions.charm_content import ensure_charm_content
 from world.conditions.constants import CALM_CONDITION_NAME, CHARM_CONDITION_NAME
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import bulk_apply_conditions
 from world.conditions.types import BulkConditionApplication
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_charm_content gates on #2698
@@ -27,25 +24,16 @@ class NpcAllegianceTargetingTest(TestCase):
     def setUp(self):
         super().setUp()
         ensure_charm_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
+        fight = make_fight(pcs=2, opponents=0)
+        self.encounter = fight.encounter
+        self.pc_a, self.pc_b = fight.participants
         self.pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=self.pool,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.RANDOM,
         )
-        self.pc_a = self._make_active_participant()
-        self.pc_b = self._make_active_participant()
         self.enemy_opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=self.pool)
-
-    def _make_active_participant(self):
-        participant = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
-        return participant
 
     def _apply_charm(self, opponent, source_participant):
         template = ConditionTemplate.objects.get(name=CHARM_CONDITION_NAME)

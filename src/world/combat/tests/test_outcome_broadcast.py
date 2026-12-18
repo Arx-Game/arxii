@@ -12,7 +12,6 @@ from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
@@ -20,9 +19,7 @@ from world.combat.constants import (
     OpponentTier,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -31,18 +28,15 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
 )
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import InteractionMode, RoundStatus
-from world.scenes.factories import SceneFactory
+from world.scenes.constants import InteractionMode
 from world.scenes.models import Interaction
-from world.vitals.models import CharacterVitals
 
 
 class OutcomeBroadcastTest(TestCase):
@@ -57,12 +51,8 @@ class OutcomeBroadcastTest(TestCase):
     def _setup_encounter(
         self, *, pc_hit_text: str = "", npc_hit_text: str = "", mook_health: int = 50
     ):
-        scene = SceneFactory()
-        encounter = CombatEncounterFactory(
-            scene=scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(pc_anima=20, opponents=0)
+        encounter, sheet, participant = fight.encounter, fight.sheet, fight.participant
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool, hit_narration=npc_hit_text)
         opponent = CombatOpponentFactory(
@@ -72,13 +62,6 @@ class OutcomeBroadcastTest(TestCase):
             max_health=mook_health,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="OutcomeBroadcastRoom",

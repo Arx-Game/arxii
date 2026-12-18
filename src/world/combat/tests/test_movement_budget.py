@@ -11,14 +11,13 @@ from evennia import create_object
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import MAX_HOPS_PER_ROUND, ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services.movement_budget import (
     active_combat_participant,
     hops_for,
 )
+from world.combat.test_helpers import make_fight
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import CapabilityTypeFactory
-from world.scenes.constants import RoundStatus
 
 _LEVEL_PATH = "world.conditions.services.get_effective_capability_level"
 
@@ -70,13 +69,14 @@ class UnauthoredMovementTests(TestCase):
 class ActiveCombatParticipantTests(TestCase):
     def setUp(self) -> None:
         CapabilityTypeFactory(name=FoundationalCapability.MOVEMENT)
-        self.sheet = CharacterSheetFactory()
-        self.character = self.sheet.character
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING)
-        self.character.location = self.encounter.room
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant, self.sheet = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
         )
+        self.character = self.sheet.character
+        self.character.location = self.encounter.room
 
     def test_found_in_the_encounter_room(self) -> None:
         self.assertEqual(active_combat_participant(self.character), self.participant)

@@ -21,9 +21,7 @@ from world.checks.constants import EffectTarget, EffectType, PositionDestination
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -34,29 +32,17 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.room_features.factories import TrapFactory
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
-from world.vitals.models import CharacterVitals
 
 
 class ThreatPoolEntryOnHitPoolTest(TestCase):
     def test_on_hit_consequence_pool_defaults_to_none(self) -> None:
         entry = ThreatPoolEntryFactory()
         assert entry.on_hit_consequence_pool is None
-
-
-def _make_vitals(participant, health: int = 100, max_health: int = 100) -> CharacterVitals:
-    vitals, _ = CharacterVitals.objects.get_or_create(
-        character_sheet=participant.character_sheet,
-        defaults={"health": health, "max_health": max_health},
-    )
-    vitals.health = health
-    vitals.max_health = max_health
-    vitals.save()
-    return vitals
 
 
 class OnHitPoolKnockbackTest(TestCase):
@@ -67,15 +53,18 @@ class OnHitPoolKnockbackTest(TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.vitals = _make_vitals(self.participant, health=100, max_health=100)
-        self.defender = self.participant.character_sheet.character
+        fight = make_fight(status=RoundStatus.RESOLVING)
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
+        )
+        self.vitals = fight.sheet.vitals
+        self.defender = fight.sheet.character
         self.room = self.encounter.room
         self.defender.db_location = self.room
         self.defender.save(update_fields=["db_location"])
 
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.attacker_pos = PositionFactory(room=self.room, name="attacker_spot")
         self.defender_pos = PositionFactory(room=self.room, name="defender_spot")
         self.far_pos = PositionFactory(room=self.room, name="far_spot")
@@ -139,15 +128,18 @@ class OnHitPoolKnockbackIntoTrapTest(TestCase):
 
         self.failure_outcome = CheckOutcomeFactory(name="Spike-Failure", success_level=0)
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.vitals = _make_vitals(self.participant, health=100, max_health=100)
-        self.defender = self.participant.character_sheet.character
+        fight = make_fight(status=RoundStatus.RESOLVING)
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
+        )
+        self.vitals = fight.sheet.vitals
+        self.defender = fight.sheet.character
         self.room = self.encounter.room
         self.defender.db_location = self.room
         self.defender.save(update_fields=["db_location"])
 
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.attacker_pos = PositionFactory(room=self.room, name="attacker_spot")
         self.defender_pos = PositionFactory(room=self.room, name="defender_spot")
         self.spike_pos = PositionFactory(room=self.room, name="spike_pit")
@@ -211,10 +203,9 @@ class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        _make_vitals(self.participant, health=100, max_health=100)
-        character = self.participant.character_sheet.character
+        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
+        character = fight.sheet.character
         character.db_location = self.encounter.room
         character.save(update_fields=["db_location"])
 
@@ -260,7 +251,8 @@ class KnockbackViaResolveRoundTest(TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(opponents=0)
+        self.encounter = fight.encounter
         self.room = self.encounter.room
 
         pool = ThreatPoolFactory()
@@ -279,9 +271,8 @@ class KnockbackViaResolveRoundTest(TestCase):
 
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
 
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        _make_vitals(self.participant, health=100, max_health=100)
-        self.defender = self.participant.character_sheet.character
+        self.participant = fight.participant
+        self.defender = fight.sheet.character
         self.defender.db_location = self.room
         self.defender.save(update_fields=["db_location"])
 
