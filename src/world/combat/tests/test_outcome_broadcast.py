@@ -28,7 +28,7 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.combat.services import resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.magic.factories import (
     EffectTypeFactory,
     GiftFactory,
@@ -39,8 +39,10 @@ from world.scenes.constants import InteractionMode
 from world.scenes.models import Interaction
 
 
-class OutcomeBroadcastTest(TestCase):
+class OutcomeBroadcastTest(FightSetup, TestCase):
     """Round resolution creates + broadcasts ACTION/OUTCOME interactions."""
+
+    fight_options = {"pc_anima": 20, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -51,8 +53,7 @@ class OutcomeBroadcastTest(TestCase):
     def _setup_encounter(
         self, *, pc_hit_text: str = "", npc_hit_text: str = "", mook_health: int = 50
     ):
-        fight = make_fight(pc_anima=20, opponents=0)
-        encounter, sheet, participant = fight.encounter, fight.sheet, fight.participant
+        encounter, sheet, participant = self.encounter, self.sheet, self.participant
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool, hit_narration=npc_hit_text)
         opponent = CombatOpponentFactory(

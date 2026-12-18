@@ -25,7 +25,7 @@ from world.combat.factories import (
     CombatPullResolvedEffectFactory,
 )
 from world.combat.models import CombatPull, CombatPullResolvedEffect
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
@@ -52,16 +52,13 @@ def _non_cancelling(event_name: str, payload: object, **kwargs: object) -> _Fake
     return _FakeStack()
 
 
-class ActivePullResistanceReaderTests(TestCase):
+class ActivePullResistanceReaderTests(FightSetup, TestCase):
     """``active_pull_resistance`` sums matching RESISTANCE snapshots."""
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
-        fight = make_fight(opponents=0)
-        self.sheet, self.encounter, self.participant = (
-            fight.sheet,
-            fight.encounter,
-            fight.participant,
-        )
+        super().setUp()
         self.fire = DamageTypeFactory(name="Fire")
         self.pull = CombatPullFactory(
             participant=self.participant, encounter=self.encounter, round_number=1
@@ -173,17 +170,14 @@ class PulledResistanceCommitTests(TestCase):
         self.assertGreater(reduction_high, reduction_low)
 
 
-class PulledResistanceDamagePathTests(TestCase):
+class PulledResistanceDamagePathTests(FightSetup, TestCase):
     """A committed RESISTANCE snapshot reduces incoming combat damage."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         seed_damage_levels()
-        fight = make_fight(opponents=0)
-        self.sheet, self.encounter, self.participant = (
-            fight.sheet,
-            fight.encounter,
-            fight.participant,
-        )
+        super().setUp()
         self.vitals = self.sheet.vitals
         self.fire = DamageTypeFactory(name="Fire")
         character = self.sheet.character

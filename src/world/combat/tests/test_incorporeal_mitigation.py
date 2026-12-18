@@ -37,7 +37,7 @@ from world.combat.services import CombatTechniqueResolver, apply_damage_to_parti
 from world.combat.services.damage_level import ImpactRoll
 from world.combat.services.held_ground import encounter_holds
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionResistanceModifierFactory,
@@ -79,7 +79,9 @@ def _smoke_form(physical, *, intangible=True):
     return smoke
 
 
-class UntypedDamageIsPhysicalTests(TestCase):
+class UntypedDamageIsPhysicalTests(FightSetup, TestCase):
+    fight_options = {"pc_health": 500, "opponents": 0}
+
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
@@ -110,7 +112,7 @@ class UntypedDamageIsPhysicalTests(TestCase):
         ConditionResistanceModifierFactory(
             condition=flanked, damage_type=physical, modifier_value=-15
         )
-        participant = make_fight(pc_health=500, opponents=0).participant
+        participant = self.participant
         self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 8)
 
         apply_condition(participant.character_sheet.character, flanked)
@@ -118,7 +120,9 @@ class UntypedDamageIsPhysicalTests(TestCase):
         self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 9)
 
 
-class IncorporealResistanceTests(TestCase):
+class IncorporealResistanceTests(FightSetup, TestCase):
+    fight_options = {"pc_health": 500, "opponents": 0}
+
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
@@ -126,7 +130,7 @@ class IncorporealResistanceTests(TestCase):
 
     def setUp(self):
         self.physical = _designate_physical()
-        self.participant = make_fight(pc_health=500, opponents=0).participant
+        super().setUp()
         apply_condition(
             self.participant.character_sheet.character,
             _smoke_form(self.physical),
@@ -153,22 +157,20 @@ class IncorporealResistanceTests(TestCase):
         self.assertEqual(self._blow(40, damage_type=fire).damage_dealt, 39)
 
 
-class KnockbackNeedsAHitThatLandsTests(TestCase):
+class KnockbackNeedsAHitThatLandsTests(FightSetup, TestCase):
     """The on-hit pool fires for a hit that lands. Resistance is toughness now, so it is taken
     off before the hit reaches this function and a landed hit always does at least 1."""
+
+    fight_options = {"status": RoundStatus.RESOLVING, "pc_health": 500}
 
     def setUp(self):
         from evennia.utils.idmapper import models as idmapper_models
 
         idmapper_models.flush_cache()
         self.physical = _designate_physical()
-        fight = make_fight(status=RoundStatus.RESOLVING, pc_health=500)
-        encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
-        self.defender = fight.sheet.character
+        super().setUp()
+        encounter = self.encounter
+        self.defender = self.sheet.character
         self.defender.db_location = encounter.room
         self.defender.save(update_fields=["db_location"])
         attacker_pos = PositionFactory(room=encounter.room, name="attacker_spot")
@@ -204,8 +206,10 @@ class KnockbackNeedsAHitThatLandsTests(TestCase):
         self.assertEqual(position_of(self.defender).pk, self.far_pos.pk)
 
 
-class OutgoingDamageDealtTests(TestCase):
+class OutgoingDamageDealtTests(FightSetup, TestCase):
     """Scenario 4: her Physical strikes are cut, her Fire strikes are not."""
+
+    fight_options = {"opponents": 0}
 
     @classmethod
     def setUpTestData(cls):
@@ -215,11 +219,10 @@ class OutgoingDamageDealtTests(TestCase):
     def setUp(self):
         self.physical = _designate_physical()
         self.fire = DamageTypeFactory(name="Fire")
-        fight = make_fight(opponents=0)
+        super().setUp()
         self.opponent = CombatOpponentFactory(
-            encounter=fight.encounter, tier=OpponentTier.MOOK, health=500, max_health=500
+            encounter=self.encounter, tier=OpponentTier.MOOK, health=500, max_health=500
         )
-        self.participant = fight.participant
         technique = TechniqueFactory(
             gift=GiftFactory(), effect_type=EffectTypeFactory(), damage_profile=False
         )
@@ -278,14 +281,15 @@ class OutgoingDamageDealtTests(TestCase):
         self.assertEqual(self._damage(self.fire_profile)[0], fire_before)
 
 
-class IncorporealHoldsNoGroundTests(TestCase):
+class IncorporealHoldsNoGroundTests(FightSetup, TestCase):
     """Scenario 6: targetable again, but her position blocks nobody."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": 500}
 
     def test_intangible_pc_is_dropped_from_holds_even_when_handed_in(self):
         physical = _designate_physical()
-        fight = make_fight(pcs=2, opponents=0, pc_health=500)
-        encounter = fight.encounter
-        solid, smoke = fight.participants
+        encounter = self.encounter
+        solid, smoke = self.fight.participants
         for participant, name in ((solid, "solid_spot"), (smoke, "smoke_spot")):
             character = participant.character_sheet.character
             character.db_location = encounter.room

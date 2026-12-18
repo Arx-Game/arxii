@@ -214,6 +214,17 @@ them, and a test starts from that builder and changes only what it is about.
   `make_fight(pcs=[sheet])` when it built a character itself, and
   `make_fight(opponent_fields={"tier": OpponentTier.BOSS})` for an opponent of one kind. The two scenario factories
   in `world/combat/factories.py` start from it too.
+- **A combat test class gets its fight from `FightSetup`**, the mixin beside the builder.
+  `class MyTests(FightSetup, TestCase)` starts every test with a fight, and a test reads
+  `self.fight`, `self.encounter`, `self.participant`, `self.sheet` and `self.opponent`.
+  The class never calls the builder, so a change to how a fight is built changes no test.
+  A class whose fight differs states the difference once, as the builder's keywords:
+  `fight_options = {"pcs": 2, "opponents": 0}`. A row the fight needs is stated the same
+  way, as a FactoryBoy declaration:
+  `{"escalation_curve": factory.SubFactory(EscalationCurveFactory, start_round=2)}`. A
+  class's own `setUp` calls `super().setUp()` and then adds to the fight. Call
+  `make_fight` directly only for a second fight, for a fight that differs from test to
+  test, or in `setUpTestData`.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test

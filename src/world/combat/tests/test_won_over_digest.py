@@ -14,7 +14,7 @@ from world.combat.constants import EncounterOutcome, OpponentStatus
 from world.combat.factories import CombatOpponentFactory
 from world.combat.serializers import ParticipantSerializer
 from world.combat.services import complete_encounter
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.combat.won_over import won_over_rows
 from world.conditions.constants import Allegiance, DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -25,8 +25,10 @@ from world.scenes.models import Interaction
 from world.scenes.place_models import InteractionReceiver
 
 
-class WonOverDigestTests(TestCase):
+class WonOverDigestTests(FightSetup, TestCase):
     """won_over_rows, render_aftermath_digest, and the serializer's won_over list."""
+
+    fight_options = {"pcs": 2, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls):
@@ -50,9 +52,9 @@ class WonOverDigestTests(TestCase):
         )
 
     def setUp(self):
-        fight = make_fight(pcs=2, opponents=0)
-        self.enc = fight.encounter
-        self.pc_a, self.pc_b = fight.participants
+        super().setUp()
+        self.enc = self.encounter
+        self.pc_a, self.pc_b = self.fight.participants
         self.source = self.pc_a.character_sheet.character
 
         persona_a = self.pc_a.character_sheet.primary_persona

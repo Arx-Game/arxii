@@ -10,16 +10,17 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import select_npc_actions
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 
 
-class LockNarrowingTests(TestCase):
+class LockNarrowingTests(FightSetup, TestCase):
     """An active EngagementLock narrows NPC targeting to the locked PC."""
 
+    fight_options = {"pcs": 2, "opponents": 0}
+
     def test_locked_npc_targets_only_locked_pc(self):
-        fight = make_fight(pcs=2, opponents=0)
-        enc = fight.encounter
-        _, pc_b = fight.participants
+        enc = self.encounter
+        _, pc_b = self.fight.participants
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=pool,
@@ -41,9 +42,8 @@ class LockNarrowingTests(TestCase):
         self.assertEqual(list(opp_action.targets.all()), [pc_b])
 
     def test_no_lock_uses_normal_selection(self):
-        fight = make_fight(pcs=2, opponents=0)
-        enc = fight.encounter
-        pc_a, pc_b = fight.participants
+        enc = self.encounter
+        pc_a, pc_b = self.fight.participants
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=pool,

@@ -22,7 +22,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import CombatTechniqueResolver
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -113,8 +113,10 @@ def _resolver(participant, action, *, offense_check_type=None):
     )
 
 
-class AoEDamageExpansionTests(TestCase):
+class AoEDamageExpansionTests(FightSetup, TestCase):
     """AREA technique damages ALL opponents via per-target _profile_damage."""
+
+    fight_options = {"opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -191,8 +193,7 @@ class AoEDamageExpansionTests(TestCase):
         directly from the encounter — the client does not need to enumerate them.
         """
         technique = _area_technique()
-        fight = make_fight(opponents=0)
-        encounter, participant = fight.encounter, fight.participant
+        encounter, participant = self.encounter, self.participant
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
@@ -241,8 +242,7 @@ class AoEDamageExpansionTests(TestCase):
         CombatRoundActionTarget rows exist.
         """
         technique = _area_technique()
-        fight = make_fight(opponents=0)
-        encounter, participant = fight.encounter, fight.participant
+        encounter, participant = self.encounter, self.participant
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
@@ -441,8 +441,10 @@ class CombatRoundActionTargetModelTests(TestCase):
         self.assertFalse(CombatRoundActionTarget.objects.filter(action_id=action_pk).exists())
 
 
-class ResolveTargetsAoEExpansionTests(TestCase):
+class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
     """_resolve_focused_targets accepts focused_opponent_target_ids list."""
+
+    fight_options = {"opponents": 0}
 
     def test_multi_id_list_persists_join_rows(self) -> None:
         """Supplying focused_opponent_target_ids writes join rows for each id."""
@@ -450,8 +452,7 @@ class ResolveTargetsAoEExpansionTests(TestCase):
         from actions.round_context import get_active_round_context
         from actions.types import ActionRef, PlayerAction
 
-        fight = make_fight(opponents=0)
-        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
+        encounter, participant, sheet = self.encounter, self.participant, self.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opp_a = CombatOpponentFactory(
@@ -503,12 +504,14 @@ class ResolveTargetsAoEExpansionTests(TestCase):
 
 
 @tag("postgres")
-class AoEConditionExpansionTests(TestCase):
+class AoEConditionExpansionTests(FightSetup, TestCase):
     """AREA condition application targets all join-table opponents.
 
     Tagged @tag("postgres") because apply_technique_conditions hits
     apply_condition which uses DISTINCT ON (PG-only).
     """
+
+    fight_options = {"opponents": 0}
 
     def test_area_condition_targets_all_opponents(self) -> None:
         """AREA technique's condition targets_by_kind[ENEMY] includes all join opponents."""
@@ -523,8 +526,7 @@ class AoEConditionExpansionTests(TestCase):
         )
         TechniqueAppliedConditionFactory(technique=technique, target_kind="enemy")
 
-        fight = make_fight(opponents=0)
-        encounter, participant = fight.encounter, fight.participant
+        encounter, participant = self.encounter, self.participant
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opp_a = CombatOpponentFactory(

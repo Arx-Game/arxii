@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
+import factory
 
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.escalation import apply_boss_break_surge, apply_boss_phase_surge
@@ -16,7 +17,7 @@ from world.combat.factories import (
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import assess_break_bar, check_and_advance_boss_phase
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.magic.factories import EffectTypeFactory
 from world.mechanics.constants import EngagementType
@@ -120,19 +121,24 @@ class BossBeatCurveFieldTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class BossBeatSurgeLegTests(TestCase):
+class BossBeatSurgeLegTests(FightSetup, TestCase):
     """apply_boss_phase_surge / apply_boss_break_surge (#3445)."""
 
-    def setUp(self):
-        self.curve = EscalationCurveFactory(
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory,
             boss_phase_spike_intensity_amount=2,
             boss_enrage_spike_intensity_amount=4,
             boss_break_spike_intensity_amount=5,
-        )
-        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=3)
-        self.encounter = fight.encounter
+        ),
+        "round_number": 3,
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
         self.boss = BossOpponentFactory(encounter=self.encounter, current_phase=2)
-        self.participant = fight.participant
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
@@ -237,16 +243,22 @@ class BossBeatSurgeLegTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class BossPhaseSeamTests(TestCase):
+class BossPhaseSeamTests(FightSetup, TestCase):
     """check_and_advance_boss_phase fires the right surge (#3445)."""
 
-    def setUp(self):
-        self.curve = EscalationCurveFactory(
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory,
             boss_phase_spike_intensity_amount=2,
             boss_enrage_spike_intensity_amount=6,
-        )
-        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=3)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        ),
+        "round_number": 3,
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
         self.boss = BossOpponentFactory(
             encounter=self.encounter, health=40, max_health=100, current_phase=1
         )
@@ -298,13 +310,20 @@ class BossPhaseSeamTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class BossBreakSeamTests(TestCase):
+class BossBreakSeamTests(FightSetup, TestCase):
     """assess_break_bar fires BOSS_BREAK once per phase (#3445)."""
 
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, boss_break_spike_intensity_amount=5
+        ),
+        "round_number": 2,
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(boss_break_spike_intensity_amount=5)
-        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=2)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
         self.boss = BossOpponentFactory(
             encounter=self.encounter,
             current_phase=1,
@@ -372,7 +391,7 @@ class BossBreakSeamTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class BossBreakAndPhaseSameRoundTests(TestCase):
+class BossBreakAndPhaseSameRoundTests(FightSetup, TestCase):
     """One round can fire two distinct boss beats on the same PC (#3445).
 
     ``resolve_round`` calls ``assess_break_bar`` BEFORE ``_check_boss_transitions``
@@ -399,14 +418,20 @@ class BossBreakAndPhaseSameRoundTests(TestCase):
     above - covers the real behavior without that invented arithmetic.
     """
 
-    def setUp(self):
-        self.curve = EscalationCurveFactory(
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory,
             boss_break_spike_intensity_amount=5,
             boss_phase_spike_intensity_amount=3,
             boss_enrage_spike_intensity_amount=6,
-        )
-        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=2)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        ),
+        "round_number": 2,
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
         self.boss = BossOpponentFactory(
             encounter=self.encounter,
             current_phase=1,

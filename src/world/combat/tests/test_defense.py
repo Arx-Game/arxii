@@ -18,7 +18,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import resolve_npc_attack
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -45,7 +45,7 @@ from world.traits.models import ResultChart
 from world.vitals.models import CharacterVitals
 
 
-class ResolveNpcAttackTests(TestCase):
+class ResolveNpcAttackTests(FightSetup, TestCase):
     """Tests for resolve_npc_attack with mocked perform_check.
 
     Uses setUp (not setUpTestData) because CombatOpponentFactory creates a CombatNPC
@@ -54,16 +54,15 @@ class ResolveNpcAttackTests(TestCase):
     non-deepcopyable (DbHolder), breaking setUpTestData's per-test deepcopy.
     """
 
+    fight_options = {"pc_health": 200, "opponents": 0}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         seed_damage_levels()
 
     def setUp(self) -> None:
-        fight = make_fight(pc_health=200, opponents=0)
-        self.encounter = fight.encounter
-        self.sheet = fight.sheet
-        self.participant = fight.participant
+        super().setUp()
         pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(

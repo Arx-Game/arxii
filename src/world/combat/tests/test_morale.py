@@ -182,16 +182,16 @@ from world.combat.constants import (  # noqa: E402
     OpponentStatus,
 )
 from world.combat.services import select_npc_actions  # noqa: E402
-from world.combat.test_helpers import make_fight  # noqa: E402
+from world.combat.test_helpers import FightSetup  # noqa: E402
 
 
-class SelectNpcActionsMoraleTests(TestCase):
+class SelectNpcActionsMoraleTests(FightSetup, TestCase):
     """Morale-state-driven NPC behavior in select_npc_actions (#2015)."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
         self.pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(
             pool=self.pool,

@@ -17,18 +17,18 @@ from world.combat.factories import (
     CombatRoundActionFactory,
 )
 from world.combat.handlers import EncounterCombatHandler
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 
 
-class EncounterCombatHandlerCachingTests(TestCase):
+class EncounterCombatHandlerCachingTests(FightSetup, TestCase):
     """The handler should prefetch state once and serve subset reads from cache."""
+
+    fight_options = {"pcs": 2, "opponents": 0}
 
     def setUp(self) -> None:
         super().setUp()
         # Avoid setUpTestData — Evennia DbHolder isn't deepcopy-safe.
-        fight = make_fight(pcs=2, opponents=0)
-        self.encounter = fight.encounter
-        self.participant_a, self.participant_b = fight.participants
+        self.participant_a, self.participant_b = self.fight.participants
         self.action_a = CombatRoundActionFactory(participant=self.participant_a, round_number=1)
         self.action_b = CombatRoundActionFactory(participant=self.participant_b, round_number=1)
 
@@ -86,17 +86,13 @@ class EncounterCombatHandlerCachingTests(TestCase):
         self.assertIsNone(handler.participant_for_sheet(outside_participant.character_sheet))
 
 
-class EncounterCombatHandlerClashTests(TestCase):
+class EncounterCombatHandlerClashTests(FightSetup, TestCase):
     """Tests for clash-related subset methods on the handler."""
+
+    fight_options = {"round_number": 2}
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight(round_number=2)
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
         self.active_clash = ClashFactory(
             encounter=self.encounter,
             npc_opponent=self.opponent,

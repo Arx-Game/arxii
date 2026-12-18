@@ -20,7 +20,7 @@ from world.combat.constants import ActionCategory
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
@@ -41,11 +41,13 @@ def _hit(*args, **kwargs):
     return make_check_result(2)
 
 
-class PcLiveReachTests(TestCase):
+class PcLiveReachTests(FightSetup, TestCase):
     """Area casts and unplaced pairs; no journey casts an area technique.
 
     The single-target fizzle and in-reach cases are journeys now (``HobbsStrikeFindsNoOne``).
     Uses setUp: factories create Evennia objects, which setUpTestData cannot deepcopy."""
+
+    fight_options = {"opponents": 0, "pc_anima": 20}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -53,12 +55,7 @@ class PcLiveReachTests(TestCase):
         seed_damage_levels()
 
     def setUp(self) -> None:
-        fight = make_fight(opponents=0, pc_anima=20)
-        self.encounter, self.participant, self.sheet = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-        )
+        super().setUp()
         self.room = self.encounter.room
         self.pos_a = create_position(self.room, "live_reach_a")
         self.pos_b = create_position(self.room, "live_reach_b")

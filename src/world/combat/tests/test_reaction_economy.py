@@ -38,7 +38,7 @@ from world.combat.services import (
     _try_interpose,
     begin_declaration_phase,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.scenes.constants import RoundStatus
 
 
@@ -64,12 +64,14 @@ def _bare_character():
     return CharacterFactory()
 
 
-class InterposeGuardianSelectionTests(TestCase):
+class InterposeGuardianSelectionTests(FightSetup, TestCase):
     """Selection falls through only when a guardian cannot attempt (#3909)."""
 
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
+
     def setUp(self) -> None:
-        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
-        self.encounter, self.victim = fight.encounter, fight.participant
+        super().setUp()
+        self.victim = self.participant
 
     def _action(self, participant, *, target=None):
         return CombatRoundActionFactory(
@@ -131,12 +133,14 @@ class InterposeGuardianSelectionTests(TestCase):
         self.assertEqual(backup.reactions_used, 1)
 
 
-class ReactionsPerRoundGateTests(TestCase):
+class ReactionsPerRoundGateTests(FightSetup, TestCase):
     """CombatParticipant.reactions_used: no cap, a harder roll each time (#4676)."""
 
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
+
     def setUp(self) -> None:
-        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
-        self.encounter, self.interposer = fight.encounter, fight.participant
+        super().setUp()
+        self.interposer = self.participant
         self.action = CombatRoundActionFactory(
             participant=self.interposer,
             round_number=1,

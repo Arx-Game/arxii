@@ -32,7 +32,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.room_features.factories import TrapFactory
 from world.scenes.constants import RoundStatus
@@ -45,22 +45,19 @@ class ThreatPoolEntryOnHitPoolTest(TestCase):
         assert entry.on_hit_consequence_pool is None
 
 
-class OnHitPoolKnockbackTest(TestCase):
+class OnHitPoolKnockbackTest(FightSetup, TestCase):
     """apply_damage_to_participant fires on_hit_pool after Interpose resolves."""
+
+    fight_options = {"status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
         idmapper_models.flush_cache()
 
-        fight = make_fight(status=RoundStatus.RESOLVING)
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
-        self.vitals = fight.sheet.vitals
-        self.defender = fight.sheet.character
+        super().setUp()
+        self.vitals = self.sheet.vitals
+        self.defender = self.sheet.character
         self.room = self.encounter.room
         self.defender.db_location = self.room
         self.defender.save(update_fields=["db_location"])
@@ -118,8 +115,10 @@ class OnHitPoolKnockbackTest(TestCase):
         self.assertEqual(position_of(self.defender).pk, self.defender_pos.pk)
 
 
-class OnHitPoolKnockbackIntoTrapTest(TestCase):
+class OnHitPoolKnockbackIntoTrapTest(FightSetup, TestCase):
     """Knockback landing on a position-scoped Trap resolves its consequence pool."""
+
+    fight_options = {"status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -128,14 +127,9 @@ class OnHitPoolKnockbackIntoTrapTest(TestCase):
 
         self.failure_outcome = CheckOutcomeFactory(name="Spike-Failure", success_level=0)
 
-        fight = make_fight(status=RoundStatus.RESOLVING)
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
-        self.vitals = fight.sheet.vitals
-        self.defender = fight.sheet.character
+        super().setUp()
+        self.vitals = self.sheet.vitals
+        self.defender = self.sheet.character
         self.room = self.encounter.room
         self.defender.db_location = self.room
         self.defender.save(update_fields=["db_location"])
@@ -192,7 +186,9 @@ class OnHitPoolKnockbackIntoTrapTest(TestCase):
         self.assertEqual(self._health(), 60)  # 100 - 10 (hit) - 30 (trap)
 
 
-class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
+class ResolveNpcAttackPassesOnHitPoolTest(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -203,9 +199,8 @@ class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
 
         idmapper_models.flush_cache()
 
-        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
-        character = fight.sheet.character
+        super().setUp()
+        character = self.sheet.character
         character.db_location = self.encounter.room
         character.save(update_fields=["db_location"])
 
@@ -228,7 +223,7 @@ class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
         self.assertEqual(kwargs["on_hit_pool"], self.threat_entry.on_hit_consequence_pool)
 
 
-class KnockbackViaResolveRoundTest(TestCase):
+class KnockbackViaResolveRoundTest(FightSetup, TestCase):
     """E2E: drives the real production entry point, ``resolve_round(encounter)``,
     with NO ``defense_check_type`` passed -- exactly how every production caller
     (views.py, tasks.py, gm_combat.py) invokes it. This is the actual bug from
@@ -241,6 +236,8 @@ class KnockbackViaResolveRoundTest(TestCase):
     PC to the expected Position.
     """
 
+    fight_options = {"opponents": 0}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -251,8 +248,7 @@ class KnockbackViaResolveRoundTest(TestCase):
 
         idmapper_models.flush_cache()
 
-        fight = make_fight(opponents=0)
-        self.encounter = fight.encounter
+        super().setUp()
         self.room = self.encounter.room
 
         pool = ThreatPoolFactory()
@@ -271,8 +267,7 @@ class KnockbackViaResolveRoundTest(TestCase):
 
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
 
-        self.participant = fight.participant
-        self.defender = fight.sheet.character
+        self.defender = self.sheet.character
         self.defender.db_location = self.room
         self.defender.save(update_fields=["db_location"])
 

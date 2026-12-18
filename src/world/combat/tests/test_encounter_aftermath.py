@@ -51,7 +51,7 @@ from world.combat.interaction_services import render_encounter_outcome_narration
 from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
 from world.combat.serializers import EncounterDetailSerializer, EncounterListSerializer
 from world.combat.services import _classify_encounter_outcome, complete_encounter, resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
 from world.mechanics.factories import CharacterEngagementFactory
 from world.roster.factories import RosterTenureFactory, grant_test_tenure
@@ -555,8 +555,10 @@ class CompletionCounterGroupAchievementTests(_CompletionSeamTestBase):
         )
 
 
-class ResolveRoundCompletionTests(TestCase):
+class ResolveRoundCompletionTests(FightSetup, TestCase):
     """resolve_round drives the completion seam end-to-end (#876)."""
+
+    fight_options = {"pc_anima": 20, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -567,10 +569,9 @@ class ResolveRoundCompletionTests(TestCase):
 
     def test_resolve_round_records_victory(self) -> None:
         """Defeating the last opponent stamps VICTORY + completed_at via resolve_round."""
-        fight = make_fight(pc_anima=20, opponents=0)
-        encounter = fight.encounter
-        sheet = fight.sheet
-        participant = fight.participant
+        encounter = self.encounter
+        sheet = self.sheet
+        participant = self.participant
         pool = ThreatPoolFactory()
         opponent = CombatOpponentFactory(
             encounter=encounter,

@@ -26,22 +26,24 @@ from world.combat.factories import (
     CombatOpponentFactory,
 )
 from world.combat.services import declare_action
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import TechniqueReach
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
 from world.roster.factories import RosterTenureFactory
 
 
-class DeclareActionReachGateOpponentTests(TestCase):
+class DeclareActionReachGateOpponentTests(FightSetup, TestCase):
     """Reach gate: attacker vs opponent target in different positions."""
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
-        from evennia import create_object
         from evennia.objects.models import ObjectDB
 
-        # Create a room with two connected positions.
-        self.room = create_object("typeclasses.rooms.Room", key="ReachGateRoom", nohome=True)
+        super().setUp()
+        # Two connected positions in the fight's room.
+        self.room = self.encounter.room
         self.pos_a = create_position(self.room, "gate_pos_a")
         self.pos_b = create_position(self.room, "gate_pos_b")
         connect_positions(self.pos_a, self.pos_b, is_passable=True)
@@ -49,11 +51,6 @@ class DeclareActionReachGateOpponentTests(TestCase):
         # Shared effect type + gift for all techniques.
         self.effect_type = EffectTypeFactory(name="ReachGateAtk", base_power=20)
         self.gift = GiftFactory()
-
-        # Create encounter and participant. Use the same room so that
-        # CombatOpponentFactory places its ephemeral NPC there too.
-        fight = make_fight(opponents=0, room=self.room)
-        self.encounter, self.participant = fight.encounter, fight.participant
 
         # Move the attacker's ObjectDB into the room (characters start in limbo).
         self.attacker_objectdb = self.participant.character_sheet.character
@@ -122,20 +119,15 @@ class DeclareActionReachGateOpponentTests(TestCase):
         self.assertEqual(action.focused_opponent_target, self.opponent)
 
 
-class DeclareActionReachGateLenientTests(TestCase):
+class DeclareActionReachGateLenientTests(FightSetup, TestCase):
     """Reach gate is lenient (no block) when either combatant is unpositioned."""
 
     def setUp(self) -> None:
         self.effect_type = EffectTypeFactory(name="LenientAtk", base_power=20)
         self.gift = GiftFactory()
 
-        # An opponent is made, but NEITHER combatant is placed in any position.
-        fight = make_fight()
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
+        # The fight has an opponent, but NEITHER combatant is placed in any position.
+        super().setUp()
 
     def test_same_reach_without_positioning_does_not_raise(self) -> None:
         """When combatants are unpositioned, reach=SAME should not block."""
@@ -155,16 +147,17 @@ class DeclareActionReachGateLenientTests(TestCase):
         self.assertEqual(action.focused_opponent_target, self.opponent)
 
 
-class DeclareActionReachGateSpawnedOpponentJourneyTests(TestCase):
+class DeclareActionReachGateSpawnedOpponentJourneyTests(FightSetup, TestCase):
     """Journey payoff (#2005): reach gating binds for real combatants placed at
     spawn time via ``add_opponent(position=...)`` — not just objects placed
     after the fact via ``place_in_position``.
     """
 
-    def setUp(self) -> None:
-        from evennia import create_object
+    fight_options = {"opponents": 0}
 
-        self.room = create_object("typeclasses.rooms.Room", key="JourneyRoom", nohome=True)
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.encounter.room
         self.pos_a = create_position(self.room, "journey_pos_a")
         self.pos_b = create_position(self.room, "journey_pos_b")
         self.pos_c = create_position(self.room, "journey_pos_c")
@@ -173,9 +166,6 @@ class DeclareActionReachGateSpawnedOpponentJourneyTests(TestCase):
 
         self.effect_type = EffectTypeFactory(name="JourneyAtk", base_power=20)
         self.gift = GiftFactory()
-
-        fight = make_fight(opponents=0, room=self.room)
-        self.encounter, self.participant = fight.encounter, fight.participant
 
         # PC placed at position A.
         self.attacker_objectdb = self.participant.character_sheet.character

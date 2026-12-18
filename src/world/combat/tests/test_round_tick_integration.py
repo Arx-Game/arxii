@@ -6,7 +6,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -39,7 +39,9 @@ def _make_active_round_encounter():
     return encounter, participant, fight.opponent
 
 
-class RoundTickIntegrationTests(EvenniaTestCase):
+class RoundTickIntegrationTests(FightSetup, EvenniaTestCase):
+    fight_options = {"status": RoundStatus.BETWEEN_ROUNDS}
+
     def test_end_of_round_decrements_condition_rounds(self) -> None:
         """After resolve_round, conditions on active participants should have
         their rounds_remaining decremented."""
@@ -69,8 +71,7 @@ class RoundTickIntegrationTests(EvenniaTestCase):
         # can advance it.
         # Need at least one active opponent for begin_declaration_phase to
         # proceed.
-        fight = make_fight(status=RoundStatus.BETWEEN_ROUNDS)
-        encounter, sheet = fight.encounter, fight.sheet
+        encounter, sheet = self.encounter, self.sheet
 
         with patch(
             "world.conditions.services.process_round_start",
@@ -120,13 +121,15 @@ class RoundTickIntegrationTests(EvenniaTestCase):
         resolve_round(encounter)
 
 
-class RoundTickBeginDeclarationTests(EvenniaTestCase):
+class RoundTickBeginDeclarationTests(FightSetup, EvenniaTestCase):
     """process_round_start fires at begin_declaration_phase for opponents."""
+
+    fight_options = {"status": RoundStatus.BETWEEN_ROUNDS, "pcs": 0}
 
     def test_round_tick_runs_for_active_opponents_at_round_start(self) -> None:
         """Active opponents should receive process_round_start at begin of
         next round."""
-        encounter = make_fight(status=RoundStatus.BETWEEN_ROUNDS, pcs=0).encounter
+        encounter = self.encounter
 
         with patch("world.conditions.services.process_round_start") as mock_start:
             begin_declaration_phase(encounter)

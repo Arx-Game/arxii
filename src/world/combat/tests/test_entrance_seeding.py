@@ -24,7 +24,7 @@ from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.gm.models import GMPrompt
 from world.magic.factories import (
     EffectTypeFactory,
@@ -233,7 +233,7 @@ class SeedOrFeedEncounterFromCastEntranceMarkerTests(EvenniaTestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
+class EntranceDeclarationSuggestsOnResolutionTests(FightSetup, TestCase):
     """A ``from_entrance=True`` declared cast fires the suggestion at round resolution.
 
     Mirrors the proven 1-PC / 1-mook setup in ``test_outcome_broadcast.py``; the only
@@ -241,6 +241,8 @@ class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
     content + claimed resonance. The DramaticMomentType is content-repo-owned
     (#2698); ``SEED_SAMPLE_CONTENT`` opts this suite into the sample-seeding path.
     """
+
+    fight_options = {"pc_anima": 20}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -250,12 +252,11 @@ class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
         cls.moment_type = ensure_dramatic_entrance_content()
 
     def _setup_encounter(self, *, from_entrance: bool):
-        fight = make_fight(pc_anima=20)
         encounter, opponent, sheet, participant = (
-            fight.encounter,
-            fight.opponent,
-            fight.sheet,
-            fight.participant,
+            self.encounter,
+            self.opponent,
+            self.sheet,
+            self.participant,
         )
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(

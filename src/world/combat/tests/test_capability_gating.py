@@ -20,7 +20,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import SeededLevelLadderMixin, seed_doubling_ladder
 from world.combat.constants import ActionCategory
 from world.combat.services import declare_action
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     FoundationalCapability,
@@ -100,7 +100,7 @@ class CanActTests(TestCase):
         self.assertFalse(can_act(self.character.sheet_data))
 
 
-class DeclareActionCapabilityGatingTests(TestCase):
+class DeclareActionCapabilityGatingTests(FightSetup, TestCase):
     """declare_action eligibility now gates on can_act, not vitals.status."""
 
     @classmethod
@@ -111,8 +111,7 @@ class DeclareActionCapabilityGatingTests(TestCase):
 
     def test_unconscious_character_cannot_declare(self) -> None:
         """An Unconscious (awareness=0) participant cannot declare an action."""
-        fight = make_fight()
-        participant, opponent = fight.participant, fight.opponent
+        participant, opponent = self.participant, self.opponent
         condition = _make_unconscious_condition()
         apply_condition(target=participant.character_sheet.character, condition=condition)
 
@@ -129,8 +128,7 @@ class DeclareActionCapabilityGatingTests(TestCase):
     def test_conscious_character_can_declare(self) -> None:
         """An ALIVE + aware participant declares normally (sanity baseline)."""
         _awareness_capability()
-        fight = make_fight()
-        participant, opponent = fight.participant, fight.opponent
+        participant, opponent = self.participant, self.opponent
 
         technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type_attack)
         action = declare_action(
@@ -144,7 +142,7 @@ class DeclareActionCapabilityGatingTests(TestCase):
 
 
 @tag("postgres")
-class DeclareActionDyingTests(SeededLevelLadderMixin, TestCase):
+class DeclareActionDyingTests(FightSetup, SeededLevelLadderMixin, TestCase):
     """A dying-but-conscious character (Bleeding-Out, awareness intact) can still declare.
 
     Bleeding-Out is progressive → apply_condition uses PG DISTINCT ON → @tag('postgres').
@@ -159,8 +157,7 @@ class DeclareActionDyingTests(SeededLevelLadderMixin, TestCase):
     def test_dying_conscious_character_can_declare(self) -> None:
         """Bleeding-Out does NOT impair awareness → can_act True → declaration succeeds."""
         _awareness_capability()
-        fight = make_fight()
-        participant, opponent = fight.participant, fight.opponent
+        participant, opponent = self.participant, self.opponent
 
         bleed_out = BleedingOutConditionFactory()
         # Entry stage so apply_condition can set current_stage on a progressive template.

@@ -59,7 +59,7 @@ from world.combat.services import (
     select_npc_actions,
     update_encounter_settings,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.services import get_active_conditions
 from world.covenants.factories import CovenantRoleFactory
@@ -174,13 +174,13 @@ class BeginDeclarationPhaseTest(TestCase):
             begin_declaration_phase(encounter)
 
 
-class SelectNpcActionsTest(TestCase):
+class SelectNpcActionsTest(FightSetup, TestCase):
     """Tests for select_npc_actions service function."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
         self.pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(
             pool=self.pool,
@@ -247,7 +247,7 @@ class SelectNpcActionsTest(TestCase):
         self.assertEqual(actions[0].threat_entry, normal_entry)
 
 
-class DeclareActionTest(TestCase):
+class DeclareActionTest(FightSetup, TestCase):
     """Tests for declare_action service function."""
 
     @classmethod
@@ -259,12 +259,6 @@ class DeclareActionTest(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight()
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
         self.technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type)
 
     def test_declare_action_valid(self) -> None:
@@ -507,14 +501,14 @@ class DeclareFleeTest(TestCase):
         assert action.maneuver == CombatManeuver.FLEE
 
 
-class DeclareCoverTest(TestCase):
+class DeclareCoverTest(FightSetup, TestCase):
     """Tests for declare_cover service function."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": 50, "pc_max_health": 100}
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight(pcs=2, opponents=0, pc_health=50, pc_max_health=100)
-        self.encounter = fight.encounter
-        self.participant, self.ally = fight.participants
+        self.participant, self.ally = self.fight.participants
 
     def test_declare_cover_sets_maneuver_and_ally(self) -> None:
         """declare_cover creates an action with maneuver=COVER, the ally target, is_ready=True."""
@@ -949,17 +943,19 @@ class ResolveRoundClimacticMomentBlockTests(TestCase):
         resolve_round(encounter)  # must not raise PARTICIPANT_MID_CROSSING
 
 
-class BlockIfParticipantMidCrossingQueryScalingTests(TestCase):
+class BlockIfParticipantMidCrossingQueryScalingTests(FightSetup, TestCase):
     """Regression (#1899 whole-branch review): the caller-side sheet-list build
     must not reintroduce a per-participant N+1 that the batched
     ``any_character_mid_audere_majora_crossing`` check exists to avoid (see
     ``world/magic/tests/test_audere_majora_crossing.py::
     test_batched_check_is_bounded_query_count``)."""
 
+    fight_options = {"pcs": 12, "opponents": 0}
+
     def test_guard_query_count_bounded_regardless_of_participant_count(self) -> None:
         from world.combat.services import _block_if_participant_mid_audere_majora_crossing
 
-        encounter = make_fight(pcs=12, opponents=0).encounter
+        encounter = self.encounter
 
         # 1 query for the select_related participant+sheet join, 1 for the
         # batched crossing check (PendingAudereMajoraOffer only — the block

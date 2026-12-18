@@ -24,7 +24,7 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import damage_dealt_by, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, damage_dealt_by, make_fight, seed_damage_levels
 from world.combat.types import SpectacleShift
 from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
@@ -824,9 +824,11 @@ class BuildCombatResultTests(TestCase):
         self.assertIs(result.technique_use_result, confirmed)
 
 
-class NonAttackPCActionRoutingTests(TestCase):
+class NonAttackPCActionRoutingTests(FightSetup, TestCase):
     """Integration: _resolve_pc_action routes non-attack techniques through the
     magic pipeline (no more silent no-op for base_power=None)."""
+
+    fight_options = {"opponents": 0}
 
     def test_non_attack_technique_routes_through_pipeline(self) -> None:
         """A Buff technique (base_power=None) must reach resolve_combat_technique.
@@ -844,7 +846,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         # technique.action_template.check_type because this caster has no Path
         # (#5394).
         check_type = CheckTypeFactory()
-        participant = make_fight(opponents=0).participant
+        participant = self.participant
         technique = TechniqueFactory(
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Buff", base_power=None),
@@ -904,7 +906,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         base_template = get_standalone_cast_template()
         self.assertEqual(catalog_template.check_type_id, base_template.check_type_id)
 
-        participant = make_fight(opponents=0).participant
+        participant = self.participant
         technique = TechniqueFactory(
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Buff", base_power=None),

@@ -7,7 +7,7 @@ from world.combat.constants import ActionCategory
 from world.combat.models import CombatRoundAction
 from world.combat.round_context import CombatRoundContext
 from world.combat.services import declare_action
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -19,8 +19,10 @@ from world.magic.factories import (
 )
 
 
-class DeclareActionTargetValidationTests(TestCase):
+class DeclareActionTargetValidationTests(FightSetup, TestCase):
     """Tests for declare_action target validation: XOR, kind alignment, damage requires opponent."""
+
+    fight_options = {"pcs": 2}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -31,9 +33,7 @@ class DeclareActionTargetValidationTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
         # The second player character is the ally target.
-        fight = make_fight(pcs=2)
-        self.participant, self.ally_participant = fight.participants
-        self.opponent = fight.opponent
+        self.participant, self.ally_participant = self.fight.participants
 
     def test_focused_category_derived_from_technique(self) -> None:
         """focused_category comes from the technique, overriding the client value (#614)."""
@@ -132,7 +132,7 @@ class DeclareActionTargetValidationTests(TestCase):
         self.assertEqual(action.focused_ally_target, self.participant)
 
 
-class DeclareActionSoulFrayFuryFieldsTests(TestCase):
+class DeclareActionSoulFrayFuryFieldsTests(FightSetup, TestCase):
     """declare_action persists confirm_soulfray_risk, fury_commitment, fury_resonance (#1454).
 
     Tests two levels:
@@ -144,7 +144,7 @@ class DeclareActionSoulFrayFuryFieldsTests(TestCase):
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()
-        self.participant = make_fight().participant
+        super().setUp()
         self.fury_tier = FuryTierFactory()
         self.resonance = ResonanceFactory()
 

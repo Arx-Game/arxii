@@ -14,7 +14,7 @@ from world.combat.factories import (
     CombatOpponentFactory,
     seed_scaling_defaults,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -24,11 +24,12 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance
 
 
-class ConsiderSpendsOnceOnlyInsightTests(TestCase):
+class ConsiderSpendsOnceOnlyInsightTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
         seed_scaling_defaults()
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        super().setUp()
         CharacterClassLevelFactory(
             character=self.participant.character_sheet, level=10, is_primary=True
         )

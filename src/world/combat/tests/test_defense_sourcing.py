@@ -12,14 +12,16 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import _resolve_npc_action
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.vitals.models import CharacterVitals
 
 
-class DefenseCheckSourcingTests(TestCase):
+class DefenseCheckSourcingTests(FightSetup, TestCase):
     """When the external defense_check_type param is None, source it from the
     threat entry's defense_check_type FK (#1994).
     """
+
+    fight_options = {"pc_health": 200, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -29,11 +31,8 @@ class DefenseCheckSourcingTests(TestCase):
     def setUp(self) -> None:
         from world.checks.models import CheckCategory, CheckType
 
-        fight = make_fight(pc_health=200, opponents=0)
-        self.encounter = fight.encounter
+        super().setUp()
         self.pool = ThreatPoolFactory()
-        self.sheet = fight.sheet
-        self.participant = fight.participant
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             threat_pool=self.pool,

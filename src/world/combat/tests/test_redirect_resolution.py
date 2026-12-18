@@ -34,7 +34,7 @@ from world.combat.factories import (
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.redirect_content import ensure_redirect_content
 from world.combat.services import apply_damage_to_participant, declare_interpose
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.magic.effect_palette_content import REFLECT_TECHNIQUE_NAME, ensure_reflect_content
 from world.magic.factories import CharacterAnimaFactory
 from world.magic.models import CharacterTechnique, Technique
@@ -53,8 +53,10 @@ def _fake_perform_check(success_level: int):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # gates on #2698
-class RedirectDeclarationTest(TestCase):
+class RedirectDeclarationTest(FightSetup, TestCase):
     """declare_interpose accepts a REDIRECT-flavor technique + validates destinations."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -64,10 +66,10 @@ class RedirectDeclarationTest(TestCase):
         ensure_reflect_content()
         self.mirror_ward = Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
 
-        self.room = create_object("typeclasses.rooms.Room", key="RedirectDeclareRoom", nohome=True)
-        fight = make_fight(opponents=0, room=self.room)
-        self.encounter, self.guardian_participant = fight.encounter, fight.participant
-        self.guardian_sheet = fight.sheet
+        super().setUp()
+        self.room = self.encounter.room
+        self.guardian_participant = self.participant
+        self.guardian_sheet = self.sheet
         CharacterTechnique.objects.create(character=self.guardian_sheet, technique=self.mirror_ward)
 
     def test_redirect_technique_now_accepted(self) -> None:
@@ -111,8 +113,10 @@ class RedirectDeclarationTest(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # gates on #2698
-class _RedirectResolutionTestBase(TestCase):
+class _RedirectResolutionTestBase(FightSetup, TestCase):
     """Shared setup: a guardian knows Mirror Ward, wards a specific ally."""
+
+    fight_options = {"status": RoundStatus.RESOLVING, "pcs": 2, "opponents": 0}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -123,11 +127,10 @@ class _RedirectResolutionTestBase(TestCase):
         ensure_reflect_content()
         self.mirror_ward = Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
 
-        self.room = create_object("typeclasses.rooms.Room", key="RedirectResolveRoom", nohome=True)
-        fight = make_fight(status=RoundStatus.RESOLVING, pcs=2, opponents=0, room=self.room)
-        self.encounter = fight.encounter
-        self.guardian_participant, self.ally_participant = fight.participants
-        self.guardian_sheet, self.ally_sheet = fight.sheets
+        super().setUp()
+        self.room = self.encounter.room
+        self.guardian_participant, self.ally_participant = self.fight.participants
+        self.guardian_sheet, self.ally_sheet = self.fight.sheets
         self.guardian = self.guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])

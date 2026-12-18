@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
+import factory
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
@@ -33,7 +34,7 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.combat.services import resolve_round, upgrade_action_to_combo
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -223,8 +224,19 @@ class ResolveRoundBasicTests(TestCase):
         self.assertEqual(opponent.status, OpponentStatus.DEFEATED)
 
 
-class ResolveRoundComboTests(TestCase):
+class ResolveRoundComboTests(FightSetup, TestCase):
     """Tests for round resolution with combo upgrades."""
+
+    fight_options = {
+        "pc_anima": 20,
+        "seat_fields": {"covenant_role": factory.SubFactory(CovenantRoleFactory, speed_rank=5)},
+        "opponent_fields": {
+            "tier": OpponentTier.BOSS,
+            "health": 500,
+            "max_health": 500,
+            "soak_value": 80,
+        },
+    }
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -234,17 +246,7 @@ class ResolveRoundComboTests(TestCase):
 
     def test_combo_deals_bonus_damage_bypassing_soak(self) -> None:
         """A combo-upgraded action deals bonus damage that bypasses soak."""
-        fight = make_fight(
-            pc_anima=20,
-            seat_fields={"covenant_role": CovenantRoleFactory(speed_rank=5)},
-            opponent_fields={
-                "tier": OpponentTier.BOSS,
-                "health": 500,
-                "max_health": 500,
-                "soak_value": 80,
-            },
-        )
-        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        encounter, participant, opponent = self.encounter, self.participant, self.opponent
         technique = TechniqueFactory(
             gift=self.gift,
             effect_type=EffectTypeFactory(name="Utility (Combo Test)", base_power=None),
@@ -360,8 +362,15 @@ class ResolveRoundDefenseCheckTests(TestCase):
         self.assertEqual(vitals.health, 200)
 
 
-class ResolveRoundBossPhaseTests(TestCase):
+class ResolveRoundBossPhaseTests(FightSetup, TestCase):
     """Tests for boss phase transitions during round resolution."""
+
+    fight_options = {
+        "opponents": 0,
+        "pc_health": 500,
+        "pc_anima": 20,
+        "seat_fields": {"covenant_role": factory.SubFactory(CovenantRoleFactory, speed_rank=1)},
+    }
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -372,13 +381,7 @@ class ResolveRoundBossPhaseTests(TestCase):
 
     def test_boss_phase_advances_during_round(self) -> None:
         """Boss phase transitions when health drops below trigger."""
-        fight = make_fight(
-            opponents=0,
-            pc_health=500,
-            pc_anima=20,
-            seat_fields={"covenant_role": CovenantRoleFactory(speed_rank=1)},
-        )
-        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
+        encounter, participant, sheet = self.encounter, self.participant, self.sheet
         pool_p1 = ThreatPoolFactory(name="Boss Phase 1")
         pool_p2 = ThreatPoolFactory(name="Boss Phase 2")
         boss = CombatOpponent.objects.create(
@@ -435,8 +438,14 @@ class ResolveRoundBossPhaseTests(TestCase):
         self.assertEqual(len(result.phase_transitions), 1)
 
 
-class ResolveRoundOffenseCheckTests(SeededLevelLadderMixin, TestCase):
+class ResolveRoundOffenseCheckTests(FightSetup, SeededLevelLadderMixin, TestCase):
     """Tests for PC offensive checks and fatigue during round resolution."""
+
+    fight_options = {
+        "pc_anima": 20,
+        "seat_fields": {"covenant_role": factory.SubFactory(CovenantRoleFactory, speed_rank=1)},
+        "opponent_fields": {"health": 500, "max_health": 500},
+    }
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -446,13 +455,8 @@ class ResolveRoundOffenseCheckTests(SeededLevelLadderMixin, TestCase):
 
     def _setup_encounter(self) -> tuple:
         """Create encounter: 1 PC, 1 mook, PC action declared."""
-        fight = make_fight(
-            pc_anima=20,
-            seat_fields={"covenant_role": CovenantRoleFactory(speed_rank=1)},
-            opponent_fields={"health": 500, "max_health": 500},
-        )
-        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
-        sheet = fight.sheet
+        encounter, participant, opponent = self.encounter, self.participant, self.opponent
+        sheet = self.sheet
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomOffense",
@@ -542,8 +546,10 @@ def _make_available_action(
     )
 
 
-class ResolveDeclaredChallengesTests(TestCase):
+class ResolveDeclaredChallengesTests(FightSetup, TestCase):
     """Post-pass: RoundChallengeDeclarations resolve after combat actions."""
+
+    fight_options = {"opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -568,8 +574,7 @@ class ResolveDeclaredChallengesTests(TestCase):
         self,
     ) -> tuple[object, object]:
         """Create a DECLARING encounter with one ACTIVE participant."""
-        fight = make_fight(opponents=0)
-        return fight.encounter, fight.participant
+        return self.encounter, self.participant
 
     def test_challenge_declaration_resolves_and_bridge_row_deleted(self) -> None:
         """Participant with RoundChallengeDeclaration (no CombatRoundAction):

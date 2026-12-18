@@ -1,6 +1,7 @@
 """Tests for the hated-foe escalation spike leg (#2013, decisions 5-6)."""
 
 from django.test import TestCase, override_settings
+import factory
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import CombatAllegiance, SurgeTriggerKind
@@ -11,7 +12,7 @@ from world.combat.factories import (
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import add_opponent, join_encounter
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -25,11 +26,18 @@ from world.scenes.factories import PersonaFactory
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class HatedFoeSpikeTests(TestCase):
+class HatedFoeSpikeTests(FightSetup, TestCase):
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, hated_foe_spike_intensity_amount=6
+        ),
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(hated_foe_spike_intensity_amount=6)
-        fight = make_fight(opponents=0, escalation_curve=self.curve)
-        self.encounter, self.pc = fight.encounter, fight.participant
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.pc = self.participant
         self.pc_char = self.pc.character_sheet.character
         begin_engagement(self.pc_char, EngagementType.COMBAT, source=self.encounter)
         self.foe_sheet = CharacterSheetFactory()

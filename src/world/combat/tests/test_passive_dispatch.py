@@ -22,7 +22,7 @@ from actions.round_context import get_active_round_context
 from actions.types import ActionRef, PlayerAction
 from world.combat.constants import ActionCategory
 from world.combat.models import CombatRoundAction
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterTechniqueFactory,
@@ -57,16 +57,13 @@ def _make_combat_player_action(technique: object, action_slot: str) -> PlayerAct
     )
 
 
-class TestPassiveDispatchReadMergeWrite(django.test.TestCase):
+class TestPassiveDispatchReadMergeWrite(FightSetup, django.test.TestCase):
     """Focused + passives, dispatched separately, must coexist on one merged row."""
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant, self.sheet = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-        )
+        super().setUp()
         ctx = get_active_round_context(self.sheet)
         assert ctx is not None
         self.ctx = ctx
@@ -127,7 +124,7 @@ class TestPassiveDispatchReadMergeWrite(django.test.TestCase):
         self.assertIsNone(row.physical_passive_id)
 
 
-class TestPassiveDispatchEndToEnd(django.test.TestCase):
+class TestPassiveDispatchEndToEnd(FightSetup, django.test.TestCase):
     """Drive the REAL ``dispatch_player_action`` entry point, not ``record_declaration``.
 
     The availability layer (`_combat_actions`) rebuilds each surfaced technique's
@@ -141,6 +138,8 @@ class TestPassiveDispatchEndToEnd(django.test.TestCase):
     land on the single merged ``CombatRoundAction`` row.
     """
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
         # ObjectDB is not deepcopyable by setUpTestData; build per-test and flush the
         # SharedMemoryModel identity map (SQLite recycles PKs across the per-test rollback).
@@ -148,12 +147,7 @@ class TestPassiveDispatchEndToEnd(django.test.TestCase):
 
         idmapper_models.flush_cache()
 
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant, self.sheet = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-        )
+        super().setUp()
         self.character = self.sheet.character
 
     def _surfaced_technique(self, category: str) -> object:

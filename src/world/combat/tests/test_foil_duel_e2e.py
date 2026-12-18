@@ -42,20 +42,22 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.covenants.factories import CovenantRoleFactory
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.models import CharacterVitals
 
 
-class FoilDuelE2ETests(TestCase):
+class FoilDuelE2ETests(FightSetup, TestCase):
     """Full journey: foil pairing, provable targeting, interference, defeat."""
+
+    fight_options = {"pcs": 3, "opponents": 0}
 
     def setUp(self):
         # Three PCs
-        fight = make_fight(pcs=3, opponents=0)
-        self.enc = fight.encounter
-        self.pc1, self.pc2, self.pc3 = fight.participants
+        super().setUp()
+        self.enc = self.encounter
+        self.pc1, self.pc2, self.pc3 = self.fight.participants
         # Boss (normal targeting)
         boss_pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
@@ -185,7 +187,7 @@ class FoilDuelE2ETests(TestCase):
         self.assertEqual(list(foil_action.targets.all()), [self.pc1])
 
 
-class FleeBreaksEngagementLockTest(TestCase):
+class FleeBreaksEngagementLockTest(FightSetup, TestCase):
     """A locked PC who successfully flees has their lock released (#3386).
 
     Closes the LockBreakReason.FLEE gap: before this fix a PC who fled while
@@ -193,14 +195,15 @@ class FleeBreaksEngagementLockTest(TestCase):
     was later defeated by someone else).
     """
 
+    fight_options = {"pcs": 0}
+
     @classmethod
     def setUpTestData(cls) -> None:
         # Lower speed rank than the NPC's default → the fleer resolves first.
         cls.fast_role = CovenantRoleFactory(speed_rank=3)
 
     def test_flee_breaks_active_engagement_lock(self) -> None:
-        fight = make_fight(pcs=0)
-        encounter, opponent = fight.encounter, fight.opponent
+        encounter, opponent = self.encounter, self.opponent
         participant = CombatParticipantFactory(encounter=encounter, covenant_role=self.fast_role)
         CharacterVitals.objects.create(
             character_sheet=participant.character_sheet, health=100, max_health=100

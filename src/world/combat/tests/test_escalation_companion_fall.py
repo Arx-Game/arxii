@@ -8,6 +8,7 @@ dispatches relationship_spike_handler, and the owner's engagement surges once.
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from evennia.utils.create import create_object
+import factory
 
 from typeclasses.companions import CompanionObject
 from world.combat.constants import (
@@ -26,7 +27,7 @@ from world.combat.factories import (
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import add_opponent, apply_damage_to_opponent
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.companions.factories import CompanionArchetypeFactory, CompanionFactory
 from world.companions.services import materialize_companion_as_combat_opponent
 from world.mechanics.constants import EngagementType
@@ -41,14 +42,18 @@ from world.relationships.factories import (
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class CompanionFallSurgeTests(TestCase):
+class CompanionFallSurgeTests(FightSetup, TestCase):
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, spike_intensity_amount=3, spike_minimum_track_points=10
+        ),
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(
-            spike_intensity_amount=3,
-            spike_minimum_track_points=10,
-        )
-        fight = make_fight(opponents=0, escalation_curve=self.curve)
-        self.encounter, self.owner_participant = fight.encounter, fight.participant
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.owner_participant = self.participant
         self.owner_sheet = self.owner_participant.character_sheet
         self.owner = self.owner_sheet.character
         self.owner.location = self.encounter.room

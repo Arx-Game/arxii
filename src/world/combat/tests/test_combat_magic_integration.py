@@ -25,7 +25,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -551,7 +551,7 @@ class CombatTargetPrerequisitesTest(TestCase):
             )  # does not raise
 
 
-class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
+class CombatAoETargetPrerequisitesPreFlightTest(FightSetup, TestCase):
     """resolve_combat_technique must not pre-flight-block a legitimate AREA cast (#1793).
 
     Second-pass review finding: _check_combat_target_prerequisites only ever saw
@@ -566,6 +566,8 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
     real per-opponent filtering.
     """
 
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_anima": 20}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -574,8 +576,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
     def test_area_cast_does_not_raise_when_primary_opponent_lacks_property(self) -> None:
         from world.magic.factories import TechniqueDamageProfileFactory
 
-        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0, pc_anima=20)
-        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
+        encounter, participant, sheet = self.encounter, self.participant, self.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         # opponent_a is the "primary" focused_opponent_target (the arbitrary

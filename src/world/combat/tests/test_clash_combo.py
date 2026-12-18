@@ -18,18 +18,20 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import detect_available_combos
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
 
 
-class ClashComboPrereqTests(TestCase):
+class ClashComboPrereqTests(FightSetup, TestCase):
     """Tests for clash-state prerequisites in detect_available_combos.
 
     Covers both ``required_clash_flavor`` and ``required_clash_window_condition``
     gates on ``ComboDefinition``, and verifies the two-prefetch query bound.
     """
+
+    fight_options = {"pcs": 2, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -42,8 +44,7 @@ class ClashComboPrereqTests(TestCase):
 
         Returns (encounter, participants, actions).
         """
-        fight = make_fight(pcs=2, opponents=0)
-        encounter, participants = fight.encounter, fight.participants
+        encounter, participants = self.encounter, self.fight.participants
         actions = []
         for i, p in enumerate(participants):
             effect = self.effect_attack if i % 2 == 0 else self.effect_defense

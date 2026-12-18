@@ -30,7 +30,7 @@ from world.combat.factories import CombatParticipantFactory, CombatRoundActionFa
 from world.combat.models import CombatRoundAction
 from world.combat.services import _try_interpose, apply_damage_to_participant
 from world.combat.services.damage.reactive_save import try_reactive_save
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -60,13 +60,14 @@ def _payload(amount: int = 10) -> DamagePreApplyPayload:
     )
 
 
-class InterposeFatigueRisesTests(TestCase):
+class InterposeFatigueRisesTests(FightSetup, TestCase):
     """Each interpose in one round costs more fatigue than the one before."""
 
+    fight_options = {"status": RoundStatus.RESOLVING, "pcs": 2, "opponents": 0}
+
     def setUp(self) -> None:
-        fight = make_fight(status=RoundStatus.RESOLVING, pcs=2, opponents=0)
-        self.encounter = fight.encounter
-        self.ward, self.guardian = fight.participants
+        super().setUp()
+        self.ward, self.guardian = self.fight.participants
         CombatRoundActionFactory(
             participant=self.guardian,
             round_number=1,
@@ -99,16 +100,21 @@ class InterposeFatigueRisesTests(TestCase):
         self.assertEqual(costs, [3, 9, 15])
 
 
-class ReactiveSaveTests(TestCase):
+class ReactiveSaveTests(FightSetup, TestCase):
     """A covenant healer softens a blow that would drop her ally, as a reaction."""
 
+    fight_options = {
+        "status": RoundStatus.RESOLVING,
+        "pcs": 2,
+        "opponents": 0,
+        "pc_health": 30,
+        "pc_max_health": 100,
+    }
+
     def setUp(self) -> None:
-        fight = make_fight(
-            status=RoundStatus.RESOLVING, pcs=2, opponents=0, pc_health=30, pc_max_health=100
-        )
-        self.encounter = fight.encounter
-        self.ward, self.healer = fight.participants
-        self.ward_vitals = fight.sheet.vitals
+        super().setUp()
+        self.ward, self.healer = self.fight.participants
+        self.ward_vitals = self.sheet.vitals
         covenant = CovenantFactory()
         self.healer_role = CovenantRoleFactory()
         CovenantRoleTechniqueSpecialtyFactory(
@@ -182,7 +188,7 @@ class ReactiveSaveTests(TestCase):
         self.assertEqual(self._anima(), 10)
 
 
-class ReactiveSaveQueryCountTests(TestCase):
+class ReactiveSaveQueryCountTests(FightSetup, TestCase):
     """Finding the healer costs the same number of queries however big the fight is.
 
     The bystanders are covenant-less fighters who cannot save: before the batching
@@ -191,13 +197,18 @@ class ReactiveSaveQueryCountTests(TestCase):
     11). Batched, it is 18 at both sizes.
     """
 
+    fight_options = {
+        "status": RoundStatus.RESOLVING,
+        "pcs": 2,
+        "opponents": 0,
+        "pc_health": 30,
+        "pc_max_health": 100,
+    }
+
     def setUp(self) -> None:
-        fight = make_fight(
-            status=RoundStatus.RESOLVING, pcs=2, opponents=0, pc_health=30, pc_max_health=100
-        )
-        self.encounter = fight.encounter
-        self.ward, healer = fight.participants
-        self.ward_vitals = fight.sheet.vitals
+        super().setUp()
+        self.ward, healer = self.fight.participants
+        self.ward_vitals = self.sheet.vitals
         covenant = CovenantFactory()
         role = CovenantRoleFactory()
         CovenantRoleTechniqueSpecialtyFactory(covenant_role=role, function=TechniqueFunction.MEND)

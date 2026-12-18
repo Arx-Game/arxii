@@ -24,7 +24,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.conditions.models import ConditionInstance, ConditionResistanceModifier
 from world.distinctions.factories import DistinctionEffectFactory
@@ -48,10 +48,11 @@ from world.mechanics.factories import (
 )
 
 
-class ApplyPassiveTechniqueSelfBuffTest(TestCase):
+class ApplyPassiveTechniqueSelfBuffTest(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     def setUp(self):
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        super().setUp()
         self.tech = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
             technique=self.tech,
@@ -78,13 +79,14 @@ class ApplyPassiveTechniqueSelfBuffTest(TestCase):
         self.assertEqual(instances.first().severity, expected_severity)
 
 
-class ApplyPassiveTechniqueDurationBonusTest(TestCase):
+class ApplyPassiveTechniqueDurationBonusTest(FightSetup, TestCase):
     """#4822: the actor's condition duration modifier reaches a passive's rounds (and not its
     severity). Read straight after ``_apply_passive_technique``, before any round ticks."""
 
+    fight_options = {"opponents": 0}
+
     def setUp(self):
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        super().setUp()
         self.tech = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
             technique=self.tech,
@@ -129,14 +131,9 @@ class ApplyPassiveTechniqueDurationBonusTest(TestCase):
         self.assertEqual((instance.severity, instance.rounds_remaining), (2, 3 + 1))
 
 
-class ApplyPassiveTechniqueComboOpeningTest(TestCase):
+class ApplyPassiveTechniqueComboOpeningTest(FightSetup, TestCase):
     def setUp(self):
-        fight = make_fight()
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
+        super().setUp()
         self.tech = TechniqueFactory(
             action_category="physical",
             intensity=4,
@@ -150,7 +147,7 @@ class ApplyPassiveTechniqueComboOpeningTest(TestCase):
         self.assertEqual(self.opponent.probing_current, before + 3)
 
 
-class ResolveRoundAppliesPassiveTest(TestCase):
+class ResolveRoundAppliesPassiveTest(FightSetup, TestCase):
     """Integration: ``resolve_round`` applies declared passives this round.
 
     A PC declares a self-buff passive (no focused action). After ``resolve_round``
@@ -160,12 +157,7 @@ class ResolveRoundAppliesPassiveTest(TestCase):
     """
 
     def setUp(self):
-        fight = make_fight()
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
+        super().setUp()
 
         self.passive = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
@@ -334,7 +326,7 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
         )
 
 
-class ComboOpeningPassiveUnlocksGatedComboTest(TestCase):
+class ComboOpeningPassiveUnlocksGatedComboTest(FightSetup, TestCase):
     """End-to-end (#874): a combo-opening passive raises probing and unlocks a combo.
 
     Closes the combo-opening archetype loop: a passive whose ``Technique`` carries
@@ -345,12 +337,7 @@ class ComboOpeningPassiveUnlocksGatedComboTest(TestCase):
     """
 
     def setUp(self):
-        fight = make_fight()
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
+        super().setUp()
         # Active opponent starts with zero probing (factory/model default ACTIVE).
         self.assertEqual(self.opponent.probing_current, 0)
 

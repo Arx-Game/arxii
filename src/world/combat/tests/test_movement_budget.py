@@ -15,7 +15,7 @@ from world.combat.services.movement_budget import (
     active_combat_participant,
     hops_for,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import CapabilityTypeFactory
 
@@ -66,15 +66,12 @@ class UnauthoredMovementTests(TestCase):
         self.assertEqual(hops_for(CharacterSheetFactory()), 1)
 
 
-class ActiveCombatParticipantTests(TestCase):
+class ActiveCombatParticipantTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
         CapabilityTypeFactory(name=FoundationalCapability.MOVEMENT)
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant, self.sheet = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-        )
+        super().setUp()
         self.character = self.sheet.character
         self.character.location = self.encounter.room
 

@@ -1,24 +1,30 @@
 """Tests for the shared apply_dramatic_surge primitive (#2013)."""
 
 from django.test import TestCase, override_settings
+import factory
 
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
 from world.combat.factories import CombatParticipantFactory, EscalationCurveFactory
 from world.combat.models import DramaticSurgeRecord
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class ApplyDramaticSurgeTests(TestCase):
+class ApplyDramaticSurgeTests(FightSetup, TestCase):
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, surge_narration="{character}'s power surges."
+        ),
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(surge_narration="{character}'s power surges.")
-        fight = make_fight(opponents=0, escalation_curve=self.curve)
-        self.encounter = fight.encounter
-        self.participant = fight.participant
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 

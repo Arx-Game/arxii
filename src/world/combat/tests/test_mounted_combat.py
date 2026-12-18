@@ -31,7 +31,7 @@ from world.combat.services import (
     declare_charge,
     declare_joust,
 )
-from world.combat.test_helpers import damage_dealt_by, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, damage_dealt_by, make_fight, seed_damage_levels
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.companions.mount_content import (
     MOUNTED_CONDITION_NAME,
@@ -99,15 +99,10 @@ class MountedCombatConstantsTests(TestCase):
         assert CombatManeuver.JOUST == "joust"
 
 
-class DeclareChargeTests(TestCase):
+class DeclareChargeTests(FightSetup, TestCase):
     def setUp(self) -> None:
         ensure_mount_conditions()
-        fight = make_fight()
-        self.encounter, self.participant, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.opponent,
-        )
+        super().setUp()
         self.rider = self.participant.character_sheet.character
         self.rider.move_to(self.encounter.room, quiet=True)
 
@@ -153,10 +148,9 @@ class DeclareChargeTests(TestCase):
         self.assertEqual(action.focused_action_id, technique.pk)
 
 
-class ChargeMovementTests(TestCase):
+class ChargeMovementTests(FightSetup, TestCase):
     def test_resolve_charge_movement_moves_rider_onto_target_position(self):
-        fight = make_fight()
-        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        encounter, participant, opponent = self.encounter, self.participant, self.opponent
         rider = participant.character_sheet.character
         rider.move_to(encounter.room, quiet=True)
 
@@ -178,12 +172,11 @@ class ChargeMovementTests(TestCase):
         self.assertEqual(position_of(rider).pk, target_pos.pk)
 
 
-class ChargeDispatchSeamTests(TestCase):
+class ChargeDispatchSeamTests(FightSetup, TestCase):
     """CHARGE declares through the same dispatch_player_action seam telnet/web use."""
 
     def test_charge_declares_through_dispatch(self):
-        fight = make_fight()
-        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        encounter, participant, opponent = self.encounter, self.participant, self.opponent
         rider = participant.character_sheet.character
         rider.move_to(encounter.room, quiet=True)
         _mount(rider)
@@ -364,10 +357,8 @@ class LanceUnmountedPenaltyTests(TestCase):
         self.assertEqual(_equipped_weapon_archetype(character), GearArchetype.LANCE)
 
 
-class DeclareJoustTests(TestCase):
-    def setUp(self) -> None:
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
+class DeclareJoustTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
 
     def _technique(self):
         resolver = _build_resolver()

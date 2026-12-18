@@ -26,7 +26,7 @@ from world.combat.models import (
     ClashContributionDeclaration,
     CombatPull,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.magic.factories import TechniqueFactory, ThreadFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import InteractionFactory, SceneFactory
@@ -34,7 +34,7 @@ from world.scenes.interaction_link_services import auto_link_pose_to_actions
 from world.scenes.models import Interaction, InteractionAction
 
 
-class CombatUIRoundTripIntegrationTests(TestCase):
+class CombatUIRoundTripIntegrationTests(FightSetup, TestCase):
     """Full data-model round-trip: clash dispatch → pull commit → pose auto-link.
 
     Uses setUp (not setUpTestData) for objects that involve Evennia ObjectDB —
@@ -43,6 +43,8 @@ class CombatUIRoundTripIntegrationTests(TestCase):
     prevent stale cached instances leaking across tests in SQLite runs (SQLite
     recycles PKs after Django TestCase's per-test transaction rollback).
     """
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         # Flush SharedMemoryModel cache before each test (SQLite PK recycling guard).
@@ -54,10 +56,7 @@ class CombatUIRoundTripIntegrationTests(TestCase):
         self.config = ClashConfigFactory()
 
         # --- Combat setup ---
-        fight = make_fight(opponents=0)
-        self.encounter = fight.encounter
-        self.participant = fight.participant
-        self.sheet = fight.sheet
+        super().setUp()
         self.character = self.sheet.character
 
         # An ACTIVE clash in the same encounter.

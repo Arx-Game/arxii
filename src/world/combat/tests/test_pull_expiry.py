@@ -19,7 +19,7 @@ from django.test import TestCase
 from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
 from world.combat.models import CombatPull, CombatPullResolvedEffect
 from world.combat.services import begin_declaration_phase, expire_pulls_for_round
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.magic.constants import EffectKind, VitalBonusTarget
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
@@ -141,13 +141,14 @@ class ExpirePullsForRoundTests(TestCase):
         self.assertTrue(CombatPull.objects.filter(pk=enc2_stale.pk).exists())
 
 
-class BeginDeclarationPhaseExpiryTests(TestCase):
+class BeginDeclarationPhaseExpiryTests(FightSetup, TestCase):
     """begin_declaration_phase must call expire_pulls_for_round after advancing."""
+
+    fight_options = {"round_number": 2, "status": RoundStatus.BETWEEN_ROUNDS}
 
     def test_round_advance_expires_stale_pulls(self) -> None:
         # begin_declaration_phase requires at least one active opponent.
-        fight = make_fight(round_number=2, status=RoundStatus.BETWEEN_ROUNDS)
-        encounter, participant = fight.encounter, fight.participant
+        encounter, participant = self.encounter, self.participant
         # Stale pull (round 2) — after advance round becomes 3, so this is stale.
         stale_pull = CombatPullFactory(
             participant=participant,

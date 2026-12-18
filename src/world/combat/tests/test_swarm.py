@@ -15,7 +15,7 @@ from world.combat.services import (
     swarm_attack_count,
     swarm_kills,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.vitals.models import CharacterVitals
 
 
@@ -112,7 +112,7 @@ class SwarmOffenseTests(TestCase):
         self.assertEqual(targeted_ids, {p.pk for p in participants})
 
 
-class SwarmResolutionTests(TestCase):
+class SwarmResolutionTests(FightSetup, TestCase):
     """End-to-end: a multi-action swarm resolves multiple attacks per round (#875).
 
     Task 6 dropped the unique (opponent, round_number) constraint so a swarm can
@@ -122,6 +122,8 @@ class SwarmResolutionTests(TestCase):
     PCs take damage.
     """
 
+    fight_options = {"pcs": 2, "opponents": 0}
+
     @classmethod
     def setUpTestData(cls):
         seed_damage_levels()
@@ -129,8 +131,7 @@ class SwarmResolutionTests(TestCase):
     def test_swarm_resolves_multiple_attacks_per_round(self):
         # Two acting PCs (vitals row → is_dead/can_act resolve correctly and damage
         # can land). 30 bodies / 6 per attack = 5 raw, capped at 2 acting PCs → 2.
-        fight = make_fight(pcs=2, opponents=0)
-        encounter, (sheet_a, sheet_b) = fight.encounter, fight.sheets
+        encounter, (sheet_a, sheet_b) = self.encounter, self.fight.sheets
         pool = ThreatPoolFactory()
         # base_damage applied directly (no defense_check_type in resolve_round call).
         ThreatPoolEntryFactory(pool=pool)

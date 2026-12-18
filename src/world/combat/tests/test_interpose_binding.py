@@ -29,7 +29,7 @@ from world.combat.interpose_content import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import _ensure_interpose_challenges
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.mechanics.models import ChallengeInstance, ChallengeTemplate
 from world.scenes.constants import RoundStatus
 
@@ -50,8 +50,10 @@ def _arm_interpose(
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class EnsureInterposeChallengesToSpecificAllyTest(TestCase):
+class EnsureInterposeChallengesToSpecificAllyTest(FightSetup, TestCase):
     """Specific-ally path: creates one bound ChallengeInstance for the named ally."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -59,9 +61,8 @@ class EnsureInterposeChallengesToSpecificAllyTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        fight = make_fight(pcs=2, opponents=0, status=RoundStatus.RESOLVING)
-        self.encounter = fight.encounter
-        self.interposer, self.ally = fight.participants
+        super().setUp()
+        self.interposer, self.ally = self.fight.participants
 
         _arm_interpose(self.interposer, self.ally, round_number=1)
 
@@ -136,8 +137,10 @@ class EnsureInterposeChallengesToSpecificAllyTest(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class EnsureInterposeChallengesToAllAlliesTest(TestCase):
+class EnsureInterposeChallengesToAllAlliesTest(FightSetup, TestCase):
     """None-ally path: INTERPOSE with focused_ally_target=None → binds to all active allies."""
+
+    fight_options = {"pcs": 3, "opponents": 0, "status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -145,9 +148,8 @@ class EnsureInterposeChallengesToAllAlliesTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        fight = make_fight(pcs=3, opponents=0, status=RoundStatus.RESOLVING)
-        self.encounter = fight.encounter
-        self.interposer, self.ally_a, self.ally_b = fight.participants
+        super().setUp()
+        self.interposer, self.ally_a, self.ally_b = self.fight.participants
 
         # ally=None means guard any ally
         _arm_interpose(self.interposer, None, round_number=1)
@@ -214,8 +216,10 @@ class EnsureInterposeChallengesToAllAlliesTest(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class EnsureInterposeChallengeIdempotencyTest(TestCase):
+class EnsureInterposeChallengeIdempotencyTest(FightSetup, TestCase):
     """Calling _ensure_interpose_challenges twice creates no duplicates."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -223,9 +227,8 @@ class EnsureInterposeChallengeIdempotencyTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        fight = make_fight(pcs=2, opponents=0, status=RoundStatus.RESOLVING)
-        self.encounter = fight.encounter
-        self.interposer, self.ally = fight.participants
+        super().setUp()
+        self.interposer, self.ally = self.fight.participants
 
         _arm_interpose(self.interposer, self.ally, round_number=1)
 

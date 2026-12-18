@@ -33,7 +33,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -250,7 +250,9 @@ class WindupCooldownBookkeepingTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class WindupMaturationTests(TestCase):
+class WindupMaturationTests(FightSetup, TestCase):
+    fight_options = {"round_number": 2, "pc_health": 1000, "pc_max_health": 1000}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -263,9 +265,7 @@ class WindupMaturationTests(TestCase):
         # selection (the resolve_round auto-select fallback, #2637 design 8)
         # from the manually-created pending row under test, which references
         # this entry by FK regardless of the opponent's current threat_pool.
-        fight = make_fight(round_number=2, pc_health=1000, pc_max_health=1000)
-        self.encounter, self.opponent = fight.encounter, fight.opponent
-        self.participant, self.sheet = fight.participant, fight.sheet
+        super().setUp()
 
     def _full_blow(self) -> int:
         """The wound of the entry before the wind-up ladder scales it (#5424): the opponent's
@@ -349,11 +349,12 @@ class WindupMaturationTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class WindupInterceptionRiderTests(TestCase):
+class WindupInterceptionRiderTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING}
+
     def setUp(self) -> None:
-        fight = make_fight(status=RoundStatus.RESOLVING)
-        self.encounter, self.opponent = fight.encounter, fight.opponent
-        self.attacker = fight.participant
+        super().setUp()
+        self.attacker = self.participant
 
     def _landed_outcome(self, *, damage_dealt: int) -> ActionOutcome:
         outcome = ActionOutcome(entity_type="pc", entity_label=str(self.attacker))

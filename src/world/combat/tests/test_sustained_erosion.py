@@ -16,16 +16,14 @@ from django.test import TestCase
 from world.combat.factories import SustainedActionFactory
 from world.combat.models import SustainedAction
 from world.combat.services import _apply_sustained_erosion_rider, apply_damage_to_participant
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.scenes.constants import RoundStatus
 
 
-class SustainedErosionRiderTests(TestCase):
+class SustainedErosionRiderTests(FightSetup, TestCase):
     """Direct tests of ``_apply_sustained_erosion_rider``."""
 
-    def setUp(self) -> None:
-        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_landing_hit_wears_the_pool_by_its_damage_and_broadcasts(self, mock_broadcast) -> None:
@@ -110,14 +108,15 @@ class SustainedErosionRiderTests(TestCase):
         self.assertFalse(mock_broadcast.called)
 
 
-class SustainedErosionWiringTests(TestCase):
+class SustainedErosionWiringTests(FightSetup, TestCase):
     """Integration: ``apply_damage_to_participant`` calls the rider with the
     FINAL applied damage, after reductions/interceptors have run (#2705)."""
 
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
+
     def setUp(self) -> None:
-        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
-        self.vitals = fight.sheet.vitals
+        super().setUp()
+        self.vitals = self.sheet.vitals
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_landing_damage_erodes_the_sustained_action(

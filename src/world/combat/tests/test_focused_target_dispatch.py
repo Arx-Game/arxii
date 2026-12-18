@@ -23,7 +23,7 @@ from actions.types import ActionRef, PlayerAction
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import CombatParticipantFactory
 from world.combat.models import CombatRoundAction
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -59,17 +59,11 @@ def _combat_player_action(technique: object) -> PlayerAction:
     )
 
 
-class TestFocusedTargetRecordDeclaration(django.test.TestCase):
+class TestFocusedTargetRecordDeclaration(FightSetup, django.test.TestCase):
     """``record_declaration`` resolves focused target ids scoped to the encounter."""
 
     def setUp(self) -> None:
-        fight = make_fight()
-        self.encounter, self.participant, self.sheet, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-            fight.opponent,
-        )
+        super().setUp()
         ctx = get_active_round_context(self.sheet)
         assert ctx is not None
         self.ctx = ctx
@@ -124,7 +118,7 @@ class TestFocusedTargetRecordDeclaration(django.test.TestCase):
             )
 
 
-class TestFocusedTargetEndToEnd(django.test.TestCase):
+class TestFocusedTargetEndToEnd(FightSetup, django.test.TestCase):
     """Drive the REAL ``dispatch_player_action`` entry point with a target id."""
 
     def setUp(self) -> None:
@@ -132,13 +126,7 @@ class TestFocusedTargetEndToEnd(django.test.TestCase):
 
         idmapper_models.flush_cache()
 
-        fight = make_fight()
-        self.encounter, self.participant, self.sheet, self.opponent = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-            fight.opponent,
-        )
+        super().setUp()
         self.character = self.sheet.character
 
     def test_focused_opponent_target_threads_through_dispatch(self) -> None:
@@ -171,20 +159,17 @@ class TestFocusedTargetEndToEnd(django.test.TestCase):
         self.assertEqual(row.focused_opponent_target_id, self.opponent.pk)
 
 
-class TestFocusedAllyTargetDispatch(django.test.TestCase):
+class TestFocusedAllyTargetDispatch(FightSetup, django.test.TestCase):
     """Drive the REAL ``dispatch_player_action`` entry point with an ally target id."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
         idmapper_models.flush_cache()
 
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant, self.sheet = (
-            fight.encounter,
-            fight.participant,
-            fight.sheet,
-        )
+        super().setUp()
         self.character = self.sheet.character
 
     def test_focused_ally_target_id_persisted(self) -> None:

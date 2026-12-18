@@ -5,18 +5,18 @@ import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.services import declare_interpose
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.scenes.constants import RoundStatus
 
 
-class DeclareInterposeServiceTest(TestCase):
+class DeclareInterposeServiceTest(FightSetup, TestCase):
     """Tests for the declare_interpose service function."""
+
+    fight_options = {"pcs": 2, "opponents": 0}
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight(pcs=2, opponents=0)
-        self.encounter = fight.encounter
-        self.participant, self.ally = fight.participants
+        self.participant, self.ally = self.fight.participants
 
     def test_interpose_sets_maneuver_and_ally(self) -> None:
         """declare_interpose creates an action with maneuver=INTERPOSE and is_ready=True."""

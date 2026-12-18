@@ -9,7 +9,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import select_npc_actions
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.conditions.charm_content import ensure_charm_content
 from world.conditions.constants import CALM_CONDITION_NAME, CHARM_CONDITION_NAME
 from world.conditions.models import ConditionTemplate
@@ -18,15 +18,15 @@ from world.conditions.types import BulkConditionApplication
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_charm_content gates on #2698
-class NpcAllegianceTargetingTest(TestCase):
+class NpcAllegianceTargetingTest(FightSetup, TestCase):
     """NPC target selection respects derived allegiance (charm/calm)."""
 
+    fight_options = {"pcs": 2, "opponents": 0}
+
     def setUp(self):
-        super().setUp()
         ensure_charm_content()
-        fight = make_fight(pcs=2, opponents=0)
-        self.encounter = fight.encounter
-        self.pc_a, self.pc_b = fight.participants
+        super().setUp()
+        self.pc_a, self.pc_b = self.fight.participants
         self.pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=self.pool,

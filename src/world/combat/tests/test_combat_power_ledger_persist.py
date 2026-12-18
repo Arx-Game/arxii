@@ -26,7 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.magic.constants import PowerStage
 from world.magic.factories import (
     EffectTypeFactory,
@@ -36,8 +36,10 @@ from world.magic.factories import (
 from world.mechanics.factories import CharacterEngagementFactory
 
 
-class CombatPowerLedgerPersistTests(TestCase):
+class CombatPowerLedgerPersistTests(FightSetup, TestCase):
     """A resolved damage-path cast writes ledger rows onto its ACTION interaction."""
+
+    fight_options = {"opponents": 0, "pc_anima": 20}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -47,8 +49,7 @@ class CombatPowerLedgerPersistTests(TestCase):
 
     def _setup_encounter(self):
         """1 PC, 1 mook, declaration phase, full magic-pipeline requirements."""
-        fight = make_fight(opponents=0, pc_anima=20)
-        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
+        encounter, participant, sheet = self.encounter, self.participant, self.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(

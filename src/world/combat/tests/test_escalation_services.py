@@ -3,11 +3,12 @@
 from unittest import mock
 
 from django.test import TestCase, override_settings
+import factory
 
 from world.checks.test_helpers import force_check_outcome
 from world.combat.escalation import apply_escalation_tick
 from world.combat.factories import EscalationCurveFactory
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -28,19 +29,25 @@ def _fake_check(success_level):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory's pace_check_type gates
-class EscalationTickTests(TestCase):
-    def setUp(self):
-        ensure_level_ladder()
-        self.curve = EscalationCurveFactory(
+class EscalationTickTests(FightSetup, TestCase):
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory,
             start_round=2,
             intensity_step=2,
             control_step_on_success=2,
             control_step_on_partial=1,
             control_step_on_botch=-1,
             max_escalation_level=0,
-        )
-        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=2)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        ),
+        "round_number": 2,
+    }
+
+    def setUp(self):
+        ensure_level_ladder()
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 

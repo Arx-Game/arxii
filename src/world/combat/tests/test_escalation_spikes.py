@@ -6,6 +6,7 @@ pipeline calling relationship_spike_handler via CALL_SERVICE_FUNCTION.
 """
 
 from django.test import TestCase, override_settings
+import factory
 
 from flows.constants import EventName
 from flows.emit import emit_event
@@ -24,7 +25,7 @@ from world.combat.factories import (
     wire_escalation_content,
 )
 from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -37,7 +38,7 @@ from world.relationships.factories import (
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class EscalationSpikeTests(TestCase):
+class EscalationSpikeTests(FightSetup, TestCase):
     """Bonded co-combatants spike intensity when a character falls.
 
     flows.FlowDefinition/TriggerDefinition are content-repo-owned (#2698);
@@ -45,14 +46,18 @@ class EscalationSpikeTests(TestCase):
     test drives the real reactive-trigger firing, so it opts in.
     """
 
+    fight_options = {
+        "pcs": 2,
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, spike_intensity_amount=3, spike_minimum_track_points=10
+        ),
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(
-            spike_intensity_amount=3,
-            spike_minimum_track_points=10,
-        )
-        fight = make_fight(pcs=2, opponents=0, escalation_curve=self.curve)
-        self.encounter = fight.encounter
-        self.participant_a, self.participant_b = fight.participants
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.participant_a, self.participant_b = self.fight.participants
         self.sheet_a = self.participant_a.character_sheet
         self.sheet_b = self.participant_b.character_sheet
         self.char_a = self.sheet_a.character

@@ -32,7 +32,7 @@ from world.combat.constants import (
 from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.scenes.constants import RoundStatus
@@ -68,7 +68,7 @@ def _guardian_fatigue(guardian_participant) -> int:
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeArmedButNotFiredCostsNothingTest(TestCase):
+class InterposeArmedButNotFiredCostsNothingTest(FightSetup, TestCase):
     """An INTERPOSE declaration that never fires must not accrue fatigue.
 
     We set up an INTERPOSE CombatRoundAction but never call _try_interpose
@@ -76,15 +76,16 @@ class InterposeArmedButNotFiredCostsNothingTest(TestCase):
     The guardian's fatigue pool must remain at 0.
     """
 
+    fight_options = {"pcs": 2, "opponents": 0}
+
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        fight = make_fight(pcs=2, opponents=0)
-        self.encounter = fight.encounter
-        self.guardian_participant, self.ally_participant = fight.participants
+        super().setUp()
+        self.guardian_participant, self.ally_participant = self.fight.participants
 
         # Declare INTERPOSE — but encounter is DECLARING, so it can never fire.
         CombatRoundAction.objects.create(
@@ -116,15 +117,16 @@ class InterposeArmedButNotFiredCostsNothingTest(TestCase):
 
 @tag("postgres")  # get_available_actions uses DISTINCT ON → PG-only
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeFiredChargesFatigueTest(SeededLevelLadderMixin, TestCase):
+class InterposeFiredChargesFatigueTest(FightSetup, SeededLevelLadderMixin, TestCase):
     """A fired INTERPOSE charges the interposer's physical fatigue pool.
 
     The check is mocked (clean-block SUCCESS) so the test is deterministic.
     We verify the guardian's FatiguePool.physical_current > 0 after the fire.
     """
 
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": None, "status": RoundStatus.RESOLVING}
+
     def setUp(self) -> None:
-        from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
 
         from world.conditions.factories import (
@@ -142,13 +144,10 @@ class InterposeFiredChargesFatigueTest(SeededLevelLadderMixin, TestCase):
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
 
-        self.room = create_object("typeclasses.rooms.Room", key="CostTestRoom", nohome=True)
-        fight = make_fight(
-            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=self.room
-        )
-        self.encounter = fight.encounter
-        self.guardian_participant, self.ally_participant = fight.participants
-        guardian_sheet, ally_sheet = fight.sheets
+        super().setUp()
+        self.room = self.encounter.room
+        self.guardian_participant, self.ally_participant = self.fight.participants
+        guardian_sheet, ally_sheet = self.fight.sheets
         self.guardian = guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])
@@ -240,7 +239,7 @@ class InterposeFiredChargesFatigueTest(SeededLevelLadderMixin, TestCase):
 
 @tag("postgres")  # apply_condition uses DISTINCT ON → PG-only
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class DefendAndInterposeBothReduceDamageTest(SeededLevelLadderMixin, TestCase):
+class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin, TestCase):
     """DEFEND (Shielded × 0.5) and a fired INTERPOSE both reduce damage on the same hit.
 
     Pipeline:
@@ -266,10 +265,11 @@ class DefendAndInterposeBothReduceDamageTest(SeededLevelLadderMixin, TestCase):
     not on the reactive halve step).
     """
 
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": None, "status": RoundStatus.RESOLVING}
+
     NPC_RAW_DAMAGE = 40
 
     def setUp(self) -> None:
-        from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
 
         from world.conditions.factories import (
@@ -291,16 +291,13 @@ class DefendAndInterposeBothReduceDamageTest(SeededLevelLadderMixin, TestCase):
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
 
-        self.room = create_object("typeclasses.rooms.Room", key="ComposeTestRoom", nohome=True)
+        super().setUp()
+        self.room = self.encounter.room
         # Guardian: declares INTERPOSE (and will be the "Shielded" condition recipient
         # in the DEFEND scenario — but here, the ally is the one shielded).
         # Ally: the protected target (will be shielded by DEFEND AND covered by INTERPOSE).
-        fight = make_fight(
-            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=self.room
-        )
-        self.encounter = fight.encounter
-        self.guardian_participant, self.ally_participant = fight.participants
-        guardian_sheet, ally_sheet = fight.sheets
+        self.guardian_participant, self.ally_participant = self.fight.participants
+        guardian_sheet, ally_sheet = self.fight.sheets
         self.guardian = guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])

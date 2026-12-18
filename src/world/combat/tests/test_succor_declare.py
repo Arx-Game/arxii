@@ -5,18 +5,18 @@ import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.services import declare_succor
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup, make_fight
 from world.scenes.constants import RoundStatus
 
 
-class DeclareSuccorServiceTest(TestCase):
+class DeclareSuccorServiceTest(FightSetup, TestCase):
     """Tests for the declare_succor service function."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": 50, "pc_max_health": 100}
 
     def setUp(self) -> None:
         super().setUp()
-        fight = make_fight(pcs=2, opponents=0, pc_health=50, pc_max_health=100)
-        self.encounter = fight.encounter
-        self.succorer, self.ally = fight.participants
+        self.succorer, self.ally = self.fight.participants
 
     def test_declare_succor_writes_round_action(self) -> None:
         action = declare_succor(self.succorer, self.ally)

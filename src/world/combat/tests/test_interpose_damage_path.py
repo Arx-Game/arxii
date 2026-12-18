@@ -30,7 +30,7 @@ from world.combat.constants import CombatManeuver
 from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.services import _try_interpose, apply_damage_to_participant
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -56,7 +56,7 @@ def _make_vitals(participant, health: int = 100, max_health: int = 100) -> Chara
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class TryInterposeNoOpOutsideResolvingTest(TestCase):
+class TryInterposeNoOpOutsideResolvingTest(FightSetup, TestCase):
     """_try_interpose must be a no-op when the encounter is not RESOLVING.
 
     Covers the non-combat guard: if the encounter has any status other than
@@ -65,14 +65,15 @@ class TryInterposeNoOpOutsideResolvingTest(TestCase):
     unaffected.
     """
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        fight = make_fight(opponents=0)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        super().setUp()
 
     def test_try_interpose_no_op_when_declaring(self) -> None:
         """No CombatRoundAction query fires when encounter is DECLARING."""
@@ -124,7 +125,7 @@ class TryInterposeNoOpOutsideResolvingTest(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class ApplyDamageZeroAfterInterposeTest(TestCase):
+class ApplyDamageZeroAfterInterposeTest(FightSetup, TestCase):
     """apply_damage_to_participant returns 0-damage result when _try_interpose zeroes the payload.
 
     This is the SQLite-safe unit test for the early-return branch added in Step 3.
@@ -132,13 +133,14 @@ class ApplyDamageZeroAfterInterposeTest(TestCase):
     returns a ParticipantDamageResult(damage_dealt=0) without touching health.
     """
 
+    fight_options = {"opponents": 0, "pc_health": None, "status": RoundStatus.RESOLVING}
+
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
         idmapper_models.flush_cache()
 
-        fight = make_fight(opponents=0, pc_health=None, status=RoundStatus.RESOLVING)
-        self.encounter, self.participant = fight.encounter, fight.participant
+        super().setUp()
         self.vitals = _make_vitals(self.participant, health=80, max_health=100)
 
         character = self.participant.character_sheet.character
@@ -179,7 +181,7 @@ class ApplyDamageZeroAfterInterposeTest(TestCase):
 
 @tag("postgres")  # apply_condition (capability grant) uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
+class InterposeReducesAllyDamageTest(FightSetup, SeededLevelLadderMixin, TestCase):
     """End-to-end: Guardian's INTERPOSE reduces damage dealt to Ally.
 
     Setup:
@@ -197,8 +199,9 @@ class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
       this test). Specifically, the mock forces a clean block → health unchanged.
     """
 
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": None, "status": RoundStatus.RESOLVING}
+
     def setUp(self) -> None:
-        from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
 
         from world.conditions.factories import (
@@ -220,15 +223,12 @@ class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
 
-        self.room = create_object("typeclasses.rooms.Room", key="InterposeRoom", nohome=True)
+        super().setUp()
+        self.room = self.encounter.room
 
         # Guardian: will declare INTERPOSE for Ally. Ally: the protected target.
-        fight = make_fight(
-            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=self.room
-        )
-        self.encounter = fight.encounter
-        self.guardian_participant, self.ally_participant = fight.participants
-        guardian_sheet, ally_sheet = fight.sheets
+        self.guardian_participant, self.ally_participant = self.fight.participants
+        guardian_sheet, ally_sheet = self.fight.sheets
         self.guardian = guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])

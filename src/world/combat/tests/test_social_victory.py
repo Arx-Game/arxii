@@ -26,7 +26,7 @@ from world.combat.services import (
     _classify_encounter_outcome,
     complete_encounter,
 )
-from world.combat.test_helpers import make_fight
+from world.combat.test_helpers import FightSetup
 from world.combat.won_over import stamp_won_over_opponents, won_over_labels
 from world.conditions.constants import Allegiance
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -53,7 +53,9 @@ def _patch_sessions(sessions_by_pk: dict) -> object:
     return mock.patch.object(ObjectSessionHandler, "all", _fake_all)
 
 
-class SocialVictoryTests(TestCase):
+class SocialVictoryTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     @classmethod
     def setUpTestData(cls):
         check = CheckTypeFactory(name="Victory break")
@@ -74,8 +76,8 @@ class SocialVictoryTests(TestCase):
         )
 
     def setUp(self):
-        fight = make_fight(opponents=0)
-        self.enc, self.pc = fight.encounter, fight.participant
+        super().setUp()
+        self.enc, self.pc = self.encounter, self.participant
         self.source = self.pc.character_sheet.character
 
     def _win_over(self, opp, template):
