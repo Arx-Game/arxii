@@ -11,7 +11,7 @@ so the UI can show who may spend).
 from __future__ import annotations
 
 from http import HTTPMethod
-import logging
+from typing import TYPE_CHECKING
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, viewsets
@@ -22,6 +22,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.currency.models import (
     ContributionRecord,
@@ -42,7 +43,9 @@ from world.currency.services import (
 )
 from world.roster.models import RosterEntry
 
-logger = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
+
 
 _MSG_NO_ORG = "No such organization."
 _MSG_NOT_MEMBER = "You are not a member of that organization."
@@ -119,7 +122,7 @@ class OrgBooksSerializer(serializers.Serializer):
     ledger = LedgerRowSerializer(many=True)
 
 
-class OrgBooksViewSet(viewsets.ViewSet):
+class OrgBooksViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """GET /org-books/{org_id}/ — the member-visible books.
 
     The list endpoint is the viewer's own shelf — only orgs the presented
@@ -131,7 +134,7 @@ class OrgBooksViewSet(viewsets.ViewSet):
 
     @extend_schema(responses={200: MyBooksRowSerializer(many=True)})
     def list(self, request: Request) -> Response:
-        persona = _viewer_persona(request)
+        persona = self.acting_persona
         if persona is None:
             return Response([])
         memberships = persona.organization_memberships.select_related(
@@ -156,7 +159,7 @@ class OrgBooksViewSet(viewsets.ViewSet):
         },
     )
     def retrieve(self, request: Request, pk: str | None = None) -> Response:
-        organization = _require_member_org(request, pk)
+        organization = _require_member_org(self.acting_persona, pk)
         payload = _books_payload(organization)
         return Response(OrgBooksSerializer(payload).data)
 
@@ -179,7 +182,7 @@ class OrgBooksViewSet(viewsets.ViewSet):
         """
         from world.items.org_vault_models import OrgVaultEvent  # noqa: PLC0415
 
-        organization = _require_member_org(request, pk)
+        organization = _require_member_org(self.acting_persona, pk)
         events = OrgVaultEvent.objects.filter(vault__organization=organization).select_related(
             "item_instance", "actor_persona"
         )[:_RECENT_ROWS]
@@ -203,7 +206,7 @@ class OrgBooksViewSet(viewsets.ViewSet):
         """
         from world.items.materials_models import OrgMaterialLedgerEntry  # noqa: PLC0415
 
-        organization = _require_member_org(request, pk)
+        organization = _require_member_org(self.acting_persona, pk)
         entries = list(
             OrgMaterialLedgerEntry.objects.filter(organization=organization).select_related(
                 "material_category"
@@ -230,14 +233,18 @@ def _member_face_names(organization, sheet_ids: set[int | None]) -> dict[int, st
     return {row.persona.character_sheet_id: row.persona.name for row in ordered}
 
 
-def _require_member_org(request: Request, pk: str | None):
-    """The organization at ``pk``, or raise — gated to the viewer's membership."""
+def _require_member_org(persona: Persona | None, pk: str | None):
+    """The organization at ``pk``, or raise — gated to the acting persona's membership.
+
+    ``persona`` is the face the player's character is presenting as (#981): an ESTABLISHED
+    persona's org books are reachable while that face is worn, and a player's other faces
+    never leak. No persona means no membership, so the gate denies.
+    """
     from world.societies.models import Organization, OrganizationMembership  # noqa: PLC0415
 
     organization = Organization.objects.filter(pk=pk).first()
     if organization is None:
         raise NotFound(_MSG_NO_ORG)
-    persona = _viewer_persona(request)
     is_member = (
         persona is not None
         and OrganizationMembership.objects.filter(
@@ -247,31 +254,6 @@ def _require_member_org(request: Request, pk: str | None):
     if not is_member:
         raise PermissionDenied(_MSG_NOT_MEMBER)
     return organization
-
-
-def _viewer_persona(request: Request):
-    """The viewer's ACTIVE persona (the face they're on), or None (#981).
-
-    Gates books on whichever persona the player's character is currently
-    presenting as — PRIMARY, an ESTABLISHED alt, or a TEMPORARY mask — so an
-    ESTABLISHED persona's org books are reachable while that face is worn, and a
-    player's *other* faces never leak. Fail-closed: no selected character / no sheet / a
-    broken PRIMARY invariant all return None and the viewset denies.
-    """
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    puppet = character_for_request(request, entry_id=None)
-    if puppet is None:
-        return None
-    sheet = puppet.character_sheet
-    if sheet is None:
-        return None
-    try:
-        return active_persona_for_sheet(sheet)
-    except Exception:
-        logger.exception("Persona resolution failed for sheet %s; denying", sheet.pk)
-        return None
 
 
 def _summon_roles_by_org(org_ids: list[int]) -> dict[int, int]:

@@ -17,6 +17,7 @@ from evennia_extensions.factories import (
     AccountFactory,
     ObjectDBFactory,
 )
+from web.api.mixins import ActingPersonaMixin
 from world.scenes.factories import PersonaFactory
 from world.societies.constants import FameTier
 from world.societies.factories import (
@@ -33,6 +34,13 @@ from world.societies.ranking_services import (
     band_labels_for,
     get_society_prestige_top_n,
 )
+
+
+def _acting_as(persona):
+    """Stand in for the face the request acts as (``ActingPersonaMixin.acting_persona``)."""
+    return mock.patch.object(
+        ActingPersonaMixin, "acting_persona", new_callable=mock.PropertyMock, return_value=persona
+    )
 
 
 def _society_member(society, *, name, prestige=0, fame_tier=FameTier.NORMAL):
@@ -119,7 +127,7 @@ class RankingApiTests(TestCase):
         )
 
     def test_non_member_gets_cloaked_board(self) -> None:
-        with mock.patch("world.societies.ranking_views._viewer_persona", return_value=None):
+        with _acting_as(None):
             res = self.client.get(f"/api/societies/rankings/{self.display.pk}/")
         self.assertEqual(res.status_code, 200)
         body = res.json()
@@ -128,7 +136,7 @@ class RankingApiTests(TestCase):
 
     def test_member_sees_rows_without_numbers(self) -> None:
         member = _society_member(self.society, name="Seen Sela", prestige=500)
-        with mock.patch("world.societies.ranking_views._viewer_persona", return_value=member):
+        with _acting_as(member):
             res = self.client.get(f"/api/societies/rankings/{self.display.pk}/")
         body = res.json()
         self.assertFalse(body["cloaked"])

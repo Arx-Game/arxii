@@ -9,7 +9,7 @@ from evennia_extensions.models import PlayerData
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.roster.factories import RosterEntryFactory
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.services import active_persona_for_sheet
 from world.societies.constants import CrownBidStatus
 from world.societies.crown import call_crown_vote
@@ -48,7 +48,10 @@ class CrownSurfaceFixture(TestCase):
         self.character.db_account = self.account
         self.character.save()
         entry = RosterEntryFactory(character_sheet=self.sheet)
-        PlayerData.objects.create(account=self.account, selected_entry=entry)
+        player_data = PlayerData.objects.create(account=self.account, selected_entry=entry)
+        # The acting character is the saved selection the account still plays (a tenure).
+        RosterTenureFactory(player_data=player_data, roster_entry=entry)
+        entry.invalidate_tenure_cache()
 
 
 class CrownActionTests(CrownSurfaceFixture):
