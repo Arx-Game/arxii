@@ -663,6 +663,13 @@ turn the stored number into the points a roll meets:
   `points` (ties to the lower), for a difficulty a rule computes at runtime in points (a smear's counter-clue)
   and has to store where staff author a level.
 
+A roll takes an authored level as `difficulty_level` (`perform_check`, `perform_check_with_modifiers`,
+`select_consequence`) and converts it once, in `_points_for_difficulty`; a caller never calls
+`difficulty_points` before a roll. `target_difficulty` stays for a difficulty a rule computes in
+points (an opponent's toughness, a hazard's amount, an opposed strength), and giving a roll both a
+level and non-zero points raises `ValueError`. Call `difficulty_points` only for arithmetic or a
+stored figure in points.
+
 `difficulty_points`, `difficulty_step_points` and `level_points` each take an optional `tables`
 (`load_difficulty_tables()`: the CHECK baselines and the level tiers, two queries), so a loop over
 many levels loads the rows once; `level_points` also takes a `level_share` read once by the

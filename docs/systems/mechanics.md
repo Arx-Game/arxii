@@ -855,7 +855,7 @@ thing that holds no durable property of its own (set on the one default property
 An exit's lock is two columns on `ExitProfile`: `is_locked` and `lock_level` (default 1). Read and
 write them through `evennia_extensions.services.exits.is_locked` / `set_locked`; the Evennia
 Attribute `locked` is no longer read (migration 0206 copied it onto the columns). `PickLockAction`
-rolls against `difficulty_points(lock_level)`; unlocking leaves the level as it was, and a break
+rolls against `lock_level`, passed to the roll as `difficulty_level`; unlocking leaves the level as it was, and a break
 that empties the pool clears `is_locked` only.
 
 A blow skips the attack roll against a target that cannot defend itself (`cannot_defend`:

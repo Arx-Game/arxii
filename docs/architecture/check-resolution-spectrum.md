@@ -78,7 +78,8 @@ characters at the same level.
 - **A player character who is the obstacle** (hiding something, resisting a social move) counts
   as her full check total, not her level.
 - **A staff-authored difficulty is a level** (`*_level`), turned into points by
-  `difficulty_points`: the level's baseline plus its tier bonus. An increment on top of another
+  `difficulty_points`: the level's baseline plus its tier bonus. A roll takes the level itself
+  (`difficulty_level`) and converts it once; only arithmetic in points calls `difficulty_points`. An increment on top of another
   difficulty is tenths of one level's width (`*_tenths`).
 - **A modifier is a fraction of a level.** Its value is its size's `ModifierSizeFraction` times
   one level's width at the level it applies at, so one Large buff is about half a rank at any

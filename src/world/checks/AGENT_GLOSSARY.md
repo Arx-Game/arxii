@@ -71,6 +71,8 @@ _Avoid_: level bonus, level modifier (both imply optional; level points are unco
 How staff author a difficulty: a level, never points. A standalone difficulty is a `*_level`
 column read as that level's CHECK baseline plus its tier bonus through `difficulty_points(level)`
 (a level-N lock is rolled at the strength a level-N NPC stands at; level 0 is no difficulty).
+A roll takes the level as `difficulty_level` and converts it once; `target_difficulty` is for a
+difficulty a rule computes in points.
 A setting that counts levels above a scene or an opponent is not such a column: there 0 means
 that scene's or opponent's own level (#5405). An increment on
 top of another difficulty, or per step, is a `*_tenths` column read as tenths of one level's
