@@ -7,6 +7,27 @@ from django.urls import reverse
 from core.app_domains import domain_of
 
 
+def with_mixin_first(mixin: type, admin_class: type[admin.ModelAdmin]) -> type[admin.ModelAdmin]:
+    """``admin_class`` rebuilt with ``mixin`` first in its MRO, under its own name.
+
+    First in the MRO so the admin's own override of a hook runs inside the mixin's and
+    cannot skip it. ``register`` builds every site-wide admin behaviour this way
+    (refused-save restore, credit defaults, "Save and add another"), so no admin lists
+    one of those mixins itself.
+    """
+    if issubclass(admin_class, mixin):
+        return admin_class
+    return type(
+        admin_class.__name__,
+        (mixin, admin_class),
+        {
+            "__module__": admin_class.__module__,
+            "__qualname__": admin_class.__qualname__,
+            "__doc__": admin_class.__doc__,
+        },
+    )
+
+
 class ArxAdminSite(admin.AdminSite):
     """
     Custom admin site that draws each first-party sub-package as its own block, sorts
@@ -101,7 +122,7 @@ class ArxAdminSite(admin.AdminSite):
         """
         from django.db.models.base import ModelBase  # noqa: PLC0415
 
-        from web.admin.add_another import with_add_another_keeping_fields  # noqa: PLC0415
+        from web.admin.add_another import AddAnotherKeepsFieldsMixin  # noqa: PLC0415
         from web.admin.authoring.identity_map import with_refused_save_restore  # noqa: PLC0415
         from web.admin.credit_defaults import with_credit_defaults  # noqa: PLC0415
 
@@ -112,7 +133,9 @@ class ArxAdminSite(admin.AdminSite):
         for model in models:
             admin_class_for_model = admin_class
             if model._meta.app_label == self._COLLAPSED_APP_LABEL:  # noqa: SLF001
-                admin_class_for_model = with_add_another_keeping_fields(admin_class_for_model)
+                admin_class_for_model = with_mixin_first(
+                    AddAnotherKeepsFieldsMixin, admin_class_for_model
+                )
             admin_class_for_model = with_credit_defaults(model, admin_class_for_model)
             super().register(
                 model, with_refused_save_restore(model, admin_class_for_model), **options

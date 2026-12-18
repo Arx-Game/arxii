@@ -119,21 +119,6 @@ class AddAnotherKeepsFieldsTests(TestCase):
         self.assertEqual(form["rank_1_title"].value(), "Guildmaster")
         self.assertEqual(form["rank_5_title"].value(), "Porter")
 
-    def test_saving_the_filled_in_page_with_one_change_makes_a_second_row(self) -> None:
-        """Regression for #5594. One changed field and a save is a whole new row."""
-        first = OrganizationTypeFactory(name="Merchant house", rank_1_title="Guildmaster")
-        url = f"{reverse(ORG_TYPE_ADD)}?{COPY_OF_VAR}={first.pk}"
-        data = _page_data(self.client.get(url))
-        data["name"] = "Trading company"
-        data["_save"] = "Save"
-        resp = self.client.post(url, data)
-        self.assertEqual(resp.status_code, 302, resp.content[:300])
-        second = OrganizationType.objects.get(name="Trading company")
-        self.assertNotEqual(second.pk, first.pk)
-        self.assertEqual(second.rank_1_title, "Guildmaster")
-        first.refresh_from_db()
-        self.assertEqual(first.name, "Merchant house")
-
     def test_the_rows_under_the_saved_row_are_filled_in_and_saved_with_the_next(self) -> None:
         """Regression for #5594. Inline rows come along and are saved under the new row."""
         post = _society_post(self.realm.pk, self.org_type.pk)

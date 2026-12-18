@@ -198,7 +198,8 @@ save".
 
 `web/admin/add_another.py:AddAnotherKeepsFieldsMixin`, which `ArxAdminSite.register`
 puts first in the MRO of every admin for an `arxii` model (the set "Save as new"
-covers):
+covers) through `web.admin.with_mixin_first`, the one helper that also builds the
+refused-save restore and credit defaults admins:
 
 - `response_add` adds `?_copy_of=<pk of the saved row>` to the button's redirect.
 - `get_changeform_initial_data` fills the form from that row (`model_to_dict`), and

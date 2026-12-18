@@ -20,8 +20,6 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from django.contrib.admin import ModelAdmin
-from django.contrib.admin.options import IS_POPUP_VAR
 from django.db.models import Model
 from django.forms import BaseFormSet
 from django.forms.models import BaseInlineFormSet, model_to_dict
@@ -62,11 +60,8 @@ class AddAnotherKeepsFieldsMixin:
         self, request: HttpRequest, obj: Model, post_url_continue: str | None = None
     ) -> HttpResponse:
         response = super().response_add(request, obj, post_url_continue)
-        if (
-            _ADD_ANOTHER_VAR not in request.POST
-            or IS_POPUP_VAR in request.POST
-            or not isinstance(response, HttpResponseRedirect)
-        ):
+        # A popup's add answers with a page, never this redirect, whatever it posts.
+        if _ADD_ANOTHER_VAR not in request.POST or not isinstance(response, HttpResponseRedirect):
             return response
         parts = urlsplit(response.url)
         query = QueryDict(parts.query, mutable=True)
@@ -109,18 +104,3 @@ class AddAnotherKeepsFieldsMixin:
             under_it = inline.get_queryset(request).filter(**{fk.name: row})
             rows = [model_to_dict(child, fields=names) for child in under_it]
             yield _with_rows_filled_in(formset, rows), inline
-
-
-def with_add_another_keeping_fields(admin_class: type[ModelAdmin]) -> type[ModelAdmin]:
-    """``admin_class`` with ``AddAnotherKeepsFieldsMixin`` first in its MRO."""
-    if issubclass(admin_class, AddAnotherKeepsFieldsMixin):
-        return admin_class
-    return type(
-        admin_class.__name__,
-        (AddAnotherKeepsFieldsMixin, admin_class),
-        {
-            "__module__": admin_class.__module__,
-            "__qualname__": admin_class.__qualname__,
-            "__doc__": admin_class.__doc__,
-        },
-    )
