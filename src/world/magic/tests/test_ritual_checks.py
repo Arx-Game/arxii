@@ -93,5 +93,5 @@ class PerformRitualCheckReturnShapeTests(TestCase):
             # Homecoming has non_founder_target_difficulty_level=None — should fall back
             perform_ritual_check(HOMECOMING_RITUAL_NAME, character, founder_standing=False)
             _args, kwargs = mock_check.call_args
-            # Homecoming is authored at level 1 (seeds_checks._RITUAL_CHECK_CONFIGS): 18 points
-            self.assertEqual(kwargs["target_difficulty"], 18)
+            # Homecoming is authored at level 1 (seeds_checks._RITUAL_CHECK_CONFIGS)
+            self.assertEqual(kwargs["difficulty_level"], 1)
