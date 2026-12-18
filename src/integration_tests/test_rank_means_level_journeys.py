@@ -374,8 +374,10 @@ class ALockAuthoredAtLevelEightIsRolledAtItsLevelsRank(JourneyCase):
             told = self.telnet(self.mira, "search")
 
         result, rolled_with = rolled[0]
-        self.assertEqual(rolled_with["target_difficulty"], LOCK_STRENGTH)
+        self.assertEqual(rolled_with["difficulty_level"], LOCK_LEVEL)
         self.assertEqual(result.total_points, LOCK_STRENGTH)
+        # The lock's level became the same points Mira rolled: no point separates the two.
+        self.assertEqual(result.standing.difference, 0)
         self.assertEqual(result.standing.roller.rank.rank, LOCK_RANK)
         self.assertEqual(result.standing.target.rank.rank, LOCK_RANK)
         self.assertEqual(result.rank_difference, 0)
