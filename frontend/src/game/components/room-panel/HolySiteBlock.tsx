@@ -15,16 +15,13 @@ import type { PrayerTarget } from '@/worship/types';
 interface HolySiteBlockProps {
   /** The active puppet's ObjectDB/CharacterSheet pk, or null/undefined with none active. */
   characterId?: number | null;
-  /** The viewer's active RosterEntry pk: the character the site is read for. */
-  viewerEntryId?: number | null;
   roomId: number;
   /** Characters here who can be prayed for. */
   others?: PrayerTarget[];
 }
 
-export function HolySiteBlock({ characterId, viewerEntryId, roomId, others }: HolySiteBlockProps) {
+export function HolySiteBlock({ characterId, roomId, others }: HolySiteBlockProps) {
   const { data: sites = [] } = useHolySites({
-    entryId: viewerEntryId ?? undefined,
     roomId,
     enabled: characterId != null,
   });

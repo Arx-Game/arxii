@@ -260,12 +260,7 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
           ) : (
             rollButton
           )}
-          <CallOnFavor
-            value={invocation}
-            onChange={setInvocation}
-            entryId={activeEntry?.id ?? null}
-            disabled={dispatch.isPending}
-          />
+          <CallOnFavor value={invocation} onChange={setInvocation} disabled={dispatch.isPending} />
         </div>
         {search.trim() !== '' && checkTypes.length === 0 && (
           <ProposeCheckForm characterId={characterId} initialName={search} />

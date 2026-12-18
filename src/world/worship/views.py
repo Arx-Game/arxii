@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.roster.models import RosterEntry
 from world.stories.pagination import StandardResultsSetPagination
 from world.worship.exceptions import VisionError
@@ -41,22 +42,7 @@ from world.worship.serializers import (
 )
 
 
-def _entry_id_param(request: Request) -> int | None:
-    """The tab's ``entry_id`` query parameter (#3479), or None when absent.
-
-    The same identity parameter the mission journal reads; not a filter, so it
-    is read here rather than through a FilterSet.
-    """
-    raw = request.query_params.get("entry_id")
-    if raw in (None, ""):
-        return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValidationError({"entry_id": "A valid integer is required."}) from exc
-
-
-class WorshippedBeingViewSet(ReadOnlyModelViewSet):
+class WorshippedBeingViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """Public catalog of active worshippable beings (the CG picker source).
 
     Exposes only the reference shape (id, name, tradition name) — pools,
@@ -72,14 +58,6 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
     queryset = WorshippedBeing.objects.filter(is_active=True).select_related("tradition")
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter(
-                "entry_id",
-                int,
-                required=False,
-                description="The roster entry this tab acts as (#3479).",
-            )
-        ],
         responses=InvocationOptionsSerializer,
     )
     @action(detail=False, methods=["get"], url_path="invocation-options")
@@ -90,7 +68,6 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         be invoked now (and why not), uses left this week and how hard the
         invocation check is with each ease; plus the bonus each outcome gives.
         """
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
         from world.worship.invocation_services import (  # noqa: PLC0415
             invocation_bonus_table,
@@ -98,10 +75,8 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         )
         from world.worship.types import InvocationPicker  # noqa: PLC0415
 
-        character = character_for_request(request, entry_id=_entry_id_param(request))
-        sheet = character.character_sheet if character is not None else None
-        if sheet is None:
-            raise ValidationError({"detail": "Select a character first."})
+        sheet = self.acting_sheet()
+        character = sheet.character
         # The cards read the scene the invocation would roll in: the one where she stands.
         scene = get_active_scene(character.location)
         picker = InvocationPicker(
@@ -110,14 +85,6 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         return Response(InvocationOptionsSerializer(picker).data)
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter(
-                "entry_id",
-                int,
-                required=False,
-                description="The roster entry this tab acts as (#3479).",
-            )
-        ],
         responses=HolySiteSerializer(many=True),
     )
     @action(detail=False, methods=["get"], url_path="holy-site")
@@ -127,22 +94,16 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         Pledge yourself controls."""
         from world.worship.pledge_services import holy_sites_here  # noqa: PLC0415
 
-        sheet = _acting_sheet(request)
+        sheet = self.acting_sheet()
         return Response(HolySiteSerializer(holy_sites_here(sheet), many=True).data)
 
     @extend_schema(
         parameters=[
             OpenApiParameter(
-                "entry_id",
-                int,
-                required=False,
-                description="The roster entry this tab acts as (#3479).",
-            ),
-            OpenApiParameter(
                 "character_sheet",
                 int,
                 required=False,
-                description="A sheet the requester plays (the sheet page); wins over entry_id.",
+                description="A sheet the requester plays (the sheet page); used over the tab's.",
             ),
         ],
         responses=ServiceTermsSerializer,
@@ -155,18 +116,26 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         from world.worship.pledge_services import service_terms  # noqa: PLC0415
 
         being = self.get_object()
-        sheet = _named_or_acting_sheet(request)
+        sheet = _named_or_acting_sheet(self)
         return Response(ServiceTermsSerializer(service_terms(sheet, being)).data)
 
+    def acting_sheet(self):
+        """The character sheet this tab acts as, or a 400 asking to select one."""
+        persona = self.acting_persona
+        if persona is None:
+            raise ValidationError({"detail": "Select a character first."})
+        return persona.character_sheet
 
-def _named_or_acting_sheet(request: Request):
+
+def _named_or_acting_sheet(view: "WorshippedBeingViewSet"):
     """The ``character_sheet`` the request names, when the requester plays it (or is
     staff); otherwise the sheet this tab acts as."""
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
+    request = view.request
     raw = request.query_params.get("character_sheet")
     if raw in (None, ""):
-        return _acting_sheet(request)
+        return view.acting_sheet()
     try:
         sheet_id = int(raw)
     except (TypeError, ValueError) as exc:
@@ -176,17 +145,6 @@ def _named_or_acting_sheet(request: Request):
     sheet = CharacterSheet.objects.filter(pk=sheet_id).first()
     if sheet is None:
         raise ValidationError({"character_sheet": "No such character."})
-    return sheet
-
-
-def _acting_sheet(request: Request):
-    """The character sheet this tab acts as, or a 400 asking to select one."""
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-    character = character_for_request(request, entry_id=_entry_id_param(request))
-    sheet = character.character_sheet if character is not None else None
-    if sheet is None:
-        raise ValidationError({"detail": "Select a character first."})
     return sheet
 
 

@@ -732,7 +732,6 @@ export function ActionPanel({ sceneId }: Props) {
       <CallOnFavor
         value={invocation}
         onChange={setInvocation}
-        entryId={activeEntry?.id ?? null}
         disabled={performAction.isPending}
         inline
       />

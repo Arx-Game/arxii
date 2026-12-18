@@ -177,14 +177,13 @@ describe('WorldBand', () => {
     expect(screen.queryByText(/full record/i)).not.toBeInTheDocument();
   });
 
-  it('threads the docked entry id into the weather read as the browsing identity (#3479)', () => {
+  it('reads the weather for the docked character when one is docked (#5593)', () => {
     setDefaultMocks();
     store.dispatch(setBrowsingIdentity(7));
     renderWithProviders(<WorldBand />);
 
     expect(mockUseWeatherConditions).toHaveBeenCalledWith(null, {
       fallbackToSelection: true,
-      entryId: 7,
     });
   });
 
@@ -194,7 +193,6 @@ describe('WorldBand', () => {
 
     expect(mockUseWeatherConditions).toHaveBeenCalledWith(null, {
       fallbackToSelection: false,
-      entryId: null,
     });
   });
 
