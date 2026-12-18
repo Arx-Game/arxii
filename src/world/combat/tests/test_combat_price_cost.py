@@ -12,20 +12,17 @@ from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionTemplateFactory,
 )
@@ -33,7 +30,6 @@ from world.conditions.models import ConditionInstance
 from world.items.factories import ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.magic.factories import (
-    CharacterAnimaFactory,
     CharacterTechniqueFactory,
     EffectTypeFactory,
     GiftFactory,
@@ -43,8 +39,6 @@ from world.magic.factories import (
 from world.magic.models import PriceComponentRequirement
 from world.magic.tests.price_cost_helpers import carry
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 PRICE_LEDGER_LABEL = "price power"
 
@@ -63,7 +57,8 @@ class CombatPriceCheckedAtResolutionTests(TestCase):
         )
 
     def _declare(self):
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(opponents=0, pc_anima=20)
+        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
@@ -73,10 +68,6 @@ class CombatPriceCheckedAtResolutionTests(TestCase):
             max_health=500,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(db_key="PriceRoom", db_typeclass_path="typeclasses.rooms.Room")
         sheet.character.location = room

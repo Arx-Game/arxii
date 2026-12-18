@@ -19,12 +19,8 @@ from django.test import TestCase, tag
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import SeededLevelLadderMixin, seed_doubling_ladder
 from world.combat.constants import ActionCategory
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
 from world.combat.services import declare_action
+from world.combat.test_helpers import make_fight
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     FoundationalCapability,
@@ -43,7 +39,6 @@ from world.magic.factories import (
     GiftFactory,
     TechniqueFactory,
 )
-from world.scenes.constants import RoundStatus
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.vitals.services import can_act
@@ -64,21 +59,6 @@ def _make_unconscious_condition():
         level_tenths=-100,
     )
     return condition
-
-
-def _make_declaring_encounter_with_participant():
-    """Create a DECLARING encounter, a participant with ALIVE vitals, and one opponent."""
-    encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-    participant = CombatParticipantFactory(encounter=encounter)
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet,
-        health=100,
-        max_health=100,
-        base_max_health=100,
-        life_state=CharacterLifeState.ALIVE,
-    )
-    opponent = CombatOpponentFactory(encounter=encounter)
-    return encounter, participant, opponent
 
 
 class CanActTests(TestCase):
@@ -131,7 +111,8 @@ class DeclareActionCapabilityGatingTests(TestCase):
 
     def test_unconscious_character_cannot_declare(self) -> None:
         """An Unconscious (awareness=0) participant cannot declare an action."""
-        _, participant, opponent = _make_declaring_encounter_with_participant()
+        fight = make_fight()
+        participant, opponent = fight.participant, fight.opponent
         condition = _make_unconscious_condition()
         apply_condition(target=participant.character_sheet.character, condition=condition)
 
@@ -148,7 +129,8 @@ class DeclareActionCapabilityGatingTests(TestCase):
     def test_conscious_character_can_declare(self) -> None:
         """An ALIVE + aware participant declares normally (sanity baseline)."""
         _awareness_capability()
-        _, participant, opponent = _make_declaring_encounter_with_participant()
+        fight = make_fight()
+        participant, opponent = fight.participant, fight.opponent
 
         technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type_attack)
         action = declare_action(
@@ -177,7 +159,8 @@ class DeclareActionDyingTests(SeededLevelLadderMixin, TestCase):
     def test_dying_conscious_character_can_declare(self) -> None:
         """Bleeding-Out does NOT impair awareness → can_act True → declaration succeeds."""
         _awareness_capability()
-        _, participant, opponent = _make_declaring_encounter_with_participant()
+        fight = make_fight()
+        participant, opponent = fight.participant, fight.opponent
 
         bleed_out = BleedingOutConditionFactory()
         # Entry stage so apply_condition can set current_stage on a progressive template.

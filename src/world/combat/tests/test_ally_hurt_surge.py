@@ -21,7 +21,6 @@ from world.combat.escalation import (
     remove_escalation_room_triggers,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
     SurgeDegreeBandFactory,
@@ -31,6 +30,7 @@ from world.combat.factories import (
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import apply_damage_to_participant
 from world.combat.surge_rolls import surge_roll_for_participant
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -53,15 +53,9 @@ SUCCESS_BAND_INTENSITY = 15
 class AllyHurtSurgeTestCase(TestCase):
     def setUp(self) -> None:
         self.curve = EscalationCurveFactory(spike_minimum_track_points=10)
-        self.encounter = CombatEncounterFactory(
-            escalation_curve=self.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        self.protector = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.victim = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(pcs=2, opponents=0, escalation_curve=self.curve)
+        self.encounter = fight.encounter
+        self.protector, self.victim = fight.participants
         self.protector_char = self.protector.character_sheet.character
         self.victim_char = self.victim.character_sheet.character
         self.protector_char.location = self.encounter.room

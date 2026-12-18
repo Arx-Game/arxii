@@ -13,7 +13,6 @@ from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
@@ -21,25 +20,20 @@ from world.combat.constants import (
     OpponentTier,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.magic.constants import PowerStage
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
 )
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 class CombatPowerLedgerPersistTests(TestCase):
@@ -53,10 +47,8 @@ class CombatPowerLedgerPersistTests(TestCase):
 
     def _setup_encounter(self):
         """1 PC, 1 mook, declaration phase, full magic-pipeline requirements."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(opponents=0, pc_anima=20)
+        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
@@ -66,13 +58,6 @@ class CombatPowerLedgerPersistTests(TestCase):
             max_health=50,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomLedger",

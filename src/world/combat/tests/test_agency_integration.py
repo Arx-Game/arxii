@@ -26,13 +26,9 @@ from world.checks.test_helpers import (
     force_check_outcome,
     seed_doubling_ladder,
 )
-from world.combat.constants import ActionCategory, ParticipantStatus
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.constants import ActionCategory
 from world.combat.services import _check_encounter_completion, declare_action
+from world.combat.test_helpers import make_fight
 from world.conditions.constants import (
     FoundationalCapability,
 )
@@ -51,7 +47,6 @@ from world.magic.factories import (
     GiftFactory,
     TechniqueFactory,
 )
-from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
@@ -76,25 +71,6 @@ def _make_alive_vitals(sheet: world.character_sheets.models.CharacterSheet) -> C
         base_max_health=100,
         life_state=CharacterLifeState.ALIVE,
     )
-
-
-def _make_declaring_setup(
-    *,
-    num_participants: int = 1,
-) -> tuple:
-    """Return (encounter, participants, opponent) in DECLARING status.
-
-    participants is a list of length *num_participants*.
-    Each participant has alive vitals already created.
-    """
-    encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-    participants = []
-    for _ in range(num_participants):
-        participant = CombatParticipantFactory(encounter=encounter)
-        _make_alive_vitals(participant.character_sheet)
-        participants.append(participant)
-    opponent = CombatOpponentFactory(encounter=encounter)
-    return encounter, participants, opponent
 
 
 def _unconscious_condition() -> world.conditions.models.ConditionTemplate:  # type: ignore[name-defined]
@@ -128,8 +104,7 @@ class UnconsciousAgencyTests(TestCase):
 
     def test_unconscious_cannot_act(self) -> None:
         """Applying Unconscious (awareness=0) sets can_act to False."""
-        _, participants, _ = _make_declaring_setup()
-        participant = participants[0]
+        participant = make_fight().participant
         character = participant.character_sheet.character
 
         condition = _unconscious_condition()
@@ -139,8 +114,8 @@ class UnconsciousAgencyTests(TestCase):
 
     def test_unconscious_cannot_declare(self) -> None:
         """An Unconscious participant is blocked from declaring an action."""
-        _, participants, opponent = _make_declaring_setup()
-        participant = participants[0]
+        fight = make_fight()
+        participant, opponent = fight.participant, fight.opponent
         character = participant.character_sheet.character
 
         condition = _unconscious_condition()
@@ -159,8 +134,8 @@ class UnconsciousAgencyTests(TestCase):
     def test_alive_and_aware_can_declare(self) -> None:
         """Baseline: an ALIVE + aware PC can declare without error."""
         _seed_awareness_capability()
-        _, participants, opponent = _make_declaring_setup()
-        participant = participants[0]
+        fight = make_fight()
+        participant, opponent = fight.participant, fight.opponent
 
         technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_attack)
         action = declare_action(
@@ -206,8 +181,7 @@ class DyingAgencyTests(SeededLevelLadderMixin, TestCase):
     def test_dying_character_can_still_act(self) -> None:
         """Bleeding-Out does NOT impair awareness → can_act returns True."""
         _seed_awareness_capability()
-        _, participants, _ = _make_declaring_setup()
-        character = participants[0].character_sheet.character
+        character = make_fight().sheet.character
 
         self._apply_bleed_out(character)
 
@@ -219,8 +193,8 @@ class DyingAgencyTests(SeededLevelLadderMixin, TestCase):
     def test_dying_character_can_declare(self) -> None:
         """A dying-but-conscious PC declares an action successfully."""
         _seed_awareness_capability()
-        _, participants, opponent = _make_declaring_setup()
-        participant = participants[0]
+        fight = make_fight()
+        participant, opponent = fight.participant, fight.opponent
 
         self._apply_bleed_out(participant.character_sheet.character)
 
@@ -386,22 +360,10 @@ class EncounterLossWhenAllPCsDownTests(TestCase):
         super().setUpTestData()
         seed_doubling_ladder()
 
-    def _setup_encounter_with_active_opponent(self) -> tuple:
-        """Return (encounter, participants) — opponent still active."""
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        _make_alive_vitals(participant.character_sheet)
-        # Opponent remains active (not defeated)
-        CombatOpponentFactory(encounter=encounter)
-        return encounter, participant
-
     def test_encounter_not_lost_while_pc_can_act(self) -> None:
         """When at least one PC can_act, encounter completion is not triggered by PC loss."""
         _seed_awareness_capability()
-        encounter, _ = self._setup_encounter_with_active_opponent()
+        encounter = make_fight().encounter
 
         self.assertFalse(
             _check_encounter_completion(encounter),
@@ -410,7 +372,8 @@ class EncounterLossWhenAllPCsDownTests(TestCase):
 
     def test_encounter_lost_when_all_pcs_unconscious(self) -> None:
         """When every active PC is Unconscious (can_act False), encounter is lost."""
-        encounter, participant = self._setup_encounter_with_active_opponent()
+        fight = make_fight()
+        encounter, participant = fight.encounter, fight.participant
         character = participant.character_sheet.character
 
         condition = _unconscious_condition()
@@ -430,7 +393,8 @@ class EncounterLossWhenAllPCsDownTests(TestCase):
         asserting the dying-but-conscious semantics.
         """
         _seed_awareness_capability()
-        encounter, participant = self._setup_encounter_with_active_opponent()
+        fight = make_fight()
+        encounter, participant = fight.encounter, fight.participant
         character = participant.character_sheet.character
 
         # Create Bleeding-Out template via factory (supplies the required category FK),

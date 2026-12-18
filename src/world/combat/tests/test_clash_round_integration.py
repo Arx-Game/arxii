@@ -7,21 +7,17 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.combat.constants import (
     ActionCategory,
     ClashActionSlot,
     ClashStatus,
     OpponentTier,
-    ParticipantStatus,
 )
 from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -35,8 +31,8 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.combat.services import resolve_round
+from world.combat.test_helpers import make_fight
 from world.magic.factories import (
-    CharacterAnimaFactory,
     TechniqueFactory,
 )
 from world.mechanics.factories import CharacterEngagementFactory
@@ -44,7 +40,6 @@ from world.scenes.constants import InteractionMode, RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
 from world.traits.factories import CheckOutcomeFactory
-from world.vitals.models import CharacterVitals
 
 
 class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
@@ -74,22 +69,11 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
     # Helpers
     # ---------------------------------------------------------------------------
 
-    def _make_encounter(self, *, round_number: int = 1) -> CombatEncounter:
-        return CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=round_number,
-        )
-
-    def _make_participant(self, encounter: CombatEncounter) -> object:
-        sheet = CharacterSheetFactory()
-        CharacterAnimaFactory(character=sheet, current=30, maximum=30)
-        CharacterEngagementFactory(character=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100)
-        return CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+    def _start_fight(self, **encounter_fields: object) -> tuple[CombatEncounter, object]:
+        """A declaring round with one PC (anima, engagement, vitals) and no opponent."""
+        fight = make_fight(opponents=0, pc_anima=30, **encounter_fields)
+        CharacterEngagementFactory(character=fight.sheet)
+        return fight.encounter, fight.participant
 
     def _make_technique(self) -> object:
         template = ActionTemplateFactory(check_type=self.check_type)
@@ -139,8 +123,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     def test_resolve_round_with_no_clashes(self) -> None:
         """A normal resolve_round with no clashes runs without error; clash_outcomes is empty."""
-        encounter = self._make_encounter()
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight()
         opponent = self._make_opponent(encounter)
 
         # Provide an NPC action so the round can proceed.
@@ -162,8 +145,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     def test_clash_opportunity_detected_during_resolve(self) -> None:
         """When a PC and NPC both have clash-capable actions, a Clash row is created."""
-        encounter = self._make_encounter()
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight()
 
         # Create an opponent with a clash-capable pool entry.
         pool = ThreatPoolFactory()
@@ -216,8 +198,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     def test_declared_contribution_drives_meter(self) -> None:
         """An active Clash + a ClashContributionDeclaration → meter moves after resolve_round."""
-        encounter = self._make_encounter()
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight()
         opponent = self._make_opponent(encounter)
 
         self._add_npc_action(opponent, round_number=1)
@@ -275,8 +256,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     def test_declarations_cleaned_up_after_post_pass(self) -> None:
         """ClashContributionDeclaration rows are deleted after round's post-pass completes."""
-        encounter = self._make_encounter()
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight()
         opponent = self._make_opponent(encounter)
 
         self._add_npc_action(opponent, round_number=1)
@@ -324,8 +304,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     def test_resolved_clash_appears_in_outcomes(self) -> None:
         """A clash that crosses its threshold during the post-pass is RESOLVED and in outcomes."""
-        encounter = self._make_encounter()
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight()
         opponent = self._make_opponent(encounter)
 
         self._add_npc_action(opponent, round_number=1)
@@ -400,10 +379,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
         action never produce a "resolves" narration, so the clash outcome line
         is the only OUTCOME interaction matching that token.
         """
-        encounter = self._make_encounter()
-        encounter.scene = SceneFactory()
-        encounter.save(update_fields=["scene"])
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight(scene=SceneFactory())
         opponent = self._make_opponent(encounter)
 
         self._add_npc_action(opponent, round_number=1)
@@ -446,8 +422,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     def test_atomic_rollback_on_run_clash_round_failure(self) -> None:
         """Atomic rollback: detect creates a Clash, run_clash_round raises, all rolls back."""
-        encounter = self._make_encounter()
-        participant = self._make_participant(encounter)
+        encounter, participant = self._start_fight()
 
         # Create an opponent with a clash-capable pool entry.
         pool = ThreatPoolFactory()
