@@ -234,3 +234,70 @@ def test_the_monthly_copy_read_back_is_one_whose_source_is_long_gone():
     note = StoredObject("monthly/2027-01/placeholder.txt", 5)
     assert retention.monthly_copy_to_test([recent, note], NOW) == recent
     assert retention.monthly_copy_to_test([note], NOW) is None
+
+
+# What Cloudflare R2 answered every night from 2026-12-10 to 2026-12-18 (issue #5572).
+R2_REFUSAL = (
+    b"An error occurred (NotImplemented) when calling the CopyObject operation: "
+    b"Header 'x-amz-tagging-directive' with value 'REPLACE' not implemented"
+)
+
+
+class R2Store:
+    """Stands in for the aws CLI, version 2, pointed at an R2 bucket.
+
+    It answers the one way R2 was seen to differ from Linode: a copy that carries a
+    tagging directive is refused. ``aws s3 cp --copy-props none`` sends that directive
+    on a single-request copy, and so does ``s3api copy-object --tagging-directive``.
+    Every other command succeeds. It records the copies it accepted.
+    """
+
+    def __init__(self) -> None:
+        self.copied: list[tuple[str, str]] = []
+
+    def run(self, argv, **_kwargs):
+        args = list(argv)
+        if "--version" in args:
+            return self._done(stdout=b"aws-cli/2.31.0 Python/3.13 Linux/6.8 exe/x86_64")
+        if "--tagging-directive" in args:
+            return self._done(code=254, stderr=R2_REFUSAL)
+        if "cp" in args:
+            if "--copy-props" in args and args[args.index("--copy-props") + 1] == "none":
+                return self._done(code=1, stderr=b"copy failed: " + R2_REFUSAL)
+            source, destination = (arg.removeprefix("s3://") for arg in args[-2:])
+            self.copied.append((source, destination))
+            return self._done()
+        if "copy-object" in args:
+            source = args[args.index("--copy-source") + 1]
+            bucket = args[args.index("--bucket") + 1]
+            key = args[args.index("--key") + 1]
+            self.copied.append((source, f"{bucket}/{key}"))
+            return self._done()
+        return self._done()
+
+    @staticmethod
+    def _done(code: int = 0, stdout: bytes = b"", stderr: bytes = b""):
+        return retention.subprocess.CompletedProcess([], code, stdout, stderr)
+
+
+def test_a_copy_inside_an_r2_bucket_is_made(monkeypatch):
+    """Regression for #5572. R2 refuses a copy that carries a tagging directive, so the
+    nightly offsite job made no weekly or monthly copy from the day retention shipped."""
+    store = R2Store()
+    monkeypatch.setattr(retention.subprocess, "run", store.run)
+    bucket = retention.Bucket("https://r2.example", "arxii-offsite-arx2", None, {})
+
+    bucket.copy(
+        retention.Copy(
+            "db/arxii-20260816T033004Z.sql.gz",
+            "monthly/2026-08/arxii-20260816T033004Z.sql.gz",
+            468799,
+        )
+    )
+
+    assert store.copied == [
+        (
+            "arxii-offsite-arx2/db/arxii-20260816T033004Z.sql.gz",
+            "arxii-offsite-arx2/monthly/2026-08/arxii-20260816T033004Z.sql.gz",
+        )
+    ]
