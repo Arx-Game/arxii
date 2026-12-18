@@ -43,6 +43,7 @@ from world.mechanics.serializers import (
     SituationTemplateDetailSerializer,
     SituationTemplateListSerializer,
 )
+from world.roster.selectors import played_by
 
 
 class ModifierCategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -104,10 +105,7 @@ class CharacterModifierViewSet(viewsets.ReadOnlyModelViewSet):
         queryset = super().get_queryset()
         if self.request.user.is_staff:
             return queryset
-        return queryset.filter(
-            character__roster_entry__tenures__player_data__account=self.request.user,
-            character__roster_entry__tenures__end_date__isnull=True,
-        ).distinct()
+        return queryset.filter(played_by(self.request.user, "character")).distinct()
 
 
 class MechanicsPagination(PageNumberPagination):

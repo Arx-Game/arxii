@@ -48,6 +48,7 @@ from world.relationships.serializers import (
     TieStreamItemSerializer,
     TieWriteResultSerializer,
 )
+from world.roster.selectors import played_by
 
 NO_ACTIVE_CHARACTER_MESSAGE = "No active character."
 
@@ -151,10 +152,7 @@ class RelationshipCapstoneViewSet(ReadOnlyModelViewSet):
         """
         user = self.request.user
         return (
-            RelationshipCapstone.objects.filter(
-                relationship__source__roster_entry__tenures__player_data__account=user,
-                relationship__source__roster_entry__tenures__end_date__isnull=True,
-            )
+            RelationshipCapstone.objects.filter(played_by(user, "relationship__source"))
             .select_related("journal_entry", "relationship")
             .distinct()
         )
@@ -199,10 +197,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
             return CharacterRelationship.objects.none()
         user = self.request.user
         return (
-            CharacterRelationship.objects.filter(
-                source__roster_entry__tenures__player_data__account=user,
-                source__roster_entry__tenures__end_date__isnull=True,
-            )
+            CharacterRelationship.objects.filter(played_by(user, "source"))
             .distinct()
             .select_related(
                 "source",

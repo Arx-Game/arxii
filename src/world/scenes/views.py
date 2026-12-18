@@ -19,6 +19,7 @@ from rest_framework.serializers import BaseSerializer
 
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from evennia_extensions.models import PlayerData
+from world.roster.selectors import played_by
 from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.filters import (
     PersonaFilter,
@@ -1091,11 +1092,7 @@ class PersonaViewSet(
 
     def _account_controls_persona(self, request: Request, persona: Persona) -> bool:
         """True when the requesting account currently tenures this persona."""
-        return Persona.objects.filter(
-            pk=persona.pk,
-            character_sheet__roster_entry__tenures__player_data__account=request.user,
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-        ).exists()
+        return Persona.objects.filter(played_by(request.user), pk=persona.pk).exists()
 
     @extend_schema(responses=DeedStorySerializer(many=True), tags=["personas"])
     @action(detail=True, methods=[HTTPMethod.GET], url_path="deed-stories")
@@ -1285,10 +1282,7 @@ def _resolve_request_viewer_persona(request: Request) -> Persona | None:
     if not request.user.is_authenticated:
         return None
     viewer_pk_raw = request.query_params.get("viewer_persona")  # noqa: USE_FILTERSET
-    own_persona_qs = Persona.objects.filter(
-        character_sheet__roster_entry__tenures__player_data__account=request.user,
-        character_sheet__roster_entry__tenures__end_date__isnull=True,
-    ).distinct()
+    own_persona_qs = Persona.objects.filter(played_by(request.user)).distinct()
     if viewer_pk_raw is not None:
         try:
             viewer_pk = int(viewer_pk_raw)

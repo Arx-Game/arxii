@@ -261,6 +261,7 @@ from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
 from world.magic.types.burn import BurnPartRequest
 from world.magic.views_actor import PuppetActorMixin
 from world.roster.models import RosterEntry
+from world.roster.selectors import played_by
 from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
 from world.vitals.models import Wound
@@ -2244,10 +2245,7 @@ class ResonanceGrantViewSet(
         user = self.request.user
         if user.is_staff or user.is_superuser:
             return qs
-        return qs.filter(
-            character_sheet__roster_entry__tenures__player_data__account=user,
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-        ).distinct()
+        return qs.filter(played_by(user)).distinct()
 
 
 class ResonanceGrantUndoViewSet(viewsets.GenericViewSet):
@@ -2493,10 +2491,7 @@ def _account_scoped_offer_queryset(model, user, *select_related: str):
     model-specific related fields on top of the common ``character_sheet`` select.
     """
     return (
-        model.objects.filter(
-            character_sheet__roster_entry__tenures__player_data__account=user,
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-        )
+        model.objects.filter(played_by(user))
         .select_related(*select_related)
         .order_by("-created_at")
         .distinct()
@@ -2691,10 +2686,7 @@ class EntryFlourishRespondView(APIView):
         offer_id = serializer.validated_data["offer_id"]
         resonance_id = serializer.validated_data["resonance_id"]
 
-        sheets = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        )
+        sheets = CharacterSheet.objects.filter(played_by(request.user, ""))
         offer = get_object_or_404(
             PendingEntryFlourishOffer, pk=offer_id, character_sheet__in=sheets
         )

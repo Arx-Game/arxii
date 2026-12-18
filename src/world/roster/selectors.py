@@ -7,11 +7,38 @@ plus planned selector functions for character application filtering.
 
 from __future__ import annotations
 
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 
 from world.character_sheets.models import CharacterSheet
+from world.roster.managers import open_tenure_q
 from world.roster.models import RosterTenure
+
+
+def current_tenure(sheet: str = "character_sheet", /, **tenure_lookups: object) -> Q:
+    """A filter for rows whose character somebody plays now.
+
+    ``sheet`` is the lookup path from the queried model to its ``CharacterSheet``: the default
+    suits a model with a ``character_sheet`` foreign key, and ``""`` is ``CharacterSheet``
+    itself. ``tenure_lookups`` narrow that same open tenure
+    (``player_data_id__in=blocked_ids``). OR-ed with another ``Q`` the join turns into a left
+    join, where a character with no tenure also reads as "end date is null": pass
+    ``pk__isnull=False`` there.
+    """
+    tenures = f"{sheet}__roster_entry__tenures" if sheet else "roster_entry__tenures"
+    return open_tenure_q(tenures, **tenure_lookups)
+
+
+def played_by(account: AbstractBaseUser | AnonymousUser, sheet: str = "character_sheet") -> Q:
+    """A filter for rows whose character ``account`` plays now. ``sheet`` as in ``current_tenure``.
+
+    This is the one place that walks sheet -> roster entry -> open tenure -> player -> account
+    (#5585). ``Covenant.objects.filter(played_by(user, "memberships__character_sheet"))``.
+    """
+    return current_tenure(sheet, player_data__account=account)
 
 
 def get_account_for_character(character: ObjectDB) -> AccountDB | None:
@@ -47,10 +74,7 @@ def active_player_character_sheets() -> list[CharacterSheet]:
     Returns a de-duplicated list in a single query; no queries-in-loops.
     """
     return list(
-        CharacterSheet.objects.filter(
-            roster_entry__tenures__pk__isnull=False,
-            roster_entry__tenures__end_date__isnull=True,
-        )
+        CharacterSheet.objects.filter(current_tenure("", pk__isnull=False))
         .select_related("roster_entry")
         .distinct()
     )

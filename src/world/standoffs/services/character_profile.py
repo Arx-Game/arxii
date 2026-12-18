@@ -22,6 +22,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from world.combat.constants import CauseKind
+from world.roster.selectors import current_tenure
 from world.scenes.constants import RoundStatus
 from world.standoffs.constants import (
     LIVE_GROUP_STATES,
@@ -148,10 +149,7 @@ def opted_in_personas() -> QuerySet[Persona]:
         )
         .exclude(character_sheet__roster_entry__roster__roster_type=RosterType.NPC)
         .filter(
-            Q(
-                character_sheet__roster_entry__tenures__isnull=False,
-                character_sheet__roster_entry__tenures__end_date__isnull=True,
-            )
+            current_tenure(pk__isnull=False)
             | Q(character_sheet__character__db_account__isnull=False)
         )
         .distinct()

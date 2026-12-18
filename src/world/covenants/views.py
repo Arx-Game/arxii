@@ -78,6 +78,7 @@ from world.covenants.services import (
 )
 from world.covenants.sphinx import judge_vow
 from world.relationships.reads import resolve_viewer_sheet
+from world.roster.selectors import played_by
 
 
 class CovenantsPagination(PageNumberPagination):
@@ -126,15 +127,11 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
             # Non-staff list: show all members of covenants the user is currently a member of.
             # The display_name field suppresses identity for blocked pairs (#2086).
             return qs.filter(
+                played_by(self.request.user, "covenant__memberships__character_sheet"),
                 covenant__memberships__left_at__isnull=True,
-                covenant__memberships__character_sheet__roster_entry__tenures__end_date__isnull=True,
-                covenant__memberships__character_sheet__roster_entry__tenures__player_data__account=self.request.user,
             ).distinct()
         # Non-staff retrieve/action: scope to character sheets the user currently plays.
-        return qs.filter(
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-            character_sheet__roster_entry__tenures__player_data__account=self.request.user,
-        ).distinct()
+        return qs.filter(played_by(self.request.user)).distinct()
 
     @action(
         detail=True,
@@ -558,11 +555,8 @@ class CovenantRankViewSet(viewsets.ModelViewSet):
             return qs
         # Non-staff: scope to covenants where the user has an active membership.
         return qs.filter(
+            played_by(self.request.user, "covenant__memberships__character_sheet"),
             covenant__memberships__left_at__isnull=True,
-            covenant__memberships__character_sheet__roster_entry__tenures__end_date__isnull=True,
-            covenant__memberships__character_sheet__roster_entry__tenures__player_data__account=(
-                self.request.user
-            ),
         ).distinct()
 
     def _get_actor(self, covenant: Covenant) -> CharacterCovenantRole | None:

@@ -44,9 +44,9 @@ def _secure_sample(population: list[int], k: int) -> list[int]:
 
 def _get_active_persona_ids() -> list[int]:
     """Return PRIMARY Persona PKs for characters with an active (current) tenure."""
-    active_character_ids = RosterEntry.objects.filter(
-        tenures__end_date__isnull=True,
-    ).values_list("character_sheet_id", flat=True)
+    active_character_ids = RosterEntry.objects.currently_played().values_list(
+        "character_sheet_id", flat=True
+    )
     return list(
         Persona.objects.filter(
             character_sheet_id__in=active_character_ids,

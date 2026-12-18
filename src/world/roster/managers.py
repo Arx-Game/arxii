@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from core.managers import ArxSharedMemoryQuerySet, GuardedSharedMemoryManager
@@ -17,6 +18,19 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import PlayerData
+
+
+def open_tenure_q(tenures: str = "tenures", /, **tenure_lookups: object) -> Q:
+    """The one definition of "has an open tenure" (#5585).
+
+    ``tenures`` is the lookup path from the queried model to ``RosterTenure`` rows, and
+    ``tenure_lookups`` narrow that same tenure (``player_data__account=account``). Every
+    condition sits in one ``Q``, so one ``filter()`` applies them all to the same tenure row.
+    Callers outside this package use ``world.roster.selectors.played_by`` and
+    ``current_tenure``, or the ``RosterEntry`` queryset methods below.
+    """
+    lookups = {f"{tenures}__{name}": value for name, value in tenure_lookups.items()}
+    return Q(**{f"{tenures}__end_date__isnull": True}, **lookups)
 
 
 class RosterEntryQuerySet(ArxSharedMemoryQuerySet):
@@ -67,10 +81,11 @@ class RosterEntryQuerySet(ArxSharedMemoryQuerySet):
 
     def for_account(self, user: AccountDB) -> RosterEntryQuerySet:
         """Active roster entries for a user account (current tenures only)."""
-        return self.filter(
-            tenures__player_data__account=user,
-            tenures__end_date__isnull=True,
-        )
+        return self.currently_played(player_data__account=user)
+
+    def currently_played(self, **tenure_lookups: object) -> RosterEntryQuerySet:
+        """Entries somebody plays now; ``tenure_lookups`` narrow that open tenure."""
+        return self.filter(open_tenure_q(**tenure_lookups))
 
     def playable_by(self, user: AccountDB) -> RosterEntryQuerySet:
         """Entries ``user`` may play: current tenures minus NPCs lent away, plus loans (#4418).
@@ -162,6 +177,9 @@ class RosterEntryManager(GuardedSharedMemoryManager):
 
     def for_account(self, user: AccountDB) -> RosterEntryQuerySet:
         return self.get_queryset().for_account(user)
+
+    def currently_played(self, **tenure_lookups: object) -> RosterEntryQuerySet:
+        return self.get_queryset().currently_played(**tenure_lookups)
 
     def playable_by(self, user: AccountDB) -> RosterEntryQuerySet:
         return self.get_queryset().playable_by(user)

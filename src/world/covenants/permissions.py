@@ -6,6 +6,7 @@ from rest_framework import permissions
 from rest_framework.request import Request
 
 from world.covenants.models import CharacterCovenantRole
+from world.roster.selectors import played_by
 
 
 class IsOwnMembership(permissions.BasePermission):
@@ -17,9 +18,7 @@ class IsOwnMembership(permissions.BasePermission):
     and not the selection. Kick and rank authority are the acting character's alone
     (``CanKickFromCovenant``, ``CanManageCovenantRanks``, #5288).
 
-    Mirrors the Slice A list-view scoping predicate exactly:
-        character_sheet__roster_entry__tenures__end_date__isnull=True
-        character_sheet__roster_entry__tenures__player_data__account=user
+    Mirrors the list-view scoping predicate exactly: ``played_by(user)``.
     """
 
     def has_object_permission(
@@ -30,13 +29,7 @@ class IsOwnMembership(permissions.BasePermission):
     ) -> bool:
         if request.user.is_staff:
             return True
-        # Walk the same chain as CharacterCovenantRoleViewSet.get_queryset:
-        #   CharacterSheet → RosterEntry → RosterTenure → PlayerData → Account
-        return CharacterCovenantRole.objects.filter(
-            pk=obj.pk,
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-            character_sheet__roster_entry__tenures__player_data__account=request.user,
-        ).exists()
+        return CharacterCovenantRole.objects.filter(played_by(request.user), pk=obj.pk).exists()
 
 
 class CanKickFromCovenant(permissions.BasePermission):

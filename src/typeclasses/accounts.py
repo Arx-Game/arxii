@@ -206,15 +206,12 @@ class Account(DefaultAccount):
         sheet that already has an active tenure, that path needs to clear
         this cache explicitly via ``account.clear_cached_properties()``.
         """
+        from world.roster.selectors import played_by
         from world.scenes.constants import PersonaType
         from world.scenes.models import Persona
 
         return list(
-            Persona.objects.filter(
-                character_sheet__roster_entry__tenures__player_data__account=self,
-                character_sheet__roster_entry__tenures__end_date__isnull=True,
-                persona_type=PersonaType.PRIMARY,
-            )
+            Persona.objects.filter(played_by(self), persona_type=PersonaType.PRIMARY)
             .values_list("id", flat=True)
             .distinct()
         )

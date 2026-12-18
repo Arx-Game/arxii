@@ -2,21 +2,11 @@
 
 from __future__ import annotations
 
-from django.db.models import Q
 from rest_framework import permissions
 from rest_framework.request import Request
 
+from world.roster.selectors import played_by
 from world.societies.models import OrganizationMembership
-
-
-def active_persona_q(user, path: str = "persona") -> Q:
-    """Return a Q object matching personas whose active tenure belongs to ``user``."""
-    return Q(
-        **{
-            f"{path}__character_sheet__roster_entry__tenures__end_date__isnull": True,
-            f"{path}__character_sheet__roster_entry__tenures__player_data__account": user,
-        }
-    )
 
 
 class IsOwnMembership(permissions.BasePermission):
@@ -35,7 +25,7 @@ class IsOwnMembership(permissions.BasePermission):
                 pk=obj.pk,
             )
             .filter(
-                active_persona_q(request.user, path="persona"),
+                played_by(request.user, "persona__character_sheet"),
             )
             .exists()
         )

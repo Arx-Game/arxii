@@ -310,10 +310,9 @@ def select_surrounded_terminal_pool(
         p.character_sheet.character.db_account is not None for p in opposing
     ) or (
         bool(opposing)
-        and RosterEntry.objects.filter(
-            character_sheet_id__in=[p.character_sheet_id for p in opposing],
-            tenures__end_date__isnull=True,
-        ).exists()
+        and RosterEntry.objects.currently_played()
+        .filter(character_sheet_id__in=[p.character_sheet_id for p in opposing])
+        .exists()
     )
     pool_name = (
         POOL_SURROUNDED_TERMINAL_PVP if opposing_pc_present else POOL_SURROUNDED_TERMINAL_ENEMY

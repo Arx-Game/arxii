@@ -29,6 +29,7 @@ from world.ceremonies.models import (
     get_ceremony_config,
 )
 from world.items.constants import MeaningSignalKind
+from world.roster.selectors import played_by
 from world.scenes.persona_display import identity_revealed_to_viewer
 
 if TYPE_CHECKING:
@@ -1013,9 +1014,8 @@ def pending_seance_offers_for_account(account: object) -> "QuerySet[SeanceManife
 
     return (
         SeanceManifestationOffer.objects.filter(
+            played_by(account, "ceremony_honoree__honoree_sheet"),
             status=SeanceOfferStatus.PENDING,
-            ceremony_honoree__honoree_sheet__roster_entry__tenures__player_data__account=account,
-            ceremony_honoree__honoree_sheet__roster_entry__tenures__end_date__isnull=True,
         )
         .select_related("ceremony_honoree__honoree_sheet", "ceremony_honoree__ceremony")
         .distinct()
@@ -1123,9 +1123,8 @@ def pending_wedding_consent_offers_for_account(
 
     return (
         WeddingConsentOffer.objects.filter(
+            played_by(account, "ceremony_honoree__honoree_sheet"),
             status=SeanceOfferStatus.PENDING,
-            ceremony_honoree__honoree_sheet__roster_entry__tenures__player_data__account=account,
-            ceremony_honoree__honoree_sheet__roster_entry__tenures__end_date__isnull=True,
         )
         .select_related("ceremony_honoree__honoree_sheet", "ceremony_honoree__ceremony")
         .distinct()

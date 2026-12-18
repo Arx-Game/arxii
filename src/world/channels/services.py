@@ -37,6 +37,7 @@ from world.channels.models import Channel, ChannelBan, ChannelMessage, ChannelSu
 from world.channels.types import ChannelError
 from world.covenants.models import Covenant
 from world.roster.models import RosterTenure
+from world.roster.selectors import current_tenure
 from world.scenes.block_services import (
     account_ids_hiding_persona,
     blocked_player_ids_for,
@@ -143,12 +144,11 @@ def _org_ids_reachable_for(account: AccountDB) -> set[int]:
     it, stopping at a covert liege (its branch is cut, as in ``_org_cascade_ids``)."""
     start = set(
         OrganizationMembership.objects.filter(
+            current_tenure("persona__character_sheet", player_data_id=account.pk),
             left_at__isnull=True,
             exiled_at__isnull=True,
             organization__is_covert=False,
             persona__persona_type=PersonaType.PRIMARY,
-            persona__character_sheet__roster_entry__tenures__player_data_id=account.pk,
-            persona__character_sheet__roster_entry__tenures__end_date__isnull=True,
         ).values_list("organization_id", flat=True)
     )
     found = set(start)

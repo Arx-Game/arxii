@@ -466,9 +466,12 @@ from world.roster.models import RosterEntry, RosterApplication, RosterTenure
 # RosterEntry manager
 RosterEntry.objects.active_rosters()                        # In active rosters
 RosterEntry.objects.available_characters()                  # Accepting applications, no current player
-RosterEntry.objects.exclude_frozen()                        # Not frozen
-RosterEntry.objects.by_roster_type("Active")                # Filter by roster name
+RosterEntry.objects.exclude_dormant()                       # Active and alive characters only
+RosterEntry.objects.by_roster_type(RosterType.ACTIVE)       # Filter by the roster's typed key
 RosterEntry.objects.exclude_characters_for_player(player)   # Exclude player's current/pending chars
+RosterEntry.objects.for_account(account)                    # Entries this account plays now
+RosterEntry.objects.currently_played()                      # Entries somebody plays now
+RosterEntry.objects.currently_played(player_data__looking_for_table=True)  # ...narrowed
 
 # RosterApplication manager
 RosterApplication.objects.pending()                         # Status = pending
@@ -482,6 +485,32 @@ RosterTenure.objects.current()                              # end_date is null
 RosterTenure.objects.ended()                                # end_date is not null
 RosterTenure.objects.for_player(player_data)                 # For specific player
 ```
+
+### Who plays a character (#5585)
+
+The walk from a character sheet through its roster entry and open tenure to the player's
+account is written in one place, `open_tenure_q` in `world/roster/managers.py`. No other
+package spells `roster_entry__tenures__...` in a lookup. A query on any other table uses the
+two filters in `world/roster/selectors.py`:
+
+```python
+from world.roster.selectors import current_tenure, played_by
+
+Persona.objects.filter(played_by(account))                    # model with a character_sheet FK
+CharacterSheet.objects.filter(played_by(account, ""))         # the sheet table itself
+CovenantRank.objects.filter(
+    played_by(account, "covenant__memberships__character_sheet"),
+    covenant__memberships__left_at__isnull=True,
+)
+BoardPost.objects.exclude(
+    current_tenure("author_persona__character_sheet", player_data_id__in=blocked_ids)
+)
+```
+
+The second argument is the lookup path from the queried table to its character sheet.
+`current_tenure` asks whether anybody plays the character now, and its keyword arguments
+narrow that same tenure. Inside a `Q` that is OR-ed with another, pass `pk__isnull=False`:
+the join becomes a left join there, and a character with no tenure would otherwise match.
 
 ---
 

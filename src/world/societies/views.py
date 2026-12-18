@@ -12,6 +12,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from world.roster.selectors import played_by
 from world.societies.filters import (
     DeedFilter,
     LegendEventFilter,
@@ -34,7 +35,7 @@ from world.societies.models import (
     OrgAppeal,
     StandingDeclaration,
 )
-from world.societies.permissions import IsOwnMembership, active_persona_q
+from world.societies.permissions import IsOwnMembership
 from world.societies.serializers import (
     DeedDetailSerializer,
     EstablishDeedInputSerializer,
@@ -133,7 +134,7 @@ class OrganizationViewSet(viewsets.ReadOnlyModelViewSet):
         if self.request.user.is_staff:
             return qs
         return qs.filter(
-            active_persona_q(self.request.user, path="memberships__persona"),
+            played_by(self.request.user, "memberships__persona__character_sheet"),
             memberships__left_at__isnull=True,
             memberships__exiled_at__isnull=True,
         ).distinct()
@@ -308,7 +309,7 @@ class OrganizationMembershipViewSet(viewsets.ReadOnlyModelViewSet):
         qs = super().get_queryset().filter(organization__covenant__isnull=True)
         if self.request.user.is_staff:
             return qs
-        return qs.filter(active_persona_q(self.request.user, path="persona"))
+        return qs.filter(played_by(self.request.user, "persona__character_sheet"))
 
 
 class OrganizationReputationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -328,7 +329,7 @@ class OrganizationReputationViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        return qs.filter(active_persona_q(self.request.user, path="persona"))
+        return qs.filter(played_by(self.request.user, "persona__character_sheet"))
 
 
 class OrganizationRankViewSet(viewsets.ReadOnlyModelViewSet):
@@ -350,7 +351,7 @@ class OrganizationRankViewSet(viewsets.ReadOnlyModelViewSet):
         if self.request.user.is_staff:
             return qs
         return qs.filter(
-            active_persona_q(self.request.user, path="organization__memberships__persona"),
+            played_by(self.request.user, "organization__memberships__persona__character_sheet"),
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         ).distinct()
@@ -376,10 +377,10 @@ class OrganizationMembershipOfferViewSet(viewsets.ReadOnlyModelViewSet):
         if self.request.user.is_staff:
             return qs
         user = self.request.user
-        owned = qs.filter(active_persona_q(user, path="from_persona"))
-        received = qs.filter(active_persona_q(user, path="to_persona"))
+        owned = qs.filter(played_by(user, "from_persona__character_sheet"))
+        received = qs.filter(played_by(user, "to_persona__character_sheet"))
         org_visible = qs.filter(
-            active_persona_q(user, path="organization__memberships__persona"),
+            played_by(user, "organization__memberships__persona__character_sheet"),
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )
@@ -526,9 +527,9 @@ class OrgAppealViewSet(
         user = self.request.user
         if user.is_staff:
             return qs
-        owned = qs.filter(active_persona_q(user, path="petitioner_persona"))
+        owned = qs.filter(played_by(user, "petitioner_persona__character_sheet"))
         org_visible = qs.filter(
-            active_persona_q(user, path="organization__memberships__persona"),
+            played_by(user, "organization__memberships__persona__character_sheet"),
             organization__memberships__left_at__isnull=True,
             organization__memberships__exiled_at__isnull=True,
         )

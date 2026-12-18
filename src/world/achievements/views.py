@@ -21,6 +21,7 @@ from world.achievements.serializers import (
     CharacterAchievementSerializer,
     PersonaTitleSerializer,
 )
+from world.roster.selectors import played_by
 from world.scenes.constants import PersonaType
 from world.scenes.persona_display import sheet_id_for_request
 from world.stories.pagination import StandardResultsSetPagination
@@ -43,10 +44,9 @@ class AchievementViewSet(ReadOnlyModelViewSet):
     def get_queryset(self):  # type: ignore[override]
         """Return active achievements visible to the requesting user."""
         qs = Achievement.objects.filter(is_active=True)
-        earned_ids = CharacterAchievement.objects.filter(
-            character_sheet__roster_entry__tenures__player_data__account=self.request.user,
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-        ).values_list("achievement_id", flat=True)
+        earned_ids = CharacterAchievement.objects.filter(played_by(self.request.user)).values_list(
+            "achievement_id", flat=True
+        )
         return qs.filter(hidden=False) | qs.filter(id__in=earned_ids)
 
     def get_serializer_class(self):  # type: ignore[override]

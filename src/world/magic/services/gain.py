@@ -47,10 +47,7 @@ Accessor reference (verified 2026-04-23 during implementation):
                                   (RosterEntry.character_sheet OneToOne,
                                    roster/models/roster_core.py:70-74)
     ORM equivalent (no prefetch):
-      CharacterSheet.objects.filter(
-          roster_entry__tenures__player_data__account=account,
-          roster_entry__tenures__end_date__isnull=True,
-      )
+      CharacterSheet.objects.filter(played_by(account, ""))
     PlayerData.get_available_characters() (evennia_extensions/models.py:103-109)
     walks this chain but returns ObjectDB characters, not CharacterSheets — caller
     must step to .item_data.sheet or use the ORM query above for sheets directly.

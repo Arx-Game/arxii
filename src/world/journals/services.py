@@ -28,6 +28,7 @@ from world.journals.constants import (
 from world.journals.models import JournalBequestGrant, JournalEntry, JournalTag, WeeklyJournalXP
 from world.journals.types import JournalError, JournalSettings
 from world.progression.services.awards import award_xp
+from world.roster.selectors import current_tenure
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -106,10 +107,7 @@ def exclude_blocked_and_muted_authors(
     )
     if not excluded_ids:
         return queryset
-    return queryset.exclude(
-        author__roster_entry__tenures__player_data_id__in=excluded_ids,
-        author__roster_entry__tenures__end_date__isnull=True,
-    )
+    return queryset.exclude(current_tenure("author", player_data_id__in=excluded_ids))
 
 
 def visible_entries_q(*, viewer_sheet: CharacterSheet | None, is_staff: bool) -> Q:
