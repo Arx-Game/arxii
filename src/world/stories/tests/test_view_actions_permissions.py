@@ -160,26 +160,28 @@ class StoryViewActionsTestCase(APITestCase):
     @suppress_permission_errors
     def test_apply_to_participate_refuses_a_character_the_account_does_not_play(self):
         """Regression for #5591. A player cannot apply as another player's character."""
-        self.client.force_authenticate(user=self.non_participant_account)
         url = reverse("story-apply-to-participate", kwargs={"pk": self.public_story.pk})
         rows_before = StoryParticipation.objects.filter(story=self.public_story).count()
         unknown_id = self.owner_character.id + 100_000
 
-        # Another player's character, an id that names nothing, and a malformed id.
-        for character_id in (self.owner_character.id, unknown_id, "\u00b2"):
-            with self.subTest(character_id=character_id):
-                data = {
-                    "character_id": character_id,
-                    "participation_level": ParticipationLevel.OPTIONAL,
-                }
-                response = self.client.post(
-                    url,
-                    json.dumps(data),
-                    content_type="application/json",
-                )
+        # Another player's character, an id that names nothing, and a malformed id. A
+        # staff account is refused like any other: it applies as a character it plays.
+        for account in (self.non_participant_account, self.staff_account):
+            self.client.force_authenticate(user=account)
+            for character_id in (self.owner_character.id, unknown_id, "\u00b2"):
+                with self.subTest(account=account.username, character_id=character_id):
+                    data = {
+                        "character_id": character_id,
+                        "participation_level": ParticipationLevel.OPTIONAL,
+                    }
+                    response = self.client.post(
+                        url,
+                        json.dumps(data),
+                        content_type="application/json",
+                    )
 
-                assert response.status_code == status.HTTP_403_FORBIDDEN
-                assert response.data["detail"] == SelectionError.user_message
+                    assert response.status_code == status.HTTP_403_FORBIDDEN
+                    assert response.data["detail"] == SelectionError.user_message
 
         assert StoryParticipation.objects.filter(story=self.public_story).count() == rows_before
 
