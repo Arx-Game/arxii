@@ -20,35 +20,15 @@ from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.round_context import get_active_round_context
 from actions.types import ActionRef, PlayerAction
-from world.combat.constants import ActionCategory, ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.constants import ActionCategory
 from world.combat.models import CombatRoundAction
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterTechniqueFactory,
     EffectTypeFactory,
     TechniqueFactory,
 )
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
-
-
-def _make_declaring_encounter_with_vitals() -> tuple:
-    """Create a DECLARING encounter, ACTIVE participant, and ALIVE CharacterVitals."""
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.DECLARING,
-        round_number=1,
-    )
-    participant = CombatParticipantFactory(
-        encounter=encounter,
-        status=ParticipantStatus.ACTIVE,
-    )
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet,
-        health=100,
-        max_health=100,
-    )
-    return encounter, participant
 
 
 def _make_no_target_technique(category: str) -> object:
@@ -81,8 +61,12 @@ class TestPassiveDispatchReadMergeWrite(django.test.TestCase):
     """Focused + passives, dispatched separately, must coexist on one merged row."""
 
     def setUp(self) -> None:
-        self.encounter, self.participant = _make_declaring_encounter_with_vitals()
-        self.sheet = self.participant.character_sheet
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant, self.sheet = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
+        )
         ctx = get_active_round_context(self.sheet)
         assert ctx is not None
         self.ctx = ctx
@@ -164,21 +148,13 @@ class TestPassiveDispatchEndToEnd(django.test.TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant, self.sheet = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
         )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        self.sheet = self.participant.character_sheet
         self.character = self.sheet.character
-        CharacterVitals.objects.create(
-            character_sheet=self.sheet,
-            health=100,
-            max_health=100,
-        )
 
     def _surfaced_technique(self, category: str) -> object:
         """A combat-usable technique the character knows.

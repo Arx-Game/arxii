@@ -26,14 +26,11 @@ from world.combat.constants import (
     ActionCategory,
     CombatManeuver,
 )
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    CombatRoundActionFactory,
-)
+from world.combat.factories import CombatParticipantFactory, CombatRoundActionFactory
 from world.combat.models import CombatRoundAction
 from world.combat.services import _try_interpose, apply_damage_to_participant
 from world.combat.services.damage.reactive_save import try_reactive_save
+from world.combat.test_helpers import make_fight
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -50,7 +47,6 @@ from world.magic.factories import (
 )
 from world.magic.models.anima import CharacterAnima
 from world.scenes.constants import RoundStatus
-from world.vitals.factories import CharacterVitalsFactory
 
 NARRATE_PATH = "world.scenes.interaction_services.narrate_privately"
 
@@ -68,9 +64,9 @@ class InterposeFatigueRisesTests(TestCase):
     """Each interpose in one round costs more fatigue than the one before."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.ward = CombatParticipantFactory(encounter=self.encounter)
-        self.guardian = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, pcs=2, opponents=0)
+        self.encounter = fight.encounter
+        self.ward, self.guardian = fight.participants
         CombatRoundActionFactory(
             participant=self.guardian,
             round_number=1,
@@ -107,22 +103,21 @@ class ReactiveSaveTests(TestCase):
     """A covenant healer softens a blow that would drop her ally, as a reaction."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
+        fight = make_fight(
+            status=RoundStatus.RESOLVING, pcs=2, opponents=0, pc_health=30, pc_max_health=100
+        )
+        self.encounter = fight.encounter
+        self.ward, self.healer = fight.participants
+        self.ward_vitals = fight.sheet.vitals
         covenant = CovenantFactory()
         self.healer_role = CovenantRoleFactory()
         CovenantRoleTechniqueSpecialtyFactory(
             covenant_role=self.healer_role, function=TechniqueFunction.MEND
         )
-
-        self.ward_vitals = CharacterVitalsFactory(health=30, max_health=100)
-        self.ward = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.ward_vitals.character_sheet
-        )
         CharacterCovenantRoleFactory(
             character_sheet=self.ward.character_sheet, covenant=covenant, engaged=True
         )
 
-        self.healer = CombatParticipantFactory(encounter=self.encounter)
         healer_sheet = self.healer.character_sheet
         CharacterCovenantRoleFactory(
             character_sheet=healer_sheet,
@@ -197,18 +192,18 @@ class ReactiveSaveQueryCountTests(TestCase):
     """
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
+        fight = make_fight(
+            status=RoundStatus.RESOLVING, pcs=2, opponents=0, pc_health=30, pc_max_health=100
+        )
+        self.encounter = fight.encounter
+        self.ward, healer = fight.participants
+        self.ward_vitals = fight.sheet.vitals
         covenant = CovenantFactory()
         role = CovenantRoleFactory()
         CovenantRoleTechniqueSpecialtyFactory(covenant_role=role, function=TechniqueFunction.MEND)
-        self.ward_vitals = CharacterVitalsFactory(health=30, max_health=100)
-        self.ward = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.ward_vitals.character_sheet
-        )
         CharacterCovenantRoleFactory(
             character_sheet=self.ward.character_sheet, covenant=covenant, engaged=True
         )
-        healer = CombatParticipantFactory(encounter=self.encounter)
         CharacterCovenantRoleFactory(
             character_sheet=healer.character_sheet,
             covenant=covenant,

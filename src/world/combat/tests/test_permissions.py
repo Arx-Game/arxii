@@ -12,6 +12,7 @@ from world.combat.permissions import (
     IsEncounterParticipant,
     IsInEncounterRoom,
 )
+from world.combat.test_helpers import make_fight
 from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
@@ -70,7 +71,6 @@ class IsEncounterParticipantTest(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.permission = IsEncounterParticipant()
-        encounter = CombatEncounterFactory()
 
         # Create a character with roster entry linked to an account
         cls.account = AccountFactory()
@@ -80,11 +80,7 @@ class IsEncounterParticipantTest(TestCase):
             roster_entry__character_sheet__character=cls.character,
             player_data__account=cls.account,
         )
-        CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=cls.sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        encounter = make_fight(pcs=[cls.sheet], opponents=0).encounter
         # Load with prefetch so participants_cached is populated
         from django.db.models import Prefetch
 

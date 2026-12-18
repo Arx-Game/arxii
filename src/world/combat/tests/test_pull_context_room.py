@@ -8,10 +8,9 @@ from django.test import TestCase, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatPull
 from world.combat.pull_helpers import commit_combat_pull
+from world.combat.test_helpers import make_fight
 from world.magic.constants import SanctumSlotKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -26,7 +25,6 @@ from world.magic.services.pull_applicability import PullActionContext, compute_t
 from world.magic.types.pull import CastPullDeclaration
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
-from world.scenes.constants import RoundStatus
 
 
 class SanctumThreadInAFightTests(TestCase):
@@ -35,12 +33,8 @@ class SanctumThreadInAFightTests(TestCase):
         cls.sheet = CharacterSheetFactory()
         cls.resonance = ResonanceFactory()
         cls.technique = TechniqueFactory()
-        cls.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(pcs=[cls.sheet], opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         CharacterResonanceFactory(character_sheet=cls.sheet, resonance=cls.resonance, balance=10)
         CharacterAnimaFactory(character=cls.sheet, current=10, maximum=20)
         ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)

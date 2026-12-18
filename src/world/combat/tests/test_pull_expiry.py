@@ -16,16 +16,10 @@ from __future__ import annotations
 from django.db import transaction
 from django.test import TestCase
 
-from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-    CombatPullFactory,
-    CombatPullResolvedEffectFactory,
-)
+from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
 from world.combat.models import CombatPull, CombatPullResolvedEffect
 from world.combat.services import begin_declaration_phase, expire_pulls_for_round
+from world.combat.test_helpers import make_fight
 from world.magic.constants import EffectKind, VitalBonusTarget
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
@@ -35,18 +29,8 @@ class ExpirePullsForRoundTests(TestCase):
     """Direct tests on expire_pulls_for_round (no round advance)."""
 
     def test_stale_pulls_deleted(self) -> None:
-        sheet = CharacterSheetFactory()
-        encounter = CombatEncounterFactory(round_number=3)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=100,
-            max_health=100,
-            base_max_health=100,
-        )
+        fight = make_fight(opponents=0, round_number=3)
+        encounter, participant = fight.encounter, fight.participant
         # Stale: round 2 vs encounter round 3.
         stale_pull = CombatPullFactory(
             participant=participant,
@@ -66,18 +50,8 @@ class ExpirePullsForRoundTests(TestCase):
         self.assertTrue(CombatPull.objects.filter(pk=fresh_pull.pk).exists())
 
     def test_cascaded_resolved_effects_deleted(self) -> None:
-        sheet = CharacterSheetFactory()
-        encounter = CombatEncounterFactory(round_number=2)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=100,
-            max_health=100,
-            base_max_health=100,
-        )
+        fight = make_fight(opponents=0, round_number=2)
+        encounter, participant = fight.encounter, fight.participant
         stale_pull = CombatPullFactory(
             participant=participant,
             encounter=encounter,
@@ -99,14 +73,10 @@ class ExpirePullsForRoundTests(TestCase):
           - Character took 25 damage → current=95.
           - Pull expires on round advance → max back to 100, current stays 95.
         """
-        sheet = CharacterSheetFactory()
-        encounter = CombatEncounterFactory(round_number=2)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
+        fight = make_fight(opponents=0, round_number=2, pc_health=None)
+        encounter, participant = fight.encounter, fight.participant
         vitals = CharacterVitals.objects.create(
-            character_sheet=sheet,
+            character_sheet=fight.sheet,
             health=95,
             max_health=120,  # stale bolstered value.
             base_max_health=100,
@@ -134,18 +104,8 @@ class ExpirePullsForRoundTests(TestCase):
 
     def test_no_stale_pulls_is_noop(self) -> None:
         """Zero stale rows → nothing deleted, no recompute, no crash."""
-        sheet = CharacterSheetFactory()
-        encounter = CombatEncounterFactory(round_number=3)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=100,
-            max_health=100,
-            base_max_health=100,
-        )
+        fight = make_fight(opponents=0, round_number=3)
+        encounter, participant = fight.encounter, fight.participant
         # Only a fresh pull — nothing to expire.
         fresh = CombatPullFactory(
             participant=participant,
@@ -159,17 +119,10 @@ class ExpirePullsForRoundTests(TestCase):
 
     def test_expiry_scoped_to_this_encounter(self) -> None:
         """Stale pulls in a different encounter are NOT deleted."""
-        sheet = CharacterSheetFactory()
-        enc1 = CombatEncounterFactory(round_number=3)
-        enc2 = CombatEncounterFactory(round_number=3)
-        p1 = CombatParticipantFactory(encounter=enc1, character_sheet=sheet)
-        p2 = CombatParticipantFactory(encounter=enc2, character_sheet=sheet)
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=100,
-            max_health=100,
-            base_max_health=100,
-        )
+        fight1 = make_fight(opponents=0, round_number=3)
+        fight2 = make_fight(pcs=fight1.sheets, opponents=0, round_number=3)
+        enc1, p1 = fight1.encounter, fight1.participant
+        enc2, p2 = fight2.encounter, fight2.participant
         enc1_stale = CombatPullFactory(
             participant=p1,
             encounter=enc1,
@@ -192,23 +145,9 @@ class BeginDeclarationPhaseExpiryTests(TestCase):
     """begin_declaration_phase must call expire_pulls_for_round after advancing."""
 
     def test_round_advance_expires_stale_pulls(self) -> None:
-        sheet = CharacterSheetFactory()
-        encounter = CombatEncounterFactory(
-            round_number=2,
-            status=RoundStatus.BETWEEN_ROUNDS,
-        )
         # begin_declaration_phase requires at least one active opponent.
-        CombatOpponentFactory(encounter=encounter)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=100,
-            max_health=100,
-            base_max_health=100,
-        )
+        fight = make_fight(round_number=2, status=RoundStatus.BETWEEN_ROUNDS)
+        encounter, participant = fight.encounter, fight.participant
         # Stale pull (round 2) — after advance round becomes 3, so this is stale.
         stale_pull = CombatPullFactory(
             participant=participant,

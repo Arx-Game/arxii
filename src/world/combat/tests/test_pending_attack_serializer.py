@@ -5,15 +5,10 @@ from drf_spectacular.drainage import get_override
 from rest_framework.serializers import ListSerializer
 
 from world.combat.constants import WINDUP_FIZZLE_DOWNGRADES
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-    ThreatPoolEntryFactory,
-    ThreatPoolFactory,
-)
+from world.combat.factories import ThreatPoolEntryFactory, ThreatPoolFactory
 from world.combat.models import PendingOpponentAttack
 from world.combat.serializers import EncounterDetailSerializer
+from world.combat.test_helpers import make_fight
 
 
 def _serialize(encounter: object) -> dict:
@@ -26,11 +21,10 @@ def _serialize(encounter: object) -> dict:
 
 class PendingAttackSerializerTests(TestCase):
     def setUp(self) -> None:
-        self.enc = CombatEncounterFactory(round_number=2)
         pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=2)
-        self.opp = CombatOpponentFactory(encounter=self.enc, threat_pool=pool, name="Ogre")
-        self.part = CombatParticipantFactory(encounter=self.enc)
+        fight = make_fight(round_number=2, opponent_fields={"threat_pool": pool, "name": "Ogre"})
+        self.enc, self.opp, self.part = fight.encounter, fight.opponent, fight.participant
 
     def _pending(self, **overrides: object) -> PendingOpponentAttack:
         fields = {

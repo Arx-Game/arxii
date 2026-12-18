@@ -10,7 +10,6 @@ from django.test import TestCase
 
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     ComboDefinitionFactory,
@@ -25,7 +24,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.conditions.models import ConditionInstance, ConditionResistanceModifier
 from world.distinctions.factories import DistinctionEffectFactory
@@ -47,13 +46,12 @@ from world.mechanics.factories import (
     ModifierCategoryFactory,
     ModifierTargetFactory,
 )
-from world.scenes.constants import RoundStatus
 
 
 class ApplyPassiveTechniqueSelfBuffTest(TestCase):
     def setUp(self):
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.tech = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
             technique=self.tech,
@@ -85,8 +83,8 @@ class ApplyPassiveTechniqueDurationBonusTest(TestCase):
     severity). Read straight after ``_apply_passive_technique``, before any round ticks."""
 
     def setUp(self):
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.tech = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
             technique=self.tech,
@@ -133,9 +131,12 @@ class ApplyPassiveTechniqueDurationBonusTest(TestCase):
 
 class ApplyPassiveTechniqueComboOpeningTest(TestCase):
     def setUp(self):
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
+        fight = make_fight()
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
+        )
         self.tech = TechniqueFactory(
             action_category="physical",
             intensity=4,
@@ -159,19 +160,12 @@ class ResolveRoundAppliesPassiveTest(TestCase):
     """
 
     def setUp(self):
-        from world.vitals.models import CharacterVitals
-
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight()
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
         )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
 
         self.passive = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
@@ -280,18 +274,8 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
 
     def _build_round(self, *, with_passive: bool):
         """Build an identical encounter; declare the defensive passive iff asked."""
-        from world.vitals.models import CharacterVitals
-
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = CombatParticipantFactory(encounter=encounter)
-        CharacterVitals.objects.create(
-            character_sheet=participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
+        fight = make_fight(opponents=0)
+        encounter, participant = fight.encounter, fight.participant
 
         # Fixed-damage, fixed-type NPC attack targeting the PC.
         pool = ThreatPoolFactory()
@@ -361,20 +345,13 @@ class ComboOpeningPassiveUnlocksGatedComboTest(TestCase):
     """
 
     def setUp(self):
-        from world.vitals.models import CharacterVitals
-
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet,
-            health=100,
-            max_health=100,
+        fight = make_fight()
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
         )
         # Active opponent starts with zero probing (factory/model default ACTIVE).
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.assertEqual(self.opponent.probing_current, 0)
 
         # Round-1 passive: a bare technique carrying combo-opening probing (no

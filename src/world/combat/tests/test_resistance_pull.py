@@ -25,7 +25,7 @@ from world.combat.factories import (
     CombatPullResolvedEffectFactory,
 )
 from world.combat.models import CombatPull, CombatPullResolvedEffect
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
@@ -56,12 +56,13 @@ class ActivePullResistanceReaderTests(TestCase):
     """``active_pull_resistance`` sums matching RESISTANCE snapshots."""
 
     def setUp(self) -> None:
-        self.sheet = CharacterSheetFactory()
-        self.fire = DamageTypeFactory(name="Fire")
-        self.encounter = CombatEncounterFactory(round_number=1)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
+        fight = make_fight(opponents=0)
+        self.sheet, self.encounter, self.participant = (
+            fight.sheet,
+            fight.encounter,
+            fight.participant,
         )
+        self.fire = DamageTypeFactory(name="Fire")
         self.pull = CombatPullFactory(
             participant=self.participant, encounter=self.encounter, round_number=1
         )
@@ -177,15 +178,14 @@ class PulledResistanceDamagePathTests(TestCase):
 
     def setUp(self) -> None:
         seed_damage_levels()
-        self.sheet = CharacterSheetFactory()
+        fight = make_fight(opponents=0)
+        self.sheet, self.encounter, self.participant = (
+            fight.sheet,
+            fight.encounter,
+            fight.participant,
+        )
+        self.vitals = self.sheet.vitals
         self.fire = DamageTypeFactory(name="Fire")
-        self.encounter = CombatEncounterFactory(round_number=1)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
-        self.vitals = CharacterVitals.objects.create(
-            character_sheet=self.sheet, health=100, max_health=100, base_max_health=100
-        )
         character = self.sheet.character
         character.location = self.encounter.room
         character.save()

@@ -11,8 +11,7 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition
 from world.magic.factories import AudereThresholdFactory
@@ -31,10 +30,7 @@ class PayloadConditionsStayFreshTests(TestCase):
         )
         audere = ConditionTemplateFactory(name="Breakthrough", is_visible_to_others=True)
         AudereThresholdFactory(audere_condition=audere)
-        encounter = CombatEncounterFactory(scene=SceneFactory())
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-        )
+        encounter = make_fight(pcs=[sheet], opponents=0, scene=SceneFactory()).encounter
         client = APIClient()
         client.force_authenticate(user=account)
         url = f"/api/combat/{encounter.pk}/"

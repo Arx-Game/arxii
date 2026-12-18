@@ -36,13 +36,12 @@ from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import apply_damage_to_participant, resolve_npc_attack
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -50,7 +49,6 @@ from world.conditions.factories import (
 )
 from world.conditions.services import remove_condition
 from world.mechanics.factories import DeathDeferredPropertyFactory
-from world.vitals.models import CharacterVitals
 
 # ---------------------------------------------------------------------------
 # Module-level helpers
@@ -93,19 +91,11 @@ def _make_set_amount_flow(new_amount: int):
 
 def _participant_with_vitals(health: int = 100, max_health: int = 100, room=None):
     """Return (participant, vitals) with a character placed in a room."""
-    participant = CombatParticipantFactory()
-    character = participant.character_sheet.character
+    fight = make_fight(opponents=0, pc_health=health, pc_max_health=max_health)
     if room is None:
         room = _create_room()
-    character.location = room
-    vitals, _ = CharacterVitals.objects.get_or_create(
-        character_sheet=participant.character_sheet,
-        defaults={"health": health, "max_health": max_health},
-    )
-    vitals.health = health
-    vitals.max_health = max_health
-    vitals.save()
-    return participant, vitals
+    fight.sheet.character.location = room
+    return fight.participant, fight.sheet.vitals
 
 
 # ---------------------------------------------------------------------------

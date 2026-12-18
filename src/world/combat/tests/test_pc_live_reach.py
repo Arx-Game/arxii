@@ -14,23 +14,17 @@ from evennia.objects.models import ObjectDB
 from actions.constants import ActionTargetType
 from actions.factories import ActionTemplateFactory
 from world.areas.positioning.services import connect_positions, create_position, place_in_position
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueDamageProfileFactory,
@@ -38,9 +32,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterAnima
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import RoundStatus
 from world.scenes.models import Interaction
-from world.vitals.models import CharacterVitals
 
 FIZZLE_SUFFIX = "'s strike finds no one in reach."
 
@@ -61,18 +53,17 @@ class PcLiveReachTests(TestCase):
         seed_damage_levels()
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(opponents=0, pc_anima=20)
+        self.encounter, self.participant, self.sheet = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
+        )
         self.room = self.encounter.room
         self.pos_a = create_position(self.room, "live_reach_a")
         self.pos_b = create_position(self.room, "live_reach_b")
         connect_positions(self.pos_a, self.pos_b, is_passable=True)
 
-        self.sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=self.sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=self.sheet)
         self.caster = self.sheet.character
         self.caster.move_to(self.room, quiet=True)
