@@ -1496,7 +1496,7 @@ def _probe_condition_percent_targets_linked() -> ProbeResult:
     """Every condition percent target names its condition (#5381).
 
     Consumer: `world/conditions/services.py _get_condition_percent_modifier()`. A target
-    in the condition build rate, control or penalty category is found by its
+    in the condition build rate, control, fade or penalty category is found by its
     `target_condition` link, never by its name. A target with no link reaches no
     condition, so the card that grants a percent on it changes nothing.
     """
@@ -7195,7 +7195,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.REQUIRED,
             consumer="world/conditions/services.py _get_condition_percent_modifier()",
             consequence=(
-                "A card's build rate, control or penalty percent on a condition changes "
+                "A card's build rate, control, fade or penalty percent on a condition changes "
                 "nothing: its target names no condition, so no rule finds it."
             ),
             probe=CustomProbe(fn=_probe_condition_percent_targets_linked),

@@ -424,16 +424,17 @@ seam: a permanent condition (e.g. a species benefit condition, see
 "math, not a boolean," per ADR-0073's tenet extended to the condition-application
 axis.
 
-### A card's percent on a condition (#5381, ADR-5381-B, ADR-5381-C) [BUILT & WIRED]
+### A card's percent on a condition (#5381, #5579, ADR-5381-B, ADR-5381-C) [BUILT & WIRED]
 
-A card can change two things about one condition for the character who holds the card:
-how fast the condition builds, and how hard its check penalties land. Both are percentage
-points, and percentages from several cards add before anything is scaled.
+A card can change three things about one condition for the character who holds the card:
+how fast the condition builds, how hard its check penalties land, and how fast it fades
+(#5579). All are percentage points, and percentages from several cards add before
+anything is scaled.
 
 **The lever names its condition by a link.** A lever is a `ModifierTarget` in one of the
-three condition percent categories (`CONDITION_PERCENT_CATEGORY_NAMES` in
+four condition percent categories (`CONDITION_PERCENT_CATEGORY_NAMES` in
 `world/mechanics/constants.py`: `condition_intensity_percent` for the build rate,
-`condition_penalty_percent`, `condition_control_percent`) whose `target_condition` FK is
+`condition_penalty_percent`, `condition_fade_percent`, `condition_control_percent`) whose `target_condition` FK is
 the `ConditionTemplate`. The target's name plays no part, so renaming a condition keeps
 its lever. A condition has at most one target in each category (a partial unique
 constraint), `clean()` requires the link in these categories and refuses it in every
@@ -470,6 +471,22 @@ scaled: the first corruption instance and the Soul Tether Active instance (creat
 directly), Frailty's later growth with age (`world/vitals/aging.py`; its first
 application goes through `apply_condition` and is scaled), and each step of a fall
 (`world/areas/positioning/plummet.py`).
+
+**Fade rate (#5579).** `_passive_fade(target, condition, amount)` scales what the daily
+fade job takes off a condition by the bearer's total on the condition's
+`condition_fade_percent` target. `decay_all_conditions_tick` (the `conditions.decay_daily`
+job, every 24 real hours) is its one caller: the job scales the condition's
+`passive_decay_per_day` and then calls `decay_condition_severity` with the result. The
+arithmetic is the build rate's (`decay_at_fade_rate` calls `severity_at_build_rate`), so
++100 doubles the daily amount, the result rounds up, and only a total of -100 or lower
+takes it to 0. At 0 the job leaves the instance alone and counts it in
+`DecayTickSummary.fade_held`, so the condition never fades on that bearer: Somehow Always
+Spotless is one authored row of -100 on Spotless's fade target. A condition that fades by
+1 a day still fades by 1 at -50, since the share rounds up. `decay_condition_severity`
+itself never reads the fade rate, so a rally, a struggle, a treatment, anima recovery, a
+pact or a place's stage reduces the condition as before, and a condition that runs out on
+a timer (`expires_at`) is not held either. A bearer with no character sheet has no cards
+and fades at the full amount.
 
 **The stage of a first application.** `apply_condition` starts a new instance of a
 staged condition at its first stage whatever the severity. `advance_condition_severity`

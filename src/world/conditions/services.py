@@ -124,6 +124,7 @@ from world.conditions.types import (
 from world.game_clock.services import get_ic_now
 from world.mechanics.constants import (
     CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+    CONDITION_FADE_PERCENT_CATEGORY_NAME,
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
     CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
 )
@@ -4842,6 +4843,30 @@ def get_condition_penalty_percent_modifier(
     )
 
 
+def get_condition_fade_percent_modifier(
+    character_sheet: "CharacterSheet",
+    condition: ConditionTemplate,
+) -> int:
+    """
+    Get percentage modifier to how fast a condition fades on a character (#5579).
+
+    The ``condition_fade_percent`` category. What the daily fade job takes off the
+    condition's severity is scaled by it (``_passive_fade``): +100 doubles the daily
+    amount, and a total of -100 or lower means the job takes nothing, so the condition
+    never fades on the character. Nothing else that reduces a condition reads it.
+
+    Args:
+        character_sheet: The character whose modifiers are read
+        condition: The condition the percent is for
+
+    Returns:
+        Total percentage modifier (e.g., -100 for a character the condition never fades on)
+    """
+    return _get_condition_percent_modifier(
+        character_sheet, CONDITION_FADE_PERCENT_CATEGORY_NAME, condition
+    )
+
+
 def _built_severity(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM - any bearer; only one with a sheet has levers
     condition: ConditionTemplate,
@@ -4877,6 +4902,35 @@ def severity_at_build_rate(amount: int, percent: int) -> int:
     if percent == 0:
         return amount
     return max(0, _landed_severity(amount, 100 + percent))
+
+
+def _passive_fade(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - any bearer; only one with a sheet has levers
+    condition: ConditionTemplate,
+    amount: int,
+) -> int:
+    """``amount`` of daily fade as the bearer's fade rate leaves it (#5579).
+
+    The one place the fade rate is applied, and ``decay_all_conditions_tick`` is its one
+    caller. ``decay_condition_severity`` never reads it: a rally, a struggle, a treatment
+    or a cure reduces a condition on purpose, and a card that slows the fade does not
+    slow those. An ``amount`` of 0 or less is returned untouched.
+    """
+    if amount <= 0:
+        return amount
+    percent = _bearer_condition_percent(target, CONDITION_FADE_PERCENT_CATEGORY_NAME, condition)
+    return decay_at_fade_rate(amount, percent)
+
+
+def decay_at_fade_rate(amount: int, percent: int) -> int:
+    """A positive daily fade of ``amount`` at a fade rate of ``percent`` more or less (#5579).
+
+    The arithmetic of ``severity_at_build_rate``, so the two rates read the same way:
+    percentages add, the result rounds up, and only a total of -100 or lower takes the
+    fade to 0. A condition that fades by 1 a day therefore still fades by 1 at -50; a
+    slower fade shows only on a condition whose daily amount is large enough to share.
+    """
+    return severity_at_build_rate(amount, percent)
 
 
 # =============================================================================
@@ -5317,6 +5371,11 @@ def decay_all_conditions_tick() -> DecayTickSummary:
     - instances whose template sets passive_decay_blocked_in_engagement=True
       and whose target is an engaged character
     - instances where severity exceeds passive_decay_max_severity
+    - instances whose bearer's fade rate for the condition takes the daily amount to 0
+      (#5579, ``_passive_fade``): a card at -100 on that condition's fade rate
+
+    The daily amount is scaled by the bearer's fade rate before it is taken. A condition
+    with no fade target authored is not looked up for any bearer.
     """
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
 
@@ -5324,6 +5383,7 @@ def decay_all_conditions_tick() -> DecayTickSummary:
     ticked = 0
     engagement_blocked = 0
     severity_gated = 0
+    fade_held = 0
 
     instances = list(
         ConditionInstance.objects.filter(
@@ -5363,7 +5423,11 @@ def decay_all_conditions_tick() -> DecayTickSummary:
         ):
             severity_gated += 1
             continue
-        decay_condition_severity(instance, cond.passive_decay_per_day)
+        amount = _passive_fade(instance.target, cond, cond.passive_decay_per_day)
+        if amount <= 0:
+            fade_held += 1
+            continue
+        decay_condition_severity(instance, amount)
         ticked += 1
 
     # Process NPC break-free attempts alongside decay (#2706).
@@ -5374,6 +5438,7 @@ def decay_all_conditions_tick() -> DecayTickSummary:
         ticked=ticked,
         engagement_blocked=engagement_blocked,
         severity_gated=severity_gated,
+        fade_held=fade_held,
     )
 
 

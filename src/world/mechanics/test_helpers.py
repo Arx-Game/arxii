@@ -69,6 +69,6 @@ def condition_percent_target(category_name: str, condition: ConditionTemplate) -
 def grant_condition_percent(
     sheet: CharacterSheet, category_name: str, condition: ConditionTemplate, value: int
 ) -> CharacterModifier:
-    """Give ``sheet`` a card worth ``value`` percent on ``condition`` in one of the three
-    condition percent categories (#5381): build rate, control or penalty."""
+    """Give ``sheet`` a card worth ``value`` percent on ``condition`` in one of the four
+    condition percent categories (#5381, #5579): build rate, control, fade or penalty."""
     return _grant_on_target(sheet, condition_percent_target(category_name, condition), value)

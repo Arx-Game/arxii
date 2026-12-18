@@ -374,6 +374,9 @@ class DecayTickSummary:
     ticked: int
     engagement_blocked: int
     severity_gated: int
+    #: Instances the job left alone because the bearer's fade rate for the condition
+    #: took the daily amount to 0 (#5579).
+    fade_held: int = 0
 
 
 @dataclass

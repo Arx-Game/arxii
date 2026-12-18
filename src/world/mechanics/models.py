@@ -391,10 +391,11 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "Off: it counts only at the checks its other scope columns name."
         ),
     )
-    # #5381: a target in one of the three condition percent categories (build rate,
-    # control, penalty) names the condition its percent is for. A link, not a match on
+    # #5381: a target in one of the four condition percent categories (build rate,
+    # control, penalty, and fade rate since #5579) names the condition its percent is
+    # for. A link, not a match on
     # the target's name, so a renamed condition keeps its lever (#3676's lesson). A plain
-    # FK, not one-to-one: a condition has one target in each of the three categories (the
+    # FK, not one-to-one: a condition has one target in each of the four categories (the
     # partial unique constraint below). SET_NULL, like the typed links above: a target
     # that names no condition reaches no condition, so clearing the link switches the
     # lever off and never widens it, and deleting a condition never deletes a card's row.
@@ -405,8 +406,8 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         related_name="percent_modifier_targets",
         help_text=(
-            "The condition this percent applies to (the condition build rate, control "
-            "and penalty categories only)."
+            "The condition this percent applies to (the condition build rate, control, "
+            "fade and penalty categories only)."
         ),
     )
     # See TECH_DEBT.md §"Future Target FKs" for the categories still without a typed link.
@@ -513,7 +514,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 name="unique_modifier_target_category_scope_check_type",
             ),
             # One target per (condition percent category, condition) (#5381). "Only in
-            # the three condition percent categories" is held by clean(): a constraint
+            # the four condition percent categories" is held by clean(): a constraint
             # cannot read the category's name.
             models.UniqueConstraint(
                 fields=["category", "target_condition"],
@@ -734,7 +735,10 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         without it changes nothing for anyone."""
         if self.category.name not in CONDITION_PERCENT_CATEGORY_NAMES:
             if self.target_condition_id is not None:
-                msg = "Only a condition build rate, control or penalty target names a condition."
+                msg = (
+                    "Only a condition build rate, control, fade or penalty target names a "
+                    "condition."
+                )
                 raise ValidationError({"target_condition": msg})
             return
         if self.target_condition_id is None:

@@ -11,6 +11,11 @@ The maintainer's rules, from the issue:
     "A card's smaller penalty for a condition" (the ledger row for High Functioning Addict
     and Hubris).
 
+    #5579: "A card that gives -100 on Spotless's fade rate keeps Spotless on its holder.
+    A card that gives +100 on a condition's fade rate makes that condition fade twice as
+    fast." and "The scaled amount rounds up, as the build rate does, so only a total of
+    -100 or lower stops the fade."
+
 Percentages add before they scale. The statements below are those sentences; none is read
 back from the code. The arithmetic is pure, so nothing here touches the database.
 """
@@ -20,7 +25,7 @@ from __future__ import annotations
 from django.test import SimpleTestCase
 from hypothesis import example, given, strategies as st
 
-from world.conditions.services import severity_at_build_rate
+from world.conditions.services import decay_at_fade_rate, severity_at_build_rate
 from world.mechanics.levers import scale_by_percent
 
 #: A gain of severity: a single point up to a large jump.
@@ -59,6 +64,40 @@ class BuildRateProperties(SimpleTestCase):
         exact_hundredths = gain * (100 + percent)
         self.assertGreaterEqual(landed * 100, exact_hundredths)
         self.assertLess(landed * 100, exact_hundredths + 100)
+
+
+#: What the daily fade job takes off a condition for a bearer with no card.
+daily_fades = st.integers(1, 100)
+
+
+class FadeRateProperties(SimpleTestCase):
+    @given(daily_fades, st.integers(-400, -100))
+    @example(1, -100)
+    def test_a_total_of_minus_100_or_lower_never_fades(self, fade: int, percent: int) -> None:
+        self.assertEqual(decay_at_fade_rate(fade, percent), 0)
+
+    @given(daily_fades, st.integers(-99, 400))
+    @example(1, -99)
+    def test_any_rate_above_minus_100_still_fades(self, fade: int, percent: int) -> None:
+        """Only -100 or lower stops the fade: a slower fade takes at least a point a day."""
+        self.assertGreaterEqual(decay_at_fade_rate(fade, percent), 1)
+
+    @given(daily_fades)
+    def test_plus_100_is_twice_as_fast_and_no_card_changes_nothing(self, fade: int) -> None:
+        self.assertEqual(decay_at_fade_rate(fade, 100), 2 * fade)
+        self.assertEqual(decay_at_fade_rate(fade, 0), fade)
+
+    @given(daily_fades, percents, percents)
+    def test_a_higher_rate_never_fades_less(self, fade: int, one: int, other: int) -> None:
+        low, high = sorted((one, other))
+        self.assertLessEqual(decay_at_fade_rate(fade, low), decay_at_fade_rate(fade, high))
+
+    @given(daily_fades, st.integers(-99, 400))
+    def test_the_fade_is_the_exact_share_rounded_up(self, fade: int, percent: int) -> None:
+        taken = decay_at_fade_rate(fade, percent)
+        exact_hundredths = fade * (100 + percent)
+        self.assertGreaterEqual(taken * 100, exact_hundredths)
+        self.assertLess(taken * 100, exact_hundredths + 100)
 
 
 def scaled_check_penalty(penalty: int, percent: int) -> int:

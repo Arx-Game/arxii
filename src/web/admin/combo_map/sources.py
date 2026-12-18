@@ -115,6 +115,7 @@ from world.magic.models.techniques import (
 from world.magic.specialization.models import TechniqueVariantAppliedCondition
 from world.mechanics.constants import (
     CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+    CONDITION_FADE_PERCENT_CATEGORY_NAME,
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
     CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
 )
@@ -250,7 +251,8 @@ def _crashout_where(row: Any) -> str:
 #: What a holder's percent on a condition percent target does to the condition, by the
 #: target's category (#5381). Read off ``world.conditions.services``: the build rate is
 #: applied in ``_built_severity``, the penalty percent in ``_check_modifier_for_target``,
-#: and nothing calls ``get_condition_control_percent_modifier`` yet.
+#: the fade rate in ``decay_all_conditions_tick`` (#5579), and nothing calls
+#: ``get_condition_control_percent_modifier`` yet.
 _CONDITION_PERCENT_DOES = {
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME: (
         "build rate: scales every gain of it on a character with a modifier on this "
@@ -259,6 +261,10 @@ _CONDITION_PERCENT_DOES = {
     CONDITION_PENALTY_PERCENT_CATEGORY_NAME: (
         "penalty percent: scales each check penalty it gives a bearer with a modifier on "
         "this target"
+    ),
+    CONDITION_FADE_PERCENT_CATEGORY_NAME: (
+        "fade rate: scales what the daily fade takes off it on a bearer with a modifier "
+        "on this target; at -100 percent or lower it never fades"
     ),
     CONDITION_CONTROL_PERCENT_CATEGORY_NAME: (
         "control percent: totalled for a character with a modifier on this target; no "

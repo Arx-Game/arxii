@@ -16,10 +16,21 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.conditions.services import decay_all_conditions_tick
+from world.mechanics.constants import CONDITION_FADE_PERCENT_CATEGORY_NAME
 from world.mechanics.factories import CharacterEngagementFactory
+from world.mechanics.models import ModifierTarget
 
 
 class DecayAllConditionsTickTests(TestCase):
+    def setUp(self) -> None:
+        # The tick asks the cached lever map whether a condition has a fade target
+        # (#5579). The map is built once per process with one query, so whether a tick
+        # pays for it depends on what ran before. Build it here, so that the query
+        # counts below are the tick's own.
+        ModifierTarget.clear_trait_cache()
+        self.addCleanup(ModifierTarget.clear_trait_cache)
+        ModifierTarget.get_for_condition(CONDITION_FADE_PERCENT_CATEGORY_NAME, 0)
+
     def test_only_opt_in_subset_ticks(self):
         opt_in = ConditionTemplateFactory(passive_decay_per_day=1)
         opt_in_stage = ConditionStageFactory(condition=opt_in, severity_threshold=1)

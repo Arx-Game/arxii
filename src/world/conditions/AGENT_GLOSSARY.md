@@ -196,6 +196,14 @@ character one a condition never lands on while "Everything is math" stays true.
 _Avoid_: immunity flag, resistance (that is damage types), intensity (that is combat's
 per-round number above).
 
+**Fade rate** (#5579):
+A character's percent on how fast one condition fades on her: the total of her modifiers on
+the `condition_fade_percent` target linked to that condition. It scales what the daily fade
+job (`decay_all_conditions_tick`) takes off the condition's severity, rounding up, and
+nothing else that reduces a condition reads it. A total of -100 or lower means the job takes
+nothing, so the condition never fades on her.
+_Avoid_: permanent flag, duration override, decay immunity.
+
 **Penalty percent** (#5381):
 A character's percent on the check penalties one condition gives her: the total on the
 `condition_penalty_percent` target linked to that condition. -50 halves each penalty, -100 or

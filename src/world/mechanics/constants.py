@@ -232,20 +232,26 @@ SELF_TEACHING_CATEGORY_NAME = "self_teaching"
 SELF_TEACHING_TARGET_NAME = "self_teaching"
 # Condition percents (#5381). Each category holds one target for each condition a card
 # moves, and the target names its condition through ``ModifierTarget.target_condition``
-# (a link, never the target's name, so renaming a condition keeps its lever). All three
+# (a link, never the target's name, so renaming a condition keeps its lever). All four
 # are percentage points and percentages add. Build rate scales every amount of severity
 # the condition gains on the character (``apply_condition``, ``bulk_apply_conditions`` and
 # ``advance_condition_severity`` in ``world.conditions.services``); a total of -100 or
 # lower means the condition gains nothing, so it never lands. Penalty scales each check
-# penalty the condition gives its bearer (``_check_modifier_for_target``). Control has a
-# reader (``get_condition_control_percent_modifier``) that no rule calls yet. These are not
-# in ``LEVER_TARGETS``: staff name each target, as they do a favor target for a being.
+# penalty the condition gives its bearer (``_check_modifier_for_target``). Fade rate
+# (#5579) scales what the daily fade job takes off the condition's severity
+# (``decay_all_conditions_tick`` and nothing else: a rally, a treatment or a cure is not
+# a fade); a total of -100 or lower means the job takes nothing, so the condition never
+# fades on that bearer. Control has a reader (``get_condition_control_percent_modifier``)
+# that no rule calls yet. These are not in ``LEVER_TARGETS``: staff name each target, as
+# they do a favor target for a being.
 CONDITION_CONTROL_PERCENT_CATEGORY_NAME = "condition_control_percent"
+CONDITION_FADE_PERCENT_CATEGORY_NAME = "condition_fade_percent"
 CONDITION_INTENSITY_PERCENT_CATEGORY_NAME = "condition_intensity_percent"
 CONDITION_PENALTY_PERCENT_CATEGORY_NAME = "condition_penalty_percent"
 CONDITION_PERCENT_CATEGORY_NAMES: frozenset[str] = frozenset(
     {
         CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+        CONDITION_FADE_PERCENT_CATEGORY_NAME,
         CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
         CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
     }
