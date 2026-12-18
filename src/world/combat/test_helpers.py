@@ -1,11 +1,117 @@
-"""Test-only helpers for the combat damage pipeline (#5424). NOT a production code path."""
+"""Test-only helpers for combat. NOT a production code path.
+
+``make_fight`` is where a combat test starts: it builds a fight in progress, and a test
+changes the one thing it is about. Add a default here before adding a private setup helper
+to a test file (#5584).
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CombatParticipantFactory,
+)
+from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
     from world.combat.services import CombatTechniqueResolver
+
+
+@dataclass
+class Fight:
+    """A fight in progress, as ``make_fight`` built it.
+
+    The room and the scene are ``encounter.room`` and ``encounter.scene``. A class that builds
+    its fight in ``setUpTestData`` keeps primary keys on the class, never this object (see
+    "Many rules on one situation" in ``docs/testing/README.md``).
+    """
+
+    encounter: CombatEncounter
+    participants: list[CombatParticipant]
+    opponents: list[CombatOpponent]
+
+    @property
+    def participant(self) -> CombatParticipant:
+        """The first player character's seat in the fight."""
+        return self.participants[0]
+
+    @property
+    def sheets(self) -> list[CharacterSheet]:
+        """The player characters, in seat order."""
+        return [participant.character_sheet for participant in self.participants]
+
+    @property
+    def sheet(self) -> CharacterSheet:
+        """The first player character."""
+        return self.participants[0].character_sheet
+
+    @property
+    def opponent(self) -> CombatOpponent:
+        """The first opponent."""
+        return self.opponents[0]
+
+
+def make_fight(  # noqa: PLR0913 - one keyword for each thing combat tests vary
+    *,
+    pcs: int | Sequence[CharacterSheet] = 1,
+    opponents: int = 1,
+    status: str = RoundStatus.DECLARING,
+    round_number: int = 1,
+    pc_health: int | None = 100,
+    pc_anima: int | None = None,
+    **encounter_fields: object,
+) -> Fight:
+    """A fight in progress: an encounter, its player characters and its opponents.
+
+    With no arguments this is the fight most combat tests want: round 1 in its declaring
+    phase, one player character at 100 health, and one mook opponent with the opponent
+    factory's own numbers.
+
+    ``pcs`` is how many player characters to make, or the sheets to seat. ``pc_health`` gives
+    each character a vitals row at that health (``None`` makes no row), and a sheet that
+    already has vitals keeps them. ``pc_anima`` gives each character that much anima.
+    ``opponents`` is how many mooks to make; a test that needs a particular opponent or an
+    attack entry passes ``opponents=0`` and adds its own with ``CombatOpponentFactory``.
+    Anything else (``room``, ``scene``, ``risk_level``, ``encounter_type``, ...) is a field of
+    the encounter.
+    """
+    from world.character_sheets.factories import CharacterSheetFactory
+    from world.magic.factories import CharacterAnimaFactory
+    from world.vitals.factories import CharacterVitalsFactory
+
+    # FactoryBoy returns the model row; the type checker sees the factory class.
+    encounter = cast(
+        "CombatEncounter",
+        CombatEncounterFactory(status=status, round_number=round_number, **encounter_fields),
+    )
+    sheets = [CharacterSheetFactory() for _ in range(pcs)] if isinstance(pcs, int) else pcs
+    made_participants = []
+    for sheet in sheets:
+        if pc_health is not None:
+            CharacterVitalsFactory(
+                character_sheet=sheet,
+                health=pc_health,
+                max_health=pc_health,
+                base_max_health=pc_health,
+            )
+        if pc_anima is not None:
+            CharacterAnimaFactory(character=sheet, current=pc_anima, maximum=pc_anima)
+        made_participants.append(
+            CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
+        )
+    made_opponents = [CombatOpponentFactory(encounter=encounter) for _ in range(opponents)]
+    return Fight(
+        encounter=encounter,
+        participants=cast("list[CombatParticipant]", made_participants),
+        opponents=cast("list[CombatOpponent]", made_opponents),
+    )
 
 
 def seed_damage_levels() -> None:

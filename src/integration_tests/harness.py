@@ -48,7 +48,7 @@ from twisted.python.failure import Failure
 from actions.constants import ActionBackend
 from actions.types import ActionRef
 from commands.tests.message_capture import message_text
-from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from evennia_extensions.factories import CharacterFactory, RoomFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
@@ -167,7 +167,7 @@ class JourneyCase(TestCase):
     @staticmethod
     def make_room(name: str = "A Quiet Room") -> ObjectDB:
         """A room of the game's own Room typeclass."""
-        return ObjectDBFactory(db_key=name, db_typeclass_path="typeclasses.rooms.Room")
+        return RoomFactory(db_key=name)
 
     @staticmethod
     def make_player(name: str, *, room: ObjectDB) -> ObjectDB:
