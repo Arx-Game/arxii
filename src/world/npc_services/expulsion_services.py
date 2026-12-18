@@ -197,13 +197,11 @@ def active_bar_for(room: ObjectDB, sheet) -> ExpulsionBar | None:
     The read used by ``check_exit_traversal``/``perform_portal_travel``/
     ``HomeAction`` pre-move — called on EVERY attempted move anywhere, so
     the common (unbarred) case must create nothing and cost the fewest
-    queries. Uses a plain ``filter().first()`` for the room's
-    ``RoomProfile`` rather than ``world.areas.services.get_room_profile``
-    (which ``get_or_create``s — a write this hot path must never trigger).
+    queries. Reads the room's own ``room_profile_or_none`` rather than
+    ``world.areas.services.get_room_profile`` (which creates a missing
+    profile — a write this hot path must never trigger).
     """
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-
-    profile = RoomProfile.objects.filter(objectdb=room).first()
+    profile = room.room_profile_or_none
     if profile is None:
         return None
     return ExpulsionBar.objects.filter(

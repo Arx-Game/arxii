@@ -246,8 +246,14 @@ def reparent_area(area: Area, new_parent: Area | None) -> None:
 
 
 def get_room_profile(room_obj: ObjectDB) -> RoomProfile:
-    """Get or create the RoomProfile for a room ObjectDB instance."""
-    profile, _ = RoomProfile.objects.get_or_create(objectdb=room_obj)
+    """Get or create the RoomProfile for a room ObjectDB instance.
+
+    The room keeps its profile after the first read (``room_profile_or_none``), so only
+    a room that has none yet reaches the database (#5557).
+    """
+    profile = room_obj.room_profile_or_none
+    if profile is None:
+        profile, _ = RoomProfile.objects.get_or_create(objectdb=room_obj)
     return profile
 
 

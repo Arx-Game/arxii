@@ -840,9 +840,7 @@ def react_to_unauthorized_entry(actor, room) -> None:
     if has_standing(persona, room, at_least=LocationRole.GUEST):
         return
 
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-
-    room_profile = RoomProfile.objects.filter(objectdb=room).first()
+    room_profile = room.room_profile_or_none
     if room_profile is None:
         return
 
