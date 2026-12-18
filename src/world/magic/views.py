@@ -41,7 +41,7 @@ from actions.definitions.thread_perks import (
     RenameThreadPerkAction,
     ShowThreadPerkAction,
 )
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.conditions.models import ConditionInstance
@@ -129,7 +129,7 @@ from world.magic.permissions import (
     IsStaffOrReadOnly,
     IsThreadOwner,
     PlaysTheRitualPartner,
-    known_ritual_ids_for_request,
+    known_ritual_ids_for_persona,
 )
 from world.magic.serializers import (
     AcceptTeachingOfferResponseSerializer,
@@ -259,7 +259,6 @@ from world.magic.services.technique_builder import (
 )
 from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
 from world.magic.types.burn import BurnPartRequest
-from world.magic.views_actor import PuppetActorMixin
 from world.roster.models import RosterEntry
 from world.roster.selectors import played_by
 from world.scenes.models import Interaction, Scene, SceneParticipation
@@ -1552,7 +1551,7 @@ class ThreadPullPreviewView(APIView):
         return Response(response_serializer.data)
 
 
-class RitualViewSet(viewsets.ModelViewSet):
+class RitualViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet exposing authored Rituals with author-restricted PATCH.
 
     Used by the frontend to discover available rituals and their `input_schema`
@@ -1583,7 +1582,9 @@ class RitualViewSet(viewsets.ModelViewSet):
     def get_serializer_context(self) -> dict:
         """Add the ritual ids the character the requester acts as knows, once for the page."""
         context = super().get_serializer_context()
-        context["known_ritual_ids"] = known_ritual_ids_for_request(self.request)
+        context["known_ritual_ids"] = known_ritual_ids_for_persona(
+            self.request.user, self.acting_persona
+        )
         return context
 
     def get_queryset(self):
@@ -1598,19 +1599,18 @@ class RitualViewSet(viewsets.ModelViewSet):
         sees only the one the character she is browsing as knows. Staff see them all.
         """
         from world.magic.services.resonance_environment import magical_profile  # noqa: PLC0415
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
 
         queryset = super().get_queryset()
         user = self.request.user
         if user.is_staff:
             return queryset
+        persona = self.acting_persona
         queryset = queryset.filter(
             ~Q(execution_kind=RitualExecutionKind.SCENE_ACTION)
-            | Q(pk__in=known_ritual_ids_for_request(self.request))
+            | Q(pk__in=known_ritual_ids_for_persona(user, persona))
         )
-        puppet = character_for_request(self.request, entry_id=None)
         # Accounts without a selected character browse the unfiltered catalog.
-        sheet = puppet.sheet_data if puppet is not None else None
+        sheet = persona.character_sheet if persona is not None else None
         if sheet is None or magical_profile(sheet) is not None:
             return queryset
         return queryset.filter(hedge_accessible=True)
@@ -3792,11 +3792,11 @@ class PreparedSurgeTextViewSet(_BatchedCharacterNameListMixin, viewsets.ModelVie
 # =============================================================================
 
 
-#: The refusal when a request names no character the account plays and the account has no puppet.
+#: The refusal when the request acts as no character: no header and no saved selection.
 NO_ACTING_CHARACTER = "No active character."
 
 
-class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet):
+class ThreadPerkViewSet(ActingPersonaMixin, GenericViewSet):
     """A thread's perk screen and what a player does on it (#4458, #5403).
 
     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
@@ -3808,7 +3808,7 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
 
     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
     the whole sheet at once in a constant number of queries. The acting character is the
-    ``X-Character-ID`` header's character, else the account's puppet.
+    ``X-Character-ID`` header's character, else the account's saved selection.
     """
 
     permission_classes = [IsAuthenticated]
@@ -3824,27 +3824,21 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
 
     def get_queryset(self):
         """The live threads of the acting character; none when no character is acting."""
-        actor = self._acting_character(self.request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Thread.objects.none()
-        return Thread.objects.filter(owner_id=actor.pk, retired_at__isnull=True).select_related(
-            "owner__character", *THREAD_LABEL_RELATED
-        )
-
-    def _acting_character(self, request: Request):
-        """The header's character when it names one the account plays, else the puppet."""
-        if request.headers.get("X-Character-ID"):
-            return self._get_character(request)
-        return self._resolve_actor(request)
+        return Thread.objects.filter(
+            owner_id=persona.character_sheet_id, retired_at__isnull=True
+        ).select_related("owner__character", *THREAD_LABEL_RELATED)
 
     def _actor_or_refusal(self, request: Request):
         """``(actor, None)``, or ``(None, response)`` when no character can act."""
-        actor = self._acting_character(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return None, Response(
                 {"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST
             )
-        return actor, None
+        return persona.character_sheet.character, None
 
     @extend_schema(responses=forced_singular_serializer(ThreadPerkListSerializer))
     def list(self, request: Request) -> Response:

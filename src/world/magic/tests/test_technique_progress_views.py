@@ -9,7 +9,7 @@ Exercises the endpoints the way the web frontend hits them:
   • train 200 happy path; 400 mappings (cap-exceeded, AP-short, already-known,
     no-such-meter)
   • X-Character-ID header scopes to that (owned, non-puppeted) character; an
-    unowned character 404s rather than falling back to the puppet
+    unowned character 403s rather than falling back to the puppet
 
 Setup mirrors ``actions/tests/test_technique_training_action.py`` (the seam
 this viewset dispatches through) for the check-content + meter seeding.
@@ -75,6 +75,14 @@ def _actor_user(character, *, available_characters=None):
     character.save(update_fields=["db_account"])
     set_selected_entry(tenure.player_data, tenure.roster_entry)
     owned = available_characters if available_characters is not None else [character]
+    for other in owned:
+        # A character the account plays is a real tenure: the acting-persona mixin reads
+        # the account's roster entries, not a stubbed list.
+        if not RosterTenure.objects.filter(
+            player_data=tenure.player_data, roster_entry__character_sheet__character=other
+        ).exists():
+            other_entry = RosterEntryFactory(character_sheet=other.sheet_data)
+            RosterTenureFactory(player_data=tenure.player_data, roster_entry=other_entry)
     account.get_available_characters = lambda: owned
     return account
 
@@ -393,15 +401,15 @@ class TechniqueProgressCharacterHeaderScopingTests(TechniqueProgressViewSetTestB
         self.assertEqual(len(resp.data), 1)
         self.assertEqual(resp.data[0]["technique_id"], self.alt_technique.pk)
 
-    def test_list_header_naming_unowned_character_returns_404_not_puppet_fallback(self) -> None:
+    def test_list_header_naming_unowned_character_returns_403_not_puppet_fallback(self) -> None:
         user = _actor_user(self.learner.character, available_characters=[self.learner.character])
 
         resp = self._get_list(user, character_id=self.unowned_sheet.character.pk)
 
-        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.status_code, 403)
         self.assertIn("character", resp.data["detail"].lower())
 
-    def test_train_header_naming_unowned_character_returns_404(self) -> None:
+    def test_train_header_naming_unowned_character_returns_403(self) -> None:
         self._make_progress(total_required=50)
         user = _actor_user(self.learner.character, available_characters=[self.learner.character])
 
@@ -409,7 +417,7 @@ class TechniqueProgressCharacterHeaderScopingTests(TechniqueProgressViewSetTestB
             user, self.technique.pk, character_id=self.unowned_sheet.character.pk
         )
 
-        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.status_code, 403)
 
 
 # ===========================================================================

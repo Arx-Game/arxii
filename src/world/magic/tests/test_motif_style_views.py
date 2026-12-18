@@ -8,7 +8,7 @@ Exercises the endpoints the way the web frontend hits them:
   • bad style_id / bad resonance_id → 400 with detail
   • bind to an unclaimed resonance → 400 with the service ``user_message``
   • X-Character-ID header scopes to that (owned, non-puppeted) character
-  • X-Character-ID naming an unowned character → 404, no puppet fallback
+  • X-Character-ID naming an unowned character → 403, no puppet fallback
 
 Mirrors ``world/magic/tests/test_signature_viewset.py`` — real Actions run
 against real service-layer state (nothing mocked).
@@ -47,6 +47,14 @@ def _actor_user(character, *, available_characters=None):
     character.save(update_fields=["db_account"])
     set_selected_entry(tenure.player_data, tenure.roster_entry)
     owned = available_characters if available_characters is not None else [character]
+    for other in owned:
+        # A character the account plays is a real tenure: the acting-persona mixin reads
+        # the account's roster entries, not a stubbed list.
+        if not RosterTenure.objects.filter(
+            player_data=tenure.player_data, roster_entry__character_sheet__character=other
+        ).exists():
+            other_entry = RosterEntryFactory(character_sheet=other.sheet_data)
+            RosterTenureFactory(player_data=tenure.player_data, roster_entry=other_entry)
     account.get_available_characters = lambda: owned
     return account
 
@@ -333,15 +341,15 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
             ).exists()
         )
 
-    def test_list_header_naming_unowned_character_returns_404_not_puppet_fallback(self) -> None:
+    def test_list_header_naming_unowned_character_returns_403_not_puppet_fallback(self) -> None:
         user = _actor_user(self.character, available_characters=[self.character])
 
         resp = self._get_list(user, character_id=self.unowned_character.pk)
 
-        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.status_code, 403)
         self.assertIn("character", resp.data["detail"].lower())
 
-    def test_bind_header_naming_unowned_character_returns_404(self) -> None:
+    def test_bind_header_naming_unowned_character_returns_403(self) -> None:
         user = _actor_user(self.character, available_characters=[self.character])
 
         resp = self._post_bind(
@@ -350,14 +358,14 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
             character_id=self.unowned_character.pk,
         )
 
-        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.status_code, 403)
         self.assertFalse(MotifResonanceStyle.objects.filter(style=self.style).exists())
 
-    def test_unbind_header_naming_unowned_character_returns_404(self) -> None:
+    def test_unbind_header_naming_unowned_character_returns_403(self) -> None:
         user = _actor_user(self.character, available_characters=[self.character])
 
         resp = self._post_unbind(
             user, {"style_id": self.style.pk}, character_id=self.unowned_character.pk
         )
 
-        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.status_code, 403)

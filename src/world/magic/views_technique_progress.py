@@ -15,25 +15,20 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from actions.definitions.technique_training import TrainTechniqueAction
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.game_clock.week_services import get_current_game_week
 from world.magic.models import TechniqueProgress, TechniqueProgressWeekly
 from world.magic.serializers import TechniqueProgressSerializer, TrainTechniqueRequestSerializer
 from world.magic.services.gift_acquisition import get_gift_acquisition_config
-from world.magic.views_actor import PuppetActorMixin
 
 #: Error detail returned when the request has no active character to act as.
 NO_ACTIVE_CHARACTER_DETAIL = "No active character."
-#: Error detail when an explicit X-Character-ID header doesn't resolve to one
-#: of the requesting account's own characters (mirrors CharacterContextMixin
-#: consumers such as MotifStyleViewSet/PathIntentViewSet/CharacterGoalViewSet).
-CHARACTER_NOT_FOUND_DETAIL = "No character found."
 #: Error detail when the ``<id>`` path segment on the ``train`` action isn't a
 #: technique pk at all (never surfaced by a well-formed frontend request).
 TECHNIQUE_NOT_FOUND_DETAIL = "No such technique."
 
 
-class TechniqueProgressViewSet(CharacterContextMixin, PuppetActorMixin, viewsets.ViewSet):
+class TechniqueProgressViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """List the acting character's technique-progress meters; train one via POST.
 
     ``list`` returns the scoped character's own ``TechniqueProgress`` rows —
@@ -44,11 +39,11 @@ class TechniqueProgressViewSet(CharacterContextMixin, PuppetActorMixin, viewsets
     meter yet cleanly surfaces the action's own "you aren't training that"
     failure as a 400 rather than a router-level 404.
 
-    Character scoping mirrors ``MotifStyleViewSet`` (#2030): an
-    ``X-Character-ID`` header, once validated as owned via
-    ``CharacterContextMixin``, takes precedence over the caller's active
-    puppet; no header falls back to the puppet (400 if none); a header
-    naming an unowned character 404s rather than silently falling back.
+    Character scoping mirrors ``MotifStyleViewSet`` (#2030, #5593): the acting
+    character is the ``X-Character-ID`` header's character, validated by
+    ``ActingPersonaMixin``; no header acts as the account's saved selection
+    (400 if none); a header naming a character the account cannot control is
+    refused (403) rather than silently falling back.
     """
 
     permission_classes = [IsAuthenticated]
@@ -56,22 +51,15 @@ class TechniqueProgressViewSet(CharacterContextMixin, PuppetActorMixin, viewsets
     def _resolve_scoped_actor(self, request: Any) -> tuple[Any, Response | None]:
         """Resolve the acting character for this request.
 
-        Returns ``(actor, None)`` on success or ``(None, error_response)`` on
-        failure. Mirrors ``MotifStyleViewSet._resolve_scoped_actor``.
+        Returns ``(actor, None)`` on success or ``(None, error_response)`` when the
+        request acts as no character (400). Mirrors ``MotifStyleViewSet._resolve_scoped_actor``.
         """
-        if request.headers.get("X-Character-ID"):
-            character = self._get_character(request)
-            if character is None:
-                return None, Response(
-                    {"detail": CHARACTER_NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND
-                )
-            return character, None
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return None, Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
-        return actor, None
+        return persona.character_sheet.character, None
 
     def list(self, request: Any) -> Response:
         actor, error = self._resolve_scoped_actor(request)

@@ -22,6 +22,7 @@ from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.registry import get_action
 from actions.target_resolution import persona_answers_for
 from actions.types import TargetType
+from web.api.mixins import ActingPersonaMixin
 from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
@@ -31,7 +32,6 @@ from world.conditions.exceptions import TreatmentError
 from world.magic.exceptions import MagicError
 from world.magic.serializers_substance import ConjureOfferSerializer
 from world.magic.types.pull import CastPullDeclaration
-from world.magic.views_actor import PuppetActorMixin
 from world.scenes.action_constants import ActionRequestStatus, BoonSumTier
 from world.scenes.action_filters import SceneActionRequestFilter, SceneActionTargetFilter
 from world.scenes.action_models import SceneActionRequest, SceneActionTarget
@@ -206,7 +206,7 @@ def _scene_not_found() -> Response:
     return Response({"detail": "Active scene not found."}, status=status.HTTP_404_NOT_FOUND)
 
 
-class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
+class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for scene action requests with consent flow."""
 
     serializer_class = SceneActionRequestSerializer
@@ -791,18 +791,19 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         ``create_action_request``'s consent pipeline (which has no
         ``ActionEnhancement`` row for "entrance" and would always 400).
 
-        The actor is the caller's own puppet (``PuppetActorMixin._resolve_actor``),
+        The actor is the character the request acts as (``acting_persona``),
         not a client-supplied ``initiator_persona`` — mirrors telnet, which acts as
         ``self.caller`` and never asks which persona initiates.
         """
         from actions.definitions.social import EntranceAction  # noqa: PLC0415
 
-        actor = self._resolve_actor(request)
-        if actor is None:
+        acting_persona = self.acting_persona
+        if acting_persona is None:
             return Response(
                 {"detail": "No puppeted character to act as."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        actor = acting_persona.character_sheet.character
 
         vd = serializer.validated_data
         result = EntranceAction().run(

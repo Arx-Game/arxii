@@ -50,7 +50,7 @@ class BindActionSerializer(serializers.Serializer):
     """Body serializer for the ``POST /api/companions/companions/bind/`` endpoint.
 
     Mirrors ``HomecomingActionSerializer`` (sanctum) — the view resolves the
-    actor via ``PuppetActorMixin`` and calls ``BindCompanionAction().run()``;
+    actor from its ``acting_persona`` and calls ``BindCompanionAction().run()``;
     ownership/validity of the gift and archetype is validated inside the Action.
     """
 
