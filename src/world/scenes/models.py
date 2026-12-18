@@ -704,6 +704,19 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         return list(self.organization_memberships.filter(left_at=None, exiled_at=None))
 
     @PrunedCachedProperty
+    def cached_heat_rows(self) -> list:
+        """This face's pursuit heat in every area, loaded once (#5557). Cleared by any
+        ``PersonaHeat`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.heat_rows.all())
+
+    @PrunedCachedProperty
+    def cached_exile_decrees(self) -> list:
+        """The exile decrees on this face that have not been lifted, newest first, loaded
+        once (#5557). One that ends later is compared with the clock by the reader. Cleared
+        by any ``ExileDecree`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.exile_decrees.filter(lifted_at__isnull=True))
+
+    @PrunedCachedProperty
     def cached_organization_reputations(self) -> list:
         """This face's reputation row with each organization, loaded once (#2731). Only a
         primary or established face has any. Cleared by any ``OrganizationReputation`` save
