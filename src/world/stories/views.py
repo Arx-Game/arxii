@@ -20,6 +20,7 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from evennia_extensions.models import PlayerData
+from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.narrative.permissions import IsStoryLeadGMOrStaff
 from world.roster.selectors import played_by
@@ -489,12 +490,15 @@ class StoryViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # The applicant must play the character. One answer covers another player's
-        # character and an id that names nothing, so the reply reveals neither.
-        if (
-            not str(character_id).isdigit()
-            or int(character_id) not in request.user.played_character_sheet_ids
-        ):
+        # The applicant must be able to play the character (staff apply for any, as
+        # ``contribute`` allows). One answer covers another player's character and an id
+        # that names nothing, so the reply reveals neither. ASCII digits only: "²" passes
+        # ``isdigit`` and ``int`` refuses it.
+        raw_id = str(character_id)
+        if not (raw_id.isascii() and raw_id.isdigit()):
+            raise PermissionDenied(SelectionError.user_message)
+        character_id = int(raw_id)
+        if not request.user.is_staff and not account_may_play(request.user, character_id):
             raise PermissionDenied(SelectionError.user_message)
 
         # Check if already participating
