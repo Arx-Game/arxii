@@ -17,6 +17,15 @@ from world.locations.services import (
 
 
 class ResidenceTests(TestCase):
+    def setUp(self) -> None:
+        # The game has a default home that nobody chose (``settings.DEFAULT_HOME``, Evennia's
+        # Limbo), and a home equal to it reads as "no residence yet". Build that room first
+        # and point the setting at it, so a room a test picks can never share its id. On the
+        # SQLite tier ids restart with every test, and the chosen room used to be given id 2,
+        # the stock default.
+        limbo = RoomProfileFactory().objectdb
+        self.enterContext(self.settings(DEFAULT_HOME=f"#{limbo.id}"))
+
     def _character_and_persona(self):
         sheet = CharacterSheetFactory()
         return sheet.character, sheet.primary_persona
