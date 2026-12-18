@@ -26,17 +26,11 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings, tag
 
 from world.checks.test_helpers import SeededLevelLadderMixin
-from world.combat.constants import (
-    CombatManeuver,
-    ParticipantStatus,
-)
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    CombatRoundAction,
-)
+from world.combat.constants import CombatManeuver
+from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.services import _try_interpose, apply_damage_to_participant
+from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -77,9 +71,8 @@ class TryInterposeNoOpOutsideResolvingTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        _make_vitals(self.participant)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def test_try_interpose_no_op_when_declaring(self) -> None:
         """No CombatRoundAction query fires when encounter is DECLARING."""
@@ -144,8 +137,8 @@ class ApplyDamageZeroAfterInterposeTest(TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(opponents=0, pc_health=None, status=RoundStatus.RESOLVING)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.vitals = _make_vitals(self.participant, health=80, max_health=100)
 
         character = self.participant.character_sheet.character
@@ -208,7 +201,6 @@ class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
         from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
 
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.conditions.factories import (
             ConditionCapabilityEffectFactory,
             ConditionTemplateFactory,
@@ -230,30 +222,17 @@ class InterposeReducesAllyDamageTest(SeededLevelLadderMixin, TestCase):
 
         self.room = create_object("typeclasses.rooms.Room", key="InterposeRoom", nohome=True)
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-            room=self.room,
+        # Guardian: will declare INTERPOSE for Ally. Ally: the protected target.
+        fight = make_fight(
+            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=self.room
         )
-
-        # Guardian: will declare INTERPOSE for Ally
-        guardian_sheet = CharacterSheetFactory()
-        self.guardian_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        self.encounter = fight.encounter
+        self.guardian_participant, self.ally_participant = fight.participants
+        guardian_sheet, ally_sheet = fight.sheets
         self.guardian = guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])
 
-        # Ally: the protected target
-        ally_sheet = CharacterSheetFactory()
-        self.ally_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         self.ally = ally_sheet.character
         self.ally.db_location = self.room
         self.ally.save(update_fields=["db_location"])

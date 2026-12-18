@@ -5,13 +5,9 @@ from unittest import mock
 from django.test import TestCase, override_settings
 
 from world.checks.test_helpers import force_check_outcome
-from world.combat.constants import ParticipantStatus
 from world.combat.escalation import apply_escalation_tick
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    EscalationCurveFactory,
-)
+from world.combat.factories import EscalationCurveFactory
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -43,12 +39,8 @@ class EscalationTickTests(TestCase):
             control_step_on_botch=-1,
             max_escalation_level=0,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.encounter.round_number = 2
-        self.encounter.save(update_fields=["round_number"])
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=2)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 

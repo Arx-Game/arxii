@@ -24,6 +24,7 @@ from world.combat.factories import (
     wire_escalation_content,
 )
 from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -33,7 +34,6 @@ from world.relationships.factories import (
     RelationshipLabelFactory,
     RelationshipTypeFactory,
 )
-from world.vitals.models import CharacterVitals
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -50,13 +50,9 @@ class EscalationSpikeTests(TestCase):
             spike_intensity_amount=3,
             spike_minimum_track_points=10,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.participant_a = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.participant_b = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(pcs=2, opponents=0, escalation_curve=self.curve)
+        self.encounter = fight.encounter
+        self.participant_a, self.participant_b = fight.participants
         self.sheet_a = self.participant_a.character_sheet
         self.sheet_b = self.participant_b.character_sheet
         self.char_a = self.sheet_a.character
@@ -139,17 +135,6 @@ class EscalationSpikeTests(TestCase):
 
         self.assertEqual(self._intensity(self.char_a), 0)
 
-    def _reset_vitals(self, sheet, *, health=100, max_health=100):
-        """Ensure the sheet has CharacterVitals at a known health level."""
-        vitals, _ = CharacterVitals.objects.get_or_create(
-            character_sheet=sheet,
-            defaults={"health": health, "max_health": max_health},
-        )
-        vitals.health = health
-        vitals.max_health = max_health
-        vitals.save()
-        return vitals
-
     def test_no_double_spike_on_repeat_hits_while_down(self):
         """Repeat hits inside the knockout band emit no further beats.
 
@@ -159,7 +144,6 @@ class EscalationSpikeTests(TestCase):
         the bonded survivor spikes exactly once.
         """
         self._bond(self.sheet_a, self.sheet_b)
-        self._reset_vitals(self.sheet_b)
 
         # 100 -> 15 (15% <= 20% band, above death): transition, emits.
         apply_damage_to_participant(self.participant_b, 85)
@@ -175,7 +159,6 @@ class EscalationSpikeTests(TestCase):
         bonded survivor spikes once (via the killed event), not twice.
         """
         self._bond(self.sheet_a, self.sheet_b)
-        self._reset_vitals(self.sheet_b)
 
         # 100 -> 15 is knockout-band-eligible, but force_death fires the
         # death gate instead; the incapacitated emit is skipped.

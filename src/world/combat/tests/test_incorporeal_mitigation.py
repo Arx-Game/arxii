@@ -28,21 +28,16 @@ from django.test import TestCase
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType, PositionDestination
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.combat.constants import ActionCategory, OpponentTier
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver, apply_damage_to_participant
 from world.combat.services.damage_level import ImpactRoll
 from world.combat.services.held_ground import encounter_holds
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionResistanceModifierFactory,
@@ -59,7 +54,6 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import get_vitals_consequence_config
 
 SEVERITY = 6  # 10 Physical resistance per severity point -> 60 points -> 7.5 levels
@@ -83,17 +77,6 @@ def _smoke_form(physical, *, intangible=True):
         condition=smoke, damage_type=physical, modifier_percent=-75
     )
     return smoke
-
-
-def _pc(encounter=None):
-    participant = CombatParticipantFactory(**({"encounter": encounter} if encounter else {}))
-    CharacterVitalsFactory(
-        character_sheet=participant.character_sheet,
-        health=500,
-        max_health=500,
-        base_max_health=500,
-    )
-    return participant
 
 
 class UntypedDamageIsPhysicalTests(TestCase):
@@ -127,7 +110,7 @@ class UntypedDamageIsPhysicalTests(TestCase):
         ConditionResistanceModifierFactory(
             condition=flanked, damage_type=physical, modifier_value=-15
         )
-        participant = _pc()
+        participant = make_fight(pc_health=500, opponents=0).participant
         self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 8)
 
         apply_condition(participant.character_sheet.character, flanked)
@@ -143,7 +126,7 @@ class IncorporealResistanceTests(TestCase):
 
     def setUp(self):
         self.physical = _designate_physical()
-        self.participant = _pc()
+        self.participant = make_fight(pc_health=500, opponents=0).participant
         apply_condition(
             self.participant.character_sheet.character,
             _smoke_form(self.physical),
@@ -179,12 +162,15 @@ class KnockbackNeedsAHitThatLandsTests(TestCase):
 
         idmapper_models.flush_cache()
         self.physical = _designate_physical()
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = _pc(encounter)
-        self.defender = self.participant.character_sheet.character
+        fight = make_fight(status=RoundStatus.RESOLVING, pc_health=500)
+        encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
+        )
+        self.defender = fight.sheet.character
         self.defender.db_location = encounter.room
         self.defender.save(update_fields=["db_location"])
-        self.opponent = CombatOpponentFactory(encounter=encounter)
         attacker_pos = PositionFactory(room=encounter.room, name="attacker_spot")
         self.defender_pos = PositionFactory(room=encounter.room, name="defender_spot")
         self.far_pos = PositionFactory(room=encounter.room, name="far_spot")
@@ -229,13 +215,11 @@ class OutgoingDamageDealtTests(TestCase):
     def setUp(self):
         self.physical = _designate_physical()
         self.fire = DamageTypeFactory(name="Fire")
-        encounter = CombatEncounterFactory(round_number=1)
+        fight = make_fight(opponents=0)
         self.opponent = CombatOpponentFactory(
-            encounter=encounter, tier=OpponentTier.MOOK, health=500, max_health=500
+            encounter=fight.encounter, tier=OpponentTier.MOOK, health=500, max_health=500
         )
-        self.participant = CombatParticipantFactory(
-            encounter=encounter, character_sheet=CharacterSheetFactory()
-        )
+        self.participant = fight.participant
         technique = TechniqueFactory(
             gift=GiftFactory(), effect_type=EffectTypeFactory(), damage_profile=False
         )
@@ -299,9 +283,9 @@ class IncorporealHoldsNoGroundTests(TestCase):
 
     def test_intangible_pc_is_dropped_from_holds_even_when_handed_in(self):
         physical = _designate_physical()
-        encounter = CombatEncounterFactory()
-        solid = _pc(encounter)
-        smoke = _pc(encounter)
+        fight = make_fight(pcs=2, opponents=0, pc_health=500)
+        encounter = fight.encounter
+        solid, smoke = fight.participants
         for participant, name in ((solid, "solid_spot"), (smoke, "smoke_spot")):
             character = participant.character_sheet.character
             character.db_location = encounter.room

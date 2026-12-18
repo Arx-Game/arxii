@@ -41,13 +41,10 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings, tag
 
 from world.checks.test_helpers import SeededLevelLadderMixin
-from world.combat.constants import CombatManeuver, ParticipantStatus, RiskLevel
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    CombatRoundAction,
-)
+from world.combat.constants import CombatManeuver, RiskLevel
+from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
+from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
 from world.traits.models import PointConversionRange, TraitType
@@ -135,7 +132,6 @@ class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
         """
         from evennia import create_object
 
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.checks.types import CheckResult
         from world.conditions.factories import (
             ConditionCapabilityEffectFactory,
@@ -148,28 +144,15 @@ class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
         from world.traits.models import CharacterTraitValue, Trait
 
         room = create_object("typeclasses.rooms.Room", key="InterposeBestOfRoom", nohome=True)
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-            room=room,
+        fight = make_fight(
+            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=room
         )
-
-        guardian_sheet = CharacterSheetFactory()
-        guardian_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        guardian_participant, ally_participant = fight.participants
+        guardian_sheet, ally_sheet = fight.sheets
         guardian = guardian_sheet.character
         guardian.db_location = room
         guardian.save(update_fields=["db_location"])
 
-        ally_sheet = CharacterSheetFactory()
-        ally_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         ally = ally_sheet.character
         ally.db_location = room
         ally.save(update_fields=["db_location"])
@@ -329,35 +312,26 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         """
         from evennia import create_object
 
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.effect_palette_content import FORCE_FIELD_TECHNIQUE_NAME
         from world.magic.factories import CharacterAnimaFactory
         from world.magic.models import CharacterTechnique, Technique
 
         room = create_object("typeclasses.rooms.Room", key="TechGuardianBarrierRoom", nohome=True)
-        encounter = CombatEncounterFactory(
+        fight = make_fight(
+            pcs=2,
+            opponents=0,
+            pc_health=None,
             status=RoundStatus.RESOLVING,
-            round_number=1,
             room=room,
             risk_level=RiskLevel.LETHAL,
         )
-
-        guardian_sheet = CharacterSheetFactory()
-        guardian_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        encounter = fight.encounter
+        guardian_participant, ally_participant = fight.participants
+        guardian_sheet, ally_sheet = fight.sheets
         guardian = guardian_sheet.character
         guardian.db_location = room
         guardian.save(update_fields=["db_location"])
 
-        ally_sheet = CharacterSheetFactory()
-        ally_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         ally = ally_sheet.character
         ally.db_location = room
         ally.save(update_fields=["db_location"])
@@ -504,14 +478,8 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         from world.magic.models import CharacterTechnique, Technique
 
         room = create_object("typeclasses.rooms.Room", key="TechGuardianSituationRoom", nohome=True)
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1, room=room)
-
-        guardian_sheet = CharacterSheetFactory()
-        guardian_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=room)
+        guardian_participant, guardian_sheet = fight.participant, fight.sheet
         guardian = guardian_sheet.character
         guardian.db_location = room
         guardian.save(update_fields=["db_location"])

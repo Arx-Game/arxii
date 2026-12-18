@@ -21,12 +21,9 @@ from actions.player_interface import dispatch_player_action
 from actions.round_context import get_active_round_context
 from actions.types import ActionRef, PlayerAction
 from world.combat.constants import ActionCategory, ParticipantStatus
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.factories import CombatParticipantFactory
 from world.combat.models import CombatRoundAction
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -35,8 +32,6 @@ from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 def _damage_technique(category: str = ActionCategory.PHYSICAL) -> object:
@@ -68,21 +63,13 @@ class TestFocusedTargetRecordDeclaration(django.test.TestCase):
     """``record_declaration`` resolves focused target ids scoped to the encounter."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight()
+        self.encounter, self.participant, self.sheet, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
+            fight.opponent,
         )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        self.sheet = self.participant.character_sheet
-        CharacterVitals.objects.create(
-            character_sheet=self.sheet,
-            health=100,
-            max_health=100,
-        )
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         ctx = get_active_round_context(self.sheet)
         assert ctx is not None
         self.ctx = ctx
@@ -124,11 +111,7 @@ class TestFocusedTargetRecordDeclaration(django.test.TestCase):
 
     def test_opponent_target_id_from_other_encounter_rejected(self) -> None:
         """An opponent belonging to a different encounter must not be targetable."""
-        other_encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        foreign_opponent = CombatOpponentFactory(encounter=other_encounter)
+        foreign_opponent = make_fight(pcs=0).opponent
         technique = _damage_technique()
         with self.assertRaises(ActionDispatchError):
             self.ctx.record_declaration(
@@ -149,22 +132,14 @@ class TestFocusedTargetEndToEnd(django.test.TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight()
+        self.encounter, self.participant, self.sheet, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
+            fight.opponent,
         )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        self.sheet = self.participant.character_sheet
         self.character = self.sheet.character
-        CharacterVitals.objects.create(
-            character_sheet=self.sheet,
-            health=100,
-            max_health=100,
-        )
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
 
     def test_focused_opponent_target_threads_through_dispatch(self) -> None:
         """A targeted damage technique dispatched end-to-end persists the opponent."""
@@ -204,21 +179,13 @@ class TestFocusedAllyTargetDispatch(django.test.TestCase):
 
         idmapper_models.flush_cache()
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant, self.sheet = (
+            fight.encounter,
+            fight.participant,
+            fight.sheet,
         )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        self.sheet = self.participant.character_sheet
         self.character = self.sheet.character
-        CharacterVitals.objects.create(
-            character_sheet=self.sheet,
-            health=100,
-            max_health=100,
-        )
 
     def test_focused_ally_target_id_persisted(self) -> None:
         """A self/ally-cast technique dispatched with focused_ally_target_id persists the ally."""

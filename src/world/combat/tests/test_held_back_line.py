@@ -7,34 +7,18 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import OpponentTier, PaceMode, ParticipantStatus
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.constants import PaceMode
+from world.combat.factories import CombatParticipantFactory
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.scenes.constants import RoundStatus
+from world.combat.test_helpers import make_fight
 from world.vitals.models import CharacterVitals
-
-
-def _make_encounter(pace_mode: str):
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.DECLARING,
-        pace_mode=pace_mode,
-        round_number=1,
-    )
-    CombatOpponentFactory(encounter=encounter, tier=OpponentTier.MOOK)
-    return encounter
 
 
 def _add_pc(encounter, name: str):
     sheet = CharacterSheetFactory(character__db_key=name)
     CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-    return CombatParticipantFactory(
-        encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-    )
+    return CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
 
 
 def _declare_passive(participant) -> CombatRoundAction:
@@ -52,7 +36,7 @@ class HeldBackLineTests(TestCase):
         return [c.args[1]["content"] for c in mock_push.call_args_list]
 
     def test_manual_pace_names_the_silent_participant(self) -> None:
-        encounter = _make_encounter(PaceMode.MANUAL)
+        encounter = make_fight(pcs=0, pace_mode=PaceMode.MANUAL).encounter
         acted = _add_pc(encounter, "Aerande")
         _add_pc(encounter, "Brannoc")
         _declare_passive(acted)
@@ -61,13 +45,13 @@ class HeldBackLineTests(TestCase):
         self.assertNotIn("Aerande holds back.", sent)
 
     def test_timed_pace_names_the_silent_participant(self) -> None:
-        encounter = _make_encounter(PaceMode.TIMED)
+        encounter = make_fight(pcs=0, pace_mode=PaceMode.TIMED).encounter
         _add_pc(encounter, "Brannoc")
         sent = self._resolve_capturing(encounter)
         self.assertIn("Brannoc holds back.", sent)
 
     def test_ready_pace_is_silent(self) -> None:
-        encounter = _make_encounter(PaceMode.READY)
+        encounter = make_fight(pcs=0, pace_mode=PaceMode.READY).encounter
         _add_pc(encounter, "Brannoc")
         sent = self._resolve_capturing(encounter)
         self.assertNotIn("Brannoc holds back.", sent)

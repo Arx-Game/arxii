@@ -28,15 +28,11 @@ from world.combat.constants import (
     INTERPOSE_BASE_FATIGUE_COST,
     ActionCategory,
     CombatManeuver,
-    ParticipantStatus,
 )
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    CombatRoundAction,
-)
+from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.scenes.constants import RoundStatus
@@ -86,15 +82,9 @@ class InterposeArmedButNotFiredCostsNothingTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.guardian_participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.ally_participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        _make_vitals(self.guardian_participant)
-        _make_vitals(self.ally_participant)
+        fight = make_fight(pcs=2, opponents=0)
+        self.encounter = fight.encounter
+        self.guardian_participant, self.ally_participant = fight.participants
 
         # Declare INTERPOSE — but encounter is DECLARING, so it can never fire.
         CombatRoundAction.objects.create(
@@ -137,7 +127,6 @@ class InterposeFiredChargesFatigueTest(SeededLevelLadderMixin, TestCase):
         from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
 
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.conditions.factories import (
             ConditionCapabilityEffectFactory,
             ConditionTemplateFactory,
@@ -154,28 +143,16 @@ class InterposeFiredChargesFatigueTest(SeededLevelLadderMixin, TestCase):
         ResultChart.clear_cache()
 
         self.room = create_object("typeclasses.rooms.Room", key="CostTestRoom", nohome=True)
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-            room=self.room,
+        fight = make_fight(
+            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=self.room
         )
-
-        guardian_sheet = CharacterSheetFactory()
-        self.guardian_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        self.encounter = fight.encounter
+        self.guardian_participant, self.ally_participant = fight.participants
+        guardian_sheet, ally_sheet = fight.sheets
         self.guardian = guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])
 
-        ally_sheet = CharacterSheetFactory()
-        self.ally_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         self.ally = ally_sheet.character
         self.ally.db_location = self.room
         self.ally.save(update_fields=["db_location"])
@@ -295,7 +272,6 @@ class DefendAndInterposeBothReduceDamageTest(SeededLevelLadderMixin, TestCase):
         from evennia import create_object
         from evennia.utils.idmapper import models as idmapper_models
 
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.conditions.factories import (
             ConditionCapabilityEffectFactory,
             ConditionTemplateFactory,
@@ -316,31 +292,19 @@ class DefendAndInterposeBothReduceDamageTest(SeededLevelLadderMixin, TestCase):
         ResultChart.clear_cache()
 
         self.room = create_object("typeclasses.rooms.Room", key="ComposeTestRoom", nohome=True)
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-            room=self.room,
-        )
-
         # Guardian: declares INTERPOSE (and will be the "Shielded" condition recipient
         # in the DEFEND scenario — but here, the ally is the one shielded).
-        guardian_sheet = CharacterSheetFactory()
-        self.guardian_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
+        # Ally: the protected target (will be shielded by DEFEND AND covered by INTERPOSE).
+        fight = make_fight(
+            pcs=2, opponents=0, pc_health=None, status=RoundStatus.RESOLVING, room=self.room
         )
+        self.encounter = fight.encounter
+        self.guardian_participant, self.ally_participant = fight.participants
+        guardian_sheet, ally_sheet = fight.sheets
         self.guardian = guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])
 
-        # Ally: the protected target (will be shielded by DEFEND AND covered by INTERPOSE).
-        ally_sheet = CharacterSheetFactory()
-        self.ally_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         self.ally = ally_sheet.character
         self.ally.db_location = self.room
         self.ally.save(update_fields=["db_location"])
