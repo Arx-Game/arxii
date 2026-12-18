@@ -165,3 +165,110 @@ class DomainConsumptionTickQueryCountTests(TestCase):
         self.assertEqual(result["crises_opened"], 0)
 
         self.assertEqual(len(eight_domains), len(two_domains))
+
+
+class DomainConsumptionTickFailureTests(TestCase):
+    """What the tick leaves behind when part of it fails (#5575)."""
+
+    def setUp(self):
+        from world.agriculture.models import FoodStockpile
+        from world.areas.factories import AreaFactory
+        from world.societies.factories import OrganizationFactory
+        from world.societies.houses.models import Domain
+
+        org = OrganizationFactory()
+        self.fed = Domain.objects.create(
+            area=AreaFactory(), name="Fed", owner_org=org, population=100, unrest=20
+        )
+        self.stockpile = FoodStockpile.objects.create(domain=self.fed, stored=10_000)
+        self.unfed = Domain.objects.create(
+            area=AreaFactory(), name="Unfed", owner_org=org, population=100, unrest=20
+        )
+
+    def _stored_rows(self):
+        from world.agriculture.models import FoodStockpile
+        from world.societies.houses.models import Domain
+
+        return (
+            sorted(Domain.objects.values_list("pk", "unrest", "prosperity")),
+            sorted(FoodStockpile.objects.values_list("pk", "stored")),
+        )
+
+    def _fail_the_domain_write(self):
+        """Let the stockpile write through and refuse the domain write after it."""
+        from unittest.mock import patch
+
+        from django.db import DatabaseError
+
+        from core.managers import ArxSharedMemoryQuerySet
+        from world.societies.houses.models import Domain
+
+        real = ArxSharedMemoryQuerySet.bulk_update_with_reason
+
+        def refuse_domains(queryset, objs, fields, *args, **kwargs):
+            if queryset.model is Domain:
+                msg = "the domain write was refused"
+                raise DatabaseError(msg)
+            return real(queryset, objs, fields, *args, **kwargs)
+
+        return patch.object(ArxSharedMemoryQuerySet, "bulk_update_with_reason", refuse_domains)
+
+    def test_a_failed_write_leaves_the_database_and_the_cached_rows_as_they_were(self):
+        from django.db import DatabaseError
+
+        before = self._stored_rows()
+
+        with self._fail_the_domain_write(), self.assertRaises(DatabaseError):
+            domain_consumption_tick()
+
+        # The stockpile write went through first and was rolled back with the domains'.
+        self.assertEqual(self._stored_rows(), before)
+        # The cached rows hold what the database holds, not the week that was not written.
+        self.assertEqual(self.stockpile.stored, 10_000)
+        self.assertEqual((self.fed.unrest, self.fed.prosperity), (20, 50))
+        self.assertEqual((self.unfed.unrest, self.unfed.prosperity), (20, 50))
+
+    def test_the_rollover_logs_a_failed_food_step_and_runs_the_steps_after_it(self):
+        from world.game_clock.tasks import weekly_rollover_task
+
+        with (
+            self._fail_the_domain_write(),
+            self.assertLogs("world.game_clock.tasks", level="INFO") as logs,
+        ):
+            weekly_rollover_task()
+
+        lines = [record.getMessage() for record in logs.records]
+        failed = lines.index("Weekly rollover: domain food consumption failed")
+        self.assertIn("Weekly rollover: house stature recompute complete", lines[failed + 1 :])
+
+    def test_a_domain_whose_step_raises_is_logged_and_the_others_are_written(self):
+        from unittest.mock import patch
+
+        from world.agriculture.services import consumption
+
+        real = consumption._consume_domain
+
+        def raise_for_the_fed_domain(domain, *args):
+            if domain.pk == self.fed.pk:
+                msg = "this domain's week cannot be worked out"
+                raise ValueError(msg)
+            return real(domain, *args)
+
+        with (
+            patch.object(consumption, "_consume_domain", raise_for_the_fed_domain),
+            self.assertLogs("world.agriculture.services.consumption", level="ERROR") as logs,
+        ):
+            result = domain_consumption_tick()
+
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            [f"Weekly food tick: consumption failed for domain {self.fed.pk}; continuing."],
+        )
+        self.assertEqual(result["domains_processed"], 1)
+        self.assertEqual(
+            self._stored_rows(),
+            (
+                sorted([(self.fed.pk, 20, 50), (self.unfed.pk, 25, 45)]),
+                [(self.stockpile.pk, 10_000)],
+            ),
+        )
