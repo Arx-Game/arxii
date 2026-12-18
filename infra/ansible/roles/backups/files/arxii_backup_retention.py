@@ -383,12 +383,6 @@ class Bucket:
         if region:
             self.base += ["--region", region]
         self.env = env
-        # AWS CLI v2 copies object tags by default, which R2 does not support,
-        # so v2 is told not to. v1 (the uvx fallback) never copies tags and
-        # rejects the flag.
-        version = self._run(["--version"])
-        out = (version.stdout + version.stderr).decode(errors="replace")
-        self.copy_flags = ["--copy-props", "none"] if out.startswith("aws-cli/2") else []
 
     def _run(self, args: list[str]) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
@@ -435,16 +429,23 @@ class Bucket:
         return objects
 
     def copy(self, item: Copy) -> None:
-        # Server-side copy. --copy-props none: R2 does not support object
-        # tags, and copying them would fail a multipart copy of a large dump.
+        # Server-side copy, as one CopyObject request with no tagging directive.
+        # `aws s3 cp` cannot be used on R2 (#5572): version 2 of the CLI either
+        # copies object tags, which R2 does not have, or with `--copy-props none`
+        # sends `x-amz-tagging-directive: REPLACE`, which R2 refuses. `s3api
+        # copy-object` sends neither, in both versions of the CLI. One CopyObject
+        # request handles a source of up to 5 GB; a larger dump fails here, the
+        # run reports NOT SAFE, and the copy then has to be made in parts.
         result = self._run(
             [
-                "s3",
-                "cp",
-                "--only-show-errors",
-                *self.copy_flags,
-                f"s3://{self.bucket}/{item.source}",
-                f"s3://{self.bucket}/{item.destination}",
+                "s3api",
+                "copy-object",
+                "--bucket",
+                self.bucket,
+                "--key",
+                item.destination,
+                "--copy-source",
+                f"{self.bucket}/{item.source}",
             ]
         )
         if result.returncode != 0:

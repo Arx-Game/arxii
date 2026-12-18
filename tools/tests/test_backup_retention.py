@@ -234,3 +234,113 @@ def test_the_monthly_copy_read_back_is_one_whose_source_is_long_gone():
     note = StoredObject("monthly/2027-01/placeholder.txt", 5)
     assert retention.monthly_copy_to_test([recent, note], NOW) == recent
     assert retention.monthly_copy_to_test([note], NOW) is None
+
+
+# What Cloudflare R2 answered every night from 2026-12-10 to 2026-12-18 (issue #5572).
+R2_REFUSAL = (
+    b"An error occurred (NotImplemented) when calling the CopyObject operation: "
+    b"Header 'x-amz-tagging-directive' with value 'REPLACE' not implemented"
+)
+
+# `aws s3api copy-object` options whose headers R2's CopyObject does not implement,
+# from Cloudflare's "S3 API compatibility" table as it read on 2026-12-18
+# (https://developers.cloudflare.com/r2/api/s3/api/). `--metadata-directive` is
+# implemented and is not listed here.
+R2_UNIMPLEMENTED_COPY_OPTIONS = (
+    "--tagging",
+    "--tagging-directive",
+    "--acl",
+    "--grant-full-control",
+    "--grant-read",
+    "--grant-read-acp",
+    "--grant-write-acp",
+    "--server-side-encryption",
+    "--ssekms-key-id",
+    "--ssekms-encryption-context",
+    "--bucket-key-enabled",
+    "--object-lock-mode",
+    "--object-lock-retain-until-date",
+    "--object-lock-legal-hold-status",
+    "--website-redirect-location",
+    "--request-payer",
+    "--expected-bucket-owner",
+    "--expected-source-bucket-owner",
+    "--checksum-algorithm",
+)
+
+
+class R2Store:
+    """Stands in for version 2 of the aws CLI pointed at an R2 bucket.
+
+    Its refusals are R2's, each observed or documented:
+
+    * ``aws s3 cp --copy-props none`` between two keys sends
+      ``x-amz-tagging-directive: REPLACE``. R2 refused it every night (observed).
+    * Any other ``aws s3 cp`` between two keys reads the source's tags for a copy
+      over 8 MB, the size at which the CLI copies in parts. R2 has no
+      ``GetObjectTagging`` (documented), and a nightly dump passed 8 MB in
+      November 2026. The double refuses every such copy, whatever its size, because
+      the script must not rely on a dump staying small.
+    * ``aws s3api copy-object`` with an option from
+      ``R2_UNIMPLEMENTED_COPY_OPTIONS`` is refused (documented).
+
+    Every other command succeeds. It records the copies it accepted.
+    """
+
+    def __init__(self) -> None:
+        self.copied: list[tuple[str, str]] = []
+        self.commands: list[list[str]] = []
+
+    def run(self, argv, **_kwargs):
+        args = list(argv)
+        self.commands.append(args)
+        if "cp" in args and all(arg.startswith("s3://") for arg in args[-2:]):
+            if "--copy-props" in args and args[args.index("--copy-props") + 1] == "none":
+                return self._done(code=1, stderr=b"copy failed: " + R2_REFUSAL)
+            return self._done(
+                code=1,
+                stderr=b"copy failed: An error occurred (NotImplemented) when calling "
+                b"the GetObjectTagging operation: GetObjectTagging not implemented",
+            )
+        if "copy-object" in args:
+            refused = [option for option in R2_UNIMPLEMENTED_COPY_OPTIONS if option in args]
+            if refused:
+                return self._done(code=254, stderr=R2_REFUSAL)
+            source = args[args.index("--copy-source") + 1]
+            bucket = args[args.index("--bucket") + 1]
+            key = args[args.index("--key") + 1]
+            self.copied.append((source, f"{bucket}/{key}"))
+            return self._done()
+        return self._done()
+
+    @staticmethod
+    def _done(code: int = 0, stdout: bytes = b"", stderr: bytes = b""):
+        return retention.subprocess.CompletedProcess([], code, stdout, stderr)
+
+
+def test_a_copy_inside_an_r2_bucket_is_made(monkeypatch):
+    """Regression for #5572. R2 refuses a copy that carries a tagging directive, so the
+    nightly offsite job made no weekly or monthly copy from the day retention shipped."""
+    store = R2Store()
+    monkeypatch.setattr(retention.subprocess, "run", store.run)
+    monkeypatch.setattr(retention.shutil, "which", lambda _name: "/usr/local/bin/aws")
+    bucket = retention.Bucket("https://r2.example", "arxii-offsite-arx2", "auto", {})
+
+    # December 2026's first dump: 13 MB, over the size at which `s3 cp` copies in parts.
+    bucket.copy(
+        retention.Copy(
+            "db/arxii-20261201T033020Z.sql.gz",
+            "monthly/2026-12/arxii-20261201T033020Z.sql.gz",
+            13215961,
+        )
+    )
+
+    assert store.copied == [
+        (
+            "arxii-offsite-arx2/db/arxii-20261201T033020Z.sql.gz",
+            "arxii-offsite-arx2/monthly/2026-12/arxii-20261201T033020Z.sql.gz",
+        )
+    ]
+    (command,) = store.commands
+    assert command[:3] == ["aws", "--endpoint-url", "https://r2.example"]
+    assert command[command.index("--region") + 1] == "auto"

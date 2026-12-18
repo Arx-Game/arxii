@@ -470,7 +470,10 @@ backup-retention-check target="linode":
             # Only the LATEST planner run counts: everything after its last
             # "run start" line. It passes only if that run ended "ok" and
             # "safe"; a crash, a NOT SAFE or no run at all fails the recipe.
-            log="$(ssh arxii-prod journalctl -u arxii-offsite --since '3 days ago' --no-pager -o cat)"
+            # One quoted string: ssh joins its arguments with spaces and the remote
+            # shell splits them again, so `--since '3 days ago'` passed as separate
+            # words reaches journalctl as `--since 3` (#5572).
+            log="$(ssh arxii-prod "journalctl -u arxii-offsite --since '3 days ago' --no-pager -o cat")"
             last="$(awk '/arxii-backup-retention: run start/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' <<<"${log}")"
             if ! grep -qF 'arxii-backup-retention: run start' <<<"${last}"; then
                 echo "backup-retention-check: no planner run in the offsite journal in 3 days" >&2

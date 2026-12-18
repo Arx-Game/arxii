@@ -163,16 +163,21 @@ as `arxii:adm` 0750 and a systemd-tmpfiles rule deletes files older than 30
 days). `arxops` is in `adm`, so with the gate open it reads them with no sudo.
 A default ACL on the directory keeps rotated files group-readable (twistd
 runs with umask 0077, so without it every rotated log would be 0600). After
-the first deploy, confirm with `ssh arxii-prod stat -c '%a %U:%G'
-/var/log/arxii/server.log` again after the first rotation, not only on day
+the first deploy, confirm with `ssh arxii-prod "stat -c '%a %U:%G'
+/var/log/arxii/server.log"` again after the first rotation, not only on day
 one.
 
 ```bash
 ssh arxii-prod tail -n 200 /var/log/arxii/server.log
 ssh arxii-prod grep -n 'AccountDB' /var/log/arxii/server.log
 ssh arxii-prod ls -la /var/log/arxii            # rotated copies: server.log.YYYY_MM_DD
-ssh arxii-prod journalctl -u arxii --since '1 hour ago' --no-pager
+ssh arxii-prod "journalctl -u arxii --since '1 hour ago' --no-pager"
 ```
+
+A command with a quoted argument goes to `ssh` as one double-quoted string, as in
+the last line. `ssh` joins its arguments with spaces and the remote shell splits
+them again, so `--since '1 hour ago'` passed as separate words reaches
+`journalctl` as `--since 1` (#5572).
 
 `server.log` is the game process (Evennia's own lines plus, since #3599,
 Django's `logging` output, which used to be discarded in daemon mode);

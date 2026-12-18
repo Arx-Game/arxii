@@ -163,6 +163,22 @@ rule in a file is not a gate; you are the gate.
   builds it. Mechanical half: `tools/lint_webclient_protocol_key.py`
   (`webclient-protocol-key` hook) rejects the two dead literals; any other invented
   framework value is yours to find.
+- **One command sent to two services that claim the same API.** The retention script
+  ran `aws s3 cp --copy-props none` against the Linode bucket and the Cloudflare R2
+  bucket. Linode accepts the `x-amz-tagging-directive` header that flag sends and R2
+  answers `NotImplemented`, so the offsite job made no weekly or monthly copy for
+  eight nights, and every test passed because none of them talks to a store (#5572).
+  The check that reads the job's verdict was broken too (`ssh host cmd --since
+  '3 days ago'` loses its quotes on the remote side), so nobody saw it. This applies
+  when a diff adds or changes a command, request or header that goes to an external
+  service: object storage, a mail provider, a CDN, a payment or auth API. List every
+  service it will be pointed at in production. For each one, ask what shows that the
+  service accepts this exact request. A test double proves it only when its refusals
+  are copied from that service's documented or observed behaviour. Where nothing
+  does, say so, and ask for the first production run's log line as the evidence and
+  for a check that fails loudly when that run fails. For a command passed through
+  `ssh`, read it as the remote shell receives it: one quoted string, or every space
+  inside an argument is a new word.
 
 ## How to report
 

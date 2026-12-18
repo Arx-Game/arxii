@@ -989,7 +989,10 @@ with versioning on and a key scoped to it, and export that key as
 `SCRATCH_KEY` and `SCRATCH_SECRET`.
 
 1. Upload dumps the planner will recognise, at least one of them over 8 MB
-   (so the copy is a multipart copy, as production's will be). One dated last
+   (the size of a production dump since November 2026). The planner copies
+   each one with a single `CopyObject` request (`aws s3api copy-object`),
+   which a store accepts for a source of up to 5 GB; a dump larger than that
+   fails the run until the copy is made in parts (#5572). One dated last
    month and one dated now are enough:
    `db/arxii-<last month>T033000Z.sql.gz` and `db/arxii-<now>.sql.gz`.
    Keep a local copy of each and its `sha256sum`.
