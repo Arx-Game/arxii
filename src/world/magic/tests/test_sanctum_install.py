@@ -591,7 +591,7 @@ class PerformDissolutionDifficultyTests(SeededLevelLadderMixin, TestCase):
             mock_check.return_value = _mock_check_result(success_level=1)
             perform_dissolution(sanctum, leader)
             _args, kwargs = mock_check.call_args
-            self.assertEqual(kwargs["target_difficulty"], 18)  # level 1's baseline
+            self.assertEqual(kwargs["difficulty_level"], 1)
 
     def test_non_founder_rolls_level_two(self) -> None:
         from unittest.mock import patch
@@ -602,7 +602,7 @@ class PerformDissolutionDifficultyTests(SeededLevelLadderMixin, TestCase):
             mock_check.return_value = _mock_check_result(success_level=1)
             perform_dissolution(sanctum, leader)
             _args, kwargs = mock_check.call_args
-            self.assertEqual(kwargs["target_difficulty"], 26)  # level 2's baseline
+            self.assertEqual(kwargs["difficulty_level"], 2)
 
     def test_missing_config_raises_ritual_check_config_missing(self) -> None:
         from world.magic.models import RitualCheckConfig

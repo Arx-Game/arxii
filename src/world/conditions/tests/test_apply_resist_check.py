@@ -41,7 +41,7 @@ class ApplyConditionResistCheckTest(SeededLevelLadderMixin, TestCase):
         call = mock_check.call_args.kwargs
         self.assertEqual(call["character"], self.target)
         self.assertEqual(call["check_type"], resist_check)
-        self.assertEqual(call["target_difficulty"], 18)  # level 1's baseline
+        self.assertEqual(call["difficulty_level"], 1)
         self.assertEqual(call["extra_traits"], ())
         # Her own sheet is the situation, so her vow perks reach the resist (#5353).
         self.assertEqual(call["situation_ctx"].subject, self.target.sheet_data)
