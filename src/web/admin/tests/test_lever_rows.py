@@ -14,6 +14,7 @@ expected rows are ``LEVER_TARGETS``, the list the readers look levers up from.
 
 from __future__ import annotations
 
+from django.contrib.admin.models import ADDITION, LogEntry
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -40,6 +41,7 @@ from world.mechanics.levers import lever_total
 from world.mechanics.models import ModifierCategory, ModifierTarget
 
 PAGE = "admin:arxii_modifiertarget_create_lever_rows"
+PANEL = "admin_ops_required_content"
 TARGET_LIST = "admin:arxii_modifiertarget_changelist"
 CONDITION_LIST = "admin:arxii_conditiontemplate_changelist"
 
@@ -53,7 +55,7 @@ class AdminCase(TestCase):
         ModifierTarget.clear_trait_cache()
         self.addCleanup(ModifierTarget.clear_trait_cache)
 
-    def sign_in(self, username: str, *, superuser: bool) -> None:
+    def sign_in(self, username: str, *, superuser: bool):
         user = get_user_model().objects.create_user(
             username=username,
             password="pw",
@@ -61,6 +63,12 @@ class AdminCase(TestCase):
             is_superuser=superuser,
         )
         self.client.force_login(user)
+        return user
+
+    def logged_additions(self, user) -> set[str]:
+        """What the admin log says ``user`` added, as each entry names its row."""
+        entries = LogEntry.objects.filter(user_id=user.pk, action_flag=ADDITION)
+        return set(entries.values_list("object_repr", flat=True))
 
 
 class CreateTheMissingLeverRows(AdminCase):
@@ -107,14 +115,26 @@ class CreateTheMissingLeverRows(AdminCase):
         writers = set(ModifierCategory.objects.values_list("written_by__name", flat=True))
         self.assertEqual(writers, {"warden"})
 
+    def test_the_press_is_written_to_the_admin_log_under_the_operator(self) -> None:
+        warden = self.sign_in("warden", superuser=True)
+        self.assertEqual(self.logged_additions(warden), set())
+
+        self.client.post(reverse(PAGE))
+
+        created = {str(target) for target in ModifierTarget.objects.all()}
+        self.assertEqual(len(created), len(LEVER_TARGETS))
+        self.assertEqual(self.logged_additions(warden), created)
+
     def test_a_second_press_creates_nothing(self) -> None:
-        self.sign_in("warden", superuser=True)
+        warden = self.sign_in("warden", superuser=True)
         self.client.post(reverse(PAGE))
         before = ModifierTarget.objects.count()
+        logged = LogEntry.objects.filter(user_id=warden.pk).count()
 
         again = self.client.post(reverse(PAGE), follow=True)
 
         self.assertEqual(ModifierTarget.objects.count(), before)
+        self.assertEqual(LogEntry.objects.filter(user_id=warden.pk).count(), logged)
         self.assertContains(again, "Every lever row exists.")
         self.assertContains(self.client.get(reverse(PAGE)), "Every lever row exists.")
 
@@ -179,6 +199,28 @@ class TheRequiredContentLine(AdminCase):
 
         self.assertTrue(self.probe().present)
 
+    def test_the_panel_staff_open_shows_the_line_until_the_press(self) -> None:
+        """The Game Ops panel itself, loaded by a signed-in superuser."""
+        self.sign_in("warden", superuser=True)
+
+        before = self.client.get(reverse(PANEL))
+
+        self.assertContains(
+            before, f'<a href="{reverse(PAGE)}">Lever rows the code reads</a>', html=True
+        )
+        self.assertContains(before, "income / income")
+        missing = {row.dependency.key for row in before.context["snapshot"].missing_tuning}
+        self.assertIn("lever-rows", missing)
+
+        self.client.post(reverse(PAGE))
+        after = self.client.get(reverse(PANEL))
+
+        # The line has moved from the panel's missing table to its list of present rows.
+        self.assertNotContains(after, "income / income")
+        snapshot = after.context["snapshot"]
+        self.assertNotIn("lever-rows", {row.dependency.key for row in snapshot.missing_tuning})
+        self.assertIn("lever-rows", {row.dependency.key for row in snapshot.present_tuning})
+
 
 class CreateCardLevers(AdminCase):
     def setUp(self) -> None:
@@ -234,6 +276,15 @@ class CreateCardLevers(AdminCase):
         )
         writers = set(ModifierTarget.objects.values_list("written_by__name", flat=True))
         self.assertEqual(writers, {"warden"})
+
+    def test_the_action_is_written_to_the_admin_log_under_the_operator(self) -> None:
+        warden = self.sign_in("warden", superuser=True)
+
+        self.run_action(self.spotless)
+
+        created = {str(t) for t in ModifierTarget.objects.filter(target_condition=self.spotless)}
+        self.assertEqual(len(created), 3)
+        self.assertEqual(self.logged_additions(warden), created)
 
     def test_a_card_on_the_created_fade_lever_keeps_the_condition(self) -> None:
         """The created row is the one the daily fade job finds (#5579)."""
