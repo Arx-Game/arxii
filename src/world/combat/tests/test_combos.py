@@ -31,6 +31,7 @@ from world.combat.services import (
     scan_round_combos,
     upgrade_action_to_combo,
 )
+from world.combat.test_helpers import make_fight
 from world.covenants.constants import RoleArchetype
 from world.magic.factories import EffectTypeFactory, GiftFactory, ResonanceFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
@@ -163,20 +164,10 @@ class DetectAvailableCombosTests(TestCase):
 
     def _setup_encounter_with_actions(self, *, num_pcs: int = 2):
         """Create an encounter with PCs who have declared actions."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participants = []
+        fight = make_fight(pcs=num_pcs, opponents=0)
+        encounter, participants = fight.encounter, fight.participants
         actions = []
-        for i in range(num_pcs):
-            sheet = CharacterSheetFactory()
-            p = CombatParticipantFactory(
-                encounter=encounter,
-                character_sheet=sheet,
-            )
-            participants.append(p)
-
+        for i, p in enumerate(participants):
             effect = self.effect_attack if i % 2 == 0 else self.effect_defense
             technique = TechniqueFactory(
                 gift=self.gift,
@@ -394,15 +385,8 @@ class UpgradeRevertComboTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.sheet = CharacterSheetFactory()
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.sheet,
-        )
+        fight = make_fight(opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.technique = TechniqueFactory()
         cls.combo = ComboDefinitionFactory()
 
@@ -543,20 +527,14 @@ class ResonanceMatchingTests(TestCase):
         Two PCs are used because combos require >=2 slots (#2051 invariant).
         The second PC uses a plain attack-type action with no resonance slot.
         """
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(pcs=2, opponents=0)
+        encounter = fight.encounter
+        participant, participant2 = fight.participants
         gift = GiftFactory(name=f"Gift-{gift_resonance}")
         gift.resonances.add(gift_resonance)
         technique = TechniqueFactory(
             gift=gift,
             effect_type=self.effect_attack,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
         )
         action = CombatRoundAction.objects.create(
             participant=participant,
@@ -565,11 +543,6 @@ class ResonanceMatchingTests(TestCase):
             focused_action=technique,
         )
         # Second PC with a plain attack action (no resonance requirement)
-        sheet2 = CharacterSheetFactory()
-        participant2 = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet2,
-        )
         technique2 = TechniqueFactory(
             gift=GiftFactory(name=f"Gift-plain-{gift_resonance}"),
             effect_type=self.effect_attack,
@@ -635,10 +608,9 @@ class ResonanceMatchingTests(TestCase):
         but only PC-B (Water) remains. Backtracking assigns PC-B->Slot1,
         PC-A->Slot2.
         """
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(pcs=2, opponents=0)
+        encounter = fight.encounter
+        participant_a, participant_b = fight.participants
 
         # PC-A has a Fire gift
         fire_gift = GiftFactory(name="FireGift-BT")
@@ -646,11 +618,6 @@ class ResonanceMatchingTests(TestCase):
         fire_technique = TechniqueFactory(
             gift=fire_gift,
             effect_type=self.effect_attack,
-        )
-        sheet_a = CharacterSheetFactory()
-        participant_a = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet_a,
         )
         CombatRoundAction.objects.create(
             participant=participant_a,
@@ -665,11 +632,6 @@ class ResonanceMatchingTests(TestCase):
         water_technique = TechniqueFactory(
             gift=water_gift,
             effect_type=self.effect_attack,
-        )
-        sheet_b = CharacterSheetFactory()
-        participant_b = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet_b,
         )
         CombatRoundAction.objects.create(
             participant=participant_b,
@@ -733,9 +695,9 @@ class ScanRoundCombosTests(TestCase):
         cls.fire_gift.resonances.add(cls.fire)
         cls.water_gift = GiftFactory(name="WaterGift-Scan")
         cls.water_gift.resonances.add(cls.water)
-        cls.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        cls.attacker = CombatParticipantFactory(encounter=cls.encounter)
-        cls.defender = CombatParticipantFactory(encounter=cls.encounter)
+        fight = make_fight(pcs=2, opponents=0)
+        cls.encounter = fight.encounter
+        cls.attacker, cls.defender = fight.participants
         cls.attack_technique = TechniqueFactory(
             gift=cls.gift, effect_type=cls.effect_attack, name="Firebolt-Scan"
         )
