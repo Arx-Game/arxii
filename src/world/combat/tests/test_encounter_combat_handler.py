@@ -12,13 +12,12 @@ from django.test import TestCase
 from world.combat.constants import ClashStatus
 from world.combat.factories import (
     ClashFactory,
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     CombatRoundActionFactory,
 )
 from world.combat.handlers import EncounterCombatHandler
-from world.scenes.constants import RoundStatus
+from world.combat.test_helpers import make_fight
 
 
 class EncounterCombatHandlerCachingTests(TestCase):
@@ -27,9 +26,9 @@ class EncounterCombatHandlerCachingTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
         # Avoid setUpTestData — Evennia DbHolder isn't deepcopy-safe.
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant_a = CombatParticipantFactory(encounter=self.encounter)
-        self.participant_b = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(pcs=2, opponents=0)
+        self.encounter = fight.encounter
+        self.participant_a, self.participant_b = fight.participants
         self.action_a = CombatRoundActionFactory(participant=self.participant_a, round_number=1)
         self.action_b = CombatRoundActionFactory(participant=self.participant_b, round_number=1)
 
@@ -92,9 +91,12 @@ class EncounterCombatHandlerClashTests(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(round_number=2)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
+        fight = make_fight(round_number=2)
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
+        )
         self.active_clash = ClashFactory(
             encounter=self.encounter,
             npc_opponent=self.opponent,

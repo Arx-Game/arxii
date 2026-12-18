@@ -2,33 +2,24 @@
 
 from django.test import TestCase
 
-from world.combat.constants import (
-    EncounterType,
-    EngagementLockStatus,
-    TargetingMode,
-    TargetSelection,
-)
+from world.combat.constants import EngagementLockStatus, TargetingMode, TargetSelection
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     EngagementLockFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.services import select_npc_actions
-from world.scenes.constants import RoundStatus
+from world.combat.test_helpers import make_fight
 
 
 class LockNarrowingTests(TestCase):
     """An active EngagementLock narrows NPC targeting to the locked PC."""
 
     def test_locked_npc_targets_only_locked_pc(self):
-        enc = CombatEncounterFactory(
-            encounter_type=EncounterType.PARTY_COMBAT,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(pcs=2, opponents=0)
+        enc = fight.encounter
+        _, pc_b = fight.participants
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=pool,
@@ -37,8 +28,6 @@ class LockNarrowingTests(TestCase):
             weight=10,
         )
         opp = CombatOpponentFactory(encounter=enc, threat_pool=pool)
-        CombatParticipantFactory(encounter=enc)
-        pc_b = CombatParticipantFactory(encounter=enc)
         # Lock the opponent to pc_b
         EngagementLockFactory(
             encounter=enc,
@@ -52,11 +41,9 @@ class LockNarrowingTests(TestCase):
         self.assertEqual(list(opp_action.targets.all()), [pc_b])
 
     def test_no_lock_uses_normal_selection(self):
-        enc = CombatEncounterFactory(
-            encounter_type=EncounterType.PARTY_COMBAT,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(pcs=2, opponents=0)
+        enc = fight.encounter
+        pc_a, pc_b = fight.participants
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=pool,
@@ -65,8 +52,6 @@ class LockNarrowingTests(TestCase):
             weight=10,
         )
         CombatOpponentFactory(encounter=enc, threat_pool=pool)
-        pc_a = CombatParticipantFactory(encounter=enc)
-        pc_b = CombatParticipantFactory(encounter=enc)
         actions = select_npc_actions(enc)
         # Without a lock, the opponent can target either PC
         targets = list(actions[0].targets.all())

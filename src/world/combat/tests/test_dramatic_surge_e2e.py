@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import StakesEscalationModifier
 from world.combat.services import add_opponent
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import BleedingOutConditionFactory, ConditionStageFactory
 from world.conditions.services import apply_condition
 from world.magic.factories import (
@@ -81,13 +82,9 @@ class DramaticSurgeE2ETests(TestCase):
             peril_spike_intensity_amount=4,
             hated_foe_spike_intensity_amount=5,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.protector = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.ally = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(pcs=2, opponents=0, escalation_curve=self.curve)
+        self.encounter = fight.encounter
+        self.protector, self.ally = fight.participants
         self.protector_char = self.protector.character_sheet.character
         self.ally_char = self.ally.character_sheet.character
         self.protector_char.location = self.encounter.room

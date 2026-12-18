@@ -11,12 +11,12 @@ from world.combat.escalation import apply_boss_break_surge, apply_boss_phase_sur
 from world.combat.factories import (
     BossOpponentFactory,
     BossPhaseFactory,
-    CombatEncounterFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import assess_break_bar, check_and_advance_boss_phase
+from world.combat.test_helpers import make_fight
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.magic.factories import EffectTypeFactory
 from world.mechanics.constants import EngagementType
@@ -129,11 +129,10 @@ class BossBeatSurgeLegTests(TestCase):
             boss_enrage_spike_intensity_amount=4,
             boss_break_spike_intensity_amount=5,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve, round_number=3)
+        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=3)
+        self.encounter = fight.encounter
         self.boss = BossOpponentFactory(encounter=self.encounter, current_phase=2)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        self.participant = fight.participant
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
@@ -174,9 +173,9 @@ class BossBeatSurgeLegTests(TestCase):
         self.assertEqual(DramaticSurgeRecord.objects.count(), 2)
 
     def test_no_curve_surges_nobody(self):
-        plain = CombatEncounterFactory(escalation_curve=None, round_number=3)
+        fight = make_fight(opponents=0, escalation_curve=None, round_number=3)
+        plain, participant = fight.encounter, fight.participant
         boss = BossOpponentFactory(encounter=plain)
-        participant = CombatParticipantFactory(encounter=plain, status=ParticipantStatus.ACTIVE)
         begin_engagement(participant.character_sheet.character, EngagementType.COMBAT, source=plain)
 
         apply_boss_phase_surge(opponent=boss, enraged=True)
@@ -218,9 +217,9 @@ class BossBeatSurgeLegTests(TestCase):
             boss_enrage_spike_intensity_amount=0,
             boss_phase_spike_intensity_amount=3,
         )
-        encounter = CombatEncounterFactory(escalation_curve=curve, round_number=3)
+        fight = make_fight(opponents=0, escalation_curve=curve, round_number=3)
+        encounter, participant = fight.encounter, fight.participant
         boss = BossOpponentFactory(encounter=encounter, health=40, max_health=100, current_phase=1)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
         begin_engagement(
             participant.character_sheet.character, EngagementType.COMBAT, source=encounter
         )
@@ -246,12 +245,10 @@ class BossPhaseSeamTests(TestCase):
             boss_phase_spike_intensity_amount=2,
             boss_enrage_spike_intensity_amount=6,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve, round_number=3)
+        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=3)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.boss = BossOpponentFactory(
             encounter=self.encounter, health=40, max_health=100, current_phase=1
-        )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
         )
         begin_engagement(
             self.participant.character_sheet.character,
@@ -306,7 +303,8 @@ class BossBreakSeamTests(TestCase):
 
     def setUp(self):
         self.curve = EscalationCurveFactory(boss_break_spike_intensity_amount=5)
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve, round_number=2)
+        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=2)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.boss = BossOpponentFactory(
             encounter=self.encounter,
             current_phase=1,
@@ -314,9 +312,6 @@ class BossBreakSeamTests(TestCase):
             break_bar_current=1,
             vulnerability_rounds=2,
             vulnerability_rounds_remaining=0,
-        )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
         )
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
@@ -410,7 +405,8 @@ class BossBreakAndPhaseSameRoundTests(TestCase):
             boss_phase_spike_intensity_amount=3,
             boss_enrage_spike_intensity_amount=6,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve, round_number=2)
+        fight = make_fight(opponents=0, escalation_curve=self.curve, round_number=2)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.boss = BossOpponentFactory(
             encounter=self.encounter,
             current_phase=1,
@@ -426,9 +422,6 @@ class BossBreakAndPhaseSameRoundTests(TestCase):
             phase_number=2,
             health_trigger_percentage=0.5,
             damage_multiplier=Decimal("1.0"),
-        )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
         )
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)

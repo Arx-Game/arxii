@@ -19,30 +19,20 @@ from evennia.utils.test_resources import EvenniaTestCase
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
-from world.combat.constants import ActionCategory, OpponentTier
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.constants import ActionCategory
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.gm.models import GMPrompt
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
     ensure_dramatic_entrance_content,
 )
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneFactory
-from world.vitals.models import CharacterVitals
 
 
 class SeedOrFeedEncounterFromBenignInterventionTests(EvenniaTestCase):
@@ -260,25 +250,13 @@ class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
         cls.moment_type = ensure_dramatic_entrance_content()
 
     def _setup_encounter(self, *, from_entrance: bool):
-        scene = SceneFactory()
-        encounter = CombatEncounterFactory(
-            scene=scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(pc_anima=20)
+        encounter, opponent, sheet, participant = (
+            fight.encounter,
+            fight.opponent,
+            fight.sheet,
+            fight.participant,
         )
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=50,
-            max_health=50,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="EntranceSuggestionRoom",

@@ -6,15 +6,14 @@ for the existing grief spike.
 
 from django.test import TestCase, override_settings, tag
 
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import SurgeTriggerKind
 from world.combat.escalation import install_escalation_room_triggers
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
     wire_escalation_content,
 )
 from world.combat.models import DramaticSurgeRecord
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import BleedingOutConditionFactory, ConditionStageFactory
 from world.conditions.services import apply_condition
 from world.mechanics.constants import EngagementType
@@ -46,13 +45,9 @@ class EscalationPerilSpikeTests(TestCase):
             peril_spike_intensity_amount=5,
             spike_minimum_track_points=10,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.protector = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.victim = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(pcs=2, opponents=0, escalation_curve=self.curve)
+        self.encounter = fight.encounter
+        self.protector, self.victim = fight.participants
         self.protector_char = self.protector.character_sheet.character
         self.victim_char = self.victim.character_sheet.character
         self.protector_char.location = self.encounter.room

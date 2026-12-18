@@ -16,7 +16,7 @@ from world.combat.factories import (
     DuelChallengeFactory,
 )
 from world.combat.services import select_npc_actions
-from world.scenes.constants import RoundStatus
+from world.combat.test_helpers import make_fight
 
 
 class DuelEnumTests(TestCase):
@@ -48,11 +48,9 @@ class DuelWinnerFieldTests(TestCase):
 
 class DuelMirrorOpponentTests(TestCase):
     def test_mirror_opponent_is_passive_and_links_participant(self):
-        participant = CombatParticipantFactory()
-        enc = participant.encounter
-        enc.status = RoundStatus.DECLARING
-        enc.round_number = 1
-        enc.save(update_fields=["status", "round_number"])
+        fight = make_fight(opponents=0)
+        participant = fight.participant
+        enc = fight.encounter
         mirror = CombatOpponentFactory(encounter=enc, mirrors_participant=participant)
         self.assertTrue(mirror.is_duel_mirror)
         actions = select_npc_actions(enc)

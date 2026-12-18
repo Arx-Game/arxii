@@ -12,15 +12,13 @@ from world.checks.models import CheckType
 from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import resolve_npc_attack
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -36,7 +34,6 @@ from world.covenants.factories import (
 from world.covenants.perks.constants import PerkBeneficiary, PerkEffectKind, Situation
 from world.magic.factories import ensure_canonical_affinities
 from world.magic.models import Affinity
-from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -63,22 +60,16 @@ class ResolveNpcAttackTests(TestCase):
         seed_damage_levels()
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        fight = make_fight(pc_health=200, opponents=0)
+        self.encounter = fight.encounter
+        self.sheet = fight.sheet
+        self.participant = fight.participant
         pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             threat_pool=pool,
         )
-        self.sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
         self.npc_action = CombatOpponentAction.objects.create(
             opponent=self.opponent,
             round_number=1,
@@ -214,7 +205,8 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
         """Resolve one NPC attack; return (captured target_difficulty, opponent)."""
         from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(pc_health=200, opponents=0)
+        encounter = fight.encounter
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
@@ -222,15 +214,14 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
             threat_pool=pool,
             level=attacker_level,
         )
-        sheet = CharacterSheetFactory()
+        sheet = fight.sheet
         CharacterClassLevelFactory(
             character=sheet,
             character_class=CharacterClassFactory(),
             level=defender_class_level,
             is_primary=True,
         )
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=200, max_health=200)
+        participant = fight.participant
         npc_action = CombatOpponentAction.objects.create(
             opponent=opponent,
             round_number=1,
@@ -359,19 +350,12 @@ class DefensiveFashionWiringTests(TestCase):
         self.scene = SceneFactory(room=area_room)
 
         # --- encounter wired to the scene ---
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-            scene=self.scene,
-        )
+        fight = make_fight(pcs=[self.sheet], pc_health=200, opponents=0, scene=self.scene)
+        self.encounter = fight.encounter
+        self.participant = fight.participant
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
         self.npc_action = CombatOpponentAction.objects.create(
             opponent=opponent,
             round_number=1,
@@ -427,11 +411,9 @@ class ResolveNpcAttackSituationalPerkTests(TestCase):
         self.check_type = CheckTypeFactory(name="NPC Defense Guarantee")
         ResultChart.clear_cache()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
+        fight = make_fight(pcs=[self.sheet], pc_health=200, opponents=0)
+        self.encounter = fight.encounter
+        self.participant = fight.participant
 
         self.pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=self.pool)
@@ -546,21 +528,21 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
         return the defender's CheckResult.success_level. ``opponent_condition``
         (#3384), when given, is applied to the attacking opponent's ObjectDB
         before the attack resolves."""
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(pc_health=200, opponents=0)
+        encounter = fight.encounter
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool, level=15)
         if opponent_condition is not None:
             ConditionInstanceFactory(target=opponent.objectdb, condition=opponent_condition)
-        sheet = CharacterSheetFactory()
+        sheet = fight.sheet
         CharacterClassLevelFactory(
             character=sheet,
             character_class=self.character_class,
             level=15,
             is_primary=True,
         )
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=200, max_health=200)
+        participant = fight.participant
         npc_action = CombatOpponentAction.objects.create(
             opponent=opponent, round_number=1, threat_entry=entry
         )

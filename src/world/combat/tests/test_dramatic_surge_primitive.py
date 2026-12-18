@@ -4,12 +4,9 @@ from django.test import TestCase, override_settings
 
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    EscalationCurveFactory,
-)
+from world.combat.factories import CombatParticipantFactory, EscalationCurveFactory
 from world.combat.models import DramaticSurgeRecord
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -19,10 +16,9 @@ from world.mechanics.services import begin_engagement
 class ApplyDramaticSurgeTests(TestCase):
     def setUp(self):
         self.curve = EscalationCurveFactory(surge_narration="{character}'s power surges.")
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0, escalation_curve=self.curve)
+        self.encounter = fight.encounter
+        self.participant = fight.participant
         self.character = self.participant.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
@@ -77,8 +73,9 @@ class ApplyDramaticSurgeTests(TestCase):
 
     def test_blank_curve_narration_uses_default_line(self):
         plain_curve = EscalationCurveFactory()
-        encounter = CombatEncounterFactory(escalation_curve=plain_curve)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(opponents=0, escalation_curve=plain_curve)
+        encounter = fight.encounter
+        participant = fight.participant
         character = participant.character_sheet.character
         begin_engagement(character, EngagementType.COMBAT, source=encounter)
 
@@ -98,8 +95,9 @@ class ApplyDramaticSurgeTests(TestCase):
         leaky_curve = EscalationCurveFactory(
             surge_narration="{character} reacts to {subject}'s peril."
         )
-        encounter = CombatEncounterFactory(escalation_curve=leaky_curve)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(opponents=0, escalation_curve=leaky_curve)
+        encounter = fight.encounter
+        participant = fight.participant
         character = participant.character_sheet.character
         begin_engagement(character, EngagementType.COMBAT, source=encounter)
 

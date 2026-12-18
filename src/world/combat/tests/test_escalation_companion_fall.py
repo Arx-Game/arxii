@@ -19,7 +19,6 @@ from world.combat.constants import (
 )
 from world.combat.escalation import install_escalation_room_triggers
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
     ThreatPoolFactory,
@@ -27,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import add_opponent, apply_damage_to_opponent
+from world.combat.test_helpers import make_fight
 from world.companions.factories import CompanionArchetypeFactory, CompanionFactory
 from world.companions.services import materialize_companion_as_combat_opponent
 from world.mechanics.constants import EngagementType
@@ -47,10 +47,8 @@ class CompanionFallSurgeTests(TestCase):
             spike_intensity_amount=3,
             spike_minimum_track_points=10,
         )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.owner_participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0, escalation_curve=self.curve)
+        self.encounter, self.owner_participant = fight.encounter, fight.participant
         self.owner_sheet = self.owner_participant.character_sheet
         self.owner = self.owner_sheet.character
         self.owner.location = self.encounter.room

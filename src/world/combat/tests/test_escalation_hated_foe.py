@@ -3,16 +3,15 @@
 from django.test import TestCase, override_settings
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import CombatAllegiance, ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import CombatAllegiance, SurgeTriggerKind
 from world.combat.escalation import check_hated_foe_surges_for_new_opponent
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import add_opponent, join_encounter
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -29,10 +28,8 @@ from world.scenes.factories import PersonaFactory
 class HatedFoeSpikeTests(TestCase):
     def setUp(self):
         self.curve = EscalationCurveFactory(hated_foe_spike_intensity_amount=6)
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.pc = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0, escalation_curve=self.curve)
+        self.encounter, self.pc = fight.encounter, fight.participant
         self.pc_char = self.pc.character_sheet.character
         begin_engagement(self.pc_char, EngagementType.COMBAT, source=self.encounter)
         self.foe_sheet = CharacterSheetFactory()
@@ -128,8 +125,8 @@ class HatedFoeSpikeTests(TestCase):
         self.assertEqual(self._intensity(), 0)
 
     def test_no_surge_without_curve(self):
-        plain_encounter = CombatEncounterFactory(escalation_curve=None)
-        pc = CombatParticipantFactory(encounter=plain_encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(opponents=0, escalation_curve=None)
+        plain_encounter, pc = fight.encounter, fight.participant
         begin_engagement(
             pc.character_sheet.character, EngagementType.COMBAT, source=plain_encounter
         )

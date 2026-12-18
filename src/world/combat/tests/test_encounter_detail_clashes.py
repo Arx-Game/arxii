@@ -13,11 +13,9 @@ from world.combat.constants import ClashStatus
 from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
-    CombatEncounterFactory,
-    CombatParticipantFactory,
 )
+from world.combat.test_helpers import make_fight
 from world.roster.factories import RosterTenureFactory
-from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
 
@@ -46,14 +44,7 @@ class EncounterDetailClashesFieldTests(TestCase):
         # Create a fresh encounter per test so the SharedMemoryModel
         # identity-map never returns a stale clashes_cached from a
         # previous test's prefetch run.
-        self.encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-        )
-        CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-        )
+        self.encounter = make_fight(pcs=[self.sheet], opponents=0, scene=self.scene).encounter
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
 
