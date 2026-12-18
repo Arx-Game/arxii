@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from core_management.test_utils import suppress_permission_errors
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.roster.services.selection import SelectionError
 from world.stories.constants import StoryOwner
 from world.stories.factories import (
     ChapterFactory,
@@ -161,20 +162,26 @@ class StoryViewActionsTestCase(APITestCase):
         """Regression for #5591. A player cannot apply as another player's character."""
         self.client.force_authenticate(user=self.non_participant_account)
         url = reverse("story-apply-to-participate", kwargs={"pk": self.public_story.pk})
-        data = {
-            "character_id": self.owner_character.id,
-            "participation_level": ParticipationLevel.OPTIONAL,
-        }
-        response = self.client.post(
-            url,
-            json.dumps(data),
-            content_type="application/json",
-        )
+        rows_before = StoryParticipation.objects.filter(story=self.public_story).count()
+        unknown_id = self.owner_character.id + 100_000
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
-        assert not StoryParticipation.objects.filter(
-            story=self.public_story, character_id=self.owner_character.pk
-        ).exists()
+        # Another player's character, an id that names nothing, and a malformed id.
+        for character_id in (self.owner_character.id, unknown_id, "\u00b2"):
+            with self.subTest(character_id=character_id):
+                data = {
+                    "character_id": character_id,
+                    "participation_level": ParticipationLevel.OPTIONAL,
+                }
+                response = self.client.post(
+                    url,
+                    json.dumps(data),
+                    content_type="application/json",
+                )
+
+                assert response.status_code == status.HTTP_403_FORBIDDEN
+                assert response.data["detail"] == SelectionError.user_message
+
+        assert StoryParticipation.objects.filter(story=self.public_story).count() == rows_before
 
     def test_apply_to_participate_already_participating(self):
         """Test cannot apply twice to same story"""

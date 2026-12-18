@@ -20,11 +20,9 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from evennia_extensions.models import PlayerData
-from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.narrative.permissions import IsStoryLeadGMOrStaff
 from world.roster.selectors import played_by
-from world.roster.services.selection import SelectionError
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatVisibility,
@@ -156,6 +154,7 @@ from world.stories.permissions import (
     IsStakeRewardLineBeatStoryOwnerOrStaff,
     IsStoryGMOfferParticipantOrStaff,
     IsStoryOwnerOrStaff,
+    MayPlayRequestedCharacter,
     _user_can_read_bulletin_post,
     classify_story_log_viewer_role,
 )
@@ -477,7 +476,11 @@ class StoryViewSet(viewsets.ModelViewSet):
             gm_profile = self.request.user.gm_profile_or_none
             ensure_canon_review_for_story(story, gm_profile)
 
-    @action(detail=True, methods=[HTTPMethod.POST], permission_classes=[CanParticipateInStory])
+    @action(
+        detail=True,
+        methods=[HTTPMethod.POST],
+        permission_classes=[CanParticipateInStory, MayPlayRequestedCharacter],
+    )
     def apply_to_participate(self, request: Request, pk: int | None = None) -> Response:
         """Apply to participate in a story"""
         story = self.get_object()
@@ -489,17 +492,6 @@ class StoryViewSet(viewsets.ModelViewSet):
                 {"error": "character_id is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        # The applicant must be able to play the character (staff apply for any, as
-        # ``contribute`` allows). One answer covers another player's character and an id
-        # that names nothing, so the reply reveals neither. ASCII digits only: "²" passes
-        # ``isdigit`` and ``int`` refuses it.
-        raw_id = str(character_id)
-        if not (raw_id.isascii() and raw_id.isdigit()):
-            raise PermissionDenied(SelectionError.user_message)
-        character_id = int(raw_id)
-        if not request.user.is_staff and not account_may_play(request.user, character_id):
-            raise PermissionDenied(SelectionError.user_message)
 
         # Check if already participating
         if StoryParticipation.objects.filter(
