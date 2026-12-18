@@ -2377,8 +2377,13 @@ class SituationInstance(SharedMemoryModel):
         return f"{self.template.name} at {self.location.db_key}"
 
 
-class ChallengeInstance(SharedMemoryModel):
+class ChallengeInstance(PopsParentRowsMixin, SharedMemoryModel):
     """A live Challenge at a location, optionally part of a SituationInstance."""
+
+    # The ``cached_challenge_instances`` list of the object it stands at (#5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("location", "cached_challenge_instances")
+    ]
 
     situation_instance = models.ForeignKey(
         SituationInstance,

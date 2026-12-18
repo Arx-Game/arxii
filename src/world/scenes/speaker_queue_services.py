@@ -12,7 +12,6 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from evennia_extensions.models import RoomProfile
 from world.scenes.speaker_queue_models import SpeakerQueue, SpeakerQueueEntry
 
 if TYPE_CHECKING:
@@ -35,13 +34,15 @@ class SpeakerQueueError(Exception):
 
 
 def get_active_queue(room: ObjectDB) -> SpeakerQueue | None:
-    """Return the active speaker queue for a room, or None."""
-    # RoomProfile shares ObjectDB's pk (#2608) — filter by id, no profile fetch.
-    return (
-        SpeakerQueue.objects.filter(room_id=room.pk, is_active=True)
-        .select_related("opened_by", "scene")
-        .first()
-    )
+    """Return the active speaker queue for a room, or None.
+
+    Read from the list the room's profile keeps, so a room with no queue open is
+    asked about it once and then never again until one opens (#5557).
+    """
+    profile = room.room_profile_or_none
+    if profile is None:
+        return None
+    return next(iter(profile.cached_active_speaker_queues), None)
 
 
 def queue_entries(queue: SpeakerQueue) -> QuerySet[SpeakerQueueEntry]:
@@ -68,7 +69,7 @@ def open_queue(room: ObjectDB, persona: Persona) -> SpeakerQueue:
     if existing is not None:
         raise SpeakerQueueError(_QUEUE_ALREADY_OPEN)
 
-    room_profile = RoomProfile.objects.filter(objectdb=room).first()
+    room_profile = room.room_profile_or_none
     if room_profile is None:
         raise SpeakerQueueError(_QUEUE_ROOM_UNPROFILED)
 

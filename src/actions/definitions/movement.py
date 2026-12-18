@@ -603,7 +603,7 @@ class TraverseExitAction(Action):
         if target is None:
             return ActionResult(success=False, message="Go where?")
         blocking = blocking_exit_challenges(target)
-        if blocking.exists():
+        if blocking:
             return ActionResult(
                 success=False,
                 message="The way is blocked.",

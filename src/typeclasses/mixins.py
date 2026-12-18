@@ -95,6 +95,21 @@ class ObjectParent:
 
         return list(MissionGiver.objects.filter(target=self).order_by("pk"))
 
+    @PrunedCachedProperty
+    def cached_challenge_instances(self: Union[Self, "DefaultObject"]) -> list:
+        """The challenges standing at this object, loaded once (#5557).
+
+        Every step through an exit asks whether a challenge blocks it. ``ChallengeInstance``
+        saves and deletes drop the list (``PopsParentRowsMixin``).
+        """
+        from world.mechanics.models import ChallengeInstance
+
+        return list(
+            ChallengeInstance.objects.filter(location=self)
+            .select_related("template")
+            .order_by("pk")
+        )
+
     def active_mission_giver(self: Union[Self, "DefaultObject"], giver_kind: str):
         """The first active giver of ``giver_kind`` bound to this object, or None."""
         return next(

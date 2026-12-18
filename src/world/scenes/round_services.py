@@ -625,10 +625,13 @@ def maybe_finish_empty_scene(
     passed for signature symmetry).
     """
     from world.battles.models import Battle  # noqa: PLC0415
-    from world.scenes.models import Scene  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.scene_admin_services import finish_scene_full  # noqa: PLC0415
 
-    scene = Scene.objects.filter(location_id=room.pk, is_active=True).first()
+    # The room's own RP scene, kept on the room once resolved (#5557). A battle's
+    # backing scene is never the room's scene (``Scene.objects.active_for_room``),
+    # and it ends with its battle, not with the room emptying.
+    scene = get_active_scene(room)
     if scene is None:
         return
 

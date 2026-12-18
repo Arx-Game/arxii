@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 
 
-class SpeakerQueue(SharedMemoryModel):
+class SpeakerQueue(PopsParentRowsMixin, SharedMemoryModel):
     """A room-scoped speaker's queue — one active per room.
 
     A social coordination tool for structured gatherings (court, sermons,
     Q&A). Does NOT gate actions — players can pose/say/react freely
     regardless of queue state. Tracks whose turn it is for the spotlight.
     """
+
+    # The room's ``cached_active_speaker_queues`` list (#5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room", "cached_active_speaker_queues")]
 
     room = models.ForeignKey(
         "arxii.RoomProfile",
