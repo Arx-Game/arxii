@@ -39,8 +39,13 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     extra_traits: Sequence[ExtraTraitTerm] = (),
     interaction: Interaction | None = None,
     rolled: CheckResult | None = None,
+    difficulty_level: int | None = None,
 ) -> PendingResolution:
     """Perform a check, then select a consequence from the pool with the roll's result.
+
+    ``target_difficulty`` is a difficulty the rules computed in points; a caller holding an
+    authored level passes ``0`` there and the level as ``difficulty_level`` (see
+    :func:`world.checks.services.perform_check`).
 
     ``rolled`` is a roll the caller already made (a death check rolled through its own seam,
     #5424): it is used as the result and nothing is rolled again.
@@ -60,7 +65,12 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
         rolled
         if rolled is not None
         else perform_check(
-            character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
+            character,
+            check_type,
+            target_difficulty,
+            extra_modifiers,
+            extra_traits=extra_traits,
+            difficulty_level=difficulty_level,
         )
     )
     pending = select_consequence_from_result(character, check_result, consequences)

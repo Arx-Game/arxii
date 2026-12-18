@@ -125,7 +125,7 @@ def announce_pool_roll(
 def roll_and_announce(  # noqa: PLR0913 - mirrors select_consequence, plus the pool it rolls
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever rolled, any puppet
     check_type: CheckType,
-    target_difficulty: int,
+    difficulty_level: int,
     consequences: Sequence[Consequence | WeightedConsequence],
     *,
     pool: ConsequencePool,
@@ -137,20 +137,26 @@ def roll_and_announce(  # noqa: PLR0913 - mirrors select_consequence, plus the p
     The announcement is ``announce_pool_roll``'s. A character with no sheet (an NPC puppet)
     has no persona to write a row for, so the draw goes to them alone through
     ``select_consequence`` and the announcement is None. Does not apply the consequence.
+    ``difficulty_level`` is an authored level; the roll converts it to points.
     """
     sheet = character.character_sheet
     if sheet is None:
         pending = select_consequence(
             character,
             check_type,
-            target_difficulty,
+            0,
             consequences,
             extra_modifiers,
             extra_traits=extra_traits,
+            difficulty_level=difficulty_level,
         )
         return pending, None
     check_result = perform_check(
-        character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
+        character,
+        check_type,
+        extra_modifiers=extra_modifiers,
+        extra_traits=extra_traits,
+        difficulty_level=difficulty_level,
     )
     pending = select_consequence_from_result(character, check_result, consequences)
     return pending, announce_pool_roll(sheet, check_type, pool, pending)

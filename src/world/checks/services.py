@@ -88,6 +88,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     breakdown: "ModifierBreakdown | None" = None,
     silent: bool = False,
     outcome_lift: int = 0,
+    difficulty_level: int | None = None,
 ) -> CheckResult:
     """
     Main check resolution function.
@@ -117,7 +118,13 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     Args:
         character: The character performing the check.
         check_type: The type of check being performed.
-        target_difficulty: Target difficulty in points.
+        target_difficulty: Target difficulty in points, for a difficulty the rules compute
+            in points (an opponent's toughness, a hazard's amount, an opposed strength).
+            Leave it 0 when ``difficulty_level`` is given.
+        difficulty_level: An authored difficulty level (a lock, a cure, a recipe, a mission
+            move). The roll converts it to points once, here (``difficulty_points``). Give a
+            level or points, never both: a level together with non-zero
+            ``target_difficulty`` raises ``ValueError``.
         extra_modifiers: Additional modifiers from caller (goals, magic, etc.).
         effort_level: Optional EffortLevel value. Applies effort check modifier.
         fatigue_penalty: Penalty from fatigue zone (caller-computed, typically negative).
@@ -175,6 +182,8 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             to before. The caller decides whether a lift is owed and takes its cost; this
             function only moves the result.
     """
+    target_difficulty = _points_for_difficulty(target_difficulty, difficulty_level)
+
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
 
@@ -253,6 +262,20 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
         _record_legend_contribution(character, check_type, result)
     return result
+
+
+def _points_for_difficulty(target_difficulty: int, difficulty_level: int | None) -> int:
+    """The points a roll resolves against: the one place an authored level becomes points.
+
+    A caller holding an authored level passes ``difficulty_level``; a caller whose rule
+    computes points passes ``target_difficulty``. Giving both is a programming error.
+    """
+    if difficulty_level is None:
+        return target_difficulty
+    if target_difficulty:
+        msg = "A roll takes a difficulty level or difficulty points, never both."
+        raise ValueError(msg)
+    return difficulty_points(difficulty_level)
 
 
 def _record_legend_contribution(
@@ -370,6 +393,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
     silent: bool = False,
     outcome_lift: int = 0,
+    difficulty_level: int | None = None,
 ) -> CheckResult:
     """Run a check with all character modifiers gathered automatically.
 
@@ -387,7 +411,10 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
     Args:
         character: The character performing the check.
         check_type: The type of check being resolved.
-        target_difficulty: Target difficulty in points.
+        target_difficulty: Target difficulty in points, for a difficulty the rules compute
+            in points (an opponent's toughness, a hazard's amount, an opposed strength).
+        difficulty_level: An authored difficulty level; see :func:`perform_check`. A level
+            together with non-zero ``target_difficulty`` raises ``ValueError``.
         extra_modifiers: Additional modifiers from the caller. Added to the
             aggregator's total when a sheet exists.
         effort_level: Optional EffortLevel value.
@@ -415,6 +442,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
     Returns:
         CheckResult from perform_check.
     """
+    target_difficulty = _points_for_difficulty(target_difficulty, difficulty_level)
     sheet = character.character_sheet
     if sheet is None:
         sheetless = ModifierBreakdown(contributions=list(extra_contributions or []))
@@ -606,8 +634,10 @@ def difficulty_points(level: int, tables: DifficultyTables | None = None) -> int
     Level 0 means "no difficulty" and reads 0 points, so a row authored at 0 still asks nothing
     of the roller, and a level below 0 mirrors the level above it. A level past the top
     baseline raises ``ModifierConfigError``; a database with no baseline rows reads 0 (see
-    ``_level_baseline_or_zero``). Callers pass the result as ``target_difficulty``. A loop over
-    many levels passes one ``tables`` (``load_difficulty_tables``) so the rows load once.
+    ``_level_baseline_or_zero``). A caller holding an authored level hands it to the roll as
+    ``difficulty_level`` and the roll converts it; call this function for arithmetic in points
+    (a sum, a comparison, a stored figure). A loop over many levels passes one ``tables``
+    (``load_difficulty_tables``) so the rows load once.
     """
     return level_strength(level, tables)
 
