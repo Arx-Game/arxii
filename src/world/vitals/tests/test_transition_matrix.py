@@ -244,7 +244,7 @@ class TrapHitKnockoutTests(SeededLevelLadderMixin, TestCase):
         )
 
     def _always_fail(
-        self, _character, check_type, _target_difficulty, _extra_modifiers=0, **_kwargs
+        self, _character, check_type, _target_difficulty=0, _extra_modifiers=0, **_kwargs
     ):
         return CheckResult(
             check_type=check_type,
@@ -321,7 +321,7 @@ class TrapHitBleedOutTests(SeededLevelLadderMixin, TestCase):
         )
 
     def _always_fail(
-        self, _character, check_type, _target_difficulty, _extra_modifiers=0, **_kwargs
+        self, _character, check_type, _target_difficulty=0, _extra_modifiers=0, **_kwargs
     ):
         return CheckResult(
             check_type=check_type,
