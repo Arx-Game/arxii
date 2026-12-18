@@ -318,8 +318,23 @@ def heat_decay_tick() -> int:
                     value=Greatest(F("value") - extra, 0),
                 )
             )
+    _copy_decayed_heat_onto_rows_in_memory()
     PersonaHeat.objects.filter(value=0).exclude(pinned_until__gt=now).delete()
     return touched
+
+
+def _copy_decayed_heat_onto_rows_in_memory() -> None:
+    """Give every heat row this process already holds the value the decay just wrote.
+
+    The decay is one UPDATE with an ``F()`` expression, which changes the table and never
+    the identity-mapped rows. Without this, a guard reads heat that never cooled, and the
+    next crime adds to the old value and saves it back over the cooled one (#5557).
+    """
+    in_memory = {row.pk: row for row in PersonaHeat.get_all_cached_instances()}
+    if not in_memory:
+        return
+    for pk, value in PersonaHeat.objects.filter(pk__in=in_memory).values_list("pk", "value"):
+        in_memory[pk].value = value
 
 
 def record_accusation_crime(

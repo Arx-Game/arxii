@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.test import tag
 from django.utils import timezone
 from evennia.utils import create as evennia_create
 
@@ -26,9 +27,11 @@ from world.clues.factories import ClueTriggerFactory
 from world.clues.services import maybe_grant_clue_triggers
 from world.conditions.factories import ConditionTemplateFactory
 from world.instances.factories import InstancedRoomFactory
+from world.justice.constants import HEAT_DECAY_PER_DAY
 from world.justice.factories import ExileDecreeFactory, PersonaHeatFactory
 from world.justice.models import ExileDecree
 from world.justice.pipeline import heat_value_for
+from world.justice.services import heat_decay_tick
 from world.magic.factories import ResonanceFactory
 from world.missions.constants import GiverKind
 from world.missions.factories import MissionGiverFactory
@@ -321,6 +324,21 @@ class ARoomListReadsWhatWasWritten(RepeatReadsCase):
 
         row.delete()
         self.assertEqual(heat_value_for(persona, self.keep), 0)
+
+    @tag("regression")
+    def test_heat_that_cooled_overnight_is_the_heat_a_guard_reads(self) -> None:
+        """Regression for #5557. The daily decay writes the table with one UPDATE, which left
+        a heat row already in memory at its old value. A guard then read heat that had never
+        cooled, and the next crime saved the old value back over the cooled one."""
+        self.walk_the_loop()
+        persona = self.ysmay_persona
+        row = PersonaHeatFactory(persona=persona, area=self.keep, value=50)
+        self.assertEqual(heat_value_for(persona, self.keep), 50)
+
+        heat_decay_tick()
+
+        self.assertEqual(heat_value_for(persona, self.keep), 50 - HEAT_DECAY_PER_DAY)
+        self.assertEqual(row.value, 50 - HEAT_DECAY_PER_DAY)
 
     def test_an_exile_decree_stands_until_it_is_lifted_or_runs_out(self) -> None:
         self.walk_the_loop()
