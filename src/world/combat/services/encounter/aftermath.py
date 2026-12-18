@@ -44,7 +44,6 @@ def _apply_aftermath_rules(
         resolve_pool_consequences,
         select_consequence,
     )
-    from world.checks.services import difficulty_points  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.scenes.level_services import scene_level  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
@@ -69,7 +68,7 @@ def _apply_aftermath_rules(
     consequences = resolve_pool_consequences(rule.consequence_pool)
     rolls: dict[int, AftermathRoll] = {}
     # The rule's number of levels above the scene's level (#5405); one value for every fighter.
-    difficulty = difficulty_points(scene_level(encounter.scene) + rule.base_difficulty_level)
+    difficulty_level = scene_level(encounter.scene) + rule.base_difficulty_level
 
     for participant in affected:
         sheet = participant.character_sheet
@@ -78,8 +77,9 @@ def _apply_aftermath_rules(
         pending = select_consequence(
             character,
             rule.check_type,
-            difficulty,
+            0,
             consequences,
+            difficulty_level=difficulty_level,
             extra_modifiers=breakdown.extra_modifiers_total,
             interaction=interaction,
         )
