@@ -155,6 +155,27 @@ class StoryViewActionsTestCase(APITestCase):
             story=self.public_story, character_id=non_participant_character.pk
         ).exists()
 
+    @tag("regression")
+    @suppress_permission_errors
+    def test_apply_to_participate_refuses_a_character_the_account_does_not_play(self):
+        """Regression for #5591. A player cannot apply as another player's character."""
+        self.client.force_authenticate(user=self.non_participant_account)
+        url = reverse("story-apply-to-participate", kwargs={"pk": self.public_story.pk})
+        data = {
+            "character_id": self.owner_character.id,
+            "participation_level": ParticipationLevel.OPTIONAL,
+        }
+        response = self.client.post(
+            url,
+            json.dumps(data),
+            content_type="application/json",
+        )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert not StoryParticipation.objects.filter(
+            story=self.public_story, character_id=self.owner_character.pk
+        ).exists()
+
     def test_apply_to_participate_already_participating(self):
         """Test cannot apply twice to same story"""
         self.client.force_authenticate(user=self.participant_account)

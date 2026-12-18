@@ -23,6 +23,7 @@ from evennia_extensions.models import PlayerData
 from world.character_sheets.models import CharacterSheet
 from world.narrative.permissions import IsStoryLeadGMOrStaff
 from world.roster.selectors import played_by
+from world.roster.services.selection import SelectionError
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatVisibility,
@@ -487,6 +488,14 @@ class StoryViewSet(viewsets.ModelViewSet):
                 {"error": "character_id is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # The applicant must play the character. One answer covers another player's
+        # character and an id that names nothing, so the reply reveals neither.
+        if (
+            not str(character_id).isdigit()
+            or int(character_id) not in request.user.played_character_sheet_ids
+        ):
+            raise PermissionDenied(SelectionError.user_message)
 
         # Check if already participating
         if StoryParticipation.objects.filter(
