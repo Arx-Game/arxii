@@ -12,12 +12,13 @@ describe('tab identity store', () => {
   });
 
   it('round-trips an entry id and keeps one tab id across writes', () => {
-    writeTabIdentity(7);
+    writeTabIdentity({ id: 7, character_id: 70 });
     const a = readTabIdentity();
-    writeTabIdentity(9);
+    writeTabIdentity({ id: 9, character_id: 90 });
     const b = readTabIdentity();
     expect(a?.entryId).toBe(7);
     expect(b?.entryId).toBe(9);
+    expect(b?.characterId).toBe(90);
     expect(b?.tabId).toBe(a?.tabId);
   });
 
@@ -25,12 +26,12 @@ describe('tab identity store', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
-    expect(() => writeTabIdentity(1)).not.toThrow();
+    expect(() => writeTabIdentity({ id: 1, character_id: 10 })).not.toThrow();
     spy.mockRestore();
   });
 
   it('clears a stored identity', () => {
-    writeTabIdentity(3);
+    writeTabIdentity({ id: 3, character_id: 30 });
     expect(readTabIdentity()).not.toBeNull();
     clearTabIdentity();
     expect(readTabIdentity()).toBeNull();
@@ -42,6 +43,11 @@ describe('tab identity store', () => {
     });
     expect(() => clearTabIdentity()).not.toThrow();
     spy.mockRestore();
+  });
+
+  it('treats an identity stored without a character id as empty', () => {
+    sessionStorage.setItem('arx.tabIdentity', JSON.stringify({ entryId: 7, tabId: 'tab-1' }));
+    expect(readTabIdentity()).toBeNull();
   });
 
   it('treats unparsable stored JSON as empty', () => {

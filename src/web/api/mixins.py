@@ -14,6 +14,68 @@ from rest_framework.request import Request
 
 if TYPE_CHECKING:
     from typeclasses.characters import Character
+    from world.scenes.models import Persona
+
+#: The header a browser tab names its character in. ``apiFetch`` sets it on every request.
+ACTING_CHARACTER_HEADER = "X-Character-ID"
+
+
+class ActingPersonaMixin:
+    """A view that acts as a character reads ``self.acting_persona`` (#5593).
+
+    One account plays several characters at once, one per browser tab, so the account
+    alone does not say who a request acts as. The tab names its character in the
+    ``X-Character-ID`` header, and this property is the one place that reads it:
+
+    - With the header, the character must be one the account can control now
+      (``Account.get_available_roster_entries``, the list the character picker shows).
+      Anything else is refused with one fixed message, the same for another player's
+      character, an id that names nothing and a malformed id.
+    - With no header, the request acts as the account's saved selection
+      (``selected_character``), which is how a tab with no identity yet behaves (ADR-0302).
+    - A signed-out request, and an account that plays no character, have none.
+
+    The answer is the face the character presents now (``active_persona_for_sheet``); the
+    sheet is ``acting_persona.character_sheet``. Every step reads rows already cached on
+    the account or in the identity map, so the property keeps no memo of its own
+    (ADR-0260). A permission class reads ``view.acting_persona``; a serializer reads it
+    from the view in its context.
+    """
+
+    request: Request
+
+    @property
+    def acting_persona(self) -> Persona | None:
+        from rest_framework.exceptions import PermissionDenied  # noqa: PLC0415
+
+        from world.roster.services.selection import (  # noqa: PLC0415
+            SelectionError,
+            selected_character,
+        )
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        user = self.request.user
+        if not user.is_authenticated:
+            return None
+        raw_id = self.request.headers.get(ACTING_CHARACTER_HEADER, "")
+        if not raw_id:
+            character = selected_character(user)
+            if character is None:
+                return None
+            return active_persona_for_sheet(character.sheet_data)
+        # ASCII digits only: "²" passes ``isdigit`` and ``int`` refuses it.
+        character_id = int(raw_id) if raw_id.isascii() and raw_id.isdigit() else None
+        entry = next(
+            (
+                owned
+                for owned in user.get_available_roster_entries()
+                if owned.character_sheet_id == character_id
+            ),
+            None,
+        )
+        if entry is None:
+            raise PermissionDenied(SelectionError.user_message)
+        return active_persona_for_sheet(entry.character_sheet)
 
 
 class CharacterContextMixin:

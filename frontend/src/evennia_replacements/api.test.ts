@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { apiFetch, postLogin } from './api';
+import { clearTabIdentity, writeTabIdentity } from '@/store/browsingIdentity';
 
 // Mock fetch globally
 const mockFetch = vi.fn();
@@ -28,6 +29,27 @@ describe('apiFetch content-type handling (2026-07 audit)', () => {
     await apiFetch('/api/roster/media/', { method: 'POST', body: form });
     const headers = mockFetch.mock.calls[0][1].headers as Headers;
     expect(headers.get('Content-Type')).toBeNull();
+  });
+});
+
+describe("apiFetch names this tab's character (#5593)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockFetch.mockResolvedValue({ ok: true });
+    clearTabIdentity();
+  });
+
+  it('sends the tab identity as X-Character-ID', async () => {
+    writeTabIdentity({ id: 7, character_id: 57 });
+    await apiFetch('/api/ships/');
+    const headers = mockFetch.mock.calls[0][1].headers as Headers;
+    expect(headers.get('X-Character-ID')).toBe('57');
+  });
+
+  it('sends no such header from a tab with no identity', async () => {
+    await apiFetch('/api/ships/');
+    const headers = mockFetch.mock.calls[0][1].headers as Headers;
+    expect(headers.get('X-Character-ID')).toBeNull();
   });
 });
 
