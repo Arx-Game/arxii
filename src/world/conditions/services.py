@@ -230,7 +230,7 @@ def breath_hold_rounds(target: "ObjectDB") -> int | None:  # noqa: OBJECTDB_PARA
     result = perform_check_with_modifiers(
         character=target,
         check_type=config.check_type,
-        target_difficulty=difficulty_points(config.target_difficulty_level),
+        difficulty_level=config.target_difficulty_level,
     )
     if result.outcome is None:
         return None
@@ -970,7 +970,7 @@ def _application_lands_percent(
     result = perform_check_with_modifiers(
         character=target,
         check_type=template.resist_check_type,
-        target_difficulty=difficulty_points(template.resist_difficulty_level),
+        difficulty_level=template.resist_difficulty_level,
         extra_traits=loss_of_self_terms(template),
         situation_ctx=struggle_situation(target),
     )

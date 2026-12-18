@@ -1690,7 +1690,7 @@ def _resolve_peril_via_pool(
     check_result = perform_check(
         character,
         stage.resist_check_type,
-        difficulty_points(stage.resist_difficulty_level),
+        difficulty_level=stage.resist_difficulty_level,
         extra_traits=loss_of_self_terms(instance.condition),
     )
     pending = select_consequence_from_result(character, check_result, candidates)
@@ -1881,7 +1881,7 @@ def _advance_staged_peril_condition(
         result = perform_check_with_modifiers(
             character,
             stage.resist_check_type,
-            target_difficulty=difficulty_points(stage.resist_difficulty_level),
+            difficulty_level=stage.resist_difficulty_level,
             extra_traits=loss_of_self_terms(template),
         )
 
