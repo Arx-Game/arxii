@@ -423,6 +423,33 @@ The rows are content (#2698): staff author the categories and targets (`world/se
 distinction effect on one of the targets is how a Gambler, a Renowned or a Guarded row gets
 its teeth. Priced rows carry pluses, awarded rows minuses (the purse rule).
 
+### Lever rows created for staff (#5581) [BUILT & WIRED]
+
+A lever whose row is missing reads as 0 and says nothing, and a row spelled with a capital
+is one the readers do not find (they match the category's name and the target's name
+exactly). Staff no longer type these rows. `world/mechanics/lever_rows.py` holds the two
+writers; both create what is missing and never change or delete a row, and both credit the
+rows to the superuser who pressed (`paste_contributor`) and write the admin log.
+
+- **`missing_lever_rows() -> list[MissingLeverRow]`**: each `LEVER_TARGETS` pair with no
+  target of that name in that category, in two queries.
+- **`create_missing_lever_rows(*, written_by=None) -> LeverRowsCreated`**: creates those
+  categories and targets with the descriptions in `world.seeds.levers.category_descriptions`.
+  The Modifier target list's **"Create the missing lever rows"** button (superusers) opens
+  `admin:arxii_modifiertarget_create_lever_rows` (`ModifierTargetAdmin.create_lever_rows_view`,
+  template `admin/mechanics/modifiertarget/create_lever_rows.html`), which lists the missing
+  rows and creates them on POST. `ensure_lever_targets` calls the same writer under
+  `SEED_SAMPLE_CONTENT`. The Required content row `lever-rows` (tuning tier) lists each
+  missing pair and links to the page.
+- **`create_condition_card_levers(conditions, *, written_by=None) -> LeverRowsCreated`**:
+  for each condition, the build rate, penalty and fade rate targets it lacks
+  (`CONDITION_CARD_LEVERS`; the control percent has no reader and is left out), each with
+  `target_condition` set and named `<condition>_build_rate`, `_penalty` or `_fade`
+  (`condition_lever_name`; the code never reads the name). A lever the condition already
+  has is left whatever its name, and a name another target in the category holds is
+  returned in `name_taken` and not created. The Condition template list's **"Create card
+  levers"** action (superusers) calls it for the selected conditions.
+
 ---
 
 ## Maneuver effects (#4783, ADR-4783-A)

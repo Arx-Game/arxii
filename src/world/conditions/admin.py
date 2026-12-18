@@ -1,7 +1,8 @@
 from typing import cast
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.contrib.admin.models import ADDITION, LogEntry
 from django.core.exceptions import ValidationError
 from django.db.models import UniqueConstraint
 
@@ -360,6 +361,57 @@ class ConditionTemplateAdminForm(forms.ModelForm):
 @admin.register(ConditionTemplate)
 class ConditionTemplateAdmin(admin.ModelAdmin):
     form = ConditionTemplateAdminForm
+    actions = ["create_card_levers"]
+
+    def get_actions(self, request):
+        """Creating card levers writes modifier targets, so it is a superuser's (#5581)."""
+        actions = super().get_actions(request)
+        if not request.user.is_superuser:
+            actions.pop("create_card_levers", None)
+        return actions
+
+    @admin.action(description="Create card levers")
+    def create_card_levers(self, request, queryset):
+        """Create the build rate, penalty and fade rate targets the selected conditions
+        lack (#5581), each naming its condition, so a card's effect can pick them.
+
+        A lever a condition already has is left as it is. The rows are credited to the
+        operator, who is linked to a contributor on the spot when they have none.
+        """
+        # Imported here: web.admin loads this app's models and admins at import.
+        from web.admin.paste_common import paste_contributor  # noqa: PLC0415
+        from world.mechanics.lever_rows import create_condition_card_levers  # noqa: PLC0415
+
+        if not request.user.is_superuser:
+            self.message_user(request, "Only a superuser creates card levers.", messages.ERROR)
+            return
+        try:
+            contributor = paste_contributor(request.user)
+        except ValueError as refusal:
+            self.message_user(request, str(refusal), messages.ERROR)
+            return
+        created = create_condition_card_levers(queryset.order_by("name"), written_by=contributor)
+        if created.targets:
+            LogEntry.objects.log_actions(
+                request.user.pk,
+                created.targets,
+                ADDITION,
+                change_message="Created as a condition's card lever (#5581)",
+            )
+            names = ", ".join(f"{t.category.name} / {t.name}" for t in created.targets)
+            self.message_user(request, f"Created: {names}.", messages.SUCCESS)
+        if created.name_taken:
+            taken = ", ".join(created.name_taken)
+            self.message_user(
+                request,
+                f"Not created, because another target has the name: {taken}.",
+                messages.WARNING,
+            )
+        if not created.targets and not created.name_taken:
+            self.message_user(
+                request, "The selected conditions have every card lever.", messages.WARNING
+            )
+
     list_display = [
         "name",
         "category",
