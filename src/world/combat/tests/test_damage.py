@@ -29,7 +29,7 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     UnconsciousConditionFactory,
 )
@@ -173,7 +173,8 @@ class KnockoutDeathProcessingTest(TestCase):
         pc_health: int = 100,
     ) -> tuple:
         """Create encounter with 1 PC, 1 NPC, NPC targeting PC."""
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(opponents=0, pc_health=None, pc_anima=20)
+        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
@@ -183,17 +184,11 @@ class KnockoutDeathProcessingTest(TestCase):
             max_health=500,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
         CharacterVitals.objects.create(
             character_sheet=sheet,
             health=pc_health,
             max_health=100,
         )
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomKO",
@@ -402,7 +397,8 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
 
     def _setup_encounter(self, *, pc_health: int = 100):
         """Create an encounter: 1 PC, 1 NPC (mook), NPC targeting PC."""
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(opponents=0, pc_health=None, pc_anima=20)
+        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
@@ -412,14 +408,11 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
             max_health=500,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
         CharacterVitals.objects.create(
             character_sheet=sheet,
             health=pc_health,
             max_health=100,
         )
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key=f"LazyNPCRoom-{pc_health}",

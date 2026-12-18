@@ -15,65 +15,35 @@ ack) must not be blocked either, hence the DUEL-only scoping.
 from django.test import TestCase
 
 from world.combat.constants import EncounterType, RiskLevel
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
 from world.combat.models import EncounterRiskAcknowledgement
 from world.combat.services import acknowledge_encounter_risk, declare_action
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
-
-
-def _participant_in(encounter) -> object:
-    """Create an ACTIVE participant with ALIVE vitals in *encounter*, plus an opponent."""
-    participant = CombatParticipantFactory(encounter=encounter)
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet, health=100, max_health=100
-    )
-    CombatOpponentFactory(encounter=encounter)
-    return participant
 
 
 class LethalDuelAckGuardTests(TestCase):
     """declare_action blocks a lethal-DUEL PC until they acknowledge the risk."""
 
     def test_lethal_duel_without_ack_blocks_declaration(self) -> None:
-        encounter = CombatEncounterFactory(
-            encounter_type=EncounterType.DUEL,
-            risk_level=RiskLevel.LETHAL,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = _participant_in(encounter)
+        participant = make_fight(
+            encounter_type=EncounterType.DUEL, risk_level=RiskLevel.LETHAL
+        ).participant
 
         with self.assertRaises(ValueError) as ctx:
             declare_action(participant, effort_level=EffortLevel.MEDIUM)
         self.assertIn("acknowledge", str(ctx.exception).lower())
 
     def test_lethal_duel_with_ack_allows_declaration(self) -> None:
-        encounter = CombatEncounterFactory(
-            encounter_type=EncounterType.DUEL,
-            risk_level=RiskLevel.LETHAL,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = _participant_in(encounter)
+        fight = make_fight(encounter_type=EncounterType.DUEL, risk_level=RiskLevel.LETHAL)
+        encounter, participant = fight.encounter, fight.participant
         acknowledge_encounter_risk(encounter, participant.character_sheet)
 
         action = declare_action(participant, effort_level=EffortLevel.MEDIUM)
         self.assertIsNotNone(action)
 
     def test_non_lethal_duel_not_blocked(self) -> None:
-        encounter = CombatEncounterFactory(
-            encounter_type=EncounterType.DUEL,
-            risk_level=RiskLevel.MODERATE,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = _participant_in(encounter)
+        fight = make_fight(encounter_type=EncounterType.DUEL, risk_level=RiskLevel.MODERATE)
+        encounter, participant = fight.encounter, fight.participant
         # No ack row — but non-lethal, so the guard must not fire.
         self.assertFalse(
             EncounterRiskAcknowledgement.objects.filter(
@@ -86,13 +56,8 @@ class LethalDuelAckGuardTests(TestCase):
 
     def test_lethal_party_combat_not_blocked(self) -> None:
         """A lethal PARTY_COMBAT PC without an ack row is out of scope (DUEL-only guard)."""
-        encounter = CombatEncounterFactory(
-            encounter_type=EncounterType.PARTY_COMBAT,
-            risk_level=RiskLevel.LETHAL,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = _participant_in(encounter)
+        fight = make_fight(encounter_type=EncounterType.PARTY_COMBAT, risk_level=RiskLevel.LETHAL)
+        encounter, participant = fight.encounter, fight.participant
         self.assertFalse(
             EncounterRiskAcknowledgement.objects.filter(
                 encounter=encounter, character_sheet=participant.character_sheet

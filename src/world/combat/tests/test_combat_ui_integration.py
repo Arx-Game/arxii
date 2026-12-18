@@ -20,16 +20,15 @@ from world.combat.constants import ClashActionSlot, ClashStatus
 from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     CombatPullFactory,
 )
 from world.combat.models import (
     ClashContributionDeclaration,
     CombatPull,
 )
+from world.combat.test_helpers import make_fight
 from world.magic.factories import TechniqueFactory, ThreadFactory
-from world.scenes.constants import InteractionMode, RoundStatus
+from world.scenes.constants import InteractionMode
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.interaction_link_services import auto_link_pose_to_actions
 from world.scenes.models import Interaction, InteractionAction
@@ -55,12 +54,10 @@ class CombatUIRoundTripIntegrationTests(TestCase):
         self.config = ClashConfigFactory()
 
         # --- Combat setup ---
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.sheet = self.participant.character_sheet
+        fight = make_fight(opponents=0)
+        self.encounter = fight.encounter
+        self.participant = fight.participant
+        self.sheet = fight.sheet
         self.character = self.sheet.character
 
         # An ACTIVE clash in the same encounter.

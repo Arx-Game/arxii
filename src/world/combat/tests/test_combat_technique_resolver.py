@@ -12,14 +12,11 @@ from evennia.utils.test_resources import EvenniaTestCase
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
     combat_result_for,
@@ -27,7 +24,7 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
+from world.combat.test_helpers import damage_dealt_by, make_fight, seed_damage_levels
 from world.combat.types import SpectacleShift
 from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
@@ -63,18 +60,17 @@ def _build_resolver(
     effort_level: str = EffortLevel.MEDIUM,
 ):
     """Helper to build a CombatTechniqueResolver with sane defaults."""
-    encounter = CombatEncounterFactory(round_number=1)
+    fight = make_fight(opponents=0)
+    participant = fight.participant
     pool = ThreatPoolFactory()
     ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
-        encounter=encounter,
+        encounter=fight.encounter,
         tier=OpponentTier.MOOK,
         health=50,
         max_health=50,
         threat_pool=pool,
     )
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
     technique = TechniqueFactory(
         gift=GiftFactory(),
         effect_type=EffectTypeFactory(name="Attack", base_power=base_power),
@@ -848,9 +844,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         # technique.action_template.check_type because this caster has no Path
         # (#5394).
         check_type = CheckTypeFactory()
-        encounter = CombatEncounterFactory(round_number=1)
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
+        participant = make_fight(opponents=0).participant
         technique = TechniqueFactory(
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Buff", base_power=None),
@@ -910,9 +904,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         base_template = get_standalone_cast_template()
         self.assertEqual(catalog_template.check_type_id, base_template.check_type_id)
 
-        encounter = CombatEncounterFactory(round_number=1)
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
+        participant = make_fight(opponents=0).participant
         technique = TechniqueFactory(
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Buff", base_power=None),

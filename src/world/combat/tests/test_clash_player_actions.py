@@ -22,14 +22,14 @@ from __future__ import annotations
 import django.test
 
 from actions.constants import ActionBackend
-from world.combat.constants import ClashActionSlot, ClashStatus, ParticipantStatus
+from world.combat.constants import ClashActionSlot, ClashStatus
 from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
     CombatEncounterFactory,
-    CombatParticipantFactory,
 )
 from world.combat.models import ClashContributionDeclaration
+from world.combat.test_helpers import make_fight
 from world.magic.factories import TechniqueFactory
 from world.scenes.constants import RoundStatus
 
@@ -54,14 +54,8 @@ class ClashPlayerActionsNoClashesTests(django.test.TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
 
@@ -81,14 +75,8 @@ class ClashPlayerActionsOneClashTests(django.test.TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         cls.clash = ClashFactory(
@@ -156,14 +144,8 @@ class ClashPlayerActionsTwoClashesTests(django.test.TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
 
@@ -218,14 +200,8 @@ class ClashPlayerActionsAlreadyDeclaredTests(django.test.TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=2,
-        )
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(opponents=0, round_number=2)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         cls.clash = ClashFactory(
@@ -265,14 +241,8 @@ class ClashPlayerActionsResolvedClashTests(django.test.TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight = make_fight(opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.sheet = cls.participant.character_sheet
         cls.character = cls.sheet.character
         ClashFactory(
@@ -298,14 +268,8 @@ class ClashPlayerActionsOtherEncounterTests(django.test.TestCase):
         ClashConfigFactory()
 
         # PC A — the character under test
-        cls.encounter_a = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant_a = CombatParticipantFactory(
-            encounter=cls.encounter_a,
-            status=ParticipantStatus.ACTIVE,
-        )
+        fight_a = make_fight(opponents=0)
+        cls.encounter_a, cls.participant_a = fight_a.encounter, fight_a.participant
         cls.character_a = cls.participant_a.character_sheet.character
 
         # PC B — a different PC in a different encounter with an active clash
@@ -339,13 +303,9 @@ class ClashPlayerActionsDeclarationClosedTests(django.test.TestCase):
 
         Returns the participant's character ObjectDB.
         """
-        encounter = CombatEncounterFactory(status=status, round_number=1)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        ClashFactory(encounter=encounter, status=ClashStatus.ACTIVE)
-        return participant.character_sheet.character
+        fight = make_fight(opponents=0, status=status)
+        ClashFactory(encounter=fight.encounter, status=ClashStatus.ACTIVE)
+        return fight.sheet.character
 
     def test_no_clash_actions_when_resolving(self) -> None:
         """Encounter in RESOLVING → is_declaration_open is False → no clash contribution actions."""

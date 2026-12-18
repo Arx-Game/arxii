@@ -23,25 +23,14 @@ from world.areas.positioning.services import (
 )
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
 )
 from world.combat.services import declare_action
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import TechniqueReach
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
 from world.roster.factories import RosterTenureFactory
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
-
-
-def _wire_vitals(participant) -> None:
-    """Ensure the participant has ALIVE CharacterVitals (required by declare_action)."""
-    CharacterVitals.objects.get_or_create(
-        character_sheet=participant.character_sheet,
-        defaults={"health": 100, "max_health": 100},
-    )
 
 
 class DeclareActionReachGateOpponentTests(TestCase):
@@ -63,11 +52,8 @@ class DeclareActionReachGateOpponentTests(TestCase):
 
         # Create encounter and participant. Use the same room so that
         # CombatOpponentFactory places its ephemeral NPC there too.
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, room=self.room
-        )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        _wire_vitals(self.participant)
+        fight = make_fight(opponents=0, room=self.room)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
         # Move the attacker's ObjectDB into the room (characters start in limbo).
         self.attacker_objectdb = self.participant.character_sheet.character
@@ -143,12 +129,13 @@ class DeclareActionReachGateLenientTests(TestCase):
         self.effect_type = EffectTypeFactory(name="LenientAtk", base_power=20)
         self.gift = GiftFactory()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        _wire_vitals(self.participant)
-
-        # Opponent is created but NEITHER combatant is placed in any position.
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
+        # An opponent is made, but NEITHER combatant is placed in any position.
+        fight = make_fight()
+        self.encounter, self.participant, self.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
+        )
 
     def test_same_reach_without_positioning_does_not_raise(self) -> None:
         """When combatants are unpositioned, reach=SAME should not block."""
@@ -187,11 +174,8 @@ class DeclareActionReachGateSpawnedOpponentJourneyTests(TestCase):
         self.effect_type = EffectTypeFactory(name="JourneyAtk", base_power=20)
         self.gift = GiftFactory()
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, room=self.room
-        )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        _wire_vitals(self.participant)
+        fight = make_fight(opponents=0, room=self.room)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
         # PC placed at position A.
         self.attacker_objectdb = self.participant.character_sheet.character

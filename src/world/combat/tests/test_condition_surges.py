@@ -19,13 +19,13 @@ from world.combat.condition_surges import (
 )
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import begin_declaration_phase
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -41,12 +41,8 @@ from world.scenes.constants import RoundStatus
 class ConditionIntensitySurgeTests(TestCase):
     def setUp(self) -> None:
         self.curve = EscalationCurveFactory(start_round=50)
-        self.encounter = CombatEncounterFactory(
-            escalation_curve=self.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        self.seat = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0, escalation_curve=self.curve)
+        self.encounter, self.seat = fight.encounter, fight.participant
         self.character = self.seat.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
@@ -162,15 +158,11 @@ class RoundOpeningRollbackTests(TestCase):
     """A round opening that raises after the feed leaves the cached rows as stored."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            escalation_curve=EscalationCurveFactory(start_round=50),
-            round_number=1,
+        fight = make_fight(
             status=RoundStatus.BETWEEN_ROUNDS,
+            escalation_curve=EscalationCurveFactory(start_round=50),
         )
-        CombatOpponentFactory(encounter=self.encounter)
-        self.seat = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        self.encounter, self.seat = fight.encounter, fight.participant
         self.character = self.seat.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
         template = ConditionTemplateFactory(name="Rollback Anger")

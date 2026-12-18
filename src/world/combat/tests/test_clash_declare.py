@@ -12,11 +12,11 @@ from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
     CombatEncounterFactory,
-    CombatParticipantFactory,
 )
 from world.combat.models import Clash, ClashContributionDeclaration
 from world.combat.serializers import DeclareClashContributionSerializer
 from world.combat.services import declare_clash_contribution
+from world.combat.test_helpers import make_fight
 from world.magic.factories import TechniqueFactory
 from world.magic.models import CharacterTechnique
 from world.scenes.constants import RoundStatus
@@ -28,11 +28,8 @@ class DeclareClashContributionTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.config = ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=2,
-        )
-        cls.participant = CombatParticipantFactory(encounter=cls.encounter)
+        fight = make_fight(opponents=0, round_number=2)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.clash = ClashFactory(
             encounter=cls.encounter,
             status=ClashStatus.ACTIVE,
@@ -147,11 +144,8 @@ class DeclareClashContributionSerializerTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.config = ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant = CombatParticipantFactory(encounter=cls.encounter)
+        fight = make_fight(opponents=0)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.clash = ClashFactory(
             encounter=cls.encounter,
             status=ClashStatus.ACTIVE,
