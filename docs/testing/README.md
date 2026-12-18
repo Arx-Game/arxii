@@ -200,3 +200,35 @@ shape; three tanks, each sworn to a vow of one defense style; a character with n
 threads or covenant; and a caster with a thread, resonances to burn and an Ultimate.
 Its accessors are `boss()`, `tank(style)`, `unthreaded()`, `caster()` and
 `threat(kind)`.
+
+## Start from the shared situation
+
+Most tests in one area need the same starting rows. Each area keeps one builder that makes
+them, and a test starts from that builder and changes only what it is about.
+
+- **Combat: `make_fight`** in `world/combat/test_helpers.py` (#5584). It returns a `Fight`
+  that holds an encounter in its first declaring round, the player characters seated in it
+  with health, and the opponents. `make_fight()` is one character against one opponent.
+  A test names only what it varies: `make_fight(pcs=2)`, `make_fight(opponents=0)`,
+  `make_fight(status=RoundStatus.BETWEEN_ROUNDS, round_number=0)`, or
+  `make_fight(pcs=[sheet])` when it built a character itself, and
+  `make_fight(opponent_fields={"tier": OpponentTier.BOSS})` for an opponent of one kind. The two scenario factories
+  in `world/combat/factories.py` start from it too.
+- **Do not copy the builder into a test file.** A private `_make_encounter` or
+  `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
+  the builder cannot make what a test needs, add a keyword to the builder so the next test
+  has it too.
+- **Do not restate a default.** `CombatEncounterFactory(status=RoundStatus.DECLARING,
+  round_number=1)` repeats what the builder already gives. A reader then cannot tell
+  which values the test depends on, and a change to the default has to edit every copy.
+- **Take an expected value from the rows the test built.** Compare with
+  `fight.opponent.max_health` or with a constant the test names once, such as
+  `LOCK_LEVEL`. A bare number typed into the assertion is a copy of a rule that lives
+  somewhere else, and it breaks when that rule is tuned.
+- **A new area gets its builder when its second test file needs the same rows.** Put it
+  in the package's `test_helpers.py` and name it here.
+
+Two kinds of test are not written. A test that pins a query count fails whenever a
+feature adds a query, and performance is tracked by audits instead. A test that only
+checks that one function calls another repeats the code. Write either one only where a
+mistake would lose data.
