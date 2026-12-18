@@ -19,7 +19,6 @@ from actions.prerequisites import (
 from actions.types import ActionResult, TargetType
 from world.checks.announce import roll_and_announce, unread_roll_line
 from world.checks.consequence_resolution import apply_resolution, resolve_pool_consequences
-from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
 from world.gm.constants import GMLevel
 from world.room_features.models import Trap
@@ -82,8 +81,8 @@ class DisarmTrapAction(Action):
         pending, announced = roll_and_announce(
             actor,
             trap.disarm_check_type,
-            difficulty_points(trap.disarm_difficulty_level),
-            consequences,
+            difficulty_level=trap.disarm_difficulty_level,
+            consequences=consequences,
             pool=trap.consequence_pool,
         )
         line = unread_roll_line(announced)

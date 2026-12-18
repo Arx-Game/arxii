@@ -247,16 +247,14 @@ class PickLockAction(Action):
             return _not_locked(actor, exit_obj)
 
         from world.checks.models import CheckType  # noqa: PLC0415
-        from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
+        from world.checks.services import perform_check  # noqa: PLC0415
 
         check_type = CheckType.objects.filter(name="Lockpicking", is_active=True).first()
         if check_type is None:
             return ActionResult(success=False, message="Lockpicking isn't available right now.")
 
         lock_level = ExitProfile.get_or_create_for_exit(exit_obj).lock_level
-        check_result = perform_check(
-            actor, check_type, target_difficulty=difficulty_points(lock_level)
-        )
+        check_result = perform_check(actor, check_type, difficulty_level=lock_level)
 
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
