@@ -7,11 +7,14 @@ jurisdiction is judged once, at the commit/allegation location, and heat
 only mints inside the enforcing society's dominion (ADR: heat jurisdiction).
 """
 
+from typing import ClassVar
+
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.justice.constants import (
     DEFAULT_HEAT_WEIGHT,
     EvidenceState,
@@ -125,7 +128,7 @@ class DeedCrimeTag(SharedMemoryModel):
         return f"deed {self.deed_id} tagged {self.crime_kind}"
 
 
-class PersonaHeat(SharedMemoryModel):
+class PersonaHeat(PopsParentRowsMixin, SharedMemoryModel):
     """Accumulated pursuit heat for one persona, in one area, under one warrant.
 
     Subject is the persona *as presented* — deliberately including TEMPORARY
@@ -135,6 +138,9 @@ class PersonaHeat(SharedMemoryModel):
     enforcing society captured at mint time, so the warrant survives later
     changes of an area's dominance.
     """
+
+    # The list its persona keeps (``Persona.cached_heat_rows``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_heat_rows")]
 
     persona = models.ForeignKey(
         _PERSONA_MODEL,
@@ -640,13 +646,16 @@ class ExculpatoryEvidence(SharedMemoryModel):
         return f"evidence (w{self.weight}) on case {self.case_id}"
 
 
-class ExileDecree(SharedMemoryModel):
+class ExileDecree(PopsParentRowsMixin, SharedMemoryModel):
     """One persona's standing banishment from one area, under one society (#2378).
 
     Minted by an EXILE/BANISHMENT sentence. ``ends_at`` null means permanent
     banishment; ``lifted_at`` records a pardon that ends it early. ``case`` is
     SET_NULL so the decree survives if its originating case is later purged.
     """
+
+    # The list its persona keeps (``Persona.cached_exile_decrees``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_exile_decrees")]
 
     case = models.ForeignKey(
         JusticeCase,
@@ -673,10 +682,13 @@ class ExileDecree(SharedMemoryModel):
     @classmethod
     def active_for(cls, persona, area, *, now=None):
         now = now or timezone.now()
-        return (
-            cls.objects.filter(persona=persona, area=area, lifted_at__isnull=True)
-            .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now))
-            .first()
+        return next(
+            (
+                decree
+                for decree in persona.cached_exile_decrees
+                if decree.area_id == area.pk and (decree.ends_at is None or decree.ends_at > now)
+            ),
+            None,
         )
 
     def __str__(self) -> str:

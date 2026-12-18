@@ -664,6 +664,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
         did. Read once for the page, in one batch, and kept on the shared context; empty when
         nobody's hearing can be lowered, which is a full reading for every sheet.
         """
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
         from world.species.language_constants import Fluency  # noqa: PLC0415
         from world.species.language_services import highest_band, speech_bands  # noqa: PLC0415
 
@@ -671,7 +672,9 @@ class InteractionListSerializer(serializers.ModelSerializer):
         playing = self.context.get("viewer_sheet")
         if "_speech_bands_cache" not in self.context:
             known = viewer_sheet_ids | ({playing.pk} if playing is not None else set())
-            self.context["_speech_bands_cache"] = speech_bands(known)
+            self.context["_speech_bands_cache"] = speech_bands(
+                CharacterSheet.objects.filter(pk__in=known)
+            )
         bands: dict[int, Fluency | None] = self.context["_speech_bands_cache"]
         if playing is not None:
             heard_as = {playing.pk}

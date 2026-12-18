@@ -697,6 +697,26 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         return list(self.shown_perks.order_by("pk"))
 
     @PrunedCachedProperty
+    def cached_organization_memberships(self) -> list:
+        """The organizations this face belongs to now, loaded once (#5557). A membership
+        that was left or ended in exile before the load is left out. Cleared by any
+        ``OrganizationMembership`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.organization_memberships.filter(left_at=None, exiled_at=None))
+
+    @PrunedCachedProperty
+    def cached_heat_rows(self) -> list:
+        """This face's pursuit heat in every area, loaded once (#5557). Cleared by any
+        ``PersonaHeat`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.heat_rows.all())
+
+    @PrunedCachedProperty
+    def cached_exile_decrees(self) -> list:
+        """The exile decrees on this face that have not been lifted, newest first, loaded
+        once (#5557). One that ends later is compared with the clock by the reader. Cleared
+        by any ``ExileDecree`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.exile_decrees.filter(lifted_at__isnull=True))
+
+    @PrunedCachedProperty
     def cached_organization_reputations(self) -> list:
         """This face's reputation row with each organization, loaded once (#2731). Only a
         primary or established face has any. Cleared by any ``OrganizationReputation`` save
@@ -1424,6 +1444,28 @@ class Interaction(SharedMemoryModel):
             if isinstance(attribute, PrunedCachedProperty):
                 setattr(row, name, [])
         return row
+
+    #: The child lists the live feed row reads. Each child model clears its
+    #: interaction's cached lists when one of its rows is saved.
+    _LISTS_EMPTY_AT_INSERT: ClassVar[tuple[str, ...]] = (
+        "cached_reactions",
+        "cached_endorsements",
+        "cached_reaction_windows",
+        "cached_resonance_reaches",
+        "cached_dramatic_moment_tags",
+        "cached_act_marks",
+    )
+
+    def start_without_children(self) -> None:
+        """Give a row that was just inserted empty child lists (#5557).
+
+        No reaction, endorsement, reaction window, resonance reach, dramatic-moment tag
+        or act mark can point at a row that did not exist a moment ago, so pushing the
+        new row to the room asks the database for none of them. A child saved later
+        clears the list it belongs in.
+        """
+        for name in self._LISTS_EMPTY_AT_INSERT:
+            setattr(self, name, [])
 
     @property
     def is_unstored(self) -> bool:

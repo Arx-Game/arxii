@@ -140,14 +140,12 @@ def _carried_body_weight(character: ObjectDB) -> int:
     """The weight of a carried unconscious body, if any (#2852 carry)."""
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
-    from world.vitals.models import CarriedBody  # noqa: PLC0415
-
     try:
         sheet = character.character_sheet
     except (AttributeError, ObjectDoesNotExist):
         return 0
     if sheet is None:
         return 0
-    if CarriedBody.objects.filter(carrier=sheet).exists():
+    if sheet.cached_carried_bodies:
         return CARRIED_BODY_WEIGHT
     return 0

@@ -231,7 +231,7 @@ class NPCRole(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.name
 
 
-class Functionary(SharedMemoryModel):
+class Functionary(PopsParentRowsMixin, SharedMemoryModel):
     """A **class-1** NPC placed in a room — the abstracted, non-piloted anchor for a room's
     gameplay loops: mission-giving, permit approval, mission-reporting, and future services
     (#1766).
@@ -244,6 +244,9 @@ class Functionary(SharedMemoryModel):
     **asset** (class-1 → class-2) is the Asset/Companion system's job (#672); a Functionary is
     the rung-1 base that promotion stands on, and it deliberately carries no owner here.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room", "cached_functionaries")]
 
     role = models.ForeignKey(
         NPCRole,
@@ -1680,17 +1683,20 @@ class NPCSourceType(models.TextChoices):
     NPC_ASSET = "npc_asset", "NPC Asset"
 
 
-class NPCAssignment(SharedMemoryModel, DiscriminatorMixin):
+class NPCAssignment(PopsParentRowsMixin, SharedMemoryModel, DiscriminatorMixin):
     """An NPC posted to a room in a specific role by an owner persona (#2178).
 
     A join model with a discriminator FK to either a Functionary (class-1
     placement) or an NPCAsset (promoted/owned NPC). One active GUARD per room
     (partial unique constraint); retired assignments stay as audit history.
 
-    Guard detection reads ``NPCAssignment.objects.filter(room=profile,
-    assignment_role=GUARD, is_active=True)`` — a single query regardless of
-    NPC class.
+    Guard and doorman checks read the room's ``cached_npc_assignments`` list
+    (``world.room_features.row_lists``) — no query once read, regardless of NPC
+    class.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room", "cached_npc_assignments")]
 
     source_type = models.CharField(
         max_length=20,
@@ -1769,7 +1775,7 @@ class NPCAssignment(SharedMemoryModel, DiscriminatorMixin):
         return f"{target} as {self.assignment_role} @ room {self.room_id}"
 
 
-class ExpulsionBar(SharedMemoryModel):
+class ExpulsionBar(PopsParentRowsMixin, SharedMemoryModel):
     """A re-entry bar on a barred character's sheet for one room (#2989).
 
     Written by ``expulsion_services.expel_character`` when a room owner shows
@@ -1797,6 +1803,9 @@ class ExpulsionBar(SharedMemoryModel):
     than post-arrival, since re-entry must never even land the barred
     character in the room.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room", "cached_expulsion_bars")]
 
     room = models.ForeignKey(
         _ROOM_PROFILE_FK,

@@ -109,7 +109,7 @@ _TRIGGER_FLOOR = {
 
 
 def heat_value_for(persona: Persona, area: Area) -> int:
-    return sum(row.value for row in PersonaHeat.objects.filter(persona=persona, area=area))
+    return sum(row.value for row in persona.cached_heat_rows if row.area_id == area.pk)
 
 
 def maybe_guard_encounter(

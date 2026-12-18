@@ -21,7 +21,7 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.constants import PrimumRevealScope
 from world.combat.constants import OpponentStatus
 from world.combat.models import CombatOpponent
-from world.magic.models import CharacterGift, CreaturePrimum, PrimumSighting, Substance
+from world.magic.models import CreaturePrimum, PrimumSighting, Substance
 from world.magic.services.primum import (
     gift_substance,
     primum_steps,
@@ -57,9 +57,9 @@ def perceived_substance_ids(character: ObjectDB, room: ObjectDB | None) -> froze
         except RoomProfile.DoesNotExist:
             return frozenset(perceived)
         perceived.update(
-            PrimumSighting.objects.filter(
-                character_sheet=sheet, room_profile=profile, substance__isnull=False
-            ).values_list("substance_id", flat=True)
+            row.substance_id
+            for row in sheet.cached_primum_sightings
+            if row.room_profile_id == profile.pk and row.substance_id is not None
         )
     return frozenset(perceived)
 
@@ -67,7 +67,7 @@ def perceived_substance_ids(character: ObjectDB, room: ObjectDB | None) -> froze
 def _gift_substance_ids(sheet: CharacterSheet) -> frozenset[int]:
     """The substance of each gift ``sheet`` holds, through the gift's lineage."""
     found: set[int] = set()
-    for held in CharacterGift.objects.filter(character=sheet).select_related("gift"):
+    for held in sheet.cached_character_gifts:
         substance = gift_substance(held.gift)
         if substance is not None:
             found.add(substance.pk)
@@ -217,10 +217,20 @@ def _reveal_substances(sheet: CharacterSheet, room: ObjectDB, scope: str) -> lis
 
 
 def clear_sightings(sheet: CharacterSheet, *, keep_room: ObjectDB | None = None) -> int:
-    """Forget what ``sheet`` sensed, everywhere but ``keep_room`` (she left, or went offline)."""
-    rows = PrimumSighting.objects.filter(character_sheet=sheet)
+    """Forget what ``sheet`` sensed, everywhere but ``keep_room`` (she left, or went offline).
+
+    A sheet that sensed nothing outside ``keep_room`` costs no query: the rows are read off
+    her cached sightings.
+    """
+    kept = None
     if keep_room is not None:
         with contextlib.suppress(RoomProfile.DoesNotExist):
-            rows = rows.exclude(room_profile=keep_room.room_profile)
-    deleted, _ = rows.delete()
+            kept = keep_room.room_profile.pk
+    rows = [row for row in sheet.cached_primum_sightings if row.room_profile_id != kept]
+    if not rows:
+        return 0
+    doomed = PrimumSighting.objects.filter(character_sheet=sheet)
+    if kept is not None:
+        doomed = doomed.exclude(room_profile_id=kept)
+    deleted, _ = doomed.delete()
     return deleted

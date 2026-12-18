@@ -4,7 +4,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import EncounterOutcome
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
@@ -99,7 +99,9 @@ class CleanupAuderaMajoraTeardownTests(TestCase):
     def setUp(self) -> None:
         _audere, self.majora_template = wire_audere_power_multipliers()
         ensure_audere_designations()
-        self.character = ObjectDBFactory(db_key="majora_cleanup_char")
+        # A real Character: the withheld manifestation is broadcast as her line, and a
+        # line's writer is read off the character (``Character.active_account``).
+        self.character = CharacterFactory(db_key="majora_cleanup_char")
         self.sheet = CharacterSheetFactory(character=self.character)
         self.encounter = CombatEncounterFactory()
         self.participant = CombatParticipantFactory(

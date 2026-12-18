@@ -11,7 +11,7 @@ from core.table_cache import cached_table_rows
 from evennia_extensions.constants import RoomEnclosure
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
 from evennia_extensions.services.exits import effective_enclosure_for_room
-from world.areas.models import AreaClosure
+from world.areas.services import containing_areas
 from world.checks.exceptions import ModifierConfigError
 from world.conditions.models import DamageType
 from world.locations.constants import (
@@ -37,7 +37,6 @@ from world.locations.models import (
     LocationValueModifier,
     LocationValueOverride,
 )
-from world.societies.models import OrganizationMembership
 from world.weather.constants import WEATHER_SOURCE_PREFIX
 from world.weather.services import (
     climate_exposure_base,
@@ -52,7 +51,7 @@ _UNRESOLVED = object()
 _THUMBNAIL_UNRESOLVED: object = object()
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
     from datetime import datetime
 
     from django.db.models import QuerySet
@@ -66,31 +65,68 @@ if TYPE_CHECKING:
     from world.weather.models import Climate
 
 
-def _room_profile_and_ancestors(
-    room: DefaultObject,
-) -> tuple[RoomProfile | None, list[int]]:
-    """Resolve a room's RoomProfile and ancestor area ids.
+def _room_profile_and_chain(room: DefaultObject) -> tuple[RoomProfile | None, list[Area]]:
+    """A room's RoomProfile and the areas it sits in, its own area first, then each parent.
 
-    Returns (profile, ancestor_ids) where profile is None if the room
-    has no RoomProfile, and ancestor_ids is the list of area ids in
-    this room's area's closure (including the room's own area at depth
-    0). When the profile exists but area is None, ancestor_ids is [].
+    The chain is walked through ``Area.parent`` (``containing_areas``), which each area
+    keeps once read, so a second resolve of the same room asks the database nothing
+    (#5557). It holds the same areas the ``AreaClosure`` view lists as the room's area's
+    ancestors. The profile is None for a room that has none, and the chain is empty for
+    a profile with no area.
 
-    Callers handle their own empty-result semantics (return default,
-    None, or .objects.none()) based on the returned profile.
+    Callers handle their own empty-result semantics (return default, None, or an empty
+    list) based on the returned profile.
     """
-    try:
-        profile = room.room_profile
-    except RoomProfile.DoesNotExist:
+    profile = room.room_profile_or_none
+    if profile is None:
         return None, []
+    return profile, containing_areas(profile.area)
 
-    area = profile.area
-    ancestor_ids: list[int] = []
-    if area is not None:
-        ancestor_ids = list(
-            AreaClosure.objects.filter(descendant_id=area.pk).values_list("ancestor_id", flat=True)
-        )
-    return profile, ancestor_ids
+
+class _Axis(NamedTuple):
+    """Which value a cascade row carries: one stat, one resonance or one damage type."""
+
+    key_type: str
+    stat_key: str = ""
+    resonance_id: int | None = None
+    damage_type_id: int | None = None
+
+    def holds(self, row: LocationValueOverride | LocationValueModifier) -> bool:
+        if row.key_type != self.key_type:
+            return False
+        if self.key_type == KeyType.STAT:
+            return row.stat_key == self.stat_key
+        if self.key_type == KeyType.RESONANCE:
+            return row.resonance_id == self.resonance_id
+        return row.damage_type_id == self.damage_type_id
+
+
+def _overrides_on_chain(profile: RoomProfile, areas: list[Area]) -> list[LocationValueOverride]:
+    """Every override on the room and on each area it sits in, from the lists they keep."""
+    rows = list(profile.cached_location_overrides)
+    for area in areas:
+        rows.extend(area.cached_location_overrides)
+    return rows
+
+
+def _modifiers_on_chain(profile: RoomProfile, areas: list[Area]) -> list[LocationValueModifier]:
+    """Every modifier on the room and on each area it sits in, from the lists they keep."""
+    rows = list(profile.cached_location_modifiers)
+    for area in areas:
+        rows.extend(area.cached_location_modifiers)
+    return rows
+
+
+def cascade_modifiers(room: DefaultObject) -> list[LocationValueModifier]:
+    """Every modifier that reaches ``room``: its own and those of each area it sits in.
+
+    For a reader that needs the rows themselves, such as which resonances a room carries
+    at all. Empty for a room with no profile. No query once the lists are read.
+    """
+    profile, areas = _room_profile_and_chain(room)
+    if profile is None:
+        return []
+    return _modifiers_on_chain(profile, areas)
 
 
 def _bulk_room_profiles_and_ancestors(
@@ -101,45 +137,37 @@ def _bulk_room_profiles_and_ancestors(
     Returns three values:
       - room_to_profile: room.pk -> RoomProfile (rooms without a
         profile are absent from this dict)
-      - profile_to_ancestor_ids: profile.pk -> list of ancestor area
-        ids from the area closure (empty list if profile.area is None)
+      - profile_to_ancestor_ids: profile.pk -> list of the ids of the
+        areas the room sits in, its own area first (absent if
+        profile.area is None)
       - all_ancestor_ids: union of every ancestor id, useful for
         bulk filters like Q(area_id__in=all_ancestor_ids)
 
-    **One SQL query** for profiles + **one** for the area closure
-    walk, regardless of room count. RoomProfile is keyed by
-    ``objectdb_id`` (its primary key IS the room pk), so we can fetch
-    all profiles in a single ``filter(objectdb_id__in=...)`` instead
+    **One SQL query** for profiles, regardless of room count. RoomProfile
+    is keyed by ``objectdb_id`` (its primary key IS the room pk), so we can
+    fetch all profiles in a single ``filter(objectdb_id__in=...)`` instead
     of relying on the per-room reverse OneToOne accessor (which fires
-    a separate query per uncached room).
+    a separate query per uncached room). The areas come from the same
+    parent walk the single-room readers use (``containing_areas``), so the
+    two always agree and an area already read costs nothing (#5557).
     """
     rooms_list = list(rooms)
     room_pks = [r.pk for r in rooms_list]
     room_to_profile: dict[int, RoomProfile] = {}
-    profile_to_area_pk: dict[int, int] = {}
-    all_area_pks: set[int] = set()
-
-    profiles = RoomProfile.objects.filter(objectdb_id__in=room_pks)
-    for profile in profiles:
-        room_to_profile[profile.objectdb_id] = profile
-        if profile.area_id is not None:
-            profile_to_area_pk[profile.pk] = profile.area_id
-            all_area_pks.add(profile.area_id)
-
-    # One closure query for the union of areas.
-    closure_rows = AreaClosure.objects.filter(descendant_id__in=all_area_pks).values_list(
-        "descendant_id", "ancestor_id"
-    )
-
-    descendant_to_ancestors: dict[int, list[int]] = {}
-    all_ancestor_ids: set[int] = set()
-    for descendant_id, ancestor_id in closure_rows:
-        descendant_to_ancestors.setdefault(descendant_id, []).append(ancestor_id)
-        all_ancestor_ids.add(ancestor_id)
-
     profile_to_ancestor_ids: dict[int, list[int]] = {}
-    for profile_pk, area_pk in profile_to_area_pk.items():
-        profile_to_ancestor_ids[profile_pk] = descendant_to_ancestors.get(area_pk, [])
+    all_ancestor_ids: set[int] = set()
+    chain_by_area_pk: dict[int, list[int]] = {}
+
+    for profile in RoomProfile.objects.filter(objectdb_id__in=room_pks):
+        room_to_profile[profile.objectdb_id] = profile
+        if profile.area_id is None:
+            continue
+        chain = chain_by_area_pk.get(profile.area_id)
+        if chain is None:
+            chain = [area.pk for area in containing_areas(profile.area)]
+            chain_by_area_pk[profile.area_id] = chain
+        profile_to_ancestor_ids[profile.pk] = chain
+        all_ancestor_ids.update(chain)
 
     return room_to_profile, profile_to_ancestor_ids, all_ancestor_ids
 
@@ -153,14 +181,15 @@ def _persona_organization_ids(persona: Persona) -> set[int]:
     no lifecycle fields and that departures were deletes; that has not been true since
     those fields landed, so every ex-member and every exile kept the organization's
     tenancies — the key to the keep they were thrown out of (#3901).
+
+    Read from the list the persona keeps (``cached_organization_memberships``), which a
+    membership's save or delete drops.
     """
-    return set(
-        OrganizationMembership.objects.filter(
-            persona=persona,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-        ).values_list("organization_id", flat=True)
-    )
+    return {
+        membership.organization_id
+        for membership in persona.cached_organization_memberships
+        if membership.left_at is None and membership.exiled_at is None
+    }
 
 
 def _validate_location_kwargs(area: Area | None, room_profile: RoomProfile | None) -> None:
@@ -206,10 +235,10 @@ def _clamp(value: int, stat_key: StatKey) -> int:
 
 def _resolve_cascade(
     profile: RoomProfile,
-    ancestor_ids: list[int],
-    axis_filter: models.Q,
+    areas: list[Area],
+    axis: _Axis,
     *,
-    exclude: models.Q | None = None,
+    exclude: Callable[[LocationValueModifier], bool] | None = None,
 ) -> tuple[int | None, int]:
     """Resolve one axis's raw cascade, unclamped (shared by effective_value/felt_exposure).
 
@@ -219,9 +248,7 @@ def _resolve_cascade(
     default nor any clamp is applied here — callers add their base (axis default or climate)
     and clamp, so climate can combine with local modifiers before the 0-floor.
     """
-    override_val, positive_sum, negative_sum = _cascade_parts(
-        profile, ancestor_ids, axis_filter, exclude=exclude
-    )
+    override_val, positive_sum, negative_sum = _cascade_parts(profile, areas, axis, exclude=exclude)
     if override_val is not None:
         return override_val, 0
     return None, positive_sum - negative_sum
@@ -229,10 +256,10 @@ def _resolve_cascade(
 
 def _cascade_parts(
     profile: RoomProfile,
-    ancestor_ids: list[int],
-    axis_filter: models.Q,
+    areas: list[Area],
+    axis: _Axis,
     *,
-    exclude: models.Q | None = None,
+    exclude: Callable[[LocationValueModifier], bool] | None = None,
 ) -> tuple[int | None, int, int]:
     """One axis's cascade, decomposed: ``(override, positive_sum, negative_sum)`` (#1514).
 
@@ -240,23 +267,20 @@ def _cascade_parts(
     build-HUD's pressure-vs-mitigation readout; ``_resolve_cascade`` recombines
     the parts for the plain summed read.
 
-    ``exclude`` (#5018) drops matching modifier rows from the sum: an enclosure keeping
-    the weather's rows out, or a writer reading the room without its own row. Overrides
-    are never excluded (a sanctum's fixed setting beats everything).
+    ``exclude`` (#5018) drops the modifier rows it answers True for from the sum: an
+    enclosure keeping the weather's rows out, or a writer reading the room without its
+    own row. Overrides are never excluded (a sanctum's fixed setting beats everything).
+
+    The rows come from the lists the room and its areas keep (``_overrides_on_chain``,
+    ``_modifiers_on_chain``), so a second read of the same room asks the database nothing.
     """
-    overrides = list(
-        LocationValueOverride.objects.filter(axis_filter)
-        .select_related("area")
-        .filter(models.Q(room_profile=profile) | models.Q(area_id__in=ancestor_ids))
-    )
+    overrides = [row for row in _overrides_on_chain(profile, areas) if axis.holds(row)]
     if overrides:
         return _fold_cascade(profile, overrides, [])
 
-    modifiers = LocationValueModifier.objects.filter(axis_filter).filter(
-        models.Q(room_profile=profile) | models.Q(area_id__in=ancestor_ids)
-    )
+    modifiers = [row for row in _modifiers_on_chain(profile, areas) if axis.holds(row)]
     if exclude is not None:
-        modifiers = modifiers.exclude(exclude)
+        modifiers = [row for row in modifiers if not exclude(row)]
     return _fold_cascade(profile, [], modifiers)
 
 
@@ -356,13 +380,13 @@ def effective_value(
     Stats are clamped to their ``LocationStatBound`` rows and start from STAT_DEFAULTS.
     Resonance and damage-type values are not clamped and default to 0.
 
-    Algorithm (2 queries per call: closure walk + override or modifier
-    fetch; modifier ``current_value()`` is in-memory math):
+    Algorithm (no query once the room, its areas and their rows have been read;
+    modifier ``current_value()`` is in-memory math):
       1. Resolve ``room.room_profile`` and its area. If the profile is
          missing, return the axis default (clamped for stats).
-      2. Look up the area's ancestors (and itself) via ``AreaClosure``.
-      3. If any ``LocationValueOverride`` for the matching axis exists in
-         the ancestor set or on the room_profile, pick the most-specific
+      2. Walk the area's parents (``_room_profile_and_chain``).
+      3. If any ``LocationValueOverride`` for the matching axis exists on
+         those areas or on the room_profile, pick the most-specific
          (room > deepest area) and return its value (clamped for stats).
       4. Otherwise sum every ``LocationValueModifier.current_value`` for
          the same scope and axis, add the axis default, clamp for stats.
@@ -374,22 +398,22 @@ def effective_value(
 
     if stat_key is not None:
         default = STAT_DEFAULTS.get(stat_key, 0)
-        axis_filter = models.Q(key_type=KeyType.STAT, stat_key=stat_key)
+        axis = _Axis(KeyType.STAT, stat_key=stat_key)
     elif resonance is not None:
         default = 0
-        axis_filter = models.Q(key_type=KeyType.RESONANCE, resonance=resonance)
+        axis = _Axis(KeyType.RESONANCE, resonance_id=resonance.pk)
     else:
         default = 0
-        axis_filter = models.Q(key_type=KeyType.DAMAGE_TYPE, damage_type=damage_type)
+        axis = _Axis(KeyType.DAMAGE_TYPE, damage_type_id=damage_type.pk)
 
     def _maybe_clamp(value: int) -> int:
         return _clamp(value, stat_key) if stat_key is not None else value
 
-    profile, ancestor_ids = _room_profile_and_ancestors(room)
+    profile, areas = _room_profile_and_chain(room)
     if profile is None:
         return _maybe_clamp(default)
 
-    override_val, modifier_sum = _resolve_cascade(profile, ancestor_ids, axis_filter)
+    override_val, modifier_sum = _resolve_cascade(profile, areas, axis)
     if override_val is not None:
         return _maybe_clamp(override_val)
     return _maybe_clamp(default + modifier_sum)
@@ -471,7 +495,7 @@ class _ExposureContext(NamedTuple):
     """
 
     profile: RoomProfile | None
-    ancestor_ids: list[int]
+    areas: list[Area]
     climate: Climate | None
     temperature_shift: int
     sheltered_axes: frozenset[StatKey]
@@ -479,11 +503,11 @@ class _ExposureContext(NamedTuple):
 
 def _exposure_context(room: DefaultObject) -> _ExposureContext:
     """Resolve a room's profile, effective climate + seasonal shift, and sheltered axes once."""
-    profile, ancestor_ids = _room_profile_and_ancestors(room)
+    profile, areas = _room_profile_and_chain(room)
     climate, temperature_shift = _resolve_room_climate(profile)
     effective_enclosure = effective_enclosure_for_room(room)
     sheltered_axes = ENCLOSURE_SHELTERED_AXES.get(effective_enclosure, frozenset())
-    return _ExposureContext(profile, ancestor_ids, climate, temperature_shift, sheltered_axes)
+    return _ExposureContext(profile, areas, climate, temperature_shift, sheltered_axes)
 
 
 class FeltReading(NamedTuple):
@@ -503,13 +527,8 @@ class FeltReading(NamedTuple):
         return _clamp(self.override if self.override is not None else self.raw, self.stat_key)
 
 
-def _weather_exclusion() -> models.Q:
-    """The rows an enclosure keeps out of a sheltered axis: the weather layer's own."""
-    return models.Q(source__startswith=WEATHER_SOURCE_PREFIX)
-
-
 def _felt_reading_for_axis(
-    ctx: _ExposureContext, stat_key: StatKey, *, exclude: models.Q | None = None
+    ctx: _ExposureContext, stat_key: StatKey, *, exclude_source: str = ""
 ) -> FeltReading:
     """One axis's felt reading given already-resolved room/climate state (#1514, #5018).
 
@@ -526,13 +545,17 @@ def _felt_reading_for_axis(
     base = _axis_base(ctx, stat_key)
     if ctx.profile is None:
         return FeltReading(stat_key, None, base)
-    if sheltered:
-        exclude = _weather_exclusion() if exclude is None else exclude | _weather_exclusion()
+
+    def left_out(row: LocationValueModifier) -> bool:
+        if exclude_source and row.source == exclude_source:
+            return True
+        return sheltered and _is_weather_row(row)
+
     override_val, modifier_sum = _resolve_cascade(
         ctx.profile,
-        ctx.ancestor_ids,
-        models.Q(key_type=KeyType.STAT, stat_key=stat_key),
-        exclude=exclude,
+        ctx.areas,
+        _Axis(KeyType.STAT, stat_key=stat_key),
+        exclude=left_out,
     )
     return FeltReading(stat_key, override_val, base + modifier_sum)
 
@@ -547,7 +570,8 @@ def _axis_base(ctx: _ExposureContext, stat_key: StatKey) -> int:
 
 
 def _is_weather_row(modifier: LocationValueModifier) -> bool:
-    """Whether ``modifier`` is one of the weather layer's rows (``_weather_exclusion``)."""
+    """Whether ``modifier`` is one of the weather layer's rows, which an enclosure keeps
+    out of a sheltered axis."""
     return modifier.source.startswith(WEATHER_SOURCE_PREFIX)
 
 
@@ -555,8 +579,9 @@ def felt_readings(room: DefaultObject, stat_keys: Iterable[StatKey]) -> dict[Sta
     """The room's felt reading on each of ``stat_keys``, as ``felt_reading`` gives one (#5125).
 
     The room's profile, climate and enclosure are resolved once, and the overrides and
-    modifiers for every axis are read in one query each, so a caller reading several axes
-    (every substance's room condition) costs the same as one.
+    modifiers for every axis come from the lists the room and its areas keep, so a caller
+    reading several axes (every substance's room condition) asks the database nothing
+    once those are read.
     """
     keys = list(dict.fromkeys(stat_keys))
     if not keys:
@@ -564,14 +589,15 @@ def felt_readings(room: DefaultObject, stat_keys: Iterable[StatKey]) -> dict[Sta
     ctx = _exposure_context(room)
     if ctx.profile is None:
         return {key: FeltReading(key, None, _axis_base(ctx, key)) for key in keys}
-    place = models.Q(room_profile=ctx.profile) | models.Q(area_id__in=ctx.ancestor_ids)
-    axes = models.Q(key_type=KeyType.STAT, stat_key__in=keys)
+    wanted = set(keys)
     overrides: dict[str, list[LocationValueOverride]] = {}
-    for row in LocationValueOverride.objects.filter(axes).filter(place).select_related("area"):
-        overrides.setdefault(row.stat_key, []).append(row)
+    for row in _overrides_on_chain(ctx.profile, ctx.areas):
+        if row.key_type == KeyType.STAT and row.stat_key in wanted:
+            overrides.setdefault(row.stat_key, []).append(row)
     modifiers: dict[str, list[LocationValueModifier]] = {}
-    for row in LocationValueModifier.objects.filter(axes).filter(place):
-        modifiers.setdefault(row.stat_key, []).append(row)
+    for modifier in _modifiers_on_chain(ctx.profile, ctx.areas):
+        if modifier.key_type == KeyType.STAT and modifier.stat_key in wanted:
+            modifiers.setdefault(modifier.stat_key, []).append(modifier)
     readings: dict[StatKey, FeltReading] = {}
     for key in keys:
         rows = modifiers.get(key, [])
@@ -599,8 +625,7 @@ def felt_reading(
     that owns that row (a caster's conjuring, a GM's mark) can read the room as it would be
     without it and set its row to just what it needs.
     """
-    exclude = models.Q(source=exclude_source) if exclude_source else None
-    return _felt_reading_for_axis(_exposure_context(room), stat_key, exclude=exclude)
+    return _felt_reading_for_axis(_exposure_context(room), stat_key, exclude_source=exclude_source)
 
 
 def felt_exposure(room: DefaultObject, *, stat_key: StatKey) -> int:
@@ -734,8 +759,8 @@ def room_exposure_breakdown(room: DefaultObject) -> list[AxisBreakdown]:
         if ctx.profile is not None:
             override_val, positive_sum, negative_sum = _cascade_parts(
                 ctx.profile,
-                ctx.ancestor_ids,
-                models.Q(key_type=KeyType.STAT, stat_key=stat_key),
+                ctx.areas,
+                _Axis(KeyType.STAT, stat_key=stat_key),
             )
             if override_val is not None:
                 pressure, mitigation = max(0, override_val), 0
@@ -927,8 +952,8 @@ def effective_values_for_rooms(
     Exactly one of ``stat_keys`` or ``resonances`` must be provided.
 
     Stat-keyed reads delegate to :func:`effective_stats_for_rooms`.
-    Resonance reads share the same 4-query budget: profiles + closure
-    + overrides + modifiers, independent of room count.
+    Resonance reads share the same 3-query budget: profiles + overrides
+    + modifiers, independent of room count.
 
     Returns: ``{room.pk: {axis_key: int}}`` where axis_key is StatKey or
     Resonance depending on which kwarg was passed. Rooms without a
@@ -997,7 +1022,7 @@ def effective_stats_for_rooms(
 
     Returns: {room.pk: {stat_key: int}}.
 
-    One AreaClosure walk for the union of all ancestor area ids (via
+    One walk of each room's areas (in memory, via
     _bulk_room_profiles_and_ancestors), one fetch of LocationValueOverride
     for those ids + room_profiles + stat_keys, one fetch of
     LocationValueModifier for the same scope, then resolves per room in
@@ -1006,8 +1031,8 @@ def effective_stats_for_rooms(
     Rooms with no RoomProfile fall through to STAT_DEFAULTS[stat_key]
     clamped to ``stat_bounds(stat_key)`` for each requested stat_key.
 
-    Query budget: 4 total queries regardless of room count (profiles +
-    closure + overrides + modifiers).
+    Query budget: 3 total queries regardless of room count (profiles +
+    overrides + modifiers).
     """
     rooms_list = list(rooms)
     stat_keys_list = list(stat_keys)
@@ -1058,9 +1083,9 @@ def effective_owner(room: DefaultObject) -> LocationOwnership | None:
     Algorithm:
       1. Resolve the room's RoomProfile and its area. If profile is
          missing (or area is None), return None.
-      2. Look up area ancestors (and self at depth 0) via AreaClosure.
-      3. Filter LocationOwnership for ``room_profile=profile OR
-         area_id IN ancestor_ids`` AND ``ended_at IS NULL``.
+      2. Walk the area's parents (``_room_profile_and_chain``).
+      3. Take the active (``ended_at IS NULL``) LocationOwnership rows the
+         room and each of those areas keep (``cached_location_ownerships``).
       4. Most-specific wins: room-level beats area-level; among areas,
          smallest level wins (BUILDING=10 is most specific).
 
@@ -1069,15 +1094,13 @@ def effective_owner(room: DefaultObject) -> LocationOwnership | None:
     if no active ownership exists in the chain.
     """
 
-    profile, ancestor_ids = _room_profile_and_ancestors(room)
+    profile, areas = _room_profile_and_chain(room)
     if profile is None:
         return None
 
-    rows = list(
-        LocationOwnership.objects.filter(ended_at__isnull=True)
-        .select_related("area", "holder_persona", "holder_organization")
-        .filter(models.Q(room_profile=profile) | models.Q(area_id__in=ancestor_ids))
-    )
+    rows = [row for row in profile.cached_location_ownerships if row.ended_at is None]
+    for area in areas:
+        rows.extend(row for row in area.cached_location_ownerships if row.ended_at is None)
     if not rows:
         return None
 
@@ -1094,14 +1117,14 @@ def effective_owners_for_rooms(
 
     Returns: {room.pk: LocationOwnership | None}.
 
-    One AreaClosure walk for the union of ancestor area ids (via
+    One walk of each room's areas (in memory, via
     _bulk_room_profiles_and_ancestors), one fetch of active
     LocationOwnership rows for those ids + room_profiles (with
     select_related on area + holders), then most-specific-wins
     selection per room in Python.
 
-    Query budget: 3 total queries regardless of room count (profiles +
-    closure + ownership).
+    Query budget: 2 total queries regardless of room count (profiles +
+    ownership).
     """
     rooms_list = list(rooms)
     if not rooms_list:
@@ -1186,32 +1209,32 @@ def effective_owner_for_area(area: Area | None) -> LocationOwnership | None:
     return None
 
 
-def current_tenants(room: DefaultObject) -> QuerySet[LocationTenancy]:
+def current_tenants(room: DefaultObject) -> list[LocationTenancy]:
     """Return all currently-active tenancies that apply to a room.
 
     Includes:
       - Room-level tenancies where ``room_profile = this`` and active.
-      - Area-level tenancies where ``area_id`` is in this room's
-        ancestor closure and active.
+      - Area-level tenancies on the room's area or any area above it.
 
     "Active" means ``ends_at IS NULL OR ends_at > now()``. Historical
     or expired tenancies are excluded. Multiple concurrent tenancies
     are valid (married couples, roommates, communal access).
 
-    2 queries per call: closure walk + tenancy fetch with tenants
-    joined via select_related.
+    A list, read from the rows the room and each of its areas keep
+    (``cached_location_tenancies``): no query once those are read. A grant's
+    end is checked against the clock on every call, so one that runs out
+    between two calls is gone from the second.
     """
 
-    profile, ancestor_ids = _room_profile_and_ancestors(room)
+    profile, areas = _room_profile_and_chain(room)
     if profile is None:
-        return LocationTenancy.objects.none()
+        return []
 
     now = timezone.now()
-    return (
-        LocationTenancy.objects.filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now))
-        .select_related("area", "tenant_persona", "tenant_organization")
-        .filter(models.Q(room_profile=profile) | models.Q(area_id__in=ancestor_ids))
-    )
+    rows = list(profile.cached_location_tenancies)
+    for area in areas:
+        rows.extend(area.cached_location_tenancies)
+    return [row for row in rows if row.ends_at is None or row.ends_at > now]
 
 
 def tenancies_for_rooms(
@@ -1221,7 +1244,7 @@ def tenancies_for_rooms(
 
     Returns: {room.pk: [LocationTenancy, ...]}.
 
-    One AreaClosure walk for the union of ancestor area ids (via
+    One walk of each room's areas (in memory, via
     _bulk_room_profiles_and_ancestors), one fetch of active
     LocationTenancy rows (with select_related on area + tenants),
     then group per room in Python.
@@ -1230,8 +1253,8 @@ def tenancies_for_rooms(
     Python after the bulk fetch precludes lazy evaluation. Rooms
     without a RoomProfile get an empty list.
 
-    Query budget: 3 total queries regardless of room count (profiles +
-    closure + tenancy).
+    Query budget: 2 total queries regardless of room count (profiles +
+    tenancy).
     """
     rooms_list = list(rooms)
     if not rooms_list:
@@ -1285,8 +1308,7 @@ def ownership_for(persona: Persona, room: DefaultObject) -> LocationOwnership | 
     Does not consider OrganizationMembership.rank — downstream gating
     on rank is each consumer's responsibility.
 
-    Query budget: 2 queries when the holder is a Persona (short-circuit
-    skips the org_ids fetch); 3 when the holder is an Organization.
+    Query budget: none once the room's rows and the persona's memberships are read.
     """
     row = effective_owner(room)
     if row is None:
@@ -1306,9 +1328,9 @@ def is_owner(persona: Persona, room: DefaultObject) -> bool:
     return ownership_for(persona, room) is not None
 
 
-def tenancies_for(persona: Persona, room: DefaultObject) -> QuerySet[LocationTenancy]:
-    """Return the QuerySet of currently-active tenancies that give this
-    persona standing at this room.
+def tenancies_for(persona: Persona, room: DefaultObject) -> list[LocationTenancy]:
+    """Return the currently-active tenancies that give this persona standing
+    at this room.
 
     Includes:
       - Direct persona tenancies (tenant_persona = this persona)
@@ -1319,12 +1341,14 @@ def tenancies_for(persona: Persona, room: DefaultObject) -> QuerySet[LocationTen
     active rows and collects across the room + ancestor-area chain),
     then narrows to rows relevant to this persona.
 
-    Query budget: 3 queries (org_ids + closure walk + tenancy fetch).
+    Query budget: none once the room's rows and the persona's memberships are read.
     """
     org_ids = _persona_organization_ids(persona)
-    return current_tenants(room).filter(
-        models.Q(tenant_persona=persona) | models.Q(tenant_organization_id__in=org_ids)
-    )
+    return [
+        tenancy
+        for tenancy in current_tenants(room)
+        if tenancy.tenant_persona_id == persona.pk or tenancy.tenant_organization_id in org_ids
+    ]
 
 
 def _kinds_at_or_above(role: str) -> list[str]:
@@ -1386,8 +1410,9 @@ def has_standing(
         return True
     if LOCATION_ROLE_RANK[at_least] == LOCATION_ROLE_RANK[LocationRole.GUEST]:
         # The floor: any active grant clears it, so skip building the kind filter.
-        return tenancies_for(persona, room).exists()
-    return tenancies_for(persona, room).filter(kind__in=_kinds_at_or_above(at_least)).exists()
+        return bool(tenancies_for(persona, room))
+    kinds = _kinds_at_or_above(at_least)
+    return any(tenancy.kind in kinds for tenancy in tenancies_for(persona, room))
 
 
 def can_grant(persona: Persona | None, room: DefaultObject, kind: str) -> bool:
@@ -1722,12 +1747,13 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
             notes=notes,
         )
     with transaction.atomic():
-        LocationTenancy.objects.filter(
+        # Saved row by row: a raw UPDATE leaves a tenancy already in memory marked as
+        # the home, and the building page reads that mark off the cached list (#5557).
+        for old_home in LocationTenancy.objects.filter(
             tenant_persona=persona, is_primary_home=True
-        ).update_with_reason(
-            reason="issue #3817: intentional atomic write",
-            is_primary_home=False,
-        )
+        ).exclude(pk=tenancy.pk):
+            old_home.is_primary_home = False
+            old_home.save(update_fields=["is_primary_home"])
         tenancy.is_primary_home = True
         tenancy.save(update_fields=["is_primary_home"])
     character = _character_for_persona(persona)

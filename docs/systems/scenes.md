@@ -378,6 +378,69 @@ ensure_scene_participation(scene, character)
 
 ---
 
+## A repeat say and a repeat step read nothing (#5557)
+
+The owner's rule for a look (`docs/systems/forms.md`, "A repeat look reads nothing") holds for
+speaking and walking too. The first `say` in a room and the first step through an exit may read
+the database, and so may the first one after a write. A second `say` runs only the insert of its
+line and the savepoints around it. A second step runs only the update of the walker's location
+and its savepoint. Every read on either path is a cached list, and each list's writers clear it.
+
+**Say.**
+
+- `create_interaction` gives the new row empty child lists (`Interaction.start_without_children`),
+  because no reaction, endorsement, reaction window, resonance reach, dramatic-moment tag or act
+  mark can point at a row that did not exist a moment ago. A child saved later clears its list.
+- The audience's hearing is worked out from sheets the room's objects already hold
+  (`listener_sheets`, then `speech_bands`), and the writer's account is read off the character
+  (`Character.active_account`).
+
+**Step.** A list lives on the row a step already holds, and the child model names it in
+`parent_cached_rows` (`PopsParentRowsMixin`), so a save, a delete or an `update_with_reason`
+clears it:
+
+- On the walker's `CharacterSheet`: `cached_carried_bodies`, `cached_primum_conjurings`,
+  `cached_primum_sightings` and `cached_character_gifts`. The walker's conditions come from the
+  object's `conditions` handler, and `PrimumStep` and `ConditionTemplate` are read whole through
+  `cached_all()`.
+- On the room's `RoomProfile` and on each `Area` above it (`world/locations/row_lists.py`):
+  `cached_location_overrides`, `cached_location_modifiers`, `cached_location_ownerships` and
+  `cached_location_tenancies`. The area chain is `containing_areas(area)`, a walk up the parents
+  that are already in memory. A tenancy that runs out by the clock is checked again on each read.
+- On the room's `RoomProfile` (`world/room_features/row_lists.py`):
+  `cached_room_feature_instances`, `cached_ward_details`, `cached_alarm_details`,
+  `cached_armed_traps`, `cached_clue_triggers`, `cached_decorations`, `cached_expulsion_bars`,
+  `cached_npc_assignments`, `cached_functionaries`, `cached_instance_data` and
+  `cached_active_speaker_queues`.
+- On the exit: `cached_challenge_instances`, the active challenges standing at it.
+  `blocking_exit_challenges` reads it. The loader leaves an ended challenge out, because
+  sudden harm and a plummet end one with a raw update that leaves the row in memory marked
+  active.
+- On the walker's `Persona`: `cached_organization_memberships`, `cached_heat_rows` and
+  `cached_exile_decrees`. An exile decree that ends by the clock is checked on each read.
+- The room's active scene is `get_active_scene(room)`, which the room keeps and any `Scene` save
+  clears. A kept scene that a queryset delete removed has no pk, and the room reads its scene
+  again. `maybe_finish_empty_scene` reads the scene there. When the room has an active scene,
+  that function still asks the database whether a combat encounter is attached.
+- The walker's sun tier reads each held distinction's `cached_tags`. Every writer of a
+  distinction's tags drops that list (`Distinction.drop_cached_tags`): `add_tag` for the
+  seeds, the admin's `save_related` and the Distinction Builder's save.
+
+A list is only as fresh as the rows in it. A raw `update_with_reason` changes the table and
+never the row in memory, so a writer whose column a reader checks in Python either saves each
+row (`set_primary_home` clears the old home this way) or copies the new values onto the rows
+in memory (`heat_decay_tick`).
+
+One read stays as it was. A room with an armed trap still reads who has detected it, one
+query for all of that room's traps, because `Trap.detected_by` is a many-to-many with no model
+of its own. A room with no armed trap asks nothing.
+
+The journeys are `integration_tests/test_repeat_reads_journeys.py` (the two rules) and its
+siblings `test_repeat_reads_sheet_journeys.py`, `test_repeat_reads_location_journeys.py`,
+`test_repeat_reads_room_journeys.py` and `test_repeat_reads_scene_journeys.py`. Each sibling
+test walks the loop first, makes one write through a real service or model, and shows that the
+next read sees it.
+
 ## Nobody watches a scene unannounced (#5534, ADR-5534)
 
 The scene badge "an unseen observer is present" (`has_unseen_observer` on the room-state

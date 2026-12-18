@@ -1,11 +1,13 @@
 """Models for the vitals system."""
 
 from decimal import Decimal
+from typing import ClassVar
 
 from django.db import models
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.vitals.constants import (
     AGING_DEATH_WINDOW_IC_DAYS,
     AGING_DIFFICULTY_PER_YEAR_TENTHS,
@@ -458,7 +460,7 @@ class Wound(SharedMemoryModel):
         return f"Wound({self.kind}, damage={self.damage_taken}, round={self.created_round})"
 
 
-class CarriedBody(SharedMemoryModel):
+class CarriedBody(PopsParentRowsMixin, SharedMemoryModel):
     """One character carrying another's unconscious (or dead) body (#2852).
 
     Exists only while the carry holds: created by ``pick_up_body``, deleted by
@@ -466,7 +468,12 @@ class CarriedBody(SharedMemoryModel):
     again. The carrier's movement brings the carried along (see the
     ``at_post_move`` hook on the character typeclass — companion-follow
     precedent). One carry per carrier and per carried at a time.
+
+    Every write drops the carrier sheet's ``cached_carried_bodies`` list, which every
+    step reads (#5557).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("carrier", "cached_carried_bodies")]
 
     carrier = models.OneToOneField(
         _CHARACTER_SHEET_FK,

@@ -36,19 +36,22 @@ CONCEALED_TEMPLATE_NAME = "Concealed"
 
 def concealed_template() -> ConditionTemplate | None:
     """The seeded Concealed ConditionTemplate, or None when unseeded."""
-    from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+    from world.conditions.services import condition_template_named  # noqa: PLC0415
 
-    return ConditionTemplate.objects.filter(name=CONCEALED_TEMPLATE_NAME).first()
+    return condition_template_named(CONCEALED_TEMPLATE_NAME)
 
 
 def sneak_instance(character: ObjectDB) -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM
     """The character's active sneak-sourced Concealed instance, or None."""
-    return character.condition_instances.filter(
-        condition__name=CONCEALED_TEMPLATE_NAME,
-        source_description=SNEAK_SOURCE,
-        is_suppressed=False,
-        resolved_at__isnull=True,
-    ).first()
+    for instance in character.conditions.active():
+        if (
+            instance.condition.name == CONCEALED_TEMPLATE_NAME
+            and instance.source_description == SNEAK_SOURCE
+            and not instance.is_suppressed
+            and instance.resolved_at is None
+        ):
+            return instance
+    return None
 
 
 def is_sneaking(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM

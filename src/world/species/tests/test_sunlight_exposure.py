@@ -119,12 +119,12 @@ class ReconcileSunlightExposureTest(TestCase):
     def test_none_tier_removes_stale_condition(self):
         """Losing the distinction (or never having one) clears any lingering condition."""
         char = self._char()
+        char.conditions.has_template.return_value = True
         with (
             patch(
                 "world.species.sun_sensitivity.sun_sensitivity_for",
                 return_value=SunSensitivity.NONE,
             ),
-            patch("world.species.services.has_condition", return_value=True),
             patch("world.species.services.remove_condition") as rc,
         ):
             reconcile_sunlight_exposure(char, room=None)

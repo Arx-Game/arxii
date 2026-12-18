@@ -4,6 +4,8 @@ Gifts are thematic collections of magical techniques.
 Traditions represent schools of practice or philosophy.
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
@@ -11,6 +13,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.contributors.models import CreditedContent
 from world.items.constants import GearArchetype
 from world.magic.constants import (
@@ -270,13 +273,16 @@ class Gift(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return techniques
 
 
-class CharacterGift(SharedMemoryModel):
+class CharacterGift(PopsParentRowsMixin, SharedMemoryModel):
     """
     Links a character to a Gift they know.
 
     Characters start with one Gift at creation and may learn more
-    through play, training, or transformation.
+    through play, training, or transformation. Every write drops the sheet's
+    ``cached_character_gifts`` list (#5557).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_character_gifts")]
 
     character = models.ForeignKey(
         CHARACTER_SHEET_MODEL,

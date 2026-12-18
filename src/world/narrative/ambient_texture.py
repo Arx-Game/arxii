@@ -45,8 +45,9 @@ AMBIENT_TASK_KEY = "narrative.ambient_roll"
 def _room_scope(room: DefaultObject) -> tuple[RoomProfile | None, list[int]]:
     """A room's RoomProfile plus its area ancestor ids (closure, including itself at depth 0).
 
-    Narrow re-derivation of ``world.locations.services._room_profile_and_ancestors``'s shape
-    — that helper is module-private to ``locations``, so this stays a small,
+    Narrow re-derivation of ``world.locations.services._room_profile_and_chain``'s shape
+    (which walks parent links since #5557, where this reads the closure) — that helper
+    is module-private to ``locations``, so this stays a small,
     ``narrative``-owned query rather than a cross-app private import.
     """
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415

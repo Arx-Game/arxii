@@ -1,12 +1,18 @@
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.instances.constants import InstanceStatus
 
 
-class InstancedRoom(SharedMemoryModel):
+class InstancedRoom(PopsParentRowsMixin, SharedMemoryModel):
     """Tracks the lifecycle of a temporary instanced room."""
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room", "cached_instance_data")]
 
     room = models.OneToOneField(
         "arxii.RoomProfile",

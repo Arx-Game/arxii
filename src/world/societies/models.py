@@ -829,13 +829,18 @@ class OrganizationMembershipOffer(SharedMemoryModel):
         return f"{self.kind} to {self.organization.name} for {target}"
 
 
-class OrganizationMembership(SharedMemoryModel):
+class OrganizationMembership(PopsParentRowsMixin, SharedMemoryModel):
     """Links a Persona to an Organization with a rank rung.
 
     Active memberships have ``left_at IS NULL`` and ``exiled_at IS NULL``.
     A voluntary departure sets ``left_at``; a forced removal sets both
     ``left_at`` and ``exiled_at``.
     """
+
+    # The persona's ``cached_organization_memberships`` list (#5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("persona", "cached_organization_memberships")
+    ]
 
     organization = models.ForeignKey(
         Organization,

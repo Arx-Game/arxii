@@ -280,8 +280,8 @@ def ensure_sunlight_distinctions() -> tuple:
             "max_rank": 1,
         },
     )
-    bane.tags.add(bane_tag)
-    allergy.tags.add(allergy_tag)
+    bane.add_tag(bane_tag)
+    allergy.add_tag(allergy_tag)
     bane.mutually_exclusive_with.add(allergy)
     return bane, allergy
 
@@ -348,8 +348,8 @@ def ensure_appetite_distinctions() -> tuple:
             "max_rank": 1,
         },
     )
-    blood.tags.add(blood_tag)
-    essence.tags.add(essence_tag)
+    blood.add_tag(blood_tag)
+    essence.add_tag(essence_tag)
     return blood, essence
 
 
@@ -423,7 +423,7 @@ def ensure_moon_bound_distinction() -> "Distinction":
             "max_rank": 1,
         },
     )
-    distinction.tags.add(tag)
+    distinction.add_tag(tag)
     return distinction
 
 

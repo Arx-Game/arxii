@@ -118,6 +118,11 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     readonly_fields = ["get_resonance_grants"]
     actions = ["offer_in_personality_grid"]
 
+    def save_related(self, request, form, formsets, change) -> None:
+        """Save the tags, then drop the row's cached list of them (#5557)."""
+        super().save_related(request, form, formsets, change)
+        form.instance.drop_cached_tags()
+
     fieldsets = (
         (None, {"fields": ("name", "slug", "description", "category")}),
         (

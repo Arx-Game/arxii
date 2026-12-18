@@ -174,7 +174,8 @@ class DecayTests(JusticeFixtureMixin, TestCase):
         cold = accrue_heat(persona=cold_persona, crime_kind=self.theft, area=self.ward)
         self.assertEqual(cold.value, 2)
         heat_decay_tick()
-        PersonaHeat.flush_instance_cache()  # bulk F() update bypasses the identity map
+        # No identity-map flush: the tick copies each decayed value onto the row in memory.
+        self.assertEqual(hot.value, DEFAULT_HEAT_WEIGHT - 5)
         self.assertEqual(PersonaHeat.objects.get(pk=hot.pk).value, DEFAULT_HEAT_WEIGHT - 5)
         # The 2-point row hit zero and was dropped.
         self.assertFalse(PersonaHeat.objects.filter(pk=cold.pk).exists())

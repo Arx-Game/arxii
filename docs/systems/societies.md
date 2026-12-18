@@ -514,7 +514,9 @@ writers through `PopsParentRowsMixin` (ADR-0298), so a repeat read runs no query
 `Story.cached_active_protected_subjects` (`StoryProtectedSubject`, whichever writer adds,
 deactivates or moves a row: the telnet `story protect`, the `protected-subjects` API or the
 admin inline). A mission's or story's status is read off the identity-mapped instance, which
-follows its own saves.
+follows its own saves. `Persona.cached_organization_memberships` (`OrganizationMembership`)
+is the list a room's standing check reads to learn which organizations a face belongs to
+(#5557).
 
 ### LegendEntry
 

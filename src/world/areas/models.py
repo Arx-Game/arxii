@@ -6,10 +6,13 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.areas.constants import AreaLevel, GridOrigin
 from world.buildings.constants import PermitEligibility
+from world.locations.row_lists import LocationRowListsMixin
 
 
-class Area(NaturalKeyMixin, SharedMemoryModel):
+class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
     """A spatial hierarchy node representing a named area at a specific level."""
+
+    location_parent_field = "area"
 
     name = models.CharField(max_length=200)
     level = models.IntegerField(choices=AreaLevel.choices, db_index=True)

@@ -257,19 +257,17 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         pk with no profile fetch. Empty when the room has no exits into an
         instance, which is nearly every room.
         """
-        from world.instances.models import InstancedRoom  # noqa: PLC0415
-
-        destination_ids = [
-            state.obj.db_destination_id
-            for state in content_states
-            if isinstance(state, ExitState) and state.obj.db_destination_id is not None
-        ]
-        if not destination_ids:
-            return {}
-        return {
-            instance.room_id: instance
-            for instance in InstancedRoom.objects.filter(room_id__in=destination_ids)
-        }
+        instances: dict[int, InstancedRoom] = {}
+        for state in content_states:
+            if not isinstance(state, ExitState):
+                continue
+            destination = state.obj.db_destination
+            profile = destination.room_profile_or_none if destination is not None else None
+            if profile is None:
+                continue
+            for instance in profile.cached_instance_data:
+                instances[instance.room_id] = instance
+        return instances
 
     def _is_character(self, state: BaseState) -> bool:
         """Return True if the state wraps a puppeted object (has active sessions)."""
@@ -371,17 +369,15 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         int | None,
     ]:
         from world.missions.constants import GiverKind  # noqa: PLC0415
-        from world.missions.models import MissionGiver  # noqa: PLC0415
 
         characters: list[SerializedObjectState] = []
         objects: list[SerializedObjectState] = []
         exits: list[SerializedObjectState] = []
         content_states = list(room.contents)
-        content_ids = [state.obj.pk for state in content_states]
         board_target_ids = frozenset(
-            MissionGiver.objects.filter(
-                giver_kind=GiverKind.BOARD, is_active=True, target_id__in=content_ids
-            ).values_list("target_id", flat=True)
+            state.obj.pk
+            for state in content_states
+            if state.obj.active_mission_giver(GiverKind.BOARD) is not None
         )
         character_ids_for_places = [
             state.obj.pk for state in content_states if self._is_character(state)
@@ -575,19 +571,13 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         place that should ever write a ``RoomProfile`` row into existence (CI query-count /
         hot-path-write audit, #2991).
         """
-        from world.buildings.models import RoomDecoration  # noqa: PLC0415
-
         try:
             profile = room.obj.room_profile_or_none
         except AttributeError:
             return []
         if profile is None:
             return []
-        return list(
-            RoomDecoration.objects.filter(room_profile=profile)
-            .order_by("placed_at")
-            .values_list("kind__name", flat=True)
-        )
+        return [decoration.kind.name for decoration in profile.cached_decorations]
 
     def _get_comfort_level(self, room: BaseState) -> int:
         """#2991 — the room's bare 1-10 comfort level (no per-character offset)."""
@@ -646,7 +636,6 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         ``NPCInteractionDialog``/``start_interaction`` seam expects.
         """
         from world.areas.services import get_room_profile  # noqa: PLC0415
-        from world.npc_services.models import Functionary  # noqa: PLC0415
 
         try:
             profile = get_room_profile(room.obj)
@@ -657,9 +646,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
                 "role_id": functionary.role_id,
                 "name": functionary.name_override or functionary.role.name,
             }
-            for functionary in Functionary.objects.filter(
-                room=profile, is_active=True
-            ).select_related("role")
+            for functionary in profile.cached_functionaries
         ]
 
 

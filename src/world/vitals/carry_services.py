@@ -61,7 +61,7 @@ def pick_up_body(carrier: ObjectDB, target: ObjectDB) -> CarriedBody:
     if not can_act(carrier_sheet):
         msg = "You are in no state to carry anyone."
         raise CarryError(msg)
-    if CarriedBody.objects.filter(carrier=carrier_sheet).exists():
+    if carrier_sheet.cached_carried_bodies:
         msg = "Your arms are already full."
         raise CarryError(msg)
     if CarriedBody.objects.filter(carried=target_sheet).exists():
@@ -80,14 +80,9 @@ def pick_up_body(carrier: ObjectDB, target: ObjectDB) -> CarriedBody:
 
 def set_down_body(carrier: ObjectDB) -> None:
     """Set down whatever body the carrier holds. Raises CarryError if none."""
-    from world.vitals.models import CarriedBody  # noqa: PLC0415
-
     carrier_sheet = carrier.character_sheet
-    link = (
-        CarriedBody.objects.filter(carrier=carrier_sheet).select_related("carried").first()
-        if carrier_sheet is not None
-        else None
-    )
+    bodies = carrier_sheet.cached_carried_bodies if carrier_sheet is not None else []
+    link = bodies[0] if bodies else None
     if link is None:
         msg = "You are not carrying anyone."
         raise CarryError(msg)
@@ -124,15 +119,15 @@ def carried_body_follow(carrier: ObjectDB) -> None:
     Releases the carry instead when the carried character can act again —
     nobody gets carried awake.
     """
-    from world.vitals.models import CarriedBody  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
     carrier_sheet = carrier.character_sheet
     if carrier_sheet is None:
         return
-    link = CarriedBody.objects.filter(carrier=carrier_sheet).select_related("carried").first()
-    if link is None:
+    bodies = carrier_sheet.cached_carried_bodies
+    if not bodies:
         return
+    link = bodies[0]
     if can_act(link.carried):
         link.delete()
         return

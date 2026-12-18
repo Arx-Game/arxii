@@ -176,6 +176,8 @@ def distinction_builder(request: HttpRequest, pk: int | None = None) -> HttpResp
         if valid:
             with transaction.atomic():
                 saved = forms.form.save()
+                # The form writes the tags; the sun tier reads the cached list (#5557).
+                saved.drop_cached_tags()
                 forms.effects.instance = saved
                 saved_effects = forms.effects.save()
                 forms.offers.instance = saved

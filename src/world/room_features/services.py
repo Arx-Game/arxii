@@ -367,19 +367,18 @@ def active_hub_feature(room_profile: RoomProfile) -> RoomFeatureInstance | None:
     ``RoomFeatureInstance`` is a OneToOne per room, so a room carries at most one
     hub surface — board XOR crier. Callers gate every hub read on this.
     """
-    from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
-
-    return (
-        RoomFeatureInstance.objects.filter(
-            room_profile=room_profile,
-            feature_kind__service_strategy__in=(
+    return next(
+        (
+            instance
+            for instance in room_profile.cached_room_feature_instances
+            if instance.dissolved_at is None
+            and instance.feature_kind.service_strategy
+            in (
                 RoomFeatureServiceStrategy.NOTICE_BOARD,
                 RoomFeatureServiceStrategy.TOWN_CRIER,
-            ),
-        )
-        .select_related("feature_kind")
-        .active()
-        .first()
+            )
+        ),
+        None,
     )
 
 
@@ -840,9 +839,7 @@ def react_to_unauthorized_entry(actor, room) -> None:
     if has_standing(persona, room, at_least=LocationRole.GUEST):
         return
 
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-
-    room_profile = RoomProfile.objects.filter(objectdb=room).first()
+    room_profile = room.room_profile_or_none
     if room_profile is None:
         return
 
@@ -851,9 +848,7 @@ def react_to_unauthorized_entry(actor, room) -> None:
 
 
 def _trigger_ward(actor, room_profile: RoomProfile) -> None:
-    from world.room_features.models import RoomWardDetails  # noqa: PLC0415
-
-    ward = RoomWardDetails.objects.filter(room_profile=room_profile).active().first()
+    ward = next((row for row in room_profile.cached_ward_details if row.dissolved_at is None), None)
     if ward is None or ward.lapsed_at is not None:
         return
 
@@ -877,9 +872,9 @@ def _trigger_ward(actor, room_profile: RoomProfile) -> None:
 
 
 def _trigger_alarm(actor, room, room_profile: RoomProfile) -> None:
-    from world.room_features.models import RoomAlarmDetails  # noqa: PLC0415
-
-    alarm = RoomAlarmDetails.objects.filter(room_profile=room_profile).active().first()
+    alarm = next(
+        (row for row in room_profile.cached_alarm_details if row.dissolved_at is None), None
+    )
     if alarm is None:
         return
 

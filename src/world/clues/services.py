@@ -466,9 +466,7 @@ def maybe_grant_clue_triggers(character: ObjectDB, room: ObjectDB) -> list[Clue]
         room_profile = room.room_profile
     except (AttributeError, RoomProfile.DoesNotExist):
         return []
-    triggers = list(
-        ClueTrigger.objects.filter(room_profile=room_profile, is_active=True).select_related("clue")
-    )
+    triggers = room_profile.cached_clue_triggers
     if not triggers:
         return []
     roster_entry = _roster_entry_for(character)

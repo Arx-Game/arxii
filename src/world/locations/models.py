@@ -29,7 +29,7 @@ AREA_MODEL = "arxii.Area"
 ROOM_PROFILE_MODEL = "arxii.RoomProfile"
 
 
-class LocationValueOverride(DiscriminatorMixin, SharedMemoryModel):
+class LocationValueOverride(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """An absolute claim about a stat or resonance at a specific area or room.
 
     Most-specific override in the cascade chain wins. Overrides cut the
@@ -44,6 +44,12 @@ class LocationValueOverride(DiscriminatorMixin, SharedMemoryModel):
     Each row carries one axis value: either ``stat_key`` (StatKey enum)
     or ``resonance`` (FK to magic.Resonance), gated by ``key_type``.
     """
+
+    # The list its room or area keeps (``world.locations.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("room_profile", "cached_location_overrides"),
+        ("area", "cached_location_overrides"),
+    ]
 
     DISCRIMINATOR_FIELD = "parent_type"
     DISCRIMINATOR_MAP = {
@@ -174,7 +180,7 @@ class LocationValueOverride(DiscriminatorMixin, SharedMemoryModel):
         return f"Override {key_label}={self.value} @ {target}"
 
 
-class LocationValueModifier(DiscriminatorMixin, SharedMemoryModel):
+class LocationValueModifier(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """An additive contribution to a stat or resonance at a specific area or room.
 
     Modifiers stack across the cascade chain. The effective value at a
@@ -189,6 +195,12 @@ class LocationValueModifier(DiscriminatorMixin, SharedMemoryModel):
     Each row carries one axis value: either ``stat_key`` (StatKey enum)
     or ``resonance`` (FK to magic.Resonance), gated by ``key_type``.
     """
+
+    # The list its room or area keeps (``world.locations.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("room_profile", "cached_location_modifiers"),
+        ("area", "cached_location_modifiers"),
+    ]
 
     DISCRIMINATOR_FIELD = "parent_type"
     DISCRIMINATOR_MAP = {
@@ -424,9 +436,12 @@ class LocationOwnership(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryMod
     pass ``acquired_at`` explicitly to control the audit timestamp.
     """
 
-    # The holding organization's ``cached_ownership_rows`` list (#2731).
+    # The holding organization's ``cached_ownership_rows`` list (#2731), and the list
+    # its room or area keeps (``world.locations.row_lists``, #5557).
     parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
-        ("holder_organization", "cached_ownership_rows")
+        ("holder_organization", "cached_ownership_rows"),
+        ("room_profile", "cached_location_ownerships"),
+        ("area", "cached_location_ownerships"),
     ]
 
     DISCRIMINATOR_FIELD = "parent_type"
@@ -548,9 +563,12 @@ class LocationTenancy(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel
     historical import.
     """
 
-    # The renting organization's ``cached_tenancy_rows`` list (#2731).
+    # The renting organization's ``cached_tenancy_rows`` list (#2731), and the list
+    # its room or area keeps (``world.locations.row_lists``, #5557).
     parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
-        ("tenant_organization", "cached_tenancy_rows")
+        ("tenant_organization", "cached_tenancy_rows"),
+        ("room_profile", "cached_location_tenancies"),
+        ("area", "cached_location_tenancies"),
     ]
 
     DISCRIMINATOR_FIELD = "parent_type"

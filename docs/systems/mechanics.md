@@ -88,7 +88,10 @@ Traps, instantiated at a location by a staff-triggered Action.
 - **Models:** `SituationTemplate`, `SituationChallengeLink` (#1895 — carries
   `target_object_name`, the authored display name for the ChallengeInstance's
   auto-created target object), `SituationTrapLink` (#1625 — authored trap
-  blueprint), `SituationInstance`, `ChallengeInstance`
+  blueprint), `SituationInstance`, `ChallengeInstance` (the object a challenge stands at
+  keeps them as `cached_challenge_instances`, which a `ChallengeInstance` save or delete
+  clears; a step through an exit reads that list to learn whether a challenge blocks it,
+  #5557)
 - **Key Functions:**
   - `instantiate_situation(template, location) -> SituationInstance` (#1625,
     extended #1895, `world/mechanics/situation_services.py`) — mints a

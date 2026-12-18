@@ -46,14 +46,13 @@ def check_guard_detection(character: ObjectDB, room: ObjectDB) -> None:
     if profile is None:
         return
 
-    guard_assignment = (
-        NPCAssignment.objects.filter(
-            room=profile,
-            assignment_role=AssignmentRole.GUARD,
-            is_active=True,
-        )
-        .select_related("functionary", "npc_asset")
-        .first()
+    guard_assignment = next(
+        (
+            row
+            for row in profile.cached_npc_assignments
+            if row.assignment_role == AssignmentRole.GUARD
+        ),
+        None,
     )
     if guard_assignment is None:
         return

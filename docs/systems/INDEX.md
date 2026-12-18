@@ -2157,8 +2157,8 @@ symmetric.
   accident; promotion to `AUTHORED` is a deliberate staff act. `evennia_extensions.
   RoomProfile` carries the matching `fixture_key` (permanent, slugged identity,
   natural-keyed) + `origin` pair — see "Grid content export/import" below.
-- **Key Functions:** `get_ancestry()` (closure matview), `containing_areas()` (self then
-  parents by `parent` links, matview-free, #4085), `get_descendant_areas()`, `get_rooms_in_area()`,
+- **Key Functions:** `get_ancestry()` (root first) and `containing_areas()` (self first):
+  both walk `parent` links in memory, matview-free (#4085, #5557), `get_descendant_areas()`, `get_rooms_in_area()`,
   `reparent_area()`, `area_grid_path(area) -> list[tuple[int | None, int | None]]`
   (#2223, root->area chain of parent-local `(grid_x, grid_y)` pairs; rendering-hint
   data only, never consulted by `find_route()` or any routing code)
@@ -2316,9 +2316,13 @@ symmetric.
 - **Details:** [areas.md](areas.md)
 
 ### Locations (Ambient Value Cascade)
-Authored substrate for room/area values that cascade through the `Area`/`AreaClosure` hierarchy:
+Authored substrate for room/area values that cascade through the `Area` hierarchy:
 ambient stats (crime, order, lighting, climate-driven exposure), magical resonance magnitudes, and
 (#1744) per-hazard damage-type shelter — plus deed/tenancy ownership tracking.
+A room profile and each area keep their own override, modifier, ownership and tenancy rows in
+memory (`world/locations/row_lists.py`, #5557): a single-room reader walks the room and the areas
+above it and folds those lists, so a repeat read makes no query, and a row's save or delete drops
+the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_for()` return lists.
 
 - **Models:** `LocationValueOverride` (absolute claim, most-specific wins), `LocationValueModifier`
   (additive, `change_per_day` decay/growth), `LocationOwnership` (deed/title, cascades
@@ -5217,7 +5221,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   attention counting" section.
 - **Speaker Queue (#2356):** Room-scoped turn-order utility for structured RP gatherings (court, sermons, Q&A). Does NOT gate actions — players can pose/say/react freely.
   - **Models** (`speaker_queue_models.py`): `SpeakerQueue` (one active per room, UniqueConstraint on `is_active=True`; FK room PROTECT, scene SET_NULL for auto-clear, opened_by persona), `SpeakerQueueEntry` (ordered membership; FK queue CASCADE + persona CASCADE; position 1=current speaker; unique per queue+persona).
-  - **Services** (`speaker_queue_services.py`): `open_queue`, `close_queue`, `join_queue`, `leave_queue`, `advance_queue`, `skip_speaker`, `get_active_queue`, `queue_entries`, `clear_queue_on_scene_finish`, `remove_persona_from_room_queues`.
+  - **Services** (`speaker_queue_services.py`): `open_queue`, `close_queue`, `join_queue`, `leave_queue`, `advance_queue`, `skip_speaker`, `get_active_queue`, `queue_entries`, `clear_queue_on_scene_finish`, `remove_persona_from_room_queues`. `get_active_queue` reads the room profile's `cached_active_speaker_queues`, which a `SpeakerQueue` save or delete clears (#5557; `docs/systems/scenes.md` "A repeat say and a repeat step read nothing").
   - **Actions** (`actions/definitions/speaker_queue.py`): 6 REGISTRY actions — `open_speaker_queue`, `close_speaker_queue`, `join_speaker_queue`, `leave_speaker_queue`, `advance_speaker_queue`, `skip_speaker`. All `target_type=SELF`, `category="scenes"`.
   - **Telnet** (`commands/speaker_queue.py`): `CmdLine` (`queue`) — subverb-routed: `queue open|close|join|leave|next|skip <name>`.
   - **Web** (`speaker_queue_views.py`): `SpeakerQueueViewSet` — read + `open`/`close`/`join`/`leave`/`advance`/`skip` action endpoints.

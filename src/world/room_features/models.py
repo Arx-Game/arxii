@@ -9,6 +9,8 @@ back to :class:`RoomFeatureInstance`.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q, UniqueConstraint
@@ -19,6 +21,7 @@ from core.managers import ArxSharedMemoryQuerySet
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.locations.constants import HolderType
 from world.room_features.constants import (
     BRIG_CAPACITY_PER_LEVEL,
@@ -202,7 +205,7 @@ class RoomFeatureInstanceQuerySet(ArxSharedMemoryQuerySet):
         return self.filter(dissolved_at__isnull=True)
 
 
-class RoomFeatureInstance(SharedMemoryModel):
+class RoomFeatureInstance(PopsParentRowsMixin, SharedMemoryModel):
     """A feature installed in one specific room.
 
     OneToOne with ``RoomProfile`` enforces the **one-feature-per-room**
@@ -213,6 +216,11 @@ class RoomFeatureInstance(SharedMemoryModel):
     Dissolution is a soft-delete — the row and all story-significant data are
     preserved. Use ``.active()`` on the queryset to exclude dissolved instances.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("room_profile", "cached_room_feature_instances")
+    ]
 
     # Reverse-OneToOne safe accessor (#2386): missing row -> None.
     field_details_or_none = ReverseOneToOneOrNone("field_details")
@@ -315,7 +323,7 @@ class RoomFeatureProgressionDetails(SharedMemoryModel):
         )
 
 
-class Trap(SharedMemoryModel):
+class Trap(PopsParentRowsMixin, SharedMemoryModel):
     """A room-anchored hazard resolved through the shared check / pool path.
 
     On entry an armed trap the entrant has not yet resolved runs a detection
@@ -339,6 +347,9 @@ class Trap(SharedMemoryModel):
     disarm affordance (``DisarmTrapAction``, `actions/definitions/traps.py`)
     is reachable once a trap becomes visible either way.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room_profile", "cached_armed_traps")]
 
     room_profile = models.ForeignKey(
         ROOM_PROFILE_MODEL,
@@ -657,7 +668,7 @@ class ExitBarsDetails(SharedMemoryModel):
         return f"Bars L{self.level} @ exit {self.exit_profile_id}"
 
 
-class RoomWardDetails(SharedMemoryModel):
+class RoomWardDetails(PopsParentRowsMixin, SharedMemoryModel):
     """A magical ward installed on a room (#2177).
 
     OneToOne with RoomProfile -- independent of RoomFeatureInstance (a room
@@ -668,6 +679,9 @@ class RoomWardDetails(SharedMemoryModel):
     depletion sets `lapsed_at` (the ward stops reacting but is never
     dissolved by lapsing alone).
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room_profile", "cached_ward_details")]
 
     room_profile = models.OneToOneField(
         ROOM_PROFILE_MODEL,
@@ -726,7 +740,7 @@ class RoomWardDetails(SharedMemoryModel):
         return f"Ward L{self.level} @ room {self.room_profile_id}"
 
 
-class RoomAlarmDetails(SharedMemoryModel):
+class RoomAlarmDetails(PopsParentRowsMixin, SharedMemoryModel):
     """An alarm installed on a room (#2177).
 
     OneToOne with RoomProfile -- independent of RoomFeatureInstance and of
@@ -737,6 +751,9 @@ class RoomAlarmDetails(SharedMemoryModel):
     starting residence, which have no LocationOwnership row). No resonance
     upkeep -- only the ward is magical.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room_profile", "cached_alarm_details")]
 
     room_profile = models.OneToOneField(
         ROOM_PROFILE_MODEL,

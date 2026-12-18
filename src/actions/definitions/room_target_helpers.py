@@ -20,8 +20,6 @@ from world.scenes.place_models import Place, PlacePresence
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
-    from django.db.models import QuerySet
-
     from actions.base import Action
     from actions.models import ActionEnhancement
     from flows.scene_data_manager import SceneDataManager
@@ -164,14 +162,17 @@ def _redirect_room_target(
     return
 
 
-def blocking_exit_challenges(exit_obj: ObjectDB) -> QuerySet[ChallengeInstance]:
-    """Retain only existing active revealed inhibitors."""
-    return ChallengeInstance.objects.filter(
-        location=exit_obj,
-        is_active=True,
-        is_revealed=True,
-        template__challenge_type=ChallengeType.INHIBITOR,
-    ).select_related("template")
+def blocking_exit_challenges(exit_obj: ObjectDB) -> list[ChallengeInstance]:
+    """Retain only existing active revealed inhibitors.
+
+    Read from the list the exit keeps (``cached_challenge_instances``), so an exit
+    nothing blocks is asked about once (#5557).
+    """
+    return [
+        challenge
+        for challenge in exit_obj.cached_challenge_instances
+        if challenge.is_revealed and challenge.template.challenge_type == ChallengeType.INHIBITOR
+    ]
 
 
 def room_target_refusal(
@@ -190,7 +191,7 @@ def room_target_refusal(
     if action.key == TRAVERSE_EXIT_KEY:
         if resolved.game_object is None:
             return UNAVAILABLE
-        if blocking_exit_challenges(resolved.game_object).exists():
+        if blocking_exit_challenges(resolved.game_object):
             return "The way is blocked."
         try:
             inspect_exit_traversal(actor, resolved.game_object, scene_data=scene_data)

@@ -95,6 +95,23 @@ class ObjectParent:
 
         return list(MissionGiver.objects.filter(target=self).order_by("pk"))
 
+    @PrunedCachedProperty
+    def cached_challenge_instances(self: Union[Self, "DefaultObject"]) -> list:
+        """The active challenges standing at this object, loaded once (#5557).
+
+        Every step through an exit asks whether a challenge blocks it. ``ChallengeInstance``
+        saves, deletes and ``update_with_reason`` writes drop the list
+        (``PopsParentRowsMixin``). The loader leaves out an ended challenge, because a
+        raw update that ends one leaves the row in memory marked active.
+        """
+        from world.mechanics.models import ChallengeInstance
+
+        return list(
+            ChallengeInstance.objects.filter(location=self, is_active=True)
+            .select_related("template")
+            .order_by("pk")
+        )
+
     def active_mission_giver(self: Union[Self, "DefaultObject"], giver_kind: str):
         """The first active giver of ``giver_kind`` bound to this object, or None."""
         return next(

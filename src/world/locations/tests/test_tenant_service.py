@@ -88,13 +88,10 @@ class CurrentTenantsTests(TestCase):
         )
         self.assertEqual(list(current_tenants(self.room)), [row])
 
-    def test_query_budget_two_queries_per_call(self) -> None:
-        """Current tenants fires exactly 2 queries: AreaClosure walk +
-        LocationTenancy fetch with tenant/area joined via
-        select_related. ``room.room_profile`` is served from the
-        SharedMemoryModel identity map (no extra query) because the
-        profile was loaded upstream in setUp; walking
-        ``t.tenant_persona`` is satisfied by select_related.
+    def test_a_second_read_asks_the_database_nothing(self) -> None:
+        """The first read loads the grant list of the room and of the building it is
+        in, one query each. A second read finds both in memory, and walking
+        ``t.tenant_persona`` costs nothing either (#5557).
         """
         LocationTenancy.objects.create(
             kind=LocationRole.TENANT,
@@ -107,9 +104,11 @@ class CurrentTenantsTests(TestCase):
 
         room = ObjectDB.objects.get(pk=self.room.pk)
         with self.assertNumQueries(2):
-            rows = list(current_tenants(room))
+            current_tenants(room)
+        with self.assertNumQueries(0):
+            rows = current_tenants(room)
             for t in rows:
-                _ = t.tenant_persona  # walk confirms prefetch
+                _ = t.tenant_persona
 
     def test_unrelated_area_tenancy_not_returned(self) -> None:
         other_building = AreaFactory(level=AreaLevel.BUILDING)

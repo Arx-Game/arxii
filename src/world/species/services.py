@@ -13,7 +13,6 @@ from world.conditions.services import (
     apply_condition,
     apply_condition_once,
     decay_condition_severity,
-    has_condition,
     remove_condition,
 )
 from world.scenes.round_services import ensure_round_for_acute_condition
@@ -99,11 +98,11 @@ def reconcile_sunlight_exposure(character, room) -> None:
     if tier == SunSensitivity.NONE:
         # Cheap path for the hot hooks (movement/equip): no content-ensure unless
         # a stale condition actually needs clearing.
-        from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+        from world.conditions.services import condition_template_named  # noqa: PLC0415
         from world.species.factories import SUNLIGHT_EXPOSURE_NAME  # noqa: PLC0415
 
-        template = ConditionTemplate.objects.filter(name=SUNLIGHT_EXPOSURE_NAME).first()
-        if template is not None and has_condition(character, template):
+        template = condition_template_named(SUNLIGHT_EXPOSURE_NAME)
+        if template is not None and character.conditions.has_template(template):
             remove_condition(character, template)
         return
     template = ensure_sunlight_exposure_content()

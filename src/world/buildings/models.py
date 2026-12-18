@@ -22,6 +22,7 @@ Per the Plan 3 spec (#668):
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -30,6 +31,7 @@ from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.buildings import room_constants
 from world.buildings.constants import ConditionTier
 from world.contributors.models import CreditedContent
@@ -1570,13 +1572,16 @@ class DecorationAffinity(SharedMemoryModel):
         return f"{self.kind.name}: {self.stat_key} {self.value:+d}"
 
 
-class RoomDecoration(SharedMemoryModel):
+class RoomDecoration(PopsParentRowsMixin, SharedMemoryModel):
     """An instance of a decoration placed in a room (#1514). Stackable — many per room.
 
     Placing it materializes the kind's amenity + affinities as room-scoped
     `LocationValueModifier`s (source-tagged for clean removal); see
     `buildings.services.place_decoration` / `remove_decoration`.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``, #5557).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room_profile", "cached_decorations")]
 
     room_profile = models.ForeignKey(
         _ROOM_PROFILE_FK,
