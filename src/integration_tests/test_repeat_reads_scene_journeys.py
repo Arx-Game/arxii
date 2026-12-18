@@ -14,9 +14,10 @@ from evennia.objects.models import ObjectDB
 from integration_tests.test_repeat_reads_journeys import RepeatReadsCase
 from world.mechanics.constants import ChallengeType
 from world.mechanics.factories import ChallengeInstanceFactory, ChallengeTemplateFactory
+from world.mechanics.models import ChallengeInstance
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import get_active_scene
-from world.scenes.models import Persona
+from world.scenes.models import Persona, Scene
 from world.scenes.speaker_queue_services import (
     close_queue,
     get_active_queue,
@@ -74,6 +75,38 @@ class AStepReadsWhatWasWrittenAboutItsExitAndScene(RepeatReadsCase):
         self.assertIn(BLOCKED, self.telnet(self.ysmay, "north"))
 
         tripwire.delete()
+        self.telnet(self.ysmay, "north")
+        self.assertEqual(self.ysmay.location, self.yard)
+
+    def test_a_challenge_ended_by_one_raw_update_no_longer_blocks(self) -> None:
+        """Sudden harm and a plummet end a challenge with one UPDATE, which leaves the row
+        in memory marked active. The exit's list is read again without it."""
+        self.walk_the_loop()
+        rockfall = ChallengeInstanceFactory(
+            template=ChallengeTemplateFactory(
+                name="Rockfall", challenge_type=ChallengeType.INHIBITOR
+            ),
+            location=self.north,
+            target_object=self.north,
+        )
+        self.assertIn(BLOCKED, self.telnet(self.ysmay, "north"))
+
+        ChallengeInstance.objects.filter(pk=rockfall.pk).update_with_reason(
+            reason="journey: the write sudden harm and a plummet make", is_active=False
+        )
+
+        self.telnet(self.ysmay, "north")
+        self.assertEqual(self.ysmay.location, self.yard)
+
+    def test_a_scene_deleted_under_the_room_is_no_longer_its_scene(self) -> None:
+        self.walk_the_loop()
+        scene = SceneFactory(room=self.hall)
+        self.assertEqual(get_active_scene(self.hall), scene)
+
+        Scene.objects.filter(pk=scene.pk).delete()
+
+        self.assertIsNone(get_active_scene(self.hall))
+        self.telnet(self.hobb, "north")
         self.telnet(self.ysmay, "north")
         self.assertEqual(self.ysmay.location, self.yard)
 

@@ -171,9 +171,7 @@ def blocking_exit_challenges(exit_obj: ObjectDB) -> list[ChallengeInstance]:
     return [
         challenge
         for challenge in exit_obj.cached_challenge_instances
-        if challenge.is_active
-        and challenge.is_revealed
-        and challenge.template.challenge_type == ChallengeType.INHIBITOR
+        if challenge.is_revealed and challenge.template.challenge_type == ChallengeType.INHIBITOR
     ]
 
 

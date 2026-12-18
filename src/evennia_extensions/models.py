@@ -656,7 +656,11 @@ class RoomProfile(RoomRowListsMixin, LocationRowListsMixin, NaturalKeyMixin, Sha
         """The speaker queue open in this room, loaded once (#5557). At most one is open
         (``one_active_speaker_queue_per_room``). Opening or closing a queue saves it,
         which drops this list (``PopsParentRowsMixin``)."""
-        return list(self.speaker_queues.filter(is_active=True).order_by("pk"))
+        return list(
+            self.speaker_queues.filter(is_active=True)
+            .select_related("opened_by", "scene")
+            .order_by("pk")
+        )
 
     # noqa: OBJECTDB_FIELD
     # ObjectDB by design (#2608): the canonical room↔ObjectDB extension bridge (room

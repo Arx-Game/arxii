@@ -140,9 +140,13 @@ def get_active_scene(location: ObjectDB | None) -> Scene | None:
         return None
     try:
         cached: Scene | None = location._active_scene_cache  # noqa: SLF001
-        return cached
     except AttributeError:
         pass
+    else:
+        # A queryset or cascade delete skips ``Scene.delete()``, which clears this; the
+        # deleted row is left with no pk, and is read again here (#5557).
+        if cached is None or cached.pk is not None:
+            return cached
     scene = Scene.objects.active_for_room(location).first()
     location._active_scene_cache = scene  # noqa: SLF001
     return scene

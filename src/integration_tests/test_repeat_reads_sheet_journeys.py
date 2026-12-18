@@ -17,7 +17,8 @@ from integration_tests.test_repeat_reads_journeys import RepeatReadsCase
 from world.areas.services import get_room_profile
 from world.character_sheets.models import CharacterSheet
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
-from world.distinctions.factories import CharacterDistinctionFactory
+from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
+from world.distinctions.models import DistinctionTag
 from world.items.services.encumbrance import CARRIED_BODY_WEIGHT, _carried_body_weight
 from world.magic.factories import (
     CharacterGiftFactory,
@@ -31,6 +32,7 @@ from world.magic.models import PrimumConjuring, PrimumSighting
 from world.magic.services.primum import primum_steps
 from world.magic.services.primum_perception import clear_sightings, perceived_substance_ids
 from world.species.factories import ensure_sunlight_distinctions
+from world.species.sun_constants import SUN_ALLERGY_TAG
 from world.species.sun_sensitivity import SunSensitivity, sun_sensitivity_for
 from world.stealth.services import (
     CONCEALED_TEMPLATE_NAME,
@@ -156,6 +158,19 @@ class ASheetListReadsWhatWasWritten(RepeatReadsCase):
 
         held.delete()
         self.assertEqual(sun_sensitivity_for(sheet), SunSensitivity.NONE)
+
+    def test_a_sun_tag_put_on_a_held_distinction_changes_the_tier(self) -> None:
+        self.walk_the_loop()
+        sheet = self.ysmay_sheet
+        ensure_sunlight_distinctions()
+        allergy_tag = DistinctionTag.objects.get(slug=SUN_ALLERGY_TAG)
+        pale = DistinctionFactory(name="Pale as Milk")
+        CharacterDistinctionFactory(character=sheet, distinction=pale)
+        self.assertEqual(sun_sensitivity_for(sheet), SunSensitivity.NONE)
+
+        pale.add_tag(allergy_tag)
+
+        self.assertEqual(sun_sensitivity_for(sheet), SunSensitivity.ALLERGY)
 
     def test_sneaking_starts_and_ends_as_the_condition_is_written(self) -> None:
         self.walk_the_loop()

@@ -247,8 +247,7 @@ def has_build_warrant(account: AccountDB | None, *, area: Area, level: int) -> b
 
     The direct-area match (``grant.area == area``) is checked first and never
     touches ``AreaClosure`` — the common non-descent case stays off the
-    materialized view entirely. The closure walk (mirrors
-    ``world.locations.services._room_profile_and_ancestors``'s idiom) only
+    materialized view entirely. The closure walk only
     runs when the account holds at least one sufficiently-levelled grant that
     didn't match directly, so a plain "no grant at all" refusal is also
     matview-free.

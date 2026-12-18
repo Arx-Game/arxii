@@ -97,15 +97,17 @@ class ObjectParent:
 
     @PrunedCachedProperty
     def cached_challenge_instances(self: Union[Self, "DefaultObject"]) -> list:
-        """The challenges standing at this object, loaded once (#5557).
+        """The active challenges standing at this object, loaded once (#5557).
 
         Every step through an exit asks whether a challenge blocks it. ``ChallengeInstance``
-        saves and deletes drop the list (``PopsParentRowsMixin``).
+        saves, deletes and ``update_with_reason`` writes drop the list
+        (``PopsParentRowsMixin``). The loader leaves out an ended challenge, because a
+        raw update that ends one leaves the row in memory marked active.
         """
         from world.mechanics.models import ChallengeInstance
 
         return list(
-            ChallengeInstance.objects.filter(location=self)
+            ChallengeInstance.objects.filter(location=self, is_active=True)
             .select_related("template")
             .order_by("pk")
         )

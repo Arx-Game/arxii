@@ -248,6 +248,8 @@ def get_room_profile(room_obj: ObjectDB) -> RoomProfile:
     profile = room_obj.room_profile_or_none
     if profile is None:
         profile, _ = RoomProfile.objects.get_or_create(objectdb=room_obj)
+        # The room answered "none" and keeps that answer; give it the row, whoever made it.
+        RoomProfile._meta.get_field("objectdb").remote_field.set_cached_value(room_obj, profile)  # noqa: SLF001
     return profile
 
 

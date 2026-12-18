@@ -83,14 +83,6 @@ def _room_profile_and_chain(room: DefaultObject) -> tuple[RoomProfile | None, li
     return profile, containing_areas(profile.area)
 
 
-def _room_profile_and_ancestors(
-    room: DefaultObject,
-) -> tuple[RoomProfile | None, list[int]]:
-    """``_room_profile_and_chain`` with the chain as area ids, for an ORM filter."""
-    profile, areas = _room_profile_and_chain(room)
-    return profile, [area.pk for area in areas]
-
-
 class _Axis(NamedTuple):
     """Which value a cascade row carries: one stat, one resonance or one damage type."""
 
@@ -1755,12 +1747,13 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
             notes=notes,
         )
     with transaction.atomic():
-        LocationTenancy.objects.filter(
+        # Saved row by row: a raw UPDATE leaves a tenancy already in memory marked as
+        # the home, and the building page reads that mark off the cached list (#5557).
+        for old_home in LocationTenancy.objects.filter(
             tenant_persona=persona, is_primary_home=True
-        ).update_with_reason(
-            reason="issue #3817: intentional atomic write",
-            is_primary_home=False,
-        )
+        ).exclude(pk=tenancy.pk):
+            old_home.is_primary_home = False
+            old_home.save(update_fields=["is_primary_home"])
         tenancy.is_primary_home = True
         tenancy.save(update_fields=["is_primary_home"])
     character = _character_for_persona(persona)

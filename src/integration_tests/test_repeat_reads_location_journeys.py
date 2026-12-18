@@ -30,6 +30,8 @@ from world.locations.services import (
     grant_tenancy,
     has_standing,
     is_owner,
+    set_primary_home,
+    tenancies_for,
     transfer_ownership,
 )
 from world.magic.factories import ResonanceFactory
@@ -40,7 +42,7 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 CRIME_DEFAULT = STAT_DEFAULTS[StatKey.CRIME]
 
 
-class ARoomListReadsWhatWasWritten(RepeatReadsCase):
+class ALocationListReadsWhatWasWritten(RepeatReadsCase):
     @property
     def hall_profile(self) -> RoomProfile:
         return self.hall.room_profile
@@ -93,6 +95,20 @@ class ARoomListReadsWhatWasWritten(RepeatReadsCase):
 
         end_tenancy(lease)
         self.assertFalse(has_standing(self.ysmay_persona, self.hall))
+
+    def test_a_home_moved_to_another_room_is_no_longer_marked_on_the_first(self) -> None:
+        self.walk_the_loop()
+        persona = self.ysmay_persona
+        for profile in (self.hall_profile, RoomProfile.objects.get(pk=self.yard_pk)):
+            grant_tenancy(kind=LocationRole.TENANT, room_profile=profile, tenant_persona=persona)
+
+        set_primary_home(persona=persona, room=self.hall)
+        self.assertEqual([t.is_primary_home for t in tenancies_for(persona, self.hall)], [True])
+
+        set_primary_home(persona=persona, room=self.yard)
+
+        self.assertEqual([t.is_primary_home for t in tenancies_for(persona, self.hall)], [False])
+        self.assertEqual([t.is_primary_home for t in tenancies_for(persona, self.yard)], [True])
 
     def test_a_grant_that_runs_out_is_gone_with_no_write(self) -> None:
         self.walk_the_loop()

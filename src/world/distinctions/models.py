@@ -359,6 +359,18 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.tags.all())
 
+    def add_tag(self, tag: "DistinctionTag") -> None:
+        """Put ``tag`` on this distinction, and drop the cached list of its tags."""
+        self.tags.add(tag)
+        self.drop_cached_tags()
+
+    def drop_cached_tags(self) -> None:
+        """Forget the cached list of this distinction's tags, so the next read has them
+        as they now are (#5557). A character's sun tier is read from that list, so every
+        writer of ``tags`` calls this: ``add_tag`` (the seeds), the admin's
+        ``save_related`` and the Distinction Builder's save."""
+        self.__dict__.pop("cached_tags", None)  # noqa: STRING_LITERAL - the cached property's own name
+
     @cached_property
     def cached_variants(self) -> list["Distinction"]:
         """Fallback for Prefetch(..., to_attr='cached_variants').

@@ -39,7 +39,11 @@ class LocationRowListsMixin:
         nothing stays listed and reads as 0 (``current_value``) until the sweep deletes it."""
         from world.locations.models import LocationValueModifier  # noqa: PLC0415
 
-        return list(LocationValueModifier.objects.filter(**{self.location_parent_field: self}))
+        return list(
+            LocationValueModifier.objects.filter(
+                **{self.location_parent_field: self}
+            ).select_related("resonance__affinity")
+        )
 
     @PrunedCachedProperty
     def cached_location_ownerships(self) -> list:

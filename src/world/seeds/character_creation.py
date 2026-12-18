@@ -948,7 +948,7 @@ def ensure_unbound_drawback_distinction():
             slug=_TRADITIONLESS_DRAWBACK_TAG,
             defaults={"name": "Traditionless Drawback"},
         )
-        distinction.tags.add(drawback_tag)
+        distinction.add_tag(drawback_tag)
 
         # The SELF_TAUGHT slate line carries this drawback into the draft (#3675),
         # read by world.character_creation.offers.self_taught_drawback(),
@@ -1201,7 +1201,7 @@ def ensure_orphaned_tradition_distinction():
             slug=_TRADITIONLESS_DRAWBACK_TAG,
             defaults={"name": "Traditionless Drawback"},
         )
-        distinction.tags.add(drawback_tag)
+        distinction.add_tag(drawback_tag)
 
         # The TEACHERS_GONE slate line carries this drawback into the draft
         # (#3675), read by world.magic.services.tradition_membership
@@ -1596,7 +1596,7 @@ def _seed_sun_sensitive_species() -> None:
             slug=slug,
         )
         if distinction is not None and tag_row is not None:
-            distinction.tags.add(tag_row)
+            distinction.add_tag(tag_row)
         return distinction
 
     bane = _sun_distinction(
@@ -1757,7 +1757,7 @@ def _seed_appetite_content() -> None:
             slug=slug,
         )
         if distinction is not None and tag_row is not None:
-            distinction.tags.add(tag_row)
+            distinction.add_tag(tag_row)
         return distinction
 
     blood = _appetite(
@@ -1883,7 +1883,7 @@ def _seed_moon_content() -> None:
         slug=SEED_MOON_BOUND_SLUG,
     )
     if distinction is not None and tag_row is not None:
-        distinction.tags.add(tag_row)
+        distinction.add_tag(tag_row)
     lycan = Species.objects.filter(name="Lycan").first()
     if lycan is None or distinction is None:
         return
