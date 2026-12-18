@@ -15,6 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.conditions.services import held_breath_instances
 from world.fatigue.models import FatigueConfig
@@ -133,7 +134,7 @@ class CharacterVitalsView(APIView):
         return Response(CharacterVitalsSerializer(payload).data)
 
 
-class WoundViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class WoundViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     """The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
 
     ``?participant=<combat participant id>`` is required: the fight payload hides every other

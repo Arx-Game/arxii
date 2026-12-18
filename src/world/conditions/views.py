@@ -21,7 +21,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from flows.models.triggers import TriggerDefinition
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin, CharacterContextMixin
 from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
@@ -334,7 +334,7 @@ def _aggregate_resistance_modifiers(lookups: EffectLookups) -> dict[str, int]:
     return {k: v for k, v in result.items() if v != 0}
 
 
-class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
+class CharacterConditionsViewSet(ActingPersonaMixin, CharacterContextMixin, viewsets.ViewSet):
     """
     ViewSet for managing a character's active conditions.
 
@@ -356,12 +356,13 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         Returns the conditions on the character that they know of (``is_aware``),
         sorted by display priority.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         # ``awaiting_consent=true`` lists the nudges held for her answer, which the plain
         # list hides because a held nudge is suppressed (#5347).
@@ -395,12 +396,13 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         resistances, turn order, and aggro. This is the primary endpoint
         for the character sheet conditions tab.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         conditions = list(
             get_active_conditions(character)
@@ -481,7 +483,8 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        viewer = self._get_character(request)
+        viewer_persona = self.acting_persona
+        viewer = None if viewer_persona is None else viewer_persona.character_sheet.character
         target = self._observed_target(target_id, persona_id)
         owned = target is not None and target.pk in {
             character.pk for character in request.user.get_available_characters()
@@ -610,7 +613,7 @@ def _bearer_of(
     return {"character_id": bearer_id, "character_name": face.name}
 
 
-class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
+class TreatmentCandidateViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Read-only discovery endpoint: treatments a character may offer a target.
 
     Mirrors the telnet ``treat`` command's listing path: resolves the helper
@@ -646,12 +649,13 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         from world.scenes.known_faces import contact_face  # noqa: PLC0415
 

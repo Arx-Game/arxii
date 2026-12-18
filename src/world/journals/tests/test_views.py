@@ -1,6 +1,6 @@
 """Tests for journal API views."""
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from django.db import connection
 from django.test import TestCase, tag
@@ -27,6 +27,12 @@ from world.relationships.services import declare_label, get_or_create_side
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory, grant_test_tenure
 from world.scenes.factories import PersonaFactory
 from world.scenes.models import Block, Mute
+from world.scenes.services import active_persona_for_sheet
+
+
+def _persona_of(character):
+    """What ``acting_persona`` answers for a character: the face it presents now."""
+    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class JournalEntryListTests(TestCase):
@@ -255,20 +261,20 @@ class JournalEntryMineTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_mine_includes_private(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_mine_includes_private(self, mock_persona: object) -> None:
         """Own entries endpoint includes private entries."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.get("/api/journals/entries/mine/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         titles = [e["title"] for e in response.data["results"]]
         self.assertIn("My Public", titles)
         self.assertIn("My Private", titles)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_mine_no_character(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_mine_no_character(self, mock_persona: object) -> None:
         """Returns 404 when no character found."""
-        mock_get_char.return_value = None
+        mock_persona.return_value = None
         response = self.client.get("/api/journals/entries/mine/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -302,18 +308,18 @@ class JournalEntryRetrieveTests(TestCase):
         self.assertIn("body", response.data)
         self.assertIn("responses", response.data)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_retrieve_own_private_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_retrieve_own_private_entry(self, mock_persona: object) -> None:
         """Author can retrieve their own private entry."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.get(f"/api/journals/entries/{self.private_entry.pk}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["title"], "Secret")
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_cannot_retrieve_other_private_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_cannot_retrieve_other_private_entry(self, mock_persona: object) -> None:
         """Cannot retrieve another character's private entry."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.get(f"/api/journals/entries/{self.other_private.pk}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -338,10 +344,10 @@ class JournalEntryCreateTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
     @tag("postgres")
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
     def test_create_entry_with_tags(
         self,
-        mock_get_char: object,
+        mock_persona: object,
         mock_award: object,
         mock_stat: object,
     ) -> None:
@@ -356,7 +362,7 @@ class JournalEntryCreateTests(TestCase):
         stale-named instances. PG never reuses PKs after rollback, so the
         idmap collision can't occur in the parity tier.
         """
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         data = {
             "title": "New Entry",
             "body": "Some text here.",
@@ -370,15 +376,15 @@ class JournalEntryCreateTests(TestCase):
         self.assertIn("adventure", tag_names)
         self.assertIn("drama", tag_names)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
     def test_create_entry_no_character(
         self,
-        mock_get_char: object,
+        mock_persona: object,
         mock_award: object,
         mock_stat: object,
     ) -> None:
         """Returns 404 when no character found."""
-        mock_get_char.return_value = None
+        mock_persona.return_value = None
         data = {"title": "X", "body": "Y", "is_public": False}
         response = self.client.post("/api/journals/entries/", data, format="json")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
@@ -412,10 +418,10 @@ class JournalEntryEditViewTests(TestCase):
         self.client.force_authenticate(user=self.user)
         self.entry = JournalEntryFactory(author=self.sheet, is_public=True)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_edit_own_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_edit_own_entry(self, mock_persona: object) -> None:
         """Can PATCH own entry."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.patch(
             f"/api/journals/entries/{self.entry.id}/",
             {"title": "Updated Title"},
@@ -424,12 +430,12 @@ class JournalEntryEditViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["title"], "Updated Title")
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_cannot_edit_others_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_cannot_edit_others_entry(self, mock_persona: object) -> None:
         """Cannot PATCH someone else's entry."""
         other = CharacterSheetFactory()
         other_char = other.character
-        mock_get_char.return_value = other_char
+        mock_persona.return_value = _persona_of(other_char)
         response = self.client.patch(
             f"/api/journals/entries/{self.entry.id}/",
             {"title": "Hacked"},
@@ -437,10 +443,10 @@ class JournalEntryEditViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_cannot_edit_response_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_cannot_edit_response_entry(self, mock_persona: object) -> None:
         """PATCH on a praise/retort returns 400."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         praise = JournalEntryFactory(
             author=self.sheet,
             parent=self.entry,
@@ -488,15 +494,15 @@ class JournalResponseCreateTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
     def test_create_praise_response(
         self,
-        mock_get_char: object,
+        mock_persona: object,
         mock_award: object,
         mock_stat: object,
     ) -> None:
         """Can create a praise response to a public entry."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         data = {
             "title": "Well done!",
             "body": "Great entry.",
@@ -510,15 +516,15 @@ class JournalResponseCreateTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["response_type"], ResponseType.PRAISE)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
     def test_cannot_respond_to_private(
         self,
-        mock_get_char: object,
+        mock_persona: object,
         mock_award: object,
         mock_stat: object,
     ) -> None:
         """Cannot respond to a private entry."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         data = {
             "title": "Hmm",
             "body": "Nope.",
@@ -531,15 +537,15 @@ class JournalResponseCreateTests(TestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
     def test_cannot_respond_to_own_entry(
         self,
-        mock_get_char: object,
+        mock_persona: object,
         mock_award: object,
         mock_stat: object,
     ) -> None:
         """Cannot respond to your own entry."""
-        mock_get_char.return_value = self.character
+        mock_persona.return_value = _persona_of(self.character)
         data = {
             "title": "Self praise",
             "body": "I'm great.",
@@ -612,8 +618,8 @@ class JournalResponseMuteViewTests(TestCase):
     def setUp(self) -> None:
         self.client = APIClient()
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_author_view_excludes_muted_responder(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_author_view_excludes_muted_responder(self, mock_persona: object) -> None:
         Mute.objects.create(
             owner=self.author_tenure.player_data,
             muted_persona=PersonaFactory(),
@@ -621,7 +627,7 @@ class JournalResponseMuteViewTests(TestCase):
             account_level=True,
         )
         self.client.force_authenticate(user=self.author_account)
-        mock_get_char.return_value = self.author_character
+        mock_persona.return_value = _persona_of(self.author_character)
 
         response = self.client.get(f"/api/journals/entries/{self.entry.pk}/")
 
@@ -630,8 +636,8 @@ class JournalResponseMuteViewTests(TestCase):
         self.assertNotIn("From Muted", titles)
         self.assertIn("From Control", titles)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_non_author_view_is_unaffected_by_authors_mute(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_non_author_view_is_unaffected_by_authors_mute(self, mock_persona: object) -> None:
         """Only the entry AUTHOR's own read is filtered -- any other viewer sees everything."""
         Mute.objects.create(
             owner=self.author_tenure.player_data,
@@ -640,7 +646,7 @@ class JournalResponseMuteViewTests(TestCase):
             account_level=True,
         )
         self.client.force_authenticate(user=self.control_account)
-        mock_get_char.return_value = self.control_character
+        mock_persona.return_value = _persona_of(self.control_character)
 
         response = self.client.get(f"/api/journals/entries/{self.entry.pk}/")
 
@@ -649,10 +655,10 @@ class JournalResponseMuteViewTests(TestCase):
         self.assertIn("From Muted", titles)
         self.assertIn("From Control", titles)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_no_mute_shows_all_responses(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_no_mute_shows_all_responses(self, mock_persona: object) -> None:
         self.client.force_authenticate(user=self.author_account)
-        mock_get_char.return_value = self.author_character
+        mock_persona.return_value = _persona_of(self.author_character)
 
         response = self.client.get(f"/api/journals/entries/{self.entry.pk}/")
 
@@ -718,35 +724,35 @@ class JournalPosthumousLeakTableTests(TestCase):
         self.assertFalse(entry["is_public"])
         self.assertTrue(entry["is_posthumous"])
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_sealed_entry_never_retrievable_by_anyone(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_sealed_entry_never_retrievable_by_anyone(self, mock_persona: object) -> None:
         """SEAL beats everything -- not even a granted bequest recipient can read it."""
         JournalBequestGrantFactory(
             recipient_sheet=self.viewer_sheet,
             deceased_sheet=self.deceased_sheet,
             created_by_settlement=self.settlement,
         )
-        mock_get_char.return_value = self.viewer_character
+        mock_persona.return_value = _persona_of(self.viewer_character)
         response = self.client.get(f"/api/journals/entries/{self.sealed_entry.pk}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_deceased_corpus_without_grant_is_empty(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_deceased_corpus_without_grant_is_empty(self, mock_persona: object) -> None:
         """No JournalBequestGrant -- browsing the deceased's corpus returns nothing."""
-        mock_get_char.return_value = self.viewer_character
+        mock_persona.return_value = _persona_of(self.viewer_character)
         response = self.client.get(f"/api/journals/entries/?deceased={self.deceased_sheet.pk}")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["results"], [])
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_granted_recipient_browses_non_sealed_corpus(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_granted_recipient_browses_non_sealed_corpus(self, mock_persona: object) -> None:
         """A grant surfaces the non-sealed private entries, excluding the sealed one."""
         JournalBequestGrantFactory(
             recipient_sheet=self.viewer_sheet,
             deceased_sheet=self.deceased_sheet,
             created_by_settlement=self.settlement,
         )
-        mock_get_char.return_value = self.viewer_character
+        mock_persona.return_value = _persona_of(self.viewer_character)
         response = self.client.get(f"/api/journals/entries/?deceased={self.deceased_sheet.pk}")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         titles = [e["title"] for e in response.data["results"]]
@@ -754,8 +760,8 @@ class JournalPosthumousLeakTableTests(TestCase):
         self.assertIn("Revealed After Death", titles)
         self.assertNotIn("Sealed Forever", titles)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_deceased_listing_shape_is_unchanged(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_deceased_listing_shape_is_unchanged(self, mock_persona: object) -> None:
         """#3941 regression: ``?deceased=`` must keep its pre-#3941 response shape.
 
         No ``since_visit_count`` and no ``visited_at`` key (the bequest corpus isn't the
@@ -763,7 +769,7 @@ class JournalPosthumousLeakTableTests(TestCase):
         ``journals_visited_at`` -- covers both the no-grant (empty) and granted
         (non-empty) cases.
         """
-        mock_get_char.return_value = self.viewer_character
+        mock_persona.return_value = _persona_of(self.viewer_character)
         self.assertIsNone(self.viewer_sheet.journals_visited_at)
 
         no_grant = self.client.get(
@@ -789,21 +795,21 @@ class JournalPosthumousLeakTableTests(TestCase):
         self.viewer_sheet.refresh_from_db()
         self.assertIsNone(self.viewer_sheet.journals_visited_at)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_granted_recipient_can_retrieve_non_sealed_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_granted_recipient_can_retrieve_non_sealed_entry(self, mock_persona: object) -> None:
         JournalBequestGrantFactory(
             recipient_sheet=self.viewer_sheet,
             deceased_sheet=self.deceased_sheet,
             created_by_settlement=self.settlement,
         )
-        mock_get_char.return_value = self.viewer_character
+        mock_persona.return_value = _persona_of(self.viewer_character)
         response = self.client.get(f"/api/journals/entries/{self.unrevealed_private.pk}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_non_recipient_cannot_retrieve_private_entry(self, mock_get_char: object) -> None:
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_non_recipient_cannot_retrieve_private_entry(self, mock_persona: object) -> None:
         """No grant at all -- the entry stays 404, same as any other private entry."""
-        mock_get_char.return_value = self.viewer_character
+        mock_persona.return_value = _persona_of(self.viewer_character)
         response = self.client.get(f"/api/journals/entries/{self.unrevealed_private.pk}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -821,18 +827,18 @@ class JournalPosthumousDispositionEndpointTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_get_returns_current_default(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_get_returns_current_default(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.get("/api/journals/entries/disposition/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             response.data["posthumous_journal_disposition"], PosthumousJournalDisposition.REVEAL
         )
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_patch_sets_seal(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_patch_sets_seal(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.patch(
             "/api/journals/entries/disposition/",
             {"disposition": "seal"},
@@ -844,9 +850,9 @@ class JournalPosthumousDispositionEndpointTests(TestCase):
             self.sheet.posthumous_journal_disposition, PosthumousJournalDisposition.SEAL
         )
 
-    @patch("world.journals.views.JournalEntryViewSet._get_character")
-    def test_patch_rejects_invalid_value(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.journals.views.JournalEntryViewSet.acting_persona", new_callable=PropertyMock)
+    def test_patch_rejects_invalid_value(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.patch(
             "/api/journals/entries/disposition/",
             {"disposition": "nonsense"},
@@ -873,7 +879,9 @@ class VisibilityRuleTests(TestCase):
     def _titles(self, user, character, **params):
         self.client.force_authenticate(user=user)
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character", return_value=character
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(character),
         ):
             response = self.client.get("/api/journals/entries/", params)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -895,8 +903,9 @@ class VisibilityRuleTests(TestCase):
     def test_staff_retrieves_a_black_entry(self) -> None:
         self.client.force_authenticate(user=self.staff)
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.reader.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.reader.character),
         ):
             response = self.client.get(f"/api/journals/entries/{self.black.pk}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -904,8 +913,9 @@ class VisibilityRuleTests(TestCase):
     def test_reader_cannot_retrieve_a_black_entry(self) -> None:
         self.client.force_authenticate(user=self.user)
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.reader.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.reader.character),
         ):
             response = self.client.get(f"/api/journals/entries/{self.black.pk}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
@@ -941,8 +951,9 @@ class NewFiltersAndFieldsTests(TestCase):
 
     def _get(self, **params):
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.reader.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.reader.character),
         ):
             response = self.client.get("/api/journals/entries/", params)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -1108,8 +1119,9 @@ class JournalListQueryCountTests(TestCase):
 
     def _get(self, page_size: int) -> dict:
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.reader.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.reader.character),
         ):
             response = self.client.get("/api/journals/entries/", {"page_size": page_size})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -1152,8 +1164,9 @@ class CreateEditWithAboutTests(TestCase):
     @patch("world.journals.services.increment_stat")
     def test_create_then_clear_about(self, mock_stat, mock_award) -> None:
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.author.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.author.character),
         ):
             created = self.client.post(
                 "/api/journals/entries/",
@@ -1183,8 +1196,9 @@ class SettingsEndpointTests(TestCase):
 
     def test_get_and_patch_consent(self) -> None:
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.sheet.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.sheet.character),
         ):
             got = self.client.get("/api/journals/entries/disposition/")
             self.assertEqual(got.data["retort_consent"], "rivals")

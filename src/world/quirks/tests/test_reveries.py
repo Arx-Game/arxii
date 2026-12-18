@@ -231,7 +231,7 @@ class TheReveriesEndpoint(TestCase):
 
         response = self.client.get(URL, headers={"X-Character-ID": str(other.character.pk)})
 
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_no_character_named_reads_nothing(self) -> None:
         assert self.client.get(URL).status_code == status.HTTP_404_NOT_FOUND

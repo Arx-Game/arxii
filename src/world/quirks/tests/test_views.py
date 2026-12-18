@@ -140,12 +140,12 @@ class QuirkEndpoints(TestCase):
         QuirkFactory(character=other)
         headers = {"X-Character-ID": str(other.character.pk)}
         self.assertEqual(
-            self.client.get(URL, headers=headers).status_code, status.HTTP_404_NOT_FOUND
+            self.client.get(URL, headers=headers).status_code, status.HTTP_403_FORBIDDEN
         )
         response = self.client.post(
             URL, {"kind": "like", "name": "Planted"}, format="json", headers=headers
         )
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(Quirk.objects.filter(character=other).count(), 1)
         self.assertEqual(
             APIClient().get(URL, headers=self.headers).status_code, status.HTTP_403_FORBIDDEN

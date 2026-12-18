@@ -10,7 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.goals.constants import GoalStatus
 from world.goals.filters import GoalJournalFilterSet, PublicGoalJournalFilterSet
 from world.goals.models import CharacterGoal, GoalJournal
@@ -57,7 +57,7 @@ class JournalPagination(PageNumberPagination):
     max_page_size = 100
 
 
-class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
+class CharacterGoalViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """
     ViewSet for managing a character's goals.
 
@@ -78,9 +78,10 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         Returns every goal with its status, the points active goals use, the
         character's total and the limit for one goal.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         return Response(goals_payload(character.sheet_data))
 
     @action(detail=False, methods=["post"])
@@ -106,9 +107,10 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         rumor, ``secret_level`` (1 to 4). A row that sends none of the four keeps the
         visibility its goal has.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
 
         serializer = CharacterGoalUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -129,9 +131,10 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         The month's first completion pays XP; ``detail`` carries the line the
         player reads and ``xp_awarded`` the amount (0 after the month's first).
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
 
         result = get_action("complete_goal").run(actor=character, goal_id=pk)
         if not result.success:
@@ -143,7 +146,7 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         return Response(payload)
 
 
-class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
+class GoalJournalViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """
     ViewSet for managing goal journal entries.
 
@@ -161,9 +164,10 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
     def list(self, request: Request) -> Response:
         """Get character's journal entries, newest first. ``?goal=`` gives the entries
         written about one goal."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
 
         journals = (
             GoalJournal.objects.filter(character=character.sheet_data)
@@ -187,9 +191,10 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
                 "is_public": false
             }
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
 
         serializer = GoalJournalCreateSerializer(
             data=request.data,

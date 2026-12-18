@@ -291,7 +291,9 @@ class TheRecordOfAnEntry(RecordCase):
         client.force_authenticate(user=self.hobb_account)
         client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.character.pk))
 
-        assert client.get(URL, {"character": self.sheet.pk}).data["results"] == []
+        response = client.get(URL, {"character": self.sheet.pk})
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_staff_read_a_characters_record_and_cannot_write_the_note(self) -> None:
         record = self.record()

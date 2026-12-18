@@ -13,6 +13,7 @@ from world.progression.models import Nomination
 from world.progression.services.nominations import nominate
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.models import RosterEntry
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import InteractionFactory, PersonaFactory
 
 
@@ -23,6 +24,7 @@ def _played_persona(account):
     persona = PersonaFactory()
     entry = RosterEntryFactory(character_sheet=persona.character_sheet)
     RosterTenureFactory(roster_entry=entry, player_data=player_data)
+    set_selected_entry(player_data, entry)
     return persona
 
 

@@ -7,7 +7,7 @@ refusal to ``{"detail": <reason>}`` at 400 via their existing
 changes were needed.
 """
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from django.test import TestCase
 from rest_framework import status
@@ -24,6 +24,12 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
 from world.roster.services.activity import set_lifecycle_state
+from world.scenes.services import active_persona_for_sheet
+
+
+def _persona_of(character):
+    """What ``acting_persona`` answers for a character: the face it presents now."""
+    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
@@ -47,8 +53,9 @@ class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
     def _post(self):
         data = {"goals": [{"title": "Gain standing", "points": 5}]}
         with patch(
-            "world.goals.views.CharacterGoalViewSet._get_character",
-            return_value=self.character,
+            "world.goals.views.CharacterGoalViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.character),
         ):
             return self.client.post("/api/goals/my-goals/update/", data, format="json")
 
@@ -110,8 +117,9 @@ class GoalJournalCreateOffscreenGateTests(TestCase):
     def _post(self):
         data = {"title": "Notes from the dark", "content": "Even so, I try."}
         with patch(
-            "world.goals.views.GoalJournalViewSet._get_character",
-            return_value=self.character,
+            "world.goals.views.GoalJournalViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.character),
         ):
             return self.client.post("/api/goals/journals/", data, format="json")
 

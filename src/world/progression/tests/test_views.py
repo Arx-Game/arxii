@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 from world.progression.factories import KudosClaimCategoryFactory, KudosSourceCategoryFactory
 from world.progression.services import award_kudos
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 
 # awarded_by must never reach the wire — recipients cannot see who awarded kudos
 # (ADR-0033 structural guard, #2161).
@@ -107,9 +108,10 @@ class ClaimKudosViewTests(ProgressionViewTestCase):
             name="xp_convert", kudos_cost=1, reward_amount=1
         )
         # Views now dispatch through ClaimKudosAction which requires an actor;
-        # create a roster entry so _actor_for_account(cls.user) resolves a character.
+        # save a selected character so the view's acting persona resolves.
         pd = PlayerDataFactory(account=cls.user)
-        RosterTenureFactory(player_data=pd)
+        tenure = RosterTenureFactory(player_data=pd)
+        set_selected_entry(pd, tenure.roster_entry)
 
     def _seed_kudos(self, amount: int) -> None:
         award_kudos(

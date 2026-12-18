@@ -192,14 +192,14 @@ class QuirkJournalEndpoints(TestCase):
 
         # Naming a character the account does not play reads nothing and writes nothing.
         listed = client.get(URL, headers=self.headers)
-        self.assertEqual(listed.data["count"], 0)
+        self.assertEqual(listed.status_code, status.HTTP_403_FORBIDDEN)
         written = client.post(
             URL,
             {"quirk": self.like.pk, "title": "Theirs", "content": "x"},
             format="json",
             headers=self.headers,
         )
-        self.assertEqual(written.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(written.status_code, status.HTTP_403_FORBIDDEN)
         # As their own character they read their own entries, of which there are none.
         own = client.get(URL, headers={"X-Character-ID": str(other_sheet.character.pk)})
         self.assertEqual(own.data["count"], 0)

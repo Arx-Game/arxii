@@ -12,7 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.goals.models import GoalJournal
 from world.quirks.filters import QuirkFilterSet, QuirkJournalFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
@@ -55,7 +55,7 @@ def quirks_payload(sheet: "CharacterSheet", quirks: list[Quirk] | None = None) -
 
 
 @extend_schema(tags=["quirks"])
-class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
+class QuirkViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """
     The active character's own likes and struggles.
 
@@ -74,9 +74,10 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
     @extend_schema(responses=QuirkListSerializer)
     def list(self, request: Request) -> Response:
         """The character's quirks. ``?kind=`` and ``?status=`` narrow the list."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         sheet = character.sheet_data
         filterset = QuirkFilterSet(
             request.query_params, queryset=Quirk.objects.filter(character=sheet)
@@ -86,9 +87,10 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
     @extend_schema(request=QuirkCreateSerializer, responses={201: QuirkSerializer})
     def create(self, request: Request) -> Response:
         """Write a new like or struggle, private unless the request says otherwise."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         serializer = QuirkCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -102,9 +104,10 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
     def partial_update(self, request: Request, pk: int | None = None) -> Response:
         """Change one quirk. A field left out keeps what the quirk has; hiding a quirk
         or making it inactive is ``status``."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         serializer = QuirkUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -120,9 +123,10 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
     def destroy(self, request: Request, pk: int | None = None) -> Response:
         """Delete one quirk. A quirk with a record on it is refused: make it inactive
         or hide it instead."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         result = get_action("delete_quirk").run(actor=character, quirk_id=pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -130,7 +134,7 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
 
 
 @extend_schema(tags=["quirks"])
-class ReverieViewSet(CharacterContextMixin, viewsets.ViewSet):
+class ReverieViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """
     The active character's reveries.
 
@@ -147,9 +151,10 @@ class ReverieViewSet(CharacterContextMixin, viewsets.ViewSet):
     @extend_schema(responses=ReveriesSerializer)
     def list(self, request: Request) -> Response:
         """``{"held": 2, "limit": 7}`` for the active character."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         sheet = character.sheet_data
         return Response({"held": reveries_held(sheet), "limit": reverie_limit(sheet)})
 
@@ -164,7 +169,7 @@ class TaggedCheckPagination(PageNumberPagination):
 
 @extend_schema(tags=["quirks"])
 class TaggedCheckViewSet(
-    CharacterContextMixin,
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
@@ -192,8 +197,8 @@ class TaggedCheckViewSet(
     filterset_class = TaggedCheckFilterSet
 
     def _own_sheet_id(self) -> int | None:
-        character = self._get_character(self.request)
-        return character.sheet_data.pk if character is not None else None
+        persona = self.acting_persona
+        return persona.character_sheet.pk if persona is not None else None
 
     def get_queryset(self) -> QuerySet[TaggedCheck]:
         rows = TaggedCheck.objects.select_related(
@@ -214,12 +219,13 @@ class TaggedCheckViewSet(
     def partial_update(self, request: Request, pk: int | None = None) -> Response:
         """Write the note on one use. Only the player whose record it is may."""
         tagged_check = self.get_object()
-        character = self._get_character(request)
-        if character is None or tagged_check.character_id != character.sheet_data.pk:
+        persona = self.acting_persona
+        if persona is None or tagged_check.character_id != persona.character_sheet.pk:
             return Response(
                 {"detail": QuirkError.unknown_record().user_message},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
         serializer = TaggedCheckNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # The action telnet's ``quirk note`` and ``goal note`` run, so both doors pass
@@ -243,7 +249,7 @@ class QuirkJournalPagination(PageNumberPagination):
 
 
 @extend_schema(tags=["quirks"])
-class QuirkJournalViewSet(CharacterContextMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+class QuirkJournalViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     """
     The journal entries a player has written about their character's likes and struggles
     (#5381): a player writes about a like or a struggle as they write about a goal.
@@ -267,12 +273,12 @@ class QuirkJournalViewSet(CharacterContextMixin, mixins.ListModelMixin, viewsets
     filterset_class = QuirkJournalFilterSet
 
     def get_queryset(self) -> QuerySet[GoalJournal]:
-        character = self._get_character(self.request)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return GoalJournal.objects.none()
         return (
             GoalJournal.objects.filter(
-                character_id=character.sheet_data.pk, quirk_link__isnull=False
+                character_id=persona.character_sheet.pk, quirk_link__isnull=False
             )
             .select_related("quirk_link__quirk")
             .order_by("-created_at", "-id")
@@ -285,9 +291,10 @@ class QuirkJournalViewSet(CharacterContextMixin, mixins.ListModelMixin, viewsets
         ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
         few entries a game week pay XP, counted together with the goal entries.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        character = persona.character_sheet.character
         serializer = QuirkJournalCreateSerializer(
             data=request.data,
             context={"quirk_queryset": Quirk.objects.filter(character=character.sheet_data)},
