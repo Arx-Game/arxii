@@ -709,7 +709,7 @@ class CallingOnTheGodsInDanger(JourneyCase):
     @tag("regression")
     def test_a_miracle_on_a_masked_ally_is_posted_under_the_mask(self) -> None:
         """Regression for #5403. The miracle's line was posted under the real face."""
-        scene = SceneFactory(room=self.field.room_profile)
+        scene = SceneFactory(room=self.field)
         create_mask(self.hobb.sheet_data, name="Stag")
 
         with force_check_outcome(self.outcomes["Success"]):
