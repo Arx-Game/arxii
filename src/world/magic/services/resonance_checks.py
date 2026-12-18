@@ -90,7 +90,7 @@ def _roll_bonus_check(
     The stat is ``stat`` when given, else the stat staff set for ``source``, else the check
     type's own. No effort level is passed, so the roll develops nothing.
     """
-    from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
+    from world.checks.services import perform_check  # noqa: PLC0415
     from world.magic.services.gain import get_resonance_gain_config  # noqa: PLC0415
 
     cfg = get_resonance_gain_config()
@@ -101,7 +101,7 @@ def _roll_bonus_check(
     result = perform_check(
         sheet.character,
         check_type=cfg.bonus_check_type,
-        target_difficulty=difficulty_points(cfg.bonus_difficulty_level),
+        difficulty_level=cfg.bonus_difficulty_level,
         stat_override=stat.name if stat is not None else None,
         extra_traits=affinity_skill_terms(affinity),
     )

@@ -22,7 +22,7 @@ from django.db.models import QuerySet
 
 from world.character_sheets.models import CharacterSheet
 from world.checks.outcome_tiers import nearest_tier_row, tiers_needing_a_row
-from world.checks.services import difficulty_points, perform_check_with_modifiers
+from world.checks.services import perform_check_with_modifiers
 from world.magic.constants import (
     GainSource,
     MagicActivity,
@@ -453,7 +453,7 @@ def perform_sineating(
         check = perform_check_with_modifiers(
             sineater_sheet.character,
             cfg.sineating_check_type,
-            difficulty_points(cfg.sineating_difficulty_level),
+            difficulty_level=cfg.sineating_difficulty_level,
             extra_traits=_sineating_skill_terms(),
         )
         outcome = check.outcome

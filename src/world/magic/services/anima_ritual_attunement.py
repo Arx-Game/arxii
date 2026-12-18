@@ -149,14 +149,13 @@ def _roll_succeeds(sheet: CharacterSheet, config: AnimaConfig) -> bool:
     if config.attunement_check_type is None:
         return True
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
         perform_check_with_modifiers,
     )
 
     result = perform_check_with_modifiers(
         sheet.character,
         config.attunement_check_type,
-        target_difficulty=difficulty_points(config.attunement_difficulty_level),
+        difficulty_level=config.attunement_difficulty_level,
     )
     return ritual_succeeded(result.outcome)
 

@@ -35,7 +35,7 @@ from django.db import transaction
 from django.db.models import Max, QuerySet
 
 from world.checks.outcome_tiers import nearest_tier_row, tiers_needing_a_row
-from world.checks.services import difficulty_points, perform_check_with_modifiers
+from world.checks.services import perform_check_with_modifiers
 from world.checks.types import ExtraTraitTerm
 from world.items.services.materials import consume_materials
 from world.magic.constants import GainSource, ReflectionChoice
@@ -713,7 +713,7 @@ def perform_settling_rite(
     check = perform_check_with_modifiers(
         sheet.character,
         config.check_type,
-        difficulty_points(config.check_difficulty_level),
+        difficulty_level=config.check_difficulty_level,
         extra_modifiers=bonus,
         extra_traits=_target_skill_terms(target, reflections),
     )

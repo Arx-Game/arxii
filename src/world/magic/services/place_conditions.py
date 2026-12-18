@@ -782,7 +782,7 @@ def _roll_resist(
     check = perform_check_with_modifiers(
         character,
         config.resist_check_type,
-        difficulty_points(test.step.resist_difficulty_level),
+        difficulty_level=test.step.resist_difficulty_level,
         fatigue_penalty=get_fatigue_penalty(sheet, ActionCategory.MENTAL),
         extra_traits=(
             *affinity_skill_terms(test.pairing.source_affinity),

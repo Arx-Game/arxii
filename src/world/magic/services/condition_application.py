@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 from django.utils import timezone
 
-from world.checks.services import difficulty_points, perform_check_with_modifiers
+from world.checks.services import perform_check_with_modifiers
 from world.conditions.consent import NudgeOffer, hold_behaviour_changes
 from world.conditions.services import (
     bulk_apply_conditions,
@@ -473,7 +473,7 @@ def _attempt_removal(  # noqa: PLR0913 - cohesive removal-attempt params
         check_result = perform_check_with_modifiers(
             source_character,
             cure_check_type,
-            difficulty_points(condition.cure_difficulty_level),
+            difficulty_level=condition.cure_difficulty_level,
             extra_modifiers=power_bonus,
             extra_traits=dispel_terms,
         )

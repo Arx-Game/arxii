@@ -209,7 +209,6 @@ def resolve_burn(  # noqa: PLR0913 - the burn inputs, all keyword
             refused before anything is rolled.
     """
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
         perform_check_with_modifiers,
     )
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
@@ -230,7 +229,7 @@ def resolve_burn(  # noqa: PLR0913 - the burn inputs, all keyword
         check_result = perform_check_with_modifiers(
             sheet.character,
             config.strain_check_type,
-            target_difficulty=difficulty_points(config.strain_check_difficulty_level),
+            difficulty_level=config.strain_check_difficulty_level,
             situation_ctx=situation_ctx,
             extra_traits=activity_skill_terms(MagicActivity.PUSHING_HARD),
         )

@@ -584,7 +584,6 @@ def roll_containment(
     control/intensity weighted in."
     """
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
         perform_check_with_modifiers,
     )
     from world.magic.constants import MagicActivity  # noqa: PLC0415
@@ -594,7 +593,7 @@ def roll_containment(
     return perform_check_with_modifiers(
         character=character,
         check_type=config.resilience_check_type,
-        target_difficulty=difficulty_points(config.base_check_difficulty_level),
+        difficulty_level=config.base_check_difficulty_level,
         extra_modifiers=_gap_points(character, control - intensity),
         extra_traits=(
             *activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
@@ -670,7 +669,6 @@ def _stage_resilience_check(
     """The resilience roll a Soulfray stage draw makes on its own (no surplus)."""
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
         perform_check_with_modifiers,
     )
     from world.checks.types import ModifierContribution  # noqa: PLC0415
@@ -704,7 +702,7 @@ def _stage_resilience_check(
     return perform_check_with_modifiers(
         character=character,
         check_type=soulfray_config.resilience_check_type,
-        target_difficulty=difficulty_points(soulfray_config.base_check_difficulty_level),
+        difficulty_level=soulfray_config.base_check_difficulty_level,
         extra_contributions=soulfray_contributions or None,
         extra_traits=activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
     )

@@ -38,7 +38,7 @@ def perform_ritual_check(
       ensure_magic_check_content())
     - the ritual has no config row or the config has no check_type (seed gap)
     """
-    from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
+    from world.checks.services import perform_check  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.models import Ritual  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
@@ -61,15 +61,14 @@ def perform_ritual_check(
         )
         raise RitualCheckConfigMissing(msg)
 
-    level = config.target_difficulty_level
+    difficulty_level = config.target_difficulty_level
     if not founder_standing and config.non_founder_target_difficulty_level is not None:
-        level = config.non_founder_target_difficulty_level
-    difficulty = difficulty_points(level)
+        difficulty_level = config.non_founder_target_difficulty_level
 
     check_result = perform_check(
         character,
         check_type=config.check_type,
-        target_difficulty=difficulty,
+        difficulty_level=difficulty_level,
         extra_traits=activity_skill_terms(MagicActivity.RITUAL_WORKING),
     )
     success_level = int(check_result.outcome.success_level)
