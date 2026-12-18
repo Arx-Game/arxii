@@ -412,12 +412,24 @@ clears it:
   `cached_armed_traps`, `cached_clue_triggers`, `cached_decorations`, `cached_expulsion_bars`,
   `cached_npc_assignments`, `cached_functionaries`, `cached_instance_data` and
   `cached_active_speaker_queues`.
-- On the exit: `cached_challenge_instances`. `blocking_exit_challenges` reads it.
+- On the exit: `cached_challenge_instances`, the active challenges standing at it.
+  `blocking_exit_challenges` reads it. The loader leaves an ended challenge out, because
+  sudden harm and a plummet end one with a raw update that leaves the row in memory marked
+  active.
 - On the walker's `Persona`: `cached_organization_memberships`, `cached_heat_rows` and
   `cached_exile_decrees`. An exile decree that ends by the clock is checked on each read.
 - The room's active scene is `get_active_scene(room)`, which the room keeps and any `Scene` save
-  clears. `maybe_finish_empty_scene` reads it there. When the room has an active scene, that
-  function still asks the database whether a combat encounter or a battle is attached.
+  clears. A kept scene that a queryset delete removed has no pk, and the room reads its scene
+  again. `maybe_finish_empty_scene` reads the scene there. When the room has an active scene,
+  that function still asks the database whether a combat encounter is attached.
+- The walker's sun tier reads each held distinction's `cached_tags`. Every writer of a
+  distinction's tags drops that list (`Distinction.drop_cached_tags`): `add_tag` for the
+  seeds, the admin's `save_related` and the Distinction Builder's save.
+
+A list is only as fresh as the rows in it. A raw `update_with_reason` changes the table and
+never the row in memory, so a writer whose column a reader checks in Python either saves each
+row (`set_primary_home` clears the old home this way) or copies the new values onto the rows
+in memory (`heat_decay_tick`).
 
 One read stays as it was. A room with an armed trap still reads who has detected it, one
 query for all of that room's traps, because `Trap.detected_by` is a many-to-many with no model
