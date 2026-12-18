@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.checks.catalog_invocation import catalog_queryset
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.display import describe_check
@@ -40,7 +41,6 @@ from world.checks.serializers import (
     GMWordSerializer,
 )
 from world.gm.permissions import IsGMOrStaff
-from world.roster.services.selection import selected_character
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.level_services import scene_level
@@ -249,7 +249,7 @@ class CheckCardView(APIView):
         return Response(CheckCardSerializer(asdict(card)).data)
 
 
-class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
+class ConsequenceOutcomeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """Read-only endpoint for ConsequenceOutcome records.
 
     Each row carries the check line (check, difficulty word, rank gap and result) and,
@@ -333,7 +333,7 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         from world.combat.models import CombatParticipant  # noqa: PLC0415
 
         user = self.request.user
-        character = selected_character(user)
+        persona = self.acting_persona
         scene_ids = SceneParticipation.objects.filter(account=user).values("scene_id")
         scene_interaction_ids = Interaction.objects.filter(scene_id__in=scene_ids).values("pk")
         readable_interaction_ids = Interaction.objects.readable_by(
@@ -343,7 +343,7 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         ).values("pk")
         arms = (
             ConsequenceOutcome.objects.filter(
-                character_id=None if character is None else character.pk
+                character_id=None if persona is None else persona.character_sheet_id
             ),
             ConsequenceOutcome.objects.filter(combat_interaction_id__in=scene_interaction_ids),
             ConsequenceOutcome.objects.filter(

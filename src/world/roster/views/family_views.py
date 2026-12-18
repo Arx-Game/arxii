@@ -8,7 +8,7 @@ mutation (the truth/record layer and canon gating make open CRUD wrong here).
 """
 
 from http import HTTPMethod
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
@@ -22,6 +22,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.roster.filters import FamilyFilterSet
 from world.roster.models import Family, Kinsperson
@@ -45,6 +46,9 @@ from world.roster.services.kinship import (
 )
 from world.societies.houses.almanach_reads import facet_payload
 
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
+
 
 def _viewer_entry(request: Request) -> object:
     """Resolve the visibility context: staff → OMNISCIENT; character →
@@ -57,6 +61,19 @@ def _viewer_entry(request: Request) -> object:
     if character is None:
         return None
     return character.sheet_data.roster_entry_or_none
+
+
+def _acting_viewer_entry(request: Request, persona: Persona | None) -> object:
+    """``_viewer_entry`` for a view that reads ``acting_persona`` (#5593).
+
+    Staff → OMNISCIENT; the acting character's RosterEntry; no character yet
+    (mid-CG) → None (public record only).
+    """
+    if request.user.is_staff:
+        return OMNISCIENT
+    if persona is None:
+        return None
+    return persona.character_sheet.roster_entry_or_none
 
 
 def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
@@ -143,7 +160,7 @@ def _tree_response(payload: FamilyTreePayload, request: Request) -> Response:
     return Response(serializer.data)
 
 
-class FamilyViewSet(viewsets.ReadOnlyModelViewSet):
+class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Families list/detail + the viewer-aware tree and CG slot browser."""
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -194,7 +211,10 @@ class FamilyViewSet(viewsets.ReadOnlyModelViewSet):
     def tree(self, request: Request, pk: int | None = None) -> Response:
         """The family's kinship graph, filtered to what the viewer may see."""
         family = self.get_object()
-        return _tree_response(family_tree_for(family, _viewer_entry(request)), request)
+        return _tree_response(
+            family_tree_for(family, _acting_viewer_entry(request, self.acting_persona)),
+            request,
+        )
 
     @action(detail=True, methods=[HTTPMethod.GET])
     def slots(self, request: Request, pk: int | None = None) -> Response:
@@ -226,7 +246,7 @@ class FamilyViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
-class CharacterKinTreeView(APIView):
+class CharacterKinTreeView(ActingPersonaMixin, APIView):
     """Viewer-aware kin tree centred on a single character (#3003).
 
     Family-bound characters get their family's tree; familyless subjects
@@ -242,10 +262,11 @@ class CharacterKinTreeView(APIView):
             sheet = CharacterSheet.objects.get(pk=character_id)
         except CharacterSheet.DoesNotExist:
             raise NotFound from None
-        return _tree_response(kin_tree_for_sheet(sheet, _viewer_entry(request)), request)
+        viewer = _acting_viewer_entry(request, self.acting_persona)
+        return _tree_response(kin_tree_for_sheet(sheet, viewer), request)
 
 
-class KinRelationshipView(APIView):
+class KinRelationshipView(ActingPersonaMixin, APIView):
     """Viewer-aware relationship label between two characters (#3003).
 
     ``a``/``b`` are character ids (``CharacterSheet`` pks); the label is
@@ -290,6 +311,8 @@ class KinRelationshipView(APIView):
         label = (
             None
             if node_a is None or node_b is None
-            else derive_relationship(node_a, node_b, _viewer_entry(request))
+            else derive_relationship(
+                node_a, node_b, _acting_viewer_entry(request, self.acting_persona)
+            )
         )
         return Response(KinRelationshipSerializer({"label": label}).data)

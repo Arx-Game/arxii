@@ -1,6 +1,6 @@
 """ViewSets for the consent API."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.consent.models import (
     SocialConsentBlacklist,
     SocialConsentCategory,
@@ -29,6 +30,9 @@ from world.consent.serializers import (
 )
 from world.roster.models import RosterTenure
 
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
+
 
 class ConsentPagination(PageNumberPagination):
     """Standard pagination for consent endpoints."""
@@ -36,16 +40,13 @@ class ConsentPagination(PageNumberPagination):
     page_size = 50
 
 
-def _get_actor(request: Request) -> Any:
-    """Return the selected character from the authenticated account."""
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-    puppet = character_for_request(request, entry_id=None)
-    if puppet is None:
+def _get_actor(persona: "Persona | None") -> Any:
+    """Return the acting character, or refuse when the request has none."""
+    if persona is None:
         raise serializers.ValidationError(
             {"detail": "You must be playing a character to manage consent."}
         )
-    return puppet
+    return persona.character_sheet.character
 
 
 def _dispatch_consent_action(character: Any, registry_key: str, kwargs: dict[str, Any]) -> None:
@@ -92,7 +93,7 @@ class SocialConsentCategoryViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(consent_mode_guidance())
 
 
-class SocialConsentPreferenceViewSet(viewsets.ModelViewSet):
+class SocialConsentPreferenceViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for per-tenure social consent preferences.
 
     Each tenure has at most one preference row. Results are scoped to
@@ -120,7 +121,7 @@ class SocialConsentPreferenceViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         tenure = serializer.validated_data["tenure"]
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         # The Privacy page sends the tenure alone the first time, to get a row before it
         # sends the switch. The field has a model default, so the serializer does not
         # require it and ``validated_data`` has no key for it then (#5439). The fallback is
@@ -143,7 +144,7 @@ class SocialConsentPreferenceViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         _dispatch_consent_action(
             actor,
             "set_social_consent_preference",
@@ -187,7 +188,7 @@ class SocialConsentPreferenceViewSet(viewsets.ModelViewSet):
             return Response(serializer.data)
 
 
-class SocialConsentCategoryRuleViewSet(viewsets.ModelViewSet):
+class SocialConsentCategoryRuleViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for per-category consent rules.
 
     Rules are owned by the player through their SocialConsentPreference.
@@ -216,7 +217,7 @@ class SocialConsentCategoryRuleViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         preference = serializer.validated_data["preference"]
         category = serializer.validated_data["category"]
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         _dispatch_consent_action(
             actor,
             "set_social_consent_category_rule",
@@ -236,7 +237,7 @@ class SocialConsentCategoryRuleViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         _dispatch_consent_action(
             actor,
             "set_social_consent_category_rule",
@@ -251,7 +252,7 @@ class SocialConsentCategoryRuleViewSet(viewsets.ModelViewSet):
         return Response(output.data)
 
 
-class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
+class SocialConsentWhitelistViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for consent whitelist entries.
 
     Whitelist entries allow specific tenures to target the owner with social
@@ -283,7 +284,7 @@ class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
         face = serializer.validated_data.get("allowed_persona")
         listed_tenure = serializer.validated_data.get("allowed_tenure")
         category = serializer.validated_data["category"]
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         named = {"persona_id": face.pk} if face else {"allowed_tenure_id": listed_tenure.pk}
         _dispatch_consent_action(
             actor,
@@ -302,7 +303,7 @@ class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Remove a whitelist entry via the remove_social_consent_whitelist action."""
         instance = self.get_object()
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         _dispatch_consent_action(
             actor,
             "remove_social_consent_whitelist",
@@ -315,7 +316,7 @@ class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class SocialConsentBlacklistViewSet(viewsets.ModelViewSet):
+class SocialConsentBlacklistViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for consent antagonism-blacklist entries (#1698).
 
     A blacklist entry bars a specific tenure from targeting the owner in the entry's
@@ -347,7 +348,7 @@ class SocialConsentBlacklistViewSet(viewsets.ModelViewSet):
         face = serializer.validated_data.get("blocked_persona")
         listed_tenure = serializer.validated_data.get("blocked_tenure")
         category = serializer.validated_data["category"]
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         named = {"persona_id": face.pk} if face else {"allowed_tenure_id": listed_tenure.pk}
         _dispatch_consent_action(
             actor,
@@ -366,7 +367,7 @@ class SocialConsentBlacklistViewSet(viewsets.ModelViewSet):
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Remove a blacklist entry via the remove_social_consent_blacklist action."""
         instance = self.get_object()
-        actor = _get_actor(request)
+        actor = _get_actor(self.acting_persona)
         _dispatch_consent_action(
             actor,
             "remove_social_consent_blacklist",

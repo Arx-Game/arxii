@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.narrative.constants import GemitReach
 from world.narrative.filters import (
     GemitFilter,
@@ -38,7 +39,6 @@ from world.narrative.serializers import (
 )
 from world.narrative.services import broadcast_gemit
 from world.roster.models import RosterEntry
-from world.roster.services.selection import selected_character
 from world.stories.pagination import StandardResultsSetPagination
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from rest_framework.serializers import BaseSerializer
 
 
-class MyNarrativeMessagesView(ListAPIView):
+class MyNarrativeMessagesView(ActingPersonaMixin, ListAPIView):
     """List narrative message deliveries for the requesting account's character(s)."""
 
     serializer_class = NarrativeMessageDeliverySerializer
@@ -62,10 +62,12 @@ class MyNarrativeMessagesView(ListAPIView):
         # character). The selection is found through the roster tenure, so a character
         # nobody is logged in as keeps its messages, and another character the account
         # plays stays out.
-        character = selected_character(self.request.user)
+        persona = self.acting_persona
         return (
             NarrativeMessageDelivery.objects.filter(
-                recipient_character_sheet_id=None if character is None else character.pk,
+                recipient_character_sheet_id=None
+                if persona is None
+                else persona.character_sheet_id,
             )
             .select_related(
                 "message",
