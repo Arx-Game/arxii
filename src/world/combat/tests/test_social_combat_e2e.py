@@ -14,9 +14,7 @@ from world.combat.constants import (
     SurgeTriggerKind,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     SurgeTuningFactory,
     ThreatPoolFactory,
 )
@@ -26,6 +24,7 @@ from world.combat.services import (
     declare_rally,
     declare_taunt,
 )
+from world.combat.test_helpers import make_fight
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -48,16 +47,13 @@ from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuver_effect
 from world.mechanics.models import ModifierCategory
 from world.npc_services.factories import NPCStandingFactory
-from world.scenes.constants import RoundStatus
 
 
 class DeclareSocialVerbTests(TestCase):
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        pool = ThreatPoolFactory()
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
+        fight = make_fight(pcs=2)
+        self.encounter, self.opponent = fight.encounter, fight.opponent
+        self.participant, self.ally = fight.participants
 
     def test_declare_rally_sets_the_rally_target(self) -> None:
         action = declare_rally(self.participant, self.ally)
@@ -112,11 +108,9 @@ class ResolveSocialVerbTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
         ensure_social_combat_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        pool = ThreatPoolFactory()
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
+        fight = make_fight(pcs=2)
+        self.encounter, self.opponent = fight.encounter, fight.opponent
+        self.participant, self.ally = fight.participants
         # The success outcome (success_level=1).
         self.success = CheckOutcomeFactory(name="SocialTestSuccess", success_level=1)
 
@@ -365,8 +359,8 @@ class ResolveSocialCheckSituationContextTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
         ensure_social_combat_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def test_situation_ctx_threaded_with_live_round_context(self) -> None:
         from world.combat.round_context import CombatRoundContext
@@ -410,8 +404,8 @@ class TargetSituationalPerkFiresThroughSocialCombatTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
         ensure_social_combat_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         pool = ThreatPoolFactory()
         # A "story NPC" opponent (persona-linked) so _resolve_primary_target_sheet
         # can resolve a real CharacterSheet target — a bare MOOK opponent has no

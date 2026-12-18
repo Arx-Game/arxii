@@ -18,7 +18,6 @@ from world.combat.constants import (
     ParticipantStatus,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     ComboDefinitionFactory,
@@ -34,7 +33,7 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.combat.services import resolve_round, upgrade_action_to_combo
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -76,26 +75,11 @@ class ResolveRoundBasicTests(TestCase):
         CharacterEngagement, room location) so tests can pass an
         offense_check_fn to route through resolve_combat_technique.
         """
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=50,
-            max_health=50,
-            threat_pool=pool,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        fight = make_fight(pc_anima=20, opponent_fields={"threat_pool": pool})
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        sheet = fight.sheet
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoom",
@@ -193,34 +177,15 @@ class ResolveRoundBasicTests(TestCase):
 
     def test_wrong_status_raises(self) -> None:
         """Resolving a non-DECLARING encounter raises ValueError."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.BETWEEN_ROUNDS,
-            round_number=1,
-        )
+        encounter = make_fight(status=RoundStatus.BETWEEN_ROUNDS, pcs=0, opponents=0).encounter
         with self.assertRaises(ValueError):
             resolve_round(encounter)
 
     def test_encounter_completes_when_opponent_defeated(self) -> None:
         """Encounter completes when all opponents are defeated."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        pool = ThreatPoolFactory()
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=1,
-            max_health=10,
-            threat_pool=pool,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        fight = make_fight(pc_anima=20, opponent_fields={"health": 1, "max_health": 10})
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        sheet = fight.sheet
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomComplete",
@@ -269,27 +234,17 @@ class ResolveRoundComboTests(TestCase):
 
     def test_combo_deals_bonus_damage_bypassing_soak(self) -> None:
         """A combo-upgraded action deals bonus damage that bypasses soak."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(
+            pc_anima=20,
+            seat_fields={"covenant_role": CovenantRoleFactory(speed_rank=5)},
+            opponent_fields={
+                "tier": OpponentTier.BOSS,
+                "health": 500,
+                "max_health": 500,
+                "soak_value": 80,
+            },
         )
-        pool = ThreatPoolFactory()
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.BOSS,
-            health=500,
-            max_health=500,
-            soak_value=80,
-            threat_pool=pool,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            covenant_role=CovenantRoleFactory(speed_rank=5),
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
         technique = TechniqueFactory(
             gift=self.gift,
             effect_type=EffectTypeFactory(name="Utility (Combo Test)", base_power=None),
@@ -353,26 +308,11 @@ class ResolveRoundDefenseCheckTests(TestCase):
 
     def test_defense_check_success_avoids_the_hit(self) -> None:
         """With defense_check_type and a Success, the hit is avoided (#5424)."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=50,
-            max_health=50,
-            threat_pool=pool,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=200, max_health=200)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        fight = make_fight(pc_health=200, pc_anima=20, opponent_fields={"threat_pool": pool})
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        sheet = fight.sheet
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomDefense",
@@ -432,10 +372,13 @@ class ResolveRoundBossPhaseTests(TestCase):
 
     def test_boss_phase_advances_during_round(self) -> None:
         """Boss phase transitions when health drops below trigger."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(
+            opponents=0,
+            pc_health=500,
+            pc_anima=20,
+            seat_fields={"covenant_role": CovenantRoleFactory(speed_rank=1)},
         )
+        encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
         pool_p1 = ThreatPoolFactory(name="Boss Phase 1")
         pool_p2 = ThreatPoolFactory(name="Boss Phase 2")
         boss = CombatOpponent.objects.create(
@@ -455,14 +398,6 @@ class ResolveRoundBossPhaseTests(TestCase):
             probing_threshold=30,
             health_trigger_percentage=0.7,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            covenant_role=CovenantRoleFactory(speed_rank=1),
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=500, max_health=500)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomBoss",
@@ -511,26 +446,13 @@ class ResolveRoundOffenseCheckTests(SeededLevelLadderMixin, TestCase):
 
     def _setup_encounter(self) -> tuple:
         """Create encounter: 1 PC, 1 mook, PC action declared."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(
+            pc_anima=20,
+            seat_fields={"covenant_role": CovenantRoleFactory(speed_rank=1)},
+            opponent_fields={"health": 500, "max_health": 500},
         )
-        pool = ThreatPoolFactory()
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=500,
-            max_health=500,
-            threat_pool=pool,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            covenant_role=CovenantRoleFactory(speed_rank=1),
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        sheet = fight.sheet
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomOffense",
@@ -646,18 +568,8 @@ class ResolveDeclaredChallengesTests(TestCase):
         self,
     ) -> tuple[object, object]:
         """Create a DECLARING encounter with one ACTIVE participant."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        return encounter, participant
+        fight = make_fight(opponents=0)
+        return fight.encounter, fight.participant
 
     def test_challenge_declaration_resolves_and_bridge_row_deleted(self) -> None:
         """Participant with RoundChallengeDeclaration (no CombatRoundAction):
@@ -1126,26 +1038,11 @@ class OffenseCheckSourceTests(TestCase):
         location) so tests can pass an offense_check_fn to route through
         resolve_combat_technique.
         """
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
-        opponent = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=50,
-            max_health=50,
-            threat_pool=pool,
-        )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        fight = make_fight(pc_anima=20, opponent_fields={"threat_pool": pool})
+        encounter, participant, opponent = fight.encounter, fight.participant, fight.opponent
+        sheet = fight.sheet
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="TestRoomOffenseCheckSource",

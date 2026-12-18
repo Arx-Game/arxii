@@ -14,30 +14,22 @@ from django.test import TestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.classes.factories import CharacterClassLevelFactory
-from world.combat.constants import ParticipantStatus, StakesLevel
+from world.combat.constants import StakesLevel
 from world.combat.factories import (
     CombatEncounterFactory,
-    CombatParticipantFactory,
     StakesLevelRequirementFactory,
 )
 from world.combat.scaling import StakesRequirementError, validate_stakes_requirement
+from world.combat.test_helpers import make_fight
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 
 
 def _make_encounter_with_avg_level(avg_level: float, stakes_level: str) -> object:
     """Create an encounter with one ACTIVE participant at *avg_level* for *stakes_level*."""
-    encounter = CombatEncounterFactory(stakes_level=stakes_level)
-    participant = CombatParticipantFactory(
-        encounter=encounter,
-        status=ParticipantStatus.ACTIVE,
-    )
-    CharacterClassLevelFactory(
-        character=participant.character_sheet,
-        level=int(avg_level),
-        is_primary=True,
-    )
-    return encounter
+    fight = make_fight(opponents=0, stakes_level=stakes_level)
+    CharacterClassLevelFactory(character=fight.sheet, level=int(avg_level), is_primary=True)
+    return fight.encounter
 
 
 class StakesRequirementErrorTest(TestCase):

@@ -17,9 +17,7 @@ from world.combat.achievement_counters import (
 )
 from world.combat.constants import EncounterOutcome, OpponentStatus, OpponentTier
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     EncounterAftermathRuleFactory,
 )
 from world.combat.models import CombatEncounter, CombatOpponent
@@ -28,6 +26,7 @@ from world.combat.services import (
     _classify_encounter_outcome,
     complete_encounter,
 )
+from world.combat.test_helpers import make_fight
 from world.combat.won_over import stamp_won_over_opponents, won_over_labels
 from world.conditions.constants import Allegiance
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -75,8 +74,8 @@ class SocialVictoryTests(TestCase):
         )
 
     def setUp(self):
-        self.enc = CombatEncounterFactory()
-        self.pc = CombatParticipantFactory(encounter=self.enc)
+        fight = make_fight(opponents=0)
+        self.enc, self.pc = fight.encounter, fight.participant
         self.source = self.pc.character_sheet.character
 
     def _win_over(self, opp, template):

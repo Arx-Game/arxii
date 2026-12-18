@@ -4,10 +4,9 @@ from django.test import TestCase
 import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services import declare_succor
+from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 class DeclareSuccorServiceTest(TestCase):
@@ -15,15 +14,9 @@ class DeclareSuccorServiceTest(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.succorer = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.succorer.character_sheet, health=50, max_health=100
-        )
-        CharacterVitals.objects.create(
-            character_sheet=self.ally.character_sheet, health=50, max_health=100
-        )
+        fight = make_fight(pcs=2, opponents=0, pc_health=50, pc_max_health=100)
+        self.encounter = fight.encounter
+        self.succorer, self.ally = fight.participants
 
     def test_declare_succor_writes_round_action(self) -> None:
         action = declare_succor(self.succorer, self.ally)
@@ -54,10 +47,6 @@ class DeclareSuccorServiceTest(TestCase):
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_succor(self.succorer, self.ally)
 
-        other_encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        foreign_ally = CombatParticipantFactory(encounter=other_encounter)
-        CharacterVitals.objects.create(
-            character_sheet=foreign_ally.character_sheet, health=50, max_health=100
-        )
+        foreign_ally = make_fight(opponents=0, pc_health=50, pc_max_health=100).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_succor(self.succorer, foreign_ally)

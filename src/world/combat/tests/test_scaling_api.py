@@ -15,14 +15,13 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.classes.factories import CharacterClassLevelFactory
-from world.combat.constants import OpponentTier, ParticipantStatus, RiskLevel, StakesLevel
+from world.combat.constants import OpponentTier, StakesLevel
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     StakesLevelRequirementFactory,
     ThreatPoolFactory,
     seed_scaling_defaults,
 )
+from world.combat.test_helpers import make_fight
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.roster.factories import RosterTenureFactory
@@ -55,18 +54,11 @@ class OpponentDefaultsTestBase(TestCase):
         )
 
         # Encounter at REGIONAL stakes so gates can be tested
-        cls.encounter = CombatEncounterFactory(
-            scene=cls.scene,
-            stakes_level=StakesLevel.REGIONAL,
-            risk_level=RiskLevel.MODERATE,
+        # One ACTIVE participant so avg_level is non-zero
+        fight = make_fight(
+            pcs=[cls.player_sheet], opponents=0, scene=cls.scene, stakes_level=StakesLevel.REGIONAL
         )
-
-        # Add one ACTIVE participant so avg_level is non-zero
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         # Give the participant a primary class level of 10 (above any sane gate)
         CharacterClassLevelFactory(
             character=cls.player_sheet,
@@ -289,20 +281,12 @@ class AddOpponentStakesValidationTestBase(TestCase):
             is_gm=True,
         )
 
-        cls.encounter = CombatEncounterFactory(
-            scene=cls.scene,
-            stakes_level=StakesLevel.REGIONAL,
-            risk_level=RiskLevel.MODERATE,
-        )
-
         # One ACTIVE participant at level 10
         cls.player_tenure = RosterTenureFactory()
         cls.player_sheet = cls.player_tenure.roster_entry.character_sheet
-        CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        cls.encounter = make_fight(
+            pcs=[cls.player_sheet], opponents=0, scene=cls.scene, stakes_level=StakesLevel.REGIONAL
+        ).encounter
         CharacterClassLevelFactory(
             character=cls.player_sheet,
             level=10,
@@ -367,19 +351,12 @@ class AddOpponentStakesQualifyingTest(AddOpponentStakesValidationTestBase):
 
     def test_add_opponent_qualifying_succeeds(self) -> None:
         """setUp creates a fresh encounter to avoid DB contamination from opponent creation."""
-        encounter = CombatEncounterFactory(
-            scene=self.scene,
-            stakes_level=StakesLevel.REGIONAL,
-            risk_level=RiskLevel.MODERATE,
-        )
         # Add participant with level 10 to this new encounter
         player_tenure = RosterTenureFactory()
         player_sheet = player_tenure.roster_entry.character_sheet
-        CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        encounter = make_fight(
+            pcs=[player_sheet], opponents=0, scene=self.scene, stakes_level=StakesLevel.REGIONAL
+        ).encounter
         CharacterClassLevelFactory(
             character=player_sheet,
             level=10,
@@ -401,18 +378,11 @@ class AddOpponentStakesQualifyingTest(AddOpponentStakesValidationTestBase):
 
     def test_add_opponent_with_explicit_max_health_qualifying_succeeds(self) -> None:
         """Explicit max_health (manual mode) with qualifying stakes passes."""
-        encounter = CombatEncounterFactory(
-            scene=self.scene,
-            stakes_level=StakesLevel.REGIONAL,
-            risk_level=RiskLevel.MODERATE,
-        )
         player_tenure = RosterTenureFactory()
         player_sheet = player_tenure.roster_entry.character_sheet
-        CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        encounter = make_fight(
+            pcs=[player_sheet], opponents=0, scene=self.scene, stakes_level=StakesLevel.REGIONAL
+        ).encounter
         CharacterClassLevelFactory(
             character=player_sheet,
             level=10,
