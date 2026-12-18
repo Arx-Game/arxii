@@ -200,6 +200,8 @@ def create_condition_card_levers(
             if (category_name, name) in names_taken:
                 created.name_taken.append(f"{name} ({category_name})")
                 continue
+            # Two conditions in one batch can give one name ("Wet Hair", "wet hair").
+            names_taken.add((category_name, name))
             created.targets.append(
                 ModifierTarget.objects.create(
                     category=category,

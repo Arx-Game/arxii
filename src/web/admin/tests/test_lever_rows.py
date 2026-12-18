@@ -300,6 +300,26 @@ class CreateCardLevers(AdminCase):
             },
         )
 
+    def test_two_selected_conditions_that_give_one_lever_name_do_not_crash(self) -> None:
+        """Found in review of #5582: the second create raised IntegrityError.
+
+        "Wet Hair" and "wet hair" both give ``wet_hair_fade``. One condition gets the
+        lever and the other is reported, as the docstring says of a name that is taken.
+        """
+        self.sign_in("warden", superuser=True)
+        first = ConditionTemplateFactory(name="Wet Hair")
+        second = ConditionTemplateFactory(name="wet hair")
+
+        response = self.run_action(first, second)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "wet_hair_fade (condition_fade_percent)")
+        fade = ModifierTarget.objects.filter(
+            category__name=CONDITION_FADE_PERCENT_CATEGORY_NAME, name="wet_hair_fade"
+        )
+        self.assertEqual(fade.count(), 1)
+        self.assertEqual(len(self.levers_of(first)) + len(self.levers_of(second)), 3)
+
     def test_the_action_is_a_superusers(self) -> None:
         self.sign_in("clerk", superuser=False)
 
