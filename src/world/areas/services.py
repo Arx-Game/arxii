@@ -19,17 +19,11 @@ if TYPE_CHECKING:
 def get_ancestry(area: Area) -> list[Area]:
     """Return the full ancestor chain from root down to this area.
 
-    Uses the AreaClosure materialized view for a single indexed query.
+    Walks ``Area.parent`` (``containing_areas``), which each area keeps once read, so a
+    second call for the same area asks the database nothing (#5557). The chain is the
+    one the ``AreaClosure`` view lists, root first.
     """
-    ancestor_pks = list(
-        AreaClosure.objects.filter(descendant_id=area.pk)
-        .order_by("-depth")
-        .values_list("ancestor_id", flat=True)
-    )
-    if len(ancestor_pks) <= 1:
-        return [area]
-    ancestors_by_pk = {a.pk: a for a in Area.objects.filter(pk__in=ancestor_pks)}
-    return [ancestors_by_pk[pk] for pk in ancestor_pks]
+    return list(reversed(containing_areas(area)))
 
 
 def containing_areas(area: Area | None) -> list[Area]:

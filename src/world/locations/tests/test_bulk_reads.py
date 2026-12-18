@@ -98,25 +98,16 @@ class BulkRoomProfilesAndAncestorsTests(TestCase):
         self.assertIn(ward.pk, all_ancestor_ids)
         self.assertIn(city.pk, all_ancestor_ids)
 
-    def test_one_closure_query_regardless_of_room_count(self) -> None:
-        # Pre-load profiles via factory so the access doesn't fire queries.
+    def test_one_profile_query_regardless_of_room_count(self) -> None:
+        # The areas are walked through their parent links in memory (#5557), so
+        # the only read is the one that fetches every room's profile.
         ward = AreaFactory(level=AreaLevel.WARD)
         profiles = [RoomProfileFactory(area=ward) for _ in range(5)]
         rooms = [p.objectdb for p in profiles]
-        # Warm SharedMemoryModel cache for profile access — the factory
-        # already created them. The access through room.room_profile may
-        # still hit the DB the first time depending on Evennia caching.
-        # The KEY assertion is that AreaClosure is queried ONCE.
         with CaptureQueriesContext(connection) as ctx:
             _bulk_room_profiles_and_ancestors(rooms)
-        closure_queries = [
-            q for q in ctx.captured_queries if "areas_areaclosure" in q["sql"].lower()
-        ]
-        self.assertEqual(
-            len(closure_queries),
-            1,
-            f"Expected 1 AreaClosure query, got {len(closure_queries)}",
-        )
+        self.assertEqual(len(ctx.captured_queries), 1)
+        self.assertIn("arxii_roomprofile", ctx.captured_queries[0]["sql"].lower())
 
 
 class EffectiveStatsForRoomsTests(TestCase):
@@ -174,7 +165,7 @@ class EffectiveStatsForRoomsTests(TestCase):
         self.assertEqual(result[room.pk][StatKey.CRIME], STAT_DEFAULTS[StatKey.CRIME])
         self.assertEqual(result[room.pk][StatKey.LIGHTING], STAT_DEFAULTS[StatKey.LIGHTING])
 
-    def test_query_budget_four_queries(self) -> None:
+    def test_query_budget_three_queries(self) -> None:
         ward = AreaFactory(level=AreaLevel.WARD)
         profiles = [RoomProfileFactory(area=ward) for _ in range(3)]
         rooms = [p.objectdb for p in profiles]
@@ -184,7 +175,8 @@ class EffectiveStatsForRoomsTests(TestCase):
         # The stat bounds are served from memory once read, so the first read is not the budget.
         stat_bounds(StatKey.CRIME)
 
-        with self.assertNumQueries(4):
+        # The profiles, the overrides and the modifiers.
+        with self.assertNumQueries(3):
             effective_values_for_rooms(rooms, stat_keys=[StatKey.CRIME, StatKey.NOISE])
 
 
@@ -255,13 +247,14 @@ class EffectiveOwnersForRoomsTests(TestCase):
         result = effective_owners_for_rooms([room])
         self.assertIsNone(result[room.pk])
 
-    def test_query_budget_three_queries(self) -> None:
+    def test_query_budget_two_queries(self) -> None:
         ward = AreaFactory(level=AreaLevel.WARD)
         profiles = [RoomProfileFactory(area=ward) for _ in range(3)]
         rooms = [p.objectdb for p in profiles]
         LocationOwnershipFactory(area=ward, holder_persona=PersonaFactory())
 
-        with self.assertNumQueries(3):
+        # The profiles and the deeds.
+        with self.assertNumQueries(2):
             effective_owners_for_rooms(rooms)
 
 
@@ -336,13 +329,14 @@ class TenanciesForRoomsTests(TestCase):
         result = tenancies_for_rooms([room])
         self.assertEqual(result[room.pk], [])
 
-    def test_query_budget_three_queries(self) -> None:
+    def test_query_budget_two_queries(self) -> None:
         building = AreaFactory(level=AreaLevel.BUILDING)
         profiles = [RoomProfileFactory(area=building) for _ in range(3)]
         rooms = [p.objectdb for p in profiles]
         LocationTenancyFactory(on_area=True, area=building, tenant_persona=PersonaFactory())
 
-        with self.assertNumQueries(3):
+        # The profiles and the grants.
+        with self.assertNumQueries(2):
             tenancies_for_rooms(rooms)
 
 
@@ -395,7 +389,7 @@ class EffectiveValuesForRoomsResonanceTests(TestCase):
         assert result[room.pk][self.predari] == 0
 
     def test_resonance_bulk_query_budget(self) -> None:
-        """Resonance bulk read uses 4 queries regardless of room count."""
+        """Resonance bulk read uses 3 queries regardless of room count."""
         rooms = [self.profile_a.objectdb, self.profile_b.objectdb, self.profile_c.objectdb]
         LocationValueModifier.objects.create(
             parent_type=LocationParentType.AREA,
@@ -404,7 +398,7 @@ class EffectiveValuesForRoomsResonanceTests(TestCase):
             resonance=self.predari,
             value=50,
         )
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             effective_values_for_rooms(rooms, resonances=[self.predari, self.copperi])
 
     def test_requires_exactly_one_axis_kwarg(self) -> None:

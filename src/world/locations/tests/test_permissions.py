@@ -28,7 +28,7 @@ def _holds_a_grant(persona, room) -> bool:
     ``has_standing``. These tests are about the CASCADE and the org-membership bridge,
     not about rungs, so they keep the old any-grant predicate spelled out locally.
     """
-    return tenancies_for(persona, room).exists()
+    return bool(tenancies_for(persona, room))
 
 
 class PersonaOrganizationIdsTests(TestCase):
@@ -218,8 +218,8 @@ class OwnershipForQueryBudgetTests(TestCase):
         from evennia.objects.models import ObjectDB
 
         room = ObjectDB.objects.get(pk=profile.objectdb.pk)
-        # PERSONA-holder match: effective_owner (2 queries) + persona compare
-        # (no DB hit). Total: 2 queries.
+        # PERSONA-holder match, first read: the room's deeds (1) and the ward's
+        # deeds (1). The persona compare reads nothing.
         with self.assertNumQueries(2):
             ownership_for(persona, room)
 
@@ -238,7 +238,8 @@ class OwnershipForQueryBudgetTests(TestCase):
         from evennia.objects.models import ObjectDB
 
         room = ObjectDB.objects.get(pk=profile.objectdb.pk)
-        # ORGANIZATION-holder match: effective_owner (2) + org_ids fetch (1).
+        # ORGANIZATION-holder match, first read: the room's deeds (1), the ward's
+        # deeds (1) and the member's organization memberships (1).
         with self.assertNumQueries(3):
             ownership_for(member, room)
 
@@ -367,7 +368,7 @@ class TenanciesForTests(TestCase):
 
 
 class TenanciesForQueryBudgetTests(TestCase):
-    def test_three_queries_per_call(self) -> None:
+    def test_a_second_read_asks_the_database_nothing(self) -> None:
         building = AreaFactory(level=AreaLevel.BUILDING)
         profile = RoomProfileFactory(area=building)
         persona = PersonaFactory()
@@ -381,6 +382,9 @@ class TenanciesForQueryBudgetTests(TestCase):
         from evennia.objects.models import ObjectDB
 
         room = ObjectDB.objects.get(pk=profile.objectdb.pk)
-        # tenancies_for: org_ids (1) + closure walk (1) + tenancy fetch (1) = 3
+        # First read: the persona's memberships (1), the room's grants (1) and the
+        # building's grants (1). A second read finds all three in memory (#5557).
         with self.assertNumQueries(3):
-            list(tenancies_for(persona, room))
+            tenancies_for(persona, room)
+        with self.assertNumQueries(0):
+            tenancies_for(persona, room)

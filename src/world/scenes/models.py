@@ -697,6 +697,13 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         return list(self.shown_perks.order_by("pk"))
 
     @PrunedCachedProperty
+    def cached_organization_memberships(self) -> list:
+        """The organizations this face belongs to now, loaded once (#5557). A membership
+        that was left or ended in exile before the load is left out. Cleared by any
+        ``OrganizationMembership`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.organization_memberships.filter(left_at=None, exiled_at=None))
+
+    @PrunedCachedProperty
     def cached_organization_reputations(self) -> list:
         """This face's reputation row with each organization, loaded once (#2731). Only a
         primary or established face has any. Cleared by any ``OrganizationReputation`` save

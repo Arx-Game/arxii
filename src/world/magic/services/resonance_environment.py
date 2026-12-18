@@ -24,7 +24,7 @@ from world.conditions.services import apply_condition, remove_condition
 from world.covenants.perks.constants import Situation
 from world.locations.constants import KeyType
 from world.locations.models import LocationValueModifier
-from world.locations.services import effective_value, effective_values_for_rooms
+from world.locations.services import cascade_modifiers, effective_value
 from world.magic.constants import (
     ENDURE_HALLOWED_GROUND_CHECK_TYPE_NAME,
     AffinityInteractionKind,
@@ -117,29 +117,16 @@ def _inert(direction: str = ResonanceDirection.BALANCED) -> ResonanceEnvironment
 def _get_room_resonances(room: DefaultObject) -> list[Resonance]:
     """Return all Resonance objects with any cascade contribution to this room.
 
-    Queries LocationValueModifier rows where key_type=RESONANCE for the
-    room's cascade (room-profile level + ancestor area levels). Returns
-    distinct Resonance instances. Returns empty list if the room has no
-    RoomProfile.
+    Reads the resonance modifiers that reach the room (its own and those of each area
+    it sits in) from the lists those keep (``cascade_modifiers``), so a second read asks
+    the database nothing. Returns distinct Resonance instances in id order, and an empty
+    list if the room has no RoomProfile.
     """
-    try:
-        profile = room.room_profile
-    except RoomProfile.DoesNotExist:
-        return []
-
-    area = profile.area
-    ancestor_ids: list[int] = []
-    if area is not None:
-        ancestor_ids = list(
-            AreaClosure.objects.filter(descendant_id=area.pk).values_list("ancestor_id", flat=True)
-        )
-
-    modifier_qs = LocationValueModifier.objects.filter(
-        key_type=KeyType.RESONANCE,
-    ).filter(models.Q(room_profile=profile) | models.Q(area_id__in=ancestor_ids))
-
-    resonance_ids = modifier_qs.values_list("resonance_id", flat=True).distinct()
-    return list(Resonance.objects.filter(pk__in=resonance_ids).select_related("affinity"))
+    found: dict[int, Resonance] = {}
+    for modifier in cascade_modifiers(room):
+        if modifier.key_type == KeyType.RESONANCE and modifier.resonance_id not in found:
+            found[modifier.resonance_id] = modifier.resonance
+    return [found[pk] for pk in sorted(found)]
 
 
 def _dominant_place_affinity(room: DefaultObject, resonances: list[Resonance]) -> Affinity | None:
@@ -182,16 +169,17 @@ class ResonanceReading(NamedTuple):
 def room_resonance_values(room: DefaultObject) -> dict[Resonance, int]:
     """Every cascade resonance holding at a room with its resolved magnitude, one fixed read.
 
-    ``_get_room_resonances`` for the candidate set, then ``effective_values_for_rooms`` for
-    the resolved magnitudes in one batch (override-beats-modifiers, most-specific-wins: the
-    same resolution every mechanical consumer uses), so the staff panel and the room's sensed
-    charge share one read whose cost does not grow with the number of resonances (#3771).
-    Zero-magnitude rows are dropped; a room with no profile holds none.
+    ``_get_room_resonances`` for the candidate set, then ``effective_value`` for each
+    resolved magnitude (override-beats-modifiers, most-specific-wins: the same resolution
+    every mechanical consumer uses). Both read the rows the room and its areas keep, so the
+    staff panel and the room's sensed charge share one read that asks the database nothing
+    on a second call (#3771, #5557). Zero-magnitude rows are dropped; a room with no profile
+    holds none.
     """
-    resonances = _get_room_resonances(room)
-    if not resonances:
-        return {}
-    values = effective_values_for_rooms([room], resonances=resonances)[room.pk]
+    values = {
+        resonance: effective_value(room, resonance=resonance)
+        for resonance in _get_room_resonances(room)
+    }
     return {resonance: value for resonance, value in values.items() if value != 0}
 
 
@@ -223,7 +211,6 @@ def area_resonance_readings(area: object) -> list[ResonanceReading]:
     not any single room's final value.
     """
     from world.locations.models import (  # noqa: PLC0415
-        LocationValueModifier,
         LocationValueOverride,
     )
 

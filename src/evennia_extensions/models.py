@@ -22,6 +22,7 @@ from server.conf.serversession import ServerSession
 from world.areas.constants import GridOrigin
 from world.contributors.models import CreditedContent
 from world.game_clock.constants import Season, TimePhase
+from world.locations.row_lists import LocationRowListsMixin
 from world.roster.models import ApplicationStatus, ApprovalScope, RosterApplication, RosterEntry
 
 # Type for Evennia command callers - can be Account, Session, or ObjectDB instance
@@ -639,12 +640,14 @@ def room_is_publicly_listed(room: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - a
     return profile.is_public
 
 
-class RoomProfile(NaturalKeyMixin, SharedMemoryModel):
+class RoomProfile(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
     """Links an Evennia room to the spatial hierarchy.
 
     Thin extension model — only area FK for now. Future game systems
     (resonances, ownership, defenses) get their own models.
     """
+
+    location_parent_field = "room_profile"
 
     # noqa: OBJECTDB_FIELD
     # ObjectDB by design (#2608): the canonical room↔ObjectDB extension bridge (room

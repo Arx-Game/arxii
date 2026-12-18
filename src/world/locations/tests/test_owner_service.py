@@ -69,13 +69,10 @@ class EffectiveOwnerCascadeTests(TestCase):
         result = effective_owner(self.room)
         self.assertEqual(result, city_row)
 
-    def test_query_budget_two_queries_per_call(self) -> None:
-        """Effective owner fires exactly 2 queries: AreaClosure walk +
-        LocationOwnership fetch with holder/area joined via
-        select_related. ``room.room_profile`` is served from the
-        SharedMemoryModel identity map (no extra query) because the
-        profile was loaded upstream in setUp; walking
-        ``result.holder_persona`` is satisfied by select_related.
+    def test_a_second_read_asks_the_database_nothing(self) -> None:
+        """The first read loads the deed list of the room and of each of the three
+        areas above it, one query each. A second read finds them all in memory, and
+        walking ``result.holder_persona`` costs nothing either (#5557).
         """
         LocationOwnership.objects.create(
             parent_type=LocationParentType.AREA,
@@ -87,9 +84,11 @@ class EffectiveOwnerCascadeTests(TestCase):
         from evennia.objects.models import ObjectDB
 
         room = ObjectDB.objects.get(pk=self.room.pk)
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(4):
+            effective_owner(room)
+        with self.assertNumQueries(0):
             result = effective_owner(room)
-            _ = result.holder_persona  # confirm prefetched, no extra query
+            _ = result.holder_persona
 
     def test_historical_owner_ignored(self) -> None:
         old_persona = PersonaFactory()
