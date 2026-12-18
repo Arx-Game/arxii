@@ -102,11 +102,14 @@ def _attach_credit_admin_extras():
 def _enable_save_as_new():
     """Give every first-party change form a "Save as new" button (#4094).
 
-    Django's third submit button is "Save and add another", which opens a blank
-    form; for the common chore of entering rows that differ by one field (a ladder
-    of ranks, a set of particles, variants of a template) that is a full re-entry
-    each time. ``save_as`` swaps it for "Save as new", which posts the form as it
-    stands, inlines included, and creates a new row from it. Set on the registered
+    On a saved row's page Django's third submit button is "Save and add another",
+    which leaves the row and opens an add page; for the common chore of entering
+    rows that differ by one field (a ladder of ranks, a set of particles, variants
+    of a template) the row in hand is the better start. ``save_as`` swaps the button
+    for "Save as new", which posts the form as it stands, inlines included, and
+    creates a new row from it. (An add page keeps "Save and add another", which
+    since #5594 opens the next add page filled in: ``web.admin.add_another``.) Set
+    on the registered
     instances for ``arxii`` models only, at ready() with the other registry-wide
     extras; Evennia's and Django's own admins keep their defaults. An admin that
     refuses adds (``has_add_permission`` False) never shows the button, since

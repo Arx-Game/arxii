@@ -91,13 +91,17 @@ class ArxAdminSite(admin.AdminSite):
         one door every registration (ours, Evennia's, ``@admin.register``) comes
         through, so no admin has to remember it; ADR-4626. The same door gives every
         admin that can add credited rows ``CreditDefaultsMixin``, so a new row starts
-        credited to the operator instead of four blank fields (``credit_defaults``).
+        credited to the operator instead of four blank fields (``credit_defaults``),
+        and every first-party admin ``AddAnotherKeepsFieldsMixin``, so "Save and add
+        another" opens the next add page holding the saved row's values
+        (``add_another``, #5594).
 
         The imports are deferred for the same reason as ``login``'s: this module loads
         from settings, before the app registry is ready.
         """
         from django.db.models.base import ModelBase  # noqa: PLC0415
 
+        from web.admin.add_another import with_add_another_keeping_fields  # noqa: PLC0415
         from web.admin.authoring.identity_map import with_refused_save_restore  # noqa: PLC0415
         from web.admin.credit_defaults import with_credit_defaults  # noqa: PLC0415
 
@@ -106,7 +110,10 @@ class ArxAdminSite(admin.AdminSite):
             [model_or_iterable] if isinstance(model_or_iterable, ModelBase) else model_or_iterable
         )
         for model in models:
-            admin_class_for_model = with_credit_defaults(model, admin_class)
+            admin_class_for_model = admin_class
+            if model._meta.app_label == self._COLLAPSED_APP_LABEL:  # noqa: SLF001
+                admin_class_for_model = with_add_another_keeping_fields(admin_class_for_model)
+            admin_class_for_model = with_credit_defaults(model, admin_class_for_model)
             super().register(
                 model, with_refused_save_restore(model, admin_class_for_model), **options
             )
