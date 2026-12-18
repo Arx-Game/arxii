@@ -369,7 +369,7 @@ def _heard_by_ear(obj: ObjectDB, text: str) -> str:
     its fragment, #5350): her way of following speech grades it as it does a say, through
     ``render_speech``. The speaker chose her as the audience, so the language never garbles
     it: only how well she hears does."""
-    from world.species.language_services import speech_bands  # noqa: PLC0415
+    from world.species.language_services import listener_sheets, speech_bands  # noqa: PLC0415
 
     return _render_speech_for_listener(
         obj,
@@ -377,7 +377,7 @@ def _heard_by_ear(obj: ObjectDB, text: str) -> str:
         language=None,
         speaker_band=Fluency.FLUENT,
         listener_values={},
-        bands=speech_bands([obj.pk]),
+        bands=speech_bands(listener_sheets([obj])),
     )
 
 
@@ -407,14 +407,16 @@ def _say_audience(actor: ObjectDB, location: ObjectDB) -> _SayAudience:
     from flows.service_functions.perception_registry import (  # noqa: PLC0415
         resolve_broadcast_exclusions,
     )
-    from world.species.language_services import speech_bands  # noqa: PLC0415
+    from world.species.language_services import listener_sheets, speech_bands  # noqa: PLC0415
 
     excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)}
     contents = list(location.contents)
-    # CharacterSheet shares ObjectDB's pk: every listener's way of following speech is read
-    # once here for the room, before the delivery loop, never inside it.
+    # Every listener's way of following speech is worked out once here for the room, before
+    # the delivery loop, never inside it, from the sheet each listener already holds.
     bands = speech_bands(
-        obj.pk for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids
+        listener_sheets(
+            obj for obj in contents if obj.pk != actor.pk and obj.pk not in excluded_ids
+        )
     )
     return _SayAudience(contents=contents, excluded_ids=excluded_ids, bands=bands)
 

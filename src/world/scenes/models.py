@@ -1425,6 +1425,28 @@ class Interaction(SharedMemoryModel):
                 setattr(row, name, [])
         return row
 
+    #: The child lists the live feed row reads. Each child model clears its
+    #: interaction's cached lists when one of its rows is saved.
+    _LISTS_EMPTY_AT_INSERT: ClassVar[tuple[str, ...]] = (
+        "cached_reactions",
+        "cached_endorsements",
+        "cached_reaction_windows",
+        "cached_resonance_reaches",
+        "cached_dramatic_moment_tags",
+        "cached_act_marks",
+    )
+
+    def start_without_children(self) -> None:
+        """Give a row that was just inserted empty child lists (#5557).
+
+        No reaction, endorsement, reaction window, resonance reach, dramatic-moment tag
+        or act mark can point at a row that did not exist a moment ago, so pushing the
+        new row to the room asks the database for none of them. A child saved later
+        clears the list it belongs in.
+        """
+        for name in self._LISTS_EMPTY_AT_INSERT:
+            setattr(self, name, [])
+
     @property
     def is_unstored(self) -> bool:
         """Whether this row exists only in memory (see ``unstored``)."""

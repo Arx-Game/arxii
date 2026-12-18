@@ -411,7 +411,9 @@ def _new_interaction(*, scene: Scene | None, **fields: Any) -> Interaction:
     """The one place an Interaction is made: an ephemeral scene's row is never stored."""
     if scene is not None and scene.is_ephemeral:
         return Interaction.unstored(scene=scene, **fields)
-    return Interaction.objects.create(scene=scene, **fields)
+    interaction = Interaction.objects.create(scene=scene, **fields)
+    interaction.start_without_children()
+    return interaction
 
 
 def _effective_interaction_receivers(
@@ -1132,6 +1134,7 @@ def _speech_render_for(
     from world.species.language_services import (  # noqa: PLC0415
         comprehension_values,
         fluency_value,
+        listener_sheets,
         render_speech,
         speech_bands,
     )
@@ -1139,11 +1142,12 @@ def _speech_render_for(
     speaker_sheet = persona.character_sheet
     writer_char = speaker_sheet.character
     # CharacterSheet shares ObjectDB's pk, so a listener's pk is its sheet pk.
-    listener_pks = [obj.pk for obj in listeners if obj.pk != writer_char.pk]
+    heard_by = [obj for obj in listeners if obj.pk != writer_char.pk]
+    listener_pks = [obj.pk for obj in heard_by]
     # How well each listener follows speech at all (hearing, or a way of following it, #5350):
-    # one batched read for the whole audience, empty when nobody's hearing can be lowered.
+    # worked out once for the whole audience, empty when nobody's hearing can be lowered.
     # Only what is said, whispered or muttered is followed by ear: a pose or an emit is read.
-    bands = speech_bands(listener_pks) if mode in FOLLOWED_BY_EAR_MODES else {}
+    bands = speech_bands(listener_sheets(heard_by)) if mode in FOLLOWED_BY_EAR_MODES else {}
     if not tagged and all(band == Fluency.FLUENT for band in bands.values()):
         return None
 
@@ -1693,8 +1697,15 @@ def can_view_interaction(
 
 
 def _get_account_for_persona(persona: Persona) -> int | None:
-    """Get the account ID for a persona's character via roster tenure."""
-    return _get_account_for_character(persona.character_sheet_id)
+    """The id of the account playing a persona's character now, or None.
+
+    Read off the character (``Character.active_account``): the tenure holder, or the
+    borrower while a story NPC is lent, the same rule as ``playing_accounts_for_sheets``.
+    The character keeps its entry, tenure and loans once read, so a second line by the
+    same writer asks the database nothing (#5557).
+    """
+    account = persona.character_sheet.character.active_account
+    return account.pk if account is not None else None
 
 
 def accounts_for_personas(personas: list[Persona]) -> dict[int, int]:

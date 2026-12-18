@@ -23,6 +23,8 @@ from world.species.types import ConditionFluencyBonus
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.conditions.models import CapabilityType
     from world.species.models import Language
@@ -271,21 +273,27 @@ def speech_band_for(sheet: CharacterSheet) -> Fluency | None:
     return _band_of(sheet, capabilities) if capabilities else Fluency.FLUENT
 
 
-def speech_bands(sheet_ids: Iterable[int]) -> dict[int, Fluency | None]:
-    """``speech_band_for`` for every sheet in ``sheet_ids``, read once for a room (#5350).
+def speech_bands(sheets: Iterable[CharacterSheet]) -> dict[int, Fluency | None]:
+    """``speech_band_for`` for every sheet in ``sheets``, worked out once for a room (#5350).
 
     Keyed by sheet pk (which is the character's object pk). Empty when there is no hearing
-    row, so ``.get(pk, Fluency.FLUENT)`` is the whole reading of a listener.
+    row, so ``.get(pk, Fluency.FLUENT)`` is the whole reading of a listener. The caller
+    passes the sheets it holds (``listener_sheets`` for the objects in a room), so nothing
+    is read here once those are in memory (#5557).
     """
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
     capabilities = _following_capabilities()
     if not capabilities:
         return {}
-    return {
-        sheet.pk: _band_of(sheet, capabilities)
-        for sheet in CharacterSheet.objects.filter(pk__in=list(sheet_ids))
-    }
+    return {sheet.pk: _band_of(sheet, capabilities) for sheet in sheets}
+
+
+def listener_sheets(listeners: Iterable[ObjectDB]) -> list[CharacterSheet]:
+    """The sheet of each of ``listeners`` that has one: an exit or a lantern has none.
+
+    Read off the object (``character_sheet``), which keeps its sheet, or the lack of one,
+    after the first read.
+    """
+    return [sheet for obj in listeners if (sheet := obj.character_sheet) is not None]
 
 
 def render_speech(
