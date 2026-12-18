@@ -28,7 +28,7 @@ from world.journals.constants import (
 from world.journals.models import JournalBequestGrant, JournalEntry, JournalTag, WeeklyJournalXP
 from world.journals.types import JournalError, JournalSettings
 from world.progression.services.awards import award_xp
-from world.roster.selectors import current_tenure
+from world.roster.selectors import sheets_played_by_players
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -88,9 +88,10 @@ def exclude_blocked_and_muted_authors(
     targets *this* viewer muted, so it only ever narrows the muter's own feed.
 
     Batched (the Task 1/2 idiom), not per-row: one ``.exclude()`` against the author's *current*
-    player via the roster-tenure walk (mirrors ``block_services.hidden_persona_ids_for_viewer``'s
-    account-level branch). Fail-open — no filtering — for an anonymous viewer or one with no
-    ``PlayerData`` yet, matching every other #2996 seam's policy.
+    player, found by ``roster.selectors.sheets_played_by_players`` (mirrors
+    ``block_services.hidden_persona_ids_for_viewer``'s account-level branch). Fail-open — no
+    filtering — for an anonymous viewer or one with no ``PlayerData`` yet, matching every other
+    #2996 seam's policy.
     """
     if viewer_account is None or not viewer_account.is_authenticated:
         return queryset
@@ -107,7 +108,7 @@ def exclude_blocked_and_muted_authors(
     )
     if not excluded_ids:
         return queryset
-    return queryset.exclude(current_tenure("author", player_data_id__in=excluded_ids))
+    return queryset.exclude(author__in=sheets_played_by_players(excluded_ids))
 
 
 def visible_entries_q(*, viewer_sheet: CharacterSheet | None, is_staff: bool) -> Q:

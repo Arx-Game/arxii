@@ -1,6 +1,7 @@
 """Service-layer tests for boards: permissions, soft-delete, block/mute exclusion (#3286)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from django.utils import timezone
 
 from actions.tests.room_test_helpers import character_in_room
 from evennia_extensions.factories import RoomProfileFactory
@@ -277,3 +278,30 @@ class BlockMuteExclusionTests(TestCase):
             queryset, viewer_account=viewer_player.account
         )
         self.assertFalse(result.exists())
+
+    @tag("regression")
+    def test_blocking_a_former_player_leaves_the_current_players_posts(self) -> None:
+        """Regression for #5585. A block on a character's former player also hid the posts
+        of the player who has the character now."""
+        from world.roster.factories import (
+            PlayerDataFactory,
+            RosterEntryFactory,
+            RosterTenureFactory,
+        )
+        from world.scenes.models import Block
+
+        viewer_player = PlayerDataFactory()
+        RosterTenureFactory(player_data=viewer_player)
+        entry = RosterEntryFactory()
+        former_player = PlayerDataFactory()
+        RosterTenureFactory(player_data=former_player, roster_entry=entry, end_date=timezone.now())
+        RosterTenureFactory(roster_entry=entry)
+        post = BoardPostFactory(
+            board=LocationBoardFactory(), author_persona=entry.character_sheet.primary_persona
+        )
+        Block.objects.create(owner=viewer_player, blocked_player=former_player, account_level=True)
+
+        result = exclude_blocked_and_muted_board_authors(
+            BoardPost.objects.filter(pk=post.pk), viewer_account=viewer_player.account
+        )
+        self.assertTrue(result.exists())

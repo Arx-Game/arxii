@@ -24,7 +24,7 @@ from django.utils import timezone
 
 from world.boards.models import Board, BoardPost
 from world.boards.types import BoardError
-from world.roster.selectors import current_tenure
+from world.roster.selectors import sheets_played_by_players
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -243,5 +243,5 @@ def exclude_blocked_and_muted_board_authors(
     if not excluded_ids:
         return queryset
     return queryset.exclude(
-        current_tenure("author_persona__character_sheet", player_data_id__in=excluded_ids)
+        author_persona__character_sheet__in=sheets_played_by_players(excluded_ids)
     )

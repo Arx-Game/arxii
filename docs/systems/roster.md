@@ -494,7 +494,7 @@ package spells `roster_entry__tenures__...` in a lookup. A query on any other ta
 two filters in `world/roster/selectors.py`:
 
 ```python
-from world.roster.selectors import current_tenure, played_by
+from world.roster.selectors import current_tenure, played_by, sheets_played_by_players
 
 Persona.objects.filter(played_by(account))                    # model with a character_sheet FK
 CharacterSheet.objects.filter(played_by(account, ""))         # the sheet table itself
@@ -503,7 +503,7 @@ CovenantRank.objects.filter(
     covenant__memberships__left_at__isnull=True,
 )
 BoardPost.objects.exclude(
-    current_tenure("author_persona__character_sheet", player_data_id__in=blocked_ids)
+    author_persona__character_sheet__in=sheets_played_by_players(blocked_ids)
 )
 ```
 
@@ -511,6 +511,12 @@ The second argument is the lookup path from the queried table to its character s
 `current_tenure` asks whether anybody plays the character now, and its keyword arguments
 narrow that same tenure. Inside a `Q` that is OR-ed with another, pass `pk__isnull=False`:
 the join becomes a left join there, and a character with no tenure would otherwise match.
+
+Hide rows by who plays their character with `sheets_played_by_players(player_ids)`, a
+subquery of the sheets those players play now. Never pass `current_tenure` or `played_by`
+to `exclude()`: Django tests each condition of an `exclude()` against a different tenure
+row, so a block on a character's former player would also hide its current player's rows.
+The board and journal feeds did that until #5585.
 
 ---
 
