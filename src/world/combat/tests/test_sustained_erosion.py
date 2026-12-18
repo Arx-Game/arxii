@@ -13,23 +13,19 @@ from unittest import mock
 
 from django.test import TestCase
 
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    SustainedActionFactory,
-)
+from world.combat.factories import SustainedActionFactory
 from world.combat.models import SustainedAction
 from world.combat.services import _apply_sustained_erosion_rider, apply_damage_to_participant
+from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 class SustainedErosionRiderTests(TestCase):
     """Direct tests of ``_apply_sustained_erosion_rider``."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_landing_hit_wears_the_pool_by_its_damage_and_broadcasts(self, mock_broadcast) -> None:
@@ -119,15 +115,9 @@ class SustainedErosionWiringTests(TestCase):
     FINAL applied damage, after reductions/interceptors have run (#2705)."""
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.vitals, _ = CharacterVitals.objects.get_or_create(
-            character_sheet=self.participant.character_sheet,
-            defaults={"health": 100, "max_health": 100},
-        )
-        self.vitals.health = 100
-        self.vitals.max_health = 100
-        self.vitals.save()
+        fight = make_fight(status=RoundStatus.RESOLVING, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
+        self.vitals = fight.sheet.vitals
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_landing_damage_erodes_the_sustained_action(

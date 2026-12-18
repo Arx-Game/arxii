@@ -5,11 +5,10 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from world.checks.factories import CheckTypeFactory
-from world.combat.constants import ActionCategory, CombatAllegiance, OpponentTier
+from world.combat.constants import ActionCategory, CombatAllegiance
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -20,7 +19,7 @@ from world.combat.services import (
     combatants_hostile_to,
     select_npc_actions,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.constants import Allegiance
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -54,10 +53,9 @@ class RoutingTests(TestCase):
         )
 
     def setUp(self):
-        self.enc = CombatEncounterFactory(status=RoundStatus.DECLARING)
-        self.pc = CombatParticipantFactory(encounter=self.enc)
-        self.a = CombatOpponentFactory(encounter=self.enc)
-        self.b = CombatOpponentFactory(encounter=self.enc)
+        fight = make_fight(opponents=2)
+        self.enc, self.pc = fight.encounter, fight.participant
+        self.a, self.b = fight.opponents
         for opp in (self.a, self.b):
             ThreatPoolEntryFactory(pool=opp.threat_pool)
 
@@ -155,10 +153,9 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
         cls.scorch = ConditionTemplateFactory(name="Routing scorch")
 
     def setUp(self):
-        self.enc = CombatEncounterFactory(status=RoundStatus.DECLARING)
-        self.pc = CombatParticipantFactory(encounter=self.enc)
-        self.a = CombatOpponentFactory(encounter=self.enc, health=50, max_health=50, soak_value=0)
-        self.b = CombatOpponentFactory(encounter=self.enc, health=50, max_health=50, soak_value=0)
+        fight = make_fight(opponents=2, opponent_fields={"soak_value": 0})
+        self.enc, self.pc = fight.encounter, fight.participant
+        self.a, self.b = fight.opponents
         self.entry = ThreatPoolEntryFactory(pool=self.a.threat_pool)
         self.entry.conditions_applied.add(self.scorch)
         ThreatPoolEntryFactory(pool=self.b.threat_pool)
@@ -187,7 +184,6 @@ class AreaSparesCharmedOpponentTests(TestCase):
 
     def test_area_technique_skips_charmed_opponent(self) -> None:
         from actions.constants import ActionTargetType
-        from world.character_sheets.factories import CharacterSheetFactory
 
         technique = TechniqueFactory(
             gift=GiftFactory(),
@@ -197,25 +193,11 @@ class AreaSparesCharmedOpponentTests(TestCase):
         )
         TechniqueDamageProfileFactory(technique=technique)
 
-        encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
-        charmed = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=50,
-            max_health=50,
-            soak_value=0,
-            threat_pool=pool,
-        )
-        enemy = CombatOpponentFactory(
-            encounter=encounter,
-            tier=OpponentTier.MOOK,
-            health=50,
-            max_health=50,
-            soak_value=0,
-            threat_pool=pool,
-        )
+        fight = make_fight(opponents=2, opponent_fields={"soak_value": 0, "threat_pool": pool})
+        participant = fight.participant
+        charmed, enemy = fight.opponents
 
         check = CheckTypeFactory(name="Routing break aoe")
         charm = ConditionTemplateFactory(
@@ -225,8 +207,6 @@ class AreaSparesCharmedOpponentTests(TestCase):
         )
         ConditionInstanceFactory(target=charmed.objectdb, condition=charm)
 
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
         action = CombatRoundAction.objects.create(
             participant=participant,
             round_number=1,
@@ -272,10 +252,9 @@ class GMAppliedConditionRoutingTests(TestCase):
     def setUp(self):
         from evennia_extensions.factories import AccountFactory, CharacterFactory
 
-        self.enc = CombatEncounterFactory(status=RoundStatus.DECLARING)
-        self.pc = CombatParticipantFactory(encounter=self.enc)
-        self.a = CombatOpponentFactory(encounter=self.enc)
-        self.b = CombatOpponentFactory(encounter=self.enc)
+        fight = make_fight(opponents=2)
+        self.enc, self.pc = fight.encounter, fight.participant
+        self.a, self.b = fight.opponents
         for opp in (self.a, self.b):
             ThreatPoolEntryFactory(pool=opp.threat_pool)
 

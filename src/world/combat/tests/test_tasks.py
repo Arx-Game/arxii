@@ -6,21 +6,19 @@ from django.test import TestCase
 from django.utils import timezone
 
 from world.combat.constants import PaceMode
-from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
+from world.combat.factories import CombatEncounterFactory
 from world.combat.tasks import check_and_resolve_timed_encounters
+from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
 
 
 class CombatTimerTaskTest(TestCase):
     def test_resolves_expired_encounter(self) -> None:
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            pace_mode=PaceMode.TIMED,
+        encounter = make_fight(
+            pcs=0,
             pace_timer_minutes=10,
             round_started_at=timezone.now() - timedelta(minutes=15),
-            round_number=1,
-        )
-        CombatOpponentFactory(encounter=encounter)
+        ).encounter
 
         resolved = check_and_resolve_timed_encounters()
 
@@ -29,14 +27,11 @@ class CombatTimerTaskTest(TestCase):
         assert encounter.status != RoundStatus.DECLARING
 
     def test_ignores_non_expired_encounter(self) -> None:
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            pace_mode=PaceMode.TIMED,
+        encounter = make_fight(
+            pcs=0,
             pace_timer_minutes=10,
             round_started_at=timezone.now() - timedelta(minutes=5),
-            round_number=1,
-        )
-        CombatOpponentFactory(encounter=encounter)
+        ).encounter
 
         resolved = check_and_resolve_timed_encounters()
 
@@ -45,15 +40,12 @@ class CombatTimerTaskTest(TestCase):
         assert encounter.status == RoundStatus.DECLARING
 
     def test_ignores_paused_encounter(self) -> None:
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            pace_mode=PaceMode.TIMED,
+        encounter = make_fight(
+            pcs=0,
             is_paused=True,
             pace_timer_minutes=10,
             round_started_at=timezone.now() - timedelta(minutes=15),
-            round_number=1,
-        )
-        CombatOpponentFactory(encounter=encounter)
+        ).encounter
 
         resolved = check_and_resolve_timed_encounters()
 

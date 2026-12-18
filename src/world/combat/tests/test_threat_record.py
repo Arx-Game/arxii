@@ -6,10 +6,10 @@ from django.test import TestCase
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatRecordFactory,
 )
 from world.combat.models import ThreatRecord
+from world.combat.test_helpers import make_fight
 
 
 class ThreatRecordModelTests(TestCase):
@@ -36,9 +36,8 @@ class ThreatRecordModelTests(TestCase):
     def test_get_or_create_is_idempotent(self):
         from world.combat.services import get_or_create_threat_record
 
-        enc = CombatEncounterFactory()
-        opp = CombatOpponentFactory(encounter=enc)
-        part = CombatParticipantFactory(encounter=enc)
+        fight = make_fight()
+        enc, opp, part = fight.encounter, fight.opponent, fight.participant
         record = get_or_create_threat_record(enc, opp, part)
         record.threat_value = 50
         record.save()
@@ -49,9 +48,8 @@ class ThreatRecordModelTests(TestCase):
     def test_accumulate_threat_increments(self):
         from world.combat.services import accumulate_threat
 
-        enc = CombatEncounterFactory()
-        opp = CombatOpponentFactory(encounter=enc)
-        part = CombatParticipantFactory(encounter=enc)
+        fight = make_fight()
+        enc, opp, part = fight.encounter, fight.opponent, fight.participant
         accumulate_threat(enc, opp, part, 30)
         accumulate_threat(enc, opp, part, 15)
         record = ThreatRecord.objects.get(encounter=enc, opponent=opp, participant=part)
@@ -64,9 +62,8 @@ class ThreatAccumulationFromDamageTests(TestCase):
     def test_damage_dealt_increments_threat(self):
         from world.combat.services import apply_damage_to_opponent
 
-        enc = CombatEncounterFactory()
-        opp = CombatOpponentFactory(encounter=enc, max_health=100, health=100, soak_value=0)
-        part = CombatParticipantFactory(encounter=enc)
+        fight = make_fight(opponent_fields={"max_health": 100, "health": 100, "soak_value": 0})
+        enc, opp, part = fight.encounter, fight.opponent, fight.participant
         apply_damage_to_opponent(opp, 20, source_sheet=part.character_sheet)
         record = ThreatRecord.objects.get(encounter=enc, opponent=opp, participant=part)
         self.assertEqual(record.threat_value, 20)

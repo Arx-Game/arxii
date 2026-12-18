@@ -14,7 +14,6 @@ from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import CombatManeuver, ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
@@ -26,10 +25,10 @@ from world.combat.models import DramaticSurgeRecord, ThreatRecord
 from world.combat.services import _resolve_taunt, declare_taunt
 from world.combat.social_combat_content import ensure_social_combat_content
 from world.combat.surge_rolls import surge_roll_for_participant
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
-from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
@@ -43,15 +42,9 @@ class PlayerTauntTestCase(TestCase):
     def setUpTestData(cls) -> None:
         ensure_social_combat_content()
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
-        cls.encounter = CombatEncounterFactory(
-            escalation_curve=cls.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        cls.taunter = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
-        cls.target = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(pcs=2, opponents=0, pc_health=None, escalation_curve=cls.curve)
+        cls.encounter = fight.encounter
+        cls.taunter, cls.target = fight.participants
         cls.target_character = cls.target.character_sheet.character
         begin_engagement(cls.target_character, EngagementType.COMBAT, source=cls.encounter)
         cls.composure = CheckTypeFactory(name="Taunt Composure")
