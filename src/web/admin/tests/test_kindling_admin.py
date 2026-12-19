@@ -6,6 +6,7 @@ from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
 from web.admin.tests.support import form_data
+from world.checks.constants import ModifierSize
 from world.covenants.perks.constants import Situation
 from world.magic.factories import (
     AffinityFactory,
@@ -202,6 +203,25 @@ class KindlingAdminPagesTests(TestCase):
         self.assertFalse(
             KindlingSituation.objects.filter(resonance=None, for_affinity=None).exists()
         )
+
+    @tag("regression")
+    def test_staff_set_a_strengths_size_on_the_config_page(self) -> None:
+        """Regression for #5424. A strength's size makes its lift a share of a level, and the
+        cast reads it, but the page had no column for it, so no staff member could set one."""
+        self.client.force_login(self.staff)
+        url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
+        response = self.client.get(url)
+        tiers = response.context["inline_admin_formsets"][0].formset
+        self.assertIn("size", tiers.forms[0].fields)
+        data = form_data(response)
+        data["kindledstrengthtier-1-size"] = str(ModifierSize.MODERATE.value)
+        data["_save"] = "Save"
+
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 302)
+        sizes = dict(KindledStrengthTier.objects.values_list("rank", "size"))
+        self.assertEqual(sizes, {1: None, 2: ModifierSize.MODERATE, 3: None})
 
     @tag("regression")
     def test_an_unchanged_save_of_the_config_page_is_accepted(self) -> None:
