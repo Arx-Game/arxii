@@ -8084,7 +8084,8 @@ Unified modifier system — categories, types, sources, and per-character modifi
     `world.seeds.modifier_values.taper_kinds_by_lane`), the tier-keyed award tables, config
     singletons, kindling situations, risk calibrations, stat definitions, properties, the Feelings
     and Elemental properties, three magic skills and their bonus rows, substances and their
-    relations, a major gift for each substance (found by substance), Fury tiers, three damage types,
+    relations, a major gift for each substance (found by substance), Fury tiers, the Fury config
+    singleton (made naming Berserk when absent), three damage types,
     mission themes), `FillSpec` (fill a column that is null or blank: affinity skills, gift
     substances, resonance feelings, Path arena, the Kindling, Fury and Quirk config conditions) and
     `LinkSpec` (add a many-to-many link the row lacks: feelings on conditions, a Path's stats up to

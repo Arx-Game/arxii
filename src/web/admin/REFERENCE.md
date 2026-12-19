@@ -2163,7 +2163,8 @@ opponent tier templates, capability types, modifier tapers, award tables, kindli
 risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`), and no longer do the
 by-name wiring the authoring guide asks for: the feelings and their conditions, the three magic
 skills, substances and their gifts, resonance feelings, Abyssal kindling, Path arenas and stats,
-Fury tiers, the Berserk and Dismay conditions, three damage types and six mission themes.
+Fury tiers, the Fury config row (made naming Berserk when absent, only filled when it exists),
+the Berserk and Dismay conditions, three damage types and six mission themes.
 
 - **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
   (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,

@@ -682,6 +682,47 @@ class AfterThePress(AfterOnePress):
         self.press()
         self.assertEqual(QuirkConfig.objects.get(pk=1).dismay_condition, dismay)
 
+    def test_a_fury_config_that_exists_is_not_rewritten(
+        self,
+    ) -> None:
+        config = FuryConfig.objects.get(pk=1)
+        self.assertEqual(config.berserk_condition.name, "Berserk")
+        # Staff change a number and point Berserk at another condition: the press leaves both.
+        config.default_berserk_duration_rounds = 9
+        config.berserk_condition = ConditionTemplate.objects.get(name="Angry")
+        config.save()
+
+        self.press()
+
+        config = FuryConfig.objects.get(pk=1)
+        self.assertEqual(
+            (config.default_berserk_duration_rounds, config.berserk_condition.name), (9, "Angry")
+        )
+
+    def test_a_fury_config_that_production_lacks_is_created_naming_berserk(self) -> None:
+        FuryConfig.objects.get(pk=1).delete()
+        listed = [r for r in missing_default_rows() if r.spec.model is FuryConfig]
+        self.assertEqual([(r.action, bool(r.blocked_by)) for r in listed], [("Create", False)])
+
+        self.press()
+        created = FuryConfig.objects.get(pk=1)
+        self.assertEqual(created.berserk_condition.name, "Berserk")
+        self.assertEqual(created.default_berserk_duration_rounds, 3)
+
+        self.assertEqual([r for r in missing_default_rows() if r.spec.model is FuryConfig], [])
+
+    def test_a_missing_fury_config_waits_while_there_is_no_berserk_condition(self) -> None:
+        FuryConfig.objects.get(pk=1).delete()
+        ConditionTemplate.objects.get(name="Berserk").delete()
+
+        (waiting,) = [
+            r for r in missing_default_rows() if r.spec.model is FuryConfig and r.action == "Create"
+        ]
+
+        self.assertEqual(waiting.blocked_by, "needs the condition template Berserk row first")
+        self.press()
+        self.assertFalse(FuryConfig.objects.exists())
+
     def test_a_filled_column_an_existing_link_and_a_renamed_row_stay_as_they_are(self) -> None:
         fera = Resonance.objects.get(pk=self.fera_pk)
         self.assertEqual(fera.feeling.name, "tempted by staff")

@@ -979,16 +979,25 @@ def _fury_dismay_and_damage() -> list[DefaultSpec]:
         )
         for depth, surrendered, difficulty, berserk in _FURY_TIERS
     ]
+    berserk = Relation("berserk_condition", ConditionTemplate, {"name": BERSERK_SEED_TEMPLATE_NAME})
     specs += [
+        # Production has no Fury config row. A new one takes the model's defaults and names
+        # Berserk; one that exists is only ever filled, below.
+        RowSpec(
+            group=group,
+            label=f"Fury config: Berserk condition {BERSERK_SEED_TEMPLATE_NAME}",
+            model=FuryConfig,
+            lookup={"pk": 1},
+            fields={"pk": 1},
+            relations=(berserk,),
+        ),
         FillSpec(
             group=group,
             label=f"Fury config Berserk condition: {BERSERK_SEED_TEMPLATE_NAME}",
             model=FuryConfig,
             lookup={"pk": 1},
             column="berserk_condition",
-            target=Relation(
-                "berserk_condition", ConditionTemplate, {"name": BERSERK_SEED_TEMPLATE_NAME}
-            ),
+            target=berserk,
         ),
         FillSpec(
             group=group,
