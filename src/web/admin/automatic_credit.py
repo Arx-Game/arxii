@@ -22,6 +22,8 @@ check ``web_admin.E001`` fails an admin or inline that names a credit field.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from django.contrib import messages
@@ -115,15 +117,33 @@ def stamp_if_uncredited(row: CreditedContent, contributor: ContentContributor) -
         row.reviewed_on = today
 
 
-def _credit_of(row: CreditedContent) -> dict[str, Any]:
+@dataclass(frozen=True)
+class RowCredit:
     """What the History page says about one row's credit."""
-    return {
-        "name": str(row),
-        "written_by": row.written_by,
-        "written_on": row.written_on,
-        "reviewed_by": row.reviewed_by,
-        "reviewed_on": row.reviewed_on,
-    }
+
+    name: str
+    written_by: ContentContributor | None
+    written_on: date | None
+    reviewed_by: ContentContributor | None
+    reviewed_on: date | None
+
+
+@dataclass(frozen=True)
+class InlineCredit:
+    """The credit of one inline's rows under the row whose History page is open."""
+
+    heading: str
+    rows: list[RowCredit]
+
+
+def _credit_of(row: CreditedContent) -> RowCredit:
+    return RowCredit(
+        name=str(row),
+        written_by=row.written_by,
+        written_on=row.written_on,
+        reviewed_by=row.reviewed_by,
+        reviewed_on=row.reviewed_on,
+    )
 
 
 class AutomaticCreditMixin:
@@ -200,7 +220,7 @@ class AutomaticCreditMixin:
         name = f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_{page}"
         return reverse(name, args=[quote(obj.pk)])
 
-    def _inline_credit(self, request: HttpRequest, obj: Model) -> list[dict[str, Any]]:
+    def _inline_credit(self, request: HttpRequest, obj: Model) -> list[InlineCredit]:
         """Each credited inline's rows under ``obj``, with who wrote and reviewed each."""
         blocks = []
         for inline in self.get_inline_instances(request, obj):
@@ -216,10 +236,10 @@ class AutomaticCreditMixin:
             )
             if rows:
                 blocks.append(
-                    {
-                        "heading": inline.verbose_name_plural,
-                        "rows": [_credit_of(row) for row in rows],
-                    }
+                    InlineCredit(
+                        heading=str(inline.verbose_name_plural),
+                        rows=[_credit_of(row) for row in rows],
+                    )
                 )
         return blocks
 
