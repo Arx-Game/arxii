@@ -1549,6 +1549,29 @@ def _probe_lever_rows() -> ProbeResult:
     )
 
 
+def _probe_default_rows() -> ProbeResult:
+    """Every default row the code reads has its row (#5607).
+
+    Consumer: each reader of the rows in `world/seeds/default_rows.py DEFAULT_ROWS`, a row
+    found by a name, key or tier the code names. A missing one makes its reader fall back,
+    read 0 or refuse. The page this links to creates the missing rows and never changes one
+    that exists.
+    """
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.seeds.default_rows import missing_default_rows  # noqa: PLC0415
+
+    missing = tuple(f"{row.spec.group} / {row.spec.label}" for row in missing_default_rows())
+    if not missing:
+        return ProbeResult(present=True)
+    return ProbeResult(
+        present=False,
+        missing=missing,
+        detail=f"{len(missing)} default row(s) are missing.",
+        admin_url=reverse("admin_default_rows"),
+    )
+
+
 def _probe_fury_degree_shares() -> ProbeResult:
     """Every CheckOutcome tier that needs one must have a FuryDegreeShare row (#4738).
 
@@ -7235,6 +7258,19 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_lever_rows),
             admin_model="ModifierTarget",
+        ),
+        ContentDependency(
+            key="default-rows",
+            label="Default rows the code reads",
+            tier=DependencyTier.TUNING,
+            consumer="world/seeds/default_rows.py DEFAULT_ROWS",
+            consequence=(
+                "A row the code finds by name, key or tier is absent, so its reader falls back, "
+                "reads 0 or refuses. The linked page creates the missing rows and leaves every "
+                "row that exists as it is."
+            ),
+            probe=CustomProbe(fn=_probe_default_rows),
+            admin_model="CheckOutcome",
         ),
         ContentDependency(
             key="dismay-condition",

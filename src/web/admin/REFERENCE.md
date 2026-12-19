@@ -2156,6 +2156,28 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
   links to the page.
 - **Tests** - `tests/test_lever_rows.py`.
 
+## Default rows page (#5607)
+
+**Purpose:** staff no longer type the rows the code finds by name, key or tier (check outcomes,
+opponent tier templates, capability types, modifier tapers, award tables, kindling situations,
+risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`).
+
+- **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
+  (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,
+  which links `forms.css` itself). A GET lists each missing row under its group and writes nothing.
+  A POST creates them through `world.seeds.default_rows.create_missing_default_rows`. A
+  non-superuser gets 403.
+- **Rule** - create only. A row is found by its natural key, with the case of its text ignored
+  ("Spectacular success" is the tier the code reads), and one that exists is never written to,
+  whatever its values; nothing is deleted. A row the model's own validation refuses, and a row
+  whose foreign key target is missing, is reported in the press's messages and skipped. Rows are credited to the operator where the model carries a credit,
+  and each press writes `LogEntry` additions.
+- **Required content** - the `default-rows` row (tuning tier) lists the missing rows and links
+  to the page.
+- **Tests** - `tests/test_default_rows.py`: one scenario built once for the tests that start
+  from an empty database and one for the tests after a press; its safety test edits every row,
+  deletes some and checks that a press leaves every edited row as it was.
+
 ## Game Tuning & Game Ops Dashboards (#1221)
 
 **Purpose:** Two superuser-only, admin-hosted HTMX dashboards linked from the Game Setup

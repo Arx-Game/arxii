@@ -47,6 +47,7 @@ from web.admin.content_session_views import (
     content_session_discard,
     content_session_pr,
 )
+from web.admin.default_rows_views import default_rows
 from web.admin.distinction_builder.paste import distinction_paste
 from web.admin.distinction_builder.views import (
     distinction_builder,
@@ -136,6 +137,7 @@ urlpatterns = [
     path("_import_execute/", import_execute, name="admin_import_execute"),
     path("_seed/", seed_confirm, name="admin_seed"),
     path("_seed_run/", seed_run, name="admin_seed_run"),
+    path("_default_rows/", default_rows, name="admin_default_rows"),
     path("_content_load/", content_load_confirm, name="admin_content_load"),
     path("_content_load_run/", content_load_run, name="admin_content_load_run"),
     path("_content_conflicts/", content_conflicts, name="admin_content_conflicts"),

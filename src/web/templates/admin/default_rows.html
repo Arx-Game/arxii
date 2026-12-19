@@ -1,0 +1,53 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {% translate 'Site administration' %}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+{% comment %}forms.css: `.submit-row` (#3667); a page off base_site links it itself.{% endcomment %}
+<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+    &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    {% if missing %}
+    {% for group, rows in groups %}
+    <div class="module">
+        <table id="missing-default-rows-{{ forloop.counter }}">
+            <caption>{{ group }} ({{ rows|length }})</caption>
+            <thead>
+                <tr><th>Row</th><th>Kind</th><th>Waiting on</th></tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <td>{{ row.spec.label }}</td>
+                    <td>{{ row.model_name }}</td>
+                    <td>{{ row.blocked_by }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endfor %}
+    {% if creatable %}
+    <form method="post">
+        {% csrf_token %}
+        <div class="submit-row">
+            <input type="submit" class="default" value="Create {{ creatable }} default row{{ creatable|pluralize }}">
+        </div>
+    </form>
+    {% endif %}
+    {% else %}
+    <p id="no-missing-default-rows">Every default row exists.</p>
+    {% endif %}
+</div>
+{% endblock %}

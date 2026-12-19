@@ -8076,6 +8076,17 @@ Unified modifier system — categories, types, sources, and per-character modifi
     condition's build rate, penalty and fade rate targets; the Condition template list's
     "Create card levers" action). Create only, credited to the operator. Required content row
     `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
+  - `world/seeds/default_rows.py` (#5607) — `missing_default_rows() -> list[MissingDefaultRow]`,
+    `create_missing_default_rows(*, written_by=None) -> DefaultRowsCreated`, over the one list
+    `DEFAULT_ROWS` of `RowSpec`s (check outcomes, opponent tier templates, capability types, modifier
+    tapers (the lane and kinds rule is `world.seeds.modifier_values.taper_kinds_by_lane`), the tier-keyed award tables, two config singletons, kindling situations, risk
+    calibrations, stat definitions, the Physical property category and two durable properties).
+    A row is found by its natural key, text compared with its case ignored (a kindling situation by
+    its situation and affinity); one that exists is never written to, and a press creates the
+    rest in one transaction, validated, credited to the operator and logged. The superuser page
+    "Create the missing default rows" is `admin_default_rows` (`web/admin/default_rows_views.py`);
+    Required content row `default-rows`. Beside it, `ensure_canonical_check_outcome` and the other
+    `ensure_*` helpers correct a drifted row, so this writer never calls them
   - `ensure_aspect_target(aspect) -> ModifierTarget | None` (#4827) — the aspect-category target
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
