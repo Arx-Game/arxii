@@ -1550,18 +1550,24 @@ def _probe_lever_rows() -> ProbeResult:
 
 
 def _probe_default_rows() -> ProbeResult:
-    """Every default row the code reads has its row (#5607).
+    """Every default row the code reads has its row (#5607, #5609).
 
     Consumer: each reader of the rows in `world/seeds/default_rows.py DEFAULT_ROWS`, a row
     found by a name, key or tier the code names. A missing one makes its reader fall back,
-    read 0 or refuse. The page this links to creates the missing rows and never changes one
-    that exists.
+    read 0 or refuse. The page this links to creates the missing rows, fills blank columns
+    and adds missing links, and never changes a value that is filled in. A fill or link that
+    waits on content staff have not written (a condition not authored yet) is not listed:
+    the page names it, and the next press does it once the row exists.
     """
     from django.urls import reverse  # noqa: PLC0415
 
     from world.seeds.default_rows import missing_default_rows  # noqa: PLC0415
 
-    missing = tuple(f"{row.spec.group} / {row.spec.label}" for row in missing_default_rows())
+    missing = tuple(
+        f"{row.spec.group} / {row.spec.label}"
+        for row in missing_default_rows()
+        if not row.waits_on_content
+    )
     if not missing:
         return ProbeResult(present=True)
     return ProbeResult(

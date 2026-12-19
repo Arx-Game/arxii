@@ -2156,27 +2156,45 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
   links to the page.
 - **Tests** - `tests/test_lever_rows.py`.
 
-## Default rows page (#5607)
+## Default rows page (#5607, #5609)
 
 **Purpose:** staff no longer type the rows the code finds by name, key or tier (check outcomes,
 opponent tier templates, capability types, modifier tapers, award tables, kindling situations,
-risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`).
+risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`), and no longer do the
+by-name wiring the authoring guide asks for: the feelings and their conditions, the three magic
+skills, substances and their gifts, resonance feelings, Abyssal kindling, Path arenas and stats,
+Fury tiers, the Fury config row (made naming Berserk when absent, only filled when it exists),
+the Berserk and Dismay conditions, three damage types and six mission themes.
 
 - **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
   (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,
-  which links `forms.css` itself). A GET lists each missing row under its group and writes nothing.
-  A POST creates them through `world.seeds.default_rows.create_missing_default_rows`. A
-  non-superuser gets 403.
-- **Rule** - create only. A row is found by its natural key, with the case of its text ignored
-  ("Spectacular success" is the tier the code reads), and one that exists is never written to,
-  whatever its values; nothing is deleted. A row the model's own validation refuses, and a row
-  whose foreign key target is missing, is reported in the press's messages and skipped. Rows are credited to the operator where the model carries a credit,
-  and each press writes `LogEntry` additions.
+  which links `forms.css` itself). A GET lists each pending write under its group with a
+  "Change" column (`Create`, `Fill blank` or `Add link`) and writes nothing. A POST does them
+  through `world.seeds.default_rows.create_missing_default_rows`. A non-superuser gets 403.
+- **Three kinds of write, one spec each** - `RowSpec` creates a missing row, `FillSpec` fills one
+  column of a row that exists while it is null or blank, and `LinkSpec` adds one many-to-many link
+  the row lacks. A Path takes a stat link only while it holds fewer stats than its stage number,
+  as the Path admin form allows, and a link drops the caches the row keeps (`on_link`).
+- **Rule** - a row is found by its natural key, with the case of its text ignored ("Spectacular
+  success" is the tier the code reads). The press never changes a value that is filled in, never
+  removes a link and never deletes. A row staff deleted on purpose comes back, and so does a link.
+  The one write beside a created row is `is_styleable` on the bonus row a new skill makes
+  (`ensure_skill_target`), and only on a row the press itself created. A Gift is found by the
+  substance it holds, never by name, so a gift the owner renamed does not bring its old name back.
+  Required text is `PLACEHOLDER`, text that may be blank stays blank, and no prose is written.
+- **Blocked** - a write whose row or target is missing is listed with what it waits on and
+  skipped (a feeling's link to a condition not written yet, a Dismay fill with no Dismay). It is
+  not an error: the next press does it. A row the model's own validation refuses is reported and
+  skipped; a fill that is refused leaves the row as it was.
+- **After a press** - the page says how many rows it created, fields it filled and links it
+  added, by group. Each created row is a `LogEntry` addition; each filled column and added link
+  is a `LogEntry` change on the row. Created rows are credited to the operator where the model
+  carries a credit; a filled row keeps its own credit.
 - **Required content** - the `default-rows` row (tuning tier) lists the missing rows and links
-  to the page.
-- **Tests** - `tests/test_default_rows.py`: one scenario built once for the tests that start
-  from an empty database and one for the tests after a press; its safety test edits every row,
-  deletes some and checks that a press leaves every edited row as it was.
+  to the page. A fill or link waiting on content staff have not written is left off it.
+- **Tests** - `tests/test_default_rows.py`: one scenario of what staff authored before the press,
+  one after a press; its safety test edits every created row, deletes some and checks that a
+  press changes nothing but a column that was blank.
 
 ## Game Tuning & Game Ops Dashboards (#1221)
 
