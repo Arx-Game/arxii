@@ -183,9 +183,39 @@ admin for an `arxii` model at ready(), beside the other registry-wide extras. Dj
 then swaps the change form's "Save and add another" for **"Save as new"**: the form is
 posted as it stands, inlines included, and a new row is made from it, so entering rows
 that differ by one field is "change the field, Save as new" (Arx I had it on). The add
-form keeps "Save and add another". An admin whose `has_add_permission` is False never
-shows the button; Evennia's and Django's own admins keep their defaults. Tests:
-`tests/test_save_as_new.py`.
+form keeps "Save and add another" (next section). An admin whose `has_add_permission`
+is False never shows the button; Evennia's and Django's own admins keep their defaults.
+Tests: `tests/test_save_as_new.py`.
+
+
+### Save and add another keeps the saved row's values (#5594)
+
+Previously "Save and add another" on an add form saved the row and opened an empty add
+form, so a run of similar rows that starts on the add form was typed out in full each
+time. Now it opens the add form again holding the saved row's values, with one filled-in
+row for each row the saved row's inlines hold, so the next row is "change the field,
+save".
+
+`web/admin/add_another.py:AddAnotherKeepsFieldsMixin`, which `ArxAdminSite.register`
+puts first in the MRO of every admin for an `arxii` model (the set "Save as new"
+covers) through `web.admin.with_mixin_first`, the one helper that also builds the
+refused-save restore and credit defaults admins:
+
+- `response_add` adds `?_copy_of=<pk of the saved row>` to the button's redirect.
+- `get_changeform_initial_data` fills the form from that row (`model_to_dict`), and
+  `get_formsets_with_inlines` gives each inline one extra form per row under it, on a
+  GET only. The post that follows is an ordinary add: no row is bound to an existing
+  one, so nothing saved before is touched.
+- A row the viewer may not view or change, and a `_copy_of` that names no row, open an
+  empty form. The "Add" links never carry the parameter.
+
+What is and is not carried: every editable model field on the form, the credit fields
+included (as "Save as new" carries them); a unique field comes back filled in and
+Django refuses the save until it is changed. Not carried: a form field that is not a
+model field, a read-only field, and the rows of a generic inline (one tied to its
+parent by content type; no admin page uses one today). An inline row whose every
+value equals the model's defaults is not saved, which is Django's rule for any add
+form. Tests: `tests/test_add_another_keeps_fields.py`.
 
 
 ### Load Conflict Resolution (#3017)

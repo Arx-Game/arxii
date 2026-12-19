@@ -24,6 +24,7 @@ from django.forms import BaseFormSet, Field
 from django.http import HttpRequest
 from django.utils import timezone
 
+from web.admin import with_mixin_first
 from world.contributors.models import CreditedContent
 
 _WRITER_FIELDS = ("written_by", "reviewed_by")
@@ -81,17 +82,7 @@ class CreditDefaultsMixin:
 
 def with_credit_defaults(model: type[Model], admin_class: type[ModelAdmin]) -> type[ModelAdmin]:
     """``admin_class`` with ``CreditDefaultsMixin`` first, when it can add credited rows."""
-    if issubclass(admin_class, CreditDefaultsMixin):
-        return admin_class
     inline_models = [inline.model for inline in admin_class.inlines]
     if not any(_is_credited(m) for m in [model, *inline_models]):
         return admin_class
-    return type(
-        admin_class.__name__,
-        (CreditDefaultsMixin, admin_class),
-        {
-            "__module__": admin_class.__module__,
-            "__qualname__": admin_class.__qualname__,
-            "__doc__": admin_class.__doc__,
-        },
-    )
+    return with_mixin_first(CreditDefaultsMixin, admin_class)

@@ -34,6 +34,7 @@ from django.template.response import TemplateResponse
 from evennia.utils.idmapper.models import SharedMemoryModel
 
 from core.identity_map import CacheGuard
+from web.admin import with_mixin_first
 
 
 def flush_refused_instances(*bound: BaseModelForm | BaseModelFormSet | SharedMemoryModel) -> None:
@@ -194,16 +195,6 @@ def with_refused_save_restore(
     First in the MRO so an admin's own ``changeform_view``, ``render_change_form`` or
     ``changelist_view`` runs inside the guard and cannot skip it.
     """
-    if issubclass(admin_class, RefusedSaveRestoreMixin) or not edits_shared_rows(
-        model, admin_class
-    ):
+    if not edits_shared_rows(model, admin_class):
         return admin_class
-    return type(
-        admin_class.__name__,
-        (RefusedSaveRestoreMixin, admin_class),
-        {
-            "__module__": admin_class.__module__,
-            "__qualname__": admin_class.__qualname__,
-            "__doc__": admin_class.__doc__,
-        },
-    )
+    return with_mixin_first(RefusedSaveRestoreMixin, admin_class)
