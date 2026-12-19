@@ -611,10 +611,9 @@ class GMInviteClaimSerializer(serializers.Serializer):
         except PlayerData.DoesNotExist:
             player_data = None
         if player_data is not None:
-            character = invite.roster_entry.character_sheet.character
             existing = RosterApplication.objects.filter(
                 player_data=player_data,
-                character=character,
+                character=invite.roster_entry.character_sheet,
             ).first()
             if existing is not None and existing.status != ApplicationStatus.PENDING:
                 msg = (
