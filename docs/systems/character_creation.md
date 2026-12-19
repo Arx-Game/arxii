@@ -211,7 +211,7 @@ obligation, tradition codex, aura and Glimpse, aura recompute and affinity nudge
 and fatigue pools, resonance codex (#5123: the aura row, then the settled
 shares and the seeded starting resonance, `_seed_resonances`). It makes no anima ritual
 (#5394): no `Ritual`, `RitualCheckConfig` or ritual knowledge row is written, and the
-character defines her ritual after creation (#5210). `MagicPicks` carries no `anima_stat`,
+character creates her ritual after creation, from the sheet's Magic tab (#5210). `MagicPicks` carries no `anima_stat`,
 `anima_skill` or `ritual_name` any more. `finalize_magic_data` builds the picks
 from the draft and passes its draft-only steps as `MagicHooks`; staff edit mode calls
 `validate_staff_magic` (the stage's structural rules, without costs) first, and Grant magic
@@ -1074,8 +1074,8 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   `tie_creation_facets`. Finalize still seeds the new character's Motif with the lead
   resonance (`seed_motif_from_gift_resonance`) and ties no facets, and
   `creation_personalization_options` offers no perk that has a `required_facet`. A player
-  writes the motif and ties facets on the sheet's Magic tab; what leads a new character
-  there is #5210.
+  writes the motif and ties facets on the sheet's Magic tab. Nothing leads a new character
+  there yet (#5210 left the motif out by ruling).
 
 ### Application Workflow (Player)
 - `POST /api/character-creation/drafts/{id}/submit/` - Submit for review

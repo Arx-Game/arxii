@@ -1,7 +1,10 @@
 /**
- * AnimaRitualEditDialog — Dialog for editing a player's anima ritual.
+ * AnimaRitualEditDialog — Dialog for editing a player's anima ritual, or creating her first.
  *
- * Submits via PATCH to /api/magic/rituals/{id}/ (usePatchRitual). The Anima Check is
+ * With a ritual it submits via PATCH to /api/magic/rituals/{id}/ (usePatchRitual). With
+ * `ritual={null}` it creates the character's first anima ritual for free, once, via POST
+ * /api/magic/anima-ritual/define/ (useDefineAnimaRitual, #5210): the name, description,
+ * statistic, skill and the two resonance picks, all in one form. The Anima Check is
  * two dropdowns, a statistic and a skill, listed by name from the same endpoints
  * character creation reads (useStatDefinitions, useSkills). Magic skills are not
  * offered: a magical roll adds those itself, and the server refuses one (#5222).
@@ -23,7 +26,12 @@ import { MAGIC_SKILL_CATEGORY } from '@/character-creation/constants';
 import { useSkills, useStatDefinitions } from '@/character-creation/queries';
 import { capitalize } from '@/character-creation/utils';
 import { extractErrorMessage } from '@/lib/errors';
-import { useAnimaRitualChoices, usePatchRitual, useSetUpAnimaRitual } from '@/rituals/queries';
+import {
+  useAnimaRitualChoices,
+  useDefineAnimaRitual,
+  usePatchRitual,
+  useSetUpAnimaRitual,
+} from '@/rituals/queries';
 import type { RitualWithSchema } from '@/rituals/types';
 import { AnimaRitualAttuneDialog } from './AnimaRitualAttuneDialog';
 import { AnimaRitualPillPicker } from './AnimaRitualPillPicker';
@@ -34,7 +42,8 @@ import { affinityInkClass } from './affinityInk';
 // ---------------------------------------------------------------------------
 
 export interface AnimaRitualEditDialogProps {
-  ritual: RitualWithSchema;
+  /** The ritual to edit, or null to create the character's first one (#5210). */
+  ritual: RitualWithSchema | null;
   /** The character whose ritual this is; the resonance picks are read and written for her. */
   characterSheetId: number;
   open: boolean;
@@ -60,20 +69,20 @@ interface FormState {
 }
 
 /** What the ritual's own check config carries; the payload types it as an open object. */
-function readCheckConfig(ritual: RitualWithSchema): Record<string, unknown> {
-  return ritual.check_config ?? {};
+function readCheckConfig(ritual: RitualWithSchema | null): Record<string, unknown> {
+  return ritual?.check_config ?? {};
 }
 
 function idText(value: unknown): string {
   return typeof value === 'number' ? String(value) : '';
 }
 
-function initFormState(ritual: RitualWithSchema): FormState {
+function initFormState(ritual: RitualWithSchema | null): FormState {
   const config = readCheckConfig(ritual);
   return {
-    name: ritual.name ?? '',
-    description: ritual.description ?? '',
-    narrative_prose: ritual.narrative_prose ?? '',
+    name: ritual?.name ?? '',
+    description: ritual?.description ?? '',
+    narrative_prose: ritual?.narrative_prose ?? '',
     stat_id: idText(config.stat),
     skill_id: idText(config.skill),
     specialization_id: idText(config.specialization_id),
@@ -90,8 +99,11 @@ function selectable(rows: { id: number }[] | undefined, id: string): boolean {
   return (rows ?? []).some((row) => String(row.id) === id);
 }
 
-function isValid(form: FormState): boolean {
-  return form.name.trim().length > 0;
+function isValid(form: FormState, creating: boolean): boolean {
+  if (form.name.trim().length === 0) return false;
+  if (!creating) return true;
+  // A new ritual needs all four; the server refuses a blank description.
+  return form.description.trim().length > 0 && form.stat_id !== '' && form.skill_id !== '';
 }
 
 // ---------------------------------------------------------------------------
@@ -221,9 +233,16 @@ export function AnimaRitualEditDialog({
   onOpenChange,
   onSuccess,
 }: AnimaRitualEditDialogProps) {
+  const creating = ritual === null;
   const [form, setForm] = useState<FormState>(() => initFormState(ritual));
+  // The two resonance picks, chosen in the form itself when creating.
+  const [primalId, setPrimalId] = useState<number | null>(null);
+  const [outwardId, setOutwardId] = useState<number | null | undefined>(undefined);
 
   const patchMutation = usePatchRitual();
+  const defineMutation = useDefineAnimaRitual();
+  const mutation = creating ? defineMutation : patchMutation;
+  const { data: choices } = useAnimaRitualChoices(characterSheetId);
   const { data: statDefinitions } = useStatDefinitions();
   const { data: skills } = useSkills();
 
@@ -235,7 +254,10 @@ export function AnimaRitualEditDialog({
 
   function resetForm() {
     setForm(initFormState(ritual));
+    setPrimalId(null);
+    setOutwardId(undefined);
     patchMutation.reset();
+    defineMutation.reset();
   }
 
   function handleOpenChange(next: boolean) {
@@ -254,6 +276,28 @@ export function AnimaRitualEditDialog({
     const skillId = parseInt(form.skill_id, 10);
     const difficulty = parseInt(form.target_difficulty_level, 10);
     const specializationId = form.specialization_id ? parseInt(form.specialization_id, 10) : null;
+    const done = {
+      onSuccess: () => {
+        handleOpenChange(false);
+        onSuccess?.();
+      },
+    };
+
+    if (ritual === null) {
+      defineMutation.mutate(
+        {
+          character_sheet_id: characterSheetId,
+          name: form.name.trim(),
+          description: form.description.trim(),
+          stat_id: statId,
+          skill_id: skillId,
+          primal_resonance_id: primalId,
+          outward_resonance_id: outwardId ?? null,
+        },
+        done
+      );
+      return;
+    }
 
     patchMutation.mutate(
       {
@@ -270,18 +314,20 @@ export function AnimaRitualEditDialog({
           },
         },
       },
-      {
-        onSuccess: () => {
-          handleOpenChange(false);
-          onSuccess?.();
-        },
-      }
+      done
     );
   }
 
-  const canSubmit = isValid(form) && !patchMutation.isPending;
-  const errorMessage = patchMutation.isError
-    ? extractErrorMessage(patchMutation.error, 'Failed to update ritual')
+  const pending = mutation.isPending;
+  const idleLabel = creating ? 'Create' : 'Save';
+  const busyLabel = creating ? 'Creating…' : 'Saving…';
+  const submitLabel = pending ? busyLabel : idleLabel;
+  const canSubmit = isValid(form, creating) && !pending;
+  const errorMessage = mutation.isError
+    ? extractErrorMessage(
+        mutation.error,
+        creating ? 'Failed to create the ritual' : 'Failed to update ritual'
+      )
     : null;
 
   return (
@@ -289,7 +335,7 @@ export function AnimaRitualEditDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Edit Anima Ritual</DialogTitle>
+            <DialogTitle>{creating ? 'Create Anima Ritual' : 'Edit Anima Ritual'}</DialogTitle>
             <DialogDescription>
               Customise your personal anima ritual. All fields marked * are required.
             </DialogDescription>
@@ -306,7 +352,33 @@ export function AnimaRitualEditDialog({
           )}
 
           <div className="mt-4 space-y-4">
-            <AnimaRitualResonances characterSheetId={characterSheetId} />
+            {creating ? (
+              choices && (
+                <div className="flex flex-wrap gap-4" data-testid="anima-ritual-create-pickers">
+                  <AnimaRitualPillPicker
+                    label="What you feel when you perform it"
+                    hint="Primal resonances you hold"
+                    resonances={choices.primal}
+                    selectedId={primalId}
+                    onSelect={setPrimalId}
+                    disabled={pending}
+                    testId="create-primal-picker"
+                  />
+                  <AnimaRitualPillPicker
+                    label="What it does to the other person"
+                    hint="Celestial and Abyssal resonances you hold"
+                    resonances={choices.outward}
+                    selectedId={outwardId}
+                    onSelect={setOutwardId}
+                    allowNone
+                    disabled={pending}
+                    testId="create-outward-picker"
+                  />
+                </div>
+              )
+            ) : (
+              <AnimaRitualResonances characterSheetId={characterSheetId} />
+            )}
 
             {/* Name */}
             <div>
@@ -318,7 +390,7 @@ export function AnimaRitualEditDialog({
                 type="text"
                 value={form.name}
                 onChange={(e) => handleChange('name', e.target.value)}
-                disabled={patchMutation.isPending}
+                disabled={pending}
                 data-testid="field-name"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 required
@@ -328,13 +400,13 @@ export function AnimaRitualEditDialog({
             {/* Description */}
             <div>
               <label htmlFor="anima-ritual-description" className="mb-1 block text-sm font-medium">
-                Description
+                {creating ? 'Description *' : 'Description'}
               </label>
               <textarea
                 id="anima-ritual-description"
                 value={form.description}
                 onChange={(e) => handleChange('description', e.target.value)}
-                disabled={patchMutation.isPending}
+                disabled={pending}
                 data-testid="field-description"
                 rows={2}
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -342,34 +414,36 @@ export function AnimaRitualEditDialog({
             </div>
 
             {/* Narrative prose */}
-            <div>
-              <label
-                htmlFor="anima-ritual-narrative-prose"
-                className="mb-1 block text-sm font-medium"
-              >
-                Narrative Prose
-              </label>
-              <textarea
-                id="anima-ritual-narrative-prose"
-                value={form.narrative_prose}
-                onChange={(e) => handleChange('narrative_prose', e.target.value)}
-                disabled={patchMutation.isPending}
-                data-testid="field-narrative-prose"
-                rows={3}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
+            {!creating && (
+              <div>
+                <label
+                  htmlFor="anima-ritual-narrative-prose"
+                  className="mb-1 block text-sm font-medium"
+                >
+                  Narrative Prose
+                </label>
+                <textarea
+                  id="anima-ritual-narrative-prose"
+                  value={form.narrative_prose}
+                  onChange={(e) => handleChange('narrative_prose', e.target.value)}
+                  disabled={pending}
+                  data-testid="field-narrative-prose"
+                  rows={3}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+            )}
 
             {/* Statistic */}
             <div>
               <label htmlFor="anima-ritual-stat" className="mb-1 block text-sm font-medium">
-                Statistic
+                {creating ? 'Statistic *' : 'Statistic'}
               </label>
               <select
                 id="anima-ritual-stat"
                 value={selectable(statDefinitions, form.stat_id) ? form.stat_id : ''}
                 onChange={(e) => handleChange('stat_id', e.target.value)}
-                disabled={patchMutation.isPending}
+                disabled={pending}
                 data-testid="field-stat"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
@@ -389,13 +463,13 @@ export function AnimaRitualEditDialog({
             {/* Skill */}
             <div>
               <label htmlFor="anima-ritual-skill" className="mb-1 block text-sm font-medium">
-                Skill
+                {creating ? 'Skill *' : 'Skill'}
               </label>
               <select
                 id="anima-ritual-skill"
                 value={selectable(pickableSkills, form.skill_id) ? form.skill_id : ''}
                 onChange={(e) => handleChange('skill_id', e.target.value)}
-                disabled={patchMutation.isPending}
+                disabled={pending}
                 data-testid="field-skill"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
@@ -412,46 +486,52 @@ export function AnimaRitualEditDialog({
               </select>
             </div>
 
-            {/* Specialization (optional FK id) */}
-            <div>
-              <label
-                htmlFor="anima-ritual-specialization-id"
-                className="mb-1 block text-sm font-medium"
-              >
-                Specialization ID <span className="text-xs text-muted-foreground">(optional)</span>
-              </label>
-              <input
-                id="anima-ritual-specialization-id"
-                type="number"
-                min={1}
-                value={form.specialization_id}
-                onChange={(e) => handleChange('specialization_id', e.target.value)}
-                disabled={patchMutation.isPending}
-                data-testid="field-specialization-id"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
+            {/* Specialization and difficulty are edited once the ritual exists. */}
+            {!creating && (
+              <>
+                {/* Specialization (optional FK id) */}
+                <div>
+                  <label
+                    htmlFor="anima-ritual-specialization-id"
+                    className="mb-1 block text-sm font-medium"
+                  >
+                    Specialization ID{' '}
+                    <span className="text-xs text-muted-foreground">(optional)</span>
+                  </label>
+                  <input
+                    id="anima-ritual-specialization-id"
+                    type="number"
+                    min={1}
+                    value={form.specialization_id}
+                    onChange={(e) => handleChange('specialization_id', e.target.value)}
+                    disabled={pending}
+                    data-testid="field-specialization-id"
+                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
 
-            {/* Target difficulty */}
-            <div>
-              <label
-                htmlFor="anima-ritual-target-difficulty"
-                className="mb-1 block text-sm font-medium"
-              >
-                Target Difficulty Level
-              </label>
-              <input
-                id="anima-ritual-target-difficulty"
-                type="number"
-                min={0}
-                max={30}
-                value={form.target_difficulty_level}
-                onChange={(e) => handleChange('target_difficulty_level', e.target.value)}
-                disabled={patchMutation.isPending}
-                data-testid="field-target-difficulty"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
+                {/* Target difficulty */}
+                <div>
+                  <label
+                    htmlFor="anima-ritual-target-difficulty"
+                    className="mb-1 block text-sm font-medium"
+                  >
+                    Target Difficulty Level
+                  </label>
+                  <input
+                    id="anima-ritual-target-difficulty"
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={form.target_difficulty_level}
+                    onChange={(e) => handleChange('target_difficulty_level', e.target.value)}
+                    disabled={pending}
+                    data-testid="field-target-difficulty"
+                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           <DialogFooter className="mt-6">
@@ -459,12 +539,12 @@ export function AnimaRitualEditDialog({
               type="button"
               variant="outline"
               onClick={() => handleOpenChange(false)}
-              disabled={patchMutation.isPending}
+              disabled={pending}
             >
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit} data-testid="anima-ritual-save-button">
-              {patchMutation.isPending ? 'Saving…' : 'Save'}
+              {submitLabel}
             </Button>
           </DialogFooter>
         </form>

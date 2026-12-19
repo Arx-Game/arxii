@@ -480,7 +480,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the edit of its statistic and skill
     (`change_anima_check`, #5222: rebuilds the character's own check type so the ritual's roll follows;
     refuses a Magic skill with `AnimaCheckChangeError`; since #5394 that check is the ritual's alone and
-    no magic check reads it, and a character has no ritual until she defines one after creation, #5210),
+    no magic check reads it, and a character has no ritual until she creates one from her sheet, #5210),
     the partner's answer
     (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
     `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
@@ -1113,8 +1113,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `character_scene_action_rituals(character_id)` is the shared query.
     `provision_player_anima_ritual(...)` (`services/anima.py`) — creates a player's anima
     ritual and points `RitualCheckConfig.check_type` at her per-character check.
-    [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the
-    onboarding step that will (#5210) is not built.
+    Since #5394 creation and staff Grant magic no longer call it; `define_anima_ritual(sheet, account,
+    *, name, description, stat, skill, primal=None, outward=None)` does (#5210), the one writer of a
+    first ritual from a player's picks, behind `POST /api/magic/anima-ritual/define/`.
   - Technique morale effect (#4619, ADR-4619-A): `TechniqueMoraleEffect` (one-to-one payload
     row, `Technique.cached_morale_effect`), `TechniqueDraftMoraleEffect` (draft copy), shared
     columns and `compute_morale` on `AbstractMoraleEffect`; `MoraleEffectSpec` /
@@ -3784,7 +3785,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
 - **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
-  finalize writes no anima ritual (the character defines it after creation, #5210). The Path card
+  finalize writes no anima ritual (the character creates it from her sheet, #5210). The Path card
   names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
   Path's skill starts at 10 (`PATH_SKILL_START`; `magic_training.path_skill`, `skill_start`,
   `training_capacity`, `magic_skill_ratings`; `constants.skill_headroom`), the training pool raises it, and

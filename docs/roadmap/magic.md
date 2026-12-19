@@ -1376,10 +1376,12 @@ and the Path's skill, where it rolled the chosen stat, the chosen skill and the 
 and the Path of Tomes loses the Arcana aspect bonus the old personal check gave it.
 
 **Left open, each in its own issue:**
-- The anima ritual is defined after creation (#5210, not built). Until then a new character has
-  no ritual, daily regen is her only anima recovery (feeding, for a character with an
-  appetite), and her waiting resonance trickles are not harvested. `provision_player_anima_ritual` stays for that work and has no production caller
-  today.
+- The anima ritual is created after creation. Built (#5210): the owner of a character with no
+  ritual creates it from the sheet's Magic tab, free and once (`define_anima_ritual`,
+  `POST /api/magic/anima-ritual/define/`). Not built: the Academy step that teaches it in
+  play, with a roll that adds a side effect or a bonus and never fails (#5603). Until a
+  character creates hers, daily regen is her only anima recovery (feeding, for a character with
+  an appetite), and her waiting resonance trickles are not harvested.
 - The magic check counts no aspect: "let's not have any of the magic skills sit under these
   aspects yet" (owner, 2026-12-02). How aspects and magic skills meet is part of the subpath
   design (#5384), which also adds a stat at each stage.

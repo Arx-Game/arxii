@@ -129,6 +129,19 @@ def test_chat_approval_adds_label_once(run_approval):
     assert sum(call[:2] == ["issue", "view"] for call in calls) == 3
 
 
+def test_board_in_progress_marker_is_not_a_second_phase(run_approval):
+    """Regression for #5210.
+
+    The board automation adds ``status:in-progress`` beside the phase label; it is an
+    activity marker, not a phase, so approval still proceeds.
+    """
+    labels = [{"name": "status:spec-review"}, {"name": "status:in-progress"}]
+    current = issue(labels=labels)
+    result, calls = run_approval([current, current, approved(current)])
+    assert result.returncode == 0, result.stderr
+    assert len(writes(calls)) == 1
+
+
 def test_existing_label_needs_no_receipt_or_identity_lookup(run_approval):
     result, calls = run_approval(
         [approved(issue(number=5678))],

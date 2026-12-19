@@ -50,6 +50,7 @@ from world.magic.models import (
     CharacterAnima,
     CharacterResonance,
     ResonanceGrant,
+    Ritual,
     TrickleAccrual,
 )
 from world.magic.models.soulfray import AnimaRitualBudgetAward
@@ -62,8 +63,8 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
-from world.skills.factories import MagicSkillFactory
-from world.traits.factories import ensure_level_ladder
+from world.skills.factories import MagicSkillFactory, SkillFactory
+from world.traits.factories import StatTraitFactory, ensure_level_ladder
 from world.traits.services import ensure_canonical_check_outcome
 
 ACTION_REQUESTS = "/api/action-requests/"
@@ -416,6 +417,33 @@ class AskingThroughTheWeb(_RitualWithAPartner):
         self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.content)
         request = SceneActionRequest.objects.get(pk=created.json()["id"])
         self.assertEqual(request.snapshot_ritual, self.ritual)
+
+
+class AskingWithARitualMadeOnTheSheet(AskingThroughTheWeb):
+    """#5210: Mara made her ritual from her sheet's Magic tab, and it performs like any other.
+
+    Every test of asking through the web runs again on the ritual the create endpoint made,
+    with Hollow and Ruin chosen in the same form, in place of the one the factory built.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ritual.delete()
+        made = self.api(self.account_of(self.mara)).post(
+            "/api/magic/anima-ritual/define/",
+            {
+                "character_sheet_id": self.mara.sheet_data.pk,
+                "name": "The Lantern Vigil",
+                "description": "Mara speaks her losses to a candle and a friend.",
+                "stat_id": StatTraitFactory(name="willpower").pk,
+                "skill_id": SkillFactory(name="Ritualism").pk,
+                "primal_resonance_id": self.primal_resonance.pk,
+                "outward_resonance_id": self.resonance.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(made.status_code, status.HTTP_201_CREATED, made.content)
+        self.ritual = Ritual.objects.get(pk=made.json()["id"])
 
 
 ENDORSEMENTS = "/api/magic/anima-ritual-endorsements/"

@@ -41,6 +41,8 @@ export type AnimaRitualAttuned = components['schemas']['AnimaRitualAttuned'];
 export type AnimaRitualEndorsement = components['schemas']['AnimaRitualEndorsement'];
 export type PaginatedAnimaRitualEndorsementList =
   components['schemas']['PaginatedAnimaRitualEndorsementList'];
+export type AnimaRitualDefineBody = components['schemas']['AnimaRitualDefineRequest'];
+export type AnimaRitualDefined = components['schemas']['AnimaRitualDefined'];
 /** Both picks, each a resonance id or null (null leaves that slot empty). */
 export type AnimaRitualPicksBody = Omit<
   components['schemas']['AnimaRitualAttuneRequest'],
@@ -149,6 +151,20 @@ export async function fetchAnimaRitualChoices(
   );
   if (!res.ok) await throwApiError(res, 'Failed to load your ritual resonances');
   return res.json() as Promise<AnimaRitualChoices>;
+}
+
+/**
+ * POST /api/magic/anima-ritual/define/ - creates a first anima ritual for free, once (#5210).
+ * A refusal is a 400 whose `detail` is a plain sentence.
+ */
+export async function defineAnimaRitual(body: AnimaRitualDefineBody): Promise<AnimaRitualDefined> {
+  const res = await apiFetch(`${ANIMA_RITUAL_URL}/define/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await throwApiError(res, 'Failed to create the ritual');
+  return res.json() as Promise<AnimaRitualDefined>;
 }
 
 /** POST /api/magic/anima-ritual/set-up/ - writes both picks for free, once. */

@@ -249,6 +249,17 @@ class AnimaRitualPickError(MagicError):
         self.user_message = message
 
 
+class AnimaRitualDefineError(MagicError):
+    """A player's first anima ritual could not be created (#5210).
+
+    Every raise-site authors the sentence the player reads, so it becomes ``user_message``.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = message
+
+
 class AnimaRitualAnswerError(MagicError):
     """An answer to an anima ritual that cannot be taken (#5280).
 

@@ -61,17 +61,19 @@ a failure `ActionResult` whose `message` the web view maps to HTTP 400/403.
 **A character has no anima ritual until she defines one after creation (#5394, ADR-5394).**
 Character creation and staff Grant magic make no ritual. The magic writer's `_anima` step
 (`world.character_creation.magic_writer`) makes the `CharacterAnima` row and the fatigue pool
-and recomputes maximum anima, and nothing else. The onboarding step where a player defines her
-ritual is #5210 and is `[ABSENT]` today. `provision_player_anima_ritual` (`services/anima.py`)
-is the writer that step will call: it creates the `Ritual` row (SCENE_ACTION), its
-`RitualCheckConfig` sidecar (stat, skill, primal_resonance, outward_resonance, check_type) and
-the `CharacterRitualKnowledge` row. It is `[BUILT, NOT WIRED]`: only tests and journeys call it.
+and recomputes maximum anima, and nothing else. A player creates her first ritual from her
+sheet's Magic tab, free and once (#5210), through `define_anima_ritual` (`services/anima.py`),
+the one writer of a first ritual from a player's picks: it locks the sheet, refuses a second
+ritual, checks the stat, skill and resonance picks and calls `provision_player_anima_ritual`,
+which creates the `Ritual` row (SCENE_ACTION), its `RitualCheckConfig` sidecar (stat, skill,
+primal_resonance, outward_resonance, check_type) and the `CharacterRitualKnowledge` row. The
+Academy step that will lead a new character to it (#5603) calls `define_anima_ritual` too.
 Rules for code in this area:
 
 - Never assume a character has an anima ritual. `get_character_anima_ritual` returns None for
-  a new character, and every door refuses or shows nothing (`check_partner_ritual` refuses, the
-  picks endpoint answers 404, the persona menu hides the item, the sheet's `anima_ritual` is
-  null).
+  a new character, and every door refuses or shows nothing until she creates one
+  (`check_partner_ritual` refuses, the free setup answers 404, the persona menu hides the item,
+  the sheet's `anima_ritual` is null and her own sheet offers "Create anima ritual").
 - The ritual's stat and skill (the **Anima Check**) are the ritual's own roll. No magic check
   reads them. Do not route a technique's roll through `RitualCheckConfig`.
 - Her anima pool exists without a ritual, so `deduct_anima` works. Daily regen

@@ -119,6 +119,14 @@ function useRefreshAnimaRitual() {
   };
 }
 
+export function useDefineAnimaRitual() {
+  const refresh = useRefreshAnimaRitual();
+  return useMutation({
+    mutationFn: (body: api.AnimaRitualDefineBody) => api.defineAnimaRitual(body),
+    onSuccess: refresh,
+  });
+}
+
 export function useSetUpAnimaRitual() {
   const refresh = useRefreshAnimaRitual();
   return useMutation({

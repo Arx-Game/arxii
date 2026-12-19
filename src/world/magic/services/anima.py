@@ -340,6 +340,7 @@ def provision_player_anima_ritual(  # noqa: PLR0913
     skill: Skill | None = None,
     primal_resonance: Resonance | None = None,
     outward_resonance: Resonance | None = None,
+    description: str = ANIMA_RITUAL_DESCRIPTION,
 ) -> Ritual | None:
     """Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.
 
@@ -351,8 +352,8 @@ def provision_player_anima_ritual(  # noqa: PLR0913
     used as-is — no default resolution. When omitted, falls back to
     Willpower for the stat and the character's highest-valued skill (or the
     first active skill) for the skill. Both can be changed post-CG via the
-    ritual management UI. Description and narrative prose are derived from
-    ``ritual_name``.
+    ritual management UI. Narrative prose is derived from ``ritual_name``; the
+    description is the player's own when given, else a placeholder.
 
     Returns the created Ritual, or None when no suitable stat/skill can be
     resolved (logged as a warning — finalization is not blocked).
@@ -370,6 +371,8 @@ def provision_player_anima_ritual(  # noqa: PLR0913
             ``None`` when unset (legacy/test-only callers).
         outward_resonance: The Celestial or Abyssal resonance the ritual reaches for
             in its partner, written onto the same row. ``None`` when unset.
+        description: What the player wrote the ritual is (#5210); the placeholder when
+            omitted.
     """
     from world.magic.constants import RitualExecutionKind  # noqa: PLC0415
     from world.magic.models import CharacterRitualKnowledge  # noqa: PLC0415
@@ -429,7 +432,7 @@ def provision_player_anima_ritual(  # noqa: PLR0913
             with transaction.atomic():
                 ritual = Ritual.objects.create(
                     name=_uniquify_ritual_name(ritual_name),
-                    description=ANIMA_RITUAL_DESCRIPTION,
+                    description=description,
                     narrative_prose=f"{ritual_name} is performed to restore anima.",
                     execution_kind=RitualExecutionKind.SCENE_ACTION,
                     service_function_path="",
@@ -470,6 +473,71 @@ def provision_player_anima_ritual(  # noqa: PLR0913
         defaults={"learned_from": None},
     )
 
+    return ritual
+
+
+ALREADY_HAS_ANIMA_RITUAL = (
+    "This character already has an anima ritual. Edit it from the Rituals page."
+)
+#: Staff only: a ritual is known through a roster entry, and an NPC sheet has none.
+NOT_ON_THE_ROSTER = "Only a character on the roster can know an anima ritual."
+
+
+@transaction.atomic
+def define_anima_ritual(  # noqa: PLR0913 - the player's six picks plus who and for whom
+    sheet: CharacterSheet,
+    account: AccountDB,
+    *,
+    name: str,
+    description: str,
+    stat: Trait,
+    skill: Skill,
+    primal: Resonance | None = None,
+    outward: Resonance | None = None,
+) -> Ritual:
+    """Create a character's first anima ritual from the player's own picks, for free (#5210).
+
+    The one writer of a first ritual from a player's choices: the sheet's create button
+    calls it today, and the Academy step (#5603) is meant to call it too. It locks the
+    sheet row so two creates racing cannot both pass, refuses a character who already has
+    an anima ritual, checks the stat and skill (``validate_anima_check_picks``) and, when
+    any resonance is picked, the picks (``check_anima_ritual_picks``). Picks are optional:
+    an empty pair can be set later through the free setup.
+
+    Raises:
+        AnimaRitualDefineError: she already has an anima ritual.
+        AnimaCheckChangeError: a stat that is not a statistic, or a Magic skill.
+        AnimaRitualPickError: an unheld or wrong-affinity resonance.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.magic.exceptions import AnimaRitualDefineError  # noqa: PLC0415
+    from world.magic.services.anima_ritual_picks import (  # noqa: PLC0415
+        check_anima_ritual_picks,
+    )
+
+    # Lock the sheet row: the "already has one" check and the create must not interleave.
+    list(CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).values_list("pk"))
+    entry = sheet.roster_entry_or_none
+    if entry is None:
+        raise AnimaRitualDefineError(NOT_ON_THE_ROSTER)
+    if get_character_anima_ritual(sheet.character) is not None:
+        raise AnimaRitualDefineError(ALREADY_HAS_ANIMA_RITUAL)
+    validate_anima_check_picks(stat, skill)
+    if primal is not None or outward is not None:
+        check_anima_ritual_picks(sheet, primal, outward)
+    ritual = provision_player_anima_ritual(
+        account,
+        sheet,
+        entry,
+        ritual_name=name,
+        stat=stat,
+        skill=skill,
+        primal_resonance=primal,
+        outward_resonance=outward,
+        description=description,
+    )
+    # Both stat and skill are given, so provisioning never takes its no-skill exit.
+    assert ritual is not None  # noqa: S101  # type narrowing
     return ritual
 
 

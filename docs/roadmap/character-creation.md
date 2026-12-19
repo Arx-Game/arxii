@@ -89,7 +89,7 @@ Details: `docs/systems/character_creation.md`, `docs/systems/quirks.md`,
 Owner rulings 2026-11-18 and 2026-12-12. Previously the Magic stage held a Motif box and a
 facets control under its funnel, and a draft carried a motif text and up to five facet
 picks. Now the motif and its facets are defined after creation, on the sheet's Magic tab.
-What leads a new character there is #5210.
+Nothing leads a new character there yet; the motif was left out of #5210 by ruling.
 
 - **The Motif box and the facets control are gone from the stage.** The funnel is followed
   by the Glimpse. The draft keys `motif_description` and `selected_gift_facet_ids` are
@@ -131,8 +131,8 @@ and manifestation as its skill."
 
 Owed on production (in #5341): set the stat of each of the five starting Paths in admin. Until
 then the Required content dashboard lists them, and a magic check on that Path rolls without a
-stat. Not built: the onboarding step where a player defines her anima ritual and motif (#5210),
-and the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
+stat. Built: a player creates her anima ritual from the sheet's Magic tab (#5210). Not built:
+the Academy step that teaches it in play (#5603), and the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
 "The magic check rolls the Path's stats and skill"; details in
 `docs/systems/character_creation.md` and ADR-5394.
 

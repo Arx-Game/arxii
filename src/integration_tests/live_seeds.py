@@ -8094,3 +8094,70 @@ def _presence_concealed_template() -> None:
             "can_be_dispelled": True,
         },
     )
+
+
+@dataclass(frozen=True)
+class AnimaRitualCreateSeed:
+    """What `frontend/e2e/evidence/anima-ritual-create-5210.spec.ts` reads back."""
+
+    character_id: int
+
+
+#: The character and resonances the #5210 spec names on screen. Invented for the test.
+RITUAL_CREATE_SPEC_CHARACTER = "Wren Lanternkeeper"
+RITUAL_CREATE_SPEC_PRIMAL = "Hollow"
+RITUAL_CREATE_SPEC_OUTWARD = "Ruin"
+RITUAL_CREATE_SPEC_ROOM = "The Lantern Hall"
+
+
+def seed_anima_ritual_create_spec(*, username: str) -> AnimaRitualCreateSeed:
+    """A character of *username*'s with no anima ritual, holding Hollow (Primal) and Ruin (Abyssal).
+
+    The account plays her (an open tenure, its selected entry), so her sheet's Magic tab offers
+    "Create anima ritual" (#5210). A statistic and a skill outside Magic exist for the dialog's
+    lists. A second run takes away the ritual the spec made, so the spec can create it again.
+    """
+    _require_throwaway_database()
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        CharacterResonanceFactory,
+        ResonanceFactory,
+        ensure_conversion_pairs,
+    )
+    from world.magic.models import CharacterResonance, CharacterRitualKnowledge  # noqa: PLC0415
+    from world.magic.services.anima import character_scene_action_rituals  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.skills.factories import SkillFactory  # noqa: PLC0415
+    from world.traits.factories import StatTraitFactory  # noqa: PLC0415
+
+    account = AccountDB.objects.get(username=username)
+    player_data, _ = PlayerData.objects.get_or_create(account=account)
+    _celestial, primal, abyssal = ensure_conversion_pairs()
+    resonances = (
+        ResonanceFactory(name=RITUAL_CREATE_SPEC_PRIMAL, affinity=primal),
+        ResonanceFactory(name=RITUAL_CREATE_SPEC_OUTWARD, affinity=abyssal),
+    )
+    StatTraitFactory(name="willpower")
+    SkillFactory(name="Ritualism")
+
+    room = ObjectDB.objects.filter(db_key=RITUAL_CREATE_SPEC_ROOM).first() or create.create_object(
+        "typeclasses.rooms.Room", key=RITUAL_CREATE_SPEC_ROOM
+    )
+    tenure = _played_character(account, RITUAL_CREATE_SPEC_CHARACTER, room)
+    entry = tenure.roster_entry
+    sheet = entry.character_sheet
+    for resonance in resonances:
+        if not CharacterResonance.objects.filter(
+            character_sheet=sheet, resonance=resonance
+        ).exists():
+            CharacterResonanceFactory(character_sheet=sheet, resonance=resonance)
+    made = list(character_scene_action_rituals(sheet.pk))
+    CharacterRitualKnowledge.objects.filter(roster_entry=entry, ritual__in=made).delete()
+    for ritual in made:
+        ritual.delete()
+    set_selected_entry(player_data, entry)
+    return AnimaRitualCreateSeed(character_id=sheet.character_id)
