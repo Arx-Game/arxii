@@ -723,6 +723,33 @@ and filter. Now none of those is on a stock admin page (owner ruling 2026-12-18)
   inline, through the admin's views, plus a walk of every registered admin and
   inline), and the E001 class in `tests/test_admin_checks.py`.
 
+### History lists what each save changed (#5599)
+
+Previously a row's History page said which fields a save changed ("Changed Label.") and
+never what they held. Now each entry made by a stock admin save lists every changed field
+with its value before and after, and a changed row under the parent is listed under its
+own name.
+
+- **Recorded** - `web/admin/change_values.py`. `RecordsChangedValuesMixin` overrides
+  `construct_change_message`; `ArxAdminSite.register` applies it to every first-party
+  admin. Each "changed" item of Django's change record (`LogEntry.change_message`, a
+  JSON list) gains `values`: the field's label, its value before (the form's `initial`)
+  and after (its `cleaned_data`), as the text a person reads. A choice reads as its
+  label, a related row as its name, a list of related rows as their names in order, a
+  tick box as Yes or No, a time in the current time zone, nothing as an empty string.
+  The text is stored untranslated, as Django stores the labels. Django's reader ignores the key,
+  so every sentence is unchanged. No table and no migration (ADR-5599).
+- **Shown** - `templates/admin/object_history.html` draws a Field, Before, After table
+  under the entry's sentence, through the filter `before_and_after`
+  (`templatetags/history_tags.py`). The template holds Django's own list markup, since
+  Django's template has no block inside the list.
+- **Not recorded** - a new row ("Added.") and a deleted row list no values. A password
+  box is named in the sentence and its value is never stored. An entry saved before
+  #5599 shows its sentence alone. Saves made on the Authoring Workbench, the builder
+  pages and the table pastes write no History entry, as before.
+- The Change credit page (#5596) records its values through the same `with_values`.
+- Tests: `tests/test_change_values.py`.
+
 ### Workbench links on the stock admin (#3020)
 
 - **Change-form deep link** - `templatetags/authoring_tags.py:workbench_url`

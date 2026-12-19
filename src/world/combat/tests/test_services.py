@@ -59,6 +59,7 @@ from world.combat.services import (
     select_npc_actions,
     update_encounter_settings,
 )
+from world.combat.test_helpers import FightSetup, make_fight
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.services import get_active_conditions
 from world.covenants.factories import CovenantRoleFactory
@@ -173,25 +174,18 @@ class BeginDeclarationPhaseTest(TestCase):
             begin_declaration_phase(encounter)
 
 
-class SelectNpcActionsTest(TestCase):
+class SelectNpcActionsTest(FightSetup, TestCase):
     """Tests for select_npc_actions service function."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
         self.pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(
             pool=self.pool,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.RANDOM,
-        )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet,
-            health=100,
-            max_health=100,
         )
 
     def test_selects_action_for_each_opponent(self) -> None:
@@ -233,19 +227,13 @@ class SelectNpcActionsTest(TestCase):
         """An entry on cooldown should not be selected."""
         # Use round 3 so cooldown math is clear: cooldown=2 means
         # earliest_allowed = max(1, 3-2+1) = 2, and we used it at round 2.
-        encounter = CombatEncounterFactory(round_number=3, status=RoundStatus.DECLARING)
+        encounter = self.new_fight(round_number=3).encounter
         pool = ThreatPoolFactory()
         normal_entry = ThreatPoolEntryFactory(pool=pool, weight=1)
         cooldown_entry = ThreatPoolEntryFactory(
             pool=pool,
             cooldown_rounds=2,
             weight=1000,  # Would always be picked if eligible
-        )
-        cooldown_participant = CombatParticipantFactory(encounter=encounter)
-        CharacterVitals.objects.create(
-            character_sheet=cooldown_participant.character_sheet,
-            health=100,
-            max_health=100,
         )
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)
         CombatOpponentAction.objects.create(
@@ -259,7 +247,7 @@ class SelectNpcActionsTest(TestCase):
         self.assertEqual(actions[0].threat_entry, normal_entry)
 
 
-class DeclareActionTest(TestCase):
+class DeclareActionTest(FightSetup, TestCase):
     """Tests for declare_action service function."""
 
     @classmethod
@@ -271,15 +259,7 @@ class DeclareActionTest(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
         self.technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
 
     def test_declare_action_valid(self) -> None:
         """A valid action declaration creates a CombatRoundAction."""
@@ -396,16 +376,10 @@ class LeaveEncounterTest(TestCase):
     """Tests for leave_encounter service function."""
 
     def _make_between_rounds_encounter(self) -> tuple:
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.BETWEEN_ROUNDS,
-            encounter_type=EncounterType.OPEN_ENCOUNTER,
+        fight = make_fight(
+            status=RoundStatus.BETWEEN_ROUNDS, encounter_type=EncounterType.OPEN_ENCOUNTER
         )
-        CombatOpponentFactory(encounter=encounter)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            status=ParticipantStatus.ACTIVE,
-        )
-        return encounter, participant
+        return fight.encounter, fight.participant
 
     def test_leave_marks_participant_removed(self) -> None:
         _encounter, participant = self._make_between_rounds_encounter()
@@ -414,9 +388,7 @@ class LeaveEncounterTest(TestCase):
         assert participant.status == ParticipantStatus.REMOVED
 
     def test_leave_blocked_when_not_between_rounds(self) -> None:
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        CombatOpponentFactory(encounter=encounter)
-        participant = CombatParticipantFactory(encounter=encounter)
+        participant = make_fight().participant
         with pytest.raises(ValueError, match="Between Rounds"):
             leave_encounter(participant)
 
@@ -428,13 +400,10 @@ class LeaveEncounterTest(TestCase):
         assert encounter.outcome == EncounterOutcome.ABANDONED
 
     def test_leave_with_other_participants_encounter_continues(self) -> None:
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.BETWEEN_ROUNDS,
-            encounter_type=EncounterType.OPEN_ENCOUNTER,
+        fight = make_fight(
+            pcs=2, status=RoundStatus.BETWEEN_ROUNDS, encounter_type=EncounterType.OPEN_ENCOUNTER
         )
-        CombatOpponentFactory(encounter=encounter)
-        leaver = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-        _stayer = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        encounter, leaver = fight.encounter, fight.participant
         leave_encounter(leaver)
         encounter.refresh_from_db()
         assert encounter.status == RoundStatus.BETWEEN_ROUNDS
@@ -447,12 +416,7 @@ class LeaveEncounterTest(TestCase):
             leave_encounter(participant)
 
     def test_leave_blocked_when_party_combat(self) -> None:
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.BETWEEN_ROUNDS,
-            encounter_type=EncounterType.PARTY_COMBAT,
-        )
-        CombatOpponentFactory(encounter=encounter)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        participant = make_fight(status=RoundStatus.BETWEEN_ROUNDS).participant
         with pytest.raises(ValueError, match="Open Encounter"):
             leave_encounter(participant)
 
@@ -463,14 +427,8 @@ class DeclareFleeTest(TestCase):
     def _make_participant(
         self, status: str = RoundStatus.DECLARING, health: int = 50
     ) -> CombatParticipant:
-        encounter = CombatEncounterFactory(status=status, round_number=1)
-        participant = CombatParticipantFactory(encounter=encounter)
-        CharacterVitals.objects.create(
-            character_sheet=participant.character_sheet,
-            health=health,
-            max_health=100,
-        )
-        return participant
+        fight = make_fight(opponents=0, status=status, pc_health=health, pc_max_health=100)
+        return fight.participant
 
     def test_declares_flee_action(self) -> None:
         participant = self._make_participant()
@@ -496,8 +454,7 @@ class DeclareFleeTest(TestCase):
         """Dead characters (life_state=DEAD) cannot declare flee."""
         from world.vitals.constants import CharacterLifeState
 
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = CombatParticipantFactory(encounter=encounter)
+        participant = make_fight(opponents=0, pc_health=None).participant
         CharacterVitals.objects.create(
             character_sheet=participant.character_sheet,
             health=0,
@@ -535,15 +492,8 @@ class DeclareFleeTest(TestCase):
 
     def test_redeclare_flee_after_cover_clears_ally_target(self) -> None:
         """Re-declaring flee after cover sets maneuver=FLEE and focused_ally_target=None."""
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = CombatParticipantFactory(encounter=encounter)
-        ally = CombatParticipantFactory(encounter=encounter)
-        CharacterVitals.objects.create(
-            character_sheet=participant.character_sheet, health=50, max_health=100
-        )
-        CharacterVitals.objects.create(
-            character_sheet=ally.character_sheet, health=50, max_health=100
-        )
+        fight = make_fight(pcs=2, opponents=0, pc_health=50, pc_max_health=100)
+        participant, ally = fight.participants
 
         declare_cover(participant, ally)
         action = declare_flee(participant)
@@ -551,20 +501,14 @@ class DeclareFleeTest(TestCase):
         assert action.maneuver == CombatManeuver.FLEE
 
 
-class DeclareCoverTest(TestCase):
+class DeclareCoverTest(FightSetup, TestCase):
     """Tests for declare_cover service function."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "pc_health": 50, "pc_max_health": 100}
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet, health=50, max_health=100
-        )
-        CharacterVitals.objects.create(
-            character_sheet=self.ally.character_sheet, health=50, max_health=100
-        )
+        self.participant, self.ally = self.fight.participants
 
     def test_declare_cover_sets_maneuver_and_ally(self) -> None:
         """declare_cover creates an action with maneuver=COVER, the ally target, is_ready=True."""
@@ -589,11 +533,7 @@ class DeclareCoverTest(TestCase):
             declare_cover(self.participant, self.ally)
 
         # Foreign encounter ally
-        other_encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        foreign_ally = CombatParticipantFactory(encounter=other_encounter)
-        CharacterVitals.objects.create(
-            character_sheet=foreign_ally.character_sheet, health=50, max_health=100
-        )
+        foreign_ally = self.new_fight(pcs=1).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_cover(self.participant, foreign_ally)
 
@@ -922,11 +862,8 @@ class MaybePauseEncounterForDisconnectTests(TestCase):
     def test_pauses_live_encounter(self) -> None:
         from world.combat.services import maybe_pause_encounter_for_disconnect
 
-        encounter = CombatEncounterFactory()
         sheet = CharacterSheetFactory()
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-        )
+        encounter = make_fight(pcs=[sheet], opponents=0).encounter
 
         maybe_pause_encounter_for_disconnect(sheet)
 
@@ -945,11 +882,8 @@ class MaybePauseEncounterForDisconnectTests(TestCase):
 
         from world.combat.services import maybe_pause_encounter_for_disconnect
 
-        encounter = CombatEncounterFactory(completed_at=timezone.now())
         sheet = CharacterSheetFactory()
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-        )
+        encounter = make_fight(pcs=[sheet], opponents=0, completed_at=timezone.now()).encounter
 
         maybe_pause_encounter_for_disconnect(sheet)
 
@@ -959,11 +893,10 @@ class MaybePauseEncounterForDisconnectTests(TestCase):
     def test_fled_participant_is_not_paused(self) -> None:
         from world.combat.services import maybe_pause_encounter_for_disconnect
 
-        encounter = CombatEncounterFactory()
         sheet = CharacterSheetFactory()
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.FLED
-        )
+        encounter = make_fight(
+            pcs=[sheet], opponents=0, seat_fields={"status": ParticipantStatus.FLED}
+        ).encounter
 
         maybe_pause_encounter_for_disconnect(sheet)
 
@@ -980,12 +913,7 @@ class ResolveRoundClimacticMomentBlockTests(TestCase):
         (_character, mid_crossing_sheet, _threshold, _prospect, _puissant, _offer) = (
             build_crossing_world(5, "_resolveblock")
         )
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=mid_crossing_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        encounter = make_fight(pcs=[mid_crossing_sheet], opponents=0).encounter
 
         with self.assertRaises(ActionDispatchError) as ctx:
             resolve_round(encounter)
@@ -995,16 +923,7 @@ class ResolveRoundClimacticMomentBlockTests(TestCase):
         """Proves the hard block is a separate check from is_paused, not
         accidentally gated by it — must still allow resolution normally when
         nobody is mid-crossing, regardless of is_paused state."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING, round_number=1, is_paused=False
-        )
-        sheet = CharacterSheetFactory()
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=sheet, defaults={"health": 100, "max_health": 100}
-        )
+        encounter = make_fight(opponents=0, is_paused=False).encounter
 
         resolve_round(encounter)  # Must not raise PARTICIPANT_MID_CROSSING.
 
@@ -1019,35 +938,24 @@ class ResolveRoundClimacticMomentBlockTests(TestCase):
         (character, sheet, _t, _p, _q, _offer) = build_crossing_world(5, "_postcross")
         PendingAudereMajoraOffer.objects.filter(character_sheet=sheet).delete()
         ConditionInstanceFactory(target=character, condition=majora)
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=sheet, defaults={"health": 100, "max_health": 100}
-        )
+        encounter = make_fight(pcs=[sheet], opponents=0).encounter
 
         resolve_round(encounter)  # must not raise PARTICIPANT_MID_CROSSING
 
 
-class BlockIfParticipantMidCrossingQueryScalingTests(TestCase):
+class BlockIfParticipantMidCrossingQueryScalingTests(FightSetup, TestCase):
     """Regression (#1899 whole-branch review): the caller-side sheet-list build
     must not reintroduce a per-participant N+1 that the batched
     ``any_character_mid_audere_majora_crossing`` check exists to avoid (see
     ``world/magic/tests/test_audere_majora_crossing.py::
     test_batched_check_is_bounded_query_count``)."""
 
+    fight_options = {"pcs": 12, "opponents": 0}
+
     def test_guard_query_count_bounded_regardless_of_participant_count(self) -> None:
         from world.combat.services import _block_if_participant_mid_audere_majora_crossing
 
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        sheet_ids = [CharacterSheetFactory().pk for _ in range(12)]
-        for sheet_id in sheet_ids:
-            CombatParticipantFactory(
-                encounter=encounter,
-                character_sheet_id=sheet_id,
-                status=ParticipantStatus.ACTIVE,
-            )
+        encounter = self.encounter
 
         # 1 query for the select_related participant+sheet join, 1 for the
         # batched crossing check (PendingAudereMajoraOffer only — the block

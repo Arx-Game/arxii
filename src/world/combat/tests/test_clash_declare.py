@@ -12,27 +12,26 @@ from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
     CombatEncounterFactory,
-    CombatParticipantFactory,
 )
 from world.combat.models import Clash, ClashContributionDeclaration
 from world.combat.serializers import DeclareClashContributionSerializer
 from world.combat.services import declare_clash_contribution
+from world.combat.test_helpers import FightSetup
 from world.magic.factories import TechniqueFactory
 from world.magic.models import CharacterTechnique
 from world.scenes.constants import RoundStatus
 
 
-class DeclareClashContributionTests(TestCase):
+class DeclareClashContributionTests(FightSetup, TestCase):
     """Service function tests for declare_clash_contribution."""
+
+    fight_options = {"opponents": 0, "round_number": 2}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         cls.config = ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=2,
-        )
-        cls.participant = CombatParticipantFactory(encounter=cls.encounter)
+        super().setUpTestData()
         cls.clash = ClashFactory(
             encounter=cls.encounter,
             status=ClashStatus.ACTIVE,
@@ -141,17 +140,16 @@ class DeclareClashContributionTests(TestCase):
         )
 
 
-class DeclareClashContributionSerializerTests(TestCase):
+class DeclareClashContributionSerializerTests(FightSetup, TestCase):
     """Serializer tests for DeclareClashContributionSerializer."""
+
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
 
     @classmethod
     def setUpTestData(cls) -> None:
         cls.config = ClashConfigFactory()
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        cls.participant = CombatParticipantFactory(encounter=cls.encounter)
+        super().setUpTestData()
         cls.clash = ClashFactory(
             encounter=cls.encounter,
             status=ClashStatus.ACTIVE,

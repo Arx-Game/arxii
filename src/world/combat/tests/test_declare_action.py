@@ -4,14 +4,10 @@ from django.test import TestCase
 from evennia.utils.idmapper import models as idmapper_models
 
 from world.combat.constants import ActionCategory
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
 from world.combat.models import CombatRoundAction
 from world.combat.round_context import CombatRoundContext
 from world.combat.services import declare_action
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -21,23 +17,12 @@ from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
-def _make_encounter_and_participant() -> tuple:
-    """Helper: create DECLARING encounter, participant with ALIVE vitals, and one opponent."""
-    encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-    participant = CombatParticipantFactory(encounter=encounter)
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet, health=100, max_health=100
-    )
-    opponent = CombatOpponentFactory(encounter=encounter)
-    return encounter, participant, opponent
-
-
-class DeclareActionTargetValidationTests(TestCase):
+class DeclareActionTargetValidationTests(FightSetup, TestCase):
     """Tests for declare_action target validation: XOR, kind alignment, damage requires opponent."""
+
+    fight_options = {"pcs": 2}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -47,13 +32,8 @@ class DeclareActionTargetValidationTests(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        _, self.participant, self.opponent = _make_encounter_and_participant()
-        # A second participant to act as an ally target
-        encounter = self.participant.encounter
-        self.ally_participant = CombatParticipantFactory(encounter=encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.ally_participant.character_sheet, health=100, max_health=100
-        )
+        # The second player character is the ally target.
+        self.participant, self.ally_participant = self.fight.participants
 
     def test_focused_category_derived_from_technique(self) -> None:
         """focused_category comes from the technique, overriding the client value (#614)."""
@@ -152,7 +132,7 @@ class DeclareActionTargetValidationTests(TestCase):
         self.assertEqual(action.focused_ally_target, self.participant)
 
 
-class DeclareActionSoulFrayFuryFieldsTests(TestCase):
+class DeclareActionSoulFrayFuryFieldsTests(FightSetup, TestCase):
     """declare_action persists confirm_soulfray_risk, fury_commitment, fury_resonance (#1454).
 
     Tests two levels:
@@ -164,7 +144,7 @@ class DeclareActionSoulFrayFuryFieldsTests(TestCase):
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()
-        _, self.participant, _ = _make_encounter_and_participant()
+        super().setUp()
         self.fury_tier = FuryTierFactory()
         self.resonance = ResonanceFactory()
 

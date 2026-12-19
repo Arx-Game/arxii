@@ -3,19 +3,19 @@
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.constants import SurgeTriggerKind
 from world.combat.models import DramaticSurgeRecord
+from world.combat.test_helpers import FightSetup
 from world.companions.factories import CompanionFactory
 
 
-class SurgeRecordCompanionSubjectTests(TestCase):
+class SurgeRecordCompanionSubjectTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+    fight_once_for_class = True
+
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.encounter = CombatEncounterFactory()
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUpTestData()
         cls.companion = CompanionFactory(owner=cls.participant.character_sheet)
 
     def _record(self, **kwargs) -> DramaticSurgeRecord:

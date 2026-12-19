@@ -110,7 +110,9 @@ Two doors into the same backlog:
   nobody has written credits it to you the same way; a row that already has a
   writer keeps it. To see who wrote and reviewed a row, open its **History**
   page: the credit sits above the list of changes, and **Change credit** there
-  opens the four fields for crediting someone else. To find what still needs
+  opens the four fields for crediting someone else. Each entry in that list
+  also shows what the save changed: every changed field with its value before
+  and after (#5599), for saves made on these pages from then on. To find what still needs
   writing, use the workbench queue above; the list pages no longer carry a
   credit status column or filter. Every change form still has an **Open in
   Authoring Workbench** button.

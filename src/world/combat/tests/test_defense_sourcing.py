@@ -4,26 +4,24 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import _resolve_npc_action
-from world.combat.test_helpers import seed_damage_levels
-from world.scenes.constants import RoundStatus
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.vitals.models import CharacterVitals
 
 
-class DefenseCheckSourcingTests(TestCase):
+class DefenseCheckSourcingTests(FightSetup, TestCase):
     """When the external defense_check_type param is None, source it from the
     threat entry's defense_check_type FK (#1994).
     """
+
+    fight_options = {"pc_health": 200, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -33,17 +31,8 @@ class DefenseCheckSourcingTests(TestCase):
     def setUp(self) -> None:
         from world.checks.models import CheckCategory, CheckType
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        super().setUp()
         self.pool = ThreatPoolFactory()
-        self.sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             threat_pool=self.pool,

@@ -16,16 +16,13 @@ Pipeline:
 
 from django.test import TestCase, tag
 
-from world.combat.constants import ParticipantStatus
 from world.combat.defend_content import (
     DEFEND_PASSIVE_NAME,
     SHIELDED_CONDITION_NAME,
     ensure_defend_content,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -34,10 +31,9 @@ from world.combat.services import (
     _apply_passive_technique,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.models.techniques import ConditionTargetKind, Technique
-from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
 # ---------------------------------------------------------------------------
@@ -53,27 +49,14 @@ def _setup_encounter_with_ally():
     - ally:     the other PC who will receive the Shielded condition
     - room:     the encounter's room (used for character.location)
     """
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.DECLARING,
-        round_number=1,
-    )
+    fight = make_fight(pcs=2, opponents=0)
+    encounter = fight.encounter
+    defender, ally = fight.participants
     room = encounter.room
-
-    defender = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-    ally = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
 
     # Characters must be in the room so emit_event can find their trigger_handler.
     defender.character_sheet.character.location = room
     ally.character_sheet.character.location = room
-
-    CharacterVitals.objects.get_or_create(
-        character_sheet=defender.character_sheet,
-        defaults={"health": 100, "max_health": 100},
-    )
-    CharacterVitals.objects.get_or_create(
-        character_sheet=ally.character_sheet,
-        defaults={"health": 100, "max_health": 100},
-    )
 
     return encounter, defender, ally, room
 
@@ -197,29 +180,13 @@ class ShieldedConditionHalvesDamageTest(TestCase):
         Returns (encounter, ally). The NPC always attacks the ally with
         no damage_type (so the only reduction beyond toughness is Shielded's 0.5).
         """
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        room = encounter.room
-
-        defender = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-        ally = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(pcs=2, opponents=0)
+        encounter = fight.encounter
+        defender, ally = fight.participants
 
         # The ally's character must be in the room so emit_event(DAMAGE_PRE_APPLY)
         # finds its trigger_handler when the NPC hit lands.
-        ally.character_sheet.character.location = room
-
-        CharacterVitals.objects.create(
-            character_sheet=defender.character_sheet,
-            health=100,
-            max_health=100,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=ally.character_sheet,
-            health=100,
-            max_health=100,
-        )
+        ally.character_sheet.character.location = encounter.room
 
         # No-type NPC attack targeting the ally.
         pool = ThreatPoolFactory()

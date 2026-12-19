@@ -20,18 +20,13 @@ from world.checks.models import CheckType
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
     FALTER_MORALE_THRESHOLD,
-    ParticipantStatus,
     SurgeTriggerKind,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
     SocialManeuverConfigFactory,
     SurgeDegreeBandFactory,
     SurgeTuningFactory,
-    ThreatPoolFactory,
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import (
@@ -50,6 +45,7 @@ from world.combat.social_combat_content import (
     TAUNTED_SEED_TEMPLATE_NAME,
     ensure_social_combat_content,
 )
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.covenants.constants import CovenantType
@@ -65,7 +61,6 @@ from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuver_effect
 from world.mechanics.models import ModifierCategory
 from world.mechanics.services import begin_engagement
-from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 
 SUCCESS_INTENSITY = 3
@@ -77,18 +72,9 @@ class _SocialField(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
-        cls.encounter = CombatEncounterFactory(
-            escalation_curve=cls.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        cls.actor = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
-        cls.ally = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
-        cls.opponent = CombatOpponentFactory(
-            encounter=cls.encounter, threat_pool=ThreatPoolFactory()
-        )
+        fight = make_fight(pcs=2, escalation_curve=cls.curve)
+        cls.encounter, cls.opponent = fight.encounter, fight.opponent
+        cls.actor, cls.ally = fight.participants
         cls.success = CheckOutcomeFactory(name="Designation Success", success_level=1)
         begin_engagement(
             cls.ally.character_sheet.character, EngagementType.COMBAT, source=cls.encounter

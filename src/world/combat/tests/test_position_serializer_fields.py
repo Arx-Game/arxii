@@ -13,12 +13,9 @@ from django.test import TestCase
 
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import place_in_position
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
+from world.combat.factories import CombatEncounterFactory
 from world.combat.serializers import OpponentSerializer, ParticipantSerializer
+from world.combat.test_helpers import make_fight
 
 
 class ParticipantPositionSerializerTests(TestCase):
@@ -39,8 +36,8 @@ class ParticipantPositionSerializerTests(TestCase):
         self.sheet.character.location = self.room
         self.sheet.character.save()
 
-        encounter = CombatEncounterFactory(room=self.room)
-        self.participant = CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
+        fight = make_fight(pcs=[self.sheet], opponents=0, room=self.room)
+        self.participant = fight.participant
 
     def test_placed_participant_serializes_current_position(self) -> None:
         """A participant in a position returns {id, name} for current_position."""
@@ -75,9 +72,8 @@ class OpponentPositionSerializerTests(TestCase):
         self.room = create_object("typeclasses.rooms.Room", key="Opp Pos Ser Room", nohome=True)
         self.position = PositionFactory(room=self.room, name="front_line")
 
-        encounter = CombatEncounterFactory(room=self.room)
         # Factory places the NPC in the encounter's room automatically.
-        self.opponent = CombatOpponentFactory(encounter=encounter)
+        self.opponent = make_fight(pcs=0, room=self.room).opponent
 
     def test_placed_opponent_serializes_current_position(self) -> None:
         """An opponent whose ObjectDB is in a position returns {id, name}."""

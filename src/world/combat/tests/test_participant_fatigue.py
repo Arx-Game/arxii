@@ -6,12 +6,8 @@ from django.test import TestCase
 from rest_framework.test import APIRequestFactory
 
 from evennia_extensions.factories import AccountFactory
-from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-)
 from world.combat.serializers import ParticipantSerializer
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import (
     ActionCategory,
 )
@@ -20,15 +16,12 @@ from world.fatigue.tests import setup_stat as _setup_stat
 from world.traits.models import TraitCategory
 
 
-class ParticipantSerializerFatigueTests(TestCase):
+class ParticipantSerializerFatigueTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
-        super().setUp()
         FatiguePool.flush_instance_cache()
-        self.sheet = CharacterSheetFactory()
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
+        super().setUp()
         # Make the encounter's participants_cached attribute available for the
         # vitals-permission check that walks it.
         self.encounter.participants_cached = [self.participant]

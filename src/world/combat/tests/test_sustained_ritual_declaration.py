@@ -19,10 +19,10 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
-from world.combat.constants import CONCENTRATION_CHECK_TYPE_NAME, ParticipantStatus, SustainedKind
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
-from world.combat.models import CombatEncounter, CombatParticipant, SustainedAction
+from world.combat.constants import CONCENTRATION_CHECK_TYPE_NAME, SustainedKind
+from world.combat.models import SustainedAction
 from world.combat.services import declare_action, try_declare_sustained_ritual
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import RitualExecutionKind
 from world.magic.factories import (
@@ -34,19 +34,6 @@ from world.magic.factories import (
 )
 from world.scenes.constants import RoundStatus
 from world.seeds.modifier_values import seed_level_seam_tables
-from world.vitals.models import CharacterVitals
-
-
-def _make_declaring_encounter(round_number: int = 1) -> CombatEncounter:
-    return CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=round_number)
-
-
-def _make_active_participant(encounter: CombatEncounter) -> CombatParticipant:
-    participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet, health=100, max_health=100
-    )
-    return participant
 
 
 def _make_sustained_ritual(*, sustained_rounds: int = 2):
@@ -73,8 +60,8 @@ class _SustainedRitualDeclarationBase(TestCase):
 class SustainedRitualFiresTests(_SustainedRitualDeclarationBase):
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = _make_declaring_encounter(round_number=1)
-        self.participant = _make_active_participant(self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.ritual = _make_sustained_ritual(sustained_rounds=2)
 
     def test_creates_sustained_action_ritual_kind(self) -> None:
@@ -121,8 +108,7 @@ class SustainedRitualInertnessTests(_SustainedRitualDeclarationBase):
         self.assertEqual(SustainedAction.objects.count(), 0)
 
     def test_encounter_not_declaring_dispatches_immediately(self) -> None:
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        participant = _make_active_participant(encounter)
+        participant = make_fight(status=RoundStatus.RESOLVING, opponents=0).participant
         ritual = _make_sustained_ritual(sustained_rounds=2)
 
         result = try_declare_sustained_ritual(
@@ -133,8 +119,7 @@ class SustainedRitualInertnessTests(_SustainedRitualDeclarationBase):
         self.assertEqual(SustainedAction.objects.count(), 0)
 
     def test_sustained_rounds_zero_dispatches_immediately(self) -> None:
-        encounter = _make_declaring_encounter()
-        participant = _make_active_participant(encounter)
+        participant = make_fight(opponents=0).participant
         ritual = _make_sustained_ritual(sustained_rounds=0)
 
         result = try_declare_sustained_ritual(
@@ -145,8 +130,7 @@ class SustainedRitualInertnessTests(_SustainedRitualDeclarationBase):
         self.assertEqual(SustainedAction.objects.count(), 0)
 
     def test_no_check_config_dispatches_immediately(self) -> None:
-        encounter = _make_declaring_encounter()
-        participant = _make_active_participant(encounter)
+        participant = make_fight(opponents=0).participant
         ritual = RitualFactory()  # no RitualCheckConfig sidecar at all
 
         result = try_declare_sustained_ritual(
@@ -158,8 +142,7 @@ class SustainedRitualInertnessTests(_SustainedRitualDeclarationBase):
 
     def test_non_empty_kwargs_dispatches_immediately(self) -> None:
         """ADR-0007 guard: a ritual invoked with per-cast kwargs cannot be deferred."""
-        encounter = _make_declaring_encounter()
-        participant = _make_active_participant(encounter)
+        participant = make_fight(opponents=0).participant
         ritual = _make_sustained_ritual(sustained_rounds=2)
 
         result = try_declare_sustained_ritual(
@@ -176,8 +159,8 @@ class SustainedRitualInertnessTests(_SustainedRitualDeclarationBase):
         get a second parallel commitment stacked via the ritual path — the
         ritual dispatches immediately instead (no raise; this isn't the
         round-declaration seam)."""
-        encounter = _make_declaring_encounter(round_number=1)
-        participant = _make_active_participant(encounter)
+        fight = make_fight(opponents=0)
+        encounter, participant = fight.encounter, fight.participant
         gift = GiftFactory()
         effect_type = EffectTypeFactory(base_power=None)
         technique = TechniqueFactory(gift=gift, effect_type=effect_type, windup_rounds=2)
@@ -202,8 +185,8 @@ class SustainedRitualInertnessTests(_SustainedRitualDeclarationBase):
         """The ``resolves_round__gte`` boundary: a commitment maturing THIS round
         is still held during DECLARING (``resolve_round`` has not run yet), so the
         ritual path must not stack a second live commitment on top of it."""
-        encounter = _make_declaring_encounter(round_number=1)
-        participant = _make_active_participant(encounter)
+        fight = make_fight(opponents=0)
+        encounter, participant = fight.encounter, fight.participant
         gift = GiftFactory()
         effect_type = EffectTypeFactory(base_power=None)
         technique = TechniqueFactory(gift=gift, effect_type=effect_type, windup_rounds=2)
@@ -239,8 +222,8 @@ class SustainedRitualBlocksCombatDeclarationTests(_SustainedRitualDeclarationBas
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = _make_declaring_encounter(round_number=1)
-        self.participant = _make_active_participant(self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.ritual = _make_sustained_ritual(sustained_rounds=2)
 
     def test_ritual_pending_same_round_blocks_combat_declaration(self) -> None:

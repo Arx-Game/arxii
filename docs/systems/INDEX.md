@@ -12494,7 +12494,11 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   History page shows the credit and links to a "Change credit" page
   (`admin:arxii_<model>_credit`). The `web_admin.E001` system check
   (`web/admin/checks.py`'s `check_credit_fields_off_admin`) fails an admin or
-  inline that names a credit field (ADR-5596). The change form keeps its "Open in
+  inline that names a credit field (ADR-5596). Each History entry also lists what
+  its save changed, before and after (#5599): `web/admin/change_values.py`'s
+  `RecordsChangedValuesMixin` stores the values in Django's own change record
+  (ADR-5599) and `templatetags/history_tags.py`'s `before_and_after` reads them
+  back. The change form keeps its "Open in
   Authoring Workbench" deep link (`web/admin/templatetags/authoring_tags.py`,
   built from the shared `web/admin/authoring/links.py`'s `workbench_editor_url`).
 - **Operator guide:** `docs/systems/content-authoring.md` - the end-to-end staff

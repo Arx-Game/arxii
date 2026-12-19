@@ -5,16 +5,16 @@ for the existing grief spike.
 """
 
 from django.test import TestCase, override_settings, tag
+import factory
 
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import SurgeTriggerKind
 from world.combat.escalation import install_escalation_room_triggers
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
     wire_escalation_content,
 )
 from world.combat.models import DramaticSurgeRecord
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import BleedingOutConditionFactory, ConditionStageFactory
 from world.conditions.services import apply_condition
 from world.mechanics.constants import EngagementType
@@ -30,7 +30,7 @@ from world.relationships.factories import (
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 @tag("postgres")
-class EscalationPerilSpikeTests(TestCase):
+class EscalationPerilSpikeTests(FightSetup, TestCase):
     """Bonded co-combatants spike intensity when an ally enters mortal peril.
 
     Bleeding Out is progressive — apply_condition uses PG DISTINCT ON — so
@@ -41,18 +41,18 @@ class EscalationPerilSpikeTests(TestCase):
     test drives the real reactive-trigger firing, so it opts in.
     """
 
+    fight_options = {
+        "pcs": 2,
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, peril_spike_intensity_amount=5, spike_minimum_track_points=10
+        ),
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(
-            peril_spike_intensity_amount=5,
-            spike_minimum_track_points=10,
-        )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.protector = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.victim = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.protector, self.victim = self.fight.participants
         self.protector_char = self.protector.character_sheet.character
         self.victim_char = self.victim.character_sheet.character
         self.protector_char.location = self.encounter.room

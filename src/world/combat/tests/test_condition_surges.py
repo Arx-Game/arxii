@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
+import factory
 
 from world.combat.condition_surges import (
     apply_condition_intensity_surges,
@@ -19,13 +20,13 @@ from world.combat.condition_surges import (
 )
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import begin_declaration_phase
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -38,15 +39,16 @@ from world.scenes.constants import RoundStatus
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class ConditionIntensitySurgeTests(TestCase):
+class ConditionIntensitySurgeTests(FightSetup, TestCase):
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(EscalationCurveFactory, start_round=50),
+    }
+
     def setUp(self) -> None:
-        self.curve = EscalationCurveFactory(start_round=50)
-        self.encounter = CombatEncounterFactory(
-            escalation_curve=self.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        self.seat = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.seat = self.participant
         self.character = self.seat.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
@@ -158,19 +160,17 @@ class ConditionIntensitySurgeTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class RoundOpeningRollbackTests(TestCase):
+class RoundOpeningRollbackTests(FightSetup, TestCase):
     """A round opening that raises after the feed leaves the cached rows as stored."""
 
+    fight_options = {
+        "status": RoundStatus.BETWEEN_ROUNDS,
+        "escalation_curve": factory.SubFactory(EscalationCurveFactory, start_round=50),
+    }
+
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            escalation_curve=EscalationCurveFactory(start_round=50),
-            round_number=1,
-            status=RoundStatus.BETWEEN_ROUNDS,
-        )
-        CombatOpponentFactory(encounter=self.encounter)
-        self.seat = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUp()
+        self.seat = self.participant
         self.character = self.seat.character_sheet.character
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
         template = ConditionTemplateFactory(name="Rollback Anger")

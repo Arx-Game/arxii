@@ -14,20 +14,16 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ActionCategory, OpponentTier
+from world.combat.constants import ActionCategory
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     FuryTierFactory,
     GiftFactory,
@@ -38,7 +34,6 @@ from world.magic.types import CastCheck
 from world.magic.types.techniques import SoulfrayWarning
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 # get_soulfray_warning is imported at module-level in world.magic.services.techniques
 # (not lazy), so we must patch the bound name there.
@@ -60,20 +55,15 @@ def _setup_combat_scenario():
 
     Returns (participant, action, opponent, anima, technique).
     """
-    encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
     pool = ThreatPoolFactory()
     ThreatPoolEntryFactory(pool=pool)
-    opponent = CombatOpponentFactory(
-        encounter=encounter,
-        tier=OpponentTier.MOOK,
-        health=50,
-        max_health=50,
-        threat_pool=pool,
+    fight = make_fight(
+        status=RoundStatus.RESOLVING,
+        pc_anima=20,
+        opponent_fields={"threat_pool": pool},
     )
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-    CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-    anima = CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+    sheet, participant, opponent = fight.sheet, fight.participant, fight.opponent
+    anima = sheet.anima
     CharacterEngagementFactory(character=sheet)
     room = ObjectDBFactory(
         db_key="TestRoom",

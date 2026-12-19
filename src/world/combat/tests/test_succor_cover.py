@@ -2,25 +2,24 @@
 
 from django.test import TestCase
 
-from world.combat.constants import CombatManeuver, ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.constants import CombatManeuver
 from world.combat.models import CombatRoundAction
 from world.combat.round_context import CombatRoundContext
+from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
 
 
 class CombatGetCoverForTests(TestCase):
     def test_no_succor_declared_returns_no_cover(self) -> None:
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING)
-        target = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        target = make_fight(status=RoundStatus.RESOLVING, opponents=0).participant
         ctx = CombatRoundContext(target)
         result = ctx.get_cover_for(target.character_sheet, damage_type=None)
         self.assertEqual(result, 1.0)
 
     def test_succor_resolution_is_cached_across_calls(self) -> None:
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING)
-        succorer = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-        target = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(pcs=2, status=RoundStatus.RESOLVING, opponents=0)
+        encounter = fight.encounter
+        succorer, target = fight.participants
         # Declared while DECLARING in a real flow; test writes the row directly at RESOLVING
         # since declare_succor requires DECLARING status — mirrors how interpose tests
         # construct their fixture.

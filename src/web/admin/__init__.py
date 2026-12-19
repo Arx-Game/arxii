@@ -131,7 +131,9 @@ class ArxAdminSite(admin.AdminSite):
         no form, are set on save and show on the row's History page
         (``automatic_credit``, #5596), and every first-party admin
         ``AddAnotherKeepsFieldsMixin``, so "Save and add another" opens the next add
-        page holding the saved row's values (``add_another``, #5594).
+        page holding the saved row's values (``add_another``, #5594), and
+        ``RecordsChangedValuesMixin``, so the row's History page lists what each save
+        changed, before and after (``change_values``, #5599).
 
         The imports are deferred for the same reason as ``login``'s: this module loads
         from settings, before the app registry is ready.
@@ -141,6 +143,7 @@ class ArxAdminSite(admin.AdminSite):
         from web.admin.add_another import AddAnotherKeepsFieldsMixin  # noqa: PLC0415
         from web.admin.authoring.identity_map import with_refused_save_restore  # noqa: PLC0415
         from web.admin.automatic_credit import with_automatic_credit  # noqa: PLC0415
+        from web.admin.change_values import RecordsChangedValuesMixin  # noqa: PLC0415
 
         admin_class = admin_class or admin.ModelAdmin
         models = (
@@ -149,9 +152,8 @@ class ArxAdminSite(admin.AdminSite):
         for model in models:
             admin_class_for_model = admin_class
             if model._meta.app_label == self._COLLAPSED_APP_LABEL:  # noqa: SLF001
-                admin_class_for_model = with_mixin_first(
-                    AddAnotherKeepsFieldsMixin, admin_class_for_model
-                )
+                for mixin in (AddAnotherKeepsFieldsMixin, RecordsChangedValuesMixin):
+                    admin_class_for_model = with_mixin_first(mixin, admin_class_for_model)
             admin_class_for_model = with_automatic_credit(model, admin_class_for_model)
             super().register(
                 model, with_refused_save_restore(model, admin_class_for_model), **options

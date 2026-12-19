@@ -14,23 +14,21 @@ from rest_framework.test import APIClient
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
     SurgeDegreeBandFactory,
     SurgeTuningFactory,
 )
 from world.combat.models import SurgeTuning
 from world.combat.surge_rolls import apply_rolled_surge
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.types import ApplyConditionResult
 from world.mechanics.constants import EngagementType
 from world.mechanics.services import begin_engagement
 from world.roster.factories import RosterTenureFactory
-from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.factories import CheckOutcomeFactory
 
@@ -54,27 +52,18 @@ class SurgeBeatRollFieldTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
         cls.scene = SceneFactory()
-        cls.encounter = CombatEncounterFactory(
-            scene=cls.scene,
-            escalation_curve=cls.curve,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         cls.owner_account, cls.owner_sheet = _player("surge_owner", "Surgeowner")
         cls.other_account, cls.other_sheet = _player("surge_other", "Surgeother")
         cls.staff_account = AccountFactory(username="surge_staff", is_staff=True)
         cls.gm_account = AccountFactory(username="surge_gm")
         SceneParticipationFactory(scene=cls.scene, account=cls.gm_account, is_gm=True)
-        cls.owner_seat = CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.owner_sheet,
-            status=ParticipantStatus.ACTIVE,
+        fight = make_fight(
+            pcs=[cls.owner_sheet, cls.other_sheet],
+            opponents=0,
+            scene=cls.scene,
+            escalation_curve=cls.curve,
         )
-        CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.other_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        cls.encounter, cls.owner_seat = fight.encounter, fight.participant
         begin_engagement(cls.owner_sheet.character, EngagementType.COMBAT, source=cls.encounter)
         cls.tuning = SurgeTuningFactory(
             trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED,

@@ -13,7 +13,6 @@ FLEE-breaks-lock lifecycle close-out.
 from django.test import TestCase
 
 from actions.definitions.combat_maneuvers import DisengageAction, EngageAction
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
@@ -30,7 +29,6 @@ from world.combat.engagement_locks import (
     create_engagement_lock,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     ThreatPoolEntryFactory,
@@ -44,25 +42,22 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
+from world.combat.test_helpers import FightSetup
 from world.covenants.factories import CovenantRoleFactory
-from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.models import CharacterVitals
 
 
-class FoilDuelE2ETests(TestCase):
+class FoilDuelE2ETests(FightSetup, TestCase):
     """Full journey: foil pairing, provable targeting, interference, defeat."""
 
+    fight_options = {"pcs": 3, "opponents": 0}
+
     def setUp(self):
-        self.enc = CombatEncounterFactory(
-            encounter_type="party_combat",
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         # Three PCs
-        self.pc1 = CombatParticipantFactory(encounter=self.enc)
-        self.pc2 = CombatParticipantFactory(encounter=self.enc)
-        self.pc3 = CombatParticipantFactory(encounter=self.enc)
+        super().setUp()
+        self.enc = self.encounter
+        self.pc1, self.pc2, self.pc3 = self.fight.participants
         # Boss (normal targeting)
         boss_pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
@@ -192,7 +187,7 @@ class FoilDuelE2ETests(TestCase):
         self.assertEqual(list(foil_action.targets.all()), [self.pc1])
 
 
-class FleeBreaksEngagementLockTest(TestCase):
+class FleeBreaksEngagementLockTest(FightSetup, TestCase):
     """A locked PC who successfully flees has their lock released (#3386).
 
     Closes the LockBreakReason.FLEE gap: before this fix a PC who fled while
@@ -200,21 +195,19 @@ class FleeBreaksEngagementLockTest(TestCase):
     was later defeated by someone else).
     """
 
+    fight_options = {"pcs": 0}
+
     @classmethod
     def setUpTestData(cls) -> None:
         # Lower speed rank than the NPC's default → the fleer resolves first.
         cls.fast_role = CovenantRoleFactory(speed_rank=3)
 
     def test_flee_breaks_active_engagement_lock(self) -> None:
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        sheet = CharacterSheetFactory()
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            covenant_role=self.fast_role,
+        encounter, opponent = self.encounter, self.opponent
+        participant = CombatParticipantFactory(encounter=encounter, covenant_role=self.fast_role)
+        CharacterVitals.objects.create(
+            character_sheet=participant.character_sheet, health=100, max_health=100
         )
-        opponent = CombatOpponentFactory(encounter=encounter)
         lock = create_engagement_lock(
             encounter, opponent, participant, initiated_by=LockInitiator.GM_DECLARED
         )

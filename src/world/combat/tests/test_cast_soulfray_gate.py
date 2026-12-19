@@ -22,10 +22,9 @@ from django.test import TestCase
 from evennia.utils.idmapper import models as idmapper_models
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatRoundAction
 from world.combat.round_context import CombatRoundContext
+from world.combat.test_helpers import make_fight
 from world.magic.factories import (
     EffectTypeFactory,
     GiftFactory,
@@ -33,8 +32,6 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.types.techniques import SoulfrayWarning
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 _MOCK_WARNING = SoulfrayWarning(
     stage_name="Stage One",
@@ -51,21 +48,13 @@ def _make_combat_setup():
     Returns a dict with: sheet, character, encounter, participant, ctx.
     Creates CharacterVitals so declare_action (called by record_declaration) passes.
     """
-    sheet = CharacterSheetFactory()
-    encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-    participant = CombatParticipantFactory(
-        encounter=encounter,
-        character_sheet=sheet,
-        status=ParticipantStatus.ACTIVE,
-    )
-    CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-    ctx = CombatRoundContext(participant)
+    fight = make_fight(opponents=0)
     return {
-        "sheet": sheet,
-        "character": sheet.character,
-        "encounter": encounter,
-        "participant": participant,
-        "ctx": ctx,
+        "sheet": fight.sheet,
+        "character": fight.sheet.character,
+        "encounter": fight.encounter,
+        "participant": fight.participant,
+        "ctx": CombatRoundContext(fight.participant),
     }
 
 

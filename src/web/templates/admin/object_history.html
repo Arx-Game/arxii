@@ -1,6 +1,19 @@
 {% extends "admin/object_history.html" %}
+{% load i18n history_tags %}
 
-{# A row's History page is the one place the admin shows credit (#5596). #}
+{% block extrastyle %}{{ block.super }}
+<style>
+  #change-history table.change-values { margin: 6px 0 2px; border: 1px solid var(--hairline-color); }
+  #change-history table.change-values caption { caption-side: top; text-align: left; padding: 4px 8px; }
+  #change-history table.change-values th, #change-history table.change-values td { vertical-align: top; }
+  #change-history .change-value { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; min-width: 12em; }
+  #change-history .change-empty { color: var(--body-quiet-color); font-style: italic; }
+</style>
+{% endblock %}
+
+{# A row's History page is the one place the admin shows credit (#5596), and each #}
+{# entry lists what its save changed, before and after (#5599). The list of entries #}
+{# and the paginator are Django's own markup with the values table added. #}
 {% block content %}
 {% if credit or inline_credit %}
 <div id="credit" class="module">
@@ -45,5 +58,67 @@
     {% endfor %}
 </div>
 {% endif %}
-{{ block.super }}
+<div id="content-main">
+<div id="change-history" class="module">
+
+{% if action_list %}
+    <table>
+        <thead>
+        <tr>
+            <th scope="col">{% translate 'Date/time' %}</th>
+            <th scope="col">{% translate 'User' %}</th>
+            <th scope="col">{% translate 'Action' %}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for action in action_list %}
+        <tr>
+            <th scope="row">{{ action.action_time|date:"DATETIME_FORMAT" }}</th>
+            <td>{{ action.user.get_username }}{% if action.user.get_full_name %} ({{ action.user.get_full_name }}){% endif %}</td>
+            <td>{{ action.get_change_message }}
+                {% for group in action|before_and_after %}
+                <table class="change-values">
+                    {% if group.heading %}<caption>{{ group.heading|capfirst }}</caption>{% endif %}
+                    <thead>
+                    <tr>
+                        <th scope="col">Field</th>
+                        <th scope="col">Before</th>
+                        <th scope="col">After</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for change in group.changes %}
+                    <tr>
+                        <th scope="row">{{ change.field }}</th>
+                        <td><div class="change-value change-before">{% if change.before %}{{ change.before }}{% else %}<span class="change-empty">empty</span>{% endif %}</div></td>
+                        <td><div class="change-value change-after">{% if change.after %}{{ change.after }}{% else %}<span class="change-empty">empty</span>{% endif %}</div></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% endfor %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p class="paginator">
+      {% if pagination_required %}
+        {% for i in page_range %}
+          {% if i == action_list.paginator.ELLIPSIS %}
+            {{ action_list.paginator.ELLIPSIS }}
+          {% elif i == action_list.number %}
+            <span class="this-page">{{ i }}</span>
+          {% else %}
+            <a href="?{{ page_var }}={{ i }}" {% if i == action_list.paginator.num_pages %} class="end" {% endif %}>{{ i }}</a>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {{ action_list.paginator.count }} {% blocktranslate count counter=action_list.paginator.count %}entry{% plural %}entries{% endblocktranslate %}
+    </p>
+{% else %}
+    <p>{% translate 'This object doesn’t have a change history. It probably wasn’t added via this admin site.' %}</p>
+{% endif %}
+</div>
+</div>
 {% endblock %}

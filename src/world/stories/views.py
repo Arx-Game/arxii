@@ -154,6 +154,7 @@ from world.stories.permissions import (
     IsStakeRewardLineBeatStoryOwnerOrStaff,
     IsStoryGMOfferParticipantOrStaff,
     IsStoryOwnerOrStaff,
+    MayPlayRequestedCharacter,
     _user_can_read_bulletin_post,
     classify_story_log_viewer_role,
 )
@@ -475,7 +476,11 @@ class StoryViewSet(viewsets.ModelViewSet):
             gm_profile = self.request.user.gm_profile_or_none
             ensure_canon_review_for_story(story, gm_profile)
 
-    @action(detail=True, methods=[HTTPMethod.POST], permission_classes=[CanParticipateInStory])
+    @action(
+        detail=True,
+        methods=[HTTPMethod.POST],
+        permission_classes=[CanParticipateInStory, MayPlayRequestedCharacter],
+    )
     def apply_to_participate(self, request: Request, pk: int | None = None) -> Response:
         """Apply to participate in a story"""
         story = self.get_object()

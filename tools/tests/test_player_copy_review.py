@@ -1,7 +1,12 @@
 """The player-copy review script keeps only the player strings a diff touches and
 renders them as the owner's four-column table."""
 
-from player_copy_review import added_lines, changed_strings, render
+from itertools import repeat
+import subprocess
+import time
+
+from player_copy_review import _ensure_commit, added_lines, changed_strings, render
+import pytest
 
 DIFF = """\
 diff --git a/src/actions/definitions/study.py b/src/actions/definitions/study.py
@@ -63,3 +68,41 @@ def test_the_table_has_the_owners_columns_and_blank_answers():
 
 def test_no_player_strings_renders_nothing():
     assert render("PR #1", []) == ""
+
+
+FETCH_ERROR = "fatal: unable to access 'https://github.com/Arx-Game/arxii.git/'"
+
+
+def _stand_in_for_git(monkeypatch, fetch_results):
+    """Replace ``subprocess.run``: the commit is absent, and each fetch takes the next result."""
+    fetches = []
+    results = iter(fetch_results)
+
+    def run(argv, *, check=False, **_kwargs):
+        if argv[:2] == ["git", "cat-file"]:
+            return subprocess.CompletedProcess(argv, 1, "", "")
+        fetches.append(argv)
+        code = next(results)
+        error = FETCH_ERROR if code else ""
+        if check and code:
+            raise subprocess.CalledProcessError(code, argv, "", error)
+        return subprocess.CompletedProcess(argv, code, "", error)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    return fetches
+
+
+def test_a_failed_fetch_is_tried_again(monkeypatch):
+    """Regression for #5589. One failed fetch of a PR's head stopped the whole check."""
+    fetches = _stand_in_for_git(monkeypatch, [128, 0])
+    _ensure_commit("c3c661b5c", "5586")
+    assert fetches == [["git", "fetch", "--no-tags", "--depth=1", "origin", "pull/5586/head"]] * 2
+
+
+def test_a_fetch_that_keeps_failing_says_why(monkeypatch):
+    """Regression for #5589. The job log held a traceback and none of git's own words."""
+    _stand_in_for_git(monkeypatch, repeat(128))
+    with pytest.raises(SystemExit) as stopped:
+        _ensure_commit("c3c661b5c", "5586")
+    assert FETCH_ERROR in str(stopped.value)

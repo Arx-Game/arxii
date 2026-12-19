@@ -22,7 +22,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import CombatTechniqueResolver
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -68,7 +68,8 @@ def _single_technique(base_power: int = 20) -> object:
 
 def _build_encounter_with_two_opponents(technique):
     """Build an encounter with two MOOK opponents and one participant."""
-    encounter = CombatEncounterFactory(round_number=1)
+    fight = make_fight(opponents=0)
+    encounter, participant = fight.encounter, fight.participant
     pool = ThreatPoolFactory()
     ThreatPoolEntryFactory(pool=pool)
     opponent_a = CombatOpponentFactory(
@@ -87,8 +88,6 @@ def _build_encounter_with_two_opponents(technique):
         soak_value=0,
         threat_pool=pool,
     )
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
     action = CombatRoundAction.objects.create(
         participant=participant,
         round_number=1,
@@ -114,8 +113,10 @@ def _resolver(participant, action, *, offense_check_type=None):
     )
 
 
-class AoEDamageExpansionTests(TestCase):
+class AoEDamageExpansionTests(FightSetup, TestCase):
     """AREA technique damages ALL opponents via per-target _profile_damage."""
+
+    fight_options = {"opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -192,7 +193,7 @@ class AoEDamageExpansionTests(TestCase):
         directly from the encounter — the client does not need to enumerate them.
         """
         technique = _area_technique()
-        encounter = CombatEncounterFactory(round_number=1)
+        encounter, participant = self.encounter, self.participant
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
@@ -211,8 +212,6 @@ class AoEDamageExpansionTests(TestCase):
             soak_value=0,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
         action = CombatRoundAction.objects.create(
             participant=participant,
             round_number=1,
@@ -243,7 +242,7 @@ class AoEDamageExpansionTests(TestCase):
         CombatRoundActionTarget rows exist.
         """
         technique = _area_technique()
-        encounter = CombatEncounterFactory(round_number=1)
+        encounter, participant = self.encounter, self.participant
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
@@ -266,8 +265,6 @@ class AoEDamageExpansionTests(TestCase):
         opponent_b.status = OpponentStatus.DEFEATED
         opponent_b.save(update_fields=["status"])
 
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
         action = CombatRoundAction.objects.create(
             participant=participant,
             round_number=1,
@@ -444,22 +441,18 @@ class CombatRoundActionTargetModelTests(TestCase):
         self.assertFalse(CombatRoundActionTarget.objects.filter(action_id=action_pk).exists())
 
 
-class ResolveTargetsAoEExpansionTests(TestCase):
+class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
     """_resolve_focused_targets accepts focused_opponent_target_ids list."""
+
+    fight_options = {"opponents": 0}
 
     def test_multi_id_list_persists_join_rows(self) -> None:
         """Supplying focused_opponent_target_ids writes join rows for each id."""
         from actions.constants import ActionBackend, ActionTargetType
         from actions.round_context import get_active_round_context
         from actions.types import ActionRef, PlayerAction
-        from world.combat.constants import ParticipantStatus
-        from world.scenes.constants import RoundStatus
-        from world.vitals.models import CharacterVitals
 
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
-        sheet = participant.character_sheet
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
+        encounter, participant, sheet = self.encounter, self.participant, self.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opp_a = CombatOpponentFactory(
@@ -511,12 +504,14 @@ class ResolveTargetsAoEExpansionTests(TestCase):
 
 
 @tag("postgres")
-class AoEConditionExpansionTests(TestCase):
+class AoEConditionExpansionTests(FightSetup, TestCase):
     """AREA condition application targets all join-table opponents.
 
     Tagged @tag("postgres") because apply_technique_conditions hits
     apply_condition which uses DISTINCT ON (PG-only).
     """
+
+    fight_options = {"opponents": 0}
 
     def test_area_condition_targets_all_opponents(self) -> None:
         """AREA technique's condition targets_by_kind[ENEMY] includes all join opponents."""
@@ -531,7 +526,7 @@ class AoEConditionExpansionTests(TestCase):
         )
         TechniqueAppliedConditionFactory(technique=technique, target_kind="enemy")
 
-        encounter = CombatEncounterFactory(round_number=1)
+        encounter, participant = self.encounter, self.participant
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opp_a = CombatOpponentFactory(
@@ -548,8 +543,6 @@ class AoEConditionExpansionTests(TestCase):
             max_health=50,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
         action = CombatRoundAction.objects.create(
             participant=participant,
             round_number=1,
