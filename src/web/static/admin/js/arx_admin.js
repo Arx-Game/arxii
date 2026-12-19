@@ -264,7 +264,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const navSidebar = document.getElementById('nav-sidebar');
     if (navFilter && navSidebar) {
         const sync = function() {
-            navSidebar.classList.toggle('only-in-use', navFilter.value.trim() === '');
+            // Not trimmed: Django's filter treats a lone space as text to match.
+            navSidebar.classList.toggle('only-in-use', navFilter.value === '');
         };
         navFilter.addEventListener('input', sync);
         navFilter.addEventListener('change', sync);

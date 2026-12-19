@@ -162,7 +162,8 @@ they list the pages in use, and every other page is one search or one link away.
 - **In use** - a pinned page (`AdminPinnedModel`, shared by all staff), or a page the
   signed-in account added, changed or deleted a row on in the last 90 days
   (`pages_in_use.RECENTLY_USED_DAYS`). The saves are read from Django's `LogEntry` with
-  one query per list build (`pages_in_use.recently_saved_on`). An account with nothing
+  one query per list build (`pages_in_use.recently_saved_on`). A row of an Evennia table is
+  saved as its typeclass, which has no page; that save counts for the table's page. An account with nothing
   pinned and nothing saved on has every page in use.
 - **Marked** - `get_app_list` calls `pages_in_use.mark_pages_in_use`, which sets
   `model["in_use"]` on every page before blocks are folded. `each_context` adds

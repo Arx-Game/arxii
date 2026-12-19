@@ -7,6 +7,7 @@ markup the style rules key on.
 from datetime import timedelta
 from typing import Any
 
+from django.contrib import admin
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
@@ -16,6 +17,7 @@ from django.utils import timezone
 from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
 
+from typeclasses.accounts import Account
 from web.admin.models import AdminPinnedModel
 from web.admin.pages_in_use import RECENTLY_USED_DAYS, recently_saved_on
 from world.boards.models import Board
@@ -147,7 +149,17 @@ class PagesInUseTests(TestCase):
         with self.assertNumQueries(1):
             saved = recently_saved_on(owner)
 
-        self.assertEqual(saved, {("arxii", "consequence")})
+        self.assertEqual(saved, {Consequence})
+
+    def test_saving_a_typeclassed_row_counts_for_its_tables_page(self) -> None:
+        """An account is saved as its typeclass, which has no admin page of its own."""
+        self.assertTrue(Account._meta.proxy)
+        self.assertNotIn(Account, admin.site._registry)
+        _saved(self.owner_pk, Account, days_ago=1)
+
+        in_use = self._in_use(self._get(self.owner_pk, FRONT_PAGE), "app_list")
+
+        self.assertTrue(in_use[AccountDB])
 
     def test_the_pinned_block_is_headed_pinned(self) -> None:
         resp = self._get(self.owner_pk, FRONT_PAGE)

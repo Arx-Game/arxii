@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from datetime import timedelta
 from typing import Any
 
+from django.apps import apps
 from django.contrib.admin.models import LogEntry
 from django.utils import timezone
 
@@ -29,8 +30,13 @@ RECENTLY_USED_DAYS = 90
 IN_USE = "in_use"
 
 
-def recently_saved_on(user: Any) -> set[tuple[str, str]]:
-    """The models ``user`` saved a row of lately, each as (app label, model name)."""
+def recently_saved_on(user: Any) -> set[type]:
+    """The model classes ``user`` saved a row of lately, read with one query.
+
+    A save is recorded under the class of the row saved. For most pages that is the
+    page's own model. A row of an Evennia table is saved as its typeclass (a character
+    is not an ``ObjectDB``), which ``mark_pages_in_use`` takes back to the table's page.
+    """
     since = timezone.now() - timedelta(days=RECENTLY_USED_DAYS)
     saved = (
         LogEntry.objects.filter(user_id=user.pk, action_time__gte=since)
@@ -39,7 +45,14 @@ def recently_saved_on(user: Any) -> set[tuple[str, str]]:
         .values_list("content_type__app_label", "content_type__model")
         .distinct()
     )
-    return set(saved)
+    models = set()
+    for app_label, model_name in saved:
+        try:
+            models.add(apps.get_model(app_label, model_name))
+        except LookupError:
+            # A model since removed, or a typeclass this process has not loaded.
+            continue
+    return models
 
 
 def mark_pages_in_use(user: Any, pages: list[dict[str, Any]], pinned: Iterable[type]) -> None:
@@ -50,11 +63,13 @@ def mark_pages_in_use(user: Any, pages: list[dict[str, Any]], pinned: Iterable[t
     """
     if not pages:
         return
-    pinned = set(pinned)
-    saved = recently_saved_on(user)
+    listed = {page["model"] for page in pages}
+    in_use = set(pinned)
+    for model in recently_saved_on(user):
+        # A class with no page of its own (a typeclass) counts for its table's page.
+        in_use.add(model if model in listed else model._meta.concrete_model)  # noqa: SLF001
     for page in pages:
-        meta = page["model"]._meta  # noqa: SLF001
-        page[IN_USE] = page["model"] in pinned or (meta.app_label, meta.model_name) in saved
+        page[IN_USE] = page["model"] in in_use
     if not any(page[IN_USE] for page in pages):
         for page in pages:
             page[IN_USE] = True
