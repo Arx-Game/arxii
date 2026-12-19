@@ -257,8 +257,10 @@ class FormOptionsEndpointTest(FinalizationTestMixin, TestCase):
         self.assertEqual(response.status_code, 404)
 
 
-class DefinedParentsNarrowingTest(FinalizationTestMixin, TestCase):
-    """Children of fully-pinned parents work from the family look (#2815)."""
+class DefinedParentsColorsTest(FinalizationTestMixin, TestCase):
+    """A child of recorded parents keeps the whole species list and gains any parent
+    color outside it, magical ones included (#5605; the #2815 family-look narrowing is
+    gone)."""
 
     def setUp(self):
         from rest_framework.test import APIClient
@@ -274,6 +276,7 @@ class DefinedParentsNarrowingTest(FinalizationTestMixin, TestCase):
         self.black = FormTraitOptionFactory(trait=self.hair, name="black")
         self.brown = FormTraitOptionFactory(trait=self.hair, name="brown")
         self.white = FormTraitOptionFactory(trait=self.hair, name="white")
+        self.silver = FormTraitOptionFactory(trait=self.hair, name="silver")
         own_link = SpeciesFormTraitFactory(species=self.species, trait=self.hair)
         own_link.allowed_options.set([self.black, self.brown, self.white])
         self.client = APIClient()
@@ -286,26 +289,26 @@ class DefinedParentsNarrowingTest(FinalizationTestMixin, TestCase):
         mother = KinspersonFactory(gender=self.female, species=self.species)
         father = KinspersonFactory(gender=self.male, species=self.species)
         KinspersonTraitValue.objects.create(kinsperson=mother, trait=self.hair, option=self.brown)
-        KinspersonTraitValue.objects.create(kinsperson=father, trait=self.hair, option=self.black)
+        # The father's silver hair is magical: no species lists it.
+        KinspersonTraitValue.objects.create(kinsperson=father, trait=self.hair, option=self.silver)
         slot = KinspersonFactory(name="Heir", is_appable=True)
         ParentageEdgeFactory(child=slot, parent=mother)
         ParentageEdgeFactory(child=slot, parent=father)
         return slot
 
-    def test_validation_rejects_outside_family_look(self):
+    def test_validation_accepts_the_species_list_and_a_parents_magical_color(self):
         from world.character_creation.validators import get_appearance_errors
 
         slot = self._slot_with_pinned_parents()
         draft = self._create_base_draft(form_traits={"hair_color": self.white.pk})
         draft.claimed_kin_slot = slot
         draft.save(update_fields=["claimed_kin_slot"])
-        errors = get_appearance_errors(draft)
-        self.assertTrue(any("not available" in error for error in errors))
-        draft.draft_data["form_traits"] = {"hair_color": self.brown.pk}
+        self.assertEqual(get_appearance_errors(draft), [])
+        draft.draft_data["form_traits"] = {"hair_color": self.silver.pk}
         draft.save(update_fields=["draft_data"])
         self.assertEqual(get_appearance_errors(draft), [])
 
-    def test_endpoint_narrows_mother_first(self):
+    def test_endpoint_lists_the_species_list_and_the_fathers_color(self):
         slot = self._slot_with_pinned_parents()
         draft = self._create_base_draft()
         draft.claimed_kin_slot = slot
@@ -317,7 +320,16 @@ class DefinedParentsNarrowingTest(FinalizationTestMixin, TestCase):
         hair_entry = next(
             entry for entry in response.data["traits"] if entry["trait"]["name"] == "hair_color"
         )
-        self.assertEqual([opt["name"] for opt in hair_entry["options"]], ["brown", "black"])
+        self.assertEqual(
+            {opt["name"] for opt in hair_entry["options"]}, {"black", "brown", "white"}
+        )
+        self.assertEqual(
+            [
+                (group["trait"]["name"], [opt["name"] for opt in group["options"]])
+                for group in response.data["inherited"]
+            ],
+            [("hair_color", ["silver"])],
+        )
 
     def test_endpoint_without_draft_keeps_full_palette(self):
         self._slot_with_pinned_parents()

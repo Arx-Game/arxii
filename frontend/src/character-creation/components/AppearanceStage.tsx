@@ -166,13 +166,6 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
   const shown = useShownPicks(draft);
   // The rows every stage's side panel shares (#5199), with the points as shown.
   const record = cgRecord(draft, { points: shown });
-  // Which traits hold a striking feature (#5283). That is what opens the widened
-  // palette; the server reads the same thing off the draft's rows
-  // (`CharacterDraft.striking_feature_rows`).
-  const openedTraits = useMemo(
-    () => new Set(draft.striking_features.map((row) => row.trait_name).filter(Boolean)),
-    [draft.striking_features]
-  );
   const queryClient = useQueryClient();
   const { data: markings = [] } = useQuery({
     queryKey: MARKINGS_QUERY_KEY,
@@ -431,7 +424,7 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
     });
   };
   for (const t of formOptions?.traits ?? []) {
-    addFeatureRow(t.trait, t.all_options ?? ordinaryOptions(t.trait.id, t.options));
+    addFeatureRow(t.trait, ordinaryOptions(t.trait.id, t.options));
   }
   for (const group of strayInherited) addFeatureRow(group.trait, group.options);
 
@@ -696,15 +689,14 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
           )}
           <div className="feature-grid">
             {(formOptions?.traits ?? []).map((t) => {
-              const opened = openedTraits.has(t.trait.name);
               const ordinary = ordinaryOptions(t.trait.id, t.options);
               return (
                 <TraitBlock
                   key={t.trait.id}
                   trait={t.trait}
-                  // With a striking feature on it, the trait reaches past that to every
-                  // option it carries, the Unnatural umbrella included (#3739, #5283).
-                  options={opened ? (t.all_options ?? ordinary) : ordinary}
+                  // A striking feature opens no colors: a trait offers its species list
+                  // and what the parents add, and nothing else (#5605).
+                  options={ordinary}
                   ownIds={new Set(ordinary.map((o) => o.id))}
                   required={t.is_required}
                   selectedId={getSelectedOptionId(t.trait.name)}

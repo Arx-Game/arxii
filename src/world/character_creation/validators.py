@@ -513,24 +513,17 @@ def get_attributes_errors(draft: CharacterDraft) -> list[str]:
 
 
 def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
-    """Required traits + palette legality for form-trait picks (#2815).
+    """Required traits, and whether each form-trait pick is allowed (#2815, #5605).
 
     Every ``is_required`` trait for the species needs a selection, and every
-    selected option must sit in the species' own palette or among the
-    inherited options a cross-species parent makes legal (pinned-aware).
-
-    A trait the draft holds a striking feature on (#3739, #5283) is exempt from the
-    palette check: it reaches every option the trait carries including the Unnatural
-    umbrella, on the standing assumption that an off-species colour has a magical
-    explanation. The required-trait check still applies, and a striking feature left
-    on a trait whose option was cleared is named, because a feature with no value
-    cannot be striking.
+    selected option must be one ``allowed_trait_options`` gives the draft: its
+    species list or a color its parents add. A striking feature opens no colors
+    (#5605, reversing the widened palette of ADR-0287). A striking feature left on a
+    trait whose option was cleared is named, because a feature with no value cannot
+    be striking.
     """
     from world.forms.models import SpeciesFormTrait  # noqa: PLC0415
-    from world.roster.services.heredity import (  # noqa: PLC0415
-        base_trait_options,
-        inherited_options,
-    )
+    from world.roster.services.heredity import allowed_trait_options  # noqa: PLC0415
 
     species = draft.selected_species
     if species is None:
@@ -563,29 +556,20 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     if not selections:
         return errors
 
-    # Legality is scoped per offered trait: a trait the species has no
-    # SpeciesFormTrait link for was never offered — finalize silently skips
-    # it (pre-#2815 behavior), so validation ignores it too. Children of
-    # fully-defined parents work from the family look (base_trait_options
-    # narrows a trait to the parents' pins when every line carries one).
-    lines = get_draft_parent_lines(draft)
-    base_palette = base_trait_options(species, lines)
-    legal_by_trait: dict[str, set[int]] = {
-        trait.name: {opt.pk for opt in options} for trait, options in base_palette.items()
-    }
-    if lines:
-        for entry in inherited_options(species, lines):
-            legal_by_trait.setdefault(entry.trait.name, set()).update(
-                opt.pk for opt in entry.options
-            )
-    trait_names = {trait.name: trait.display_name for trait in base_palette}
+    # Legality is scoped per offered trait: a trait neither the species nor a
+    # parent offers was never shown, and finalize skips it, so it is not checked.
+    allowed = allowed_trait_options(species, get_draft_parent_lines(draft))
+    legal_by_trait = allowed.legal_option_ids()
+    traits = {trait.name: trait for trait in allowed.own}
+    traits.update((entry.trait.name, entry.trait) for entry in allowed.inherited)
     for trait_name, option_id in selections.items():
-        legal = legal_by_trait.get(trait_name)
-        if legal is None or trait_name in striking_traits:
+        trait = traits.get(trait_name)
+        if trait is None:
             continue
-        if isinstance(option_id, int) and option_id not in legal:
-            display = trait_names.get(trait_name, trait_name)
-            errors.append(f"{display} selection is not available to your species or lineage")
+        if isinstance(option_id, int) and option_id not in legal_by_trait.get(trait.pk, set()):
+            errors.append(
+                f"{trait.display_name} selection is not available to your species or lineage"
+            )
     return errors
 
 

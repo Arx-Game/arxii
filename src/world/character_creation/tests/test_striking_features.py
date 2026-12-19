@@ -16,6 +16,7 @@ from evennia_extensions.factories import AccountFactory
 from world.character_creation.factories import CharacterDraftFactory
 from world.character_creation.models import DraftStrikingFeature
 from world.character_creation.offers import (
+    drop_unavailable_form_picks,
     drop_unoffered_striking_features,
 )
 from world.character_creation.services import finalize_character
@@ -274,7 +275,8 @@ class StrikingFeatureApiTests(TestCase):
 
 
 class StrikingFeaturePaletteTests(TestCase):
-    """A trait holding a striking feature reaches past its species palette (ADR-0287)."""
+    """A striking feature opens no colors on its trait (#5605, reversing ADR-0287's
+    widened palette); a color the draft may no longer hold is cleared on save."""
 
     @classmethod
     def setUpTestData(cls):
@@ -309,19 +311,20 @@ class StrikingFeaturePaletteTests(TestCase):
         draft = self._draft(form_traits={"hair_color": self.unnatural.id})
         assert any("not available" in e for e in _get_form_trait_errors(draft))
 
-    def test_a_striking_feature_makes_every_option_legal_on_that_trait(self):
+    def test_a_striking_feature_does_not_make_an_off_list_option_legal(self):
         draft = self._draft(form_traits={"hair_color": self.unnatural.id})
         self._row(draft, self.trait)
-        assert _get_form_trait_errors(draft) == []
-
-    def test_the_wider_list_closes_when_the_last_row_goes(self):
-        draft = self._draft(form_traits={"hair_color": self.unnatural.id})
-        first = self._row(draft, self.trait)
-        second = self._row(draft, self.trait, StrikingQuality.MENACING)
-        first.delete()
-        assert _get_form_trait_errors(draft) == []
-        second.delete()
         assert any("not available" in e for e in _get_form_trait_errors(draft))
+
+    def test_an_off_list_pick_is_cleared_and_a_listed_one_kept(self):
+        grey = self.other.options.get()
+        draft = self._draft(form_traits={"hair_color": self.unnatural.id, "eye_color": grey.id})
+        self._row(draft, self.trait)
+        drop_unavailable_form_picks(draft)
+        draft.refresh_from_db()
+        assert draft.draft_data["form_traits"] == {"eye_color": grey.id}
+        # The striking feature stays, and now asks for a color again.
+        assert "Pick a hair color, or remove its striking feature" in _get_form_trait_errors(draft)
 
     def test_a_striking_feature_on_another_trait_opens_nothing_here(self):
         draft = self._draft(
