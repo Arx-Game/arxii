@@ -406,25 +406,18 @@ class PathIntentViewSet(ActingPersonaMixin, viewsets.ViewSet):
 
     permission_classes = [IsAuthenticated]
 
-    def _get_sheet(self, request: Request) -> CharacterSheet | None:
-        """Resolve the CharacterSheet for the requesting character, or None."""
-        persona = self.acting_persona
-        if persona is None:
-            return None
-        character = persona.character_sheet.character
-        # Reverse OneToOne may be absent for sheet-less characters.
-        return character.character_sheet
-
     def list(self, request: Request) -> Response:
         """GET — return current intent or {"intent": null}."""
-        sheet = self._get_sheet()
-        if sheet is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
             )
 
         try:
-            intent = PathIntent.objects.select_related("intended_path").get(character_sheet=sheet)
+            intent = PathIntent.objects.select_related("intended_path").get(
+                character_sheet=persona.character_sheet
+            )
         except PathIntent.DoesNotExist:
             return Response({"intent": None})
 

@@ -166,9 +166,9 @@ class TreatmentCandidateViewTests(TestCase):
         from rest_framework import viewsets
         from rest_framework.permissions import IsAuthenticated
 
-        from web.api.mixins import CharacterContextMixin
+        from web.api.mixins import ActingPersonaMixin
 
-        assert issubclass(TreatmentCandidateViewSet, CharacterContextMixin)
+        assert issubclass(TreatmentCandidateViewSet, ActingPersonaMixin)
         assert issubclass(TreatmentCandidateViewSet, viewsets.ViewSet)
         assert IsAuthenticated in TreatmentCandidateViewSet.permission_classes
 

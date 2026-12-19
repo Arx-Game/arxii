@@ -6,6 +6,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.progression.factories import KudosClaimCategoryFactory, KudosSourceCategoryFactory
 from world.progression.services import award_kudos
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory
@@ -21,13 +22,7 @@ class ProgressionViewTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        from evennia.accounts.models import AccountDB
-
-        cls.user = AccountDB.objects.create_user(
-            username="testuser",
-            email="test@test.com",
-            password="testpass123",
-        )
+        cls.user = AccountFactory(username="testuser")
 
     def setUp(self):
         # SharedMemoryModel idmap hygiene: progression-API responses are
@@ -74,11 +69,7 @@ class AccountProgressionViewTests(ProgressionViewTestCase):
 
     def test_kudos_transactions_omit_awarded_by(self):
         """A staff-awarded transaction's payload carries no awarded_by identity."""
-        from evennia.accounts.models import AccountDB
-
-        awarder = AccountDB.objects.create_user(
-            username="awarder", email="awarder@test.com", password="testpass123"
-        )
+        awarder = AccountFactory(username="awarder")
         source_category = KudosSourceCategoryFactory(name="staff_award")
         award_kudos(
             account=self.user,
@@ -197,13 +188,7 @@ class ClaimKudosViewTests(ProgressionViewTestCase):
 
     def test_no_active_character_returns_400(self):
         """Returns 400 when the account has no active roster character."""
-        from evennia.accounts.models import AccountDB
-
-        no_char_user = AccountDB.objects.create_user(
-            username="no_char_kudos",
-            email="no_char_kudos@test.com",
-            password="testpass123",
-        )
+        no_char_user = AccountFactory(username="no_char_kudos")
         self.client.force_authenticate(user=no_char_user)
         self._seed_kudos(10)
         response = self.client.post(

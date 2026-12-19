@@ -1,7 +1,6 @@
 """The nominations API (#3738): the nominator's own side, nothing else."""
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -32,9 +31,7 @@ class NominationViewTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         get_current_game_week()  # the week must exist before the prose it will contain
-        cls.nominator = AccountDB.objects.create_user(
-            username="nominator", email="nominator@test.com", password="testpass123"
-        )
+        cls.nominator = AccountFactory(username="nominator")
         _played_persona(cls.nominator)
         cls.writer_account = AccountFactory()
         cls.writer_persona = _played_persona(cls.writer_account)
