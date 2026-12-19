@@ -614,10 +614,8 @@ def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOptio
 
     A trait's ``unnatural_option`` (#3739) is never in the CG palette, whatever
     ``allowed_options`` says: it is the umbrella value for a colour no species
-    carries, and it is reachable only on a feature the draft has paid to make
-    distinctive. Every caller that widens the palette on purpose (the form-options
-    view's ``all_options``) reads the trait's options directly instead of coming
-    through here.
+    carries, and a character takes it only from a parent who has it recorded
+    (``world.roster.services.heredity.allowed_trait_options``, #5605).
     """
     result: dict[FormTrait, list[FormTraitOption]] = {}
 

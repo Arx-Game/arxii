@@ -50,10 +50,12 @@ class StrikingFeaturesLiveSeedTests(APITestCase):
             [option["display_name"] for option in by_name["Hair color"]["options"]],
             ["Black", "Auburn"],
         )
-        self.assertIn(
+        # No parent and no striking feature adds a colour the species does not list.
+        self.assertNotIn(
             first.blue_option_id,
-            [option["id"] for option in by_name["Hair color"]["all_options"]],
+            [option["id"] for option in by_name["Hair color"]["options"]],
         )
+        self.assertEqual(options["inherited"], [])
 
         # The finished character as its owner reads it.
         sheet = self.client.get(f"/api/character-sheets/{first.veteran_sheet_id}/").json()

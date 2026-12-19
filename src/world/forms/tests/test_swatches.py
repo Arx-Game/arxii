@@ -83,4 +83,3 @@ class FormOptionsSwatchTests(TestCase):
         assert row["trait"]["trait_type"] == "color"
         by_name = {o["name"]: o["color_hex"] for o in row["options"]}
         assert by_name == {"auburn": "#7a3220", "prismatic": ""}
-        assert {o["name"]: o["color_hex"] for o in row["all_options"]} == by_name

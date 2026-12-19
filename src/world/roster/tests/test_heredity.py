@@ -18,10 +18,9 @@ from world.roster.factories import (
 from world.roster.models import KinspersonTraitValue
 from world.roster.services.heredity import (
     ParentLine,
-    base_trait_options,
+    allowed_trait_options,
     derivable_species,
     derive_lines_for_child,
-    inherited_options,
 )
 from world.species.factories import SpeciesFactory
 
@@ -206,81 +205,10 @@ class DeriveLinesForChildTest(TestCase):
         self.assertEqual(dominant[0].kinsperson, invoker)
 
 
-class InheritedOptionsTest(TestCase):
-    """Cross-line options come from the parent's pins, else their palette,
-    minus everything already in the child's own palette (overlap = no tell)."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.khati = SpeciesFactory(name="Khati")
-        cls.human = SpeciesFactory(name="Human")
-        cls.hair = FormTraitFactory(name="hair_color")
-        cls.black = FormTraitOptionFactory(trait=cls.hair, name="black")
-        cls.red = FormTraitOptionFactory(trait=cls.hair, name="red")
-        cls.blonde = FormTraitOptionFactory(trait=cls.hair, name="blonde")
-        khati_hair = SpeciesFormTraitFactory(species=cls.khati, trait=cls.hair)
-        khati_hair.allowed_options.set([cls.black])
-        human_hair = SpeciesFormTraitFactory(species=cls.human, trait=cls.hair)
-        human_hair.allowed_options.set([cls.black, cls.red, cls.blonde])
-
-    def test_unpinned_parent_exposes_palette_minus_overlap(self):
-        father = KinspersonFactory(species=self.human, name="Bob")
-        lines = [
-            ParentLine(kinsperson=None, species=self.khati, band=None, is_dominant_role=True),
-            ParentLine(kinsperson=father, species=self.human, band=None, is_dominant_role=False),
-        ]
-        inherited = inherited_options(self.khati, lines)
-        self.assertEqual(len(inherited), 1)
-        entry = inherited[0]
-        self.assertEqual(entry.trait, self.hair)
-        self.assertEqual(set(entry.options), {self.red, self.blonde})
-        self.assertEqual(entry.source, "Bob")
-
-    def test_pinned_parent_exposes_only_the_pin(self):
-        father = KinspersonFactory(species=self.human, name="Bob")
-        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.red)
-        lines = [
-            ParentLine(kinsperson=None, species=self.khati, band=None, is_dominant_role=True),
-            ParentLine(kinsperson=father, species=self.human, band=None, is_dominant_role=False),
-        ]
-        inherited = inherited_options(self.khati, lines)
-        self.assertEqual(len(inherited), 1)
-        self.assertEqual(inherited[0].options, [self.red])
-
-    def test_pinned_overlap_yields_no_tell(self):
-        father = KinspersonFactory(species=self.human, name="Bob")
-        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.black)
-        lines = [
-            ParentLine(kinsperson=None, species=self.khati, band=None, is_dominant_role=True),
-            ParentLine(kinsperson=father, species=self.human, band=None, is_dominant_role=False),
-        ]
-        inherited = inherited_options(self.khati, lines)
-        self.assertEqual(inherited, [])
-
-    def test_same_species_parent_contributes_nothing(self):
-        mother = KinspersonFactory(species=self.khati)
-        lines = [
-            ParentLine(kinsperson=mother, species=self.khati, band=None, is_dominant_role=True),
-        ]
-        self.assertEqual(inherited_options(self.khati, lines), [])
-
-    def test_unpersisted_parent_species_only(self):
-        lines = [
-            ParentLine(kinsperson=None, species=self.khati, band=None, is_dominant_role=True),
-            ParentLine(kinsperson=None, species=self.human, band=None, is_dominant_role=False),
-        ]
-        inherited = inherited_options(self.khati, lines)
-        self.assertEqual(len(inherited), 1)
-        self.assertEqual(set(inherited[0].options), {self.red, self.blonde})
-        self.assertEqual(inherited[0].source, "Human parent")
-
-
-class BaseTraitOptionsTest(TestCase):
-    """Defined-parents narrowing: children work from the family look (#2815).
-
-    Narrowing triggers only when EVERY parent line is pinned for a trait; an
-    unpinned side (or a single recorded parent) keeps the palette open.
-    """
+class AllowedTraitOptionsTest(TestCase):
+    """A child's colors: the species list, plus every color a parent has recorded,
+    plus a parent of another species' list on a trait that parent has nothing
+    recorded on (#5605). A parent option the child already has is never repeated."""
 
     @classmethod
     def setUpTestData(cls):
@@ -289,18 +217,19 @@ class BaseTraitOptionsTest(TestCase):
         cls.hair = FormTraitFactory(name="hair_color")
         cls.black = FormTraitOptionFactory(trait=cls.hair, name="black")
         cls.brown = FormTraitOptionFactory(trait=cls.hair, name="brown")
-        cls.white = FormTraitOptionFactory(trait=cls.hair, name="white")
         cls.red = FormTraitOptionFactory(trait=cls.hair, name="red")
+        cls.blonde = FormTraitOptionFactory(trait=cls.hair, name="blonde")
+        cls.silver = FormTraitOptionFactory(trait=cls.hair, name="silver")
         khati_hair = SpeciesFormTraitFactory(species=cls.khati, trait=cls.hair)
-        khati_hair.allowed_options.set([cls.black, cls.brown, cls.white])
+        khati_hair.allowed_options.set([cls.black, cls.brown])
         human_hair = SpeciesFormTraitFactory(species=cls.human, trait=cls.hair)
-        human_hair.allowed_options.set([cls.black, cls.brown, cls.red])
+        human_hair.allowed_options.set([cls.black, cls.red, cls.blonde])
 
     def _lines(self, mother, father):
         return [
             ParentLine(
                 kinsperson=mother,
-                species=mother.species if mother else None,
+                species=mother.species if mother else self.khati,
                 band=None,
                 is_dominant_role=True,
             ),
@@ -312,47 +241,87 @@ class BaseTraitOptionsTest(TestCase):
             ),
         ]
 
-    def test_both_parents_pinned_narrows_mother_first(self):
+    def test_unrecorded_parent_of_another_species_offers_their_list(self):
+        father = KinspersonFactory(species=self.human, name="Bob")
+        allowed = allowed_trait_options(self.khati, self._lines(None, father))
+        self.assertEqual(len(allowed.inherited), 1)
+        entry = allowed.inherited[0]
+        self.assertEqual(entry.trait, self.hair)
+        self.assertEqual(set(entry.options), {self.red, self.blonde})
+        self.assertEqual(entry.source, "Bob")
+        self.assertEqual(entry.parent, father)
+        self.assertFalse(entry.recorded)
+
+    def test_recorded_parent_of_another_species_offers_only_their_color(self):
+        father = KinspersonFactory(species=self.human, name="Bob")
+        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.red)
+        allowed = allowed_trait_options(self.khati, self._lines(None, father))
+        self.assertEqual(len(allowed.inherited), 1)
+        self.assertEqual(allowed.inherited[0].options, [self.red])
+        self.assertTrue(allowed.inherited[0].recorded)
+
+    def test_a_recorded_color_the_species_already_lists_adds_nothing(self):
+        father = KinspersonFactory(species=self.human, name="Bob")
+        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.black)
+        allowed = allowed_trait_options(self.khati, self._lines(None, father))
+        self.assertEqual(allowed.inherited, [])
+
+    def test_same_species_parent_with_nothing_recorded_adds_nothing(self):
+        mother = KinspersonFactory(species=self.khati)
+        allowed = allowed_trait_options(self.khati, self._lines(mother, None)[:1])
+        self.assertEqual(allowed.inherited, [])
+
+    def test_same_species_parents_magical_color_passes_down(self):
+        # A Khati father with silver hair, which no species lists, still passes it on.
+        mother = KinspersonFactory(species=self.khati)
+        father = KinspersonFactory(species=self.khati, name="Vash")
+        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.silver)
+        allowed = allowed_trait_options(self.khati, self._lines(mother, father))
+        self.assertEqual(
+            [(e.source, e.options) for e in allowed.inherited], [("Vash", [self.silver])]
+        )
+
+    def test_dominant_parents_recorded_color_passes_down(self):
+        mother = KinspersonFactory(species=self.khati, name="Ilse")
+        KinspersonTraitValueFactory(kinsperson=mother, trait=self.hair, option=self.silver)
+        allowed = allowed_trait_options(self.khati, self._lines(mother, None)[:1])
+        self.assertEqual(allowed.inherited[0].options, [self.silver])
+
+    def test_two_recorded_parents_no_longer_narrow_the_species_list(self):
         mother = KinspersonFactory(species=self.khati)
         father = KinspersonFactory(species=self.khati)
         KinspersonTraitValueFactory(kinsperson=mother, trait=self.hair, option=self.brown)
         KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.black)
-        base = base_trait_options(self.khati, self._lines(mother, father))
-        self.assertEqual(base[self.hair], [self.brown, self.black])
+        allowed = allowed_trait_options(self.khati, self._lines(mother, father))
+        self.assertEqual(set(allowed.own[self.hair]), {self.black, self.brown})
+        self.assertEqual(allowed.inherited, [])
 
-    def test_unpinned_side_keeps_palette_open(self):
-        mother = KinspersonFactory(species=self.khati)
-        father = KinspersonFactory(species=self.khati)
-        KinspersonTraitValueFactory(kinsperson=mother, trait=self.hair, option=self.brown)
-        base = base_trait_options(self.khati, self._lines(mother, father))
-        self.assertEqual(set(base[self.hair]), {self.black, self.brown, self.white})
-
-    def test_single_line_keeps_palette(self):
-        mother = KinspersonFactory(species=self.khati)
-        KinspersonTraitValueFactory(kinsperson=mother, trait=self.hair, option=self.brown)
-        lines = self._lines(mother, None)[:1]
-        base = base_trait_options(self.khati, lines)
-        self.assertEqual(set(base[self.hair]), {self.black, self.brown, self.white})
-
-    def test_cross_species_pin_triggers_narrowing_but_rides_inherited(self):
-        # Mother khati pinned brown; father human pinned red (off khati palette).
-        # Base narrows to the mother's value only; red stays in the father's
-        # labeled inherited group — no duplicate between the two surfaces.
-        mother = KinspersonFactory(species=self.khati)
-        father = KinspersonFactory(species=self.human, name="Bob")
-        KinspersonTraitValueFactory(kinsperson=mother, trait=self.hair, option=self.brown)
-        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.red)
-        lines = self._lines(mother, father)
-        base = base_trait_options(self.khati, lines)
-        self.assertEqual(base[self.hair], [self.brown])
-        inherited = inherited_options(self.khati, lines)
-        self.assertEqual(len(inherited), 1)
-        self.assertEqual(inherited[0].options, [self.red])
-
-    def test_undefined_parents_keep_palette(self):
+    def test_invented_parent_of_another_species_offers_their_list(self):
         lines = [
             ParentLine(kinsperson=None, species=self.khati, band=None, is_dominant_role=True),
             ParentLine(kinsperson=None, species=self.human, band=None, is_dominant_role=False),
         ]
-        base = base_trait_options(self.khati, lines)
-        self.assertEqual(set(base[self.hair]), {self.black, self.brown, self.white})
+        allowed = allowed_trait_options(self.khati, lines)
+        self.assertEqual(len(allowed.inherited), 1)
+        self.assertEqual(set(allowed.inherited[0].options), {self.red, self.blonde})
+        self.assertEqual(allowed.inherited[0].source, "Human parent")
+        self.assertIsNone(allowed.inherited[0].parent)
+
+    def test_a_color_two_parents_offer_is_listed_once(self):
+        mother = KinspersonFactory(species=self.khati, name="Ilse")
+        father = KinspersonFactory(species=self.khati, name="Vash")
+        KinspersonTraitValueFactory(kinsperson=mother, trait=self.hair, option=self.silver)
+        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.silver)
+        allowed = allowed_trait_options(self.khati, self._lines(mother, father))
+        self.assertEqual(
+            [(e.source, e.options) for e in allowed.inherited], [("Ilse", [self.silver])]
+        )
+
+    def test_legal_option_ids_hold_the_species_list_and_the_parents_colors(self):
+        father = KinspersonFactory(species=self.human)
+        KinspersonTraitValueFactory(kinsperson=father, trait=self.hair, option=self.red)
+        allowed = allowed_trait_options(self.khati, self._lines(None, father))
+        self.assertEqual(
+            allowed.legal_option_ids(),
+            {self.hair.pk: {self.black.pk, self.brown.pk, self.red.pk}},
+        )

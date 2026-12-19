@@ -43,11 +43,6 @@ CHIMERIC_MIN_TIER = DOMINANCE_TIER[PowerBand.GRAND]
 
 _HEREDITY_KINDS = (ParentageKind.BIOLOGICAL, ParentageKind.TREE_OF_SOULS)
 
-# Family-look narrowing needs both sides of the parentage recorded — a single
-# recorded parent means the other side is simply unknown, which keeps the
-# species palette open (lazy definition: unknown = free).
-_MIN_LINES_FOR_NARROWING = 2
-
 
 @dataclass(frozen=True)
 class ParentLine:
@@ -73,11 +68,18 @@ class SpeciesDerivation:
 
 @dataclass(frozen=True)
 class InheritedTraitOptions:
-    """Cross-line options for one trait, tagged with their source parent."""
+    """Options one parent adds on one trait, tagged with that parent.
+
+    ``recorded`` is True for a color recorded on the parent, and False for one from
+    the parent's species list that no child has taken yet. ``parent`` is None for a
+    parent invented in character creation that has no node yet.
+    """
 
     trait: FormTrait
     options: list[FormTraitOption]
     source: str
+    parent: Kinsperson | None
+    recorded: bool
 
 
 def dominance_tier(band: str | None) -> int:
@@ -177,88 +179,88 @@ def _line_pins(line: ParentLine) -> dict[int, FormTraitOption]:
     }
 
 
-def base_trait_options(
-    child_species: Species, lines: list[ParentLine]
-) -> dict[FormTrait, list[FormTraitOption]]:
-    """The child's own-line options per trait, narrowed to the family look.
+def _source_label(line: ParentLine) -> str:
+    """The name the page lists a parent's colors under: the parent's own name when
+    they have one, else "<Species> parent"."""
+    kinsperson = line.kinsperson
+    if kinsperson is not None and (kinsperson.name or kinsperson.sheet_id):
+        return kinsperson.display_name
+    return f"{line.species.name} parent" if line.species is not None else "Parent"
 
-    Children of *defined* parents work from their parents' actual colors,
-    defaulting to the mother's: when EVERY parent line carries a pin for a
-    trait, that trait's options collapse to the same-species parents' pinned
-    values (dominant line first — the UI's default ordering). An unpinned
-    side keeps the species palette open (lazy definition: unknown = free),
-    as does a family with fewer than two recorded parent lines.
-    Cross-species parents' pins are NOT folded in here — they surface via
-    ``inherited_options`` with their source label, so the UI grouping and
-    the no-duplicate invariant both hold.
+
+def _line_offers(
+    line: ParentLine, child_species: Species
+) -> list[tuple[FormTrait, list[FormTraitOption], bool]]:
+    """What one parent line offers a child, per trait: (trait, options, recorded).
+
+    A parent's recorded color passes down whatever the parent's species, magical
+    ones included (#5605). For a trait the parent has no recorded color on, a parent
+    of another species offers that species' list for the trait; the first child to
+    take one records it on the parent at approval (ADR-0173). A parent of the
+    child's own species with nothing recorded adds nothing the child lacks.
     """
-    palette = get_cg_form_options(child_species)
-    if len(lines) < _MIN_LINES_FOR_NARROWING:
-        return palette
-
-    ordered = sorted(lines, key=lambda line: not line.is_dominant_role)
-    pins_by_line = [(line, _line_pins(line)) for line in ordered]
-
-    result: dict[FormTrait, list[FormTraitOption]] = {}
-    for trait, options in palette.items():
-        pinned = [(line, pins.get(trait.pk)) for line, pins in pins_by_line]
-        if all(option is not None for _, option in pinned):
-            family_look: list[FormTraitOption] = []
-            for line, option in pinned:
-                if (
-                    option is not None
-                    and line.species == child_species
-                    and option not in family_look
-                ):
-                    family_look.append(option)
-            result[trait] = family_look or list(options)
-        else:
-            result[trait] = list(options)
-    return result
+    pins = _line_pins(line)
+    offers: list[tuple[FormTrait, list[FormTraitOption], bool]] = [
+        (option.trait, [option], True) for option in pins.values()
+    ]
+    if line.species is not None and line.species != child_species:
+        for trait, options in get_cg_form_options(line.species).items():
+            if trait.pk not in pins:
+                offers.append((trait, list(options), False))
+    return offers
 
 
-def _parent_palette(
-    line: ParentLine, trait_pins: dict[int, FormTraitOption]
-) -> dict[FormTrait, list[FormTraitOption]]:
-    """A cross-line parent's offerable options per trait: pins win outright;
-    unpinned traits stay free and expose the parent species' full palette."""
-    palette = get_cg_form_options(line.species) if line.species is not None else {}
-    result: dict[FormTrait, list[FormTraitOption]] = {}
-    for trait, options in palette.items():
-        pinned = trait_pins.get(trait.pk)
-        result[trait] = [pinned] if pinned is not None else list(options)
-    # A pin on a trait outside the current CG palette still constrains/offers.
-    for trait_pk, option in trait_pins.items():
-        if not any(trait.pk == trait_pk for trait in result):
-            result[option.trait] = [option]
-    return result
+@dataclass(frozen=True)
+class TraitOptions:
+    """Every color a child may pick, by where it comes from (#5605).
 
-
-def inherited_options(
-    child_species: Species, lines: list[ParentLine]
-) -> list[InheritedTraitOptions]:
-    """Cross-line options a child of ``child_species`` may take, per parent.
-
-    Only options *outside* the child's own palette appear — a parent whose
-    colors all fall inside it leaves no visible tell (hidden ancestry stays
-    hideable). Pinned parent values constrain; unpinned expose the parent
-    species' palette (the first child to draw on one defines it).
+    ``own`` is the child's species list per trait. ``inherited`` holds the options a
+    parent adds that the species list lacks, one entry per parent and trait.
     """
-    own_palette = get_cg_form_options(child_species)
-    own_by_trait = {trait.pk: {opt.pk for opt in options} for trait, options in own_palette.items()}
 
-    result: list[InheritedTraitOptions] = []
+    own: dict[FormTrait, list[FormTraitOption]]
+    inherited: list[InheritedTraitOptions]
+
+    def legal_option_ids(self) -> dict[int, set[int]]:
+        """Every allowed option id, keyed by trait id."""
+        legal: dict[int, set[int]] = {
+            trait.pk: {opt.pk for opt in options} for trait, options in self.own.items()
+        }
+        for entry in self.inherited:
+            legal.setdefault(entry.trait.pk, set()).update(opt.pk for opt in entry.options)
+        return legal
+
+
+def allowed_trait_options(child_species: Species, lines: list[ParentLine]) -> TraitOptions:
+    """The colors a child of ``child_species`` with these parents may pick (#5605).
+
+    The one place the rule lives: the child's species list, plus every color a
+    parent has recorded, plus a parent of another species' list on a trait that
+    parent has nothing recorded on. The form options page, the draft check, the
+    clearing of a pick that is no longer allowed and the approval-time pinning all
+    read it. A parent option already in the species list, or already offered by an
+    earlier parent, is not repeated.
+    """
+    own = get_cg_form_options(child_species)
+    seen: dict[int, set[int]] = {
+        trait.pk: {opt.pk for opt in options} for trait, options in own.items()
+    }
+    inherited: list[InheritedTraitOptions] = []
     for line in lines:
-        if line.is_dominant_role or line.species is None or line.species == child_species:
-            continue
-        trait_pins = _line_pins(line)
-        has_real_name = line.kinsperson is not None and bool(
-            line.kinsperson.name or line.kinsperson.sheet_id
-        )
-        source = line.kinsperson.display_name if has_real_name else f"{line.species.name} parent"
-        for trait, options in _parent_palette(line, trait_pins).items():
-            own_option_pks = own_by_trait.get(trait.pk, set())
-            novel = [opt for opt in options if opt.pk not in own_option_pks]
-            if novel:
-                result.append(InheritedTraitOptions(trait=trait, options=novel, source=source))
-    return result
+        source = _source_label(line)
+        for trait, options, recorded in _line_offers(line, child_species):
+            taken = seen.setdefault(trait.pk, set())
+            novel = [opt for opt in options if opt.pk not in taken]
+            if not novel:
+                continue
+            taken.update(opt.pk for opt in novel)
+            inherited.append(
+                InheritedTraitOptions(
+                    trait=trait,
+                    options=novel,
+                    source=source,
+                    parent=line.kinsperson,
+                    recorded=recorded,
+                )
+            )
+    return TraitOptions(own=own, inherited=inherited)

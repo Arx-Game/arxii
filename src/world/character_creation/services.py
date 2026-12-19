@@ -1230,18 +1230,19 @@ def _mark_missing(person: Kinsperson, missing: bool) -> None:
 def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) -> None:
     """Approval-time back-inference pinning (#2815).
 
-    The undefined dominant-line parent acquires the child's species; each
-    off-palette color the child took is attributed to the cross-species parent
-    who acquires it as a pinned trait value. get_or_create never clobbers an
-    existing pin — earlier siblings' definitions win.
+    The undefined dominant-line parent acquires the child's species; each color
+    the child took from a parent's species list is recorded on that parent as a
+    pinned trait value. get_or_create never clobbers an existing pin — earlier
+    siblings' definitions win.
     """
     if _draft_parentage(draft) != Parentage.KNOWN:
         # Adoptive parents pass nothing by blood; no known parents, no one to pin to (#4024).
         return
-    from world.forms.models import FormTraitOption  # noqa: PLC0415
-    from world.forms.services import get_cg_form_options  # noqa: PLC0415
     from world.roster.models import KinspersonTraitValue  # noqa: PLC0415
-    from world.roster.services.heredity import derive_lines_for_child  # noqa: PLC0415
+    from world.roster.services.heredity import (  # noqa: PLC0415
+        allowed_trait_options,
+        derive_lines_for_child,
+    )
 
     species = draft.selected_species
     if species is None:
@@ -1259,33 +1260,24 @@ def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) 
         dominant.kinsperson.species = species
         dominant.kinsperson.save(update_fields=["species"])
 
-    cross_parents = [
-        line.kinsperson
-        for line in lines
-        if not line.is_dominant_role
-        and line.kinsperson is not None
-        and line.kinsperson.species is not None
-        and line.kinsperson.species != species
-    ]
-    if not cross_parents:
-        return
-
-    own_palette = get_cg_form_options(species)
-    own_option_pks = {opt.pk for options in own_palette.values() for opt in options}
-    selected_ids = [
+    # A pick from an unrecorded parent's species list is recorded on that parent, so
+    # later siblings match (ADR-0173). A pick of a color a parent already has
+    # recorded needs nothing written (#5605).
+    picks = {
         option_id
         for option_id in (draft.draft_data.get("form_traits") or {}).values()
-        if isinstance(option_id, int) and option_id not in own_option_pks
-    ]
-    if not selected_ids:
-        return
-    target = cross_parents[0]
-    for option in FormTraitOption.objects.filter(pk__in=selected_ids).select_related("trait"):
-        KinspersonTraitValue.objects.get_or_create(
-            kinsperson=target,
-            trait=option.trait,
-            defaults={"option": option},
-        )
+        if isinstance(option_id, int)
+    }
+    for entry in allowed_trait_options(species, lines).inherited:
+        if entry.recorded or entry.parent is None:
+            continue
+        for option in entry.options:
+            if option.pk in picks:
+                KinspersonTraitValue.objects.get_or_create(
+                    kinsperson=entry.parent,
+                    trait=entry.trait,
+                    defaults={"option": option},
+                )
 
 
 def _build_character_full_name(draft: CharacterDraft) -> str:

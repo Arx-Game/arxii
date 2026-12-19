@@ -1415,6 +1415,37 @@ def _apply_bundled(
     return changed
 
 
+def drop_unavailable_form_picks(draft: CharacterDraft) -> None:
+    """Clear each color pick the draft is no longer allowed, back to unselected (#5605).
+
+    Called after every draft save. A change of species or parents can take away a
+    color the player picked: the parent who had it is gone, or the new species does
+    not offer it. The pick is removed from ``draft_data["form_traits"]`` so the
+    player picks again; a required trait then asks for a value, and a striking
+    feature on the trait asks for one too. ``allowed_trait_options`` is the rule,
+    the same one the page and the draft check read.
+    """
+    from world.character_creation.validators import get_draft_parent_lines  # noqa: PLC0415
+    from world.roster.services.heredity import allowed_trait_options  # noqa: PLC0415
+
+    picks = draft.draft_data.get("form_traits") or {}
+    species = draft.selected_species
+    if not picks or species is None:
+        return
+    allowed = allowed_trait_options(species, get_draft_parent_lines(draft))
+    legal = allowed.legal_option_ids()
+    trait_ids = {trait.name: trait.pk for trait in allowed.own}
+    trait_ids.update((entry.trait.name, entry.trait.pk) for entry in allowed.inherited)
+    kept = {
+        name: option_id
+        for name, option_id in picks.items()
+        if name in trait_ids and option_id in legal.get(trait_ids[name], set())
+    }
+    if kept != picks:
+        draft.draft_data["form_traits"] = kept
+        draft.save(update_fields=["draft_data"])
+
+
 def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     """Delete the draft's striking features on traits its species does not offer (#5283).
 

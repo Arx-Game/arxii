@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
 
+    from world.roster.services.heredity import TraitOptions
+
 from django.db.models import Case, IntegerField, Prefetch, QuerySet, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -61,6 +63,7 @@ from world.character_creation.models import (
 from world.character_creation.offers import (
     beats_for,
     clear_life,
+    drop_unavailable_form_picks,
     drop_unoffered_striking_features,
     glimpse_cards,
     glimpse_effect_lines,
@@ -128,7 +131,6 @@ from world.classes.models import Path, PathAspect, PathStage
 from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.models import FormTrait, FormTraitOption, SpeciesFormTrait
-from world.forms.services import get_cg_form_options
 from world.magic.exceptions import GiftResonanceUnresolvable
 from world.magic.models import (
     Gift,
@@ -1084,6 +1086,7 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         super().perform_update(serializer)
         draft = cast("CharacterDraft", serializer.instance)
         reconcile_offer_picks(draft)
+        drop_unavailable_form_picks(draft)
         drop_unoffered_striking_features(draft)
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -1588,21 +1591,15 @@ class FormOptionsView(APIView):
             "color_hex": opt.color_hex,
         }
 
-    def _inherited_payload(self, draft: CharacterDraft, species: Species) -> list[dict]:
-        """Cross-line options unlocked by the draft's parents (#2815)."""
-        from world.character_creation.validators import get_draft_parent_lines  # noqa: PLC0415
-        from world.roster.services.heredity import inherited_options  # noqa: PLC0415
-
-        lines = get_draft_parent_lines(draft)
-        if not lines:
-            return []
+    def _inherited_payload(self, options: "TraitOptions") -> list[dict]:
+        """The options the draft's parents add, each group named for its parent (#5605)."""
         return [
             {
                 "trait": self._trait_payload(entry.trait),
                 "options": [self._option_payload(opt) for opt in entry.options],
                 "source": entry.source,
             }
-            for entry in inherited_options(species, lines)
+            for entry in options.inherited
         ]
 
     def get(self, request: Request, species_id: int) -> Response:
@@ -1629,22 +1626,20 @@ class FormOptionsView(APIView):
             if draft_id is not None:
                 draft = get_object_or_404(CharacterDraft, pk=draft_id, account=request.user)
 
-        if draft is not None:
-            # Children of fully-defined parents work from the family look
-            # (#2815): base options narrow to the parents' pinned values.
-            from world.character_creation.validators import get_draft_parent_lines  # noqa: PLC0415
-            from world.roster.services.heredity import base_trait_options  # noqa: PLC0415
+        from world.character_creation.validators import get_draft_parent_lines  # noqa: PLC0415
+        from world.roster.services.heredity import allowed_trait_options  # noqa: PLC0415
 
-            form_options = base_trait_options(species, get_draft_parent_lines(draft))
-        else:
-            form_options = get_cg_form_options(species)
+        # The species list, plus what the draft's parents add (#5605). Without a draft
+        # there are no parents, so only the species list.
+        lines = get_draft_parent_lines(draft) if draft is not None else []
+        allowed = allowed_trait_options(species, lines)
+        form_options = allowed.own
         required_trait_ids = set(
             SpeciesFormTrait.objects.filter(
                 species=species, is_available_in_cg=True, is_required=True
             ).values_list("trait_id", flat=True)
         )
 
-        all_options = self._all_options_payload(form_options)
         result = []
         # The traits come out of an unordered query; the page lists them in the
         # traits' own order, then by name (Hair Color before Hair Style when both
@@ -1658,36 +1653,14 @@ class FormOptionsView(APIView):
                     "trait": self._trait_payload(trait),
                     "is_required": trait.id in required_trait_ids,
                     "options": [self._option_payload(opt) for opt in options],
-                    # Every option the trait carries, palette or not (#3739). The leaf
-                    # offers these in place of ``options`` on a feature the draft has
-                    # made distinctive; ``validators._get_form_trait_errors`` is the
-                    # gate that decides whether a pick from here is actually legal, so
-                    # sending the full list is never itself permission to use it.
-                    "all_options": all_options.get(trait.id, []),
                 }
             )
 
-        payload: dict[str, object] = {"traits": result, "inherited": []}
-        if draft is not None:
-            payload["inherited"] = self._inherited_payload(draft, species)
+        payload: dict[str, object] = {
+            "traits": result,
+            "inherited": self._inherited_payload(allowed),
+        }
         return Response(payload)
-
-    def _all_options_payload(self, form_options: dict) -> dict[int, list[dict]]:
-        """Every option of every offered trait, in one query (#3739).
-
-        Called by ``get``. The species palette narrows what a trait normally offers;
-        a feature made distinctive reaches past it to anything the trait carries,
-        the Unnatural umbrella included, so the leaf needs both lists at once.
-        """
-        if not form_options:
-            return {}
-        rows = FormTraitOption.objects.filter(trait_id__in=[t.id for t in form_options]).order_by(
-            "sort_order", "display_name"
-        )
-        out: dict[int, list[dict]] = defaultdict(list)
-        for opt in rows:
-            out[opt.trait_id].append(self._option_payload(opt))
-        return out
 
 
 class IsStaffPermission(permissions.BasePermission):

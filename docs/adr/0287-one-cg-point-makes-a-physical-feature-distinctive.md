@@ -1,6 +1,9 @@
 # ADR-0287: One CG point makes a physical feature distinctive, and a distinction can be held per feature
 
-**Status:** Accepted (#3739, 2026-09-10); **superseded in part by ADR-5241**
+**Status:** Accepted (#3739, 2026-09-10); **the widened palette and the Unnatural
+umbrella's route are superseded by ADR-5605** (#5605, 2026-12-19): a striking feature
+opens no colors, and the Unnatural umbrella is reached only from a parent who has it.
+**Superseded in part by ADR-5241**
 (#5241, 2026-11-21). The one-point "Make It Distinctive" pick and the two-a-tier
 price are gone: a feature takes a quality directly, a feature holding any tier is
 distinctive, and the first ten points of qualities are free. Everything else here
