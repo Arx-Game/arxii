@@ -187,7 +187,7 @@ class RowSpec(_Spec):
     ``copies`` names a row whose columns the new row takes. ``mirrored`` is for a lookup of
     two values that may be stored either way round (a pair of substances). ``after_create``
     makes the rows that must come with this one and returns them; it is given the credit
-    fields the new row got.
+    fields the new row got and the press's ``CacheGuard``, to keep any existing row it changes.
     """
 
     action: ClassVar[str] = "Create"
@@ -195,7 +195,9 @@ class RowSpec(_Spec):
     relations: tuple[Relation, ...] = ()
     copies: Copy | None = None
     mirrored: bool = False
-    after_create: Callable[[models.Model, dict[str, object]], list[models.Model]] | None = None
+    after_create: (
+        Callable[[models.Model, dict[str, object], CacheGuard], list[models.Model]] | None
+    ) = None
 
 
 @dataclass(frozen=True)
@@ -659,12 +661,16 @@ def _feeling_properties() -> list[DefaultSpec]:
     return specs
 
 
-def _skill_bonus_target(skill: models.Model, credit: dict[str, object]) -> list[models.Model]:
+def _skill_bonus_target(
+    skill: models.Model, credit: dict[str, object], guard: CacheGuard
+) -> list[models.Model]:
     """The bonus row a new skill takes, flagged styleable and credited when this press made it.
 
     ``ensure_skill_target`` is what the Skill admin's save calls. It may take over a row that
-    already exists, and a row that existed is left as it is (#5609).
+    already exists, and a row that existed is left as it is (#5609). A same-name row it takes
+    over is kept in ``guard``, so a press that fails puts the cached row back.
     """
+    guard.keep(*ModifierTarget.objects.filter(name__iexact=skill.name.lower().replace(" ", "_")))
     held = set(ModifierTarget.objects.values_list("pk", flat=True))
     target = ensure_skill_target(skill)
     if target is None or target.pk in held:
@@ -1378,7 +1384,10 @@ def _copied(copies: Copy | None) -> dict[str, object] | None:
 
 
 def _create(
-    spec: RowSpec, created: DefaultRowsCreated, written_by: ContentContributor | None
+    spec: RowSpec,
+    created: DefaultRowsCreated,
+    written_by: ContentContributor | None,
+    guard: CacheGuard,
 ) -> bool | None:
     """Create the row ``spec`` names. ``None`` when a row it needs is not there."""
     targets = _resolve(spec.relations)
@@ -1393,7 +1402,7 @@ def _create(
         created.refused.append(RefusedRow(spec.group, spec.label, "; ".join(refusal.messages)))
         return False
     instance.save(force_insert=True)
-    made = [instance, *(spec.after_create(instance, credit) if spec.after_create else [])]
+    made = [instance, *(spec.after_create(instance, credit, guard) if spec.after_create else [])]
     created.rows.extend(made)
     created.per_group[spec.group] = created.per_group.get(spec.group, 0) + len(made)
     return True
@@ -1479,7 +1488,7 @@ def create_missing_default_rows(
             spec = row.spec
             match spec:
                 case RowSpec():
-                    done = _create(spec, created, written_by)
+                    done = _create(spec, created, written_by, guard)
                 case FillSpec():
                     done = _fill(spec, created, guard)
                 case LinkSpec():

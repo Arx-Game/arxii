@@ -89,7 +89,13 @@ from world.magic.models import (
     Substance,
     SubstanceRelation,
 )
-from world.mechanics.factories import PropertyCategoryFactory, PropertyFactory
+from world.mechanics.constants import STAT_CATEGORY_NAME
+from world.mechanics.factories import (
+    ModifierCategoryFactory,
+    ModifierTargetFactory,
+    PropertyCategoryFactory,
+    PropertyFactory,
+)
 from world.mechanics.models import (
     ModifierTarget,
     Property,
@@ -410,6 +416,30 @@ class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
         self.assertIsNone(abyssal.strength)
         other = KindlingSituation.objects.get(situation="place_charged", for_affinity=celestial)
         self.assertEqual(other.strength, 3)
+
+    def test_a_press_that_fails_after_taking_over_a_bonus_row_gives_it_back_to_the_cache(
+        self,
+    ) -> None:
+        """The Villainy skill takes over the unattached ``villainy`` bonus row; the press then
+        fails and rolls the skill back, so the cached row must not still name that skill."""
+        stat = ModifierCategoryFactory(name=STAT_CATEGORY_NAME)
+        bonus_pk = ModifierTargetFactory(name="villainy", category=stat, target_trait=None).pk
+        link = default_rows._link
+
+        def fail_on_a_path(spec, created):
+            if spec.model is Path:
+                msg = "broken"
+                raise DatabaseError(msg)
+            return link(spec, created)
+
+        with (
+            patch.object(default_rows, "_link", fail_on_a_path),
+            self.assertRaises(DatabaseError),
+        ):
+            self.press()
+
+        self.assertFalse(Skill.objects.filter(name="Villainy").exists())
+        self.assertIsNone(ModifierTarget.objects.get(pk=bonus_pk).target_trait_id)
 
     def test_a_corruption_config_staff_made_is_left_and_no_second_is_made(self) -> None:
         CorruptionConfig.objects.create(pk=1, full_corruption_from_share=33)
