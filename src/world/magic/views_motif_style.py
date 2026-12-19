@@ -20,7 +20,7 @@ from actions.definitions.motif_style import (
     ListMotifStylesAction,
     UnbindMotifStyleAction,
 )
-from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import MayPlayCatalogSheet
 from world.items.models import Style
 from world.magic.models import Facet, Resonance
 from world.magic.serializers_motif_style import (
@@ -28,9 +28,8 @@ from world.magic.serializers_motif_style import (
     MotifStyleBindSerializer,
     MotifStyleUnbindSerializer,
 )
+from world.magic.services.auth import named_sheet
 
-#: Error detail returned when the request has no active character to act as.
-NO_ACTIVE_CHARACTER_DETAIL = "No active character."
 #: Error detail when the given style_id doesn't resolve to a catalog row.
 STYLE_NOT_FOUND_DETAIL = "No such style."
 #: Error detail when the given resonance_id doesn't resolve to a catalog row.
@@ -39,8 +38,8 @@ RESONANCE_NOT_FOUND_DETAIL = "No such resonance."
 FACET_NOT_FOUND_DETAIL = "No such facet."
 
 
-class MotifStyleViewSet(ActingPersonaMixin, viewsets.ViewSet):
-    """List, bind, and unbind the acting character's Motif style bindings and facets.
+class MotifStyleViewSet(viewsets.ViewSet):
+    """List, bind, and unbind a character's Motif style bindings and facets.
 
     ``list`` runs :class:`ListMotifStylesAction` (styles and facets, #5021).
     ``bind-facet``/``unbind-facet`` resolve the ``Facet`` and ``Resonance`` rows and
@@ -49,28 +48,18 @@ class MotifStyleViewSet(ActingPersonaMixin, viewsets.ViewSet):
     the ``Style`` (and, for ``bind``, the ``Resonance``) catalog rows, then
     dispatch :class:`BindMotifStyleAction` / :class:`UnbindMotifStyleAction`.
 
-    Character scoping (#2030 review fix, #5593): the acting character is the
-    ``X-Character-ID`` header's character, validated as one the account can
-    control by ``ActingPersonaMixin``, so viewing a non-puppeted alt's sheet
-    reads/writes that alt's bindings. A header naming a character the account
-    doesn't control is refused (403) rather than falling back to another
-    character. No header at all acts as the account's saved selection.
+    Character scoping (#2030 review fix, #5593): the spellbook shows on the character sheet
+    page, which can be about another of the player's characters than the one the tab plays,
+    so every route names the character with ``?character_sheet=<id>`` and
+    ``MayPlayCatalogSheet`` refuses one the requester may not play (404) or a malformed id
+    (400).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
 
     def _resolve_scoped_actor(self, request: Any) -> tuple[Any, Response | None]:
-        """Resolve the acting character for this request.
-
-        Returns ``(actor, None)`` on success or ``(None, error_response)`` when the
-        request acts as no character (400).
-        """
-        persona = self.acting_persona
-        if persona is None:
-            return None, Response(
-                {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
-            )
-        return persona.character_sheet.character, None
+        """The character ``?character_sheet=`` names, as ``(actor, None)``."""
+        return named_sheet(request).character, None
 
     def list(self, request: Any) -> Response:
         actor, error = self._resolve_scoped_actor(request)

@@ -25,7 +25,6 @@ import type {
   ManifestChoice,
   ReflectionOption,
   ThreadResonanceOptions,
-  AcceptTeachingOfferRequest,
   AcceptTeachingOfferResponse,
   AlterationLibraryEntry,
   AlterationResolvePayload,
@@ -108,6 +107,15 @@ export type Technique = components['schemas']['Technique'];
 
 function jsonHeaders(): HeadersInit {
   return { 'Content-Type': 'application/json' };
+}
+
+/**
+ * `?character_sheet=<id>`: the character a request is ABOUT (the character sheet page can show
+ * another of the player's characters than the one this tab plays). The character the tab
+ * plays is never named by the request: `apiFetch` sends it as the `X-Character-ID` header.
+ */
+function aboutSheet(url: string, characterSheetId: number): string {
+  return `${url}${url.includes('?') ? '&' : '?'}character_sheet=${characterSheetId}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,16 +337,13 @@ export async function getMyTetherBonds(myCharacterSheetId: number): Promise<Teth
 // ---------------------------------------------------------------------------
 
 /**
- * GET /api/magic/thread-hub-summary/
+ * GET /api/magic/thread-hub-summary/?character_sheet=<id>
  *
  * Returns balances, ready/near-lock/blocked thread ids, and weaving eligibility
- * for the acting character. Pass characterSheetId for alt-guard disambiguation.
+ * for the character named (a thread's owner on its page, else the tab's character).
  */
-export async function getThreadHubSummary(characterSheetId?: number): Promise<ThreadHubSummary> {
-  const url = characterSheetId
-    ? `${THREAD_HUB_SUMMARY_URL}?character_sheet_id=${characterSheetId}`
-    : THREAD_HUB_SUMMARY_URL;
-  const res = await apiFetch(url);
+export async function getThreadHubSummary(characterSheetId: number): Promise<ThreadHubSummary> {
+  const res = await apiFetch(aboutSheet(THREAD_HUB_SUMMARY_URL, characterSheetId));
   if (!res.ok) throw new Error('Failed to load thread hub summary');
   return res.json() as Promise<ThreadHubSummary>;
 }
@@ -381,7 +386,7 @@ export async function getThreadResonanceOptions(
 /**
  * POST /api/magic/threads/
  *
- * Weaves a new Thread for the given character/resonance/target combination.
+ * Weaves a new Thread for the character this tab plays, for the given resonance/target.
  */
 export async function weaveThread(body: WeaveThreadRequest): Promise<Thread> {
   const res = await apiFetch(`${THREADS_URL}/`, {
@@ -565,16 +570,18 @@ export async function imbueThreadAuto(
 // ---------------------------------------------------------------------------
 
 /**
- * POST /api/magic/thread-pull-preview/
+ * POST /api/magic/thread-pull-preview/?character_sheet=<id>
  *
  * Returns a dry-run of pull effects without committing resonance.
  * Use this for user-facing previews; debounce at the call site.
  */
 export async function previewPull(body: PullPreviewRequest): Promise<PullPreviewResponse> {
-  const res = await apiFetch(THREAD_PULL_PREVIEW_URL, {
+  // The character the pull is for is named in the query, not the body.
+  const { character_sheet_id: characterSheetId, ...rest } = body;
+  const res = await apiFetch(aboutSheet(THREAD_PULL_PREVIEW_URL, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(rest),
   });
   if (!res.ok) {
     await readErrorDetail(res, 'Failed to preview pull effects');
@@ -600,17 +607,14 @@ export async function getTeachingOffers(): Promise<PaginatedTeachingOfferList> {
 /**
  * POST /api/magic/teaching-offers/{id}/accept/
  *
- * Accepts a ThreadWeavingTeachingOffer on behalf of the requesting learner.
+ * Accepts a ThreadWeavingTeachingOffer as the character this tab plays.
  * Returns {id, unlock_id, xp_spent} for the new CharacterThreadWeavingUnlock.
  */
-export async function acceptTeachingOffer(
-  offerId: number,
-  body?: AcceptTeachingOfferRequest
-): Promise<AcceptTeachingOfferResponse> {
+export async function acceptTeachingOffer(offerId: number): Promise<AcceptTeachingOfferResponse> {
   const res = await apiFetch(`${TEACHING_OFFERS_URL}/${offerId}/accept/`, {
     method: 'POST',
     headers: jsonHeaders(),
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: JSON.stringify({}),
   });
   if (!res.ok) {
     await readErrorDetail(res, `Failed to accept teaching offer ${offerId}`);
@@ -727,15 +731,15 @@ export async function respondToAudere(body: AudereRespondRequest): Promise<Auder
 }
 
 /**
- * GET /api/magic/audere/ultimates/?character_sheet_id= (#4098)
+ * GET /api/magic/audere/ultimates/ (#4098), for the character this tab plays
  *
  * The in-progress reveal (known/undiscovered cards grouped by source), the
  * already-readied ultimate for this Audere, and the deferred-death banner
  * text — cheap to call even when no ceremony is active (reveal/readied come
  * back null, deferred_death_text empty).
  */
-export async function getAudereUltimates(characterSheetId: number): Promise<AudereUltimateState> {
-  const res = await apiFetch(`${AUDERE_URL}/ultimates/?character_sheet_id=${characterSheetId}`);
+export async function getAudereUltimates(): Promise<AudereUltimateState> {
+  const res = await apiFetch(`${AUDERE_URL}/ultimates/`);
   if (!res.ok) throw new Error('Failed to load Audere ultimates');
   return res.json() as Promise<AudereUltimateState>;
 }
@@ -863,7 +867,7 @@ export async function getSettlingRite(characterSheetId: number): Promise<Settlin
 }
 
 /**
- * POST /api/magic/settling-rite/
+ * POST /api/magic/settling-rite/?character_sheet=<id>
  *
  * Perform the rite of settling: one offering, one roll, every waiting reflection. A refusal
  * is a 400 `{detail}`, surfaced as the thrown error's message.
@@ -871,10 +875,12 @@ export async function getSettlingRite(characterSheetId: number): Promise<Settlin
 export async function performSettlingRite(
   body: SettlingRitePerformRequest
 ): Promise<SettlingRiteResult> {
-  const res = await apiFetch(SETTLING_RITE_URL, {
+  // The character is named in the query, as on the read, not in the body.
+  const { character_sheet_id: characterSheetId, ...rest } = body;
+  const res = await apiFetch(aboutSheet(SETTLING_RITE_URL, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(rest),
   });
 
   if (!res.ok) {
@@ -889,32 +895,28 @@ export async function performSettlingRite(
 // ---------------------------------------------------------------------------
 
 /**
- * GET /api/progression/path-intent/
+ * GET /api/progression/path-intent/?character_sheet=<id>
  *
- * Returns the caller's current path intent (or null if not set).
- * Resolves the character via the X-Character-ID request header.
+ * Returns the character's current path intent (or null if not set).
  */
 export async function getPathIntent(characterId: number): Promise<PathIntentResponse> {
-  const res = await apiFetch(PATH_INTENT_URL, {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+  const res = await apiFetch(aboutSheet(PATH_INTENT_URL, characterId));
   if (!res.ok) throw new Error('Failed to load path intent');
   return res.json() as Promise<PathIntentResponse>;
 }
 
 /**
- * PUT /api/progression/path-intent/
+ * PUT /api/progression/path-intent/?character_sheet=<id>
  *
- * Declare or overwrite the caller's path intent.
- * Resolves the character via the X-Character-ID request header.
+ * Declare or overwrite the character's path intent.
  */
 export async function putPathIntent(
   characterId: number,
   pathId: number
 ): Promise<PathIntentResponse> {
-  const res = await apiFetch(PATH_INTENT_URL, {
+  const res = await apiFetch(aboutSheet(PATH_INTENT_URL, characterId), {
     method: 'PUT',
-    headers: { ...jsonHeaders(), 'X-Character-ID': String(characterId) },
+    headers: jsonHeaders(),
     body: JSON.stringify({ path_id: pathId }),
   });
   if (!res.ok) {
@@ -924,15 +926,13 @@ export async function putPathIntent(
 }
 
 /**
- * DELETE /api/progression/path-intent/
+ * DELETE /api/progression/path-intent/?character_sheet=<id>
  *
- * Clear the caller's path intent. Returns 204 with no body.
- * Resolves the character via the X-Character-ID request header.
+ * Clear the character's path intent. Returns 204 with no body.
  */
 export async function deletePathIntent(characterId: number): Promise<void> {
-  const res = await apiFetch(PATH_INTENT_URL, {
+  const res = await apiFetch(aboutSheet(PATH_INTENT_URL, characterId), {
     method: 'DELETE',
-    headers: { 'X-Character-ID': String(characterId) },
   });
   if (!res.ok) {
     await readErrorDetail(res, 'Failed to clear path intent');
@@ -940,13 +940,11 @@ export async function deletePathIntent(characterId: number): Promise<void> {
 }
 
 /**
- * GET /api/progression/path-options/
- * Current path + selectable next-stage paths for the character (X-Character-ID).
+ * GET /api/progression/path-options/?character_sheet=<id>
+ * Current path + selectable next-stage paths for the character.
  */
 export async function getNextPathOptions(characterId: number): Promise<PathOptions> {
-  const res = await apiFetch(PATH_OPTIONS_URL, {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+  const res = await apiFetch(aboutSheet(PATH_OPTIONS_URL, characterId));
   if (!res.ok) throw new Error('Failed to load path options');
   return res.json() as Promise<PathOptions>;
 }
@@ -972,6 +970,14 @@ export async function getTechnique(id: number): Promise<Technique> {
 // ---------------------------------------------------------------------------
 
 /**
+ * The character a design is for goes in the query (the builder page lets a player pick which
+ * of their characters authors). Staff author with no character and name none.
+ */
+function designUrl(url: string, characterId: number | undefined): string {
+  return characterId === undefined ? url : aboutSheet(url, characterId);
+}
+
+/**
  * POST /api/magic/techniques/price/
  *
  * Dry-run: prices a technique design and returns the cost breakdown.
@@ -980,10 +986,11 @@ export async function getTechnique(id: number): Promise<Technique> {
 export async function priceTechnique(
   body: TechniqueDesignRequest
 ): Promise<TechniqueCostBreakdown> {
-  const res = await apiFetch(`${TECHNIQUES_URL}/price/`, {
+  const { character_id: characterId, ...design } = body;
+  const res = await apiFetch(designUrl(`${TECHNIQUES_URL}/price/`, characterId), {
     method: 'POST',
     headers: jsonHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(design),
   });
   if (!res.ok) {
     await readErrorDetail(res, 'Failed to price technique');
@@ -1005,10 +1012,11 @@ export async function priceTechnique(
 export async function authorTechnique(
   body: TechniqueDesignRequest
 ): Promise<Technique & { breakdown: TechniqueCostBreakdown }> {
-  const res = await apiFetch(`${TECHNIQUES_URL}/author/`, {
+  const { character_id: characterId, ...design } = body;
+  const res = await apiFetch(designUrl(`${TECHNIQUES_URL}/author/`, characterId), {
     method: 'POST',
     headers: jsonHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(design),
   });
   if (!res.ok) {
     await readErrorDetail(res, 'Failed to author technique');
@@ -1085,19 +1093,16 @@ export async function getCharacterAnima(characterId: number): Promise<CharacterA
 // ---------------------------------------------------------------------------
 
 /**
- * GET /api/magic/motif-styles/
+ * GET /api/magic/motif-styles/?character_sheet=<id>
  *
- * The current Motif style bindings for the character named by the
- * `X-Character-ID` header (falls back server-side to the active puppet when
- * omitted). Wire contract: ListMotifStylesAction —
+ * The current Motif style bindings for the character named in the query (the sheet page
+ * can show another of the player's characters). Wire contract: ListMotifStylesAction —
  * src/actions/definitions/motif_style.py.
  */
 export async function getMotifStyleBindings(
   characterId: number
 ): Promise<MotifStyleBindingsResponse> {
-  const res = await apiFetch(`${MOTIF_STYLES_URL}/`, {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+  const res = await apiFetch(aboutSheet(`${MOTIF_STYLES_URL}/`, characterId));
   if (!res.ok) throw new Error('Failed to load style bindings');
   return res.json() as Promise<MotifStyleBindingsResponse>;
 }
@@ -1106,7 +1111,7 @@ export async function getMotifStyleBindings(
  * POST /api/magic/motif-styles/bind/
  *
  * Bind a Style to one of the claimed resonances of the character named by
- * the `X-Character-ID` header. 400s (audacity cap exceeded, unclaimed
+ * `?character_sheet=`. 400s (audacity cap exceeded, unclaimed
  * resonance, unknown style) carry a `{detail}` string — surfaced via
  * readErrorDetail for the caller to render.
  */
@@ -1114,9 +1119,9 @@ export async function bindMotifStyle(
   characterId: number,
   body: BindMotifStyleRequest
 ): Promise<unknown> {
-  const res = await apiFetch(`${MOTIF_STYLES_URL}/bind/`, {
+  const res = await apiFetch(aboutSheet(`${MOTIF_STYLES_URL}/bind/`, characterId), {
     method: 'POST',
-    headers: { ...jsonHeaders(), 'X-Character-ID': String(characterId) },
+    headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -1129,7 +1134,7 @@ export async function bindMotifStyle(
  * POST /api/magic/motif-styles/bind-facet/ or .../unbind-facet/ (#5021)
  *
  * Tie a facet to (or untie it from) one of the claimed resonances of the
- * character named by the `X-Character-ID` header. 400s (cap reached,
+ * character named by `?character_sheet=`. 400s (cap reached,
  * unclaimed resonance, a signed flourish still needs the facet) carry a
  * `{detail}` string, surfaced via readErrorDetail.
  */
@@ -1139,9 +1144,9 @@ export async function setMotifFacet(
   tie: boolean
 ): Promise<unknown> {
   const path = tie ? 'bind-facet' : 'unbind-facet';
-  const res = await apiFetch(`${MOTIF_STYLES_URL}/${path}/`, {
+  const res = await apiFetch(aboutSheet(`${MOTIF_STYLES_URL}/${path}/`, characterId), {
     method: 'POST',
-    headers: { ...jsonHeaders(), 'X-Character-ID': String(characterId) },
+    headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -1153,16 +1158,16 @@ export async function setMotifFacet(
 /**
  * POST /api/magic/motif-styles/unbind/
  *
- * Remove a Style binding for the character named by the `X-Character-ID`
- * header. 400 (style not bound) carries a `{detail}` string.
+ * Remove a Style binding for the character named by `?character_sheet=`.
+ * 400 (style not bound) carries a `{detail}` string.
  */
 export async function unbindMotifStyle(
   characterId: number,
   body: UnbindMotifStyleRequest
 ): Promise<unknown> {
-  const res = await apiFetch(`${MOTIF_STYLES_URL}/unbind/`, {
+  const res = await apiFetch(aboutSheet(`${MOTIF_STYLES_URL}/unbind/`, characterId), {
     method: 'POST',
-    headers: { ...jsonHeaders(), 'X-Character-ID': String(characterId) },
+    headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -1272,21 +1277,19 @@ export async function unlinkGlimpseDistinction(
 // Technique progress meters, #2739
 //
 // Wire contract: TechniqueProgressViewSet (src/world/magic/views_technique_progress.py),
-// character scoping mirrors MotifStyleViewSet — X-Character-ID header, validated
-// as owned, takes precedence over the caller's active puppet.
+// character scoping mirrors MotifStyleViewSet — `?character_sheet=` names the character
+// the page is about, validated as one the requester may play.
 // ---------------------------------------------------------------------------
 
 /**
  * GET /api/magic/technique-progress/
  *
  * The training meters (in-progress technique acquisitions) for the character
- * named by the `X-Character-ID` header. Bare array — the view's `list` returns
+ * named by `?character_sheet=`. Bare array — the view's `list` returns
  * `Response(serializer.data)` directly, no pagination class.
  */
 export async function getTechniqueProgress(characterId: number): Promise<TechniqueProgressMeter[]> {
-  const res = await apiFetch(`${TECHNIQUE_PROGRESS_URL}/`, {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+  const res = await apiFetch(aboutSheet(`${TECHNIQUE_PROGRESS_URL}/`, characterId));
   if (!res.ok) throw new Error('Failed to load technique training meters');
   return res.json() as Promise<TechniqueProgressMeter[]>;
 }
@@ -1295,7 +1298,7 @@ export async function getTechniqueProgress(characterId: number): Promise<Techniq
  * POST /api/magic/technique-progress/{technique_id}/train/
  *
  * Runs one training session against an in-progress meter for the character
- * named by the `X-Character-ID` header. `technique_id` is the `Technique` pk
+ * named by `?character_sheet=`. `technique_id` is the `Technique` pk
  * (matching `TrainTechniqueAction`'s own kwarg), not the `TechniqueProgress`
  * row's pk. 400s (no meter, weekly cap hit, can't afford the AP, meter stale)
  * carry a `{detail}` string — surfaced via `readErrorDetail`.
@@ -1305,11 +1308,14 @@ export async function trainTechnique(
   techniqueId: number,
   body?: TrainTechniqueRequest
 ): Promise<TrainTechniqueResult> {
-  const res = await apiFetch(`${TECHNIQUE_PROGRESS_URL}/${techniqueId}/train/`, {
-    method: 'POST',
-    headers: { ...jsonHeaders(), 'X-Character-ID': String(characterId) },
-    body: JSON.stringify(body ?? {}),
-  });
+  const res = await apiFetch(
+    aboutSheet(`${TECHNIQUE_PROGRESS_URL}/${techniqueId}/train/`, characterId),
+    {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body ?? {}),
+    }
+  );
   if (!res.ok) {
     await readErrorDetail(res, 'Failed to train that technique');
   }
@@ -1442,13 +1448,9 @@ export async function declineSineating(body: SineatingDeclineRequest): Promise<{
 // ---------------------------------------------------------------------------
 // Thread perks (#4458)
 //
-// The acting character is the X-Character-ID header's: a player with alts reads and
-// changes the perks of the thread's own owner, never the puppet's.
+// Every call names the thread's owner with `?character_sheet=`: a player with alts reads and
+// changes the perks of the thread's own owner, never the tab's character by default.
 // ---------------------------------------------------------------------------
-
-function perkHeaders(characterSheetId: number): HeadersInit {
-  return { ...jsonHeaders(), 'X-Character-ID': String(characterSheetId) };
-}
 
 /**
  * GET /api/magic/thread-perks/?thread=<id>
@@ -1459,9 +1461,9 @@ export async function getThreadPerks(
   threadId: number,
   characterSheetId: number
 ): Promise<ThreadPerkList> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/?thread=${threadId}`, {
-    headers: perkHeaders(characterSheetId),
-  });
+  const res = await apiFetch(
+    aboutSheet(`${THREAD_PERKS_URL}/?thread=${threadId}`, characterSheetId)
+  );
   if (!res.ok) await readErrorDetail(res, 'Failed to load thread perks');
   return res.json() as Promise<ThreadPerkList>;
 }
@@ -1472,7 +1474,7 @@ export async function getThreadPerks(
  * Every held perk on the character's live threads, one group per thread. Owner only.
  */
 export async function getHeldPerks(characterSheetId: number): Promise<HeldThreadPerks[]> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/held/?character_sheet=${characterSheetId}`);
+  const res = await apiFetch(aboutSheet(`${THREAD_PERKS_URL}/held/`, characterSheetId));
   if (!res.ok) await readErrorDetail(res, 'Failed to load held perks');
   return res.json() as Promise<HeldThreadPerks[]>;
 }
@@ -1485,9 +1487,9 @@ export async function buyThreadPerk(
   characterSheetId: number,
   body: BuyThreadPerkRequest
 ): Promise<ThreadPerkResult> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/buy/`, {
+  const res = await apiFetch(aboutSheet(`${THREAD_PERKS_URL}/buy/`, characterSheetId), {
     method: 'POST',
-    headers: perkHeaders(characterSheetId),
+    headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to buy the perk');
@@ -1499,10 +1501,13 @@ export async function refundThreadPerk(
   characterSheetId: number,
   holdingId: number
 ): Promise<ThreadPerkResult> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/refund/`, {
-    method: 'POST',
-    headers: perkHeaders(characterSheetId),
-  });
+  const res = await apiFetch(
+    aboutSheet(`${THREAD_PERKS_URL}/${holdingId}/refund/`, characterSheetId),
+    {
+      method: 'POST',
+      headers: jsonHeaders(),
+    }
+  );
   if (!res.ok) await readErrorDetail(res, 'Failed to refund the perk');
   return res.json() as Promise<ThreadPerkResult>;
 }
@@ -1513,11 +1518,14 @@ export async function renameThreadPerk(
   holdingId: number,
   body: RenameThreadPerkRequest
 ): Promise<ThreadPerkResult> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/rename/`, {
-    method: 'POST',
-    headers: perkHeaders(characterSheetId),
-    body: JSON.stringify(body),
-  });
+  const res = await apiFetch(
+    aboutSheet(`${THREAD_PERKS_URL}/${holdingId}/rename/`, characterSheetId),
+    {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    }
+  );
   if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
   return res.json() as Promise<ThreadPerkResult>;
 }
@@ -1527,9 +1535,9 @@ export async function previewThreadPerk(
   characterSheetId: number,
   body: PreviewThreadPerkRequest
 ): Promise<PerkPreview> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/preview/`, {
+  const res = await apiFetch(aboutSheet(`${THREAD_PERKS_URL}/preview/`, characterSheetId), {
     method: 'POST',
-    headers: perkHeaders(characterSheetId),
+    headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to preview the perk');
@@ -1542,11 +1550,14 @@ export async function showThreadPerk(
   holdingId: number,
   body: ShowThreadPerkRequest
 ): Promise<void> {
-  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/show/`, {
-    method: 'POST',
-    headers: perkHeaders(characterSheetId),
-    body: JSON.stringify(body),
-  });
+  const res = await apiFetch(
+    aboutSheet(`${THREAD_PERKS_URL}/${holdingId}/show/`, characterSheetId),
+    {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    }
+  );
   if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
 }
 

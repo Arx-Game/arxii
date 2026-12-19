@@ -313,7 +313,7 @@ describe('useDissolveSoulTether', () => {
       wrapper: createWrapper(),
     });
 
-    const body = { actor_sheet_id: 10, relationship_id: 42 };
+    const body = { relationship_id: 42 };
 
     await act(async () => {
       await result.current.mutateAsync(body);
@@ -335,7 +335,7 @@ describe('useDissolveSoulTether', () => {
 
     await act(async () => {
       try {
-        await result.current.mutateAsync({ actor_sheet_id: 10, relationship_id: 42 });
+        await result.current.mutateAsync({ relationship_id: 42 });
       } catch {
         // expected
       }
@@ -422,7 +422,6 @@ const mockWeaveBody = {
   target_trait_id: null,
   target_technique_id: null,
   target_id: 1,
-  character_sheet_id: 10,
 };
 
 // ---------------------------------------------------------------------------
@@ -434,22 +433,7 @@ describe('useThreadHubSummary', () => {
     vi.clearAllMocks();
   });
 
-  it('fetches thread hub summary successfully', async () => {
-    vi.mocked(api.getThreadHubSummary).mockResolvedValue(mockThreadHubSummary);
-
-    const { result } = renderHook(() => useThreadHubSummary(), {
-      wrapper: createWrapper(),
-    });
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-
-    expect(result.current.data).toEqual(mockThreadHubSummary);
-    expect(api.getThreadHubSummary).toHaveBeenCalledWith(undefined);
-  });
-
-  it('passes characterSheetId when provided', async () => {
+  it('fetches thread hub summary for the character named', async () => {
     vi.mocked(api.getThreadHubSummary).mockResolvedValue(mockThreadHubSummary);
 
     const { result } = renderHook(() => useThreadHubSummary(99), {
@@ -460,7 +444,16 @@ describe('useThreadHubSummary', () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
+    expect(result.current.data).toEqual(mockThreadHubSummary);
     expect(api.getThreadHubSummary).toHaveBeenCalledWith(99);
+  });
+
+  it('waits until a character is named', () => {
+    renderHook(() => useThreadHubSummary(), {
+      wrapper: createWrapper(),
+    });
+
+    expect(api.getThreadHubSummary).not.toHaveBeenCalled();
   });
 });
 
@@ -730,34 +723,7 @@ describe('useAcceptTeachingOffer', () => {
     vi.clearAllMocks();
   });
 
-  it('accepts offer with offerId and optional body', async () => {
-    const mockAcceptResponse = {
-      id: 99,
-      unlock_id: 10,
-      xp_spent: 4,
-      message: 'Learned to weave Threadcraft for 4 XP.',
-      bonus_development_points: 0,
-    };
-    vi.mocked(api.acceptTeachingOffer).mockResolvedValue(mockAcceptResponse);
-
-    const { result } = renderHook(() => useAcceptTeachingOffer(), {
-      wrapper: createWrapper(),
-    });
-
-    const vars = { offerId: 1, body: { learner_sheet_id: 10 } };
-
-    await act(async () => {
-      await result.current.mutateAsync(vars);
-    });
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-
-    expect(api.acceptTeachingOffer).toHaveBeenCalledWith(1, { learner_sheet_id: 10 });
-  });
-
-  it('accepts offer without optional body', async () => {
+  it('accepts offer by offerId alone', async () => {
     const mockAcceptResponse = {
       id: 99,
       unlock_id: 10,
@@ -779,7 +745,7 @@ describe('useAcceptTeachingOffer', () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    expect(api.acceptTeachingOffer).toHaveBeenCalledWith(1, undefined);
+    expect(api.acceptTeachingOffer).toHaveBeenCalledWith(1);
   });
 });
 
@@ -831,7 +797,7 @@ describe('useMotifStyleBindings', () => {
 });
 
 describe('useBindMotifStyle', () => {
-  it('calls bindMotifStyle with the character id (X-Character-ID scoping)', async () => {
+  it('calls bindMotifStyle with the character id', async () => {
     vi.mocked(api.bindMotifStyle).mockResolvedValue({ style_id: 1, resonance_id: 2 });
 
     const { result } = renderHook(() => useBindMotifStyle(11), { wrapper: createWrapper() });
@@ -844,7 +810,7 @@ describe('useBindMotifStyle', () => {
 });
 
 describe('useUnbindMotifStyle', () => {
-  it('calls unbindMotifStyle with the character id (X-Character-ID scoping)', async () => {
+  it('calls unbindMotifStyle with the character id', async () => {
     vi.mocked(api.unbindMotifStyle).mockResolvedValue({ style_id: 1 });
 
     const { result } = renderHook(() => useUnbindMotifStyle(11), { wrapper: createWrapper() });
@@ -861,7 +827,7 @@ describe('useTrainTechnique', () => {
     vi.clearAllMocks();
   });
 
-  it('calls trainTechnique with the character id (X-Character-ID scoping) and payload', async () => {
+  it('calls trainTechnique with the character id and payload', async () => {
     vi.mocked(api.trainTechnique).mockResolvedValue({
       technique_id: 11,
       outcome_name: 'Solid Progress',

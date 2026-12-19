@@ -25,14 +25,12 @@ import { useAttuneAnimaRitual } from '@/rituals/queries';
 import { AnimaRitualPillPicker } from './AnimaRitualPillPicker';
 
 interface AnimaRitualAttuneDialogProps {
-  characterSheetId: number;
   choices: AnimaRitualChoices;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export function AnimaRitualAttuneDialog({
-  characterSheetId,
   choices,
   open,
   onOpenChange,
@@ -73,7 +71,6 @@ export function AnimaRitualAttuneDialog({
     setNotice(null);
     attune.mutate(
       {
-        character_sheet_id: characterSheetId,
         primal_resonance_id: primalId,
         outward_resonance_id: outwardId,
       },

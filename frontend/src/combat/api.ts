@@ -602,19 +602,13 @@ export async function postUpgradeCombo(
 // ---------------------------------------------------------------------------
 
 /**
- * Player self-joins an Open Encounter.
+ * Player self-joins an Open Encounter as the character this tab plays (no body).
  * POST /api/combat/{encounterId}/join/
- * Body: { character_sheet_id: number }
  * 400 if already joined; 403 if not in encounter room.
  */
-export async function postJoin(
-  encounterId: number,
-  characterSheetId: number
-): Promise<EncounterDetail> {
+export async function postJoin(encounterId: number): Promise<EncounterDetail> {
   const res = await apiFetch(`/api/combat/${encounterId}/join/`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ character_sheet_id: characterSheetId }),
   });
   if (!res.ok) await throwApiError(res, 'Failed to join encounter');
   return res.json() as Promise<EncounterDetail>;

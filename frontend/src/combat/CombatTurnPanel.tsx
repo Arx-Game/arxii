@@ -356,7 +356,7 @@ export function CombatTurnPanel({
         <button
           type="button"
           data-testid="open-encounter-join-btn"
-          onClick={() => joinEncounter(characterSheetId)}
+          onClick={() => joinEncounter()}
           disabled={isJoining}
           className="w-full rounded-md border border-border bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >

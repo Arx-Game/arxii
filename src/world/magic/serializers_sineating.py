@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 from rest_framework import serializers
 
-from world.character_sheets.models import CharacterSheet
 from world.magic.constants import SineatingPoseRole
+from world.magic.services.auth import acting_sheet
 
-_ERR_SHEET_NOT_PLAYED = "character_sheet_id does not belong to the requesting account."
-_ERR_SHEET_NOT_FOUND = "CharacterSheet not found."
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
 
 
 class SineatingOptionSerializer(serializers.Serializer):
@@ -41,27 +43,19 @@ class MireForSinnerSerializer(serializers.Serializer):
 
 
 class SineatingDeclineSerializer(serializers.Serializer):
-    """A Sineater turns down the plea a Sinner has waiting for them (#5177)."""
+    """A Sineater turns down the plea a Sinner has waiting for them (#5177).
 
-    actor_sheet_id = serializers.IntegerField()
+    The Sineater is the character the request acts as (``context["view"]``), an NPC a GM
+    runs included.
+    """
+
     sinner_sheet_id = serializers.IntegerField()
-
-    def validate_actor_sheet_id(self, value: int) -> CharacterSheet:
-        """The Sineater is a character the requester plays, an NPC a GM runs included."""
-        request = self.context["request"]
-        sheet = CharacterSheet.objects.filter(pk=value).first()
-        if sheet is None:
-            raise serializers.ValidationError(_ERR_SHEET_NOT_FOUND)
-        played = {entry.character_sheet_id for entry in request.user.cached_roster_entries}
-        if not request.user.is_staff and sheet.pk not in played:
-            raise serializers.ValidationError(_ERR_SHEET_NOT_PLAYED)
-        return sheet
 
     def decline(self) -> str:
         """Run ``DeclineSineatingAction``; its refusal is a 400 with the action's own words."""
         from actions.definitions.sineating import DeclineSineatingAction  # noqa: PLC0415
 
-        sheet = self.validated_data["actor_sheet_id"]
+        sheet = acting_sheet(cast("ActingPersonaMixin", self.context["view"]))
         result = DeclineSineatingAction().run(
             actor=sheet.character, partner_sheet_id=self.validated_data["sinner_sheet_id"]
         )

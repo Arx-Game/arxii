@@ -4,14 +4,9 @@ import type { MagicProgressionResponse } from './magicProgressionTypes';
 
 const MAGIC_PROGRESSION_URL = '/api/magic/progression/';
 
-export async function getMagicProgression(
-  characterSheetId?: number
-): Promise<MagicProgressionResponse> {
-  const url =
-    characterSheetId != null
-      ? `${MAGIC_PROGRESSION_URL}?character_sheet_id=${characterSheetId}`
-      : MAGIC_PROGRESSION_URL;
-  const res = await apiFetch(url);
+/** The progression of the character this tab plays; the request names no character. */
+export async function getMagicProgression(): Promise<MagicProgressionResponse> {
+  const res = await apiFetch(MAGIC_PROGRESSION_URL);
   if (!res.ok) throw new Error('Failed to load magic progression');
   return res.json() as Promise<MagicProgressionResponse>;
 }

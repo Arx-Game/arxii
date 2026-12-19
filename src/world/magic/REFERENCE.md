@@ -584,8 +584,8 @@ message and an HTTP 400 `{"detail": …}` on the web endpoint below, never a 500
   `TechniqueProgress` row's pk, so a technique with no meter surfaces the action's
   own "you aren't training that" failure as a clean 400 rather than a
   router-level 404. Character scoping mirrors `MotifStyleViewSet` (#2030): an
-  `X-Character-ID` header, validated as owned via `CharacterContextMixin`, takes
-  precedence over the caller's active puppet.
+  `?character_sheet=<id>` names the character (`MayPlayCatalogSheet`, read by
+  `query_character_sheet_id`); a missing one is a 400 and an unplayable one a 404.
 - **Frontend** — `TechniqueProgressPanel` (`frontend/src/magic/components/`),
   mounted in `SpellbookTab` below `MotifStylePanel`, own-view only. See
   `frontend/src/magic/CLAUDE.md` for the query/mutation wire contract.
@@ -751,14 +751,10 @@ admin all converge on the same service layer.
   avoid bare-key collisions.
 - **Web:** `MotifStyleViewSet` (`views_motif_style.py`, routes under
   `/api/magic/motif-styles/`) — `list`/`bind`/`unbind` dispatch the three Actions above.
-  **Character scoping:** an `X-Character-ID` header is resolved via
-  `web.api.mixins.CharacterContextMixin` (validated as owned by the requesting account)
-  ahead of the caller's active puppet — the same header/ownership contract
-  `PathIntentViewSet`/`CharacterGoalViewSet` use. This lets a player view/act on a
-  specific owned character's bindings rather than always defaulting to whichever
-  character they currently puppet; a header naming an unowned character 404s rather
-  than silently falling back to the puppet. No header at all preserves the original
-  puppet-only resolution. The Style catalog itself (for the bind picker) is a separate
+  **Character scoping:** `?character_sheet=<id>` names the character
+  (`MayPlayCatalogSheet`, read by `query_character_sheet_id`). This lets a player view/act on a
+  specific owned character's bindings rather than the character the tab plays; a missing
+  value is a 400 and an unplayable character a 404. The Style catalog itself (for the bind picker) is a separate
   read-only endpoint, `StyleViewSet` at `/api/items/styles/` (`world/items/views.py`).
 - **Frontend:** `MotifStylePanel` (`frontend/src/magic/components/`), mounted in the
   Spellbook tab below the read-only Motif card — see `frontend/src/magic/CLAUDE.md`

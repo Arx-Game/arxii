@@ -1,84 +1,54 @@
-"""Alt-guard helpers for resolving the acting CharacterSheet from an API request.
+"""Which character sheet a magic API request acts as, or is about.
 
-These helpers enforce the project convention: when an account has multiple active
-tenures, the caller must explicitly identify which character is acting.  This
-prevents implicit first-sheet selection, which would hide an authoring decision
-that belongs to the caller.
+A request names a character in one of two ways (#5593):
 
-Moved here from ``views.py`` so that serializers can import them without creating
-a circular dependency (serializers → views → serializers).
+* **The acting character**, the one this browser tab plays. The request names no
+  parameter for it; the view reads ``view.acting_persona`` (``ActingPersonaMixin``)
+  and ``acting_sheet`` turns that into the sheet.
+* **A character the page is about**, such as the character sheet page showing
+  another of the player's own characters. The request carries
+  ``?character_sheet=<id>``, the view lists ``MayPlayCatalogSheet`` in its permission
+  classes (which refuses a character the requester may not play), and ``named_sheet``
+  reads the row.
+
+Kept out of ``views.py`` so serializers can import them without a circular
+dependency (serializers -> views -> serializers).
 """
 
 from __future__ import annotations
 
-from rest_framework import serializers
+from typing import TYPE_CHECKING
+
+from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 
+from web.api.permissions import query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
-from world.roster.selectors import played_by
 
-# Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
+
+# Error message: a module constant keeps tests stable and satisfies STRING_LITERAL.
 _ERR_NO_ACTIVE_SHEET = "No active character sheet for this account."
-_ERR_ENDORSER_SHEET_REQUIRED = (
-    "endorser_sheet_id is required when account has multiple active tenures."
-)
-_ERR_ENDORSER_SHEET_INVALID = "Requested endorser_sheet_id is not among your active tenures."
-_ERR_ACTOR_SHEET_REQUIRED = "{key} is required when account has multiple active tenures."
-_ERR_ACTOR_SHEET_INVALID = "Requested {key} is not among your active tenures."
 
 
-def _resolve_actor_sheet(
-    request: Request,
-    body_key: str,
-    *,
-    from_query: bool = False,
-) -> CharacterSheet:
-    """Return the CharacterSheet to use as the acting character for an incoming request.
+def acting_sheet(view: ActingPersonaMixin) -> CharacterSheet:
+    """The sheet of the character this request acts as.
 
-    Mirrors ``_resolve_endorser_sheet`` but accepts both POST body and GET query-param
-    sourcing via the ``from_query`` flag.  This is the shared alt-guard helper used by
-    any endpoint where the requesting account must pick a character to act as.
-
-    ``body_key`` names the request field that carries the explicit sheet PK:
-    - ``from_query=False`` (default) → reads from ``request.data`` (POST body)
-    - ``from_query=True`` → reads from ``request.query_params`` (GET endpoint)
-
-    Rules:
-    - No active tenures → raise ``PermissionDenied``.
-    - Single active tenure → return that sheet.
-    - Multiple tenures without explicit key → raise ``ValidationError``.
-    - Multiple tenures with valid key → return that sheet.
+    Raises ``PermissionDenied`` when the request acts as no character (a signed-out
+    request, or an account that plays none).
     """
-    account = request.user
-    sheets = list(CharacterSheet.objects.filter(played_by(account, "")))
-    if not sheets:
+    persona = view.acting_persona
+    if persona is None:
         raise PermissionDenied(_ERR_NO_ACTIVE_SHEET)
-    if len(sheets) == 1:
-        return sheets[0]
-    # Multiple active tenures — explicit sheet required.
-    source = request.query_params if from_query else request.data
-    requested_pk = source.get(body_key)  # noqa: STRING_LITERAL
-    if requested_pk is None:
-        raise serializers.ValidationError(
-            {body_key: _ERR_ACTOR_SHEET_REQUIRED.format(key=body_key)}
-        )
-    try:
-        return next(s for s in sheets if s.pk == int(requested_pk))
-    except (StopIteration, ValueError) as exc:
-        raise PermissionDenied(_ERR_ACTOR_SHEET_INVALID.format(key=body_key)) from exc
+    return persona.character_sheet
 
 
-def _resolve_endorser_sheet(request: Request) -> CharacterSheet:
-    """Return the CharacterSheet to use as endorser for an incoming request.
+def named_sheet(request: Request) -> CharacterSheet:
+    """The sheet the request is about: the row ``?character_sheet=<id>`` names.
 
-    Single active tenure → return that sheet.
-    Multiple active tenures → require explicit ``endorser_sheet_id`` in the POST
-    body (alt system guard — no implicit first-sheet selection per project
-    conventions).
-    No active tenures → raise PermissionDenied.
-
-    Delegates to ``_resolve_actor_sheet`` with ``body_key="endorser_sheet_id"``.
-    Kept as a named wrapper for callers using the old name.
+    The view must list ``MayPlayCatalogSheet``, which has already refused a malformed
+    id (400) and a character the requester may not play (404) by the time this runs.
     """
-    return _resolve_actor_sheet(request, body_key="endorser_sheet_id")  # noqa: STRING_LITERAL
+    return get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))

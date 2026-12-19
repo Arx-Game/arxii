@@ -155,7 +155,6 @@ describe('SoulTetherRescuePrompt', () => {
 
     expect(mockMutate).toHaveBeenCalledWith({
       sinner_sheet_id: 10,
-      sineater_sheet_id: 55,
       units_committed: 3,
     });
   });
@@ -172,7 +171,6 @@ describe('SoulTetherRescuePrompt', () => {
 
     expect(mockMutate).toHaveBeenCalledWith({
       sinner_sheet_id: 10,
-      sineater_sheet_id: 55,
       units_committed: 0,
     });
   });

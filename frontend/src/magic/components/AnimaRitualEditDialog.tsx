@@ -150,7 +150,6 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
         </Button>
         {attuneOpen && (
           <AnimaRitualAttuneDialog
-            characterSheetId={characterSheetId}
             choices={choices}
             open={attuneOpen}
             onOpenChange={setAttuneOpen}
@@ -197,7 +196,6 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
         disabled={(primalId === null && !outwardId) || setUp.isPending}
         onClick={() =>
           setUp.mutate({
-            character_sheet_id: characterSheetId,
             primal_resonance_id: primalId,
             outward_resonance_id: outwardId ?? null,
           })

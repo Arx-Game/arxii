@@ -103,7 +103,8 @@ export function usePatchRitual() {
 export function useAnimaRitualChoices(characterSheetId: number, enabled = true) {
   return useQuery({
     queryKey: animaRitualKeys.choices(characterSheetId),
-    queryFn: () => api.fetchAnimaRitualChoices(characterSheetId),
+    // The character is the tab's own; the id only splits the cache per character.
+    queryFn: () => api.fetchAnimaRitualChoices(),
     enabled: enabled && characterSheetId > 0,
   });
 }

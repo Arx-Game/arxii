@@ -372,13 +372,12 @@ Commit posts to the new `POST /api/magic/thread-pull-commit/` endpoint (§10).
 └─────────────────────────────────────────────────────────────┘
 ```
 
-XP cost is computed server-side via a new `effective_xp_cost_for_viewer` SerializerMethodField on `ThreadWeavingTeachingOfferSerializer`. The field resolves the learner using the existing `_resolve_actor_sheet`-style alt guard:
+XP cost is computed server-side via a new `effective_xp_cost_for_viewer` SerializerMethodField on `ThreadWeavingTeachingOfferSerializer`. The field resolves the learner from the view's `acting_persona` (the tab's character, from the `X-Character-ID` header or the saved selection):
 
-- Single active tenure → use that sheet, return `compute_thread_weaving_xp_cost(unlock, learner)`.
-- Multiple active tenures **without** an explicit `learner_sheet_id` query param → return `null` (the UI shows a "select character" prompt and re-fetches with the chosen pk).
-- No active tenures (e.g., staff browsing without an active character) → return `null`.
+- An acting persona → use its sheet, return `compute_thread_weaving_xp_cost(unlock, learner)`.
+- No acting persona (e.g., staff browsing without a character) → return `null`.
 
-Returning `null` (rather than raising) keeps the list endpoint usable for browsing; the accept endpoint enforces the alt guard at write time.
+Returning `null` (rather than raising) keeps the list endpoint usable for browsing; the accept endpoint refuses with a 403 when there is no acting character.
 
 `[Accept Offer]` opens `AcceptOfferDialog` — a confirm with a final cost summary. On confirm, posts to the new `POST /api/magic/teaching-offers/{id}/accept/` (§10). On success, invalidates `useTeachingOffers()` and `useCharacterUnlocks()` query caches.
 
@@ -456,7 +455,7 @@ def accept(self, request, pk=None):
     return Response({"id": char_unlock.pk, "unlock_id": char_unlock.unlock_id, "xp_spent": char_unlock.xp_spent})
 ```
 
-The serializer resolves the learner's `CharacterSheet` via the same alt-guard pattern (`_resolve_actor_sheet` similar to `_resolve_endorser_sheet` already in `views.py`). Calls `accept_thread_weaving_unlock(learner, offer)`. Maps `XPInsufficient` to HTTP 400.
+The serializer takes the learner's `CharacterSheet` from the view's `acting_persona` (`acting_sheet` in `world/magic/services/auth.py`); the request body names no character. Calls `accept_thread_weaving_unlock(learner, offer)`. Maps `XPInsufficient` to HTTP 400.
 
 #### 10.4 `POST /api/magic/thread-pull-commit/`
 

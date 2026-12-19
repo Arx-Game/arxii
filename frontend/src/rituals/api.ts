@@ -44,7 +44,7 @@ export type PaginatedAnimaRitualEndorsementList =
 /** Both picks, each a resonance id or null (null leaves that slot empty). */
 export type AnimaRitualPicksBody = Omit<
   components['schemas']['AnimaRitualAttuneRequest'],
-  'primal_resonance_id' | 'outward_resonance_id'
+  'character_sheet_id' | 'primal_resonance_id' | 'outward_resonance_id'
 > & {
   primal_resonance_id: number | null;
   outward_resonance_id: number | null;
@@ -137,16 +137,12 @@ const ANIMA_RITUAL_URL = '/api/magic/anima-ritual';
 const ANIMA_ENDORSEMENTS_URL = '/api/magic/anima-ritual-endorsements';
 
 /**
- * GET /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
- * The resonances she holds for each pick, the picks now, whether they are locked, and what
- * attuning costs.
+ * GET /api/magic/anima-ritual/resonances/
+ * The resonances the character this tab plays holds for each pick, the picks now, whether
+ * they are locked, and what attuning costs.
  */
-export async function fetchAnimaRitualChoices(
-  characterSheetId: number
-): Promise<AnimaRitualChoices> {
-  const res = await apiFetch(
-    `${ANIMA_RITUAL_URL}/resonances/?character_sheet_id=${characterSheetId}`
-  );
+export async function fetchAnimaRitualChoices(): Promise<AnimaRitualChoices> {
+  const res = await apiFetch(`${ANIMA_RITUAL_URL}/resonances/`);
   if (!res.ok) await throwApiError(res, 'Failed to load your ritual resonances');
   return res.json() as Promise<AnimaRitualChoices>;
 }
@@ -220,18 +216,20 @@ export async function getRitual(id: number): Promise<Ritual> {
 // ---------------------------------------------------------------------------
 
 /**
- * POST /api/magic/rituals/perform/
- * Dispatches a ritual with the supplied character sheet and kwargs.
+ * POST /api/magic/rituals/perform/?character_sheet=<id>
+ * Dispatches a ritual for the character the body names (a thread's owner on its page, else
+ * the tab's character), with the supplied kwargs. The character goes in the query.
  *
  * On error, parses the response body for a typed `detail` message from the backend
  * and throws it as an Error.message. Falls back to a generic message if the response
  * is not JSON or has no detail field.
  */
 export async function performRitual(body: PerformRitualRequest): Promise<PerformRitualResponse> {
-  const res = await apiFetch(`${RITUALS_URL}/perform/`, {
+  const { character_sheet_id: characterSheetId, ...rest } = body;
+  const res = await apiFetch(`${RITUALS_URL}/perform/?character_sheet=${characterSheetId}`, {
     method: 'POST',
     headers: jsonHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(rest),
   });
 
   if (!res.ok) await throwApiError(res, 'Failed to perform ritual');

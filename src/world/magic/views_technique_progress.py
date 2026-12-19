@@ -15,20 +15,19 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from actions.definitions.technique_training import TrainTechniqueAction
-from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import MayPlayCatalogSheet
 from world.game_clock.week_services import get_current_game_week
 from world.magic.models import TechniqueProgress, TechniqueProgressWeekly
 from world.magic.serializers import TechniqueProgressSerializer, TrainTechniqueRequestSerializer
+from world.magic.services.auth import named_sheet
 from world.magic.services.gift_acquisition import get_gift_acquisition_config
 
-#: Error detail returned when the request has no active character to act as.
-NO_ACTIVE_CHARACTER_DETAIL = "No active character."
 #: Error detail when the ``<id>`` path segment on the ``train`` action isn't a
 #: technique pk at all (never surfaced by a well-formed frontend request).
 TECHNIQUE_NOT_FOUND_DETAIL = "No such technique."
 
 
-class TechniqueProgressViewSet(ActingPersonaMixin, viewsets.ViewSet):
+class TechniqueProgressViewSet(viewsets.ViewSet):
     """List the acting character's technique-progress meters; train one via POST.
 
     ``list`` returns the scoped character's own ``TechniqueProgress`` rows —
@@ -39,27 +38,16 @@ class TechniqueProgressViewSet(ActingPersonaMixin, viewsets.ViewSet):
     meter yet cleanly surfaces the action's own "you aren't training that"
     failure as a 400 rather than a router-level 404.
 
-    Character scoping mirrors ``MotifStyleViewSet`` (#2030, #5593): the acting
-    character is the ``X-Character-ID`` header's character, validated by
-    ``ActingPersonaMixin``; no header acts as the account's saved selection
-    (400 if none); a header naming a character the account cannot control is
-    refused (403) rather than silently falling back.
+    Character scoping mirrors ``MotifStyleViewSet`` (#2030, #5593): every route names the
+    character the page is about with ``?character_sheet=<id>``, and ``MayPlayCatalogSheet``
+    refuses a malformed id (400) and a character the requester may not play (404).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
 
     def _resolve_scoped_actor(self, request: Any) -> tuple[Any, Response | None]:
-        """Resolve the acting character for this request.
-
-        Returns ``(actor, None)`` on success or ``(None, error_response)`` when the
-        request acts as no character (400). Mirrors ``MotifStyleViewSet._resolve_scoped_actor``.
-        """
-        persona = self.acting_persona
-        if persona is None:
-            return None, Response(
-                {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
-            )
-        return persona.character_sheet.character, None
+        """The character ``?character_sheet=`` names, as ``(actor, None)``."""
+        return named_sheet(request).character, None
 
     def list(self, request: Any) -> Response:
         actor, error = self._resolve_scoped_actor(request)
