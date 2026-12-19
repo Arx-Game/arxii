@@ -163,7 +163,7 @@ export async function defineAnimaRitual(body: AnimaRitualDefineBody): Promise<An
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) await throwApiError(res, 'Failed to create your ritual');
+  if (!res.ok) await throwApiError(res, 'Failed to create the ritual');
   return res.json() as Promise<AnimaRitualDefined>;
 }
 

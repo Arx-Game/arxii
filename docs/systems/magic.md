@@ -764,7 +764,7 @@ failure after the first spend rolls back the database and puts the cached rows b
 empty picks before a ritual exists), `POST /api/magic/anima-ritual/set-up/` is the free setup, and
 `POST /api/magic/anima-ritual/define/` creates a first ritual (#5210): name, description, stat, skill
 and optional picks, through `define_anima_ritual`, which refuses a second ritual with "This character
-already has an anima ritual. Edit it from the sheet." (`AnimaRitualDefineError`), a Magic skill or a
+already has an anima ritual. Edit it from the Rituals page." (`AnimaRitualDefineError`), a Magic skill or a
 non-statistic (`AnimaCheckChangeError`) and an unheld or wrong-affinity pick (`AnimaRitualPickError`),
 and replies 201 `{id, name}`; a character the requester does not play is a 404. All three live on
 `AnimaRitualSetupViewSet`, a ViewSet of its own so a player can write nothing else. The sheet's

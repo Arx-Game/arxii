@@ -571,8 +571,8 @@ describe('AnimaRitualEditDialog', () => {
 
     await userEvent.type(screen.getByTestId('field-name'), 'The Lantern Vigil');
     await userEvent.type(screen.getByTestId('field-description'), 'A candle through the night.');
-    await userEvent.selectOptions(screen.getByLabelText('Statistic'), 'Willpower');
-    await userEvent.selectOptions(screen.getByLabelText('Skill'), 'Ritualism');
+    await userEvent.selectOptions(screen.getByLabelText('Statistic *'), 'Willpower');
+    await userEvent.selectOptions(screen.getByLabelText('Skill *'), 'Ritualism');
     await userEvent.click(screen.getByRole('button', { name: 'Hunger' }));
     expect(create).toBeEnabled();
     await userEvent.click(create);

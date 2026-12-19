@@ -4969,7 +4969,7 @@ class AnimaRitualDefineSerializer(serializers.Serializer):
 
     character_sheet_id = serializers.IntegerField()
     name = serializers.CharField(max_length=120)
-    description = serializers.CharField()
+    description = serializers.CharField(max_length=2000)
     stat_id = serializers.IntegerField()
     skill_id = serializers.IntegerField()
     primal_resonance_id = serializers.PrimaryKeyRelatedField(
@@ -4988,7 +4988,7 @@ class AnimaRitualDefineSerializer(serializers.Serializer):
         try:
             return Trait.objects.get(pk=value)
         except Trait.DoesNotExist as exc:
-            msg = "Choose one of the statistics."
+            msg = "That is not a statistic."
             raise serializers.ValidationError(msg) from exc
 
     def validate_skill_id(self, value: int) -> object:
@@ -4997,7 +4997,7 @@ class AnimaRitualDefineSerializer(serializers.Serializer):
         try:
             return Skill.objects.get(pk=value, is_active=True)
         except Skill.DoesNotExist as exc:
-            msg = "Choose one of the skills."
+            msg = "That is not a skill."
             raise serializers.ValidationError(msg) from exc
 
 

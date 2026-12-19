@@ -326,7 +326,7 @@ export function AnimaRitualEditDialog({
   const errorMessage = mutation.isError
     ? extractErrorMessage(
         mutation.error,
-        creating ? 'Failed to create your ritual' : 'Failed to update ritual'
+        creating ? 'Failed to create the ritual' : 'Failed to update ritual'
       )
     : null;
 
@@ -437,7 +437,7 @@ export function AnimaRitualEditDialog({
             {/* Statistic */}
             <div>
               <label htmlFor="anima-ritual-stat" className="mb-1 block text-sm font-medium">
-                Statistic
+                {creating ? 'Statistic *' : 'Statistic'}
               </label>
               <select
                 id="anima-ritual-stat"
@@ -463,7 +463,7 @@ export function AnimaRitualEditDialog({
             {/* Skill */}
             <div>
               <label htmlFor="anima-ritual-skill" className="mb-1 block text-sm font-medium">
-                Skill
+                {creating ? 'Skill *' : 'Skill'}
               </label>
               <select
                 id="anima-ritual-skill"

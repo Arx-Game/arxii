@@ -476,7 +476,11 @@ def provision_player_anima_ritual(  # noqa: PLR0913
     return ritual
 
 
-ALREADY_HAS_ANIMA_RITUAL = "This character already has an anima ritual. Edit it from the sheet."
+ALREADY_HAS_ANIMA_RITUAL = (
+    "This character already has an anima ritual. Edit it from the Rituals page."
+)
+#: Staff only: a ritual is known through a roster entry, and an NPC sheet has none.
+NOT_ON_THE_ROSTER = "Only a character on the roster can know an anima ritual."
 
 
 @transaction.atomic
@@ -513,6 +517,9 @@ def define_anima_ritual(  # noqa: PLR0913 - the player's six picks plus who and 
 
     # Lock the sheet row: the "already has one" check and the create must not interleave.
     list(CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).values_list("pk"))
+    entry = sheet.roster_entry_or_none
+    if entry is None:
+        raise AnimaRitualDefineError(NOT_ON_THE_ROSTER)
     if get_character_anima_ritual(sheet.character) is not None:
         raise AnimaRitualDefineError(ALREADY_HAS_ANIMA_RITUAL)
     validate_anima_check_picks(stat, skill)
@@ -521,7 +528,7 @@ def define_anima_ritual(  # noqa: PLR0913 - the player's six picks plus who and 
     ritual = provision_player_anima_ritual(
         account,
         sheet,
-        sheet.roster_entry,
+        entry,
         ritual_name=name,
         stat=stat,
         skill=skill,
