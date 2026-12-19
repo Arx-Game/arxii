@@ -49453,6 +49453,7 @@ components:
         description:
           type: string
           minLength: 1
+          maxLength: 2000
         stat_id:
           type: integer
         skill_id:
