@@ -91,17 +91,15 @@ class CheckTypeViewSet(ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
 
-class PlayerCheckTypeViewSet(ReadOnlyModelViewSet):
+class PlayerCheckTypeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """Read-only catalog browse for the player-facing roll picker (#3295).
 
     Open to any authenticated player -- unlike ``CheckTypeViewSet`` (GM-only,
     staff-authored rows only), this is the "easy to find is the feature"
-    discovery surface every player's own self-check roll picker uses. An
-    optional ``character_id`` query param, when it resolves to a character the
-    requesting account currently plays (validated the same way
-    ``CanCreatePersonaInScene`` validates ownership), additionally surfaces
-    that character's own synthesized magic ``CheckType`` row -- never another
-    character's (``catalog_queryset``'s existing owner_sheet scope).
+    discovery surface every player's own self-check roll picker uses. The
+    tab's own character (``acting_persona``, #5593), when there is one,
+    additionally surfaces that character's own synthesized magic ``CheckType``
+    row -- never another character's (``catalog_queryset``'s existing owner_sheet scope).
     """
 
     serializer_class = CheckTypeSerializer
@@ -126,21 +124,8 @@ class PlayerCheckTypeViewSet(ReadOnlyModelViewSet):
         )
 
     def _owned_sheet(self) -> CharacterSheet | None:
-        # noqa: USE_FILTERSET -- this is ownership-validated queryset SCOPING (which
-        # rows even exist to filter), not an optional client-toggleable filter a
-        # FilterSet field can express as a pure narrowing lookup; it must run
-        # unconditionally to keep other characters' synthesized rows excluded by
-        # default, which a FilterSet's opt-in `method=` filter cannot guarantee.
-        character_id = self.request.query_params.get("character_id")  # noqa: USE_FILTERSET
-        if not character_id or not str(character_id).isdigit():
-            return None
-        played_ids = self.request.user.played_character_sheet_ids
-        character_id = int(character_id)
-        if character_id not in played_ids:
-            return None
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-        return CharacterSheet.objects.filter(pk=character_id).first()
+        persona = self.acting_persona
+        return None if persona is None else persona.character_sheet
 
 
 class CheckCallTargetViewSet(ReadOnlyModelViewSet):

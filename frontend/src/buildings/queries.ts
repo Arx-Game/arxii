@@ -36,7 +36,7 @@ export function useBuildingManagerQuery(
 ) {
   return useQuery({
     queryKey: buildingKeys.manager(buildingId ?? 0),
-    queryFn: () => fetchBuildingManager(buildingId!, characterId!),
+    queryFn: () => fetchBuildingManager(buildingId!),
     enabled: buildingId != null && characterId != null,
     staleTime: 30_000,
   });
@@ -48,7 +48,7 @@ export function useBuildingForRoomQuery(
 ) {
   return useQuery({
     queryKey: buildingKeys.forRoom(roomId ?? 0),
-    queryFn: () => fetchBuildingForRoom(roomId!, characterId!),
+    queryFn: () => fetchBuildingForRoom(roomId!),
     enabled: roomId != null && characterId != null,
     staleTime: 30_000,
   });
@@ -60,7 +60,7 @@ export function useRoomComfortQuery(
 ) {
   return useQuery({
     queryKey: buildingKeys.roomComfort(roomId ?? 0),
-    queryFn: () => fetchRoomComfort(roomId!, characterId!),
+    queryFn: () => fetchRoomComfort(roomId!),
     enabled: roomId != null && characterId != null,
     staleTime: 15_000,
   });
@@ -100,7 +100,7 @@ export function useArchitecturalStylesQuery(
 ) {
   return useQuery({
     queryKey: buildingKeys.architecturalStyles(characterId ?? 0, search),
-    queryFn: () => fetchArchitecturalStyles(characterId!, search || undefined),
+    queryFn: () => fetchArchitecturalStyles(search || undefined),
     enabled: enabled && characterId != null,
     staleTime: FIVE_MINUTES,
   });

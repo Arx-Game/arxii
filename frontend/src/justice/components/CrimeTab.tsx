@@ -92,7 +92,7 @@ function TierBadge({ row }: { row: PersonaHeatRow }) {
  */
 function MyCaseCard({ viewerEntryId }: { viewerEntryId: number }) {
   const { data: myCase } = useMyCase(viewerEntryId);
-  const trial = useInitiateTrialMutation(viewerEntryId);
+  const trial = useInitiateTrialMutation();
 
   if (!myCase) return null;
 
@@ -143,8 +143,8 @@ function MyCaseCard({ viewerEntryId }: { viewerEntryId: number }) {
 
 export function CrimeTab({ viewerEntryId }: Props) {
   const { data: rows, isLoading } = usePersonaHeat(viewerEntryId);
-  const lieLow = useLieLowMutation(viewerEntryId);
-  const bribe = useBribeMutation(viewerEntryId);
+  const lieLow = useLieLowMutation();
+  const bribe = useBribeMutation();
 
   if (viewerEntryId === null) {
     return (

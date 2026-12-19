@@ -1345,7 +1345,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   (key `portal_anchor_install`)/`DissolvePortalAnchorAction` (key `portal_anchor_dissolve`,
   owner-gated, no refund); telnet `CmdPortalAnchor` (`portal/install <kind>=<name>` /
   `portal/dissolve [<kind>]`). API: `GET
-  /api/locations/portal-destinations/?character_id=<id>` (`world.locations.views
+  /api/locations/portal-destinations/` (`world.locations.views
   .PortalDestinationsViewSet` — lives in `world.locations`, not `world.magic`, alongside the
   sibling `ComfortViewSet`; see Locations section). Frontend: `PortalsBlock`
   (room-panel). Seed: `ensure_portal_travel_content()` — starter anchors on the
@@ -2378,8 +2378,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   (telnet `room/aura <resonance>` / `room/aura clear <resonance>`, web `RoomAuraPicker`), gated by
   `IsRoomTenantPrerequisite` (widened #2036 to owner-OR-tenant standing, not a direct tenancy row
   only — same widened gate now used by `SetPrimaryHomeAction` itself).
-- **API:** `GET /api/locations/comfort/?character_id=<id>` (`ComfortViewSet`) — personal comfort
-  readout, tenure-gated; `GET /api/locations/portal-destinations/?character_id=<id>`
+- **API:** `GET /api/locations/comfort/` (`ComfortViewSet`) — personal comfort
+  readout for the acting character (`X-Character-ID`); `GET /api/locations/portal-destinations/`
   (`PortalDestinationsViewSet`, #2222) — every portal-network anchor that character could
   travel to right now (list-only discovery; travel itself dispatches `travel_to` — see the
   Magic section's "Portal travel" entry)
@@ -3414,7 +3414,7 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `occurred_at` / `category`), newest first. Merges **deeds** (`societies.LegendEntry` filtered by
   `societies_aware`) + **scandals** (`secrets.Secret` filtered by `societies_exposed`). `category`
   is the authored scandal-category label — the first attached archetype named `*Scandal` (#1806).
-- **Faces:** web `/api/tidings/feed/?viewer=<RosterEntry pk>` (`PublicFeedView`) → React `/tidings`
+- **Faces:** web `/api/tidings/feed/` (`PublicFeedView`, the acting character) → React `/tidings`
   page (`TidingsFeed`); telnet `tidings` / `tidings local` (`CmdTidings`). All converge on the one
   service. (Named *tidings*, not `gossip`/`news`: `gossip` is reserved for level-1-secret access,
   `news` for OOC game news; criers are NPCs.)
@@ -7473,9 +7473,9 @@ registering a service strategy + per-kind details model.
     (`check_room_traps_on_entry`/`check_traps_at_position`), which now also messages the
     detector directly (spotted vs triggered) since entry carries no `ActionResult` of its
     own. Read surface: `RoomTrapViewSet` (`views_traps.py`, `GET
-    /api/room-features/traps/?character_id=`) — personal like `ComfortViewSet`/
-    `PortalDestinationsViewSet` (owned-character tenure gate doubles as "present in the
-    room"); lists armed traps that are `is_hidden=False` OR already in the viewer's own
+    /api/room-features/traps/`) — personal like `ComfortViewSet`/
+    `PortalDestinationsViewSet` (the acting character, `X-Character-ID`, doubles as
+    "present in the room"); lists armed traps that are `is_hidden=False` OR already in the viewer's own
     `detected_by` (never another character's detection, never an unarmed trap); serializer
     exposes only `id`/`name`/`is_armed` (no consequence pool, no difficulties). Frontend:
     `TrapsBlock` (`frontend/src/game/components/room-panel/TrapsBlock.tsx`) in `RoomPanel`,

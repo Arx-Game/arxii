@@ -19,6 +19,10 @@ interface PaginatedHeat {
 /**
  * Fetch the viewer's own warrant rows (their active persona's pursuit picture).
  * GET /api/justice/heat/?viewer={rosterEntryId}
+ *
+ * Still names the character, because the character sheet's reputation tab reads the heat
+ * of the sheet's own character, which can be another of the player's characters than the
+ * one this tab acts as (`ReputationTab`).
  */
 export async function fetchPersonaHeat(viewerEntryId: number): Promise<PersonaHeatRow[]> {
   const res = await apiFetch(`/api/justice/heat/?viewer=${viewerEntryId}`);
@@ -64,12 +68,8 @@ export interface WantedBoardData {
 }
 
 /** The public wanted board for an area (#1826) — tiers, never numbers. */
-export async function fetchWantedList(
-  areaId: number,
-  viewerEntryId?: number | null
-): Promise<WantedBoardData> {
-  const viewer = viewerEntryId != null ? `&viewer=${viewerEntryId}` : '';
-  const res = await apiFetch(`/api/justice/wanted/?area=${areaId}${viewer}`);
+export async function fetchWantedList(areaId: number): Promise<WantedBoardData> {
+  const res = await apiFetch(`/api/justice/wanted/?area=${areaId}`);
   if (!res.ok) await throwApiError(res, 'Failed to load the wanted board');
   return (await res.json()) as WantedBoardData;
 }
@@ -97,9 +97,9 @@ export interface MyCase {
   terminal_due_at: string | null;
 }
 
-/** GET /api/justice/my-case/ — null when the viewer has no open case. */
-export async function fetchMyCase(viewerEntryId: number): Promise<MyCase | null> {
-  const res = await apiFetch(`/api/justice/my-case/?viewer=${viewerEntryId}`);
+/** GET /api/justice/my-case/ — null when the acting character has no open case. */
+export async function fetchMyCase(): Promise<MyCase | null> {
+  const res = await apiFetch('/api/justice/my-case/');
   if (!res.ok) await throwApiError(res, 'Failed to load your case');
   const data = (await res.json()) as { case: MyCase | null };
   return data.case;
@@ -107,13 +107,12 @@ export async function fetchMyCase(viewerEntryId: number): Promise<MyCase | null>
 
 /** Submit exculpatory evidence for a held friend — help only, never hurt (#2378). */
 export async function postEvidence(
-  viewerEntryId: number,
   caseId: number,
   manufactured: boolean
 ): Promise<{ status: string; evidence_total: number }> {
   const res = await apiFetch('/api/justice/cases/evidence/', {
     method: 'POST',
-    body: JSON.stringify({ viewer: viewerEntryId, case: caseId, manufactured }),
+    body: JSON.stringify({ case: caseId, manufactured }),
   });
   if (!res.ok) await throwApiError(res, 'The evidence submission failed');
   return res.json();
@@ -126,10 +125,10 @@ export interface TrialOutcome {
 }
 
 /** The captive calls their moment before the NPC judge (#2378). */
-export async function postTrial(viewerEntryId: number, caseId: number): Promise<TrialOutcome> {
+export async function postTrial(caseId: number): Promise<TrialOutcome> {
   const res = await apiFetch('/api/justice/cases/trial/', {
     method: 'POST',
-    body: JSON.stringify({ viewer: viewerEntryId, case: caseId }),
+    body: JSON.stringify({ case: caseId }),
   });
   if (!res.ok) await throwApiError(res, 'The trial could not proceed');
   return res.json();
@@ -137,27 +136,22 @@ export async function postTrial(viewerEntryId: number, caseId: number): Promise<
 
 /** A lord's grant: clear a persona's heat with the enforcing society (#1826). */
 export async function postPardon(
-  viewerEntryId: number,
   areaId: number,
   targetPersonaId: number
 ): Promise<{ heat_cleared: number }> {
   const res = await apiFetch('/api/justice/pardon/', {
     method: 'POST',
-    body: JSON.stringify({ viewer: viewerEntryId, area: areaId, target_persona: targetPersonaId }),
+    body: JSON.stringify({ area: areaId, target_persona: targetPersonaId }),
   });
   if (!res.ok) await throwApiError(res, 'The pardon was refused');
   return res.json();
 }
 
 /** Declare (or end) lying low in an area (#1826). */
-export async function postLieLow(
-  viewerEntryId: number,
-  areaId: number,
-  end = false
-): Promise<{ active: boolean }> {
+export async function postLieLow(areaId: number, end = false): Promise<{ active: boolean }> {
   const res = await apiFetch('/api/justice/lie-low/', {
     method: 'POST',
-    body: JSON.stringify({ viewer: viewerEntryId, area: areaId, end }),
+    body: JSON.stringify({ area: areaId, end }),
   });
   if (!res.ok) await throwApiError(res, 'Failed to change lie-low state');
   return res.json();
@@ -172,13 +166,12 @@ export interface BribeOutcome {
 
 /** Bribe the hunters in an area; pass preview to fetch the cost only (#1826). */
 export async function postBribe(
-  viewerEntryId: number,
   areaId: number,
   preview = false
 ): Promise<BribeOutcome | { cost_coppers: number }> {
   const res = await apiFetch('/api/justice/bribe/', {
     method: 'POST',
-    body: JSON.stringify({ viewer: viewerEntryId, area: areaId, preview }),
+    body: JSON.stringify({ area: areaId, preview }),
   });
   if (!res.ok) await throwApiError(res, 'The bribe approach failed');
   return res.json();

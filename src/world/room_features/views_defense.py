@@ -11,6 +11,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -20,8 +21,9 @@ from actions.definitions.room_features import (
     FundRoomWardAction,
     StartDefenseInstallationAction,
 )
+from web.api.mixins import ActingPersonaMixin
 from world.items.views import ItemTemplatePagination
-from world.magic.services.auth import _resolve_actor_sheet
+from world.magic.services.auth import _ERR_NO_ACTIVE_SHEET
 from world.room_features.filters import ExitBarsFilter, RoomAlarmFilter, RoomWardFilter
 from world.room_features.models import ExitBarsDetails, RoomAlarmDetails, RoomWardDetails
 from world.room_features.serializers_defense import (
@@ -81,19 +83,21 @@ class RoomAlarmViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_class = RoomAlarmFilter
 
 
-class DefenseInstallViewSet(viewsets.ViewSet):
+class DefenseInstallViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Write-only install/upgrade/fund routes spanning all three defense kinds."""
 
     permission_classes = [IsAuthenticated]
 
-    def _resolve_actor(self, request: Request):
-        sheet = _resolve_actor_sheet(request, body_key="actor_sheet_id")
-        return sheet.character
+    def _resolve_actor(self):
+        persona = self.acting_persona
+        if persona is None:
+            raise PermissionDenied(_ERR_NO_ACTIVE_SHEET)
+        return persona.character_sheet.character
 
     def _dispatch_install_or_upgrade(self, request: Request) -> Response:
         serializer = DefenseInstallSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
+        actor = self._resolve_actor()
         # The action reads the defense as ``kind`` (bars, ward or alarm), the level as ``level``,
         # the reaction condition as ``condition`` and its damage as ``damage``.
         kwargs = {
@@ -132,7 +136,7 @@ class DefenseInstallViewSet(viewsets.ViewSet):
     def fund_ward(self, request: Request) -> Response:
         serializer = FundWardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
+        actor = self._resolve_actor()
         result = FundRoomWardAction().run(actor=actor, amount=serializer.validated_data["amount"])
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)

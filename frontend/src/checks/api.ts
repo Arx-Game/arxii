@@ -22,16 +22,12 @@ async function throwOnBadResponse(res: Response, fallbackMessage: string): Promi
 
 /**
  * The player-facing check catalog browse (GET /api/checks/player-check-types/).
- * `characterId`, when given, additionally surfaces that character's own
- * synthesized magic CheckType row (never another character's).
+ * The acting character (the tab's `X-Character-ID`), when there is one, additionally
+ * surfaces its own synthesized magic CheckType row (never another character's).
  */
-export async function getPlayerCheckTypeCatalog(
-  search?: string,
-  characterId?: number | null
-): Promise<PlayerCheckTypeEntry[]> {
+export async function getPlayerCheckTypeCatalog(search?: string): Promise<PlayerCheckTypeEntry[]> {
   const params = new URLSearchParams({ page_size: '50' });
   if (search) params.set('search', search);
-  if (characterId != null) params.set('character_id', String(characterId));
   const res = await apiFetch(`/api/checks/player-check-types/?${params.toString()}`);
   await throwOnBadResponse(res, 'Failed to load the check catalog');
   const data = (await res.json()) as { results?: PlayerCheckTypeEntry[] };

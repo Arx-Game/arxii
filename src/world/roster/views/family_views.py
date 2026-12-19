@@ -8,12 +8,11 @@ mutation (the truth/record layer and canon gating make open CRUD wrong here).
 """
 
 from http import HTTPMethod
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from evennia.accounts.models import AccountDB
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -50,21 +49,8 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
 
 
-def _viewer_entry(request: Request) -> object:
-    """Resolve the visibility context: staff → OMNISCIENT; character →
-    their RosterEntry; no character yet (mid-CG) → None (public record only)."""
-    if request.user.is_staff:
-        return OMNISCIENT
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-
-    character = selected_character(cast(AccountDB, request.user))
-    if character is None:
-        return None
-    return character.sheet_data.roster_entry_or_none
-
-
-def _acting_viewer_entry(request: Request, persona: "Persona | None") -> object:
-    """``_viewer_entry`` for a view that reads ``acting_persona`` (#5593).
+def acting_viewer_entry(request: Request, persona: "Persona | None") -> object:
+    """The kinship visibility context for a view that reads ``acting_persona`` (#5593).
 
     Staff → OMNISCIENT; the acting character's RosterEntry; no character yet
     (mid-CG) → None (public record only).
@@ -212,7 +198,7 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         """The family's kinship graph, filtered to what the viewer may see."""
         family = self.get_object()
         return _tree_response(
-            family_tree_for(family, _acting_viewer_entry(request, self.acting_persona)),
+            family_tree_for(family, acting_viewer_entry(request, self.acting_persona)),
             request,
         )
 
@@ -262,7 +248,7 @@ class CharacterKinTreeView(ActingPersonaMixin, APIView):
             sheet = CharacterSheet.objects.get(pk=character_id)
         except CharacterSheet.DoesNotExist:
             raise NotFound from None
-        viewer = _acting_viewer_entry(request, self.acting_persona)
+        viewer = acting_viewer_entry(request, self.acting_persona)
         return _tree_response(kin_tree_for_sheet(sheet, viewer), request)
 
 
@@ -312,7 +298,7 @@ class KinRelationshipView(ActingPersonaMixin, APIView):
             None
             if node_a is None or node_b is None
             else derive_relationship(
-                node_a, node_b, _acting_viewer_entry(request, self.acting_persona)
+                node_a, node_b, acting_viewer_entry(request, self.acting_persona)
             )
         )
         return Response(KinRelationshipSerializer({"label": label}).data)

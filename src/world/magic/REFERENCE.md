@@ -2169,7 +2169,7 @@ world-builder canvas: no owner/tenant standing check, no currency cost) /
 also carries an optional nullable-unique `fixture_key` (#2451) for grid-bundle export/import —
 see the "Grid content export/import" area of `docs/systems/INDEX.md`. Discovery
 API lives in `world.locations` (not this app) alongside `ComfortViewSet`: `GET
-/api/locations/portal-destinations/?character_id=<id>`. Seed:
+/api/locations/portal-destinations/`. Seed:
 `ensure_portal_travel_content()` (`world/seeds/game_content/magic.py`) — the
 content-authored "Mirror" anchor kind plus starter anchors in the seeded magic-story
 cascade rooms, and nothing else. The "Mirrorwalking" Minor Gift + "Mirrorwalk" Technique

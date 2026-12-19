@@ -108,9 +108,11 @@ class ManagerApiBase(APITestCase):
         )
         set_primary_home(persona=self.tenant_persona, room=self.study)
 
-    def _get(self, url, account, **params):
+    def _get(self, url, account, sheet=None, **params):
+        """GET as ``account``, acting as ``sheet``'s character (the tab's ``X-Character-ID``)."""
         self.client.force_authenticate(user=account)
-        return self.client.get(url, params)
+        header = {} if sheet is None else {"HTTP_X_CHARACTER_ID": str(sheet.pk)}
+        return self.client.get(url, params, **header)
 
 
 class ManagerDetailTests(ManagerApiBase):
@@ -118,27 +120,27 @@ class ManagerDetailTests(ManagerApiBase):
         return f"/api/buildings/manager/{self.building.pk}/"
 
     def test_requires_authentication(self) -> None:
-        response = self.client.get(self._url(), {"character_id": self.owner_sheet.pk})
+        response = self.client.get(self._url())
         self.assertIn(
             response.status_code,
             (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
         )
 
-    def test_missing_character_id_is_400(self) -> None:
+    def test_no_acting_character_is_404(self) -> None:
         self.client.force_authenticate(user=self.owner_account)
         response = self.client.get(self._url())
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_unowned_character_is_404(self) -> None:
-        response = self._get(self._url(), self.owner_account, character_id=self.tenant_sheet.pk)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_unowned_character_is_403(self) -> None:
+        response = self._get(self._url(), self.owner_account, self.tenant_sheet)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_non_owner_is_403(self) -> None:
-        response = self._get(self._url(), self.tenant_account, character_id=self.tenant_sheet.pk)
+        response = self._get(self._url(), self.tenant_account, sheet=self.tenant_sheet)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_owner_gets_full_payload(self) -> None:
-        response = self._get(self._url(), self.owner_account, character_id=self.owner_sheet.pk)
+        response = self._get(self._url(), self.owner_account, sheet=self.owner_sheet)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
 
@@ -175,13 +177,14 @@ class ManagerDetailTests(ManagerApiBase):
 
     def test_detail_query_budget(self) -> None:
         self.client.force_authenticate(user=self.owner_account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
         url = self._url()
         # Warm-up request so SharedMemoryModel identity-map effects settle.
-        self.client.get(url, {"character_id": self.owner_sheet.pk})
+        self.client.get(url)
         # Two fewer than before #5557: the rooms' tenancies and the building's room
         # profile now come from lists the rows keep.
         with self.assertNumQueries(10):
-            response = self.client.get(url, {"character_id": self.owner_sheet.pk})
+            response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
 
@@ -190,9 +193,7 @@ class ForRoomResolverTests(ManagerApiBase):
         return f"/api/buildings/manager/for-room/{room.pk}/"
 
     def test_owner_flags(self) -> None:
-        response = self._get(
-            self._url(self.entry), self.owner_account, character_id=self.owner_sheet.pk
-        )
+        response = self._get(self._url(self.entry), self.owner_account, sheet=self.owner_sheet)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
         self.assertEqual(data["building_id"], self.building.pk)
@@ -201,9 +202,7 @@ class ForRoomResolverTests(ManagerApiBase):
         self.assertFalse(data["is_primary_home_here"])
 
     def test_tenant_flags(self) -> None:
-        response = self._get(
-            self._url(self.study), self.tenant_account, character_id=self.tenant_sheet.pk
-        )
+        response = self._get(self._url(self.study), self.tenant_account, sheet=self.tenant_sheet)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
         self.assertFalse(data["is_owner"])
@@ -213,9 +212,7 @@ class ForRoomResolverTests(ManagerApiBase):
     def test_room_outside_any_building(self) -> None:
         ward = AreaFactory(level=AreaLevel.WARD)
         street = _room_in(ward, name="Open Street")
-        response = self._get(
-            self._url(street), self.owner_account, character_id=self.owner_sheet.pk
-        )
+        response = self._get(self._url(street), self.owner_account, sheet=self.owner_sheet)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.json()["building_id"])
 

@@ -17,7 +17,10 @@ export const sceneCheckKeys = {
   outcome: (id: number) => [...sceneCheckKeys.all, 'outcome', id] as const,
 };
 
-/** Enabled only while the picker is open — mirrors `useCheckTypeCatalog`. */
+/**
+ * Enabled only while the picker is open — mirrors `useCheckTypeCatalog`. `characterId` splits
+ * the cache per character and is not sent; the server reads `X-Character-ID`.
+ */
 export function usePlayerCheckTypeCatalog(
   search: string,
   characterId: number | null,
@@ -25,7 +28,7 @@ export function usePlayerCheckTypeCatalog(
 ) {
   return useQuery({
     queryKey: sceneCheckKeys.playerCheckTypes(search, characterId),
-    queryFn: () => api.getPlayerCheckTypeCatalog(search, characterId),
+    queryFn: () => api.getPlayerCheckTypeCatalog(search),
     enabled,
     staleTime: 30_000,
   });

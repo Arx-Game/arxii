@@ -3,40 +3,35 @@
 the action was registered but unreachable.
 
 Follows the ``ComfortViewSet``/``PortalDestinationsViewSet`` shape
-(``world/locations/views.py``) exactly: a required ``?character_id=`` query param,
-validated as owned by the requesting account via the roster tenure system. That
-ownership check doubles as the "present in the room" gate here — the room isn't a
-query param at all, it's derived from the owned character's actual
+(``world/locations/views.py``) exactly: the tab's own character (``acting_persona``,
+#5593) is the viewer and no character is named in the request. The room isn't a
+query param either, it's derived from that character's actual
 ``ObjectDB.location``, so a caller can never ask for a room they don't currently
 occupy.
 """
 
 from __future__ import annotations
 
-from typing import cast
-
 from django.db.models import Q
-from drf_spectacular.utils import OpenApiParameter, extend_schema
-from evennia.accounts.models import AccountDB
+from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from world.character_sheets.models import CharacterSheet
+from web.api.mixins import ActingPersonaMixin
 from world.room_features.models import Trap
-from world.room_features.serializers_traps import RoomTrapRequestSerializer, TrapSerializer
-from world.roster.models import RosterEntry
+from world.room_features.serializers_traps import TrapSerializer
 
 _CHARACTER_NOT_FOUND_MSG = "Character not found."
 
 
 @extend_schema(tags=["room-features"])
-class RoomTrapViewSet(viewsets.ViewSet):
+class RoomTrapViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """List-only: armed traps visible to a character in their current room (#3011).
 
     Personal like comfort/portal-destinations: only serves a character the
-    requesting account actually plays. Visibility leak table (per the #3011
+    tab acts as. Visibility leak table (per the #3011
     spec): armed traps that are ``is_hidden=False`` (authored obvious hazards,
     everyone sees them, #3011 gives this field its first readers) OR already in
     the viewer's own ``detected_by`` — never a hidden trap another character
@@ -46,35 +41,13 @@ class RoomTrapViewSet(viewsets.ViewSet):
     serializer_class = TrapSerializer
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter(
-                name="character_id",
-                type=int,
-                required=True,
-                description="ObjectDB id of the character to read visible room traps for "
-                "(must be your own).",
-            )
-        ],
-        responses=TrapSerializer(many=True),
-    )
+    @extend_schema(responses=TrapSerializer(many=True))
     def list(self, request: Request) -> Response:
-        """GET /?character_id=<id> — armed traps that character can currently see."""
-        request_params = RoomTrapRequestSerializer(data=request.query_params)
-        request_params.is_valid(raise_exception=True)
-        character_id = request_params.validated_data["character_id"]
-
-        user = cast(AccountDB, request.user)
-        # Personal like comfort/portal-destinations: only serve a character the
-        # requesting account actually plays.
-        owned = RosterEntry.objects.for_account(user).filter(character_sheet_id=character_id)
-        if not owned.exists():
+        """GET / — armed traps the acting character can currently see."""
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": _CHARACTER_NOT_FOUND_MSG}, status=status.HTTP_404_NOT_FOUND)
-
-        sheet = CharacterSheet.objects.filter(pk=character_id).first()
-        if sheet is None:
-            return Response({"detail": _CHARACTER_NOT_FOUND_MSG}, status=status.HTTP_404_NOT_FOUND)
-
+        sheet = persona.character_sheet
         character = sheet.character
         if character.location is None:
             return Response([])

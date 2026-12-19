@@ -5531,7 +5531,7 @@ that owns location-scoped, character-personal read APIs):
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/locations/portal-destinations/?character_id=<id>` | GET | `PortalDestinationsViewSet` (list-only, paginated, `IsAuthenticated`) — every anchor `character_id` (must be an owned character) could portal-travel to right now. Rides `portal_destinations()` unmodified — no extra filtering at the API layer. Fields: `anchor_id`, `room_id`, `room_name`, `kind_name`, `anchor_name`. |
+| `/api/locations/portal-destinations/` | GET | `PortalDestinationsViewSet` (list-only, paginated, `IsAuthenticated`) — every anchor the acting character (`X-Character-ID`) could portal-travel to right now. Rides `portal_destinations()` unmodified — no extra filtering at the API layer. Fields: `anchor_id`, `room_id`, `room_name`, `kind_name`, `anchor_name`. |
 
 Discovery only — travel itself still dispatches the existing `travel_to` action.
 

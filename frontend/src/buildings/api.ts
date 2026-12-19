@@ -21,29 +21,17 @@ async function getJson<T>(url: string, fallbackError: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function fetchBuildingManager(
-  buildingId: number,
-  characterId: number
-): Promise<BuildingManagerPayload> {
-  return getJson(
-    `/api/buildings/manager/${buildingId}/?character_id=${characterId}`,
-    'Failed to load the building.'
-  );
+export function fetchBuildingManager(buildingId: number): Promise<BuildingManagerPayload> {
+  return getJson(`/api/buildings/manager/${buildingId}/`, 'Failed to load the building.');
 }
 
-export function fetchBuildingForRoom(roomId: number, characterId: number): Promise<ForRoomResult> {
-  return getJson(
-    `/api/buildings/manager/for-room/${roomId}/?character_id=${characterId}`,
-    'Failed to resolve the building.'
-  );
+export function fetchBuildingForRoom(roomId: number): Promise<ForRoomResult> {
+  return getJson(`/api/buildings/manager/for-room/${roomId}/`, 'Failed to resolve the building.');
 }
 
-export function fetchRoomComfort(
-  roomId: number,
-  characterId: number
-): Promise<RoomComfortBreakdown> {
+export function fetchRoomComfort(roomId: number): Promise<RoomComfortBreakdown> {
   return getJson(
-    `/api/buildings/manager/room/${roomId}/comfort/?character_id=${characterId}`,
+    `/api/buildings/manager/room/${roomId}/comfort/`,
     'Failed to load the comfort readout.'
   );
 }
@@ -68,13 +56,13 @@ export function fetchBuildingKinds(search?: string): Promise<PaginatedBuildingKi
 }
 
 export function fetchArchitecturalStyles(
-  characterId: number,
   search?: string
 ): Promise<PaginatedArchitecturalStyleList> {
-  const params = new URLSearchParams({ character_id: String(characterId) });
+  const params = new URLSearchParams();
   if (search) params.set('search', search);
+  const query = params.toString();
   return getJson(
-    `/api/buildings/architectural-styles/?${params.toString()}`,
+    `/api/buildings/architectural-styles/${query ? `?${query}` : ''}`,
     'Failed to load architectural styles.'
   );
 }

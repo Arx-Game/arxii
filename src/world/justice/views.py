@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.justice.constants import CaseStatus
 from world.justice.models import PersonaHeat
 from world.justice.serializers import MyCaseSerializer, PersonaHeatSerializer
@@ -72,28 +73,14 @@ class PersonaHeatViewSet(ReadOnlyModelViewSet):
         return RosterEntry.objects.for_account(self.request.user).filter(pk=int(raw)).first()
 
 
-class _ViewerActionView(APIView):
+class _ViewerActionView(ActingPersonaMixin, APIView):
     """Shared viewer-resolution for the lifecycle actions (#1826).
 
-    Same self-only contract as PersonaHeatViewSet: a ``viewer`` body/query
-    param names one of the requester's own characters; IC scope resolves via
-    ``active_persona_for_sheet``.
+    Self-only: the acting character is the tab's own (``self.acting_persona``,
+    #5593), never a request parameter.
     """
 
     permission_classes = [IsAuthenticated]
-
-    def _viewer_persona(self, request):
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        raw = request.data.get("viewer") or request.query_params.get(  # noqa: USE_FILTERSET — auth scope, not a filter
-            "viewer"
-        )
-        if raw is None or not str(raw).isdigit():
-            return None
-        entry = RosterEntry.objects.for_account(request.user).filter(pk=int(raw)).first()
-        if entry is None:
-            return None
-        return active_persona_for_sheet(entry.character_sheet)
 
     @staticmethod
     def _area(raw) -> "Area | None":
@@ -114,7 +101,7 @@ class LieLowView(_ViewerActionView):
             end_lie_low,
         )
 
-        persona = self._viewer_persona(request)
+        persona = self.acting_persona
         area = self._area(request.data.get("area"))
         if persona is None or area is None:
             return Response({"detail": "Unknown viewer or area."}, status=400)
@@ -138,7 +125,7 @@ class BribeView(_ViewerActionView):
             bribe_cost_for,
         )
 
-        persona = self._viewer_persona(request)
+        persona = self.acting_persona
         area = self._area(request.data.get("area"))
         if persona is None or area is None:
             return Response({"detail": "Unknown viewer or area."}, status=400)
@@ -161,7 +148,7 @@ class PardonView(_ViewerActionView):
         )
         from world.scenes.models import Persona  # noqa: PLC0415
 
-        granter = self._viewer_persona(request)
+        granter = self.acting_persona
         area = self._area(request.data.get("area"))
         raw_target = request.data.get("target_persona")
         target = (
@@ -183,7 +170,7 @@ class WantedListView(_ViewerActionView):
 
     Deliberately public-to-authenticated: crossing the wanted floor ends
     self-only visibility for those tiers. Tier + presented name + crime kinds;
-    never raw values. An optional ``viewer`` adds two viewer-facing extras:
+    never raw values. The acting character adds two viewer-facing extras:
     ``viewer_can_pardon`` (the lord's-grant control gate, #1826) and the
     ``held`` list of awaiting-trial captives here (being held for trial is a
     public record — the discovery seam for the help-the-accused loop, #2378).
@@ -201,7 +188,7 @@ class WantedListView(_ViewerActionView):
         area = self._area(request.query_params.get("area"))  # noqa: USE_FILTERSET — single lookup param
         if area is None:
             return Response({"detail": "Unknown area."}, status=400)
-        viewer = self._viewer_persona(request)
+        viewer = self.acting_persona
         held = [
             {"case_id": case.pk, "persona_name": case.persona.name}
             for case in JusticeCase.objects.filter(
@@ -252,7 +239,7 @@ def _current_case_for(persona) -> "JusticeCase | None":
 
 
 class MyCaseView(_ViewerActionView):
-    """GET /api/justice/my-case/?viewer= — the captive's own case picture (#2378).
+    """GET /api/justice/my-case/ — the captive's own case picture (#2378).
 
     Surfaces the open case, or — once tried — the case behind a still-active
     sentence, so the Task 8 frontend can render a countdown from
@@ -260,7 +247,7 @@ class MyCaseView(_ViewerActionView):
     """
 
     def get(self, request):
-        persona = self._viewer_persona(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": "Unknown viewer."}, status=400)
         case = _current_case_for(persona)
@@ -280,7 +267,7 @@ class SubmitEvidenceView(_ViewerActionView):
             submit_exculpatory,
         )
 
-        persona = self._viewer_persona(request)
+        persona = self.acting_persona
         raw_case = request.data.get("case")
         case = (
             JusticeCase.objects.filter(pk=int(raw_case)).first()
@@ -312,7 +299,7 @@ class InitiateTrialView(_ViewerActionView):
         )
         from world.scenes.models import Persona  # noqa: PLC0415
 
-        persona = self._viewer_persona(request)
+        persona = self.acting_persona
         raw_case = request.data.get("case")
         case = (
             JusticeCase.objects.filter(pk=int(raw_case)).first()
