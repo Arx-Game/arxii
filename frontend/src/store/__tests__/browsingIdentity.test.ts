@@ -2,7 +2,12 @@
  * Tests for the per-tab browsing identity store (#3479).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { readTabIdentity, writeTabIdentity, clearTabIdentity } from '../browsingIdentity';
+import {
+  readTabIdentity,
+  writeTabIdentity,
+  clearTabIdentity,
+  keepTabIdentityOf,
+} from '../browsingIdentity';
 
 describe('tab identity store', () => {
   beforeEach(() => sessionStorage.clear());
@@ -47,6 +52,19 @@ describe('tab identity store', () => {
 
   it('treats an identity stored without a character id as empty', () => {
     sessionStorage.setItem('arx.tabIdentity', JSON.stringify({ entryId: 7, tabId: 'tab-1' }));
+    expect(readTabIdentity()).toBeNull();
+  });
+
+  it('keeps an identity the arriving account lists and forgets any other', () => {
+    writeTabIdentity({ id: 7, character_id: 70 });
+    keepTabIdentityOf({ available_characters: [{ roster_entry_id: 7 }] });
+    expect(readTabIdentity()?.entryId).toBe(7);
+
+    keepTabIdentityOf({ available_characters: [{ roster_entry_id: 8 }] });
+    expect(readTabIdentity()).toBeNull();
+
+    writeTabIdentity({ id: 7, character_id: 70 });
+    keepTabIdentityOf(null);
     expect(readTabIdentity()).toBeNull();
   });
 

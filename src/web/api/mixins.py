@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 from rest_framework.request import Request
 
+from web.api.permissions import acting_entry
+
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
@@ -57,24 +59,21 @@ class ActingPersonaMixin:
         if not user.is_authenticated:
             return None
         raw_id = self.request.headers.get(ACTING_CHARACTER_HEADER, "")
-        if not raw_id:
+        if raw_id:
+            # ASCII digits only: "²" passes ``isdigit`` and ``int`` refuses it.
+            character_id = int(raw_id) if raw_id.isascii() and raw_id.isdigit() else None
+        else:
             character = selected_character(user)
             if character is None:
                 return None
-            return active_persona_for_sheet(character.sheet_data)
-        # ASCII digits only: "²" passes ``isdigit`` and ``int`` refuses it.
-        character_id = int(raw_id) if raw_id.isascii() and raw_id.isdigit() else None
-        entry = next(
-            (
-                owned
-                for owned in user.get_available_roster_entries()
-                if owned.character_sheet_id == character_id
-            ),
-            None,
-        )
-        if entry is None:
+            character_id = character.pk
+        entry = acting_entry(user, character_id)
+        if entry is not None:
+            return active_persona_for_sheet(entry.character_sheet)
+        if raw_id:
             raise PermissionDenied(SelectionError.user_message)
-        return active_persona_for_sheet(entry.character_sheet)
+        # A saved selection the account can no longer act as (a retired character).
+        return None
 
 
 #: What a view that needs an acting character answers when the request has none.

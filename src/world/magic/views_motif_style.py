@@ -20,7 +20,7 @@ from actions.definitions.motif_style import (
     ListMotifStylesAction,
     UnbindMotifStyleAction,
 )
-from web.api.permissions import MayPlayCatalogSheet, named_sheet
+from web.api.permissions import PlaysCatalogSheet, named_sheet
 from world.items.models import Style
 from world.magic.models import Facet, Resonance
 from world.magic.serializers_motif_style import (
@@ -50,11 +50,11 @@ class MotifStyleViewSet(viewsets.ViewSet):
     Character scoping (#2030 review fix, #5593): the spellbook shows on the character sheet
     page, which can be about another of the player's characters than the one the tab plays,
     so every route names the character with ``?character_sheet=<id>`` and
-    ``MayPlayCatalogSheet`` refuses one the requester may not play (404) or a malformed id
+    ``PlaysCatalogSheet`` refuses one the requester may not play (404) or a malformed id
     (400).
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def _resolve_scoped_actor(self, request: Any) -> tuple[Any, Response | None]:
         """The character ``?character_sheet=`` names, as ``(actor, None)``."""

@@ -7,12 +7,18 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.permissions import MayPlayCatalogSheet, named_sheet, query_character_sheet_id
+from web.api.permissions import (
+    CHARACTER_SHEET_PARAM,
+    PlaysCatalogSheet,
+    acting_entry,
+    named_sheet,
+    query_character_sheet_id,
+)
 from world.goals.models import GoalJournal
 from world.quirks.filters import QuirkFilterSet, QuirkJournalFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
@@ -72,11 +78,11 @@ class QuirkViewSet(viewsets.ViewSet):
     - destroy: delete one quirk that has no record on it
 
     Every request names the character in the ``character_sheet`` query parameter, one the
-    requester may play (``MayPlayCatalogSheet``), as the goals endpoints do. Every write runs
+    requester may play (``PlaysCatalogSheet``), as the goals endpoints do. Every write runs
     the same action telnet runs.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     serializer_class = QuirkSerializer
 
     @extend_schema(responses=QuirkListSerializer)
@@ -141,7 +147,7 @@ class ReverieViewSet(viewsets.ViewSet):
     nothing: a character who has never earned a reverie holds 0.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     serializer_class = ReveriesSerializer
 
     @extend_schema(responses=ReveriesSerializer)
@@ -181,7 +187,9 @@ class TaggedCheckViewSet(
     the player writes the note.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    # The schema generator reads the model here; ``get_queryset`` needs a named character.
+    queryset = TaggedCheck.objects.none()
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
     serializer_class = TaggedCheckSerializer
     pagination_class = TaggedCheckPagination
     filter_backends = [DjangoFilterBackend]
@@ -196,23 +204,29 @@ class TaggedCheckViewSet(
             "consequence_outcome__check_type",
             "interaction__scene",
         )
-        own = Q(character_id=query_character_sheet_id(self.request))
-        if not self.request.user.is_staff:
-            return rows.filter(own)
-        # Staff: everything but the records that are their player's alone.
-        return rows.filter(own | records_staff_may_read())
+        user = self.request.user
+        if not user.is_staff:
+            return rows.filter(character_id=query_character_sheet_id(self.request))
+        # Staff: everything but the records that are their player's alone, and in full
+        # the record of a character of their own that the request names.
+        readable = records_staff_may_read()
+        if CHARACTER_SHEET_PARAM in self.request.query_params:
+            sheet_id = query_character_sheet_id(self.request)
+            if acting_entry(user, sheet_id) is not None:
+                readable |= Q(character_id=sheet_id)
+        return rows.filter(readable)
 
     @extend_schema(request=TaggedCheckNoteSerializer, responses=TaggedCheckSerializer)
     def partial_update(self, request: Request, pk: int | None = None) -> Response:
         """Write the note on one use. Only the player whose record it is may."""
         tagged_check = self.get_object()
-        sheet = named_sheet(request)
-        if tagged_check.character_id != sheet.pk:
+        entry = acting_entry(request.user, tagged_check.character_id)
+        if entry is None:
             return Response(
                 {"detail": QuirkError.unknown_record().user_message},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        character = sheet.character
+        character = entry.character_sheet.character
         serializer = TaggedCheckNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # The action telnet's ``quirk note`` and ``goal note`` run, so both doors pass
@@ -253,7 +267,9 @@ class QuirkJournalViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     ``goal log`` runs.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    # The schema generator reads the model here; ``get_queryset`` needs a named character.
+    queryset = GoalJournal.objects.none()
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     serializer_class = QuirkJournalSerializer
     pagination_class = QuirkJournalPagination
     filter_backends = [DjangoFilterBackend]

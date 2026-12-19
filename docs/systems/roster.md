@@ -221,14 +221,13 @@ memoized on a view or a request: `cached_roster_entries` (current tenures),
 `cached_selected_entry` (the durable selection with its sheet and character, #4413; what
 `selected_character` reads, cleared by the `PlayerData` save that changes it),
 `cached_persona_ids` (every persona type on those sheets), `cached_codex_knowledge`
-(`roster_entry_id -> entry_id -> CharacterKnowledge`), `cached_covenant_memberships`
-(`covenant_id -> the selected character's active membership`), beside the older `cached_primary_persona_ids`
+(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older `cached_primary_persona_ids`
 and `played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
-`RosterTenure` save clears them all; `CharacterCodexKnowledge`, `Persona` and
-`CharacterCovenantRole` each walk `... -> current_tenure -> player_data -> account` on
+`RosterTenure` save clears them all; `CharacterCodexKnowledge` and `Persona`
+each walk `... -> current_tenure -> player_data -> account` on
 save/delete. "Available" (active roster, not retired) stays one definition:
 `PlayerData.get_available_roster_entries()`, which `get_available_characters()` maps over.
-These three `related_cache_fields` walks read `RosterEntry.current_tenure`, which is
+These two `related_cache_fields` walks read `RosterEntry.current_tenure`, which is
 served from `RosterEntry.cached_tenures` (see "Bulk callers must clear up after
 themselves" above), so a bulk tenure fill or mutation that skips
 `invalidate_tenure_cache()` would clear the wrong account's caches (never leak another
@@ -582,7 +581,7 @@ The board and journal feeds did that until #5585.
   a uniform `PermissionDenied`) and wins over the column; no header falls back to
   `selected_character()`. The column is the default, not the only identity. A
   character a page is about (the sheet page showing another of the player's
-  characters) is named by `?character_sheet=` and guarded by `MayPlayCatalogSheet`.
+  characters) is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 
 **Filters:** `RosterEntryFilterSet` via DjangoFilterBackend — `gender`, `char_class`, `name`,
 `roster`, and `realm` (#3725: a realm slug, matched on the sheet's true profile

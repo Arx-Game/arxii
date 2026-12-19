@@ -4,7 +4,7 @@
  *
  * `world.quirks.views.QuirkViewSet`, `ReverieViewSet`, `QuirkJournalViewSet` and
  * `TaggedCheckViewSet` name the character in the `?character_sheet=` query parameter
- * (`MayPlayCatalogSheet`), as the goals endpoints do: any character the account plays, so
+ * (`PlaysCatalogSheet`), as the goals endpoints do: any character the account plays, so
  * the sheet of a character names that character. Each reads the
  * character's own rows and nobody else's. A refusal arrives as a 4xx `{detail}` and is
  * thrown with the server's sentence.

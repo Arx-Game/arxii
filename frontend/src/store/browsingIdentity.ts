@@ -96,3 +96,23 @@ export function clearTabIdentity(): void {
     // sessionStorage unavailable -- nothing to clear.
   }
 }
+
+/**
+ * Forgets this tab's identity unless `account` lists its character (#5593).
+ *
+ * Called where the account arrives from the server, before anything can render
+ * for it: `apiFetch` sends the stored character on every request, and the
+ * server refuses a character the signed-in account cannot act as. A tab that
+ * outlived its session and signed in as someone else would otherwise send the
+ * last account's character on its first requests.
+ */
+export function keepTabIdentityOf(
+  account: { available_characters: { roster_entry_id: number }[] } | null
+): void {
+  const stored = readTabIdentity();
+  if (stored === null) return;
+  const listed = account?.available_characters.some(
+    (character) => character.roster_entry_id === stored.entryId
+  );
+  if (!listed) clearTabIdentity();
+}

@@ -2,7 +2,7 @@
 
 Self-only by construction (the #1765 leak table): the queryset is the warrant rows of
 the active persona of a character the requester plays. A ``character_sheet`` param names
-which of the account's characters the page is about, and ``MayPlayCatalogSheet`` refuses
+which of the account's characters the page is about, and ``PlaysCatalogSheet`` refuses
 any character the requester may not play, so it can never reach another account's heat.
 IC scope resolves through ``active_persona_for_sheet`` (never ``primary_persona``). No
 public listing endpoint exists.
@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from web.api.mixins import ActingPersonaMixin
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from web.api.permissions import PlaysCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.justice.constants import CaseStatus
 from world.justice.models import PersonaHeat
@@ -41,7 +41,9 @@ class PersonaHeatViewSet(ReadOnlyModelViewSet):
     """The pursuit picture of a character the viewer plays — where they're wanted, and for what."""
 
     serializer_class = PersonaHeatSerializer
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    # The schema generator reads the model here; ``get_queryset`` needs a named character.
+    queryset = PersonaHeat.objects.none()
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     pagination_class = JusticePagination
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ("area",)

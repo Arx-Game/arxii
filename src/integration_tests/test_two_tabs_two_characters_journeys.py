@@ -7,10 +7,13 @@ player opens here, because each character owns one ship.
 Expected values come from ADR-0302 ("two tabs reading as two characters get two answers
 from one account", "falls back to the column when absent") and from the maintainer's ruling
 on #5593 that a forged header must never act for a character the account does not play.
+Who an account can act as is the Hall's rule (#2287): played now, on an active roster, and
+not a dead character who has been released.
 """
 
 from __future__ import annotations
 
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
@@ -19,9 +22,12 @@ from rest_framework.response import Response
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import SelectionError
 from world.ships.factories import ShipDetailsFactory
+from world.vitals.constants import CharacterLifeState
+from world.vitals.factories import CharacterVitalsFactory
 
 SHIPS_URL = "/api/ships/"
 
@@ -79,3 +85,21 @@ class TwoTabsTwoCharactersJourney(JourneyCase):
                 response = self.ships_as(character_id)
                 self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
                 self.assertEqual(response.data["detail"], SelectionError.user_message)
+
+    def test_a_released_dead_character_is_neither_offered_nor_accepted(self) -> None:
+        """Marlow dies and is released. The account stops being offered her, so no tab sends
+        her; a tab that still does is refused like any character the account cannot act as."""
+        marlow_sheet = CharacterSheet.objects.get(pk=self.marlow_pk)
+        # Set on the row, not through the factory: it reuses a row the sheet already has.
+        vitals = CharacterVitalsFactory(character_sheet=marlow_sheet)
+        vitals.life_state = CharacterLifeState.DEAD
+        vitals.retired_at = timezone.now()
+        vitals.save(update_fields=["life_state", "retired_at"])
+
+        account = AccountDB.objects.get(pk=self.account_pk)
+        offered = self.api(account).get("/api/user/").json()["available_characters"]
+
+        self.assertEqual([character["id"] for character in offered], [self.kestrel_pk])
+        refused = self.ships_as(self.marlow_pk)
+        self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(refused.data["detail"], SelectionError.user_message)

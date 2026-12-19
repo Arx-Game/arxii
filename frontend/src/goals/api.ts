@@ -2,7 +2,7 @@
  * API functions for the goals panel (#3045, #5381).
  *
  * `world.goals.views.CharacterGoalViewSet` / `GoalJournalViewSet` name the character in
- * the `?character_sheet=` query parameter (`MayPlayCatalogSheet`), because the character
+ * the `?character_sheet=` query parameter (`PlaysCatalogSheet`), because the character
  * sheet page can show any of the player's characters while the tab plays another. A refusal arrives as a
  * 4xx `{detail}` and is thrown as an `ApiError` whose message is the server's sentence.
  */

@@ -38,7 +38,7 @@ from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from web.api.mixins import ActingPersonaMixin
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from web.api.permissions import PlaysCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.classes.serializers import PathListSerializer
 from world.game_clock.week_services import get_current_game_week
@@ -405,10 +405,10 @@ class PathIntentViewSet(viewsets.ViewSet):
 
     Every request names the character in the ``character_sheet`` query parameter, because the
     character sheet page can show any of the player's characters while the tab plays another.
-    ``MayPlayCatalogSheet`` checks the requester may play it (staff pass).
+    ``PlaysCatalogSheet`` checks the requester plays it (staff get no pass).
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def list(self, request: Request) -> Response:
         """GET — return current intent or {"intent": null}."""

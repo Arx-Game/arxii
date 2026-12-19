@@ -311,10 +311,8 @@ class TheRecordOfAnEntry(RecordCase):
         client = APIClient()
         client.force_authenticate(user=self.staff)
 
-        listed = client.get(URL, {"character": self.sheet.pk, "character_sheet": self.sheet.pk})
-        refused = client.patch(
-            f"{URL}{record.pk}/{self.sheet_query}", {"note": "Staff ink."}, format="json"
-        )
+        listed = client.get(URL, {"character": self.sheet.pk})
+        refused = client.patch(f"{URL}{record.pk}/", {"note": "Staff ink."}, format="json")
 
         assert [row["id"] for row in listed.data["results"]] == [record.pk]
         assert refused.status_code == status.HTTP_404_NOT_FOUND
@@ -328,11 +326,10 @@ class TheRecordOfAnEntry(RecordCase):
         client = APIClient()
         client.force_authenticate(user=self.staff)
 
-        listed = client.get(URL, {"character": self.sheet.pk, "character_sheet": self.sheet.pk})
+        listed = client.get(URL, {"character": self.sheet.pk})
 
         assert [row["id"] for row in listed.data["results"]] == [shown.pk]
-        staff_url = f"{URL}{hidden.pk}/{self.sheet_query}"
-        assert client.get(staff_url).status_code == status.HTTP_404_NOT_FOUND
+        assert client.get(f"{URL}{hidden.pk}/").status_code == status.HTTP_404_NOT_FOUND
         # The player still reads it.
         assert (
             self.as_player().get(f"{URL}{hidden.pk}/{self.sheet_query}").status_code
@@ -348,8 +345,7 @@ class TheRecordOfAnEntry(RecordCase):
         client = APIClient()
         client.force_authenticate(user=self.staff)
 
-        listed = client.get(URL, {"character": self.sheet.pk, "character_sheet": self.sheet.pk})
-        assert listed.data["results"] == []
+        assert client.get(URL, {"character": self.sheet.pk}).data["results"] == []
         assert (
             self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").status_code
             == status.HTTP_200_OK

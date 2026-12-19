@@ -10,7 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.permissions import MayPlayCatalogSheet, named_sheet
+from web.api.permissions import PlaysCatalogSheet, named_sheet
 from world.character_sheets.models import CharacterSheet
 from world.goals.constants import GoalStatus
 from world.goals.filters import GoalJournalFilterSet, PublicGoalJournalFilterSet
@@ -65,11 +65,11 @@ class CharacterGoalViewSet(viewsets.ViewSet):
     - complete: Mark one goal completed
 
     Every action names the character in the ``character_sheet`` query parameter, one the
-    requester may play (``MayPlayCatalogSheet``), because the sheet page can show any of
+    requester may play (``PlaysCatalogSheet``), because the sheet page can show any of
     them.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def list(self, request: Request) -> Response:
         """
@@ -148,10 +148,10 @@ class GoalJournalViewSet(viewsets.ViewSet):
     - public: Get public journal entries (for roster viewing)
 
     ``list`` and ``create`` name the character in the ``character_sheet`` query parameter,
-    one the requester may play (``MayPlayCatalogSheet``); ``public`` names none.
+    one the requester may play (``PlaysCatalogSheet``); ``public`` names none.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     pagination_class = JournalPagination
 
     def list(self, request: Request) -> Response:

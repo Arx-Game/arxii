@@ -42,7 +42,7 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import MayPlayCatalogSheet, named_sheet, query_character_sheet_id
+from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
@@ -619,7 +619,7 @@ class TechniqueViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated(), IsAdminUser()]
         if self.action in {"price", "author"} and not self.request.user.is_staff:
             # A player names the character authoring: the page is about that character.
-            return [IsAuthenticated(), MayPlayCatalogSheet()]
+            return [IsAuthenticated(), PlaysCatalogSheet()]
         return [IsAuthenticated()]
 
     def _resolve_policy_and_character(self, request):
@@ -631,7 +631,7 @@ class TechniqueViewSet(viewsets.ModelViewSet):
     def _resolve_owned_character(self, request):
         """The CharacterSheet ``?character_sheet=`` names, a character the requester plays.
 
-        ``MayPlayCatalogSheet`` has already refused a missing, malformed or unplayed id.
+        ``PlaysCatalogSheet`` has already refused a missing, malformed or unplayed id.
         """
         return named_sheet(request)
 
@@ -1445,7 +1445,7 @@ class ThreadPullPreviewView(APIView):
     Never mutates state.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
 
     @extend_schema(
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
@@ -1678,7 +1678,7 @@ class RitualPerformView(APIView):
     HTTP 400.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
 
     @staticmethod
     def _resolve_imbuing_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:
@@ -3098,7 +3098,7 @@ class ThreadHubSummaryView(APIView):
     and per-TargetKind weaving eligibility flags in one round-trip.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     @extend_schema(
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
@@ -3780,7 +3780,7 @@ class ThreadPerkViewSet(GenericViewSet):
     """A thread's perk screen and what a player does on it (#4458, #5403).
 
     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
-    thread's owner on its page), and ``MayPlayCatalogSheet`` refuses one the requester may not
+    thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
     the character's own thread). ``held`` reads every held perk across that character's live
     threads. ``buy``, ``refund`` and ``rename`` dispatch the
@@ -3792,7 +3792,9 @@ class ThreadPerkViewSet(GenericViewSet):
     the whole sheet at once in a constant number of queries.
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    # The schema generator reads the model here; ``get_queryset`` needs a named character.
+    queryset = Thread.objects.none()
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     pagination_class = None
     filter_backends = [DjangoFilterBackend]
     filterset_class = ThreadPerkFilter
@@ -3823,7 +3825,14 @@ class ThreadPerkViewSet(GenericViewSet):
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
         responses=HeldThreadPerksSerializer(many=True),
     )
-    @action(detail=False, methods=["get"], url_path="held", filter_backends=[])
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="held",
+        filter_backends=[],
+        # Staff read any character's held perks (#4929); every other route is her player's.
+        permission_classes=[IsAuthenticated, IsAdminUser | PlaysCatalogSheet],
+    )
     def held(self, request: Request) -> Response:
         groups = held_perks_for_sheet(named_sheet(request))
         return Response(HeldThreadPerksSerializer(groups, many=True).data)

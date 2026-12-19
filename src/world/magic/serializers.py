@@ -1923,7 +1923,7 @@ class BurnPartRequestSerializer(serializers.Serializer):
 class ThreadPullPreviewRequestSerializer(serializers.Serializer):
     """Request serializer for POST /api/magic/thread-pull-preview/.
 
-    The character the pull is for is named by ``?character_sheet=`` (``MayPlayCatalogSheet``).
+    The character the pull is for is named by ``?character_sheet=`` (``PlaysCatalogSheet``).
     """
 
     tier = serializers.IntegerField(required=True, min_value=1, max_value=3)
@@ -2155,7 +2155,7 @@ _SAFE_KWARG_TYPES: tuple[type, ...] = (int, str, bool)
 class RitualPerformRequestSerializer(serializers.Serializer):
     """Request serializer for POST /api/magic/rituals/perform/.
 
-    The character performing is named by ``?character_sheet=`` (``MayPlayCatalogSheet``).
+    The character performing is named by ``?character_sheet=`` (``PlaysCatalogSheet``).
     ``kwargs`` carries ritual-specific parameters forwarded to the dispatched
     service function or flow. To keep the surface safe we only accept
     primitive values (``int | str | bool | None``) — authored rituals are

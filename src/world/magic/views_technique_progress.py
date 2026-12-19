@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from actions.definitions.technique_training import TrainTechniqueAction
-from web.api.permissions import MayPlayCatalogSheet, named_sheet
+from web.api.permissions import PlaysCatalogSheet, named_sheet
 from world.game_clock.week_services import get_current_game_week
 from world.magic.models import TechniqueProgress, TechniqueProgressWeekly
 from world.magic.serializers import TechniqueProgressSerializer, TrainTechniqueRequestSerializer
@@ -38,11 +38,11 @@ class TechniqueProgressViewSet(viewsets.ViewSet):
     failure as a 400 rather than a router-level 404.
 
     Character scoping mirrors ``MotifStyleViewSet`` (#2030, #5593): every route names the
-    character the page is about with ``?character_sheet=<id>``, and ``MayPlayCatalogSheet``
+    character the page is about with ``?character_sheet=<id>``, and ``PlaysCatalogSheet``
     refuses a malformed id (400) and a character the requester may not play (404).
     """
 
-    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def _resolve_scoped_actor(self, request: Any) -> tuple[Any, Response | None]:
         """The character ``?character_sheet=`` names, as ``(actor, None)``."""

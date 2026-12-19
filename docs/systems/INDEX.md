@@ -4114,7 +4114,7 @@ Character lifecycle management with web-first applications and player anonymity.
   `X-Character-ID` header `apiFetch` sets, and a view reads it as
   `ActingPersonaMixin.acting_persona` (`src/web/api/mixins.py`, #5593, ADR-5593: own
   characters only, 403 otherwise; no header falls back to the column). A character a
-  page is about is named by `?character_sheet=` and guarded by `MayPlayCatalogSheet`.
+  page is about is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 - **The Hall — logged-in home surface (#3412 slice 2, ADR-0245):** `GET
   /api/roster/entries/mine/` annotates `unread_narrative_count` per character (one
   aggregated JOIN/GROUP BY over unacknowledged `NarrativeMessageDelivery` rows, not

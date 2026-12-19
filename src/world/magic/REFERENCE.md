@@ -584,7 +584,7 @@ message and an HTTP 400 `{"detail": …}` on the web endpoint below, never a 500
   `TechniqueProgress` row's pk, so a technique with no meter surfaces the action's
   own "you aren't training that" failure as a clean 400 rather than a
   router-level 404. Character scoping mirrors `MotifStyleViewSet` (#2030): an
-  `?character_sheet=<id>` names the character (`MayPlayCatalogSheet`, read by
+  `?character_sheet=<id>` names the character (`PlaysCatalogSheet`, read by
   `query_character_sheet_id`); a missing one is a 400 and an unplayable one a 404.
 - **Frontend** — `TechniqueProgressPanel` (`frontend/src/magic/components/`),
   mounted in `SpellbookTab` below `MotifStylePanel`, own-view only. See
@@ -752,7 +752,7 @@ admin all converge on the same service layer.
 - **Web:** `MotifStyleViewSet` (`views_motif_style.py`, routes under
   `/api/magic/motif-styles/`) — `list`/`bind`/`unbind` dispatch the three Actions above.
   **Character scoping:** `?character_sheet=<id>` names the character
-  (`MayPlayCatalogSheet`, read by `query_character_sheet_id`). This lets a player view/act on a
+  (`PlaysCatalogSheet`, read by `query_character_sheet_id`). This lets a player view/act on a
   specific owned character's bindings rather than the character the tab plays; a missing
   value is a 400 and an unplayable character a 404. The Style catalog itself (for the bind picker) is a separate
   read-only endpoint, `StyleViewSet` at `/api/items/styles/` (`world/items/views.py`).

@@ -1945,7 +1945,7 @@ motif_style.py`, REGISTRY, `category="magic"`): `BindMotifStyleAction` /
 (`commands/motif.py`, key `"motif"`, `motif bindstyle <style>=<resonance>` /
 `motif unbindstyle <style>` / bare `motif`). Web: `MotifStyleViewSet`
 (`views_motif_style.py`, `/api/magic/motif-styles/`), scoped to a specific owned
-character by `?character_sheet=<id>` (`MayPlayCatalogSheet`; required, 400 when missing,
+character by `?character_sheet=<id>` (`PlaysCatalogSheet`; required, 400 when missing,
 404 when the requester may not play it). The Style catalog itself is a
 separate read-only endpoint, `StyleViewSet` at `/api/items/styles/`
 (`world/items/views.py`). This binding is what the coherence walker
@@ -2156,12 +2156,12 @@ holding is the actor's own. A buy that names a perk the thread is not offered is
 that does not fit, so a hidden perk's existence is never confirmed.
 
 **API** (`ThreadPerkViewSet`, `views.py`, router basename `thread-perk`, `IsAuthenticated`,
-not paginated; the character is named by `?character_sheet=<id>` (`MayPlayCatalogSheet`, required); a refusal is a 400 carrying the error's own line as `detail`):
+not paginated; the character is named by `?character_sheet=<id>` (`PlaysCatalogSheet`, required); a refusal is a 400 carrying the error's own line as `detail`):
 
 | Route | Does and returns |
 |-------|------------------|
 | `GET /api/magic/thread-perks/?thread=<id>` | One of her own live threads' perk screen (`ThreadPerkListSerializer`). `thread` is required; a missing one is a 400 and a thread that is not hers or is retired is a 404. Returns `points` (`earned`, `spent`, `free`), `refund_ap_cost` (action points one refund costs), `owned` and `available`. Each `owned` row has `holding_id`, `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `custom_name`, `custom_description`, `display_name` and `display_description` (her own text, else the text she wrote for the perk it upgrades, else staff's), `resonance` and `affinity` (`{id, name}` or null), `effects` (the perk's effect lines in plain words), `points_spent`, `active`, `inactive_reason` (empty while active) and `requires_name`. Each `available` row has `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `resonance`, `affinity`, `cost`, `can_buy`, `blocked_reason`, `effects`, `points_short`, `resonance_points_needed`, `resonance_points_have`, `requires_name`, `requires_held`, and `refunded_custom_name` and `refunded_custom_description` (what she wrote the last time this thread held the perk, so buying it again can bring the text back). Since #5403 both row shapes also carry the staff look and sight texts, the player's own (or, on an `available` row, refunded) look and sight texts and the texts inherited from the perk this one upgrades, and an `owned` row carries `shown_persona_ids`. Only what `perks_open_to` lists appears. |
-| `GET /api/magic/thread-perks/held/?character_sheet=<id>` | Every held perk across one character's live threads, for the sheet (`HeldThreadPerksSerializer`): a list of `{thread_id, thread_name, target_kind, owned}` where `owned` has the same row shape as above. For an account that may play the sheet (`MayPlayCatalogSheet`: its player, the borrower of a loan, or staff; a missing or malformed id is a 400, a sheet she may not play is a 404). A thread that holds nothing is left out. Six queries however many threads. |
+| `GET /api/magic/thread-perks/held/?character_sheet=<id>` | Every held perk across one character's live threads, for the sheet (`HeldThreadPerksSerializer`): a list of `{thread_id, thread_name, target_kind, owned}` where `owned` has the same row shape as above. For an account that can act as the sheet's character, or staff (`IsAdminUser | PlaysCatalogSheet`: its player, the borrower of a loan, or staff; a missing or malformed id is a 400, a sheet she may not play is a 404). A thread that holds nothing is left out. Six queries however many threads. |
 | `POST /api/magic/thread-perks/buy/` | Body `{thread, perk, custom_name?, custom_description?, custom_look_text?, custom_sight_text?}` (ids; the name is at most 80 characters, each other text at most 2000). Runs `BuyThreadPerkAction`. 201 with `{detail, holding_id, perk_id, thread_id, points_spent}`. |
 | `POST /api/magic/thread-perks/<holding id>/refund/` | No body. Runs `RefundThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id, points_returned}`. |
 | `POST /api/magic/thread-perks/<holding id>/rename/` | Body `{custom_name?, custom_description?, custom_look_text?, custom_sight_text?}`. Runs `RenameThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id}`. |
@@ -4420,7 +4420,7 @@ on the web endpoint below. No player-facing string carries an em-dash.
   no meter surfaces the action's own "you aren't training that" failure as a clean
   400 rather than a router-level 404. Character scoping mirrors
   `MotifStyleViewSet` (#2030): `?character_sheet=<id>` names the
-  character (`MayPlayCatalogSheet`).
+  character (`PlaysCatalogSheet`).
 - **Frontend** — `TechniqueProgressPanel` (`frontend/src/magic/components/`),
   mounted in `SpellbookTab` below `MotifStylePanel`, own-view only. One card per
   meter: a progress bar/fraction, a "Taught by `<name>`"/"Self-study" badge, weekly

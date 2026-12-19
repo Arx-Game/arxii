@@ -29,7 +29,7 @@ dicts instead. `GET /api/items/styles/` IS a generated `ReadOnlyModelViewSet`
 **Cross-character scoping (#2030 review fix):** all three functions take a
 `characterId` and send it as `?character_sheet=<id>` — same mechanism as
 `getPathIntent`/`putPathIntent` below. The backend (`MotifStyleViewSet`) resolves
-that query (a character the requester may play, `MayPlayCatalogSheet`), never the tab's
+that query (a character the requester may play, `PlaysCatalogSheet`), never the tab's
 own, so viewing a non-puppeted alt's sheet reads/writes THAT alt's bindings. A missing
 `character_sheet` is a 400 and an unplayable one a 404.
 

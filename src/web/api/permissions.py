@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.roster.models import RosterEntry
 
 
 class IsCharacterOwner(permissions.BasePermission):
@@ -28,6 +29,10 @@ class IsCharacterOwner(permissions.BasePermission):
         if character_id is None:
             return False
         return account_may_play(request.user, int(character_id))
+
+
+#: The query parameter that names the character a page is about.
+CHARACTER_SHEET_PARAM = "character_sheet"
 
 
 def account_may_play(user: Any, character_id: int) -> bool:
@@ -51,13 +56,37 @@ def account_may_play(user: Any, character_id: int) -> bool:
     return True
 
 
+def acting_entries(user: Any) -> "list[RosterEntry]":
+    """The roster entries of the characters ``user`` can act as now (#5593).
+
+    The one rule for who a request may act as: a character the account may play
+    (``account_may_play``: a tenure that has begun, or a loan) and that the Hall offers
+    (``Account.get_available_roster_entries``: an active roster, not retired). The
+    ``X-Character-ID`` header, the saved selection behind a request with no header, the
+    account payload's character list and ``PlaysCatalogSheet`` all ask here.
+    """
+    return [
+        entry
+        for entry in user.get_available_roster_entries()
+        if account_may_play(user, entry.character_sheet_id)
+    ]
+
+
+def acting_entry(user: Any, character_id: int | None) -> "RosterEntry | None":
+    """The roster entry of ``character_id`` when ``user`` can act as that character now."""
+    return next(
+        (entry for entry in acting_entries(user) if entry.character_sheet_id == character_id),
+        None,
+    )
+
+
 def query_character_sheet_id(request: Request) -> int:
     """The ``character_sheet`` query parameter as a pk, or a 400 when it is missing or malformed.
 
     ASCII digits only: ``str.isdigit`` alone accepts characters such as "²" that ``int``
     refuses, which would be a 500.
     """
-    raw = request.query_params.get("character_sheet", "")
+    raw = request.query_params.get(CHARACTER_SHEET_PARAM, "")
     if not (raw.isascii() and raw.isdigit()) or int(raw) == 0:
         msg = "character_sheet is required."
         raise ParseError(msg)
@@ -67,7 +96,7 @@ def query_character_sheet_id(request: Request) -> int:
 def named_sheet(request: Request) -> "CharacterSheet":
     """The character sheet the request is about: the row ``?character_sheet=<id>`` names.
 
-    The view lists ``MayPlayCatalogSheet``, which has already refused a malformed id (400)
+    The view lists ``PlaysCatalogSheet``, which has already refused a malformed id (400)
     and a character the requester may not play (404), so a sheet that does not exist is the
     only refusal left: a 404.
     """
@@ -78,17 +107,17 @@ def named_sheet(request: Request) -> "CharacterSheet":
     return get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
 
 
-class MayPlayCatalogSheet(permissions.BasePermission):
-    """The ``character_sheet`` a read names is one the requester may play now (#4929).
+class PlaysCatalogSheet(permissions.BasePermission):
+    """The ``character_sheet`` a request names is a character the requester can act as (#5593).
 
-    ``IsCharacterOwner``'s rule (``account_may_play``) for a character named in the query
-    rather than the URL, so whoever may act as the character through the dispatch may
-    read it; staff read any. A malformed id is a 400; a character the requester may not
-    play is a 404, so another account's sheet reads as absent.
+    For a character's own pages (her goals, her likes and struggles, her journals, her path
+    intent, her heat), which the sheet page shows for any of the player's characters. The
+    rule is ``acting_entry``, the one the ``X-Character-ID`` header is held to, and staff
+    get no pass: nobody reads or writes these for a character they do not play. A malformed
+    id is a 400; any other sheet is a 404.
     """
 
     def has_permission(self, request: Request, view: APIView) -> bool:
-        sheet_id = query_character_sheet_id(request)
-        if request.user.is_staff or account_may_play(request.user, sheet_id):
-            return True
-        raise NotFound
+        if acting_entry(request.user, query_character_sheet_id(request)) is None:
+            raise NotFound
+        return True

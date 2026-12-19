@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 from rest_framework import permissions
 from rest_framework.request import Request
 
 from world.covenants.models import CharacterCovenantRole
 from world.roster.selectors import played_by
+
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
+
+
+def acting_memberships(view: object) -> dict[int, CharacterCovenantRole]:
+    """``covenant_id -> active membership`` of the character the request acts as (#5593).
+
+    Covenant capabilities and kick, invite and rank authority belong to the acting
+    character alone (``ActingPersonaMixin.acting_persona``), never to another character
+    the account plays (#5288). Read from the character's cached role handler
+    (``character.covenant_roles``), so a list of rows costs nothing here. Empty when the
+    request acts as nobody.
+    """
+    persona = cast("ActingPersonaMixin", view).acting_persona
+    if persona is None:
+        return {}
+    roles = persona.character_sheet.character.covenant_roles
+    return {membership.covenant_id: membership for membership in roles.active_memberships}
 
 
 class IsOwnMembership(permissions.BasePermission):
@@ -36,9 +57,9 @@ class CanKickFromCovenant(permissions.BasePermission):
     """Permits kicking ``obj`` (a target CharacterCovenantRole) only if the character the
     request acts as is an active member of the same covenant whose rank has can_kick=True.
 
-    Only the acting character (the account's selected character) holds the authority; a
-    second character on the account with a kick rank does not lend it (#5288). The
-    acting membership is ``request.user.cached_covenant_memberships``.
+    Only the acting character holds the authority; a second character on the account
+    with a kick rank does not lend it (#5288). The acting membership is
+    ``acting_memberships(view)``.
 
     Tier precedence (equal/higher-rank target) is enforced by the service layer
     (kick_member raises CannotKickEqualOrHigherRankError → 400), not here.
@@ -53,7 +74,7 @@ class CanKickFromCovenant(permissions.BasePermission):
     ) -> bool:
         if request.user.is_staff:
             return True
-        actor = request.user.cached_covenant_memberships.get(obj.covenant_id)
+        actor = acting_memberships(view).get(obj.covenant_id)
         # Exclude the target's own membership (can't kick yourself via this path).
         return actor is not None and actor.pk != obj.pk and actor.rank.can_kick
 
@@ -85,7 +106,7 @@ class CanInviteToCovenant(permissions.BasePermission):
             return False
         if request.user.is_staff:
             return True
-        actor = request.user.cached_covenant_memberships.get(obj.pk)
+        actor = acting_memberships(view).get(obj.pk)
         if actor is None:
             return False
         return can_invite_to_covenant(obj, character_sheet=actor.character_sheet)
@@ -121,5 +142,5 @@ class CanManageCovenantRanks(permissions.BasePermission):
             covenant = obj
         else:
             return False
-        actor = request.user.cached_covenant_memberships.get(covenant.pk)
+        actor = acting_memberships(view).get(covenant.pk)
         return actor is not None and actor.rank.can_manage_ranks

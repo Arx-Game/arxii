@@ -8,7 +8,7 @@ import {
 } from './types';
 import { getCookie } from '@/lib/utils';
 import { noteWheelsHeader } from '@/checks/wheelExpectation';
-import { readTabIdentity } from '@/store/browsingIdentity';
+import { keepTabIdentityOf, readTabIdentity } from '@/store/browsingIdentity';
 
 function getCSRFToken(): string {
   return getCookie('csrftoken') || '';
@@ -77,11 +77,14 @@ export async function fetchAccount(): Promise<AccountData | null> {
 
   const text = await res.text();
   if (!text.trim()) {
+    keepTabIdentityOf(null);
     return null;
   }
 
   try {
-    return JSON.parse(text);
+    const account: AccountData = JSON.parse(text);
+    keepTabIdentityOf(account);
+    return account;
   } catch {
     console.error('Failed to parse account response:', text);
     throw new Error('Invalid account response format');
@@ -156,7 +159,9 @@ export async function postLogin(data: { login: string; password: string }): Prom
     throw new Error('Failed to load user data after login');
   }
 
-  return { kind: 'ok', account: await userRes.json() };
+  const account: AccountData = await userRes.json();
+  keepTabIdentityOf(account);
+  return { kind: 'ok', account };
 }
 
 /** Completes a login that stopped at the 2FA step (#3591): submits the
@@ -191,7 +196,9 @@ export async function completeMfaLogin(code: string): Promise<AccountData> {
   if (!userRes.ok) {
     throw new Error('Failed to load user data after login');
   }
-  return userRes.json();
+  const account: AccountData = await userRes.json();
+  keepTabIdentityOf(account);
+  return account;
 }
 
 export async function postLogout(): Promise<void> {

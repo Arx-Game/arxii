@@ -7,8 +7,6 @@ converge on ``action.run()`` through ``ActingPersonaMixin`` — the same pattern
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -34,9 +32,6 @@ from world.companions.serializers import (
     EmoteActionSerializer,
     OrderActionSerializer,
 )
-
-if TYPE_CHECKING:
-    pass
 
 
 class CompanionPagination(PageNumberPagination):

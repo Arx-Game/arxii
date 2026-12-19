@@ -14,8 +14,8 @@ class CovenantsViewTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # Must be the typeclassed Account (evennia.utils.create.create_account), not a
-        # raw AccountDB row: request.user.cached_covenant_memberships (#3597) lives on
-        # the Account typeclass, and every view in this suite reads it.
+        # raw AccountDB row: every view in this suite reads the acting character, which
+        # only the Account typeclass can answer.
         from evennia_extensions.factories import AccountFactory
 
         cls.user = AccountFactory(username="covtestuser", email="cov@test.com")
@@ -26,8 +26,8 @@ class CovenantsViewTestCase(TestCase):
 
     def tearDown(self) -> None:
         # cls.user is idmapper-shared across every test method in the class; clear
-        # its cached_covenant_memberships so one method's warm read can't leak
-        # into the next (mirrors TreasuryBalanceBatchListTests, #3597).
+        # its cached roster entries so one method's warm read can't leak into the
+        # next (mirrors TreasuryBalanceBatchListTests, #3597).
         self.user.clear_cached_properties()
 
 

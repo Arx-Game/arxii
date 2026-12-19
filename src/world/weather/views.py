@@ -28,8 +28,8 @@ class WeatherViewSet(ActingPersonaMixin, viewsets.ViewSet):
                 type=int,
                 required=False,
                 description="ObjectDB id of the room to read conditions for. Omitted, the "
-                "caller's selected character's current room is used (404 when there is no "
-                "selection or the character is nowhere).",
+                "current room of the character the request acts as is used (404 when it "
+                "acts as none or the character is nowhere).",
             ),
         ],
         responses=ConditionsSerializer,

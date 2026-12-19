@@ -45,6 +45,7 @@ from world.covenants.models import (
 from world.covenants.permissions import (
     CanKickFromCovenant,
     IsOwnMembership,
+    acting_memberships,
 )
 from world.covenants.selectors import resolve_actor_membership
 from world.covenants.serializers import (
@@ -220,7 +221,7 @@ class CharacterCovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelVie
         self.check_object_permissions(request, target)
         # Kick authority is the acting character's alone (#5288): the permission class
         # already proved her rank, this reads the same membership for the service call.
-        actor = request.user.cached_covenant_memberships.get(target.covenant_id)
+        actor = acting_memberships(self).get(target.covenant_id)
         if actor is not None and (actor.pk == target.pk or not actor.rank.can_kick):
             actor = None
         if actor is None:
@@ -335,7 +336,7 @@ class CovenantViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             return qs
         # The covenants of the character the account acts as (#5288), never every
         # covenant any of its characters belongs to.
-        return qs.filter(pk__in=list(self.request.user.cached_covenant_memberships))
+        return qs.filter(pk__in=list(acting_memberships(self)))
 
     @staticmethod
     def _covenant_aggregates(covenant_ids: list[int]) -> dict[int, dict[str, int]]:
@@ -584,7 +585,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         Rank authority is the selected character's alone; another character on the
         account who manages ranks does not lend it (#5288).
         """
-        actor = self.request.user.cached_covenant_memberships.get(covenant.pk)
+        actor = acting_memberships(self).get(covenant.pk)
         if actor is None or not actor.rank.can_manage_ranks:
             return None
         return actor

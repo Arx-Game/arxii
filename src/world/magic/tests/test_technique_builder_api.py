@@ -55,6 +55,11 @@ def _link_account_to_sheet(account, character, sheet):
     )
 
 
+def _player_url(sheet, name):
+    """The route naming the character that authors, as the builder page does."""
+    return f"{reverse(name)}?character_sheet={sheet.pk}"
+
+
 class TechniqueBuilderAPITests(APITestCase):
     """End-to-end API tests for the technique builder endpoints."""
 
@@ -85,10 +90,6 @@ class TechniqueBuilderAPITests(APITestCase):
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
-
-    def _player_url(self, name):
-        """The route naming the character that authors, as the builder page does."""
-        return f"{reverse(name)}?character_sheet={self.sheet.pk}"
 
     def _payload(self, **override):
         body = {
@@ -196,7 +197,7 @@ class TechniqueBuilderAPITests(APITestCase):
         assert not Technique.objects.filter(name="Spark").exists()
 
     def test_price_returns_breakdown_and_creates_no_rows(self):
-        url = self._player_url("magic:technique-price")
+        url = _player_url(self.sheet, "magic:technique-price")
         res = self.client.post(url, self._payload(), format="json")
         assert res.status_code == status.HTTP_200_OK, res.data
         assert "within_budget" in res.data
@@ -206,7 +207,7 @@ class TechniqueBuilderAPITests(APITestCase):
 
     def test_price_over_budget_still_returns_200_with_breakdown(self):
         """price is always advisory: even over-budget returns 200 (not 400)."""
-        url = self._player_url("magic:technique-price")
+        url = _player_url(self.sheet, "magic:technique-price")
         res = self.client.post(url, self._payload(intensity=100, control=100), format="json")
         assert res.status_code == status.HTTP_200_OK, res.data
         assert res.data["within_budget"] is False
@@ -217,7 +218,7 @@ class TechniqueBuilderAPITests(APITestCase):
     # ------------------------------------------------------------------
 
     def test_author_within_budget_creates_technique_and_binds(self):
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         res = self.client.post(url, self._payload(), format="json")
         assert res.status_code == status.HTTP_201_CREATED, res.data
         assert "breakdown" in res.data
@@ -226,7 +227,7 @@ class TechniqueBuilderAPITests(APITestCase):
         assert CharacterTechnique.objects.filter(character=self.sheet).count() == 1
 
     def test_author_over_budget_returns_400_and_no_rows(self):
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         before = Technique.objects.count()
         res = self.client.post(url, self._payload(intensity=100, control=100), format="json")
         assert res.status_code == status.HTTP_400_BAD_REQUEST, res.data
@@ -236,7 +237,7 @@ class TechniqueBuilderAPITests(APITestCase):
     def test_author_duplicate_name_under_same_gift_returns_400(self):
         """A second author POST reusing (gift, name) fails clean with 400, not a
         500 IntegrityError against unique_technique_name_per_gift (#2486)."""
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         first = self.client.post(url, self._payload(), format="json")
         assert first.status_code == status.HTTP_201_CREATED, first.data
         before = Technique.objects.count()
@@ -246,7 +247,7 @@ class TechniqueBuilderAPITests(APITestCase):
 
     def test_author_stamps_representative_level(self):
         """Authored technique level equals tier's representative_level (default tier 1 → 1)."""
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         res = self.client.post(url, self._payload(tier=1), format="json")
         assert res.status_code == status.HTTP_201_CREATED, res.data
         technique = Technique.objects.get(pk=res.data["id"])
@@ -351,14 +352,14 @@ class TechniqueBuilderAPITests(APITestCase):
     # ------------------------------------------------------------------
 
     def test_bad_gift_id_returns_400(self):
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         res = self.client.post(url, self._payload(gift_id=999999), format="json")
         assert res.status_code == status.HTTP_400_BAD_REQUEST, res.data
 
     def test_player_unowned_gift_returns_400(self):
         """A gift the player doesn't own should return 400 (not 500)."""
         other_gift = GiftFactory()  # not granted to cls.sheet
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         res = self.client.post(url, self._payload(gift_id=other_gift.id), format="json")
         assert res.status_code == status.HTTP_400_BAD_REQUEST, res.data
 
@@ -369,7 +370,7 @@ class TechniqueBuilderAPITests(APITestCase):
     def test_non_staff_cannot_escalate_via_context_field(self):
         """A non-staff user passing a context-escalation field in the payload
         should still be treated as PlayerPolicy (enforced)."""
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         # Attempt to "escalate" by including a policy field — the server ignores this
         payload = self._payload(intensity=100, control=100)
         payload["policy"] = "staff"  # ignored by server
@@ -448,7 +449,7 @@ class TechniqueBuilderPayloadFKTests(APITestCase):
     def test_invalid_capability_id_returns_400_no_rows(self):
         """A capability_grants entry with a nonexistent capability_id must yield 400,
         not an IntegrityError/500, and must not create any Technique rows."""
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         before = Technique.objects.count()
         payload = self._base_payload(
             capability_grants=[
@@ -461,7 +462,7 @@ class TechniqueBuilderPayloadFKTests(APITestCase):
 
     def test_valid_capability_id_succeeds(self):
         """A capability_grants entry with a real capability_id must create the technique."""
-        url = self._player_url("magic:technique-author")
+        url = _player_url(self.sheet, "magic:technique-author")
         payload = self._base_payload(
             capability_grants=[
                 {

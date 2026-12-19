@@ -235,7 +235,7 @@ character the browser tab plays, which the tab names in the `X-Character-ID` hea
 Selection. The header must name a character the account can control now, or the request is
 refused. The sheet is `acting_persona.character_sheet`. A character that a page is ABOUT
 (the sheet page showing another of the player's characters) is not the acting persona: it
-is a target, named by `?character_sheet=` and guarded by `MayPlayCatalogSheet`.
+is a target, named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 _Avoid_: viewer, observer, actor sheet, puppet, "the account's character" (an account
 plays several); a request parameter that names the caller's own character.
 
