@@ -4958,6 +4958,56 @@ class AnimaRitualSetUpSerializer(serializers.Serializer):
         return _resolve_account_sheet(value, self.context.get("request"))
 
 
+class AnimaRitualDefineSerializer(serializers.Serializer):
+    """Request shape for POST /api/magic/anima-ritual/define/ (#5210).
+
+    ``character_sheet_id`` must name a character the requester plays (staff may name any);
+    any other answers 404, the same as a sheet that does not exist. ``stat_id`` and
+    ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
+    a statistic and a skill outside Magic, and whether the resonance picks are held.
+    """
+
+    character_sheet_id = serializers.IntegerField()
+    name = serializers.CharField(max_length=120)
+    description = serializers.CharField()
+    stat_id = serializers.IntegerField()
+    skill_id = serializers.IntegerField()
+    primal_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
+    )
+    outward_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
+    )
+
+    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
+        return _resolve_account_sheet(value, self.context.get("request"), exception_class=NotFound)
+
+    def validate_stat_id(self, value: int) -> object:
+        from world.traits.models import Trait  # noqa: PLC0415
+
+        try:
+            return Trait.objects.get(pk=value)
+        except Trait.DoesNotExist as exc:
+            msg = "Choose one of the statistics."
+            raise serializers.ValidationError(msg) from exc
+
+    def validate_skill_id(self, value: int) -> object:
+        from world.skills.models import Skill  # noqa: PLC0415
+
+        try:
+            return Skill.objects.get(pk=value, is_active=True)
+        except Skill.DoesNotExist as exc:
+            msg = "Choose one of the skills."
+            raise serializers.ValidationError(msg) from exc
+
+
+class AnimaRitualDefinedSerializer(serializers.Serializer):
+    """Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210)."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class AnimaRitualAttuneSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/anima-ritual/attune/.
 
