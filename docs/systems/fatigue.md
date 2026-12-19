@@ -187,9 +187,10 @@ view was removed.
 | `fatigue_regain` | `physical`, `social`, `mental` | percent, from a card or a condition | `fatigue_regain_percent` |
 | `fatigue_capacity` | `physical`, `social`, `mental` | flat points | `get_fatigue_capacities` |
 
-Every name is in `LEVER_TARGETS` with a plain reading in `levers._READINGS`. Staff author
-the targets; `world.seeds.levers.ensure_lever_targets` creates them on a dev or E2E
-database. A target nobody authored reads as 0.
+Every name is in `LEVER_TARGETS` with a plain reading in `levers._READINGS`. Staff create
+the targets with the Modifier target list's "Create the missing lever rows" button (#5581);
+`world.seeds.levers.ensure_lever_targets` creates them on a dev or E2E database. A target
+nobody authored reads as 0.
 
 ## Tests
 

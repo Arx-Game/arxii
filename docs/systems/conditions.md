@@ -439,7 +439,9 @@ the `ConditionTemplate`. The target's name plays no part, so renaming a conditio
 its lever. A condition has at most one target in each category (a partial unique
 constraint), `clean()` requires the link in these categories and refuses it in every
 other, and the Required content row `condition-percent-targets-linked` lists a target
-with no link. `ModifierTarget.get_for_condition(category_name, condition_id)` answers
+with no link. Staff make a condition's build rate, penalty and fade rate targets with the
+Condition template list's "Create card levers" action (#5581,
+`world.mechanics.lever_rows.create_condition_card_levers`), which sets the link. `ModifierTarget.get_for_condition(category_name, condition_id)` answers
 from a cached map, so a condition nobody wrote a lever for costs no query. The total is
 `get_modifier_total` on that target, the walk every lever uses.
 

@@ -6,10 +6,14 @@ Admin configuration for game mechanics models.
 
 from typing import Any
 
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.contrib.admin.models import ADDITION, LogEntry
+from django.core.exceptions import PermissionDenied
 from django.db.models import F
 from django.forms import ModelForm
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import URLPattern, path, reverse
 from django.utils.html import format_html_join
 
 from world.achievements.models import RewardDefinition
@@ -144,6 +148,7 @@ class ModifierTargetAdmin(admin.ModelAdmin):
     # target_being__name (#4333): a being's favor targets are found by the being's
     # name in every picker that autocompletes against this admin.
     search_fields = ["name", "description", "target_being__name"]
+    change_list_template = "admin/mechanics/modifiertarget/change_list.html"
     # A target that names a being sorts after every target that names none, beside
     # that being's other target: each being has two, so sorted by category first they
     # stood ahead of the stats and resonances and would bury them as beings are added.
@@ -260,6 +265,74 @@ class ModifierTargetAdmin(admin.ModelAdmin):
                 "categories whose target systems are not built yet."
             )
         return formfield
+
+    # -- "Create the missing lever rows" (#5581) ---------------------------------
+
+    def get_urls(self) -> list[URLPattern]:
+        extra = [
+            path(
+                "create-lever-rows/",
+                self.admin_site.admin_view(self.create_lever_rows_view),
+                name="arxii_modifiertarget_create_lever_rows",
+            )
+        ]
+        return extra + super().get_urls()
+
+    def changelist_view(self, request: HttpRequest, extra_context: dict | None = None):
+        """The list page, with the button for the lever rows (superusers only)."""
+        extra_context = dict(extra_context or {})
+        if request.user.is_superuser:
+            extra_context["lever_rows_url"] = reverse(
+                "admin:arxii_modifiertarget_create_lever_rows"
+            )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def create_lever_rows_view(self, request: HttpRequest) -> HttpResponse:
+        """List the lever rows the code reads and the database lacks; create them on POST.
+
+        ``world.mechanics.lever_rows`` does the work. The page never changes or deletes
+        a row. The rows are credited to the superuser who pressed the button, who is
+        linked to a contributor on the spot when they have none, as the table paste does.
+        """
+        # Imported here: web.admin loads this app's models and admins at import.
+        from web.admin.paste_common import paste_contributor  # noqa: PLC0415
+        from world.mechanics.lever_rows import (  # noqa: PLC0415
+            create_missing_lever_rows,
+            missing_lever_rows,
+        )
+
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        changelist_url = reverse("admin:arxii_modifiertarget_changelist")
+        if request.method == "POST":
+            try:
+                contributor = paste_contributor(request.user)
+            except ValueError as refusal:
+                self.message_user(request, str(refusal), messages.ERROR)
+                return HttpResponseRedirect(changelist_url)
+            created = create_missing_lever_rows(written_by=contributor)
+            if created.targets:
+                LogEntry.objects.log_actions(
+                    request.user.pk,
+                    created.targets,
+                    ADDITION,
+                    change_message="Created as a missing lever row (#5581)",
+                )
+                names = ", ".join(f"{t.category.name} / {t.name}" for t in created.targets)
+                self.message_user(request, f"Created: {names}.", messages.SUCCESS)
+            else:
+                self.message_user(request, "Every lever row exists.", messages.WARNING)
+            return HttpResponseRedirect(changelist_url)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,  # noqa: SLF001 - Django's public model options
+            "title": "Create the missing lever rows",
+            "missing": missing_lever_rows(),
+            "changelist_url": changelist_url,
+        }
+        return TemplateResponse(
+            request, "admin/mechanics/modifiertarget/create_lever_rows.html", context
+        )
 
 
 @admin.register(ManeuverEffect)
