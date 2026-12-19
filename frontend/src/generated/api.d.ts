@@ -14655,6 +14655,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/magic/anima-ritual/define/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Create the character's first anima ritual from the player's picks, for free. */
+    post: operations['magic_anima_ritual_define_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/magic/anima-ritual/resonances/': {
     parameters: {
       query?: never;
@@ -14672,7 +14689,13 @@ export interface paths {
      *
      *     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
      *         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-     *         carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+     *         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+     *         are empty, so the create dialog can offer what she holds (#5210).
+     *     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
+     *         skill_id, primal_resonance_id?, outward_resonance_id?}
+     *         Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+     *         Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
+     *         not play is a 404.
      *     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
      *         outward_resonance_id}
      *         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -14712,7 +14735,13 @@ export interface paths {
      *
      *     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
      *         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-     *         carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+     *         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+     *         are empty, so the create dialog can offer what she holds (#5210).
+     *     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
+     *         skill_id, primal_resonance_id?, outward_resonance_id?}
+     *         Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+     *         Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
+     *         not play is a 404.
      *     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
      *         outward_resonance_id}
      *         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -30228,6 +30257,28 @@ export interface components {
       readonly outward_pick: components['schemas']['AnimaRitualResonance'] | null;
       readonly locked: boolean;
       readonly attunement: components['schemas']['AnimaRitualAttunement'];
+    };
+    /**
+     * @description Request shape for POST /api/magic/anima-ritual/define/ (#5210).
+     *
+     *     ``character_sheet_id`` must name a character the requester plays (staff may name any);
+     *     any other answers 404, the same as a sheet that does not exist. ``stat_id`` and
+     *     ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
+     *     a statistic and a skill outside Magic, and whether the resonance picks are held.
+     */
+    AnimaRitualDefineRequest: {
+      character_sheet_id: number;
+      name: string;
+      description: string;
+      stat_id: number;
+      skill_id: number;
+      primal_resonance_id?: number | null;
+      outward_resonance_id?: number | null;
+    };
+    /** @description Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210). */
+    AnimaRitualDefined: {
+      id: number;
+      name: string;
     };
     /**
      * @description A ritual that reached for the requester's character and waits for their answer.
@@ -78699,6 +78750,29 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AnimaRitualAttuned'];
+        };
+      };
+    };
+  };
+  magic_anima_ritual_define_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnimaRitualDefineRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnimaRitualDefined'];
         };
       };
     };

@@ -22657,6 +22657,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnimaRitualAttuned'
           description: ''
+  /api/magic/anima-ritual/define/:
+    post:
+      operationId: magic_anima_ritual_define_create
+      description: Create the character's first anima ritual from the player's picks,
+        for free.
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimaRitualDefineRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimaRitualDefined'
+          description: ''
   /api/magic/anima-ritual/resonances/:
     get:
       operationId: magic_anima_ritual_resonances_retrieve
@@ -22670,7 +22692,13 @@ paths:
 
         GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
             The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-            carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+            carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+            are empty, so the create dialog can offer what she holds (#5210).
+        POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
+            skill_id, primal_resonance_id?, outward_resonance_id?}
+            Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+            Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
+            not play is a 404.
         POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
             outward_resonance_id}
             Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -22711,7 +22739,13 @@ paths:
 
         GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
             The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-            carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+            carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+            are empty, so the create dialog can offer what she holds (#5210).
+        POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
+            skill_id, primal_resonance_id?, outward_resonance_id?}
+            Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+            Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
+            not play is a 404.
         POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
             outward_resonance_id}
             Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -49400,6 +49434,53 @@ components:
       - outward_pick
       - primal
       - primal_pick
+    AnimaRitualDefineRequest:
+      type: object
+      description: |-
+        Request shape for POST /api/magic/anima-ritual/define/ (#5210).
+
+        ``character_sheet_id`` must name a character the requester plays (staff may name any);
+        any other answers 404, the same as a sheet that does not exist. ``stat_id`` and
+        ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
+        a statistic and a skill outside Magic, and whether the resonance picks are held.
+      properties:
+        character_sheet_id:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+        stat_id:
+          type: integer
+        skill_id:
+          type: integer
+        primal_resonance_id:
+          type: integer
+          nullable: true
+        outward_resonance_id:
+          type: integer
+          nullable: true
+      required:
+      - character_sheet_id
+      - description
+      - name
+      - skill_id
+      - stat_id
+    AnimaRitualDefined:
+      type: object
+      description: 'Reply to POST /api/magic/anima-ritual/define/: the new ritual''s
+        id and name (#5210).'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     AnimaRitualEndorsement:
       type: object
       description: |-

@@ -56,6 +56,7 @@ function makeMutationError(error: Error) {
 
 const mockSetUp = vi.fn();
 const mockAttune = vi.fn();
+const mockDefine = vi.fn();
 
 function makeIdle(mutate: typeof mockSetUp) {
   return {
@@ -191,6 +192,9 @@ describe('AnimaRitualEditDialog', () => {
     );
     vi.mocked(ritualQueries.useAttuneAnimaRitual).mockReturnValue(
       makeIdle(mockAttune) as unknown as ReturnType<typeof ritualQueries.useAttuneAnimaRitual>
+    );
+    vi.mocked(ritualQueries.useDefineAnimaRitual).mockReturnValue(
+      makeIdle(mockDefine) as unknown as ReturnType<typeof ritualQueries.useDefineAnimaRitual>
     );
     mockChoices(unsetChoices);
     mockLists();
@@ -547,5 +551,43 @@ describe('AnimaRitualEditDialog', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hunger' }));
     expect(within(dialog).queryByRole('button', { name: 'Thrill' })).not.toBeInTheDocument();
+  });
+
+  // Create mode (#5210): a character with no ritual names, describes and picks it in one form.
+  it('creates a first ritual from one form, picks included', async () => {
+    const Wrapper = createWrapper();
+    render(
+      <Wrapper>
+        <AnimaRitualEditDialog {...defaultProps} ritual={null} />
+      </Wrapper>
+    );
+
+    expect(screen.getByText('Create Anima Ritual')).toBeInTheDocument();
+    expect(screen.queryByTestId('field-narrative-prose')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('field-target-difficulty')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set resonances' })).not.toBeInTheDocument();
+    const create = screen.getByRole('button', { name: 'Create' });
+    expect(create).toBeDisabled();
+
+    await userEvent.type(screen.getByTestId('field-name'), 'The Lantern Vigil');
+    await userEvent.type(screen.getByTestId('field-description'), 'A candle through the night.');
+    await userEvent.selectOptions(screen.getByLabelText('Statistic'), 'Willpower');
+    await userEvent.selectOptions(screen.getByLabelText('Skill'), 'Ritualism');
+    await userEvent.click(screen.getByRole('button', { name: 'Hunger' }));
+    expect(create).toBeEnabled();
+    await userEvent.click(create);
+
+    expect(mockDefine).toHaveBeenCalledWith(
+      {
+        character_sheet_id: 12,
+        name: 'The Lantern Vigil',
+        description: 'A candle through the night.',
+        stat_id: 1,
+        skill_id: 10,
+        primal_resonance_id: 2,
+        outward_resonance_id: null,
+      },
+      expect.anything()
+    );
   });
 });
