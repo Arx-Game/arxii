@@ -16,7 +16,7 @@ from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from rest_framework import filters, mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -25,7 +25,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
-from web.api.permissions import account_may_play
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
@@ -94,7 +94,7 @@ from world.items.serializers import (
 )
 from world.items.services.appearance import LAYER_RANK, visible_worn_items_for
 from world.items.services.usage import use_item
-from world.magic.services.auth import _resolve_actor_sheet
+from world.magic.services.auth import _ERR_NO_ACTIVE_SHEET
 from world.roster.models import RosterEntry
 
 # Shared validation message for missing required query parameters across the
@@ -1298,22 +1298,24 @@ def _fetch_objectdb(raw_pk: object) -> ObjectDB | None:
         return None
 
 
-def _fetch_owned_observer(request: Request, user: AccountDB) -> ObjectDB | None:
-    """Fetch the ``?observer=<pk>`` ObjectDB iff it belongs to ``user``.
+def acting_sheet(view: ActingPersonaMixin) -> CharacterSheet:
+    """The sheet of the character this request acts as; 403 when it plays none (#5593)."""
+    persona = view.acting_persona
+    if persona is None:
+        raise PermissionDenied(_ERR_NO_ACTIVE_SHEET)
+    return persona.character_sheet
 
-    The visible-worn endpoints are computed views (not queryset-backed),
-    so the FilterSet pattern doesn't apply — the ``observer`` parameter
-    is a permission-context input, not a filter on a queryset.
+
+def _acting_observer(view: ActingPersonaMixin) -> ObjectDB | None:
+    """The character the tab looks through, or None when the account plays none.
+
+    The tab's own character (``X-Character-ID``, else the saved selection), not a
+    request parameter, so a character nobody is logged in as can still look (#5288).
     """
-    # noqa: USE_FILTERSET
-    observer = _fetch_objectdb(request.query_params.get("observer"))  # noqa: USE_FILTERSET
-    if observer is None:
+    persona = view.acting_persona
+    if persona is None:
         return None
-    # The roster tenure says who plays the observer, so a character nobody is
-    # logged in as (``db_account`` None) can still look (#5288).
-    if not account_may_play(user, observer.pk):
-        return None
-    return observer
+    return persona.character_sheet.character
 
 
 @dataclass(frozen=True)
@@ -1361,19 +1363,19 @@ def _is_concealed_for_observer(item: ItemInstance, wearing_character: ObjectDB) 
     return False
 
 
-class VisibleWornItemViewSet(viewsets.ViewSet):
+class VisibleWornItemViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """List visible worn items for a character.
 
     Item-first permission shape:
 
     - ``character`` query parameter selects the target being looked at.
-    - ``observer`` query parameter selects which of the requester's
-      characters is doing the looking (required for non-staff).
+    - The looking character is the tab's own (``X-Character-ID``), never a
+      request parameter (required for non-staff).
 
     Permission rules:
 
     - Staff: full visibility (no observer required).
-    - Non-staff: observer must belong to the requester, and either match
+    - Non-staff: the tab's character, and either match
       the target (self-look) or share a current room with and perceive the target.
 
     Out-of-scope requests return ``[]`` (200) — never 403/404 — to avoid
@@ -1399,7 +1401,7 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
     def _resolve_observer(self, request: Request, user: AccountDB) -> _VisibleWornContext | None:
         """Resolve target + observer for the request, or None if out of scope.
 
-        Computed (non-queryset) view — character/observer parameters are
+        Computed (non-queryset) view — the persona/character parameters are
         identity inputs, not queryset filters, so the FilterSet pattern
         doesn't apply.
         """
@@ -1422,7 +1424,7 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
             )
             return None if target is None else _VisibleWornContext(target=target, observer=user)
 
-        observer_obj = _fetch_owned_observer(request, user)
+        observer_obj = _acting_observer(self)
         if observer_obj is None:
             return None
         # A masked figure is named by the face worn, never by their own number (#5403).
@@ -1448,7 +1450,7 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
 class VisibleMarkingViewSet(VisibleWornItemViewSet):
     """List visible body markings for a character (#2985).
 
-    The sibling of the visible-worn endpoint — same ``character``/``observer``
+    The sibling of the visible-worn endpoint — same ``persona``/``character``
     parameters, same permission rules and out-of-scope-returns-``[]``
     contract (inherited via ``_resolve_observer``); the payload is computed
     by ``visible_markings_for`` (coverage + reveal + disguise-overlay
@@ -1473,10 +1475,10 @@ class VisibleMarkingViewSet(VisibleWornItemViewSet):
         return Response(serializer.data)
 
 
-class VisibleItemDetailViewSet(viewsets.ViewSet):
+class VisibleItemDetailViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Read-only detail for a currently readable worn item.
 
-    Non-staff requests require an account-owned observer and current typed
+    Non-staff requests act as the tab's own character and need current typed
     worn-item scope: public persona, co-location, wearer perception, item
     holder/equipment and visibility. Self-look bypasses clothing layers,
     not item liveness or equipment checks. Staff retains full visibility.
@@ -1523,37 +1525,32 @@ class VisibleItemDetailViewSet(viewsets.ViewSet):
         except ItemInstance.DoesNotExist as exc:
             raise NotFound from exc
 
-        if not self._user_can_view(user, item, request):
+        if not self._user_can_view(user, item):
             raise NotFound  # don't leak existence
 
         # #1909: surface can_steal from the observer's perspective — the
-        # only place this serializer is used to look at somebody else's
-        # item. Re-fetches ``?observer=`` (already validated above by
-        # ``_user_can_view``); a single extra pk lookup on a detail
-        # endpoint, not worth threading through the permission check.
+        # only place this serializer is used to look at somebody else's item.
         serializer = ItemInstanceReadSerializer(
-            item, context={"viewer_sheet": self._resolve_viewer_sheet(user, request)}
+            item, context={"viewer_sheet": self._resolve_viewer_sheet(user)}
         )
         return Response(serializer.data)
 
-    def _resolve_viewer_sheet(self, user: AccountDB, request: Request) -> CharacterSheet | None:
-        """The observer's ``CharacterSheet`` for ``can_steal``, or None (#1909).
+    def _resolve_viewer_sheet(self, user: AccountDB) -> CharacterSheet | None:
+        """The acting character's ``CharacterSheet`` for ``can_steal``, or None (#1909).
 
-        None for staff (no observer concept here) and for requests with no
-        owned observer — ``can_steal`` then defaults to False.
+        None for staff (no observer concept here) and for requests that act as no
+        character — ``can_steal`` then defaults to False.
         """
         if user.is_staff:
             return None
-        observer = _fetch_owned_observer(request, user)
-        if observer is None:
-            return None
-        return observer.character_sheet
+        persona = self.acting_persona
+        return None if persona is None else persona.character_sheet
 
-    def _user_can_view(self, user: AccountDB, item: ItemInstance, request: Request) -> bool:
-        """Check current worn-item scope for the owned observing character."""
+    def _user_can_view(self, user: AccountDB, item: ItemInstance) -> bool:
+        """Check current worn-item scope for the acting (observing) character."""
         if user.is_staff:
             return True
-        observer = _fetch_owned_observer(request, user)
+        observer = _acting_observer(self)
         if observer is None:
             return False
         sheet = item.holder_character_sheet
@@ -1583,11 +1580,11 @@ class VisibleItemDetailViewSet(viewsets.ViewSet):
 #
 # Modelled on ``PoseEndorsementViewSet`` / ``SceneEntryEndorsementViewSet`` in
 # ``world/magic/views.py``: the acting CharacterSheet (presenter / judge) is
-# resolved from the requesting account's active tenure via
-# ``_resolve_actor_sheet`` — it is never accepted from the client.
+# the tab's own character (``acting_sheet``) — it is never accepted from the client.
 
 
 class FashionPresentationViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -1633,7 +1630,7 @@ class FashionPresentationViewSet(
         event = in_serializer.validated_data["event"]
         outfit = in_serializer.validated_data.get("outfit")
 
-        presenter = _resolve_actor_sheet(self.request, body_key="presenter_sheet_id")
+        presenter = acting_sheet(self)
         result = PresentOutfitAction().run(
             actor=presenter.character,
             event_id=event.pk,
@@ -1649,6 +1646,7 @@ class FashionPresentationViewSet(
 
 
 class FashionJudgementViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     GenericViewSet,
 ):
@@ -1670,7 +1668,7 @@ class FashionJudgementViewSet(
         """Validate, resolve the judge sheet, and return the endorsement."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        judge = _resolve_actor_sheet(request, body_key="judge_sheet_id")
+        judge = acting_sheet(self)
         endorsement = serializer.save(judge=judge)
         read = PresentationEndorsementSerializer(endorsement, context={"request": request})
         return Response(read.data, status=status.HTTP_201_CREATED)
@@ -1847,7 +1845,7 @@ def _resolve_commission_loop_inputs(
 
 
 @extend_schema(tags=["items"])
-class ItemCreateCraftViewSet(viewsets.ViewSet):
+class ItemCreateCraftViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """ViewSet for item-creation crafting: browse recipes, quote, and mint (#2211/#2240).
 
     - GET  /api/items/crafting/create/recipes/ — what this character can craft.
@@ -1871,7 +1869,7 @@ class ItemCreateCraftViewSet(viewsets.ViewSet):
         from world.items.crafting.constants import CraftingRecipeKind  # noqa: PLC0415
         from world.items.crafting.models import CraftingRecipe  # noqa: PLC0415
 
-        actor_sheet = _resolve_actor_sheet(request, "crafter_sheet_id", from_query=True)
+        actor_sheet = acting_sheet(self)
         recipes = (
             CraftingRecipe.objects.filter(
                 kind=CraftingRecipeKind.ITEM_CREATE,
@@ -1900,7 +1898,7 @@ class ItemCreateCraftViewSet(viewsets.ViewSet):
             template = ItemTemplate.objects.get(pk=template_pk, is_active=True)
         except ItemTemplate.DoesNotExist as exc:
             raise NotFound from exc
-        actor_sheet = _resolve_actor_sheet(request, "crafter_sheet_id", from_query=True)
+        actor_sheet = acting_sheet(self)
         try:
             quote = build_crafting_quote(
                 kind=CraftingRecipeKind.ITEM_CREATE,
@@ -1949,7 +1947,7 @@ class ItemCreateCraftViewSet(viewsets.ViewSet):
         styles = list(Style.objects.filter(pk__in=style_pks))
         if len(styles) != len(set(style_pks)):
             raise serializers.ValidationError({"styles": "One or more styles are unknown."})
-        actor_sheet = _resolve_actor_sheet(request, body_key="crafter_sheet_id")
+        actor_sheet = acting_sheet(self)
         dedicate_to, worked_from = _resolve_commission_loop_inputs(
             made_for_pk, worked_from_pk, actor_sheet
         )

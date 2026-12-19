@@ -149,7 +149,8 @@ class CraftingWithPrimum(_PrimumCraft):
         self.assertGreater(sum(worn.values()), sum(baseline.values()))
         # Tomas, who is only standing in the room, reads what the coat carries.
         seen = self.api(self.account_of(self.tomas)).get(
-            reverse("visible-item-detail-detail", args=[coat.pk]), {"observer": self.tomas.pk}
+            reverse("visible-item-detail-detail", args=[coat.pk]),
+            HTTP_X_CHARACTER_ID=str(self.tomas.pk),
         )
         self.assertEqual(seen.status_code, status.HTTP_200_OK, seen.content)
         self.assertEqual(seen.json()["carries"], ["fire"])
@@ -275,7 +276,9 @@ class CraftingWithPrimum(_PrimumCraft):
 
         def quote() -> dict:
             response = self.api(self.account_of(self.mira)).get(
-                reverse("item-craft-create-quote"), {"template": self.coat_template.pk}
+                reverse("item-craft-create-quote"),
+                {"template": self.coat_template.pk},
+                HTTP_X_CHARACTER_ID=str(self.mira.pk),
             )
             self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
             return response.json()
@@ -321,7 +324,9 @@ class RequiringPrimumOfAQuality(_PrimumCraft):
 
         def primum_row() -> tuple[dict, bool]:
             response = self.api(self.account_of(self.mira)).get(
-                reverse("item-craft-create-quote"), {"template": self.coat_template.pk}
+                reverse("item-craft-create-quote"),
+                {"template": self.coat_template.pk},
+                HTTP_X_CHARACTER_ID=str(self.mira.pk),
             )
             self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
             body = response.json()

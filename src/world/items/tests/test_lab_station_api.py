@@ -51,6 +51,8 @@ class LabStationApiTestCase(TestCase):
 
         self.client = APIClient()
         self.client.force_authenticate(user=self.owner)
+        # The tab's own character, as the web client's ``apiFetch`` sends it.
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
 
 
 class LabStationInstallTests(LabStationApiTestCase):
@@ -218,13 +220,10 @@ class LabStationListTests(LabStationApiTestCase):
 
 
 class LabStationActorResolutionTests(LabStationApiTestCase):
-    """Alt-guard coverage for ``LabStationViewSet._resolve_actor`` (review finding).
+    """The acting character is the tab's own (``X-Character-ID``), never a body field (#5593).
 
-    An account may have more than one simultaneously-active character (alts).
-    ``_resolve_actor`` must not silently guess which one is acting via
-    ``RosterEntry.objects.for_account(...).first()`` — it now delegates to the
-    shared ``world.magic.services.auth._resolve_actor_sheet`` alt-guard, which
-    raises rather than picking arbitrarily when more than one active tenure exists.
+    An account may have more than one simultaneously-active character (alts). The view
+    reads ``acting_persona`` from the mixin, so it never guesses between them.
     """
 
     def setUp(self) -> None:
@@ -239,40 +238,34 @@ class LabStationActorResolutionTests(LabStationApiTestCase):
             player_data=self.owner.player_data,
         )
 
-    def test_install_with_multiple_active_tenures_and_no_actor_sheet_id_fails_safe(self) -> None:
-        """No ``actor_sheet_id`` + 2 active tenures on the account → 400, never guesses."""
+    def test_install_with_multiple_active_tenures_and_no_character_fails_safe(self) -> None:
+        """No tab character and no saved selection + 2 active tenures → 403, never guesses."""
+        self.client.credentials()
         response = self.client.post(
             "/api/items/lab-stations/install/",
             {"room_profile_id": self.room_profile.pk, "target_level": 1},
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
-        self.assertIn("actor_sheet_id", str(response.data))
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN, response.data)
         self.assertFalse(Project.objects.exists())
 
-    def test_install_with_explicit_actor_sheet_id_for_standing_character_succeeds(self) -> None:
-        """Explicit ``actor_sheet_id`` naming the standing character → 201."""
+    def test_install_as_the_standing_character_succeeds(self) -> None:
+        """A tab playing the standing character → 201."""
         response = self.client.post(
             "/api/items/lab-stations/install/",
-            {
-                "room_profile_id": self.room_profile.pk,
-                "target_level": 1,
-                "actor_sheet_id": self.owner_sheet.pk,
-            },
+            {"room_profile_id": self.room_profile.pk, "target_level": 1},
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
-    def test_install_with_explicit_actor_sheet_id_for_non_standing_alt_returns_400(self) -> None:
-        """Explicit ``actor_sheet_id`` naming the non-standing alt → 400, not a guess."""
+    def test_install_as_the_non_standing_alt_returns_400(self) -> None:
+        """A tab playing the non-standing alt → 400, not a guess."""
         response = self.client.post(
             "/api/items/lab-stations/install/",
-            {
-                "room_profile_id": self.room_profile.pk,
-                "target_level": 1,
-                "actor_sheet_id": self.alt_sheet.pk,
-            },
+            {"room_profile_id": self.room_profile.pk, "target_level": 1},
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.alt_sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.assertIn("standing", str(response.data).lower())

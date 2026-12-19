@@ -18,6 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.definitions.room_features import RepairLabStationAction, StartRoomFeatureProjectAction
+from web.api.mixins import ActingPersonaMixin
 from world.items.crafting.models import LabStationDetails
 from world.items.filters import LabStationFilter
 from world.items.serializers_station import (
@@ -27,12 +28,11 @@ from world.items.serializers_station import (
     LabStationRepairSerializer,
     RoomFeatureProjectStartResultSerializer,
 )
-from world.items.views import ItemTemplatePagination
-from world.magic.services.auth import _resolve_actor_sheet
+from world.items.views import ItemTemplatePagination, acting_sheet
 from world.room_features.seeds import ensure_lab_kind
 
 
-class LabStationViewSet(viewsets.ReadOnlyModelViewSet):
+class LabStationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Status + install/upgrade/repair endpoints for Lab stations.
 
     ``pagination_class``/``filter_backends`` on the list endpoint (#1234
@@ -53,26 +53,13 @@ class LabStationViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = LabStationFilter
 
-    def _resolve_actor(self, request: Request) -> ObjectDB:
-        """Resolve the acting character via the shared alt-guard helper.
+    def _resolve_actor(self) -> ObjectDB:
+        """The acting character: the tab's own, never a request field (#5593).
 
-        Mirrors ``FashionPresentationViewSet.create`` / ``FashionJudgementViewSet.create``
-        (``world/items/views.py``) — delegates to
-        ``world.magic.services.auth._resolve_actor_sheet`` rather than picking an
-        arbitrary active tenure via ``RosterEntry.objects.for_account(...).first()``.
-        An account with more than one simultaneously-active character (alts) could
-        otherwise resolve to a character with no standing over the target room,
-        producing a spurious 400 even when another of the account's active
-        characters does have standing.
-
-        Zero active tenures raises ``PermissionDenied`` (403); multiple active
-        tenures without an explicit ``actor_sheet_id`` in the POST body raises
-        ``ValidationError`` (400) rather than silently guessing. Both propagate
-        to DRF's default exception handling — same as the ``views.py`` usages,
-        no local catch here.
+        No character raises ``PermissionDenied`` (403), as the shared alt-guard
+        helper did; the error propagates to DRF's default handling.
         """
-        sheet = _resolve_actor_sheet(request, body_key="actor_sheet_id")
-        return sheet.character
+        return acting_sheet(self).character
 
     def _dispatch_install_or_upgrade(self, request: Request) -> Response:
         """Shared body for the ``install`` and ``upgrade`` routes.
@@ -87,7 +74,7 @@ class LabStationViewSet(viewsets.ReadOnlyModelViewSet):
 
         serializer = LabStationInstallSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
+        actor = self._resolve_actor()
         room_profile = get_object_or_404(
             RoomProfile, pk=serializer.validated_data["room_profile_id"]
         )
@@ -120,7 +107,7 @@ class LabStationViewSet(viewsets.ReadOnlyModelViewSet):
         station = self.get_object()
         serializer = LabStationRepairSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
+        actor = self._resolve_actor()
         # The action takes the station's room as ``room`` and the amount as ``points``.
         result = RepairLabStationAction().run(
             actor=actor,
