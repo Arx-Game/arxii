@@ -60,6 +60,7 @@ test('a character with no anima ritual creates one from the Magic tab', async ({
   await expect(dialog.getByTestId('field-target-difficulty')).toHaveCount(0);
   const submit = dialog.getByRole('button', { name: 'Create', exact: true });
   await expect(submit).toBeDisabled();
+  await dialog.screenshot({ path: testInfo.outputPath('2a-dialog-empty.png') });
 
   await dialog.getByTestId('field-name').fill('The Lantern Vigil');
   await dialog.getByTestId('field-description').fill(DESCRIPTION);
