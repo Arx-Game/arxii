@@ -24,13 +24,14 @@
         <table id="missing-default-rows-{{ forloop.counter }}">
             <caption>{{ group }} ({{ rows|length }})</caption>
             <thead>
-                <tr><th>Row</th><th>Kind</th><th>Waiting on</th></tr>
+                <tr><th>Row</th><th>Kind</th><th>Change</th><th>Waiting on</th></tr>
             </thead>
             <tbody>
                 {% for row in rows %}
                 <tr>
                     <td>{{ row.spec.label }}</td>
                     <td>{{ row.model_name }}</td>
+                    <td>{{ row.action }}</td>
                     <td>{{ row.blocked_by }}</td>
                 </tr>
                 {% endfor %}
@@ -42,7 +43,7 @@
     <form method="post">
         {% csrf_token %}
         <div class="submit-row">
-            <input type="submit" class="default" value="Create {{ creatable }} default row{{ creatable|pluralize }}">
+            <input type="submit" class="default" value="Make {{ creatable }} default change{{ creatable|pluralize }}">
         </div>
     </form>
     {% endif %}

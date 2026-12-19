@@ -13,64 +13,131 @@ Each test goes through the admin pages with a signed-in account, as staff would.
 rows are ``DEFAULT_ROWS``, the list the page and the writer both read, and the numbers the
 issue's table gives, written out below so a wrong number in the list is caught.
 
-Two scenarios, each built once in ``setUpTestData``. ``BeforeAnyPress`` holds the Abyssal
-affinity and a superuser, and its tests start from an empty database. ``AfterOnePress`` is
-that plus one press by the superuser, and each of its tests varies one piece of the result.
-Both classes keep only primary keys and flush the idmapper on the last line of
-``setUpTestData``. This is a plain ``TestCase`` and not ``JourneyCase`` because
-``JourneyCase`` is tagged ``postgres``, which keeps it off the SQLite fast tier these tests
-are meant to run on.
+#5609 adds two more kinds of write: filling a column that is blank and adding a many-to-many
+link that is missing. The owner's words, 2026-12-19: "non-destructive associations of
+populating a blank field or creating a relationship that doesn't exist, just not replacing any
+populated FK". The issue: "It never changes a value that is filled in, never removes a link,
+and never deletes a row." "A fill or link whose target row is missing is listed as blocked."
+"After a press the page says how many rows it created, how many fields it filled and how many
+links it added." "A second press must create, fill and link nothing." "Edit one created row's
+name and one filled field. Press again, and check the edited values are untouched."
+
+Two scenarios, each built once in ``setUpTestData``. ``BeforeAnyPress`` holds what staff
+authored before any press, which the press finds and leaves: the three affinities, two
+Abyssal resonances and two Primal ones, conditions, a Path staff wired themselves, a Gift
+staff renamed, a Gift with a substance of its own, the Fury config, and a superuser; none of
+it is a default row. ``AfterOnePress`` is that plus one press by the superuser, and each of
+its tests varies one piece of the result. Both classes keep only primary keys and flush the
+idmapper on the last line of ``setUpTestData``. This is a plain ``TestCase`` and not
+``JourneyCase`` because ``JourneyCase`` is tagged ``postgres``, which keeps it off the
+SQLite fast tier these tests are meant to run on.
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
 
-from django.contrib.admin.models import ADDITION, LogEntry
+from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.test import Client, TestCase, tag
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.models import ConsequencePool
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierTaper
+from world.classes.factories import PathFactory
+from world.classes.models import Path
 from world.combat.models import OpponentTierTemplate
-from world.conditions.models import CapabilityType
-from world.magic.constants import AFFINITY_ABYSSAL
+from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
+from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
+from world.contributors.models import CreditedContent
+from world.magic.constants import (
+    AFFINITY_ABYSSAL,
+    AFFINITY_CELESTIAL,
+    AFFINITY_PRIMAL,
+    GiftKind,
+)
 from world.magic.factories import (
     AffinityFactory,
+    FuryConfigFactory,
     FuryDegreeShareFactory,
+    GiftFactory,
     KindlingSituationFactory,
+    ResonanceFactory,
+    SubstanceFactory,
 )
 from world.magic.models import (
     Affinity,
     AuraPowerConfig,
     CorruptionConfig,
+    FuryConfig,
     FuryDegreeShare,
+    FuryTier,
+    Gift,
     KindledDeedAward,
+    KindlingConfig,
     KindlingSituation,
     LessonOutcomeAward,
+    Resonance,
     ResonanceCheckAward,
     SineatingOutcomeAward,
+    Substance,
+    SubstanceRelation,
 )
-from world.mechanics.factories import PropertyCategoryFactory
-from world.mechanics.models import Property, PropertyCategory, PropertyDurability
-from world.seeds.default_rows import DEFAULT_ROWS
+from world.mechanics.factories import PropertyCategoryFactory, PropertyFactory
+from world.mechanics.models import (
+    ModifierTarget,
+    Property,
+    PropertyCategory,
+    PropertyDurability,
+)
+from world.missions.models import MissionTheme
+from world.quirks.models import QuirkConfig
+from world.seeds.default_rows import (
+    DEFAULT_ROWS,
+    FillSpec,
+    LinkSpec,
+    RowSpec,
+    missing_default_rows,
+)
+from world.skills.models import Skill
 from world.stories.models import RiskCalibration
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 
 PAGE = "admin_default_rows"
 PANEL = "admin_ops_required_content"
-#: Rows one press creates, pinned so a spec added or dropped by accident shows here.
-TOTAL_ROWS = 85
+#: What the press does to the authored world in ``BeforeAnyPress``, pinned so a spec added or
+#: dropped by accident shows here. The rows are the check outcomes, tiers and the rest, the
+#: new groups and the bonus rows of the three skills; the fills are the columns the scenario
+#: leaves blank; the links are the feelings on the conditions the scenario holds.
+ROWS_MADE = 167
+COLUMNS_FILLED = 9
+LINKS_ADDED = 9
+#: What the scenario leaves waiting, each for a row staff have not written: conditions, three
+#: Gifts, a resonance, four Paths and the Dismay condition.
+BLOCKED_GROUPS = {
+    "Feeling properties",
+    "Gifts with -mancy names",
+    "Feelings on resonances",
+    "Path wiring",
+    "Fury, Dismay and damage types",
+}
 
 
 def models_in_play() -> list[type[models.Model]]:
-    return list(dict.fromkeys(spec.model for spec in DEFAULT_ROWS))
+    """The model of every spec, and the table of every many-to-many link a spec adds."""
+    found = [spec.model for spec in DEFAULT_ROWS]
+    found += [
+        spec.model._meta.get_field(spec.target.field).remote_field.through
+        for spec in DEFAULT_ROWS
+        if isinstance(spec, LinkSpec)
+    ]
+    return list(dict.fromkeys(found))
 
 
 def snapshot() -> dict[type[models.Model], dict[object, dict[str, object]]]:
@@ -79,6 +146,16 @@ def snapshot() -> dict[type[models.Model], dict[object, dict[str, object]]]:
         model: {row[model._meta.pk.attname]: row for row in model.objects.values()}
         for model in models_in_play()
     }
+
+
+def row_of(spec: RowSpec | FillSpec | LinkSpec) -> models.Model:
+    """The row a spec is about, in whichever order a pair is stored."""
+    lookup = dict(spec.lookup)
+    if isinstance(spec, RowSpec) and spec.mirrored:
+        first, second = lookup
+        reverse = {first: lookup[second], second: lookup[first]}
+        return spec.model.objects.filter(**lookup).first() or spec.model.objects.get(**reverse)
+    return spec.model.objects.get(**lookup)
 
 
 def different_value(model: type[models.Model], column: str, value: object) -> object:
@@ -97,18 +174,72 @@ def different_value(model: type[models.Model], column: str, value: object) -> ob
     raise AssertionError(msg)
 
 
+#: Columns the database or the model's manager reads to find the row, so an edit to another
+#: value would not save (the Gift check constraint) or would hide the row (a skill's type).
+NOT_EDITED = {(Gift, "kind"), (Skill, "trait_type")}
+
+
 class BeforeAnyPress(TestCase):
-    """The Abyssal affinity and a superuser, nothing else: no default row exists yet."""
+    """What staff authored before the press, and a superuser. None of it is a default row."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.abyssal_pk = AffinityFactory(name=AFFINITY_ABYSSAL).pk
+        abyssal = AffinityFactory(name=AFFINITY_ABYSSAL)
+        cls.abyssal_pk = abyssal.pk
+        celestial = AffinityFactory(name=AFFINITY_CELESTIAL)
+        primal = AffinityFactory(name=AFFINITY_PRIMAL)
         cls.warden_pk = (
             get_user_model()
             .objects.create_user(username="warden", password="pw", is_staff=True, is_superuser=True)
             .pk
         )
+        # Resonances: two Abyssal ones the kindling rows are made for, Fera with a feeling
+        # staff chose, and Arderi and a Celestial one with none.
+        mood = PropertyFactory(
+            name="tempted by staff", category=PropertyCategoryFactory(name="Mood")
+        )
+        ResonanceFactory(name="Praedari", affinity=abyssal)
+        ResonanceFactory(name="Saevus", affinity=abyssal)
+        cls.fera_pk = ResonanceFactory(name="Fera", affinity=primal, feeling=mood).pk
+        cls.arderi_pk = ResonanceFactory(name="Arderi", affinity=primal).pk
+        ResonanceFactory(name="Bene", affinity=celestial)
+        # Conditions the feelings link to. Frightened already has the fearful property and one
+        # more of staff's own; Dismay and the rest are not written yet.
+        fearful = PropertyFactory(name="fearful", category=PropertyCategoryFactory(name="Mood"))
+        ring = PropertyFactory(name="mood ring", category=PropertyCategoryFactory(name="Mood"))
+        frightened = ConditionTemplateFactory(name="Frightened")
+        frightened.properties.add(fearful, ring)
+        cls.frightened_pk = frightened.pk
+        for name in ("Angry", "Berserk", "Smitten", "Bleeding"):
+            ConditionTemplateFactory(name=name)
+        # The room-condition categories the elemental properties go in, and a substance staff
+        # made and a Gift they renamed that holds it.
+        PropertyCategoryFactory(name="Elemental")
+        light = SubstanceFactory(name="light")
+        cls.light_pk = light.pk
+        SubstanceFactory(name="shadow")
+        cls.lightcraft_pk = GiftFactory(name="Lightcraft", substance=light).pk
+        # Pyromancy has no substance; Necromancy has one of its own; Geomancy is not written.
+        cls.pyromancy_pk = GiftFactory(name="Pyromancy").pk
+        cls.necromancy_pk = GiftFactory(
+            name="Necromancy", substance=SubstanceFactory(name="ash")
+        ).pk
+        # Paths: Steel has no arena and no stat; Voice has an arena staff chose and its one
+        # stat, which is all a Prospect Path may hold.
+        StatTraitFactory(name="stamina")
+        StatTraitFactory(name="charm")
+        presence = StatTraitFactory(name="presence")
+        cls.steel_pk = PathFactory(name="Path of Steel", action_category=None).pk
+        cls.voice_pk = PathFactory(
+            name="Path of the Voice", action_category="mental", stats=[presence]
+        ).pk
+        # Berserk is Fury's to name; the Quirk config has no Dismay to point at.
+        FuryConfigFactory()
+        QuirkConfig.objects.create(pk=1)
+        wound = ConsequencePool.objects.create(name="Physical wounds")
+        death = ConsequencePool.objects.create(name="Physical deaths")
+        cls.physical_pk = DamageTypeFactory(name="Physical", wound_pool=wound, death_pool=death).pk
         # The class holds keys only; nothing built above may be handed to a test warm.
         flush_cache()
 
@@ -128,43 +259,75 @@ class AfterOnePress(BeforeAnyPress):
         super().setUpTestData()
         client = Client()
         client.force_login(get_user_model().objects.get(pk=cls.warden_pk))
-        client.post(reverse(PAGE))
+        pressed = client.post(reverse(PAGE), follow=True)
+        cls.first_report = " ".join(str(m) for m in pressed.context["messages"])
         flush_cache()
 
 
 class CreateTheMissingDefaultRows(BeforeAnyPress):
-    def test_the_page_lists_every_row_and_one_press_creates_them_all(self) -> None:
+    def test_the_page_lists_every_write_and_one_press_makes_them_all(self) -> None:
         page = self.client.get(reverse(PAGE))
 
-        self.assertEqual(len(page.context["missing"]), len(DEFAULT_ROWS))
+        listed = page.context["missing"]
         # The submit row's rules are in forms.css, which only a change form links (#3667).
         self.assertContains(page, "admin/css/forms.css")
         self.assertContains(page, "Check outcomes (7)")
+        self.assertContains(page, "Fill blank")
+        self.assertContains(page, "Add link")
         self.assertFalse(CheckOutcome.objects.exists())
+        creatable = [row for row in listed if not row.blocked_by]
+        self.assertEqual(page.context["creatable"], len(creatable))
+        self.assertEqual({row.spec.group for row in listed if row.blocked_by}, BLOCKED_GROUPS)
 
         pressed = self.press(follow=True)
 
-        self.assertContains(pressed, f"Created {len(DEFAULT_ROWS)} rows")
-        self.assertEqual(self.client.get(reverse(PAGE)).context["missing"], [])
+        self.assertContains(
+            pressed,
+            f"Created {ROWS_MADE} rows, filled {COLUMNS_FILLED} fields and "
+            f"added {LINKS_ADDED} links",
+        )
+        self.assertEqual([row for row in missing_default_rows() if not row.blocked_by], [])
 
     def test_a_row_waiting_on_a_missing_affinity_is_listed_and_reported_not_created(self) -> None:
+        # A resonance holds its affinity, so the resonances go first.
+        Resonance.objects.all().delete()
         Affinity.objects.filter(name=AFFINITY_ABYSSAL).delete()
 
         page = self.client.get(reverse(PAGE))
-        (waiting,) = [row for row in page.context["missing"] if row.blocked_by]
-        self.assertEqual(waiting.spec.label, "place_charged (Abyssal)")
+        (waiting,) = [
+            row for row in page.context["missing"] if row.spec.label == "place_charged (Abyssal)"
+        ]
+        self.assertEqual(waiting.blocked_by, "needs the affinity Abyssal row first")
         self.assertContains(page, "needs the affinity Abyssal row first")
 
         pressed = self.press(follow=True)
 
         self.assertContains(
             pressed,
-            "Not created: Kindling situations, place_charged (Abyssal). "
-            "It needs the affinity Abyssal row first.",
+            "Not done: Kindling situations, 1 waiting on a row that is missing. "
+            "The first is place_charged (Abyssal), which needs the affinity Abyssal row first.",
         )
         self.assertFalse(KindlingSituation.objects.filter(situation="place_charged"))
         self.assertTrue(KindlingSituation.objects.filter(situation="thread_tie_in_danger"))
-        self.assertEqual(len(self.client.get(reverse(PAGE)).context["missing"]), 1)
+
+    def test_properties_waiting_on_a_missing_elemental_category_block_the_substances(self) -> None:
+        PropertyCategory.objects.filter(name="Elemental").delete()
+
+        page = self.client.get(reverse(PAGE))
+        waiting = {row.spec.label: row.blocked_by for row in page.context["missing"]}
+        self.assertEqual(
+            waiting["fiery (property)"], "needs the property category Elemental row first"
+        )
+        # A substance waits on its property, which waits on the category, so it is blocked too.
+        self.assertEqual(
+            waiting["fire (heat exposure, rising)"], "needs the property fiery row first"
+        )
+
+        self.press()
+
+        self.assertFalse(Substance.objects.filter(name__in=["fire", "ice", "venom"]))
+        self.assertFalse(Property.objects.filter(name="fiery"))
+        self.assertTrue(Substance.objects.filter(name="light"))
 
     def test_a_row_the_model_refuses_is_reported_and_the_rest_are_still_created(self) -> None:
         """A Fury share may not sit below a worse tier's: the new row is not written."""
@@ -189,19 +352,20 @@ class CreateTheMissingDefaultRows(BeforeAnyPress):
         again = self.press(follow=True)
 
         self.assertContains(again, "A better outcome must buy at least as much")
-        self.assertContains(again, "No row was created.")
+        self.assertContains(again, "Nothing was created, filled or linked.")
         self.assertNotContains(again, "Every default row exists.")
 
 
 class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
     def test_a_tier_staff_set_at_another_level_keeps_its_level_and_gets_its_awards(self) -> None:
+        listed_before = len(missing_default_rows())
         success = CheckOutcomeFactory(
             name="Success", success_level=7, description="Dan's words", display_template="x"
         )
         physical = PropertyCategoryFactory(name="Physical", description="Dan's words")
 
-        page = self.client.get(reverse(PAGE))
-        self.assertEqual(len(page.context["missing"]), len(DEFAULT_ROWS) - 2)
+        # Both rows are ones the press would have created, so the list is two shorter.
+        self.assertEqual(len(missing_default_rows()), listed_before - 2)
         self.press()
 
         success.refresh_from_db()
@@ -261,7 +425,11 @@ class AfterThePress(AfterOnePress):
         def by_tier(model: type[models.Model], column: str) -> dict[str, object]:
             return {row.outcome_tier.name: getattr(row, column) for row in model.objects.all()}
 
-        self.assertEqual(sum(model.objects.count() for model in models_in_play()), TOTAL_ROWS)
+        self.assertIn(
+            f"Created {ROWS_MADE} rows, filled {COLUMNS_FILLED} fields and "
+            f"added {LINKS_ADDED} links",
+            self.first_report,
+        )
         self.assertEqual(
             dict(CheckOutcome.objects.values_list("name", "success_level")),
             {
@@ -335,7 +503,12 @@ class AfterThePress(AfterOnePress):
         )
         self.assertTrue(PropertyDurability.objects.filter(property__name="Conjured Barrier"))
         self.assertEqual(
-            set(Property.objects.values_list("category__name", flat=True)), {"Physical"}
+            set(
+                Property.objects.filter(
+                    name__in=["Unreinforced Thing", "Conjured Barrier"]
+                ).values_list("category__name", flat=True)
+            ),
+            {"Physical"},
         )
         self.assertFalse(Property.objects.filter(name="opens_dreamside"))
         thread = KindlingSituation.objects.get(situation="thread_tie_in_danger")
@@ -347,19 +520,22 @@ class AfterThePress(AfterOnePress):
         self.assertEqual(place.reason_text, "")
 
     def test_rows_are_credited_and_logged_under_whoever_pressed(self) -> None:
+        additions = LogEntry.objects.filter(user_id=self.warden_pk, action_flag=ADDITION)
+        self.assertEqual(additions.count(), ROWS_MADE)
         credited = 0
-        for model in models_in_play():
-            if "written_by" not in {f.name for f in model._meta.get_fields()}:
-                continue
-            writers = set(model.objects.values_list("written_by__name", flat=True))
-            self.assertEqual(writers, {"warden"}, model.__name__)
-            credited += 1
-        self.assertEqual(credited, 4)
+        for entry in additions:
+            row = entry.get_edited_object()
+            if isinstance(row, CreditedContent):
+                self.assertEqual(row.written_by.name, "warden", str(row))
+                credited += 1
+        self.assertGreater(credited, 80)
+        # A filled column and an added link are changes to a row staff made: the row keeps its
+        # writer, and the log says what the press did.
+        changes = LogEntry.objects.filter(user_id=self.warden_pk, action_flag=CHANGE)
+        self.assertEqual(changes.count(), COLUMNS_FILLED + LINKS_ADDED)
+        self.assertEqual(Path.objects.get(pk=self.steel_pk).written_by, None)
 
-        entries = LogEntry.objects.filter(user_id=self.warden_pk, action_flag=ADDITION)
-        self.assertEqual(entries.count(), len(DEFAULT_ROWS))
-
-    def test_a_second_press_creates_nothing(self) -> None:
+    def test_a_second_press_does_nothing(self) -> None:
         before = snapshot()
         logged = LogEntry.objects.filter(user_id=self.warden_pk).count()
 
@@ -367,18 +543,188 @@ class AfterThePress(AfterOnePress):
 
         self.assertEqual(snapshot(), before)
         self.assertEqual(LogEntry.objects.filter(user_id=self.warden_pk).count(), logged)
-        self.assertContains(again, "Every default row exists.")
-        self.assertContains(self.client.get(reverse(PAGE)), "Every default row exists.")
+        self.assertContains(again, "Nothing was created, filled or linked.")
+        self.assertNotContains(again, "Created ")
+        self.assertEqual([row for row in missing_default_rows() if not row.blocked_by], [])
+
+    def test_the_three_skills_and_their_styleable_bonus_rows(self) -> None:
+        skills = {
+            name: Skill.objects.get(name=name) for name in ("Villainy", "Heroism", "Reflection")
+        }
+
+        for name, skill in skills.items():
+            self.assertEqual(skill.category, "magic", name)
+            target = ModifierTarget.objects.get(target_trait=skill)
+            self.assertTrue(target.is_styleable, name)
+            self.assertEqual(target.written_by.name, "warden", name)
+        self.assertEqual(
+            {a.name: a.skill and a.skill.name for a in Affinity.objects.select_related("skill")},
+            {"Abyssal": "Villainy", "Celestial": "Heroism", "Primal": "Reflection"},
+        )
+        # Only the bonus rows this press made are flagged.
+        self.assertEqual(ModifierTarget.objects.filter(is_styleable=True).count(), 3)
+
+    def test_the_feelings_substances_and_gifts_are_made_as_the_issue_lists_them(self) -> None:
+        feelings = Property.objects.filter(category__name="Feelings")
+        self.assertEqual(feelings.count(), 12)  # fearful was staff's own and stays in Mood
+        self.assertEqual(Property.objects.get(name="fearful").category.name, "Mood")
+        self.assertEqual(
+            set(
+                ConditionTemplate.objects.get(name="Smitten").properties.values_list(
+                    "name", flat=True
+                )
+            ),
+            {"enthralled", "delighted"},
+        )
+        self.assertEqual(
+            set(
+                ConditionTemplate.objects.get(name="Frightened").properties.values_list(
+                    "name", flat=True
+                )
+            ),
+            {"fearful", "mood ring", "harmful"},
+        )
+        fire = Substance.objects.get(name="fire")
+        self.assertEqual(
+            (fire.stat_key, fire.direction, fire.property.name), ("heat", "rising", "fiery")
+        )
+        venom = Substance.objects.get(name="venom")
+        self.assertEqual(
+            (venom.stat_key, venom.direction, venom.property.name), ("", "", "venomous")
+        )
+        self.assertEqual(Property.objects.get(name="fiery").category.name, "Elemental")
+        pairs = {
+            (r.substance_a.name, r.substance_b.name, r.kind)
+            for r in SubstanceRelation.objects.select_related("substance_a", "substance_b")
+        }
+        self.assertEqual(len(pairs), 9)
+        self.assertIn(("shadow", "light", "opposed"), pairs | {(b, a, k) for a, b, k in pairs})
+        self.assertEqual(Gift.objects.get(name="Pyromancy").substance.name, "fire")
+        umbra = Gift.objects.get(name="Umbramancy")
+        self.assertEqual(
+            (umbra.substance.name, umbra.kind, umbra.description), ("shadow", GiftKind.MAJOR, "")
+        )
+        self.assertFalse(Gift.objects.filter(name="Lucimancy"))
+
+    def test_the_kindling_fury_damage_and_theme_rows(self) -> None:
+        situations = KindlingSituation.objects.filter(situation="target_in_state_they_caused")
+        self.assertEqual(
+            set(situations.values_list("resonance__name", flat=True)), {"Praedari", "Saevus"}
+        )
+        self.assertEqual(set(situations.values_list("strength", flat=True)), {None})
+        self.assertEqual(KindlingConfig.objects.get(pk=1).harm_property.name, "harmful")
+        self.assertEqual(
+            list(
+                FuryTier.objects.values_list(
+                    "name",
+                    "depth",
+                    "control_surrendered",
+                    "base_check_difficulty_level",
+                    "berserk_severity",
+                )
+            ),
+            [
+                ("PLACEHOLDER 1", 1, 3, 0, 0),
+                ("PLACEHOLDER 2", 2, 6, 1, 0),
+                ("PLACEHOLDER 3", 3, 10, 2, 1),
+            ],
+        )
+        self.assertEqual(FuryConfig.objects.get(pk=1).berserk_condition.name, "Berserk")
+        physical = DamageType.objects.get(name="Physical")
+        for name in ("Water", "Blood", "Deathly"):
+            made = DamageType.objects.get(name=name)
+            self.assertEqual(
+                (made.wound_pool_id, made.death_pool_id),
+                (physical.wound_pool_id, physical.death_pool_id),
+            )
+        self.assertEqual(
+            set(MissionTheme.objects.values_list("name", flat=True)),
+            {
+                "Oppression",
+                "Captivity",
+                "Revelry",
+                "A crown at stake",
+                "Hidden knowledge",
+                "Deception",
+            },
+        )
+
+    def test_a_fill_or_link_waiting_on_a_missing_row_is_listed_blocked_and_skipped(self) -> None:
+        page = self.client.get(reverse(PAGE))
+        waiting = {
+            row.spec.label: row.blocked_by for row in page.context["missing"] if row.blocked_by
+        }
+
+        self.assertEqual(
+            waiting["Quirk config Dismay condition: Dismay"],
+            "needs the condition template Dismay row first",
+        )
+        self.assertEqual(
+            waiting["Geomancy works through stone"], "needs the gift Geomancy row first"
+        )
+        self.assertEqual(
+            waiting["furious on Enraged"], "needs the condition template Enraged row first"
+        )
+        self.assertContains(page, "needs the condition template Dismay row first")
+        self.assertIsNone(QuirkConfig.objects.get(pk=1).dismay_condition)
+
+        # The row arrives; the next press does what waited.
+        dismay = ConditionTemplateFactory(name="Dismay")
+        self.press()
+        self.assertEqual(QuirkConfig.objects.get(pk=1).dismay_condition, dismay)
+
+    def test_a_filled_column_an_existing_link_and_a_renamed_row_stay_as_they_are(self) -> None:
+        fera = Resonance.objects.get(pk=self.fera_pk)
+        self.assertEqual(fera.feeling.name, "tempted by staff")
+        self.assertEqual(Path.objects.get(pk=self.voice_pk).action_category, "mental")
+        self.assertEqual(
+            list(Path.objects.get(pk=self.voice_pk).stats.values_list("name", flat=True)),
+            ["presence"],
+        )
+        self.assertEqual(Gift.objects.get(pk=self.necromancy_pk).substance.name, "ash")
+        self.assertEqual(Gift.objects.get(pk=self.lightcraft_pk).name, "Lightcraft")
+        self.assertEqual(Substance.objects.get(pk=self.light_pk).property, None)
+        self.assertEqual(Resonance.objects.get(pk=self.arderi_pk).feeling.name, "delighted")
+        self.assertEqual(
+            list(Path.objects.get(pk=self.steel_pk).stats.values_list("name", flat=True)),
+            ["stamina"],
+        )
+        self.assertEqual(Path.objects.get(pk=self.steel_pk).action_category, "physical")
+
+    def test_a_link_staff_removed_comes_back_and_a_second_link_is_never_doubled(self) -> None:
+        frightened = ConditionTemplate.objects.get(pk=self.frightened_pk)
+        frightened.properties.remove(Property.objects.get(name="harmful"))
+
+        self.press()
+        self.press()
+
+        names = list(frightened.properties.order_by("name").values_list("name", flat=True))
+        self.assertEqual(names, ["fearful", "harmful", "mood ring"])
+
+    def test_blank_columns_staff_clear_are_filled_again_and_filled_ones_are_not(self) -> None:
+        arderi = Resonance.objects.get(pk=self.arderi_pk)
+        arderi.feeling = None
+        arderi.save()
+        voice = Path.objects.get(pk=self.voice_pk)
+        voice.action_category = "social"
+        voice.save()
+
+        self.press()
+
+        self.assertEqual(Resonance.objects.get(pk=self.arderi_pk).feeling.name, "delighted")
+        self.assertEqual(Path.objects.get(pk=self.voice_pk).action_category, "social")
 
     def edit_every_row(self) -> None:
         """Give each row a real other value in every column its spec writes."""
         for spec in DEFAULT_ROWS:
-            row = spec.model.objects.get(**spec.lookup)
+            if not isinstance(spec, RowSpec):
+                continue
+            row = row_of(spec)
             keys = {name.split("__")[0] for name in spec.lookup}
             edits = {
                 column: different_value(spec.model, column, getattr(row, column))
                 for column in spec.fields
-                if column not in keys
+                if column not in keys and (spec.model, column) not in NOT_EDITED
             }
             for column, value in edits.items():
                 setattr(row, column, value)
@@ -388,26 +734,27 @@ class AfterThePress(AfterOnePress):
                 self.assertEqual(getattr(row, column), value, f"{spec.label}: {column}")
 
     def delete_all_but_the_last(self) -> None:
-        """Delete every leaf row but the last of its model, by primary key."""
-        # CheckOutcome, PropertyCategory and Property rows are what the others point at.
-        targets = {CheckOutcome, PropertyCategory, Property}
-        for model in models_in_play():
-            if model in targets:
-                continue
-            # The last of a tier table is its best tier, whose edited share only goes up, so
-            # no recreated worse tier is refused for sitting below it.
-            rows = list(model.objects.order_by("pk"))
-            for row in rows[:-1]:
-                row.delete()
-            if len(rows) > 1:
-                self.assertEqual(model.objects.count(), 1, model.__name__)
+        """Delete the row of every spec but the last of its model."""
+        # What the others point at stays: a row in these tables is found, not rebuilt.
+        targets = {CheckOutcome, PropertyCategory, Property, Substance}
+        last = {spec.model: spec for spec in DEFAULT_ROWS if isinstance(spec, RowSpec)}
+        for spec in DEFAULT_ROWS:
+            if (
+                isinstance(spec, RowSpec)
+                and spec.model not in targets
+                and last[spec.model] is not spec
+            ):
+                # The last of a tier table is its best tier, whose edited share only goes up,
+                # so no recreated worse tier is refused for sitting below it.
+                row_of(spec).delete()
 
     def test_every_row_staff_edited_reads_back_unchanged_field_by_field(self) -> None:
         """The key safety test, over the whole list so a new group is covered by itself.
 
-        Every row with columns gets a real other value, then every leaf row but the last of
-        its model is deleted so some of each group are missing and some edited. The press
-        must recreate the missing ones and leave every edited one as staff left it.
+        Every row with columns gets a real other value, then every row but the last of its
+        model is deleted so some of each group are missing and some edited. The press must
+        recreate the missing ones and leave every edited one as staff left it. Only a column
+        that was blank may differ afterwards, and only because a fill wrote it.
         """
         self.edit_every_row()
         self.delete_all_but_the_last()
@@ -416,11 +763,21 @@ class AfterThePress(AfterOnePress):
         self.press()
 
         after = snapshot()
+        fillable = {
+            (spec.model, spec.column) for spec in DEFAULT_ROWS if isinstance(spec, FillSpec)
+        }
         for model, rows in before.items():
             for key, row in rows.items():
-                self.assertEqual(after[model][key], row, f"{model.__name__} {key} was changed")
-        self.assertEqual(self.client.get(reverse(PAGE)).context["missing"], [])
-        self.assertEqual(sum(len(rows) for rows in after.values()), len(DEFAULT_ROWS))
+                for column, value in row.items():
+                    held = after[model][key][column]
+                    column_name = column.removesuffix("_id")
+                    if value in (None, "") and (model, column_name) in fillable:
+                        continue
+                    self.assertEqual(held, value, f"{model.__name__} {key} {column} was changed")
+        self.assertEqual([row for row in missing_default_rows() if not row.blocked_by], [])
+        for spec in DEFAULT_ROWS:
+            if isinstance(spec, RowSpec):
+                self.assertIsNotNone(row_of(spec))
 
 
 class OnlyASuperuserPresses(BeforeAnyPress):
@@ -428,6 +785,7 @@ class OnlyASuperuserPresses(BeforeAnyPress):
         clerk = get_user_model().objects.create_user(
             username="clerk", password="pw", is_staff=True, is_superuser=False
         )
+        before = snapshot()
         for who, expected in (("clerk", 403), ("anonymous", 302)):
             with self.subTest(who=who):
                 if who == "clerk":
@@ -438,8 +796,7 @@ class OnlyASuperuserPresses(BeforeAnyPress):
                 self.assertEqual(self.client.get(reverse(PAGE)).status_code, expected)
                 self.assertEqual(self.press().status_code, expected)
 
-                for model in models_in_play():
-                    self.assertFalse(model.objects.exists(), model.__name__)
+                self.assertEqual(snapshot(), before)
 
 
 class TheRequiredContentLine(BeforeAnyPress):
@@ -451,7 +808,10 @@ class TheRequiredContentLine(BeforeAnyPress):
         result = self.probe()
 
         self.assertFalse(result.present)
-        self.assertEqual(len(result.missing), len(DEFAULT_ROWS))
+        # Fills and links waiting on content staff have not written are the page's to name.
+        pressable = [row for row in missing_default_rows() if not row.waits_on_content]
+        self.assertEqual(len(result.missing), len(pressable))
+        self.assertLess(len(pressable), len(missing_default_rows()))
         self.assertIn("Check outcomes / Success (level 1)", result.missing)
         self.assertEqual(result.admin_url, reverse(PAGE))
 
