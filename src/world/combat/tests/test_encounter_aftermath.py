@@ -51,13 +51,8 @@ from world.combat.interaction_services import render_encounter_outcome_narration
 from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
 from world.combat.serializers import EncounterDetailSerializer, EncounterListSerializer
 from world.combat.services import _classify_encounter_outcome, complete_encounter, resolve_round
-from world.combat.test_helpers import seed_damage_levels
-from world.magic.factories import (
-    CharacterAnimaFactory,
-    EffectTypeFactory,
-    GiftFactory,
-    TechniqueFactory,
-)
+from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
 from world.mechanics.factories import CharacterEngagementFactory
 from world.roster.factories import RosterTenureFactory, grant_test_tenure
 from world.scenes.constants import InteractionMode, InteractionVisibility, PersonaType, RoundStatus
@@ -560,8 +555,10 @@ class CompletionCounterGroupAchievementTests(_CompletionSeamTestBase):
         )
 
 
-class ResolveRoundCompletionTests(TestCase):
+class ResolveRoundCompletionTests(FightSetup, TestCase):
     """resolve_round drives the completion seam end-to-end (#876)."""
+
+    fight_options = {"pc_anima": 20, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -572,10 +569,9 @@ class ResolveRoundCompletionTests(TestCase):
 
     def test_resolve_round_records_victory(self) -> None:
         """Defeating the last opponent stamps VICTORY + completed_at via resolve_round."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        encounter = self.encounter
+        sheet = self.sheet
+        participant = self.participant
         pool = ThreatPoolFactory()
         opponent = CombatOpponentFactory(
             encounter=encounter,
@@ -584,10 +580,6 @@ class ResolveRoundCompletionTests(TestCase):
             max_health=10,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
             db_key="AftermathCompletionRoom",

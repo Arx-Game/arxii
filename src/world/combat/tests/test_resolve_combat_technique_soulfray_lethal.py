@@ -16,20 +16,16 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
+from world.combat.constants import ActionCategory, RiskLevel
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
+from world.combat.test_helpers import make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
@@ -37,7 +33,6 @@ from world.magic.factories import (
 from world.magic.types import CastCheck
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 # use_technique is imported lazily inside resolve_combat_technique via
 # `from world.magic.services import use_technique` — patch the re-export point.
@@ -51,22 +46,16 @@ def _setup_lethal_combat_scenario():
     ._setup_combat_scenario, with risk_level pinned to LETHAL so
     encounter.is_lethal is True (the factory default is MODERATE).
     """
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.RESOLVING, round_number=1, risk_level=RiskLevel.LETHAL
-    )
     pool = ThreatPoolFactory()
     ThreatPoolEntryFactory(pool=pool)
-    opponent = CombatOpponentFactory(
-        encounter=encounter,
-        tier=OpponentTier.MOOK,
-        health=50,
-        max_health=50,
-        threat_pool=pool,
+    fight = make_fight(
+        status=RoundStatus.RESOLVING,
+        pc_anima=20,
+        opponent_fields={"threat_pool": pool},
+        risk_level=RiskLevel.LETHAL,
     )
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-    CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-    anima = CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+    sheet, participant, opponent = fight.sheet, fight.participant, fight.opponent
+    anima = sheet.anima
     CharacterEngagementFactory(character=sheet)
     room = ObjectDBFactory(
         db_key="LethalCombatTestRoom",

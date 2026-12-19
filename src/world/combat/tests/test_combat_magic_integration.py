@@ -14,24 +14,20 @@ from actions.constants import ActionTargetType
 from evennia_extensions.factories import ObjectDBFactory
 from flows.constants import EventName
 from flows.events.payloads import TechniqueCastPayload, TechniquePreCastPayload
-from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
@@ -46,7 +42,6 @@ from world.mechanics.factories import (
     PrerequisiteFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 def _setup_pc_attacking_mook(
@@ -58,10 +53,8 @@ def _setup_pc_attacking_mook(
     opponent_health: int = 50,
 ):
     """Build the standard test scenario: 1 PC, 1 mook, technique ready."""
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.RESOLVING,
-        round_number=1,
-    )
+    fight = make_fight(status=RoundStatus.RESOLVING, opponents=0, pc_anima=20)
+    encounter, participant, sheet = fight.encounter, fight.participant, fight.sheet
     pool = ThreatPoolFactory()
     ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
@@ -71,14 +64,7 @@ def _setup_pc_attacking_mook(
         max_health=opponent_health,
         threat_pool=pool,
     )
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-    CharacterVitals.objects.create(
-        character_sheet=sheet,
-        health=100,
-        max_health=100,
-    )
-    anima = CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+    anima = sheet.anima
     CharacterEngagementFactory(character=sheet)
     room = ObjectDBFactory(
         db_key="TestRoom",
@@ -565,7 +551,7 @@ class CombatTargetPrerequisitesTest(TestCase):
             )  # does not raise
 
 
-class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
+class CombatAoETargetPrerequisitesPreFlightTest(FightSetup, TestCase):
     """resolve_combat_technique must not pre-flight-block a legitimate AREA cast (#1793).
 
     Second-pass review finding: _check_combat_target_prerequisites only ever saw
@@ -580,6 +566,8 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
     real per-opponent filtering.
     """
 
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_anima": 20}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -588,7 +576,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
     def test_area_cast_does_not_raise_when_primary_opponent_lacks_property(self) -> None:
         from world.magic.factories import TechniqueDamageProfileFactory
 
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
+        encounter, participant, sheet = self.encounter, self.participant, self.sheet
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         # opponent_a is the "primary" focused_opponent_target (the arbitrary
@@ -611,10 +599,6 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
             soak_value=0,
             threat_pool=pool,
         )
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(db_key="TestRoom", db_typeclass_path="typeclasses.rooms.Room")
         sheet.character.location = room

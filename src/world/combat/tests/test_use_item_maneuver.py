@@ -13,9 +13,9 @@ from django.test import TestCase
 import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
-from world.combat.factories import CombatParticipantFactory
 from world.combat.models import CombatRoundAction
 from world.combat.services import _resolve_use_item, declare_use_item
+from world.combat.test_helpers import make_fight
 from world.combat.types import ActionOutcome
 from world.scenes.constants import RoundStatus
 
@@ -35,26 +35,11 @@ class ResolveUseItemTests(TestCase):
     def setUpTestData(cls) -> None:
         from evennia_extensions.factories import CharacterFactory
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.combat.constants import ParticipantStatus
-        from world.combat.factories import CombatEncounterFactory
-        from world.scenes.constants import RoundStatus
-        from world.vitals.models import CharacterVitals
 
-        cls.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         cls.char = CharacterFactory(db_key="useitemchar")
         cls.sheet = CharacterSheetFactory(character=cls.char)
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter,
-            character_sheet=cls.sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=cls.sheet,
-            defaults={"health": 50, "max_health": 100},
-        )
+        fight = make_fight(pcs=[cls.sheet], opponents=0, pc_health=50, pc_max_health=100)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
 
     def test_no_item_instance_returns_empty_outcome(self):
         """When item_instance is None, the outcome has no damage results."""
@@ -155,36 +140,20 @@ class ResolveUseItemTests(TestCase):
         from world.character_sheets.factories import CharacterSheetFactory
         from world.checks.constants import EffectTarget
         from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-        from world.combat.factories import CombatEncounterFactory
         from world.conditions.factories import ConditionTemplateFactory
         from world.conditions.models import ConditionInstance
         from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         # A typed target is found in the actor's room, so the fight happens in one.
         room = ObjectDBFactory(db_key="UseItemRoom", db_typeclass_path="typeclasses.rooms.Room")
         actor_char = CharacterFactory(db_key="UseItemHealer", location=room)
         actor_sheet = CharacterSheetFactory(character=actor_char)
-        actor_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=actor_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         ally_char = CharacterFactory(db_key="UseItemAlly", location=actor_char.location)
         ally_sheet = CharacterSheetFactory(character=ally_char)
-        ally_participant = CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
+        fight = make_fight(
+            pcs=[actor_sheet, ally_sheet], opponents=0, pc_health=50, pc_max_health=100
         )
-        from world.vitals.models import CharacterVitals
-
-        CharacterVitals.objects.get_or_create(
-            character_sheet=actor_sheet, defaults={"health": 50, "max_health": 100}
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=ally_sheet, defaults={"health": 50, "max_health": 100}
-        )
+        actor_participant, ally_participant = fight.participants
 
         condition = ConditionTemplateFactory()
         pool = ConsequencePoolFactory()
@@ -225,25 +194,18 @@ class DeclareUseItemTests(TestCase):
         super().setUp()
         from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.combat.factories import CombatEncounterFactory
         from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
-        from world.vitals.models import CharacterVitals
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         self.char = CharacterFactory(db_key="DeclareUseItemChar")
         self.sheet = CharacterSheetFactory(character=self.char)
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-            status=ParticipantStatus.ACTIVE,
+        fight = make_fight(
+            pcs=[self.sheet, CharacterSheetFactory()],
+            opponents=0,
+            pc_health=50,
+            pc_max_health=100,
         )
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.sheet, defaults={"health": 50, "max_health": 100}
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.ally.character_sheet, defaults={"health": 50, "max_health": 100}
-        )
+        self.encounter = fight.encounter
+        self.participant, self.ally = fight.participants
         item_obj = ObjectDBFactory(db_key="DeclareUseItemObj", location=self.char)
         self.item = ItemInstanceFactory(template=ItemTemplateFactory(), game_object=item_obj)
 
@@ -290,9 +252,6 @@ class DeclareUseItemTests(TestCase):
             declare_use_item(self.participant, self.item)
 
     def test_declare_use_item_rejects_foreign_ally(self) -> None:
-        from world.combat.factories import CombatEncounterFactory
-
-        other_encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        foreign_ally = CombatParticipantFactory(encounter=other_encounter)
+        foreign_ally = make_fight(opponents=0).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_use_item(self.participant, self.item, target=foreign_ally)

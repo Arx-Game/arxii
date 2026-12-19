@@ -14,19 +14,15 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    EscalationCurveFactory,
-)
+from world.combat.factories import EscalationCurveFactory
 from world.combat.models import CombatParticipant, DramaticSurgeRecord
 from world.combat.serializers import ParticipantSerializer
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.services import begin_engagement, end_engagement
 from world.roster.factories import RosterTenureFactory
-from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
 
@@ -36,11 +32,8 @@ class ParticipantEscalationFieldTests(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.sheet = CharacterSheetFactory()
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-        )
+        fight = make_fight(pcs=[self.sheet], opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def test_escalation_fields_read_combat_engagement(self) -> None:
         engagement = begin_engagement(
@@ -159,14 +152,7 @@ class EncounterEscalationCurveFieldTests(TestCase):
     def setUp(self) -> None:
         # Fresh encounter per test — the SharedMemoryModel identity map would
         # otherwise leak cached prefetch attrs across tests.
-        self.encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-        )
-        CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-        )
+        self.encounter = make_fight(pcs=[self.sheet], opponents=0, scene=self.scene).encounter
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
 
@@ -273,17 +259,14 @@ class SurgeBeatsSerializerFieldTests(TestCase):
 
     def setUp(self) -> None:
         self.curve = EscalationCurveFactory(surge_narration="{character}'s power surges.")
-        self.encounter = CombatEncounterFactory(
+        fight = make_fight(
+            pcs=[self.sheet],
+            opponents=0,
             scene=self.scene,
             escalation_curve=self.curve,
             round_number=3,
-            status=RoundStatus.DECLARING,
         )
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        self.encounter, self.participant = fight.encounter, fight.participant
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
         apply_dramatic_surge(
             encounter=self.encounter,

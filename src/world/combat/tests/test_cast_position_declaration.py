@@ -15,19 +15,17 @@ from actions.errors import ActionDispatchError
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.models import PositionEdge
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services import declare_action, resolve_cast_position_params, resolve_round
+from world.combat.test_helpers import FightSetup
 from world.conditions.constants import OBSTACLE_CONDITION_NAME
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.fatigue.constants import EffortLevel
 from world.magic.effect_palette_content import OBSTACLE_TECHNIQUE_NAME, ensure_obstacle_content
-from world.magic.factories import CharacterAnimaFactory, TechniqueFactory
+from world.magic.factories import TechniqueFactory
 from world.magic.models.techniques import Technique
 from world.mechanics.factories import ChallengeTemplateFactory, CharacterEngagementFactory
-from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 class ResolveCastPositionParamsTests(TestCase):
@@ -61,7 +59,7 @@ class ResolveCastPositionParamsTests(TestCase):
             )
 
 
-class BarricadeCastPositionJourneyTests(TestCase):
+class BarricadeCastPositionJourneyTests(FightSetup, TestCase):
     """Task 3 (#2206): a declared cast position pair reaches the applied condition.
 
     Full journey: declare a Barricade cast with a validated position_a/position_b
@@ -71,17 +69,17 @@ class BarricadeCastPositionJourneyTests(TestCase):
     ``apply_technique_conditions``.
     """
 
+    fight_options = {"opponents": 0, "pc_anima": 20}
+    fight_once_for_class = True
+
     @classmethod
     def setUpTestData(cls):
         ensure_obstacle_content()
         ChallengeTemplateFactory(name=CONJURED_BARRIER_CHALLENGE_NAME)
         cls.technique = Technique.objects.get(name=OBSTACLE_TECHNIQUE_NAME)
 
-        cls.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        sheet = CharacterSheetFactory()
-        cls.participant = CombatParticipantFactory(encounter=cls.encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        super().setUpTestData()
+        sheet = cls.sheet
         CharacterEngagementFactory(character=sheet)
         sheet.character.location = cls.encounter.room
         sheet.character.save()

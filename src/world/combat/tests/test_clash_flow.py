@@ -54,7 +54,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.constants import AUDERE_SEED_TEMPLATE_NAME, PendingAlterationStatus
@@ -121,17 +121,12 @@ def _ensure_technique_action_template(technique: object, check_type: object) -> 
 # ---------------------------------------------------------------------------
 
 
-def _make_participant(encounter: CombatEncounter) -> object:
-    """Build a PC participant with anima + engagement + vitals."""
-    sheet = CharacterSheetFactory()
-    CharacterAnimaFactory(character=sheet, current=100, maximum=100)
-    CharacterEngagementFactory(character=sheet)
-    CharacterVitals.objects.create(character_sheet=sheet, health=100)
-    return CombatParticipantFactory(
-        encounter=encounter,
-        character_sheet=sheet,
-        status=ParticipantStatus.ACTIVE,
-    )
+def _start_fight(threat_pool: object) -> tuple[CombatEncounter, object, CombatOpponent]:
+    """A fight against one boss: the encounter, a PC with anima and an engagement, the boss."""
+    fight = make_fight(opponents=0, pc_anima=100)
+    CharacterEngagementFactory(character=fight.sheet)
+    boss = _make_boss_opponent(fight.encounter, threat_pool)
+    return fight.encounter, fight.participant, boss
 
 
 def _make_boss_opponent(encounter: CombatEncounter, threat_pool: object) -> CombatOpponent:
@@ -203,12 +198,7 @@ class ClashFlavorFlowTests(TestCase):
 
     def setUp(self) -> None:
         # Per-test encounter + participants + boss (involves Evennia ObjectDB).
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = _make_participant(self.encounter)
-        self.boss = _make_boss_opponent(self.encounter, self.content.threat_pool)
+        self.encounter, self.participant, self.boss = _start_fight(self.content.threat_pool)
 
     # -----------------------------------------------------------------------
     # Test
@@ -331,12 +321,7 @@ class SuppressFlowTests(TestCase):
         _ensure_technique_action_template(cls.content.lock_applying_technique, cls.check_type)
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = _make_participant(self.encounter)
-        self.boss = _make_boss_opponent(self.encounter, self.content.threat_pool)
+        self.encounter, self.participant, self.boss = _start_fight(self.content.threat_pool)
 
     # -----------------------------------------------------------------------
     # Test
@@ -504,12 +489,7 @@ class BreakFreeFlowTests(TestCase):
         _ensure_technique_action_template(cls.content.lock_applying_technique, cls.check_type)
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = _make_participant(self.encounter)
-        self.boss = _make_boss_opponent(self.encounter, self.content.threat_pool)
+        self.encounter, self.participant, self.boss = _start_fight(self.content.threat_pool)
 
     # -----------------------------------------------------------------------
     # Test
@@ -615,12 +595,7 @@ class WardFlowTests(TestCase):
         _ensure_technique_action_template(cls.content.clash_capable_technique, cls.check_type)
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = _make_participant(self.encounter)
-        self.boss = _make_boss_opponent(self.encounter, self.content.threat_pool)
+        self.encounter, self.participant, self.boss = _start_fight(self.content.threat_pool)
 
     # -----------------------------------------------------------------------
     # Test
@@ -739,12 +714,7 @@ class BreakFlavorFlowTests(TestCase):
         _ensure_technique_action_template(cls.content.clash_capable_technique, cls.check_type)
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = _make_participant(self.encounter)
-        self.boss = _make_boss_opponent(self.encounter, self.content.threat_pool)
+        self.encounter, self.participant, self.boss = _start_fight(self.content.threat_pool)
 
         # Attach a barrier to the boss (small strength for fast test).
         ClashContent.attach_barrier_to_opponent(

@@ -200,3 +200,52 @@ shape; three tanks, each sworn to a vow of one defense style; a character with n
 threads or covenant; and a caster with a thread, resonances to burn and an Ultimate.
 Its accessors are `boss()`, `tank(style)`, `unthreaded()`, `caster()` and
 `threat(kind)`.
+
+## Start from the shared situation
+
+Most tests in one area need the same starting rows. Each area keeps one builder that makes
+them, and a test starts from that builder and changes only what it is about.
+
+- **Combat: `make_fight`** in `world/combat/test_helpers.py` (#5584). It returns a `Fight`
+  that holds an encounter in its first declaring round, the player characters seated in it
+  with health, and the opponents. `make_fight()` is one character against one opponent.
+  A test names only what it varies: `make_fight(pcs=2)`, `make_fight(opponents=0)`,
+  `make_fight(status=RoundStatus.BETWEEN_ROUNDS, round_number=0)`, or
+  `make_fight(pcs=[sheet])` when it built a character itself, and
+  `make_fight(opponent_fields={"tier": OpponentTier.BOSS})` for an opponent of one kind. The two scenario factories
+  in `world/combat/factories.py` start from it too.
+- **A combat test class gets its fight from `FightSetup`**, the mixin beside the builder.
+  `class MyTests(FightSetup, TestCase)` starts every test with a fight, and a test reads
+  `self.fight`, `self.encounter`, `self.participant`, `self.sheet` and `self.opponent`.
+  The class never calls the builder, so a change to how a fight is built changes no test.
+  A class whose fight differs states the difference once, as the builder's keywords:
+  `fight_options = {"pcs": 2, "opponents": 0}`. A row the fight needs is stated the same
+  way, as a FactoryBoy declaration:
+  `{"escalation_curve": factory.SubFactory(EscalationCurveFactory, start_round=2)}`. A
+  class's own `setUp` calls `super().setUp()` and then adds to the fight. A class that
+  wants one fight for all its tests sets `fight_once_for_class = True`; the mixin then
+  builds the fight in `setUpTestData`, and the class's own `setUpTestData` calls
+  `super().setUpTestData()`. That shared fight is held on the class as model instances,
+  so it suits tests that only read it; a class whose tests change the fight keeps the
+  default and gets a new fight per test. A test that needs one more fight calls
+  `self.new_fight(round_number=3)` and names only what differs from the class's fight.
+  Call `make_fight` directly only when no fight is shared by the class's tests, or when
+  the fight seats a character the test made first.
+- **Do not copy the builder into a test file.** A private `_make_encounter` or
+  `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
+  the builder cannot make what a test needs, add a keyword to the builder so the next test
+  has it too.
+- **Do not restate a default.** `CombatEncounterFactory(status=RoundStatus.DECLARING,
+  round_number=1)` repeats what the builder already gives. A reader then cannot tell
+  which values the test depends on, and a change to the default has to edit every copy.
+- **Take an expected value from the rows the test built.** Compare with
+  `fight.opponent.max_health` or with a constant the test names once, such as
+  `LOCK_LEVEL`. A bare number typed into the assertion is a copy of a rule that lives
+  somewhere else, and it breaks when that rule is tuned.
+- **A new area gets its builder when its second test file needs the same rows.** Put it
+  in the package's `test_helpers.py` and name it here.
+
+Two kinds of test are not written. A test that pins a query count fails whenever a
+feature adds a query, and performance is tracked by audits instead. A test that only
+checks that one function calls another repeats the code. Write either one only where a
+mistake would lose data.

@@ -23,24 +23,15 @@ from __future__ import annotations
 from django.test import TestCase, override_settings
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.interpose_content import (
     INTERPOSE_CHALLENGE_NAME,
     ensure_interpose_content,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import _ensure_interpose_challenges
+from world.combat.test_helpers import FightSetup
 from world.mechanics.models import ChallengeInstance, ChallengeTemplate
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
-
-
-def _make_vitals(participant) -> None:
-    """Create a minimal CharacterVitals row so vitality checks pass."""
-    CharacterVitals.objects.get_or_create(
-        character_sheet=participant.character_sheet,
-        defaults={"health": 50, "max_health": 100},
-    )
 
 
 def _arm_interpose(
@@ -59,8 +50,10 @@ def _arm_interpose(
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class EnsureInterposeChallengesToSpecificAllyTest(TestCase):
+class EnsureInterposeChallengesToSpecificAllyTest(FightSetup, TestCase):
     """Specific-ally path: creates one bound ChallengeInstance for the named ally."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -68,11 +61,8 @@ class EnsureInterposeChallengesToSpecificAllyTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.interposer = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        _make_vitals(self.interposer)
-        _make_vitals(self.ally)
+        super().setUp()
+        self.interposer, self.ally = self.fight.participants
 
         _arm_interpose(self.interposer, self.ally, round_number=1)
 
@@ -147,8 +137,10 @@ class EnsureInterposeChallengesToSpecificAllyTest(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class EnsureInterposeChallengesToAllAlliesTest(TestCase):
+class EnsureInterposeChallengesToAllAlliesTest(FightSetup, TestCase):
     """None-ally path: INTERPOSE with focused_ally_target=None → binds to all active allies."""
+
+    fight_options = {"pcs": 3, "opponents": 0, "status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -156,13 +148,8 @@ class EnsureInterposeChallengesToAllAlliesTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.interposer = CombatParticipantFactory(encounter=self.encounter)
-        self.ally_a = CombatParticipantFactory(encounter=self.encounter)
-        self.ally_b = CombatParticipantFactory(encounter=self.encounter)
-        _make_vitals(self.interposer)
-        _make_vitals(self.ally_a)
-        _make_vitals(self.ally_b)
+        super().setUp()
+        self.interposer, self.ally_a, self.ally_b = self.fight.participants
 
         # ally=None means guard any ally
         _arm_interpose(self.interposer, None, round_number=1)
@@ -229,8 +216,10 @@ class EnsureInterposeChallengesToAllAlliesTest(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
-class EnsureInterposeChallengeIdempotencyTest(TestCase):
+class EnsureInterposeChallengeIdempotencyTest(FightSetup, TestCase):
     """Calling _ensure_interpose_challenges twice creates no duplicates."""
+
+    fight_options = {"pcs": 2, "opponents": 0, "status": RoundStatus.RESOLVING}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -238,11 +227,8 @@ class EnsureInterposeChallengeIdempotencyTest(TestCase):
         idmapper_models.flush_cache()
         ensure_interpose_content()
 
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.interposer = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        _make_vitals(self.interposer)
-        _make_vitals(self.ally)
+        super().setUp()
+        self.interposer, self.ally = self.fight.participants
 
         _arm_interpose(self.interposer, self.ally, round_number=1)
 

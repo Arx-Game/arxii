@@ -16,11 +16,9 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.combat.constants import (
     ROLLED_SURGE_TRIGGER_KINDS,
-    ParticipantStatus,
     SurgeTriggerKind,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
     SurgeDegreeBandFactory,
@@ -34,6 +32,7 @@ from world.combat.surge_rolls import (
     roll_line,
     rolled_surge_possible,
 )
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.types import ApplyConditionResult
@@ -50,10 +49,8 @@ class SurgeRollTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
-        cls.encounter = CombatEncounterFactory(escalation_curve=cls.curve)
-        cls.participant = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(opponents=0, escalation_curve=cls.curve)
+        cls.encounter, cls.participant = fight.encounter, fight.participant
         cls.character = cls.participant.character_sheet.character
         begin_engagement(cls.character, EngagementType.COMBAT, source=cls.encounter)
         cls.check_type = CheckTypeFactory(name="Surge Composure")
@@ -124,11 +121,13 @@ class QuietNoopTests(SurgeRollTestCase):
 
     def test_no_curve_is_quiet_noop(self) -> None:
         self._band(self.partial, 3)
-        plain = CombatEncounterFactory()
-        participant = CombatParticipantFactory(encounter=plain, status=ParticipantStatus.ACTIVE)
-        begin_engagement(participant.character_sheet.character, EngagementType.COMBAT, source=plain)
+        plain = make_fight(opponents=0)
+        participant = plain.participant
+        begin_engagement(
+            participant.character_sheet.character, EngagementType.COMBAT, source=plain.encounter
+        )
         beat = apply_rolled_surge(
-            encounter=plain,
+            encounter=plain.encounter,
             participant=participant,
             trigger_kind=KIND,
             outcome=self.partial,

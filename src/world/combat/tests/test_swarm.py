@@ -2,11 +2,8 @@
 
 from django.test import TestCase
 
-from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import ENTITY_TYPE_NPC, OpponentStatus
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     SwarmOpponentFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
@@ -18,8 +15,7 @@ from world.combat.services import (
     swarm_attack_count,
     swarm_kills,
 )
-from world.combat.test_helpers import seed_damage_levels
-from world.scenes.constants import RoundStatus
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.vitals.models import CharacterVitals
 
 
@@ -71,7 +67,8 @@ class SwarmOffenseTests(TestCase):
 
     def test_high_count_swarm_emits_multiple_attacks(self):
         """30 bodies / 6 per attack = 5 raw, capped at 2 acting PCs → 2 actions."""
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING)
+        # Two actable PC participants (alive, no AWARENESS CapabilityType → can_act=True).
+        encounter = make_fight(pcs=2, opponents=0).encounter
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         swarm = SwarmOpponentFactory(
@@ -80,10 +77,6 @@ class SwarmOffenseTests(TestCase):
             bodies_per_attack=6,
             threat_pool=pool,
         )
-        # Two actable PC participants (no vitals row → is_dead=False, no AWARENESS
-        # CapabilityType → can_act=True).
-        CombatParticipantFactory(encounter=encounter)
-        CombatParticipantFactory(encounter=encounter)
 
         actions = select_npc_actions(encounter)
 
@@ -98,7 +91,8 @@ class SwarmOffenseTests(TestCase):
         same first PC. With ≥2 acting PCs and ≥2 attacks, each action should
         land on a distinct PC.
         """
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING)
+        fight = make_fight(pcs=3, opponents=0)
+        encounter, participants = fight.encounter, fight.participants
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         # 30 bodies / 6 per attack = 5 raw, capped at 3 acting PCs → 3 actions.
@@ -108,7 +102,6 @@ class SwarmOffenseTests(TestCase):
             bodies_per_attack=6,
             threat_pool=pool,
         )
-        participants = [CombatParticipantFactory(encounter=encounter) for _ in range(3)]
 
         actions = select_npc_actions(encounter)
 
@@ -119,7 +112,7 @@ class SwarmOffenseTests(TestCase):
         self.assertEqual(targeted_ids, {p.pk for p in participants})
 
 
-class SwarmResolutionTests(TestCase):
+class SwarmResolutionTests(FightSetup, TestCase):
     """End-to-end: a multi-action swarm resolves multiple attacks per round (#875).
 
     Task 6 dropped the unique (opponent, round_number) constraint so a swarm can
@@ -129,15 +122,16 @@ class SwarmResolutionTests(TestCase):
     PCs take damage.
     """
 
+    fight_options = {"pcs": 2, "opponents": 0}
+
     @classmethod
     def setUpTestData(cls):
         seed_damage_levels()
 
     def test_swarm_resolves_multiple_attacks_per_round(self):
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
+        # Two acting PCs (vitals row → is_dead/can_act resolve correctly and damage
+        # can land). 30 bodies / 6 per attack = 5 raw, capped at 2 acting PCs → 2.
+        encounter, (sheet_a, sheet_b) = self.encounter, self.fight.sheets
         pool = ThreatPoolFactory()
         # base_damage applied directly (no defense_check_type in resolve_round call).
         ThreatPoolEntryFactory(pool=pool)
@@ -147,15 +141,6 @@ class SwarmResolutionTests(TestCase):
             bodies_per_attack=6,
             threat_pool=pool,
         )
-        # Two acting PCs (vitals row → is_dead/can_act resolve correctly and damage
-        # can land). 30 bodies / 6 per attack = 5 raw, capped at 2 acting PCs → 2.
-        sheet_a = CharacterSheetFactory()
-        sheet_b = CharacterSheetFactory()
-        CombatParticipantFactory(encounter=encounter, character_sheet=sheet_a)
-        CombatParticipantFactory(encounter=encounter, character_sheet=sheet_b)
-        CharacterVitals.objects.create(character_sheet=sheet_a, health=100, max_health=100)
-        CharacterVitals.objects.create(character_sheet=sheet_b, health=100, max_health=100)
-
         # Emit the swarm's volume-scaled actions, then resolve the round.
         emitted = select_npc_actions(encounter)
         self.assertEqual(len([a for a in emitted if a.opponent_id == swarm.pk]), 2)

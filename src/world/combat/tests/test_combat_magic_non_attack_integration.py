@@ -18,7 +18,6 @@ from world.combat.constants import (
     OpponentTier,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     ThreatPoolEntryFactory,
@@ -26,10 +25,9 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
@@ -37,7 +35,6 @@ from world.magic.factories import (
 from world.magic.types import CastCheck
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 def _create_room() -> ObjectDB:
@@ -49,20 +46,13 @@ def _create_room() -> ObjectDB:
 
 def _setup_participant_with_technique(
     *,
-    encounter,
+    fight,
     room,
     base_power: int = 10,
     technique_intensity: int = 5,
 ):
-    """Build a participant with a technique, anima, and room placement."""
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-    CharacterVitals.objects.create(
-        character_sheet=sheet,
-        health=100,
-        max_health=100,
-    )
-    anima = CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+    """Give the fight's player character a technique, an engagement, and a room."""
+    sheet = fight.sheet
     CharacterEngagementFactory(character=sheet)
     sheet.character.location = room
     sheet.character.save()
@@ -74,14 +64,16 @@ def _setup_participant_with_technique(
         control=10,
         anima_cost=3,
     )
-    return participant, technique, anima
+    return fight.participant, technique, sheet.anima
 
 
-class TechniqueAffectedFiringTests(EvenniaTestCase):
+class TechniqueAffectedFiringTests(FightSetup, EvenniaTestCase):
     """Verifies TECHNIQUE_AFFECTED fires uniformly across target types,
     including ephemeral mooks (the gap closed by the CombatOpponent → ObjectDB
     refactor in this PR).
     """
+
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_anima": 20}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -109,14 +101,10 @@ class TechniqueAffectedFiringTests(EvenniaTestCase):
 
     def test_affected_emitted_per_target_for_attack_against_mook(self) -> None:
         """TECHNIQUE_AFFECTED fires once with the mook's ObjectDB as target."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-        )
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
-            encounter=encounter,
+            encounter=self.encounter,
             tier=OpponentTier.MOOK,
             health=50,
             max_health=50,
@@ -124,7 +112,7 @@ class TechniqueAffectedFiringTests(EvenniaTestCase):
         )
         room = _create_room()
         participant, technique, _anima = _setup_participant_with_technique(
-            encounter=encounter,
+            fight=self.fight,
             room=room,
             base_power=10,
         )
@@ -160,13 +148,9 @@ class TechniqueAffectedFiringTests(EvenniaTestCase):
 
     def test_affected_emitted_for_self_targeted_buff(self) -> None:
         """Self-targeted buff: TECHNIQUE_AFFECTED fires once with the caster as target."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-        )
         room = _create_room()
         participant, technique, _anima = _setup_participant_with_technique(
-            encounter=encounter,
+            fight=self.fight,
             room=room,
             base_power=10,
         )
@@ -200,13 +184,9 @@ class TechniqueAffectedFiringTests(EvenniaTestCase):
 
     def test_affected_emitted_for_ally_targeted_buff(self) -> None:
         """Ally-targeted buff: TECHNIQUE_AFFECTED fires with the ally's character ObjectDB."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING,
-            round_number=1,
-        )
         room = _create_room()
         participant, technique, _anima = _setup_participant_with_technique(
-            encounter=encounter,
+            fight=self.fight,
             room=room,
             base_power=10,
         )
@@ -214,7 +194,7 @@ class TechniqueAffectedFiringTests(EvenniaTestCase):
         # Build an ally participant in the same encounter
         ally_sheet = CharacterSheetFactory()
         ally_participant = CombatParticipantFactory(
-            encounter=encounter,
+            encounter=self.encounter,
             character_sheet=ally_sheet,
         )
         CharacterEngagementFactory(character=ally_sheet)

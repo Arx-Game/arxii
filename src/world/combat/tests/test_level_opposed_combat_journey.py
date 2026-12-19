@@ -23,20 +23,17 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.services import perform_check as real_perform_check
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -44,15 +41,12 @@ from world.conditions.factories import (
 )
 from world.fatigue.models import FatiguePool
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
 )
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
-from world.vitals.models import CharacterVitals
 
 
 class LevelOpposedOffenseJourneyTests(TestCase):
@@ -95,7 +89,8 @@ class LevelOpposedOffenseJourneyTests(TestCase):
         resolves, so its ``ConditionCheckModifier`` rows feed
         ``level_opposition`` through ``opponent_condition_opposition``.
         """
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(opponents=0, pc_anima=50)
+        encounter, sheet, participant = fight.encounter, fight.sheet, fight.participant
         empty_pool = ThreatPoolFactory()
         opponent = CombatOpponentFactory(
             encounter=encounter,
@@ -107,10 +102,6 @@ class LevelOpposedOffenseJourneyTests(TestCase):
         )
         if opponent_condition is not None:
             ConditionInstanceFactory(target=opponent.objectdb, condition=opponent_condition)
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=50, maximum=50)
         FatiguePool.objects.create(character_sheet=sheet)
         CharacterEngagementFactory(character=sheet)
         if pc_level is not None:

@@ -31,9 +31,7 @@ from world.areas.positioning.plummet_content import ensure_fall_content
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import SENT_FLYING_IMPACT_FRACTION, CombatManeuver
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentActionFactory,
-    CombatOpponentFactory,
     CombatParticipantFactory,
     CombatRoundActionFactory,
     ThreatPoolEntryFactory,
@@ -50,7 +48,7 @@ from world.combat.services import (
     _try_catch_sent_flying,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import (
@@ -62,13 +60,6 @@ from world.conditions.models import (
 from world.conditions.services import get_active_conditions
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
-
-
-def _make_vitals(participant: CombatParticipant, *, health: int = 1000, max_health: int = 1000):
-    return CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet, health=health, max_health=max_health
-    )
-
 
 # ---------------------------------------------------------------------------
 # Content seeding
@@ -116,15 +107,13 @@ class SentFlyingContentTests(TestCase):
 
 @tag("postgres")  # apply_condition (marker application) uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_sent_flying_content gates on #2698
-class SentFlyingTriggerTests(TestCase):
+class SentFlyingTriggerTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "pc_health": 1000}
+
     def setUp(self) -> None:
         ensure_sent_flying_content()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
-        _make_vitals(self.participant)
+        super().setUp()
         self.entry = ThreatPoolEntryFactory(sends_flying=True)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.npc_action = CombatOpponentActionFactory(
             opponent=self.opponent, round_number=1, threat_entry=self.entry
         )
@@ -190,11 +179,12 @@ class SentFlyingTriggerTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class SentFlyingCatchSeamTests(TestCase):
+class SentFlyingCatchSeamTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
+
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        sheet = CharacterSheetFactory()
-        self.victim = CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
+        super().setUp()
+        self.victim = self.participant
 
     def _guardian(self, *, focused_ally_target=None, is_ready: bool = True) -> CombatParticipant:
         guardian_sheet = CharacterSheetFactory()
@@ -273,13 +263,12 @@ class SentFlyingCatchSeamTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_sent_flying_content gates on #2698
-class SentFlyingUnansweredImpactTests(TestCase):
+class SentFlyingUnansweredImpactTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_health": 1000}
+
     def setUp(self) -> None:
         ensure_sent_flying_content()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
-        _make_vitals(self.participant, health=1000, max_health=1000)
+        super().setUp()
         self.template = ConditionTemplate.get_by_name(SENT_FLYING_CONDITION_NAME)
         self.character = self.participant.character_sheet.character
         # Built directly (not via apply_condition): SQLite-safe, and this is
@@ -328,25 +317,20 @@ class SentFlyingUnansweredImpactTests(TestCase):
 
 @tag("postgres")  # begin_plummet -> apply_condition uses DISTINCT ON (PG-only)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_sent_flying_content gates on #2698
-class SentFlyingPlummetChainTests(TestCase):
-    def setUp(self) -> None:
-        from evennia import create_object
+class SentFlyingPlummetChainTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_health": 1000}
 
+    def setUp(self) -> None:
         ensure_fall_content()
         ensure_sent_flying_content()
         wire_fall_triggers()
 
-        self.room = create_object("typeclasses.rooms.Room", key="SentFlyingRoom", nohome=True)
+        super().setUp()
+        self.room = self.encounter.room
         self.chasm = Position.objects.create(
             room=self.room, name="the pit", kind=PositionKind.CHASM
         )
 
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING, round_number=1, room=self.room
-        )
-        sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
-        _make_vitals(self.participant)
         self.character = self.participant.character_sheet.character
         self.character.db_location = self.room
         self.character.save(update_fields=["db_location"])
@@ -385,7 +369,9 @@ class SentFlyingPlummetChainTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_sent_flying_content gates on #2698
-class SendsFlyingFalseNeverTriggersTests(TestCase):
+class SendsFlyingFalseNeverTriggersTests(FightSetup, TestCase):
+    fight_options = {"pc_health": 1000}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -393,12 +379,8 @@ class SendsFlyingFalseNeverTriggersTests(TestCase):
 
     def test_normal_attack_never_applies_the_marker(self) -> None:
         ensure_sent_flying_content()
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        encounter, participant, opponent = self.encounter, self.participant, self.opponent
         entry = ThreatPoolEntryFactory(sends_flying=False, weight=100)
-        opponent = CombatOpponentFactory(encounter=encounter)
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        _make_vitals(participant)
         action = CombatOpponentActionFactory(opponent=opponent, round_number=1, threat_entry=entry)
         action.targets.set([participant])
 

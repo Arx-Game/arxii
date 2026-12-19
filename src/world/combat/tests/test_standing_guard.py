@@ -29,11 +29,11 @@ from world.combat.constants import (
     ParticipantStatus,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatParticipantFactory,
     CombatRoundActionFactory,
 )
 from world.combat.services import _ensure_interpose_challenges, _try_interpose
+from world.combat.test_helpers import FightSetup
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -64,16 +64,15 @@ def _payload(amount: int = 10, *, answers_consumed: int = 0) -> DamagePreApplyPa
     )
 
 
-class StandingGuardTests(TestCase):
+class StandingGuardTests(FightSetup, TestCase):
     """A guardian's standing guard is tried between named and guard-anyone declarations."""
+
+    fight_options = {"status": RoundStatus.RESOLVING, "pcs": 4, "opponents": 0}
 
     def setUp(self) -> None:
         seed_doubling_ladder()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.ward = CombatParticipantFactory(encounter=self.encounter)
-        self.guard_a = CombatParticipantFactory(encounter=self.encounter)
-        self.guard_b = CombatParticipantFactory(encounter=self.encounter)
-        self.guard_c = CombatParticipantFactory(encounter=self.encounter)
+        super().setUp()
+        self.ward, self.guard_a, self.guard_b, self.guard_c = self.fight.participants
         self.watch = ConditionTemplateFactory(name="Shadowing 4584", source_guards_bearer=True)
 
     def _guard(self, ward, guardian) -> None:

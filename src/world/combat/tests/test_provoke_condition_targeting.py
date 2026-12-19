@@ -8,14 +8,12 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import (
     CombatAllegiance,
-    EncounterType,
     EngagementLockStatus,
     ParticipantStatus,
     TargetingMode,
     TargetSelection,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     EngagementLockFactory,
@@ -25,9 +23,9 @@ from world.combat.factories import (
 )
 from world.combat.services import select_npc_actions
 from world.combat.services.npc.npc_selection import _narrow_to_locked_or_provoker
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.services import provoking_instances_by_target
-from world.scenes.constants import RoundStatus
 
 NARROW_PATH = "world.combat.services.npc.npc_selection._narrow_to_locked_or_provoker"
 
@@ -97,17 +95,12 @@ class ProvokeTargetingTests(TestCase):
         cls.plain = ConditionTemplateFactory(name="Pointed At 4584", forces_attack_on_source=False)
 
     def _encounter(self, selection, mode=TargetingMode.SINGLE):
-        enc = CombatEncounterFactory(
-            encounter_type=EncounterType.PARTY_COMBAT,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=pool, targeting_mode=mode, target_selection=selection, weight=10
         )
-        opp = CombatOpponentFactory(encounter=enc, threat_pool=pool)
-        return enc, opp
+        fight = make_fight(pcs=0, opponent_fields={"threat_pool": pool})
+        return fight.encounter, fight.opponent
 
     def _provoke(self, opp, source_participant, condition=None):
         ConditionInstanceFactory(

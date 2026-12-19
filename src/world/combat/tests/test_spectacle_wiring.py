@@ -7,7 +7,6 @@ from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
@@ -15,7 +14,6 @@ from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier,
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -29,13 +27,12 @@ from world.combat.models import (
 )
 from world.combat.services import resolve_round
 from world.combat.spectacle import encounter_for_character
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.audere_majora import cross_threshold
 from world.magic.constants import AUDERE_SEED_TEMPLATE_NAME
 from world.magic.factories import (
-    CharacterAnimaFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueFactory,
@@ -49,10 +46,9 @@ from world.magic.tests.test_audere_surge_broadcast import (
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import CharacterEngagementFactory
-from world.scenes.constants import InteractionMode, RoundStatus
+from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction, Persona
-from world.vitals.models import CharacterVitals
 
 PATH_LEVEL = "world.combat.spectacle.get_character_path_level"
 
@@ -82,33 +78,28 @@ class SpectacleWiringTests(TestCase):
 
     def _encounter(self, *, ultimate=False, bandit_health=50, bandits=3):
         scene = SceneFactory()
-        encounter = CombatEncounterFactory(
-            scene=scene, status=RoundStatus.DECLARING, round_number=1
-        )
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(pool=pool)
         template = OpponentTierTemplate.objects.filter(tier=OpponentTier.MOOK).first()
         if template is not None:
             template.has_morale = True
             template.save(update_fields=["has_morale"])
-        opponents = [
-            CombatOpponentFactory(
-                encounter=encounter,
-                tier=OpponentTier.MOOK,
-                level=3,
-                health=bandit_health,
-                max_health=bandit_health,
-                morale=70,
-                max_morale=70,
-                threat_pool=pool,
-                name="bandit",
-            )
-            for _ in range(bandits)
-        ]
-        sheet = CharacterSheetFactory()
-        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-        CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        fight = make_fight(
+            scene=scene,
+            pc_anima=20,
+            opponents=bandits,
+            opponent_fields={
+                "level": 3,
+                "health": bandit_health,
+                "max_health": bandit_health,
+                "morale": 70,
+                "max_morale": 70,
+                "threat_pool": pool,
+                "name": "bandit",
+            },
+        )
+        encounter, participant, opponents = fight.encounter, fight.participant, fight.opponents
+        sheet = fight.sheet
         CharacterEngagementFactory(
             character=sheet,
             engagement_type=EngagementType.COMBAT,

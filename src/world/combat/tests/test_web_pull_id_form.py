@@ -30,16 +30,12 @@ from django.test import TestCase
 from evennia.utils.idmapper import models as idmapper_models
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import EncounterType, ParticipantStatus
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    CombatRoundActionFactory,
-)
+from world.combat.constants import EncounterType
+from world.combat.factories import CombatRoundActionFactory
 from world.combat.models import CombatPull
 from world.combat.round_context import CombatRoundContext
 from world.combat.services import _sum_active_flat_bonuses, compute_intensity_for_clash
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -51,7 +47,6 @@ from world.magic.factories import (
     ThreadPullEffectFactory,
 )
 from world.magic.types.pull import CastPullDeclaration
-from world.scenes.constants import RoundStatus
 
 
 def _make_web_pull_setup(
@@ -125,15 +120,8 @@ def _make_web_pull_setup(
             flat_bonus_amount=flat_bonus_amount,
         )
 
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.DECLARING,
-        round_number=1,
-    )
-    participant = CombatParticipantFactory(
-        encounter=encounter,
-        character_sheet=sheet,
-        status=ParticipantStatus.ACTIVE,
-    )
+    fight = make_fight(pcs=[sheet], opponents=0)
+    encounter, participant = fight.encounter, fight.participant
     ctx = CombatRoundContext(participant)
 
     # Pre-built form (telnet).

@@ -9,6 +9,7 @@ room triggers, and the two-protector fan-out.
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
+import factory
 
 from flows.models import Trigger
 from world.checks.factories import CheckTypeFactory
@@ -21,7 +22,6 @@ from world.combat.escalation import (
     remove_escalation_room_triggers,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
     SurgeDegreeBandFactory,
@@ -31,6 +31,7 @@ from world.combat.factories import (
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import apply_damage_to_participant
 from world.combat.surge_rolls import surge_roll_for_participant
+from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -50,18 +51,19 @@ SUCCESS_BAND_INTENSITY = 15
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # curve factory and trigger wiring gate on #2698
-class AllyHurtSurgeTestCase(TestCase):
+class AllyHurtSurgeTestCase(FightSetup, TestCase):
+    fight_options = {
+        "pcs": 2,
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, spike_minimum_track_points=10
+        ),
+    }
+
     def setUp(self) -> None:
-        self.curve = EscalationCurveFactory(spike_minimum_track_points=10)
-        self.encounter = CombatEncounterFactory(
-            escalation_curve=self.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        self.protector = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.victim = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.protector, self.victim = self.fight.participants
         self.protector_char = self.protector.character_sheet.character
         self.victim_char = self.victim.character_sheet.character
         self.protector_char.location = self.encounter.room
