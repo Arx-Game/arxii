@@ -27,6 +27,7 @@ from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef, ActionResult, DispatchResult
+from web.api.mixins import ActingPersonaMixin
 from world.areas.positioning.models import Position
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import (
@@ -477,7 +478,7 @@ class EscalationCurveViewSet(ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
 
-class CombatEncounterViewSet(ModelViewSet):
+class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     """ViewSet for combat encounter lifecycle and player actions."""
 
     filter_backends = [DjangoFilterBackend]
@@ -1044,7 +1045,7 @@ class CombatEncounterViewSet(ModelViewSet):
         action_obj = self._current_round_action(participant, encounter)
         if not action_obj:
             return Response(None)
-        context = {"request": request}
+        context = {"request": request, "view": self}
         return Response(RoundActionSerializer(action_obj, context=context).data)
 
     @extend_schema(responses={200: RoundComboSerializer(many=True)})
@@ -1617,7 +1618,7 @@ class CombatEncounterViewSet(ModelViewSet):
         and nested serializers read from this context — zero redundant
         queries.
         """
-        context: dict = {"request": request}
+        context: dict = {"request": request, "view": self}
         context["viewer_character_ids"] = self._viewer_character_ids(request)
 
         is_gm = False

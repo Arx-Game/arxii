@@ -29,7 +29,6 @@ from world.relationships.models import (
 from world.relationships.reads import (
     build_tie_page,
     entry_id_for,
-    resolve_viewer_sheet,
     third_party_can_see,
     tie_audience,
     tie_stream,
@@ -287,7 +286,8 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
         )
         if side is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        viewer_sheet = resolve_viewer_sheet(request)
+        persona = self.acting_persona
+        viewer_sheet = persona.character_sheet if persona is not None else None
         is_staff = bool(request.user.is_staff)
         audience = tie_audience(side, viewer_sheet, is_staff)
         if audience == TieAudience.THIRD_PARTY and not third_party_can_see(side):
@@ -324,7 +324,8 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
         )
         if side is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        viewer_sheet = resolve_viewer_sheet(request)
+        persona = self.acting_persona
+        viewer_sheet = persona.character_sheet if persona is not None else None
         is_staff = bool(request.user.is_staff)
         audience = tie_audience(side, viewer_sheet, is_staff)
         if audience == TieAudience.THIRD_PARTY and not third_party_can_see(side):

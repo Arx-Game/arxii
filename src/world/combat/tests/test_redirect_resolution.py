@@ -406,7 +406,9 @@ class VolatileObjectsSerializerTest(TestCase):
         position = PositionFactory(room=room, name="hearth")
         place_in_position(keg, position)
 
-        entries = EncounterDetailSerializer().get_volatile_objects(encounter)
+        # A viewer who acts as nobody: the view the serializer reads the acting persona from.
+        view = SimpleNamespace(acting_persona=None)
+        entries = EncounterDetailSerializer(context={"view": view}).get_volatile_objects(encounter)
 
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["id"], keg.pk)

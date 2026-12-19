@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from rest_framework import serializers
 
 if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
     from world.projects.models import Project
 
 from world.areas.serializers import WorldBuilderAreaManagerSerializer, WorldBuilderRoomSerializer
@@ -1114,11 +1115,11 @@ class GMPromptSerializer(serializers.ModelSerializer):
             rows = [self.instance]
         else:
             rows = []
-        from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
+        persona = cast("ActingPersonaMixin", self.context["view"]).acting_persona
+        viewer_sheet = persona.character_sheet if persona is not None else None
         request = self.context.get("request")
         account = request.user if request is not None else None
-        names = prompt_subject_names(rows, account, viewer_sheet=resolve_viewer_sheet(request))
+        names = prompt_subject_names(rows, account, viewer_sheet=viewer_sheet)
         self.context["_gm_prompt_subject_names"] = names
         return names
 

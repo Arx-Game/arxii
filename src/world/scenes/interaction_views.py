@@ -38,7 +38,6 @@ from world.magic.services.sineating import (
     BOTH_REFLECTION_AND_SINEATING,
     pending_sineating_from,
 )
-from world.relationships.reads import resolve_viewer_sheet
 from world.scenes.block_services import flag_blocked_contact_attempt
 from world.scenes.constants import (
     InteractionMode,
@@ -504,6 +503,7 @@ def _tag_posted_pose(persona: Persona, context: CheckContext | None, pose: Inter
 
 
 class InteractionViewSet(
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     mixins.DestroyModelMixin,
@@ -523,10 +523,10 @@ class InteractionViewSet(
         # The viewer's own character sheets — who their PersonaDiscovery rows belong to,
         # for per-viewer persona-name resolution (#1109).
         context["viewer_sheet_ids"] = {e.character_sheet_id for e in entries} if entries else set()
-        # The reveal rule's viewer is ONE character (#4413): the account's durable selection,
-        # which login and ``@ic`` keep in step with the puppet. Masks the account's other
-        # characters discovered or see through stay masks here.
-        context["viewer_sheet"] = resolve_viewer_sheet(self.request)
+        # The reveal rule's viewer is ONE character (#4413): the one the request acts as.
+        # Masks the account's other characters discovered or see through stay masks here.
+        persona = self.acting_persona
+        context["viewer_sheet"] = persona.character_sheet if persona is not None else None
         # #1279 — staff are universal discoverers: they see real identities behind masks
         # everywhere, not just in the report detail serializer.
         context["is_staff"] = self.request.user.is_staff

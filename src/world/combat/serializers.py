@@ -76,7 +76,6 @@ from world.magic.services.sight_reading import (
     scars_the_eye_reads,
 )
 from world.mechanics.meters.serializers import ChallengeMeterSerializer
-from world.relationships.reads import resolve_viewer_sheet
 from world.scenes.constants import RoundStatus
 from world.scenes.name_search import (
     shown_name,
@@ -98,6 +97,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from web.api.mixins import ActingPersonaMixin
     from world.character_sheets.models import CharacterSheet
     from world.combat.types import ComboSlotFill
     from world.mechanics.engagement import CharacterEngagement
@@ -264,7 +264,8 @@ def _web_target_ids(
 
     The one rule is ``web_ids_of``; the scene's GM and staff always get the object id.
     """
-    sheet = resolve_viewer_sheet(context.get("request"))
+    persona = cast("ActingPersonaMixin", context["view"]).acting_persona
+    sheet = persona.character_sheet if persona is not None else None
     object_id, persona_id = web_ids_of(None if sheet is None else sheet.character, obj)
     if object_id is None and context.get("is_gm", False):
         object_id = obj.pk

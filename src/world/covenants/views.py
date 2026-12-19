@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.covenants.exceptions import (
     CannotTransferToDepartedMemberError,
@@ -77,7 +78,6 @@ from world.covenants.services import (
     transfer_top,
 )
 from world.covenants.sphinx import judge_vow
-from world.relationships.reads import resolve_viewer_sheet
 from world.roster.selectors import played_by
 
 
@@ -217,7 +217,7 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(target).data)
 
 
-class CovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
+class CovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet for CovenantRole lookup data.
 
     Staff-authored lookup table listing available roles per covenant type.
@@ -237,7 +237,7 @@ class CovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
         """GET /api/covenants/roles/sphinx/?role=<id-or-slug>
 
         The Sphinx of Black Quartz's verdict (#2640) on the character the request
-        acts as (the account's selected character) taking up ``role``'s vow.
+        acts as (the tab's character) taking up ``role``'s vow.
         Self-character only, read-only — the Sphinx never gates, it informs.
         """
         # A FilterSet narrows a listable queryset; this action resolves ONE role by
@@ -247,10 +247,10 @@ class CovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"detail": "role is required."}, status=status.HTTP_400_BAD_REQUEST)
         role_lookup = {"pk": int(role_param)} if role_param.isdigit() else {"slug": role_param}
         role = get_object_or_404(CovenantRole, **role_lookup)
-        sheet = resolve_viewer_sheet(request)
-        if sheet is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No active character."}, status=status.HTTP_400_BAD_REQUEST)
-        verdict = judge_vow(sheet, role)
+        verdict = judge_vow(persona.character_sheet, role)
         return Response(SphinxVerdictSerializer(verdict).data)
 
 

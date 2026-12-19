@@ -747,7 +747,7 @@ class PersonaViewSet(
         persona.name_degree = body.validated_data["name_degree"]
         persona.title_suffix = body.validated_data["title_suffix"]
         persona.save(update_fields=["name_degree", "title_suffix"])
-        return Response(PersonaSerializer(persona, context={"request": request}).data)
+        return Response(PersonaSerializer(persona, context={"request": request, "view": self}).data)
 
     @extend_schema(
         request=CreateEstablishedPersonaRequestSerializer,
@@ -781,7 +781,7 @@ class PersonaViewSet(
         except PersonaCreationError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
         return Response(
-            PersonaSerializer(persona, context={"request": request}).data,
+            PersonaSerializer(persona, context={"request": request, "view": self}).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -808,7 +808,7 @@ class PersonaViewSet(
         except PersonaCreationError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
         return Response(
-            PersonaSerializer(mask, context={"request": request}).data,
+            PersonaSerializer(mask, context={"request": request, "view": self}).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -854,7 +854,8 @@ class PersonaViewSet(
         except GuiseProfileError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
         return Response(
-            PersonaSerializer(persona, context={"request": request}).data, status=status.HTTP_200_OK
+            PersonaSerializer(persona, context={"request": request, "view": self}).data,
+            status=status.HTTP_200_OK,
         )
 
     def _own_persona(self, request: Request, persona_id: int) -> Persona:
@@ -895,7 +896,7 @@ class PersonaViewSet(
             set_persona_description(persona, body.validated_data["description"])
         except FaceError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PersonaSerializer(persona, context={"request": request}).data)
+        return Response(PersonaSerializer(persona, context={"request": request, "view": self}).data)
 
     @extend_schema(
         request={
@@ -934,7 +935,7 @@ class PersonaViewSet(
             )
         except FaceError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PersonaSerializer(persona, context={"request": request}).data)
+        return Response(PersonaSerializer(persona, context={"request": request, "view": self}).data)
 
     @extend_schema(responses=FacePortraitChoiceSerializer(many=True), tags=["personas"])
     @action(

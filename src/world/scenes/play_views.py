@@ -28,6 +28,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.scenes.constants import (
     GENERAL_CONVERSATION_KEY,
     KIND_PLACE,
@@ -597,7 +598,7 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     )
 
 
-class PlayConversationsView(APIView):
+class PlayConversationsView(ActingPersonaMixin, APIView):
     """GET authorized conversation summaries for the play navigator.
 
     A page is the newest 300 lines the viewer may read, grouped by conversation and listed
@@ -631,7 +632,10 @@ class PlayConversationsView(APIView):
                 poses=list(_read_pairs_for_rows(rows)),
             )
         persona_ids = set(get_account_personas(request))
-        names = ConversationNames(request, rows)
+        persona = self.acting_persona
+        names = ConversationNames(
+            request, rows, viewer_sheet=persona.character_sheet if persona is not None else None
+        )
         results = []
         for group in grouped.values():
             first, latest = group[0], group[-1]
@@ -875,7 +879,7 @@ class PoseSubmissionDetailView(APIView):
         )
 
 
-class PlaySearchView(APIView):
+class PlaySearchView(ActingPersonaMixin, APIView):
     """Search only viewer-rendered, authorized interaction text, bounded by
     conversation/kind/date so the comprehension-aware match never scans
     unbounded history (#3759).
@@ -922,7 +926,10 @@ class PlaySearchView(APIView):
         if conversation:
             rows = [row for row in rows if _conversation(row)["key"] == conversation]
         folded = query.casefold()
-        names = ConversationNames(request, rows)
+        persona = self.acting_persona
+        names = ConversationNames(
+            request, rows, viewer_sheet=persona.character_sheet if persona is not None else None
+        )
         results = []
         for row in reversed(rows):
             content = str(row.get("content") or "")
