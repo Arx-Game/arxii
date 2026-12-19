@@ -47,9 +47,9 @@ An `AlternateSelf` the character took on by choosing one of its ultimates in the
 
 **Unnatural option** (#3739):
 `FormTrait.unnatural_option` — the umbrella `FormTraitOption` for a colour no species
-carries, the off-species sibling of `composite_option`. Never in a CG palette; reached
-only on a feature made distinctive, on the standing assumption that a strange colour
-has a magical explanation. Named "Unnatural", not "otherworldly".
+carries, the off-species sibling of `composite_option`. Never in a species' CG palette;
+a character takes it only from a parent who has it recorded (#5605, ADR-5605; a
+striking feature no longer opens it). Named "Unnatural", not "otherworldly".
 _Avoid_: custom colour, freeform value, magical colour.
 
 **Marking**:

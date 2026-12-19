@@ -602,19 +602,17 @@ of its own (ADR-5283): it is one `CharacterModifier` of `STRIKING_FEATURE_VALUE`
   The modifier list endpoint is the character's own player's and staff's.
 
 In character creation a striking feature is a row of `DraftStrikingFeature`; see
-[character_creation.md](character_creation.md), "Striking features". Holding one does two
-things to a **trait** and no other:
+[character_creation.md](character_creation.md), "Striking features". Holding one keeps a
+**trait's description**: `PersonaTraitDescriptor` is written at finalize only for a trait
+that holds a striking feature; a marking's own name and description were always free and
+are unaffected.
 
-1. **Widens its palette.** `get_cg_form_options` narrows a trait to the species'
-   `allowed_options` and always drops the trait's `unnatural_option`; a trait with a
-   striking feature reaches past both, to every option the trait carries. The gate is
-   `character_creation.validators._get_form_trait_errors`, which skips the palette-legality
-   check for such a trait. The Appearance stage reads the same widened list from the
-   form-options view's `all_options`, and draws the values the species does not itself list
-   apart from the ones it does.
-2. **Keeps its description.** `PersonaTraitDescriptor` is written at finalize only for a
-   trait that holds a striking feature; a marking's own name and description were always
-   free and are unaffected.
+A striking feature opens no colors (#5605, ADR-5605). Until #5605 it widened its trait's
+palette to every option the trait carries, the Unnatural umbrella included. A
+character's colors now come only from the species list and the parents
+(`world.roster.services.heredity.allowed_trait_options`; see
+[kinship.md](kinship.md)), and the Unnatural umbrella is reached only from a parent who
+has it recorded.
 
 ### How a described trait reads (#5283)
 

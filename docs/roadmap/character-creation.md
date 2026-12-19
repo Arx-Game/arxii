@@ -319,8 +319,8 @@ authored for them and the block works on production as soon as the code is deplo
 draft's rows live in `DraftStrikingFeature` and finalize turns each into its modifier. On
 the sheet a feature reads its value with the description after it in brackets ("Eye color:
 Grey (grey as a winter sea)"), and a "Striking features" block lists each feature with its
-quality words. A covered marking still gives nothing, and a trait holding a striking
-feature still reaches every option the trait carries.
+quality words. A covered marking still gives nothing. (A trait holding a striking feature
+reached every option the trait carries until #5605 ended it.)
 
 Removed, all holding nothing on production: `Distinction.taken_per_feature` and
 `cg_max_rank`, `CharacterDistinction.feature_trait` and `feature_marking`,
@@ -486,11 +486,22 @@ content (eight beats, about seventy options) is ApostateCD's to author; the staf
 builder for beats and beginnings; a Glimpse row "you remember a life you never lived"
 (a past-life source exists, `PAST_LIFE`, the option is content).
 
+## Built (2026-12-19, #5605: colors come from the species and the parents)
+
+A draft's color choices are now its species' list, every color a parent has recorded
+(magical colors included), and, for a parent of another species with nothing recorded on a
+trait, that species' list. One function, `world.roster.services.heredity.allowed_trait_options`,
+gives this, and the form options page, the draft check, the approval-time pinning and the
+cleanup after each draft save read it. Changing the parents clears a color only the old
+parent gave back to unselected. A striking feature opens no colors any more, and two
+recorded same-species parents no longer narrow the child to their colors (ADR-5605).
+
 ## Built (2026-09-10, #3739: distinctive physical features)
 
 *Changed by #5241 (above), and then replaced by #5283 (above): no distinction is held per
 feature any more. A striking feature is stored as the allure, menace or majesty modifier
-itself; the covered-marking rule, the widened palette and the Unnatural umbrella stand.*
+itself; the covered-marking rule and the Unnatural umbrella stand. The widened palette was
+ended by #5605 (below).*
 
 A feature is any trait row or any marking, species-required markers included.
 One CG point on "Make It Distinctive" opens that feature's description, widens

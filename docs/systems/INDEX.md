@@ -2006,9 +2006,9 @@ shapeshift lifecycle.
   `trigger_transformation(sheet, alt, *, cause, instance_value=1.0)` (the seam both non-command cause-paths call; #1604),
   `identification_difficulty(viewer_sheet, target_character)` / `attempt_identification(viewer, target, guess_name=None)` (`world/forms/services/identification.py`, #1107 slice 5 — the PC-to-PC "who's really under this mask" check; second `PersonaDiscovery` producer, see [appearance_and_identity.md](appearance_and_identity.md) §"Identification loop (slice 5)"),
   `grant_marking(sheet, ...)` / `visible_markings_for(character, observer)` (`world/forms/services/markings.py`, #2985 — the marking write seam + the observer-filtered read behind look's "Markings:" line and `GET /api/items/visible-markings/`),
-  `get_cg_form_options(species)` (the CG palette: species `allowed_options`, minus each
-  trait's `unnatural_option` — the off-species umbrella a trait with a striking feature
-  reaches past it to, #3739; see forms.md "Striking features");
+  `get_cg_form_options(species)` (the species' CG palette: `allowed_options`, minus each
+  trait's `unnatural_option`, the umbrella reached only from a parent who has it; the
+  draft's full list adds the parents' colors, `heredity.allowed_trait_options`, #5605);
   `add_striking_feature(sheet, *, quality, trait=None, marking=None)` /
   `striking_features(sheet)` / `quality_targets()` (`world/forms/services/striking.py`,
   #5283 — a striking feature is one `CharacterModifier` on allure, menace or majesty
@@ -4165,7 +4165,8 @@ Secrets, souls with per-life-knowledge reincarnation chains, app-in slots/pools.
   (`record_parentage`/`record_union`/`record_incarnation`, memberships,
   `mint_from_pool`/`claim_appable_node`/`define_deferred`); `OMNISCIENT` sentinel.
   `world.roster.services.heredity` (#2815) — Parent Dominance:
-  `derive_lines_for_child`/`derivable_species`/`inherited_options`.
+  `derive_lines_for_child`/`derivable_species`/`allowed_trait_options` (#5605: the
+  species' colors plus the parents', the one rule every color reader uses).
   `world.societies.houses.almanach.record_public_belief` (#3983) is the one
   writer of `believed_deceased` — a house's staff/service-placed retainer
   **household** (never a `FamilyMembership`) is a societies-side concept

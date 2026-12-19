@@ -57,9 +57,11 @@ Character creation is a multi-stage process that guides players through creating
    Menacing or Majestic on a trait that has a value or on a draft marking, through
    `/api/character-creation/draft-striking-features/`. The first row is free and each one
    after costs 1 CG point (`STRIKING_FEATURES_FREE`, `STRIKING_FEATURE_COST`,
-   `CharacterDraft.striking_feature_cost`, one breakdown line). A trait holding a row may
-   take every option of its trait and keeps its description (each reader takes the
-   traits from `CharacterDraft.striking_feature_rows()`). The draft API reports `striking_features` and
+   `CharacterDraft.striking_feature_cost`, one breakdown line). A trait holding a row
+   keeps its description (each reader takes the traits from
+   `CharacterDraft.striking_feature_rows()`). It opens no colors: a draft's colors come
+   from the species and the parents (#5605, `heredity.allowed_trait_options`), and a pick
+   the draft no longer allows is cleared after each save (`offers.drop_unavailable_form_picks`). The draft API reports `striking_features` and
    `striking_qualities`. Finalize turns each row into a modifier on allure, menace or
    majesty (`_create_striking_features`). A colour option carries
    `forms.FormTraitOption.color_hex` for the page's swatches
