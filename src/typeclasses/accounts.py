@@ -233,7 +233,13 @@ class Account(DefaultAccount):
         """
         from world.roster.models import RosterEntry
 
-        return list(RosterEntry.objects.playable_by(self))
+        # ``roster`` and the sheet's vitals ride along: "can this account act as her"
+        # (``get_available_roster_entries``) reads both for every entry.
+        return list(
+            RosterEntry.objects.playable_by(self).select_related(
+                "roster", "character_sheet__vitals"
+            )
+        )
 
     @cached_property
     def cached_selected_entry(self):

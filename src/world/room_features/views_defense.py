@@ -11,7 +11,6 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,7 +20,7 @@ from actions.definitions.room_features import (
     FundRoomWardAction,
     StartDefenseInstallationAction,
 )
-from web.api.mixins import NO_ACTING_CHARACTER, ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet
 from world.items.views import ItemTemplatePagination
 from world.room_features.filters import ExitBarsFilter, RoomAlarmFilter, RoomWardFilter
 from world.room_features.models import ExitBarsDetails, RoomAlarmDetails, RoomWardDetails
@@ -87,16 +86,10 @@ class DefenseInstallViewSet(ActingPersonaMixin, viewsets.ViewSet):
 
     permission_classes = [IsAuthenticated]
 
-    def _resolve_actor(self):
-        persona = self.acting_persona
-        if persona is None:
-            raise PermissionDenied(NO_ACTING_CHARACTER)
-        return persona.character_sheet.character
-
     def _dispatch_install_or_upgrade(self, request: Request) -> Response:
         serializer = DefenseInstallSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor()
+        actor = acting_sheet(self).character
         # The action reads the defense as ``kind`` (bars, ward or alarm), the level as ``level``,
         # the reaction condition as ``condition`` and its damage as ``damage``.
         kwargs = {
@@ -135,7 +128,7 @@ class DefenseInstallViewSet(ActingPersonaMixin, viewsets.ViewSet):
     def fund_ward(self, request: Request) -> Response:
         serializer = FundWardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor()
+        actor = acting_sheet(self).character
         result = FundRoomWardAction().run(actor=actor, amount=serializer.validated_data["amount"])
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)

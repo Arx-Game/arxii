@@ -200,7 +200,6 @@ from world.magic.serializers import (
     SceneEntryEndorsementSerializer,
     SettlingRitePerformSerializer,
     SettlingRiteReadingSerializer,
-    SettlingRiteReadQuerySerializer,
     SettlingRiteResultSerializer,
     SoulTetherDetailSerializer,
     SoulTetherRescueSerializer,
@@ -2928,7 +2927,7 @@ class SettlingRiteView(APIView):
         every waiting reflection. A refusal is a 400 ``{detail}``.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     @extend_schema(
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
@@ -2937,11 +2936,7 @@ class SettlingRiteView(APIView):
     def get(self, request: Request) -> Response:
         from world.magic.services.settling_preview import settling_rite_reading  # noqa: PLC0415
 
-        serializer = SettlingRiteReadQuerySerializer(
-            data=request.query_params, context={"request": request}
-        )
-        serializer.is_valid(raise_exception=True)
-        sheet = serializer.validated_data["sheet"]
+        sheet = named_sheet(request)
         items = ItemInstance.objects.filter(holder_character_sheet_id=sheet.pk).select_related(
             "template"
         )
@@ -3806,10 +3801,6 @@ class ThreadPerkViewSet(GenericViewSet):
             owner_id=query_character_sheet_id(self.request), retired_at__isnull=True
         ).select_related("owner__character", *THREAD_LABEL_RELATED)
 
-    def _actor(self, request: Request):
-        """The character the request names, as the actor of a perk action."""
-        return named_sheet(request).character
-
     @extend_schema(
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
         responses=forced_singular_serializer(ThreadPerkListSerializer),
@@ -3881,7 +3872,7 @@ class ThreadPerkViewSet(GenericViewSet):
         )
 
     def _dispatch(self, request: Request, action_class, success_status: int, **kwargs) -> Response:
-        result = action_class().run(actor=self._actor(request), **kwargs)
+        result = action_class().run(actor=named_sheet(request).character, **kwargs)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"detail": result.message, **result.data}, status=success_status)

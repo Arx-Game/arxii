@@ -11,6 +11,7 @@
  * POST /api/magic/rituals/perform/ via usePerformRitual in the rituals module.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
 import { fetchAllPages } from '@/lib/pagination';
@@ -107,15 +108,6 @@ export type Technique = components['schemas']['Technique'];
 
 function jsonHeaders(): HeadersInit {
   return { 'Content-Type': 'application/json' };
-}
-
-/**
- * `?character_sheet=<id>`: the character a request is ABOUT (the character sheet page can show
- * another of the player's characters than the one this tab plays). The character the tab
- * plays is never named by the request: `apiFetch` sends it as the `X-Character-ID` header.
- */
-function aboutSheet(url: string, characterSheetId: number): string {
-  return `${url}${url.includes('?') ? '&' : '?'}character_sheet=${characterSheetId}`;
 }
 
 // ---------------------------------------------------------------------------

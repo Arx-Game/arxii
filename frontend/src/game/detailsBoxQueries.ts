@@ -50,7 +50,7 @@ async function getKitWorn(): Promise<KitPersona> {
 export function useKitWorn(characterSheetId: number) {
   return useQuery({
     queryKey: detailsKeys.kitWorn(characterSheetId),
-    queryFn: () => getKitWorn,
+    queryFn: () => getKitWorn(),
     staleTime: 0,
   });
 }

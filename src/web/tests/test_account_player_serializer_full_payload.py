@@ -173,8 +173,9 @@ class AccountPayloadQueryCountTests(TestCase):
         # Each measurement uses a separate account to keep state isolated.
         account_one = AccountFactory()
         self._add_character(account=account_one, key="Bob")
-        # Who the account can act as is read off its own cached rows, once per process
-        # (``acting_entries``, #5593). Read it first, so the count below is the payload's.
+        # Who the account can act as (``acting_entries``, #5593) is read off rows cached on
+        # the account. Its first read per process costs one tenure lookup per character;
+        # read it here, so the count below is the payload's own.
         acting_entries(account_one)
         with CaptureQueriesContext(connection) as ctx_one:
             data_one = AccountPlayerSerializer(

@@ -16,7 +16,6 @@ from django.db import transaction
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
 
 from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
@@ -30,7 +29,7 @@ if TYPE_CHECKING:
     from world.magic.types.threads import ThreadResonanceOption
     from world.scenes.models import Interaction, Persona, Scene
 from web.api.mixins import acting_sheet
-from web.api.permissions import named_sheet, query_character_sheet_id
+from web.api.permissions import named_sheet
 from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
@@ -4603,28 +4602,7 @@ class SettlingRiteReadingSerializer(serializers.Serializer):
     check_name = serializers.CharField(allow_blank=True)
 
 
-class _OwnSheetSerializer(serializers.Serializer):
-    """Resolves a character sheet id the caller plays, else 404 (never another's)."""
-
-    def _own_sheet(self, sheet_id: int) -> CharacterSheet:
-        own = RosterEntry.objects.for_account(self.context["request"].user).character_ids()
-        sheet = CharacterSheet.objects.filter(pk=sheet_id, pk__in=own).first()
-        if sheet is None:
-            msg = "You have no such character."
-            raise NotFound(msg)
-        return sheet
-
-
-class SettlingRiteReadQuerySerializer(_OwnSheetSerializer):
-    """Query shape for GET /api/magic/settling-rite/."""
-
-    character_sheet = serializers.IntegerField()
-
-    def validate(self, attrs: dict) -> dict:
-        return {"sheet": self._own_sheet(attrs["character_sheet"])}
-
-
-class SettlingRitePerformSerializer(_OwnSheetSerializer):
+class SettlingRitePerformSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/settling-rite/.
 
     The character is named by ``?character_sheet=``, as on the read. ``validate`` resolves the
@@ -4637,7 +4615,7 @@ class SettlingRitePerformSerializer(_OwnSheetSerializer):
     )
 
     def validate(self, attrs: dict) -> dict:
-        sheet = self._own_sheet(query_character_sheet_id(self.context["request"]))
+        sheet = named_sheet(self.context["request"])
         wanted = list(dict.fromkeys(attrs["component_ids"]))
         held = {
             item.pk: item

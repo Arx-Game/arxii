@@ -1001,13 +1001,19 @@ class CovenantRankViewSetTests(CovenantsViewTestCase):
         client = APIClient()
         client.force_authenticate(user=account)
 
-        response = client.post(
-            "/api/covenants/ranks/",
-            {"covenant": self.cov.pk, "name": "Infiltrator", "tier": 5},
-            format="json",
-        )
+        body = {"covenant": self.cov.pk, "name": "Infiltrator", "tier": 5}
 
+        response = client.post("/api/covenants/ranks/", body, format="json")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # A tab that plays the manager says so in its header, and her rank counts.
+        as_manager = client.post(
+            "/api/covenants/ranks/",
+            body,
+            format="json",
+            headers={"X-Character-ID": str(manager_sheet.pk)},
+        )
+        self.assertEqual(as_manager.status_code, status.HTTP_201_CREATED)
 
     def test_non_manager_cannot_create_rank(self) -> None:
         """A member without can_manage_ranks is denied with 403."""

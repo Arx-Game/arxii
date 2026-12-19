@@ -26,6 +26,11 @@ vi.mock('../queries', () => ({
   useBribeMutation: vi.fn(),
 }));
 
+// The tab plays the character whose sheet is shown (sheet 7), so her case and acts show.
+vi.mock('@/roster/useBrowsingIdentity', () => ({
+  useBrowsingIdentity: () => ({ entryId: 3, name: 'Kestrel', entry: { id: 3, character_id: 7 } }),
+}));
+
 import * as justiceQueries from '../queries';
 
 const baseCase: MyCase = {

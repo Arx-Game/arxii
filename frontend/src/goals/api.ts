@@ -7,6 +7,7 @@
  * 4xx `{detail}` and is thrown as an `ApiError` whose message is the server's sentence.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
 import type {
@@ -17,13 +18,8 @@ import type {
   MyGoalsResponse,
 } from './types';
 
-function withSheet(path: string, characterId: number): string {
-  const separator = path.includes('?') ? '&' : '?';
-  return `${path}${separator}character_sheet=${characterId}`;
-}
-
 export async function fetchMyGoals(characterId: number): Promise<MyGoalsResponse> {
-  const res = await apiFetch(withSheet('/api/goals/my-goals/', characterId));
+  const res = await apiFetch(aboutSheet('/api/goals/my-goals/', characterId));
   if (!res.ok) await readErrorDetail(res, 'Failed to load goals');
   return res.json() as Promise<MyGoalsResponse>;
 }
@@ -33,7 +29,7 @@ export async function updateMyGoals(
   characterId: number,
   goals: GoalInput[]
 ): Promise<MyGoalsResponse> {
-  const res = await apiFetch(withSheet('/api/goals/my-goals/update/', characterId), {
+  const res = await apiFetch(aboutSheet('/api/goals/my-goals/update/', characterId), {
     method: 'POST',
     body: JSON.stringify({ goals }),
   });
@@ -46,7 +42,7 @@ export async function completeGoal(
   characterId: number,
   goalId: number
 ): Promise<CompleteGoalResponse> {
-  const res = await apiFetch(withSheet(`/api/goals/my-goals/${goalId}/complete/`, characterId), {
+  const res = await apiFetch(aboutSheet(`/api/goals/my-goals/${goalId}/complete/`, characterId), {
     method: 'POST',
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to complete the goal');
@@ -62,7 +58,7 @@ export async function fetchGoalJournals(
   goalId?: number
 ): Promise<GoalJournalEntry[]> {
   const suffix = goalId != null ? `?goal=${goalId}` : '';
-  const res = await apiFetch(withSheet(`/api/goals/journals/${suffix}`, characterId));
+  const res = await apiFetch(aboutSheet(`/api/goals/journals/${suffix}`, characterId));
   if (!res.ok) await readErrorDetail(res, 'Failed to load journal entries');
   return res.json() as Promise<GoalJournalEntry[]>;
 }
@@ -71,7 +67,7 @@ export async function createGoalJournalEntry(
   characterId: number,
   body: CreateGoalJournalRequest
 ): Promise<GoalJournalEntry> {
-  const res = await apiFetch(withSheet('/api/goals/journals/', characterId), {
+  const res = await apiFetch(aboutSheet('/api/goals/journals/', characterId), {
     method: 'POST',
     body: JSON.stringify(body),
   });

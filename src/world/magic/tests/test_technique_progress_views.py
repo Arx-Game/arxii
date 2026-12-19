@@ -83,16 +83,12 @@ def _actor_user(character, *, available_characters=None):
         ).exists():
             other_entry = RosterEntryFactory(character_sheet=other.sheet_data)
             RosterTenureFactory(player_data=tenure.player_data, roster_entry=other_entry)
-    account.get_available_characters = lambda: owned
     return account
 
 
 def _no_puppet_user(*, available_characters=None):
     """Return a real account with no selected character."""
-    account = AccountFactory()
-    owned = available_characters or []
-    account.get_available_characters = lambda: owned
-    return account
+    return AccountFactory()
 
 
 class TechniqueProgressViewSetTestBase(TestCase):

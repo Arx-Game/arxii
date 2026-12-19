@@ -19,7 +19,7 @@ from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 from rest_framework.response import Response
 
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
@@ -80,11 +80,17 @@ class TwoTabsTwoCharactersJourney(JourneyCase):
 
     def test_a_header_for_a_character_the_account_does_not_play_is_refused(self) -> None:
         unknown_pk = self.stranger_pk + 100_000
-        for character_id in (self.stranger_pk, unknown_pk, "\u00b2"):
+        for character_id in (self.stranger_pk, unknown_pk, "\u00b2", "abc"):
             with self.subTest(character_id=character_id):
                 response = self.ships_as(character_id)
                 self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
                 self.assertEqual(response.data["detail"], SelectionError.user_message)
+
+    def test_an_account_that_plays_nobody_gets_an_empty_list(self) -> None:
+        """A new account has no character to act as: list pages load and are empty."""
+        response = self.api(AccountFactory()).get(SHIPS_URL)
+
+        self.assertEqual(self.listed(response), [])
 
     def test_a_released_dead_character_is_neither_offered_nor_accepted(self) -> None:
         """Marlow dies and is released. The account stops being offered her, so no tab sends
@@ -103,3 +109,16 @@ class TwoTabsTwoCharactersJourney(JourneyCase):
         refused = self.ships_as(self.marlow_pk)
         self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(refused.data["detail"], SelectionError.user_message)
+
+    def test_a_tab_with_no_identity_acts_as_nobody_once_the_saved_character_is_released(
+        self,
+    ) -> None:
+        """The saved selection is Kestrel. She dies and is released, so a tab that names
+        nobody has no character to act as: its list is empty, never a refusal."""
+        kestrel_sheet = CharacterSheet.objects.get(pk=self.kestrel_pk)
+        vitals = CharacterVitalsFactory(character_sheet=kestrel_sheet)
+        vitals.life_state = CharacterLifeState.DEAD
+        vitals.retired_at = timezone.now()
+        vitals.save(update_fields=["life_state", "retired_at"])
+
+        self.assertEqual(self.listed(self.ships_as(None)), [])

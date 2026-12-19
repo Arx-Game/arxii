@@ -5,8 +5,8 @@ Exercises each `@action` the way the web frontend hits it:
   • failure → 400 ``{"detail": <user_message>}``
   • no-puppet → 400 ``{"detail": "No active character."}``
 
-Uses ``force_authenticate`` + a ``SimpleNamespace`` puppet-bearing user mirroring
-``world/relationships/tests/test_update_viewset.py``.  Business logic is mocked via
+Signs in a real account that plays the character (a tenure and a saved selection), so the
+view reads its acting character as it does for a browser.  Business logic is mocked via
 the Action class — those paths are exercised by ``test_sanctum_*.py`` and
 ``test_actions_sanctum*.py``.
 """

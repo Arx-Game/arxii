@@ -412,7 +412,6 @@ describe('AnimaRitualEditDialog', () => {
     await userEvent.click(setButton);
 
     expect(mockSetUp).toHaveBeenCalledWith({
-      character_sheet_id: 12,
       primal_resonance_id: 2,
       outward_resonance_id: 4,
     });
@@ -471,7 +470,7 @@ describe('AnimaRitualEditDialog', () => {
     await userEvent.click(attuneButton);
 
     expect(mockAttune).toHaveBeenCalledWith(
-      { character_sheet_id: 12, primal_resonance_id: 2, outward_resonance_id: 3 },
+      { primal_resonance_id: 2, outward_resonance_id: 3 },
       expect.any(Object)
     );
   });
@@ -541,7 +540,7 @@ describe('AnimaRitualEditDialog', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mercy' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Attune' }));
     expect(mockAttune).toHaveBeenCalledWith(
-      { character_sheet_id: 12, primal_resonance_id: 1, outward_resonance_id: 4 },
+      { primal_resonance_id: 1, outward_resonance_id: 4 },
       expect.any(Object)
     );
 

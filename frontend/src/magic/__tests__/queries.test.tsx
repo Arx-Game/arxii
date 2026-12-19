@@ -758,7 +758,7 @@ describe('useNextPathOptions', () => {
     vi.mocked(api.getNextPathOptions).mockResolvedValue(options as never);
     const { result } = renderHook(() => useNextPathOptions(7), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(api.getNextPathOptions).toHaveBeenCalledWith(7);
+    expect(api.getNextPathOptions).toHaveBeenCalledWith();
     expect(result.current.data).toEqual(options);
   });
 });

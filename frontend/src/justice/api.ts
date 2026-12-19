@@ -6,6 +6,7 @@
  * tiers, never raw heat numbers.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
 import type { components } from '@/generated/api';
@@ -26,7 +27,7 @@ interface PaginatedHeat {
  * (`ReputationTab`, `CrimeTab`).
  */
 export async function fetchPersonaHeat(characterSheetId: number): Promise<PersonaHeatRow[]> {
-  const res = await apiFetch(`/api/justice/heat/?character_sheet=${characterSheetId}`);
+  const res = await apiFetch(aboutSheet('/api/justice/heat/', characterSheetId));
   if (!res.ok) throw new Error('Failed to load crime records');
   const data = (await res.json()) as PaginatedHeat | PersonaHeatRow[];
   return Array.isArray(data) ? data : data.results;

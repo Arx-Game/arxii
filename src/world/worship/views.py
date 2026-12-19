@@ -75,7 +75,7 @@ class WorshippedBeingViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         )
         from world.worship.types import InvocationPicker  # noqa: PLC0415
 
-        sheet = self.acting_sheet()
+        sheet = self.selected_sheet()
         character = sheet.character
         # The cards read the scene the invocation would roll in: the one where she stands.
         scene = get_active_scene(character.location)
@@ -94,7 +94,7 @@ class WorshippedBeingViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         Pledge yourself controls."""
         from world.worship.pledge_services import holy_sites_here  # noqa: PLC0415
 
-        sheet = self.acting_sheet()
+        sheet = self.selected_sheet()
         return Response(HolySiteSerializer(holy_sites_here(sheet), many=True).data)
 
     @extend_schema(
@@ -119,7 +119,7 @@ class WorshippedBeingViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         sheet = _named_or_acting_sheet(self)
         return Response(ServiceTermsSerializer(service_terms(sheet, being)).data)
 
-    def acting_sheet(self):
+    def selected_sheet(self):
         """The character sheet this tab acts as, or a 400 asking to select one."""
         persona = self.acting_persona
         if persona is None:
@@ -135,7 +135,7 @@ def _named_or_acting_sheet(view: "WorshippedBeingViewSet"):
     request = view.request
     raw = request.query_params.get("character_sheet")
     if raw in (None, ""):
-        return view.acting_sheet()
+        return view.selected_sheet()
     try:
         sheet_id = int(raw)
     except (TypeError, ValueError) as exc:

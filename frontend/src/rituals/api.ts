@@ -10,6 +10,7 @@
  * Uses apiFetch from @/evennia_replacements/api.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail, throwApiError } from '@/lib/errors';
 import type {
@@ -226,7 +227,7 @@ export async function getRitual(id: number): Promise<Ritual> {
  */
 export async function performRitual(body: PerformRitualRequest): Promise<PerformRitualResponse> {
   const { character_sheet_id: characterSheetId, ...rest } = body;
-  const res = await apiFetch(`${RITUALS_URL}/perform/?character_sheet=${characterSheetId}`, {
+  const res = await apiFetch(aboutSheet(`${RITUALS_URL}/perform/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(rest),
