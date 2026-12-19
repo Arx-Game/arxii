@@ -685,7 +685,7 @@ request resolved with no effect and no payment.
 
 *The ritual's check follows the edit (#5222).* The ritual rolls the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The Anima Check is now only this: the stat and skill of the anima ritual's own roll. No magic check reads it (#5394). `validate_anima_check_picks` refuses a Magic-category skill because the ritual's roll adds the Magic skills staff mapped to `MagicActivity.ANIMA_RITUAL` as terms of its own.
 
-*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character defines her ritual after creation, during the onboarding step of #5210 ([ABSENT] today). Until then every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the picks endpoint answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
+*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, from her own sheet's Magic tab, free and once (#5210; the Academy step that will lead her there is #5603). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
@@ -760,9 +760,17 @@ setup is the only way to set empty picks) and when nothing changes, spends actio
 check, never refuses for lack of anima (a shortfall becomes Soulfray, as every other spend of anima
 does), and a failed roll spends the costs and keeps the old picks. A refusal spends nothing, and a
 failure after the first spend rolls back the database and puts the cached rows back.
-`GET /api/magic/anima-ritual/resonances/?character_sheet_id=` lists the choices and the costs, and
-`POST /api/magic/anima-ritual/set-up/` is the free setup (`AnimaRitualSetupViewSet`, a ViewSet of its own
-so a player can write nothing else). Web: the Rituals page's `AnimaRitualEditDialog`,
+`GET /api/magic/anima-ritual/resonances/?character_sheet_id=` lists the choices and the costs (with
+empty picks before a ritual exists), `POST /api/magic/anima-ritual/set-up/` is the free setup, and
+`POST /api/magic/anima-ritual/define/` creates a first ritual (#5210): name, description, stat, skill
+and optional picks, through `define_anima_ritual`, which refuses a second ritual with "This character
+already has an anima ritual. Edit it from the sheet." (`AnimaRitualDefineError`), a Magic skill or a
+non-statistic (`AnimaCheckChangeError`) and an unheld or wrong-affinity pick (`AnimaRitualPickError`),
+and replies 201 `{id, name}`; a character the requester does not play is a 404. All three live on
+`AnimaRitualSetupViewSet`, a ViewSet of its own so a player can write nothing else. The sheet's
+Magic tab shows "Create anima ritual" to the owner of a character with no ritual, which opens
+`AnimaRitualEditDialog` with `ritual={null}`. Journey:
+`src/integration_tests/test_creating_the_anima_ritual_journeys.py`; property `OneFirstRitual`. Web: the Rituals page's `AnimaRitualEditDialog`,
 `AnimaRitualAttuneDialog` and `AnimaRitualPillPicker`. Journeys:
 `src/integration_tests/test_performing_the_anima_ritual_journeys.py`,
 `test_anima_ritual_partner_journeys.py`, `test_attuning_the_anima_ritual_journeys.py`; properties in

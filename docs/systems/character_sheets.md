@@ -437,8 +437,8 @@ not set the Path's, and never opens the magic section by itself, because a chara
 magic holds a Path too. `SpellbookTab.tsx` shows it as one "Magic check" line, "Stamina +
 Manifestation". A technique that names its own skill, or a Gift with its own style, rolls that
 skill in its place, so the line states the Path's rule and not every technique's roll.
-`anima_ritual` in the same section is null until the character defines her ritual, which
-happens after creation (#5210); the waiting sheet builds the same `magic_check` from the
+`anima_ritual` in the same section is null until the character creates her ritual, which
+she does after creation from this tab's "Create anima ritual" button (#5210); the waiting sheet builds the same `magic_check` from the
 draft's Path.
 
 ## The Bonuses band (#5206)
