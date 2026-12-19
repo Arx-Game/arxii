@@ -48,6 +48,8 @@ def default_rows(request: HttpRequest) -> HttpResponse:
                 change_message="Created as a missing default row (#5607)",
             )
             messages.success(request, _created_message(created.per_group))
+        elif created.refused or created.blocked:
+            messages.warning(request, "No row was created.")
         else:
             messages.warning(request, "Every default row exists.")
         for refused in created.refused:

@@ -29,7 +29,7 @@ from decimal import Decimal
 from django.contrib.admin.models import ADDITION, LogEntry
 from django.contrib.auth import get_user_model
 from django.db import models
-from django.test import Client, TestCase
+from django.test import Client, TestCase, tag
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
@@ -177,6 +177,20 @@ class CreateTheMissingDefaultRows(BeforeAnyPress):
         self.assertFalse(FuryDegreeShare.objects.filter(outcome_tier__name="Success"))
         self.assertEqual(FuryDegreeShare.objects.get(outcome_tier=partial).intensity_percent, 120)
         self.assertTrue(KindledDeedAward.objects.filter(outcome_tier__name="Success"))
+
+    @tag("regression")
+    def test_a_press_that_creates_nothing_because_a_row_is_refused_says_so(self) -> None:
+        """Regression for #5607: a press that made no row, with a row still refused, said
+        "Every default row exists." beside its "Not created" line."""
+        partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
+        FuryDegreeShareFactory(outcome_tier=partial, intensity_percent=120)
+        self.press()
+
+        again = self.press(follow=True)
+
+        self.assertContains(again, "A better outcome must buy at least as much")
+        self.assertContains(again, "No row was created.")
+        self.assertNotContains(again, "Every default row exists.")
 
 
 class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
