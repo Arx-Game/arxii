@@ -45,6 +45,24 @@
     {% endif %}
     {% if app_list %}
         {% comment %}
+            The short page list (#5600): every page is drawn and the ones not in use are
+            hidden by arx_admin.css, so the search box finds them. "All pages" draws the
+            list without that rule, as a plain link, so it works with scripting off.
+        {% endcomment %}
+        {% if is_front_page %}
+        <div id="page-list-tools">
+            <input type="search" id="page-search" placeholder="Find a page" aria-label="Find a page">
+            {% if some_pages_hidden %}
+                {% if show_all_pages %}
+                <a href="{% url 'admin:index' %}" id="page-list-toggle">Pages I use</a>
+                {% else %}
+                <a href="?all=1" id="page-list-toggle">All pages</a>
+                {% endif %}
+            {% endif %}
+        </div>
+        {% endif %}
+        <div id="page-list"{% if is_front_page and some_pages_hidden and not show_all_pages %} class="only-in-use"{% endif %}>
+        {% comment %}
             Grouped by the group's key, not its heading: the key is one word, so it is
             a valid element id and a stable name for the remembered collapse state.
         {% endcomment %}
@@ -73,7 +91,7 @@
                                     <a href="{{ app.app_url }}" class="section" title="{% blocktranslate with name=app.name %}Models in the {{ name }} application{% endblocktranslate %}">{{ app.name }}</a>
                                 </caption>
                                 {% for model in app.models %}
-                                    <tr class="model-{{ model.object_name|lower }}">
+                                    <tr class="model-{{ model.object_name|lower }} page-row{% if model.in_use %} page-in-use{% endif %}">
                                         <td class="export-checkbox-cell">
                                             <input type="checkbox"
                                                    class="export-checkbox"
@@ -112,6 +130,7 @@
                 </div>
             </div>
         {% endfor %}
+        </div>
     {% else %}
         <p>{% translate "You don't have permission to view or edit anything." %}</p>
     {% endif %}

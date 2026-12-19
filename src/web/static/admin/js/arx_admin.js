@@ -184,10 +184,10 @@ document.addEventListener('DOMContentLoaded', function() {
         pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
         if (pinned) {
             pinBtn.classList.add('pinned');
-            textEl.textContent = 'Unpin from Recent';
+            textEl.textContent = 'Unpin';
         } else {
             pinBtn.classList.remove('pinned');
-            textEl.textContent = 'Pin to Recent';
+            textEl.textContent = 'Pin';
         }
     }
 });
@@ -232,4 +232,44 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
         });
     });
+});
+
+// The short page list (#5600). The front page and the sidebar hide the pages not in
+// use; typing in a search box searches every page.
+document.addEventListener('DOMContentLoaded', function() {
+    'use strict';
+
+    // Front page: its own search box, over the rows of every group.
+    const pageSearch = document.getElementById('page-search');
+    const pageList = document.getElementById('page-list');
+    if (pageSearch && pageList) {
+        const rows = Array.from(pageList.querySelectorAll('tr.page-row')).map(function(row) {
+            const name = row.querySelector('th');
+            return { row: row, name: name ? name.textContent.trim().toLowerCase() : '' };
+        });
+        const search = function() {
+            const text = pageSearch.value.trim().toLowerCase();
+            pageList.classList.toggle('searching', text !== '');
+            rows.forEach(function(entry) {
+                entry.row.classList.toggle('page-found', text !== '' && entry.name.includes(text));
+            });
+        };
+        pageSearch.addEventListener('input', search);
+        search();
+    }
+
+    // Sidebar: Django's filter box hides the rows that do not match. While it holds
+    // text, the short list steps aside so a match among the hidden pages shows.
+    const navFilter = document.getElementById('nav-filter');
+    const navSidebar = document.getElementById('nav-sidebar');
+    if (navFilter && navSidebar) {
+        const sync = function() {
+            // Not trimmed: Django's filter treats a lone space as text to match.
+            navSidebar.classList.toggle('only-in-use', navFilter.value === '');
+        };
+        navFilter.addEventListener('input', sync);
+        navFilter.addEventListener('change', sync);
+        navFilter.addEventListener('keyup', sync);
+        sync();
+    }
 });
