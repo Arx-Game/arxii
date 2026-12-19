@@ -9,28 +9,20 @@ from rest_framework import serializers
 from world.roster.models import RosterEntry
 from world.scenes.models import Friendship, Persona
 
-_NOT_YOUR_CHARACTER = "You can only friend as one of your own characters."
-
 
 class FriendshipCreateSerializer(serializers.Serializer):
-    """Add a friend: the friending character, and either a face or a roster character.
+    """Add a friend: either a face or a roster character. The friending character is the one
+    the request acts as (``ActingPersonaMixin``), so the request does not name it.
 
-    ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
-    ``friend_persona`` is a face the player was shown (#5403).
+    ``friend`` is a ``RosterEntry`` pk and names that character's own face. ``friend_persona``
+    is a face the player was shown (#5403).
     """
 
-    viewer = serializers.PrimaryKeyRelatedField(queryset=RosterEntry.objects.all())
     friend = serializers.PrimaryKeyRelatedField(queryset=RosterEntry.objects.all(), required=False)
     friend_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
     )
     all_characters = serializers.BooleanField(default=False)
-
-    def validate_viewer(self, value: RosterEntry) -> RosterEntry:
-        owned = RosterEntry.objects.for_account(self.context["request"].user).filter(pk=value.pk)
-        if not owned.exists():
-            raise serializers.ValidationError(_NOT_YOUR_CHARACTER)
-        return value
 
     def validate(self, attrs: dict) -> dict:
         if attrs.get("friend") is None and attrs.get("friend_persona") is None:

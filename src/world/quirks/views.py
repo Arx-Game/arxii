@@ -12,9 +12,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from web.api.permissions import MayPlayCatalogSheet, named_sheet, query_character_sheet_id
 from world.goals.models import GoalJournal
-from world.goals.views import named_sheet
 from world.quirks.filters import QuirkFilterSet, QuirkJournalFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
 from world.quirks.readers import records_staff_may_read

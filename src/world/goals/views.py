@@ -2,7 +2,6 @@
 
 from typing import Any
 
-from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
@@ -11,7 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from web.api.permissions import MayPlayCatalogSheet, named_sheet
 from world.character_sheets.models import CharacterSheet
 from world.goals.constants import GoalStatus
 from world.goals.filters import GoalJournalFilterSet, PublicGoalJournalFilterSet
@@ -25,15 +24,6 @@ from world.goals.serializers import (
 )
 from world.goals.services import get_goal_point_rules
 from world.secrets.entry_visibility import rumor_levels
-
-
-def named_sheet(request: Request) -> CharacterSheet:
-    """The character sheet the ``character_sheet`` query parameter names.
-
-    ``MayPlayCatalogSheet`` has already checked the requester may play it (staff pass), so a
-    sheet that does not exist is the only refusal left: a 404.
-    """
-    return get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
 
 
 def goals_payload(sheet: CharacterSheet) -> dict[str, Any]:

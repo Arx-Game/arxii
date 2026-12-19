@@ -50,11 +50,11 @@ export function apiFetch(url: string, options: RequestInit = {}): Promise<Respon
     headers.set('X-CSRFToken', getCSRFToken());
   }
   // This tab's character (#5593, ADR-0302). The server reads it in one place,
-  // `ActingPersonaMixin.acting_persona`, and checks the account plays it.
-  // A caller that still names a character itself keeps its own value until
-  // it moves onto the tab's (the sheet panels of another of the player's characters).
+  // `ActingPersonaMixin.acting_persona`, and checks the account plays it. No caller
+  // sets this header: a page about another of the player's characters names that
+  // character with `?character_sheet=`.
   const identity = readTabIdentity();
-  if (identity !== null && !headers.has('X-Character-ID')) {
+  if (identity !== null) {
     headers.set('X-Character-ID', String(identity.characterId));
   }
 

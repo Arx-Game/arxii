@@ -15,11 +15,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from actions.definitions.technique_training import TrainTechniqueAction
-from web.api.permissions import MayPlayCatalogSheet
+from web.api.permissions import MayPlayCatalogSheet, named_sheet
 from world.game_clock.week_services import get_current_game_week
 from world.magic.models import TechniqueProgress, TechniqueProgressWeekly
 from world.magic.serializers import TechniqueProgressSerializer, TrainTechniqueRequestSerializer
-from world.magic.services.auth import named_sheet
 from world.magic.services.gift_acquisition import get_gift_acquisition_config
 
 #: Error detail when the ``<id>`` path segment on the ``train`` action isn't a

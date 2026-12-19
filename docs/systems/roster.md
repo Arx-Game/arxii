@@ -574,14 +574,15 @@ The board and journal feeds did that until #5585.
   `Account.puppet_object` also calls, so puppeting records the selection and login
   puppets it (#3812, ADR-0294; the guarantee runs one way). Response
   mirrors the `/api/user/` payload fragment (`selected_entry_id` + `selected_entry`).
-  **Reads take an explicit id (#3479, ADR-0302):** the player-scoped read sites
-  (`missions` journal/invites/opportunities/beats, `npc_services` interaction
-  start/resolve/end, `weather` conditions) accept an optional `entry_id` (query
-  param on GET, body field on POST) resolved by
-  `selection.character_for_request(request, entry_id=...)`: it must be one of the
-  caller's own current entries (the `set_selected_entry` population; a foreign id is
-  a uniform `PermissionDenied`) and wins over the column; `None` falls back to
-  `selected_character()`. The column is the default, not the only identity.
+  **Every web request names its character in one header (#5593, ADR-5593):** the
+  frontend's request function (`apiFetch`) sends the tab's character as
+  `X-Character-ID`, and a view reads `self.acting_persona`
+  (`ActingPersonaMixin`, `src/web/api/mixins.py`). The character must be one the
+  account can control now (`Account.get_available_roster_entries`; anything else is
+  a uniform `PermissionDenied`) and wins over the column; no header falls back to
+  `selected_character()`. The column is the default, not the only identity. A
+  character a page is about (the sheet page showing another of the player's
+  characters) is named by `?character_sheet=` and guarded by `MayPlayCatalogSheet`.
 
 **Filters:** `RosterEntryFilterSet` via DjangoFilterBackend — `gender`, `char_class`, `name`,
 `roster`, and `realm` (#3725: a realm slug, matched on the sheet's true profile

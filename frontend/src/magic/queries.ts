@@ -1005,7 +1005,7 @@ export function useClearPathIntent() {
 export function useNextPathOptions(characterId: number) {
   return useQuery({
     queryKey: magicKeys.pathOptions(characterId),
-    queryFn: () => api.getNextPathOptions(characterId),
+    queryFn: () => api.getNextPathOptions(),
     enabled: characterId > 0,
   });
 }

@@ -379,11 +379,12 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
   and `sessions` stay the live-session fields (ADR-0247's redirect untouched). The
   Hall picker writes the tab identity and the column; in-game switches write the tab
   identity always and the column only when they open a socket, just before the
-  connect (login puppets the column, ADR-0294). Backend: `missions`, `npc_services`
-  and `weather` reads take an explicit `entry_id` through the new
-  `selection.character_for_request` (own entries only, `PermissionDenied` for a
-  foreign id, `None` falls back to `selected_character()`); `weather/views.py`'s
-  hand-rolled selection copy folded into it. Telnet is untouched and independent by
+  connect (login puppets the column, ADR-0294). Backend, as first built: `missions`,
+  `npc_services` and `weather` reads took an explicit `entry_id`. Since #5593
+  (ADR-5593) every web view reads `ActingPersonaMixin.acting_persona` instead: the
+  frontend's request function sends the tab's character as the `X-Character-ID`
+  header on every request, the account must be able to control it now (403
+  otherwise), and no header falls back to `selected_character()`. Telnet is untouched and independent by
   design (stated at the top of `selection.py`).
 - **Game entry repairs (#3818, 2026-09-13):** three things Apostate hit on the first
   production login after #3813. (1) A character with no location, no

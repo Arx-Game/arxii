@@ -29,7 +29,8 @@ if TYPE_CHECKING:
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
     from world.scenes.models import Interaction, Persona, Scene
-from web.api.permissions import query_character_sheet_id
+from web.api.mixins import acting_sheet
+from web.api.permissions import named_sheet, query_character_sheet_id
 from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
@@ -103,7 +104,6 @@ from world.magic.services.alterations import (
     worn_scar_sight_text,
     worn_scar_spot,
 )
-from world.magic.services.auth import acting_sheet, named_sheet
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.magic.types.training import AcceptedTeachingOffer

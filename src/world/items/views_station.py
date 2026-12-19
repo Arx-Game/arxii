@@ -18,7 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.definitions.room_features import RepairLabStationAction, StartRoomFeatureProjectAction
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet
 from world.items.crafting.models import LabStationDetails
 from world.items.filters import LabStationFilter
 from world.items.serializers_station import (
@@ -28,7 +28,7 @@ from world.items.serializers_station import (
     LabStationRepairSerializer,
     RoomFeatureProjectStartResultSerializer,
 )
-from world.items.views import ItemTemplatePagination, acting_sheet
+from world.items.views import ItemTemplatePagination
 from world.room_features.seeds import ensure_lab_kind
 
 

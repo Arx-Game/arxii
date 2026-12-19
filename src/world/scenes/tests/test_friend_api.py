@@ -16,15 +16,16 @@ class FriendApiTests(APITestCase):
         self.my_tenure = RosterTenureFactory(player_data=self.player)
         self.target_tenure = RosterTenureFactory()
         self.client.force_authenticate(user=self.account)
+        # The tab plays my character; the friending character is never a request field.
+        self.client.credentials(
+            HTTP_X_CHARACTER_ID=str(self.my_tenure.roster_entry.character_sheet_id)
+        )
 
     def test_create_lists_and_delete(self) -> None:
         # Add.
         res = self.client.post(
             reverse("friend-list"),
-            {
-                "viewer": self.my_tenure.roster_entry.pk,
-                "friend": self.target_tenure.roster_entry.pk,
-            },
+            {"friend": self.target_tenure.roster_entry.pk},
             format="json",
         )
         self.assertEqual(res.status_code, 201)
@@ -41,12 +42,16 @@ class FriendApiTests(APITestCase):
 
     def test_cannot_friend_as_someone_elses_character(self) -> None:
         other_tenure = RosterTenureFactory()  # not owned by self.account
+        self.client.credentials(
+            HTTP_X_CHARACTER_ID=str(other_tenure.roster_entry.character_sheet_id)
+        )
         res = self.client.post(
             reverse("friend-list"),
-            {"viewer": other_tenure.roster_entry.pk, "friend": self.target_tenure.roster_entry.pk},
+            {"friend": self.target_tenure.roster_entry.pk},
             format="json",
         )
-        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(Friendship.objects.exists())
 
     def test_list_excludes_other_players_friendships(self) -> None:
         # Another player's friendship must not appear in my list.
@@ -62,10 +67,7 @@ class FriendApiTests(APITestCase):
 
         res = self.client.post(
             reverse("friend-list"),
-            {
-                "viewer": self.my_tenure.roster_entry.pk,
-                "friend": self.target_tenure.roster_entry.pk,
-            },
+            {"friend": self.target_tenure.roster_entry.pk},
             format="json",
         )
         self.assertEqual(res.status_code, 400)
@@ -77,11 +79,7 @@ class FriendApiTests(APITestCase):
 
         res = self.client.post(
             reverse("friend-list"),
-            {
-                "viewer": self.my_tenure.roster_entry.pk,
-                "friend": self.target_tenure.roster_entry.pk,
-                "all_characters": True,
-            },
+            {"friend": self.target_tenure.roster_entry.pk, "all_characters": True},
             format="json",
         )
         self.assertEqual(res.status_code, 400)

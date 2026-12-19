@@ -179,7 +179,7 @@ def _resonance_kwargs(serializer: Serializer) -> dict[str, int]:
     return {"resonance_id": resonance_id} if resonance_id is not None else {}
 
 
-class DuelChallengeViewSet(ReadOnlyModelViewSet):
+class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """Read-only inbox of the requesting player's PENDING duel challenges (#1180).
 
     Lists every PENDING ``DuelChallenge`` where the caller plays either the

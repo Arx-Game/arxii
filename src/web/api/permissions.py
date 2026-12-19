@@ -1,11 +1,14 @@
 """Shared API permission classes."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from rest_framework import permissions
 from rest_framework.exceptions import NotFound, ParseError
 from rest_framework.request import Request
 from rest_framework.views import APIView
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
 
 
 class IsCharacterOwner(permissions.BasePermission):
@@ -59,6 +62,20 @@ def query_character_sheet_id(request: Request) -> int:
         msg = "character_sheet is required."
         raise ParseError(msg)
     return int(raw)
+
+
+def named_sheet(request: Request) -> "CharacterSheet":
+    """The character sheet the request is about: the row ``?character_sheet=<id>`` names.
+
+    The view lists ``MayPlayCatalogSheet``, which has already refused a malformed id (400)
+    and a character the requester may not play (404), so a sheet that does not exist is the
+    only refusal left: a 404.
+    """
+    from django.shortcuts import get_object_or_404  # noqa: PLC0415
+
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    return get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
 
 
 class MayPlayCatalogSheet(permissions.BasePermission):

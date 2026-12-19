@@ -41,8 +41,8 @@ from actions.definitions.thread_perks import (
     RenameThreadPerkAction,
     ShowThreadPerkAction,
 )
-from web.api.mixins import ActingPersonaMixin
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from web.api.mixins import ActingPersonaMixin, acting_sheet
+from web.api.permissions import MayPlayCatalogSheet, named_sheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
@@ -233,7 +233,6 @@ from world.magic.services import (
     preview_resonance_pull,
 )
 from world.magic.services.alterations import editable_scars, scar_looks_for
-from world.magic.services.auth import acting_sheet, named_sheet
 from world.magic.services.gain import (
     accept_pose_proposal,
     change_pose_endorsement,

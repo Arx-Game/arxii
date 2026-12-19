@@ -20,7 +20,7 @@ from actions.definitions.motif_style import (
     ListMotifStylesAction,
     UnbindMotifStyleAction,
 )
-from web.api.permissions import MayPlayCatalogSheet
+from web.api.permissions import MayPlayCatalogSheet, named_sheet
 from world.items.models import Style
 from world.magic.models import Facet, Resonance
 from world.magic.serializers_motif_style import (
@@ -28,7 +28,6 @@ from world.magic.serializers_motif_style import (
     MotifStyleBindSerializer,
     MotifStyleUnbindSerializer,
 )
-from world.magic.services.auth import named_sheet
 
 #: Error detail when the given style_id doesn't resolve to a catalog row.
 STYLE_NOT_FOUND_DETAIL = "No such style."

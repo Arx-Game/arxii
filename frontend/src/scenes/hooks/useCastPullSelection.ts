@@ -135,7 +135,6 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
     if (!castOpen || characterId === null) return null;
     if (!social && !selectedTechnique) return null;
     return {
-      character_sheet_id: characterId,
       ...(selectedTechnique ? { technique_id: selectedTechnique.id } : {}),
       target_persona_id: castTargetPersonaId,
       scene_id: Number(sceneId),

@@ -2845,17 +2845,6 @@ class ProposeLethalDuelSerializer(serializers.Serializer):
     threat_pool_id = serializers.IntegerField(min_value=1)
 
 
-class JoinEncounterSerializer(serializers.Serializer):
-    """Write serializer for a player self-joining an encounter.
-
-    Requires explicit ``character_sheet_id`` — never auto-selects which
-    of the user's characters joins. The view validates that the chosen
-    sheet belongs to one of the user's active tenures.
-    """
-
-    character_sheet_id = serializers.IntegerField(min_value=1)
-
-
 class CoverSerializer(serializers.Serializer):
     """Write serializer for declaring a covering maneuver.
 

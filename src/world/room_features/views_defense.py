@@ -21,9 +21,8 @@ from actions.definitions.room_features import (
     FundRoomWardAction,
     StartDefenseInstallationAction,
 )
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import NO_ACTING_CHARACTER, ActingPersonaMixin
 from world.items.views import ItemTemplatePagination
-from world.magic.services.auth import _ERR_NO_ACTIVE_SHEET
 from world.room_features.filters import ExitBarsFilter, RoomAlarmFilter, RoomWardFilter
 from world.room_features.models import ExitBarsDetails, RoomAlarmDetails, RoomWardDetails
 from world.room_features.serializers_defense import (
@@ -91,7 +90,7 @@ class DefenseInstallViewSet(ActingPersonaMixin, viewsets.ViewSet):
     def _resolve_actor(self):
         persona = self.acting_persona
         if persona is None:
-            raise PermissionDenied(_ERR_NO_ACTIVE_SHEET)
+            raise PermissionDenied(NO_ACTING_CHARACTER)
         return persona.character_sheet.character
 
     def _dispatch_install_or_upgrade(self, request: Request) -> Response:

@@ -13,13 +13,11 @@ export async function listFriends(): Promise<PaginatedFriendshipList> {
 }
 
 export interface AddFriendPayload {
-  /** Your friending character (a RosterEntry pk). */
-  viewer: number;
   /** The character to friend (a RosterEntry pk): that character's own face. */
   friend?: number;
   /** The face to friend (a persona pk), as a scene or a card showed it (#5403). */
   friendPersona?: number;
-  /** Friend them from ALL your characters (fan-out) rather than just `viewer`. */
+  /** Friend them from ALL your characters, not only the one this tab plays. */
   allCharacters?: boolean;
 }
 
@@ -28,7 +26,6 @@ export async function addFriend(payload: AddFriendPayload): Promise<void> {
   const res = await apiFetch('/api/friends/', {
     method: 'POST',
     body: JSON.stringify({
-      viewer: payload.viewer,
       friend: payload.friend,
       friend_persona: payload.friendPersona,
       all_characters: payload.allCharacters ?? false,

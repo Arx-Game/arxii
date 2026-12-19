@@ -21,7 +21,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from flows.models.triggers import TriggerDefinition
-from web.api.mixins import ActingPersonaMixin, CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
@@ -334,7 +334,7 @@ def _aggregate_resistance_modifiers(lookups: EffectLookups) -> dict[str, int]:
     return {k: v for k, v in result.items() if v != 0}
 
 
-class CharacterConditionsViewSet(ActingPersonaMixin, CharacterContextMixin, viewsets.ViewSet):
+class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """
     ViewSet for managing a character's active conditions.
 
@@ -446,10 +446,13 @@ class CharacterConditionsViewSet(ActingPersonaMixin, CharacterContextMixin, view
         """The character ``observed`` asks about, by their own number or else by a face."""
         from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
 
-        if target_id:
-            return self._get_character_by_id(target_id)
-        face_of = resolve_persona_pk_to_character(int(persona_id))
-        return None if face_of is None else self._get_character_by_id(face_of.pk)
+        if not target_id:
+            return resolve_persona_pk_to_character(int(persona_id))
+        try:
+            # A pk ``get`` is answered by the identity map when the row is loaded.
+            return ObjectDB.objects.get(pk=target_id)
+        except ObjectDB.DoesNotExist:
+            return None
 
     @action(detail=False, methods=["get"])
     def observed(self, request: Request) -> Response:

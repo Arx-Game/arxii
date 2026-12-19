@@ -1341,10 +1341,9 @@ every other mutation in this system, so the "no bypass of Actions" invariant sti
   `Battle.state_cache`/the view's `to_attr` prefetches — zero extra queries per
   place, never a bare related-manager query. `BattleParticipantSerializer` also
   carries three #3389 web-declaration-surface fields: `is_mine` (true only for the
-  row of the character the tab plays: `BattleViewSet` reads `X-Character-ID` through
-  `CharacterContextMixin` and puts that character's sheet pk in context; no header or an
-  unowned id marks no row, and the frontend battle queries send the header and key on the
-  character; the
+  row of the character the tab plays: `BattleViewSet` reads `self.acting_persona` (`ActingPersonaMixin`)
+  and puts that character's sheet pk in context; a request that acts as nobody marks no
+  row, and the frontend battle queries key their cache on the character; the
   roster sends no participant's `character_sheet_id`, which would name the character
   behind a mask, #5290),
   `is_champion` (mirrors `open_champion_duel`'s `CharacterCovenantRole` gate —

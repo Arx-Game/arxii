@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, cast
 
 from rest_framework import serializers
 
+from web.api.mixins import acting_sheet
 from world.magic.constants import SineatingPoseRole
-from world.magic.services.auth import acting_sheet
 
 if TYPE_CHECKING:
     from web.api.mixins import ActingPersonaMixin

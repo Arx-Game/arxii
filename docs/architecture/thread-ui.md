@@ -455,7 +455,7 @@ def accept(self, request, pk=None):
     return Response({"id": char_unlock.pk, "unlock_id": char_unlock.unlock_id, "xp_spent": char_unlock.xp_spent})
 ```
 
-The serializer takes the learner's `CharacterSheet` from the view's `acting_persona` (`acting_sheet` in `world/magic/services/auth.py`); the request body names no character. Calls `accept_thread_weaving_unlock(learner, offer)`. Maps `XPInsufficient` to HTTP 400.
+The serializer takes the learner's `CharacterSheet` from the view's `acting_persona` (`acting_sheet` in `web/api/mixins.py`); the request body names no character. Calls `accept_thread_weaving_unlock(learner, offer)`. Maps `XPInsufficient` to HTTP 400.
 
 #### 10.4 `POST /api/magic/thread-pull-commit/`
 

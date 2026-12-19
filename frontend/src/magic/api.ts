@@ -940,11 +940,11 @@ export async function deletePathIntent(characterId: number): Promise<void> {
 }
 
 /**
- * GET /api/progression/path-options/?character_sheet=<id>
- * Current path + selectable next-stage paths for the character.
+ * GET /api/progression/path-options/
+ * Current path + selectable next-stage paths for the character this tab plays.
  */
-export async function getNextPathOptions(characterId: number): Promise<PathOptions> {
-  const res = await apiFetch(aboutSheet(PATH_OPTIONS_URL, characterId));
+export async function getNextPathOptions(): Promise<PathOptions> {
+  const res = await apiFetch(PATH_OPTIONS_URL);
   if (!res.ok) throw new Error('Failed to load path options');
   return res.json() as Promise<PathOptions>;
 }

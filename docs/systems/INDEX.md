@@ -2073,8 +2073,8 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   identification check (`forms.services.identification.disguise_sight_ease`, `IdentificationOdds
   .sight_ease`); see `mechanics.md` "Levers". **The viewer is the one character
   being played (#4413, ADR-4413-A):** the resolvers take `viewer_sheet`, the looker's or
-  actor's `character_sheet` on telnet and `relationships.reads.resolve_viewer_sheet(request)`
-  on the web; another character of the same account is a stranger to the mask.
+  actor's `character_sheet` on telnet and the sheet of the request's acting persona
+  (`ActingPersonaMixin`) on the web; another character of the same account is a stranger to the mask.
   `GET /api/actions/characters/<id>/personas/<pid>/menu/`
   (`actions.persona_menu.build_persona_menu`) is the server-composed list behind the
   right-click persona menu (Look, Identify, Challenge, and the scene-only actions), reusing
@@ -4110,9 +4110,11 @@ Character lifecycle management with web-first applications and player anonymity.
   default, not the only identity. Each browser tab keeps its own `RosterEntry` id in
   `sessionStorage` (`frontend/src/store/browsingIdentity.ts`, mirrored as
   `gameSlice.browsingEntryId`, read through `useBrowsingIdentity()`); the account
-  refetch seeds an empty tab and never overwrites one. Player-scoped reads (missions,
-  NPC interactions, weather) take an explicit `entry_id` resolved by
-  `selection.character_for_request` (own entries only; `None` falls back to the column).
+  refetch seeds an empty tab and never overwrites one. Every web request carries it as the
+  `X-Character-ID` header `apiFetch` sets, and a view reads it as
+  `ActingPersonaMixin.acting_persona` (`src/web/api/mixins.py`, #5593, ADR-5593: own
+  characters only, 403 otherwise; no header falls back to the column). A character a
+  page is about is named by `?character_sheet=` and guarded by `MayPlayCatalogSheet`.
 - **The Hall — logged-in home surface (#3412 slice 2, ADR-0245):** `GET
   /api/roster/entries/mine/` annotates `unread_narrative_count` per character (one
   aggregated JOIN/GROUP BY over unacknowledged `NarrativeMessageDelivery` rows, not
@@ -7283,7 +7285,7 @@ companion. Full detail: [companions.md](companions.md).
 - **REST API:** `world.companions.views.{CompanionViewSet,
   CompanionArchetypeViewSet}` — read endpoints are read-only; write endpoints
   (`bind`/`release`/`fight`/`deploy`/`order`/`emote`) converge on
-  `action.run()` via `PuppetActorMixin`, mounted at `/api/companions/`.
+  `action.run()` as the request's acting persona, mounted at `/api/companions/`.
 - **Defeat resolution (#3652, #1873 Decision 4):** `resolve_companion_defeat`
   is now called at both completion seams - `_resolve_companion_defeats`
   (`world.combat.services`, inside `complete_encounter`) and
@@ -11989,7 +11991,7 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   the viewer's, and the scene half of the stream goes through
   `Scene.objects.viewable_by(account)`), `labels_by_relationship_id(ids, *,
   open_only=False)` (the batched per-request alternative to a labels prefetch, shared by the
-  telnet reads and magic's crossing helper), `resolve_viewer_sheet`, `entry_id_for`
+  telnet reads and magic's crossing helper), `entry_id_for`
 - **Exceptions:** `TieError` base + `LabelAlreadyDeclaredError`, `LabelEndedError`,
   `AwarenessBackwardError`, `SameTypeShiftError`, `TierNotReachedError`,
   `CapstoneEntryInvalidError`, `AllocationTooLargeError`, `NotYourTieError`;

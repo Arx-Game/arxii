@@ -16,7 +16,7 @@ from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from rest_framework import filters, mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -25,7 +25,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet
 from world.character_sheets.models import CharacterSheet
 from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
@@ -94,7 +94,6 @@ from world.items.serializers import (
 )
 from world.items.services.appearance import LAYER_RANK, visible_worn_items_for
 from world.items.services.usage import use_item
-from world.magic.services.auth import _ERR_NO_ACTIVE_SHEET
 from world.roster.models import RosterEntry
 
 # Shared validation message for missing required query parameters across the
@@ -1296,14 +1295,6 @@ def _fetch_objectdb(raw_pk: object) -> ObjectDB | None:
         return ObjectDB.objects.get(pk=pk)
     except ObjectDB.DoesNotExist:
         return None
-
-
-def acting_sheet(view: ActingPersonaMixin) -> CharacterSheet:
-    """The sheet of the character this request acts as; 403 when it plays none (#5593)."""
-    persona = view.acting_persona
-    if persona is None:
-        raise PermissionDenied(_ERR_NO_ACTIVE_SHEET)
-    return persona.character_sheet
 
 
 def _acting_observer(view: ActingPersonaMixin) -> ObjectDB | None:
