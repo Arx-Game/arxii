@@ -44,7 +44,7 @@ def _resolve_domain(app_label, model_name):
 @require_POST
 @staff_member_required
 def toggle_pin_model(request):
-    """Toggle whether a model is pinned to the Recent section."""
+    """Toggle whether a model is in the Pinned block of the page list."""
     app_label = request.POST.get("app_label")
     model_name = request.POST.get("model_name")
 

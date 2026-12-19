@@ -137,7 +137,7 @@ services, the inline tickbox, the bulk action) is still refused.
 ### Combat roles panel on the front page (#4857, slice 1 of #4843)
 
 `ArxAdminSite.index` adds `combat_roles_links` (`web/admin/combat_roles.py`), and
-`templates/admin/index.html` draws it as the first app group, above Recent: Vow pages (a
+`templates/admin/index.html` draws it as the first app group, above Pinned: Vow pages (a
 `RowPicker` select of every vow and an Open button, GET to `admin_vow_builder_pick`,
 superusers only, #4880), Covenant roles,
 Vow perks, Thread perks, Vow added effects, Vow situational perks, Combat styles, Conditions and
@@ -153,6 +153,37 @@ character name, one query), shown to staff who can view `CharacterSheet`, note "
 character, read only". Every combat role authoring page belongs
 here, so staff never hunt for one (owner ruling 2026-11-01). Tests:
 `tests/test_combat_roles_panel.py` follows every link.
+
+### The page list shows the pages in use (#5600)
+
+Previously the front page and the sidebar listed every registered page, about 870. Now
+they list the pages in use, and every other page is one search or one link away.
+
+- **In use** - a pinned page (`AdminPinnedModel`, shared by all staff), or a page the
+  signed-in account added, changed or deleted a row on in the last 90 days
+  (`pages_in_use.RECENTLY_USED_DAYS`). The saves are read from Django's `LogEntry` with
+  one query per list build (`pages_in_use.recently_saved_on`). An account with nothing
+  pinned and nothing saved on has every page in use.
+- **Marked** - `get_app_list` calls `pages_in_use.mark_pages_in_use`, which sets
+  `model["in_use"]` on every page before blocks are folded. `each_context` adds
+  `some_pages_hidden`.
+- **Front page** - `templates/admin/index.html` draws every page inside `#page-list`
+  and gives a row `page-in-use` when it is. `arx_admin.css` hides the other rows, and a
+  block or group with none left, while `#page-list` has the class `only-in-use`. The
+  link "All pages" is `?all=1`, which draws the list without that class, so it needs no
+  script; the link then reads "Pages I use". The box "Find a page" (`#page-search`,
+  `arx_admin.js`) searches every page by name, in use or not.
+- **Sidebar** - `templates/admin/nav_sidebar.html` and `templates/admin/app_list.html`
+  are Django's own with the same marks. The page a person is on always shows
+  (`current-model`). While Django's filter box holds text, the script takes
+  `only-in-use` off the sidebar, so the filter searches every page. "All pages" under
+  the box opens the front page's full list.
+- **Not changed** - the app page (`/admin/arxii/`) lists everything. No page is
+  unregistered and no permission changes.
+- The pinned block is headed "Pinned" and the list page's button reads "Pin" or "Unpin";
+  they read "Recent" and "Pin to Recent" before, which would now be taken for the
+  recently used pages. The block's key is still `_recent`.
+- Tests: `tests/test_pages_in_use.py`.
 
 ### Front page groups and folded blocks
 

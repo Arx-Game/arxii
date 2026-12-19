@@ -15,9 +15,9 @@ class AdminPinnedModelManager(GuardedSharedMemoryManager):
 
 class AdminPinnedModel(SharedMemoryModel):
     """
-    Tracks which models appear in the 'Recent' section of admin sidebar.
+    Tracks which models appear in the 'Pinned' section of the admin's page list.
 
-    Manually configured by staff via 'Pin to Recent' button.
+    Manually configured by staff via the 'Pin' button on a list page.
     """
 
     app_label = models.CharField(max_length=100)

@@ -59,11 +59,27 @@ class ArxAdminSite(admin.AdminSite):
         return secure_admin_login(super().login)(request, extra_context)
 
     def index(self, request, extra_context=None):
-        """The front page, with the Combat roles panel above the app groups (#4857)."""
+        """The front page, with the Combat roles panel above the app groups (#4857).
+
+        It lists the pages in use; ``?all=1`` lists every page (#5600).
+        """
         from web.admin.combat_roles import combat_roles_links  # noqa: PLC0415
 
-        context = {"combat_roles_links": combat_roles_links(request.user), **(extra_context or {})}
+        context = {
+            "combat_roles_links": combat_roles_links(request.user),
+            "is_front_page": True,
+            "show_all_pages": request.GET.get("all") == "1",
+            **(extra_context or {}),
+        }
         return super().index(request, context)
+
+    def each_context(self, request):
+        """Django's context for every admin page, plus whether the short list hides a page."""
+        from web.admin.pages_in_use import some_pages_hidden  # noqa: PLC0415
+
+        context = super().each_context(request)
+        context["some_pages_hidden"] = some_pages_hidden(context["available_apps"])
+        return context
 
     def admin_view(self, view, cacheable=False):
         """Send an anonymous visitor straight to the site login, not `/admin/login/`.
@@ -244,7 +260,7 @@ class ArxAdminSite(admin.AdminSite):
 
     # Each group's heading. The page draws the groups in this order.
     GROUP_NAMES = {
-        "recent": "Recent",
+        "recent": "Pinned",
         "characters": "Characters",
         "magic": "Magic and faith",
         "rules": "Combat and rules",
@@ -327,6 +343,7 @@ class ArxAdminSite(admin.AdminSite):
         value and this still keys straight in.
         """
         from web.admin.models import AdminPinnedModel  # noqa: PLC0415
+        from web.admin.pages_in_use import IN_USE  # noqa: PLC0415
 
         recent_models = []
         for pin in AdminPinnedModel.objects.all():
@@ -339,6 +356,7 @@ class ArxAdminSite(admin.AdminSite):
                         {
                             **model,
                             "pinned": True,
+                            IN_USE: True,
                             "export_excluded": (app_key, model["object_name"].lower()) in excluded,
                         }
                     )
@@ -395,7 +413,7 @@ class ArxAdminSite(admin.AdminSite):
         were already built by Django's own ``_build_app_dict`` from the real
         (collapsed) app_label, so the change-list/add links keep resolving.
         The pseudo-entries' own ``app_url`` is set to ``""`` (like the
-        existing "Recent" pseudo-app) rather than a per-domain change-list
+        existing "Pinned" pseudo-app) rather than a per-domain change-list
         page, since ``admin:app_list`` only accepts real, installed
         app_labels — a domain isn't one.
 
@@ -459,8 +477,9 @@ class ArxAdminSite(admin.AdminSite):
         return merged
 
     def get_app_list(self, request, app_label=None):
-        """Return app list with Recent section at top."""
+        """Return the app list, the Pinned block first, each page marked in use or not."""
         from web.admin.models import AdminExcludedModel  # noqa: PLC0415
+        from web.admin.pages_in_use import mark_pages_in_use  # noqa: PLC0415
 
         app_dict = self._build_app_dict(request, app_label)
         # Restore the pre-collapse entry-per-domain shape (#2906 Task 5b):
@@ -475,8 +494,17 @@ class ArxAdminSite(admin.AdminSite):
         for app in app_dict.values():
             self._mark_export_exclusion(app, excluded, self._domain_key(app))
 
-        # Build Recent section from pinned models (keyed by domain, so before folding)
+        # Build the Pinned block from pinned models (keyed by domain, so before folding)
         recent_models = self._build_recent_models(app_dict, excluded)
+
+        # The front page and the sidebar list the pages in use: pinned, or saved on
+        # lately by this account (#5600). Every page is marked here, on the entries the
+        # folded blocks below still share.
+        mark_pages_in_use(
+            request.user,
+            [model for app in app_dict.values() for model in app["models"]],
+            [model["model"] for model in recent_models],
+        )
 
         app_dict = self._merge_blocks(app_dict)
 
@@ -489,17 +517,17 @@ class ArxAdminSite(admin.AdminSite):
         # Sort apps into groups, in the order the page draws them
         grouped_apps = {group: [] for group in self.GROUP_NAMES}
 
-        # Add Recent as a pseudo-app if there are pinned models
+        # Add the Pinned block as a pseudo-app if there are pinned models
         if recent_models:
             grouped_apps["recent"].append(
                 {
-                    "name": "Recent",
+                    "name": "Pinned",
                     "app_label": "_recent",
                     "app_url": "",
                     "has_module_perms": True,
                     "models": recent_models,
                     "app_group": "recent",
-                    "app_group_name": "Recent",
+                    "app_group_name": "Pinned",
                 }
             )
 
