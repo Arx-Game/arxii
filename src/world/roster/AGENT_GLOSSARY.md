@@ -227,6 +227,18 @@ character (same ambiguity); taken up (retired working label); Playing: Not In
 World (first-pass label, refined same session — "offscreen" is the established
 project word for this).
 
+**Acting persona**:
+The face a web request acts as (#5593, ADR-5593): `self.acting_persona` on a view that
+takes `ActingPersonaMixin` (`src/web/api/mixins.py`). It is the active face of the
+character the browser tab plays, which the tab names in the `X-Character-ID` header that
+`apiFetch` sets on every request; with no header it is the active face of the account's
+Selection. The header must name a character the account can control now, or the request is
+refused. The sheet is `acting_persona.character_sheet`. A character that a page is ABOUT
+(the sheet page showing another of the player's characters) is not the acting persona: it
+is a target, named by `?character_sheet=` and guarded by `MayPlayCatalogSheet`.
+_Avoid_: viewer, observer, actor sheet, puppet, "the account's character" (an account
+plays several); a request parameter that names the caller's own character.
+
 **Browsing identity**:
 Which `RosterEntry` THIS browser tab is browsing as (#3479, ADR-0302): a per-tab
 fact in `sessionStorage` (`frontend/src/store/browsingIdentity.ts`), mirrored as

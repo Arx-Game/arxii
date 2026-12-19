@@ -261,11 +261,12 @@ class LabStationActorResolutionTests(LabStationApiTestCase):
 
     def test_install_as_the_non_standing_alt_returns_400(self) -> None:
         """A tab playing the non-standing alt → 400, not a guess."""
+        # The client's stored credentials win over a per-call header, so replace them.
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.alt_sheet.pk))
         response = self.client.post(
             "/api/items/lab-stations/install/",
             {"room_profile_id": self.room_profile.pk, "target_level": 1},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.alt_sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.assertIn("standing", str(response.data).lower())
