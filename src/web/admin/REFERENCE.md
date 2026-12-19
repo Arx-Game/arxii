@@ -209,10 +209,10 @@ refused-save restore and credit defaults admins:
 - A row the viewer may not view or change, and a `_copy_of` that names no row, open an
   empty form. The "Add" links never carry the parameter.
 
-What is and is not carried: every editable model field on the form, the credit fields
-included (as "Save as new" carries them); a unique field comes back filled in and
-Django refuses the save until it is changed. Not carried: a form field that is not a
-model field, a read-only field, and the rows of a generic inline (one tied to its
+What is and is not carried: every editable model field on the form; a unique field
+comes back filled in and Django refuses the save until it is changed. Not carried:
+credit, which is on no form and is set for whoever saves the new row (#5596), a form
+field that is not a model field, a read-only field, and the rows of a generic inline (one tied to its
 parent by content type; no admin page uses one today). An inline row whose every
 value equals the model's defaults is not saved, which is Django's rule for any add
 form. Tests: `tests/test_add_another_keeps_fields.py`.
@@ -675,8 +675,9 @@ and filter. Now none of those is on a stock admin page (owner ruling 2026-12-18)
   see a "Change credit" link there.
 - **Changed by hand on the credit page** - `<pk>/credit/` (`admin:arxii_<model>_credit`,
   `templates/admin/credit_form.html`) holds the four fields and nothing else, needs
-  change permission, writes a History entry, and returns to History. A refused post
-  drops the row from the identity map after the errors are drawn (#4626).
+  change permission, writes a History entry, and returns to History. Its form
+  (`CreditForm`) is a plain form, so a refused post never writes a posted value onto
+  the shared row (#4626) and the row's own `clean()` is not run.
 - **Enforced** - `web_admin.E001` (`checks.py:check_credit_fields_off_admin`) fails
   an admin or inline for credited content that names a credit field in `fieldsets`,
   `fields`, `readonly_fields`, `list_display`, `list_filter`, `raw_id_fields`,

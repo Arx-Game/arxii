@@ -29,7 +29,14 @@ from django.contrib.admin import ModelAdmin
 from django.contrib.admin.utils import construct_change_message, quote, unquote
 from django.core.exceptions import PermissionDenied
 from django.db.models import Model
-from django.forms import BaseFormSet, DateInput, ModelForm, modelform_factory
+from django.forms import (
+    BaseFormSet,
+    DateField,
+    DateInput,
+    Form,
+    ModelChoiceField,
+    ModelForm,
+)
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
@@ -37,18 +44,41 @@ from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 
 from web.admin import with_mixin_first
-from web.admin.authoring.identity_map import flush_refused_instances
 from web.admin.checks import CREDIT_FIELD_NAMES
 from web.admin.paste_common import paste_contributor
 from world.contributors.models import ContentContributor, CreditedContent
 
-_DATE_FIELDS = ("written_on", "reviewed_on")
 _CREDIT_TEMPLATE = "admin/credit_form.html"
 _NO_CONTRIBUTOR = (
     "{what} saved with no credit: the name {name} already belongs to another account's "
     "contributor. Choose a name to write under on the Authoring Workbench, then set the "
     "credit from the row's History page."
 )
+
+
+def _date_field(label: str) -> DateField:
+    widget = DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+    return DateField(label=label, required=False, widget=widget)
+
+
+def _contributor_field(label: str) -> ModelChoiceField:
+    return ModelChoiceField(
+        label=label, required=False, queryset=ContentContributor.objects.order_by("name")
+    )
+
+
+class CreditForm(Form):
+    """The four credit fields of one row, named as ``CreditedContent`` names them.
+
+    A plain form, not a model form: it never writes a posted value onto the shared row
+    before the post is known to be good (#4626), and it does not run the row's own
+    ``clean()``, whose errors name fields this page does not hold.
+    """
+
+    written_by = _contributor_field("Written by")
+    written_on = _date_field("Written on")
+    reviewed_by = _contributor_field("Reviewed by")
+    reviewed_on = _date_field("Reviewed on")
 
 
 def _is_credited(model: type[Model] | None) -> bool:
@@ -173,8 +203,10 @@ class AutomaticCreditMixin:
         """Each credited inline's rows under ``obj``, with who wrote and reviewed each."""
         blocks = []
         for inline in self.get_inline_instances(request, obj):
+            if not _is_credited(inline.model):
+                continue
             formset = inline.get_formset(request, obj)
-            if not _is_credited(inline.model) or not issubclass(formset, BaseInlineFormSet):
+            if not issubclass(formset, BaseInlineFormSet):
                 continue
             rows = (
                 inline.get_queryset(request)
@@ -210,23 +242,17 @@ class AutomaticCreditMixin:
             return self._get_obj_does_not_exist_redirect(request, self.opts, object_id)
         if not super().has_change_permission(request, obj):
             raise PermissionDenied
-        form_class = modelform_factory(
-            self.model,
-            fields=CREDIT_FIELD_NAMES,
-            widgets=dict.fromkeys(_DATE_FIELDS, DateInput(attrs={"type": "date"})),
-        )
         history_url = self._admin_url("history", obj)
-        refused = False
-        if request.method == "POST":
-            form = form_class(request.POST, instance=obj)
-            if form.is_valid():
-                form.save()
-                self.log_change(request, obj, construct_change_message(form, None, False))
-                self.message_user(request, "Credit saved.", messages.SUCCESS)
-                return HttpResponseRedirect(history_url)
-            refused = True
-        else:
-            form = form_class(instance=obj)
+        initial = {name: getattr(obj, name) for name in CREDIT_FIELD_NAMES}
+        posted = request.POST if request.method == "POST" else None
+        form = CreditForm(posted, initial=initial)
+        if form.is_valid():
+            for name in CREDIT_FIELD_NAMES:
+                setattr(obj, name, form.cleaned_data[name])
+            obj.save(update_fields=list(CREDIT_FIELD_NAMES))
+            self.log_change(request, obj, construct_change_message(form, None, False))
+            self.message_user(request, "Credit saved.", messages.SUCCESS)
+            return HttpResponseRedirect(history_url)
         context = {
             **self.admin_site.each_context(request),
             "title": f"Credit: {obj}",
@@ -236,13 +262,7 @@ class AutomaticCreditMixin:
             "history_url": history_url,
         }
         request.current_app = self.admin_site.name
-        response = TemplateResponse(request, _CREDIT_TEMPLATE, context)
-        if refused:
-            # A refused form has written the posted values onto the shared row (#4626):
-            # draw the errors, which need those values, then drop the row from the cache.
-            response.render()
-            flush_refused_instances(form)
-        return response
+        return TemplateResponse(request, _CREDIT_TEMPLATE, context)
 
 
 def with_automatic_credit(model: type[Model], admin_class: type[ModelAdmin]) -> type[ModelAdmin]:
