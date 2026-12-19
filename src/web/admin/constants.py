@@ -12,9 +12,8 @@ class BacklogStatusFilter(models.TextChoices):
 
     Declaration order is dropdown order. An absent `?status=` resolves to
     `UNWRITTEN` (`DEFAULT_BACKLOG_STATUS`), so `ALL` is the explicit way to see
-    everything. `UNREVIEWED` means *written and not yet reviewed* - the same
-    partition the stock changelist's `CreditStatusListFilter` calls "written" -
-    so a review pass never lists rows nobody has written yet (#3828).
+    everything. `UNREVIEWED` means *written and not yet reviewed*, so a review
+    pass never lists rows nobody has written yet (#3828).
     """
 
     UNWRITTEN = "unwritten", "To write"

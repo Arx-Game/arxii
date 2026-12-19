@@ -111,11 +111,11 @@ class ArxAdminSite(admin.AdminSite):
         save on its change page or list edit leaves the rows as stored. Done here, the
         one door every registration (ours, Evennia's, ``@admin.register``) comes
         through, so no admin has to remember it; ADR-4626. The same door gives every
-        admin that can add credited rows ``CreditDefaultsMixin``, so a new row starts
-        credited to the operator instead of four blank fields (``credit_defaults``),
-        and every first-party admin ``AddAnotherKeepsFieldsMixin``, so "Save and add
-        another" opens the next add page holding the saved row's values
-        (``add_another``, #5594).
+        admin over credited rows ``AutomaticCreditMixin``, so the credit fields are on
+        no form, are set on save and show on the row's History page
+        (``automatic_credit``, #5596), and every first-party admin
+        ``AddAnotherKeepsFieldsMixin``, so "Save and add another" opens the next add
+        page holding the saved row's values (``add_another``, #5594).
 
         The imports are deferred for the same reason as ``login``'s: this module loads
         from settings, before the app registry is ready.
@@ -124,7 +124,7 @@ class ArxAdminSite(admin.AdminSite):
 
         from web.admin.add_another import AddAnotherKeepsFieldsMixin  # noqa: PLC0415
         from web.admin.authoring.identity_map import with_refused_save_restore  # noqa: PLC0415
-        from web.admin.credit_defaults import with_credit_defaults  # noqa: PLC0415
+        from web.admin.automatic_credit import with_automatic_credit  # noqa: PLC0415
 
         admin_class = admin_class or admin.ModelAdmin
         models = (
@@ -136,7 +136,7 @@ class ArxAdminSite(admin.AdminSite):
                 admin_class_for_model = with_mixin_first(
                     AddAnotherKeepsFieldsMixin, admin_class_for_model
                 )
-            admin_class_for_model = with_credit_defaults(model, admin_class_for_model)
+            admin_class_for_model = with_automatic_credit(model, admin_class_for_model)
             super().register(
                 model, with_refused_save_restore(model, admin_class_for_model), **options
             )

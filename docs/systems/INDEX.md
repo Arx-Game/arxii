@@ -12479,15 +12479,16 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   database-filtered query per table), after the credited rows, linked to
   their admin forms; no marker field, the text is the signal. See the
   "Authoring Workbench" section in `src/web/admin/CLAUDE.md`.
-- **Stock-admin credit complement (#3020):** every registered credited-model admin
-  gets a `credit_status` changelist filter and linked column
-  (`world/contributors/admin.py`'s `CreditStatusListFilter`/`credit_status`),
-  attached uniformly by `web/admin/apps.py`'s `_attach_credit_admin_extras`, a
-  `web_admin.E001` system check (`web/admin/checks.py`'s
-  `check_credited_admin_fieldsets`) that catches a fieldset missing credit
-  coverage, and an "Open in Authoring Workbench" deep link on the change form
-  (`web/admin/templatetags/authoring_tags.py`, built from the shared
-  `web/admin/authoring/links.py`'s `workbench_editor_url`).
+- **Credit on the stock admin is automatic (#5596):** no stock admin form, inline
+  row or list page holds the four credit fields. `web/admin/automatic_credit.py`'s
+  `AutomaticCreditMixin`, applied by `ArxAdminSite.register`, credits a new row and
+  the first change to an uncredited row to the operator on save, and a row's
+  History page shows the credit and links to a "Change credit" page
+  (`admin:arxii_<model>_credit`). The `web_admin.E001` system check
+  (`web/admin/checks.py`'s `check_credit_fields_off_admin`) fails an admin or
+  inline that names a credit field (ADR-5596). The change form keeps its "Open in
+  Authoring Workbench" deep link (`web/admin/templatetags/authoring_tags.py`,
+  built from the shared `web/admin/authoring/links.py`'s `workbench_editor_url`).
 - **Operator guide:** `docs/systems/content-authoring.md` - the end-to-end staff
   walkthrough (load, find gaps, edit/credit, row export, session PR, conflict
   resolution) across #3017-#3020.

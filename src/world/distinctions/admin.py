@@ -10,7 +10,6 @@ from django.contrib import admin, messages
 from world.admin_utils import OneRowPerFormSet
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import DistinctionCodexGrant
-from world.contributors.admin import CREDIT_FIELDSET
 from world.distinctions.models import (
     CharacterDistinction,
     CharacterDistinctionOther,
@@ -186,7 +185,6 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
                 "classes": ("collapse",),
             },
         ),
-        CREDIT_FIELDSET,
     )
 
     @admin.display(boolean=True, description="Has Variants")

@@ -5,7 +5,6 @@ Django admin configuration for species app.
 from django.contrib import admin
 
 from world.admin_utils import OneRowPerFormSet
-from world.contributors.admin import CREDIT_FIELDSET
 from world.species.models import (
     Language,
     LanguageTrainingConfig,
@@ -75,7 +74,6 @@ class SpeciesAdmin(admin.ModelAdmin):
         ("Description", {"fields": ["description", "codex_entry"]}),
         ("Languages", {"fields": ["starting_languages"]}),
         ("Aging (#2756)", {"fields": ["eternal_youth", "decline_start_age", "cg_point_cost"]}),
-        CREDIT_FIELDSET,
     ]
     raw_id_fields = ["codex_entry"]
 

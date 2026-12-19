@@ -1,0 +1,49 @@
+{% extends "admin/object_history.html" %}
+
+{# A row's History page is the one place the admin shows credit (#5596). #}
+{% block content %}
+{% if credit or inline_credit %}
+<div id="credit" class="module">
+    {% if credit %}
+    <table>
+        <caption>Credit</caption>
+        <tbody>
+        <tr class="credit-written">
+            <th scope="row">Written by</th>
+            <td>{% if credit.written_by %}{{ credit.written_by }}, {{ credit.written_on|date:"Y-m-d" }}{% else %}Not yet written{% endif %}</td>
+        </tr>
+        <tr class="credit-reviewed">
+            <th scope="row">Reviewed by</th>
+            <td>{% if credit.reviewed_by %}{{ credit.reviewed_by }}, {{ credit.reviewed_on|date:"Y-m-d" }}{% else %}Not yet reviewed{% endif %}</td>
+        </tr>
+        </tbody>
+    </table>
+    {% if credit_change_url %}
+    <p><a href="{{ credit_change_url }}" class="changelink credit-change-link">Change credit</a></p>
+    {% endif %}
+    {% endif %}
+    {% for block in inline_credit %}
+    <table class="credit-inline">
+        <caption>Credit: {{ block.heading|capfirst }}</caption>
+        <thead>
+        <tr>
+            <th scope="col">Row</th>
+            <th scope="col">Written by</th>
+            <th scope="col">Reviewed by</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for row in block.rows %}
+        <tr>
+            <th scope="row">{{ row.name }}</th>
+            <td>{% if row.written_by %}{{ row.written_by }}, {{ row.written_on|date:"Y-m-d" }}{% else %}Not yet written{% endif %}</td>
+            <td>{% if row.reviewed_by %}{{ row.reviewed_by }}, {{ row.reviewed_on|date:"Y-m-d" }}{% else %}Not yet reviewed{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endfor %}
+</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

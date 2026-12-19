@@ -19,7 +19,7 @@ EVENNIA_LARGE_TABLE_LABELS = {
     "scripts.ScriptDB",
 }
 
-#: The four columns CreditedContent adds - what CREDIT_FIELDSET shows.
+#: The four columns CreditedContent adds. No admin form or list holds them (#5596).
 CREDIT_FIELD_NAMES = ("written_by", "written_on", "reviewed_by", "reviewed_on")
 
 # Arx-specific large tables. Staff add models here as the game grows.
@@ -163,45 +163,72 @@ def _find_large_table_fk_violations(model, admin_cls, exempt, protected):
     return violations
 
 
-@register()
-def check_credited_admin_fieldsets(app_configs, **kwargs):  # noqa: ARG001
-    """Fieldsets-declaring admins for credited models must include the credit fields.
+#: Where an admin page or inline can name a field: each is drawn on a form or a list.
+_NAMING_OPTIONS = (
+    "fields",
+    "readonly_fields",
+    "list_display",
+    "list_filter",
+    "raw_id_fields",
+    "autocomplete_fields",
+)
 
-    An explicit ``fieldsets`` shows only what it names, so a credited model's
-    admin declaring one without the credit fields silently hides who wrote
-    the row (#3020 - ``ItemTemplateAdmin`` shipped that way). Emits
-    ``web_admin.E001`` per violating admin.
+
+@register()
+def check_credit_fields_off_admin(app_configs, **kwargs):  # noqa: ARG001
+    """No admin page or inline for credited content names a credit field (#5596).
+
+    Credit is set on save and shown on the row's History page
+    (``web.admin.automatic_credit``), so the four fields are on no form and no list. A
+    page that names one would draw it again, or fail to render where the form no longer
+    holds it. Emits ``web_admin.E001`` per admin or inline that names one. Until #5596
+    the same id meant the reverse: a fieldsets declaration had to include them (#3020).
     """
     from core.app_domains import credited_content_models  # noqa: PLC0415
 
     errors = []
     credited = set(credited_content_models())
     for model, admin_cls in admin.site._registry.items():  # noqa: SLF001
-        if model._meta.concrete_model not in credited or not admin_cls.fieldsets:  # noqa: SLF001
-            continue
-        declared = _declared_fieldset_fields(admin_cls.fieldsets)
-        missing = [name for name in CREDIT_FIELD_NAMES if name not in declared]
-        if missing:
-            errors.append(
-                Error(
-                    f"{type(admin_cls).__name__} declares fieldsets for credited model "
-                    f"{model.__name__} without the credit fields: {', '.join(missing)}.",
-                    hint=(
-                        "Append CREDIT_FIELDSET from world.contributors.admin to the "
-                        "fieldsets declaration."
-                    ),
-                    id="web_admin.E001",
+        pages = [(model, admin_cls, type(admin_cls).__name__)]
+        pages += [(inline.model, inline, inline.__name__) for inline in admin_cls.inlines]
+        for page_model, options, name in pages:
+            if page_model._meta.concrete_model not in credited:  # noqa: SLF001
+                continue
+            named = sorted(_named_credit_fields(options))
+            if named:
+                errors.append(
+                    Error(
+                        f"{name} names credit fields of {page_model.__name__}: {', '.join(named)}.",
+                        hint=(
+                            "Take them out. Credit is set on save and shown on the "
+                            "row's History page (web.admin.automatic_credit)."
+                        ),
+                        id="web_admin.E001",
+                    )
                 )
-            )
     return errors
+
+
+def _named_credit_fields(options) -> set[str]:
+    """The credit fields an admin page or inline class names anywhere it can name a field."""
+    names = _declared_fieldset_fields(options.fieldsets or ())
+    for option in _NAMING_OPTIONS:
+        # Each is a ModelAdmin or InlineModelAdmin option; an inline has no list options.
+        names.update(
+            entry for entry in getattr(options, option, None) or () if isinstance(entry, str)
+        )
+    # The bare ``forms.ModelForm`` an admin starts from has no ``_meta``; one an admin
+    # declares itself may list fields in its own ``Meta``.
+    if hasattr(options.form, "_meta"):
+        names.update(options.form._meta.fields or ())  # noqa: SLF001
+    return names & set(CREDIT_FIELD_NAMES)
 
 
 def _declared_fieldset_fields(fieldsets):
     """Flatten every field name a fieldsets declaration shows, one nested level deep.
 
     A ``fields`` entry may itself be a tuple/list (Django's side-by-side
-    widget layout); flatten it so that layout cannot evade the check. No
-    current admin uses it - this is check hardening, not a live case.
+    widget layout); flatten it so that layout cannot evade the check.
     """
     declared: set[str] = set()
     for _label, options in fieldsets:

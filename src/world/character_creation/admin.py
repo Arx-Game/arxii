@@ -37,7 +37,6 @@ from world.character_creation.models import (
 )
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import BeginningsCodexGrant
-from world.contributors.admin import CREDIT_FIELDSET
 
 
 @admin.register(StartingArea)
@@ -67,7 +66,6 @@ class StartingAreaAdmin(admin.ModelAdmin):
                 "description": "Link to Evennia rooms.",
             },
         ),
-        CREDIT_FIELDSET,
     ]
 
 
@@ -226,7 +224,6 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
                 "description": "Internal classification and room override",
             },
         ),
-        CREDIT_FIELDSET,
     ]
 
     @admin.display(description="Species")
@@ -384,29 +381,22 @@ class LifeBeatAdmin(admin.ModelAdmin):
             },
         ),
         ("Listing", {"fields": ["sort_order", "is_active"]}),
-        CREDIT_FIELDSET,
     ]
 
     def save_formset(self, request, form, formset, change):
-        """An answer is always a Backgrounds choice opened by this beat; every saved row is
-        credited to the operator, mirroring the Glimpse tag admin (#3675)."""
+        """An answer is always a Backgrounds choice opened by this beat. Its credit is set
+        before this runs, as on every stock admin page (``web.admin.automatic_credit``)."""
         if formset.model is not DistinctionOffer:
             super().save_formset(request, form, formset, change)
             return
-        from web.admin.authoring.contributors import current_contributor  # noqa: PLC0415
-        from web.admin.authoring.credit import stamp_written  # noqa: PLC0415
-
         instances = formset.save(commit=False)
         for obj in formset.deleted_objects:
             obj.delete()
-        contributor = current_contributor(request.user)
         for obj in instances:
             obj.chapter = OfferChapter.BACKGROUNDS
             obj.arrives_as = OfferArrival.CHOICE
             obj.beat = form.instance
             obj.save()
-            if contributor is not None:
-                stamp_written(obj, contributor)
         formset.save_m2m()
 
 
@@ -588,7 +578,6 @@ class EnemyReasonAdmin(admin.ModelAdmin):
     search_fields = ["name", "player_line"]
     fieldsets = [
         (None, {"fields": ("name", "player_line", "fits", "sort_order", "is_active")}),
-        CREDIT_FIELDSET,
     ]
 
     @admin.display(description="Offers")
@@ -604,7 +593,6 @@ class AppearanceSectionAdmin(admin.ModelAdmin):
     search_fields = ["name"]
     fieldsets = [
         (None, {"fields": ("name", "player_line", "sort_order")}),
-        CREDIT_FIELDSET,
     ]
 
 

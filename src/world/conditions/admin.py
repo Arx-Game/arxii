@@ -50,7 +50,6 @@ from world.conditions.models import (
     SettleConfig,
     TreatmentTemplate,
 )
-from world.contributors.admin import CREDIT_FIELDSET
 from world.mechanics.property_reader import forget_listed_properties
 
 # =============================================================================
@@ -602,7 +601,6 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                 "classes": ["collapse"],
             },
         ),
-        CREDIT_FIELDSET,
     ]
 
     def get_queryset(self, request):
