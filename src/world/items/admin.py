@@ -9,7 +9,6 @@ from django.forms import (
 from django.http import HttpRequest, HttpResponse
 
 from world.admin_utils import OneRowPerFormSet
-from world.contributors.admin import CREDIT_FIELDSET
 from world.items.constants import GearArchetype
 from world.items.crafting.models import (
     AccentArchetypeAllowance,
@@ -327,7 +326,6 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
                 "classes": ["collapse"],
             },
         ),
-        CREDIT_FIELDSET,
     ]
     inlines = [
         TemplateSlotInline,
@@ -408,7 +406,6 @@ class WeaponTemplateAdmin(_FamilyAdminBase):
         ),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
-        CREDIT_FIELDSET,
     ]
     inlines = [
         TemplateSlotInline,
@@ -430,7 +427,6 @@ class ArmorTemplateAdmin(_FamilyAdminBase):
         ("Armor", {"fields": ["gear_archetype", *_ARMOR_FIELDS, "item_level"]}),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
-        CREDIT_FIELDSET,
     ]
     inlines = [
         TemplateSlotInline,
@@ -465,7 +461,6 @@ class ShieldTemplateAdmin(_FamilyAdminBase):
         ),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
-        CREDIT_FIELDSET,
     ]
     inlines = [
         TemplateSlotInline,
@@ -496,7 +491,6 @@ class WornTemplateAdmin(_FamilyAdminBase):
         ("Clothing or jewelry", {"fields": ["gear_archetype", "supports_open_close"]}),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
-        CREDIT_FIELDSET,
     ]
     inlines = [
         TemplateSlotInline,

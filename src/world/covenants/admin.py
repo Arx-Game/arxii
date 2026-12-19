@@ -8,7 +8,6 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from world.admin_utils import OneRowPerFormSet
-from world.contributors.admin import CREDIT_FIELDSET
 from world.covenants.added_effect_summary import summarize_vow_added_effect
 from world.covenants.focus_picks import pick_price
 from world.covenants.models import (
@@ -579,5 +578,4 @@ class CombatStyleAdmin(admin.ModelAdmin):
         ("Attack", {"fields": ("skill", "hit_stat", "attack_shape")}),
         ("Defense", {"fields": ("defense_style", "armor_share_tenths")}),
         ("Who learns it", {"fields": ("taught_by", "compatible_roles")}),
-        CREDIT_FIELDSET,
     )

@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
 from django.urls import reverse
 
+from web.admin.checks import CREDIT_FIELD_NAMES
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionTemplate
 
@@ -38,7 +39,9 @@ class ConditionTemplateAdminFieldsTests(TestCase):
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         offered = set(resp.context["adminform"].form.fields)
-        self.assertEqual(sorted(_editable_field_names() - offered), [])
+        # Credit is on no admin form: it is set on save (#5596).
+        expected = _editable_field_names() - set(CREDIT_FIELD_NAMES)
+        self.assertEqual(sorted(expected - offered), [])
 
     def test_add_form_offers_every_editable_field(self) -> None:
         """Regression for #5233."""
