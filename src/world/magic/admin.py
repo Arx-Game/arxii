@@ -1356,24 +1356,6 @@ class GlimpseTagAdmin(admin.ModelAdmin):
             request, context, add=add, change=change, form_url=form_url, obj=obj
         )
 
-    def save_formset(self, request, form, formset, change):
-        """Credits every saved offer row (#3675), mirroring the Builder pages' save."""
-        if formset.model is not DistinctionOffer:
-            super().save_formset(request, form, formset, change)
-            return
-        from web.admin.authoring.contributors import current_contributor  # noqa: PLC0415
-        from web.admin.authoring.credit import stamp_written  # noqa: PLC0415
-
-        instances = formset.save(commit=False)
-        for obj in formset.deleted_objects:
-            obj.delete()
-        contributor = current_contributor(request.user)
-        for obj in instances:
-            obj.save()
-            if contributor is not None:
-                stamp_written(obj, contributor)
-        formset.save_m2m()
-
 
 @admin.action(description="Staff grant resonance to this row")
 def grant_resonance_action(modeladmin, request, queryset):  # type: ignore[no-untyped-def]  # noqa: ARG001
@@ -1451,10 +1433,6 @@ class GiftAdminForm(forms.ModelForm):
             "substance",
             "resonances",
             "ultimate_techniques",
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
         ]
         help_texts = {
             "substance": (
@@ -1612,10 +1590,6 @@ class SubstanceAdminForm(forms.ModelForm):
             "stat_key",
             "direction",
             "property",
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
         ]
         labels = {
             "name": "Name",
@@ -1686,10 +1660,6 @@ class SubstanceAdmin(admin.ModelAdmin):
         "direction",
         "property",
         "harvest_item",
-        "written_by",
-        "written_on",
-        "reviewed_by",
-        "reviewed_on",
     ]
 
     class Media:
@@ -2496,10 +2466,6 @@ class RitualAdminForm(forms.ModelForm):
         model = Ritual
         # Every editable column; execution_kind and flow are read-only on RitualAdmin.
         fields = [
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
             "name",
             "description",
             "hedge_accessible",
@@ -3978,6 +3944,7 @@ class KindledStrengthTierForm(forms.ModelForm):
             "dig_deep_scale_percent",
             "earn_percent",
             "cast_power",
+            "size",
         ]
         labels = {
             "name": "Strength",
@@ -3990,9 +3957,14 @@ class KindledStrengthTierForm(forms.ModelForm):
             "dig_deep_scale_percent": "Dig deep and Rally surge",
             "earn_percent": "Earned",
             "cast_power": "Cast power",
+            "size": "Size",
         }
         help_texts = {
             "name": "Staff can rename each strength.",
+            "size": (
+                "With a size chosen, a cast gains that share of a level at the caster's own "
+                "level, and Cast power is not used. Blank keeps Cast power."
+            ),
             "min_bond_tier": (
                 "A thread-anchor bond at or above this tier reaches the strength. "
                 "0 means the strength is not reached this way."
@@ -4092,6 +4064,7 @@ class KindledStrengthTierInline(ConfigRowsInline):
         "min_severity",
         "pull_levels",
         "cast_power",
+        "size",
         "give_in_max_depth",
         "give_in_bonus_percent",
         "give_in_ease_tenths",

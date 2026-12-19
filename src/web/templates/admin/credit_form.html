@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static %}
+
+{# The four credit fields of one row, reached from its History page (#5596). #}
+{# forms.css holds the rules for .form-row, .aligned label and .submit-row; #}
+{# admin/base.html does not link it (#3667). #}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static "admin/css/forms.css" %}">{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+&rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+&rsaquo; <a href="{% url opts|admin_urlname:'change' object.pk|admin_urlquote %}">{{ object|truncatewords:"18" }}</a>
+&rsaquo; <a href="{{ history_url }}">{% translate 'History' %}</a>
+&rsaquo; Credit
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+<form method="post" id="credit-form" novalidate>
+    {% csrf_token %}
+    {% if form.errors %}
+    <p class="errornote">{% translate "Please correct the errors below." %}</p>
+    {{ form.non_field_errors }}
+    {% endif %}
+    <fieldset class="module aligned">
+        {% for field in form %}
+        <div class="form-row{% if field.errors %} errors{% endif %} field-{{ field.name }}">
+            {{ field.errors }}
+            <div>
+                <div class="flex-container">
+                    {{ field.label_tag }}
+                    {{ field }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </fieldset>
+    <div class="submit-row">
+        <input type="submit" value="{% translate 'Save' %}" class="default" name="_save">
+        <a href="{{ history_url }}" class="closelink">{% translate 'Close' %}</a>
+    </div>
+</form>
+</div>
+{% endblock %}

@@ -25,7 +25,6 @@ from world.channels.services import provision_org_channel
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import OrganizationCodexGrant
 from world.codex.services import apply_organization_codex_grants
-from world.contributors.admin import CREDIT_FIELDSET
 from world.societies.constants import LEGEND_SIZE_DEFAULTS, PRINCIPLE_FIELD_NAMES
 from world.societies.houses.models import OrganizationFacet
 from world.societies.models import (
@@ -611,7 +610,6 @@ class VacancyAdmin(admin.ModelAdmin):
             },
         ),
         ("What the holder becomes", {"fields": ("rank", "kin_pool", "kin_node")}),
-        CREDIT_FIELDSET,
     )
 
 
@@ -1950,7 +1948,7 @@ class TerrainCalibrationAdmin(admin.ModelAdmin):
     move on their own when a row changes: run Recount on the holdings, or the action
     here over every holding at once."""
 
-    list_display = ["terrain", "capacity_per_pip", "prosperity_modifier", "written_by"]
+    list_display = ["terrain", "capacity_per_pip", "prosperity_modifier"]
     ordering = ["terrain"]
     actions = ["recount_every_holding"]
 
@@ -1976,7 +1974,6 @@ class RegionalEventKindAdmin(admin.ModelAdmin):
         "prosperity_delta",
         "unrest_delta",
         "crisis_type",
-        "written_by",
     ]
     list_select_related = ["crisis_type"]
     search_fields = ["name", "description"]

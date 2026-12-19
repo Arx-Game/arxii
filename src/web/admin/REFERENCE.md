@@ -241,10 +241,10 @@ refused-save restore and credit defaults admins:
 - A row the viewer may not view or change, and a `_copy_of` that names no row, open an
   empty form. The "Add" links never carry the parameter.
 
-What is and is not carried: every editable model field on the form, the credit fields
-included (as "Save as new" carries them); a unique field comes back filled in and
-Django refuses the save until it is changed. Not carried: a form field that is not a
-model field, a read-only field, and the rows of a generic inline (one tied to its
+What is and is not carried: every editable model field on the form; a unique field
+comes back filled in and Django refuses the save until it is changed. Not carried:
+credit, which is on no form and is set for whoever saves the new row (#5596), a form
+field that is not a model field, a read-only field, and the rows of a generic inline (one tied to its
 parent by content type; no admin page uses one today). An inline row whose every
 value equals the model's defaults is not saved, which is Django's rule for any add
 form. Tests: `tests/test_add_another_keeps_fields.py`.
@@ -479,8 +479,7 @@ to `_authoring/` (`admin_authoring`).
   `authoring_queue_fragment` (the worst-first queue itself, filterable by
   `?domain=`, `?model=` (a full `domain.Model` label), `?status=` -
   `web.admin.constants.BacklogStatusFilter`: `unwritten` "To write" /
-  `unreviewed` "To review" (written and not reviewed, the stock changelist's
-  `CreditStatusListFilter` "written" bucket) / `placeholder` / `all` - and
+  `unreviewed` "To review" (written and not reviewed) / `placeholder` / `all` - and
   `?q=` against the row's identity string, one Python-side scan over
   `build_backlog()`'s already-sorted rows, capped at 100 displayed rows with
   a "Showing 100 of N" note when truncated). **An absent `?status=` means
@@ -682,27 +681,50 @@ to `_authoring/` (`admin_authoring`).
 - Deliberate no-ADR: the decisions here were recorded in the approved #3019
   spec, the same precedent #3018 set above.
 
-### Stock-admin complement (#3020)
+### Credit on a stock admin page is automatic (#5596)
 
-The stock changelists carry the same credit story the workbench queue tells:
+Previously every add and change form for credited content showed a "Credit" block of
+four fields (written by, written on, reviewed by, reviewed on), every credited inline
+row repeated them as four columns, and every list page carried a credit status column
+and filter. Now none of those is on a stock admin page (owner ruling 2026-12-18), and
+`web/admin/automatic_credit.py` does the crediting:
 
-- **Credit-status filter + column, injected registry-wide** -
-  `world/contributors/admin.py` defines `CreditStatusListFilter`
-  (`?credit=unwritten|written|reviewed`, a three-way partition derived from
-  `written_by`/`reviewed_by` - never stored) and the `credit_status` cell,
-  which links each row into the workbench editor whenever the model has
-  prose fields. `web/admin/apps.py:_attach_credit_admin_extras` attaches
-  both to every `credited_content_models()` entry registered in
-  `admin.site` at ready() time (same window as `_patch_external_admins`);
-  no admin lists them by hand. Credited models without a registered admin
-  are skipped - the workbench is their surface.
-- **Fieldset coverage is enforced, not hoped for** - `web_admin.E001`
-  (`checks.py:check_credited_admin_fieldsets`) errors when a credited
-  model's admin declares explicit `fieldsets` without the four credit
-  fields (an explicit fieldsets otherwise silently hides them -
-  `ItemTemplateAdmin` shipped that way until #3020). Fix by appending
-  `CREDIT_FIELDSET`; nested side-by-side field tuples are flattened, so
-  that layout cannot evade the check.
+- **On no form, inline or list** - `AutomaticCreditMixin.get_exclude` and
+  `get_inline_instances` leave the four fields off the page's form and off each
+  credited inline's form, keeping any `exclude` the form itself declares.
+  `ArxAdminSite.register` applies the mixin to every admin whose model or declared
+  inline is credited content; no admin lists it.
+- **Set on save** - a new row is written and reviewed by the operator, dated today
+  (ruling 2026-12-08). The first change to a row with no writer credits it the same
+  way. A row that has a writer keeps its credit whoever edits it, and a save that
+  changes nothing credits nothing. Inline rows follow the same rule, each on its own.
+  An operator with no linked contributor is linked to one named after the account
+  (`paste_common.paste_contributor`, the table pastes' rule); where that name belongs
+  to another account's contributor, the row saves with no credit and the page says so.
+- **Shown on the History page** - `templates/admin/object_history.html` puts a
+  "Credit" table above Django's change list: who wrote and reviewed the row and when,
+  and the same for each row its credited inlines hold. Staff with change permission
+  see a "Change credit" link there.
+- **Changed by hand on the credit page** - `<pk>/credit/` (`admin:arxii_<model>_credit`,
+  `templates/admin/credit_form.html`) holds the four fields and nothing else, needs
+  change permission, writes a History entry, and returns to History. Its form
+  (`CreditForm`) is a plain form, so a refused post never writes a posted value onto
+  the shared row (#4626) and the row's own `clean()` is not run.
+- **Enforced** - `web_admin.E001` (`checks.py:check_credit_fields_off_admin`) fails
+  an admin or inline for credited content that names a credit field in `fieldsets`,
+  `fields`, `readonly_fields`, `list_display`, `list_filter`, `raw_id_fields`,
+  `autocomplete_fields` or its form's `Meta.fields`. Until #5596 the same id meant
+  the reverse (#3020, ADR-5596).
+- **Unchanged** - the database columns, the Authoring Workbench and its "Save and
+  credit me" and review stamps, the table pastes, the builders, the content-load
+  freeze on credited rows (ADR-0201), and the Help entry page's read-only "Written
+  by" line.
+- Tests: `tests/test_automatic_credit.py` (the Consequence page and its effects
+  inline, through the admin's views, plus a walk of every registered admin and
+  inline), and the E001 class in `tests/test_admin_checks.py`.
+
+### Workbench links on the stock admin (#3020)
+
 - **Change-form deep link** - `templatetags/authoring_tags.py:workbench_url`
   + a superuser-only "Open in Authoring Workbench" object-tool `<li>` in
   `change_form.html`, beside the #3018 export button, for credited models
@@ -719,19 +741,7 @@ The stock changelists carry the same credit story the workbench queue tells:
   from `authoring.views._admin_change_url`) is the outward link the
   related-entries pane and the backlog queue both build - it returns `None`,
   never a dead link, for a credited model with no registered `ModelAdmin`.
-- Tests: `tests/test_credit_admin_extras.py`,
-  `tests/test_change_form_workbench_link.py`, `tests/test_authoring_links.py`,
-  plus the E001 class in `tests/test_admin_checks.py`.
-- **A new row starts credited to the operator** - `web/admin/credit_defaults.py`.
-  Previously every add form and every new inline row showed the four credit fields blank.
-  Now `CreditDefaultsMixin` gives them the operator's linked contributor (written by and
-  reviewed by) and today's date (written on and reviewed on) as their starting values, the
-  crediting the table pastes already do (owner ruling 2026-11-07, extended to review by the
-  owner 2026-12-08). The fields stay editable. A saved row keeps what it holds, and an
-  untouched blank inline row is still not saved, since its credit equals the starting
-  value. An operator with no linked contributor sees blank fields as before.
-  `ArxAdminSite.register` applies the mixin to every admin whose model or declared inline
-  is credited content. Tests: `tests/test_credit_defaults.py`.
+- Tests: `tests/test_change_form_workbench_link.py`, `tests/test_authoring_links.py`.
 
 ### Builders panel (#3675 Task 10)
 
@@ -1347,7 +1357,7 @@ perk points; its field cannot be 0 (`MinValueValidator(1)`).
   read-only Cost in perk points, worked out by `perk_cost` from the prefetched limits), What it does
   (Condition, a read-only list of the condition's recognised effects with an edit link, Intensity
   change, Cast line), Extras (Creation point cost, Discovery achievement, Codex entry, and a read-only
-  Held by count: held rows only, one query), and the credit fieldset.
+  Held by count: held rows only, one query).
 - **Inlines** - limits, damage profiles and applied conditions on a technique thread (the Thread perk
   page only), perk-only situational bonuses (`VowSituationalPerk` rows with no role, through its
   `focus_pick` foreign key to the proxy, each with a change link to its own page for situations and
@@ -2096,6 +2106,28 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
   Distinction Builder).
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   the Builder pages set above.
+
+## Lever rows page and the "Create card levers" action (#5581)
+
+**Purpose:** staff no longer type the modifier categories and targets the code finds by name.
+
+- **Page** - the Modifier target list has a superuser-only **"Create the missing lever
+  rows"** button (`templates/admin/mechanics/modifiertarget/change_list.html`). It opens
+  `create-lever-rows/` (`admin:arxii_modifiertarget_create_lever_rows`,
+  `world.mechanics.admin.ModifierTargetAdmin.create_lever_rows_view`, template
+  `admin/mechanics/modifiertarget/create_lever_rows.html`, which links `forms.css` itself).
+  A GET lists each `LEVER_TARGETS` pair the database lacks and writes nothing. A POST creates
+  them through `world.mechanics.lever_rows.create_missing_lever_rows`. A non-superuser gets
+  403.
+- **Action** - the Condition template list's **"Create card levers"** creates the build
+  rate, penalty and fade rate targets the selected conditions lack
+  (`create_condition_card_levers`); it is removed from a non-superuser's action list.
+- **Rules both keep** - create only: no row is changed or deleted, and a second press
+  creates nothing. Rows are credited to the operator (`paste_contributor`) and each press
+  writes `LogEntry` additions.
+- **Required content** - the `lever-rows` row (tuning tier) lists the missing pairs and
+  links to the page.
+- **Tests** - `tests/test_lever_rows.py`.
 
 ## Game Tuning & Game Ops Dashboards (#1221)
 

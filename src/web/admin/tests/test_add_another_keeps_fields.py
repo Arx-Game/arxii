@@ -15,6 +15,7 @@ from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
 from web.admin.add_another import COPY_OF_VAR, AddAnotherKeepsFieldsMixin
+from web.admin.tests.page_data import page_post_data
 from world.character_creation.factories import RealmFactory
 from world.societies.factories import OrganizationTypeFactory
 from world.societies.models import Organization, OrganizationType, Society
@@ -22,26 +23,6 @@ from world.societies.models import Organization, OrganizationType, Society
 ORG_TYPE_ADD = "admin:arxii_organizationtype_add"
 SOCIETY_ADD = "admin:arxii_society_add"
 ADD_ANOTHER = "_addanother"
-
-
-def _page_data(page: Any) -> dict[str, Any]:
-    """Every value the rendered add page would post back, inline rows included."""
-    data: dict[str, Any] = {}
-    form = page.context["adminform"].form
-    for name in form.fields:
-        value = form[name].value()
-        if value is not None:
-            data[name] = value
-    for formset in (f.formset for f in page.context["inline_admin_formsets"]):
-        management = formset.management_form
-        for name in management.fields:
-            data[f"{formset.prefix}-{name}"] = management[name].value()
-        for inline_form in formset.forms:
-            for name in inline_form.fields:
-                value = inline_form[name].value()
-                if value is not None:
-                    data[inline_form.add_prefix(name)] = value
-    return data
 
 
 def _society_post(realm_pk: int, org_type_pk: int) -> dict[str, Any]:
@@ -139,7 +120,7 @@ class AddAnotherKeepsFieldsTests(TestCase):
         self.assertEqual(row["name"].value(), "House of Reeds")
         self.assertEqual(row["org_type"].value(), self.org_type.pk)
 
-        data = _page_data(page)
+        data = page_post_data(page)
         data["name"] = "The Concord"
         data["organizations-0-name"] = "House of Rushes"
         data["_save"] = "Save"

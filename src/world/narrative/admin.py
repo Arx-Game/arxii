@@ -138,7 +138,7 @@ class AmbientEmitAdmin(admin.ModelAdmin):
 
     autocomplete_fields = ["room_profile"]  # rooms are searched, never scrolled
 
-    list_display = ("key", "gate_stat_key", "gate_min", "gate_max", "weight", "written_by")
+    list_display = ("key", "gate_stat_key", "gate_min", "gate_max", "weight")
     list_filter = ("gate_stat_key",)
     search_fields = ("key", "text")
-    raw_id_fields = ["area", "written_by", "reviewed_by"]
+    raw_id_fields = ["area"]
