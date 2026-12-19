@@ -44,6 +44,7 @@ from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 
 from web.admin import with_mixin_first
+from web.admin.change_values import with_values
 from web.admin.checks import CREDIT_FIELD_NAMES
 from web.admin.paste_common import paste_contributor
 from world.contributors.models import ContentContributor, CreditedContent
@@ -250,7 +251,8 @@ class AutomaticCreditMixin:
             for name in CREDIT_FIELD_NAMES:
                 setattr(obj, name, form.cleaned_data[name])
             obj.save(update_fields=list(CREDIT_FIELD_NAMES))
-            self.log_change(request, obj, construct_change_message(form, None, False))
+            changes = with_values(construct_change_message(form, None, False), form, None)
+            self.log_change(request, obj, changes)
             self.message_user(request, "Credit saved.", messages.SUCCESS)
             return HttpResponseRedirect(history_url)
         context = {
