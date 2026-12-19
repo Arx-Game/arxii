@@ -7,8 +7,6 @@ refusal to ``{"detail": <reason>}`` at 400 via their existing
 changes were needed.
 """
 
-from unittest.mock import PropertyMock, patch
-
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -24,12 +22,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
 from world.roster.services.activity import set_lifecycle_state
-from world.scenes.services import active_persona_for_sheet
-
-
-def _persona_of(character):
-    """What ``acting_persona`` answers for a character: the face it presents now."""
-    return None if character is None else active_persona_for_sheet(character.sheet_data)
+from world.stories.tests.played_by import play_as
 
 
 class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
@@ -47,17 +40,15 @@ class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
         self.character.db_account = self.user
         self.character.save()
         self.sheet = CharacterSheetFactory(character=self.character)
+        play_as(self.user, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
     def _post(self):
         data = {"goals": [{"title": "Gain standing", "points": 5}]}
-        with patch(
-            "world.goals.views.CharacterGoalViewSet.acting_persona",
-            new_callable=PropertyMock,
-            return_value=_persona_of(self.character),
-        ):
-            return self.client.post("/api/goals/my-goals/update/", data, format="json")
+        return self.client.post(
+            f"/api/goals/my-goals/update/?character_sheet={self.sheet.pk}", data, format="json"
+        )
 
     def test_captured_refused_with_smuggle_text(self) -> None:
         self.sheet.lifecycle_state = LifecycleState.CAPTURED
@@ -111,17 +102,15 @@ class GoalJournalCreateOffscreenGateTests(TestCase):
         self.character.db_account = self.user
         self.character.save()
         self.sheet = CharacterSheetFactory(character=self.character)
+        play_as(self.user, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
     def _post(self):
         data = {"title": "Notes from the dark", "content": "Even so, I try."}
-        with patch(
-            "world.goals.views.GoalJournalViewSet.acting_persona",
-            new_callable=PropertyMock,
-            return_value=_persona_of(self.character),
-        ):
-            return self.client.post("/api/goals/journals/", data, format="json")
+        return self.client.post(
+            f"/api/goals/journals/?character_sheet={self.sheet.pk}", data, format="json"
+        )
 
     def test_captured_refused_with_smuggle_text(self) -> None:
         self.sheet.lifecycle_state = LifecycleState.CAPTURED

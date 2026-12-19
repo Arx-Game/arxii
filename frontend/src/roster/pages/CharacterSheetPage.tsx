@@ -251,7 +251,6 @@ export function CharacterSheetPage() {
               sheetId={sheetId}
               viewedPersonaId={viewedPersonaId}
               isActiveCharacter={isActiveCharacter}
-              viewerEntryId={viewerEntryId}
               domains={sheet?.domains ?? []}
               keyring={sheet?.keyring ?? []}
             />

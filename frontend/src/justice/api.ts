@@ -2,7 +2,7 @@
  * Justice API client (#1765) — the crime tab's warrant rows.
  *
  * Reads `/api/justice/heat/` — where the viewer's active persona is wanted, and for what.
- * Self-only: the backend scopes to the requesting account's own active persona and returns
+ * Self-only: the backend scopes to a character the requester plays and returns
  * tiers, never raw heat numbers.
  */
 
@@ -17,15 +17,16 @@ interface PaginatedHeat {
 }
 
 /**
- * Fetch the viewer's own warrant rows (their active persona's pursuit picture).
- * GET /api/justice/heat/?viewer={rosterEntryId}
+ * Fetch the warrant rows of the character the page is about (their active persona's
+ * pursuit picture).
+ * GET /api/justice/heat/?character_sheet={sheetId}
  *
- * Still names the character, because the character sheet's reputation tab reads the heat
- * of the sheet's own character, which can be another of the player's characters than the
- * one this tab acts as (`ReputationTab`).
+ * Names the character, because the character sheet's tabs read the heat of the sheet's own
+ * character, which can be another of the player's characters than the one this tab plays
+ * (`ReputationTab`, `CrimeTab`).
  */
-export async function fetchPersonaHeat(viewerEntryId: number): Promise<PersonaHeatRow[]> {
-  const res = await apiFetch(`/api/justice/heat/?viewer=${viewerEntryId}`);
+export async function fetchPersonaHeat(characterSheetId: number): Promise<PersonaHeatRow[]> {
+  const res = await apiFetch(`/api/justice/heat/?character_sheet=${characterSheetId}`);
   if (!res.ok) throw new Error('Failed to load crime records');
   const data = (await res.json()) as PaginatedHeat | PersonaHeatRow[];
   return Array.isArray(data) ? data : data.results;

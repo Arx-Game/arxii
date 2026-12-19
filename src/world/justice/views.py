@@ -1,11 +1,11 @@
 """The justice web API (#1765) — the crime tab's read endpoint.
 
-Self-only by construction (the #1765 leak table): the queryset is the
-requesting account's own active persona's warrant rows — a ``viewer`` param
-names which of the account's characters is viewing, validated through
-``RosterEntry.objects.for_account`` so it can never reach another account's
-heat, and IC scope resolves through ``active_persona_for_sheet`` (never
-``primary_persona``). No public listing endpoint exists.
+Self-only by construction (the #1765 leak table): the queryset is the warrant rows of
+the active persona of a character the requester plays. A ``character_sheet`` param names
+which of the account's characters the page is about, and ``MayPlayCatalogSheet`` refuses
+any character the requester may not play, so it can never reach another account's heat.
+IC scope resolves through ``active_persona_for_sheet`` (never ``primary_persona``). No
+public listing endpoint exists.
 """
 
 from typing import TYPE_CHECKING
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -20,10 +21,11 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from world.character_sheets.models import CharacterSheet
 from world.justice.constants import CaseStatus
 from world.justice.models import PersonaHeat
 from world.justice.serializers import MyCaseSerializer, PersonaHeatSerializer
-from world.roster.models import RosterEntry
 
 if TYPE_CHECKING:
     from world.areas.models import Area
@@ -34,11 +36,12 @@ class JusticePagination(PageNumberPagination):
     page_size = 50
 
 
+@extend_schema(parameters=[OpenApiParameter("character_sheet", int, required=True)])
 class PersonaHeatViewSet(ReadOnlyModelViewSet):
-    """The viewer's own pursuit picture — where they're wanted, and for what."""
+    """The pursuit picture of a character the viewer plays — where they're wanted, and for what."""
 
     serializer_class = PersonaHeatSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
     pagination_class = JusticePagination
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ("area",)
@@ -46,10 +49,10 @@ class PersonaHeatViewSet(ReadOnlyModelViewSet):
     def get_queryset(self) -> QuerySet[PersonaHeat]:
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-        entry = self._viewer_entry()
-        if entry is None:
+        sheet = CharacterSheet.objects.filter(pk=query_character_sheet_id(self.request)).first()
+        if sheet is None:
             return PersonaHeat.objects.none()
-        persona = active_persona_for_sheet(entry.character_sheet)
+        persona = active_persona_for_sheet(sheet)
         if persona is None:
             return PersonaHeat.objects.none()
         # Bare-string prefetch (NOT Prefetch(to_attr=…)): PersonaHeat is a
@@ -60,17 +63,6 @@ class PersonaHeatViewSet(ReadOnlyModelViewSet):
             .select_related("area", "society")
             .prefetch_related("sources__deed")  # noqa: PREFETCH_STRING
         )
-
-    def _viewer_entry(self) -> RosterEntry | None:
-        """The active (viewing) character, validated as owned by the requester.
-
-        Mirrors the secrets viewset (#1334): no (or an unowned) ``viewer`` → an
-        empty queryset, never an account-wide aggregate.
-        """
-        raw = self.request.query_params.get("viewer")  # noqa: use_filterset — auth scope, not a filter
-        if not raw or not raw.isdigit():
-            return None
-        return RosterEntry.objects.for_account(self.request.user).filter(pk=int(raw)).first()
 
 
 class _ViewerActionView(ActingPersonaMixin, APIView):

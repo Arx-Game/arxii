@@ -98,6 +98,11 @@ class RecordCase(TestCase):
         client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.character.pk))
         return client
 
+    @property
+    def sheet_query(self) -> str:
+        """The ``character_sheet`` parameter the record endpoints read."""
+        return f"?character_sheet={self.sheet.pk}"
+
 
 class WhoReadsTheContext(RecordCase):
     def test_a_row_with_no_record_has_no_payload_for_anyone(self) -> None:
@@ -195,8 +200,12 @@ class TheRecordOfAnEntry(RecordCase):
             InteractionFactory(persona=self.persona, scene=self.scene),
         )
 
-        of_the_like = self.as_player().get(URL, {"quirk": self.like.pk})
-        of_the_goal = self.as_player().get(URL, {"goal": self.goal.pk})
+        of_the_like = self.as_player().get(
+            URL, {"quirk": self.like.pk, "character_sheet": self.sheet.pk}
+        )
+        of_the_goal = self.as_player().get(
+            URL, {"goal": self.goal.pk, "character_sheet": self.sheet.pk}
+        )
 
         assert of_the_like.status_code == status.HTTP_200_OK
         assert {row["id"] for row in of_the_like.data["results"]} == {rolled.pk, posed.pk}
@@ -205,7 +214,7 @@ class TheRecordOfAnEntry(RecordCase):
     def test_a_use_names_the_scene_the_result_and_the_bonus(self) -> None:
         record = self.record()
 
-        row = self.as_player().get(f"{URL}{record.pk}/").data
+        row = self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").data
 
         assert row["goal"] == self.goal.pk
         assert row["goal_title"] == "Win the seat"
@@ -222,7 +231,7 @@ class TheRecordOfAnEntry(RecordCase):
     def test_a_tag_with_no_roll_is_listed_with_no_result(self) -> None:
         posed = tag_interaction(self.sheet, CheckContext(quirk=self.like), self.interaction)
 
-        row = self.as_player().get(f"{URL}{posed.pk}/").data
+        row = self.as_player().get(f"{URL}{posed.pk}/{self.sheet_query}").data
 
         assert row["outcome_name"] is None
         assert row["success_level"] is None
@@ -237,7 +246,7 @@ class TheRecordOfAnEntry(RecordCase):
             check_type=CheckTypeFactory(name="Intimidation"),
         )
 
-        row = self.as_player().get(f"{URL}{record.pk}/").data
+        row = self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").data
 
         assert record.consequence_outcome is None
         assert row["check_name"] == "Intimidation"
@@ -256,7 +265,7 @@ class TheRecordOfAnEntry(RecordCase):
             consequence_outcome=stored,
         )
 
-        row = self.as_player().get(f"{URL}{record.pk}/").data
+        row = self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").data
 
         assert record.check_type is None
         assert row["check_name"] == "Persuasion"
@@ -265,8 +274,9 @@ class TheRecordOfAnEntry(RecordCase):
         record = self.record()
         client = self.as_player()
 
-        first = client.patch(f"{URL}{record.pk}/", {"note": "She did not flinch."}, format="json")
-        second = client.patch(f"{URL}{record.pk}/", {"note": ""}, format="json")
+        url = f"{URL}{record.pk}/{self.sheet_query}"
+        first = client.patch(url, {"note": "She did not flinch."}, format="json")
+        second = client.patch(url, {"note": ""}, format="json")
 
         assert first.status_code == status.HTTP_200_OK
         assert first.data["note"] == "She did not flinch."
@@ -278,9 +288,10 @@ class TheRecordOfAnEntry(RecordCase):
         client.force_authenticate(user=self.hobb_account)
         client.credentials(HTTP_X_CHARACTER_ID=str(self.hobb.character.pk))
 
-        assert client.get(URL).data["results"] == []
-        assert client.get(f"{URL}{record.pk}/").status_code == status.HTTP_404_NOT_FOUND
-        refused = client.patch(f"{URL}{record.pk}/", {"note": "Mine now."}, format="json")
+        hobbs = f"?character_sheet={self.hobb.pk}"
+        assert client.get(URL, {"character_sheet": self.hobb.pk}).data["results"] == []
+        assert client.get(f"{URL}{record.pk}/{hobbs}").status_code == status.HTTP_404_NOT_FOUND
+        refused = client.patch(f"{URL}{record.pk}/{hobbs}", {"note": "Mine now."}, format="json")
         assert refused.status_code == status.HTTP_404_NOT_FOUND
         record.refresh_from_db()
         assert record.note == ""
@@ -291,17 +302,19 @@ class TheRecordOfAnEntry(RecordCase):
         client.force_authenticate(user=self.hobb_account)
         client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.character.pk))
 
-        response = client.get(URL, {"character": self.sheet.pk})
+        response = client.get(URL, {"character_sheet": self.sheet.pk})
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
     def test_staff_read_a_characters_record_and_cannot_write_the_note(self) -> None:
         record = self.record()
         client = APIClient()
         client.force_authenticate(user=self.staff)
 
-        listed = client.get(URL, {"character": self.sheet.pk})
-        refused = client.patch(f"{URL}{record.pk}/", {"note": "Staff ink."}, format="json")
+        listed = client.get(URL, {"character": self.sheet.pk, "character_sheet": self.sheet.pk})
+        refused = client.patch(
+            f"{URL}{record.pk}/{self.sheet_query}", {"note": "Staff ink."}, format="json"
+        )
 
         assert [row["id"] for row in listed.data["results"]] == [record.pk]
         assert refused.status_code == status.HTTP_404_NOT_FOUND
@@ -315,12 +328,16 @@ class TheRecordOfAnEntry(RecordCase):
         client = APIClient()
         client.force_authenticate(user=self.staff)
 
-        listed = client.get(URL, {"character": self.sheet.pk})
+        listed = client.get(URL, {"character": self.sheet.pk, "character_sheet": self.sheet.pk})
 
         assert [row["id"] for row in listed.data["results"]] == [shown.pk]
-        assert client.get(f"{URL}{hidden.pk}/").status_code == status.HTTP_404_NOT_FOUND
+        staff_url = f"{URL}{hidden.pk}/{self.sheet_query}"
+        assert client.get(staff_url).status_code == status.HTTP_404_NOT_FOUND
         # The player still reads it.
-        assert self.as_player().get(f"{URL}{hidden.pk}/").status_code == status.HTTP_200_OK
+        assert (
+            self.as_player().get(f"{URL}{hidden.pk}/{self.sheet_query}").status_code
+            == status.HTTP_200_OK
+        )
 
     def test_staff_do_not_read_a_record_whose_pose_was_deleted(self) -> None:
         """The row can no longer say whether it was very private, so it is treated as if
@@ -331,8 +348,12 @@ class TheRecordOfAnEntry(RecordCase):
         client = APIClient()
         client.force_authenticate(user=self.staff)
 
-        assert client.get(URL, {"character": self.sheet.pk}).data["results"] == []
-        assert self.as_player().get(f"{URL}{record.pk}/").status_code == status.HTTP_200_OK
+        listed = client.get(URL, {"character": self.sheet.pk, "character_sheet": self.sheet.pk})
+        assert listed.data["results"] == []
+        assert (
+            self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").status_code
+            == status.HTTP_200_OK
+        )
 
     def test_a_signed_out_reader_is_refused(self) -> None:
         assert APIClient().get(URL).status_code in (

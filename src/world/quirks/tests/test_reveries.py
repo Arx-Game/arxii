@@ -211,10 +211,10 @@ class TheReveriesEndpoint(TestCase):
         play_as(self.account, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
-        self.headers = {"X-Character-ID": str(self.sheet.character.pk)}
+        self.query = {"character_sheet": self.sheet.pk}
 
     def test_it_reads_what_the_active_character_holds_and_may_hold(self) -> None:
-        response = self.client.get(URL, headers=self.headers)
+        response = self.client.get(URL, self.query)
         assert response.status_code == status.HTTP_200_OK, response.data
         assert response.data == {"held": 0, "limit": 7}
         assert not ReveriePool.objects.exists()
@@ -222,22 +222,22 @@ class TheReveriesEndpoint(TestCase):
         hold(self.sheet, 2)
         grant_lever(self.sheet, REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME, 3)
 
-        response = self.client.get(URL, headers=self.headers)
+        response = self.client.get(URL, self.query)
         assert response.data == {"held": 2, "limit": 10}
 
     def test_another_players_character_is_not_read(self) -> None:
         other = CharacterSheetFactory()
         hold(other, 5)
 
-        response = self.client.get(URL, headers={"X-Character-ID": str(other.character.pk)})
+        response = self.client.get(URL, {"character_sheet": other.pk})
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
     def test_no_character_named_reads_nothing(self) -> None:
-        assert self.client.get(URL).status_code == status.HTTP_404_NOT_FOUND
+        assert self.client.get(URL).status_code == status.HTTP_400_BAD_REQUEST
 
     def test_a_visitor_who_is_not_logged_in_is_refused(self) -> None:
-        response = APIClient().get(URL, headers=self.headers)
+        response = APIClient().get(URL, self.query)
 
         assert response.status_code in (
             status.HTTP_401_UNAUTHORIZED,

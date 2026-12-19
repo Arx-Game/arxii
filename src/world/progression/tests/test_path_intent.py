@@ -1,7 +1,5 @@
 """Tests for PathIntent model and REST endpoint (#543)."""
 
-from unittest.mock import PropertyMock, patch
-
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from rest_framework import status
@@ -12,16 +10,11 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import PathFactory
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.models import PathIntent
-from world.scenes.services import active_persona_for_sheet
+from world.stories.tests.played_by import play_as
 
 # ---------------------------------------------------------------------------
 # Model tests
 # ---------------------------------------------------------------------------
-
-
-def _persona_of(character):
-    """What ``acting_persona`` answers for a character: the face it presents now."""
-    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class PathIntentModelTests(TestCase):
@@ -98,6 +91,9 @@ class PathIntentAPIBaseTests(TestCase):
         self.current_path.child_paths.add(self.path)
         CharacterPathHistoryFactory(character=self.sheet, path=self.current_path)
 
+        play_as(self.account, self.sheet)
+        self.url = f"{URL}?character_sheet={self.sheet.pk}"
+
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)  # type: ignore[arg-type]
         PathIntent.flush_instance_cache()
@@ -106,134 +102,110 @@ class PathIntentAPIBaseTests(TestCase):
 class PathIntentGetTests(PathIntentAPIBaseTests):
     """Tests for GET /api/progression/path-intent/."""
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_get_no_intent_returns_null(self, mock_persona: object) -> None:
+    def test_get_no_intent_returns_null(self) -> None:
         """GET with no declared intent returns 200 with {"intent": null}."""
-        mock_persona.return_value = _persona_of(self.character)
-        response = self.client.get(URL)
+        response = self.client.get(self.url)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["intent"] is None
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_get_with_intent_returns_data(self, mock_persona: object) -> None:
+    def test_get_with_intent_returns_data(self) -> None:
         """GET returns the declared intent with nested path data."""
-        mock_persona.return_value = _persona_of(self.character)
         PathIntent.objects.create(character_sheet=self.sheet, intended_path=self.path)
         PathIntent.flush_instance_cache()
-        response = self.client.get(URL)
+        response = self.client.get(self.url)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["intent"] is not None
         assert response.data["intent"]["intended_path"]["name"] == self.path.name
         assert response.data["intent"]["intended_path"]["stage"] == self.path.stage
         assert "declared_at" in response.data["intent"]
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_get_no_character_returns_404(self, mock_persona: object) -> None:
-        """GET with no character context returns 404."""
-        mock_persona.return_value = None
+    def test_get_no_character_sheet_returns_400(self) -> None:
+        """GET without a character_sheet returns 400."""
         response = self.client.get(URL)
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_get_unauthenticated_returns_403(self) -> None:
         """Unauthenticated GET is forbidden."""
         self.client.force_authenticate(user=None)
-        response = self.client.get(URL)
+        response = self.client.get(self.url)
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
 
 class PathIntentPutTests(PathIntentAPIBaseTests):
     """Tests for PUT /api/progression/path-intent/."""
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_put_declares_intent(self, mock_persona: object) -> None:
+    def test_put_declares_intent(self) -> None:
         """PUT creates a PathIntent and returns the intent shape."""
-        mock_persona.return_value = _persona_of(self.character)
-        response = self.client.put(URL, {"path_id": self.path.pk}, format="json")
+        response = self.client.put(self.url, {"path_id": self.path.pk}, format="json")
         assert response.status_code == status.HTTP_200_OK
         assert response.data["intent"]["intended_path"]["name"] == self.path.name
         assert response.data["intent"]["intended_path"]["stage"] == self.path.stage
         assert PathIntent.objects.filter(character_sheet=self.sheet).count() == 1
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_put_replaces_existing_intent(self, mock_persona: object) -> None:
+    def test_put_replaces_existing_intent(self) -> None:
         """Second PUT replaces the existing row; still only one row."""
-        mock_persona.return_value = _persona_of(self.character)
         PathIntent.objects.create(character_sheet=self.sheet, intended_path=self.path)
         PathIntent.flush_instance_cache()
         new_path = PathFactory(is_active=True)
         self.current_path.child_paths.add(new_path)
-        response = self.client.put(URL, {"path_id": new_path.pk}, format="json")
+        response = self.client.put(self.url, {"path_id": new_path.pk}, format="json")
         assert response.status_code == status.HTTP_200_OK
         assert PathIntent.objects.filter(character_sheet=self.sheet).count() == 1
         assert response.data["intent"]["intended_path"]["name"] == new_path.name
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_put_nonexistent_path_returns_400(self, mock_persona: object) -> None:
+    def test_put_nonexistent_path_returns_400(self) -> None:
         """PUT with a non-existent path_id returns 400."""
-        mock_persona.return_value = _persona_of(self.character)
-        response = self.client.put(URL, {"path_id": 999999}, format="json")
+        response = self.client.put(self.url, {"path_id": 999999}, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_put_inactive_path_returns_400(self, mock_persona: object) -> None:
+    def test_put_inactive_path_returns_400(self) -> None:
         """PUT with an inactive path returns 400."""
-        mock_persona.return_value = _persona_of(self.character)
         inactive_path = PathFactory(is_active=False)
-        response = self.client.put(URL, {"path_id": inactive_path.pk}, format="json")
+        response = self.client.put(self.url, {"path_id": inactive_path.pk}, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_put_missing_path_id_returns_400(self, mock_persona: object) -> None:
+    def test_put_missing_path_id_returns_400(self) -> None:
         """PUT without path_id returns 400."""
-        mock_persona.return_value = _persona_of(self.character)
-        response = self.client.put(URL, {}, format="json")
+        response = self.client.put(self.url, {}, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_put_no_character_returns_404(self, mock_persona: object) -> None:
-        """PUT with no character context returns 404."""
-        mock_persona.return_value = None
+    def test_put_no_character_sheet_returns_400(self) -> None:
+        """PUT without a character_sheet returns 400."""
         response = self.client.put(URL, {"path_id": self.path.pk}, format="json")
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_put_unauthenticated_returns_403(self) -> None:
         """Unauthenticated PUT is forbidden."""
         self.client.force_authenticate(user=None)
-        response = self.client.put(URL, {"path_id": self.path.pk}, format="json")
+        response = self.client.put(self.url, {"path_id": self.path.pk}, format="json")
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
 
 class PathIntentDeleteTests(PathIntentAPIBaseTests):
     """Tests for DELETE /api/progression/path-intent/."""
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_delete_removes_intent(self, mock_persona: object) -> None:
+    def test_delete_removes_intent(self) -> None:
         """DELETE removes the row and returns 204."""
-        mock_persona.return_value = _persona_of(self.character)
         PathIntent.objects.create(character_sheet=self.sheet, intended_path=self.path)
         PathIntent.flush_instance_cache()
-        response = self.client.delete(URL)
+        response = self.client.delete(self.url)
         assert response.status_code == status.HTTP_204_NO_CONTENT
         assert not PathIntent.objects.filter(character_sheet=self.sheet).exists()
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_delete_when_none_is_idempotent(self, mock_persona: object) -> None:
+    def test_delete_when_none_is_idempotent(self) -> None:
         """DELETE when no intent exists returns 204 (idempotent)."""
-        mock_persona.return_value = _persona_of(self.character)
-        response = self.client.delete(URL)
+        response = self.client.delete(self.url)
         assert response.status_code == status.HTTP_204_NO_CONTENT
 
-    @patch("world.progression.views.PathIntentViewSet.acting_persona", new_callable=PropertyMock)
-    def test_delete_no_character_returns_404(self, mock_persona: object) -> None:
-        """DELETE with no character context returns 404."""
-        mock_persona.return_value = None
+    def test_delete_no_character_sheet_returns_400(self) -> None:
+        """DELETE without a character_sheet returns 400."""
         response = self.client.delete(URL)
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_delete_unauthenticated_returns_403(self) -> None:
         """Unauthenticated DELETE is forbidden."""
         self.client.force_authenticate(user=None)
-        response = self.client.delete(URL)
+        response = self.client.delete(self.url)
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
 
@@ -254,18 +226,17 @@ class PathIntentDifferentAccountTests(TestCase):
         self.client.force_authenticate(user=self.account_b)  # type: ignore[arg-type]
         PathIntent.flush_instance_cache()
 
-    def test_get_with_unowned_character_is_refused(self) -> None:
-        """GET is refused (403) when the character is not one the account can control."""
-        # account_b has no roster wiring, so the mixin refuses the header outright.
-        response = self.client.get(URL, HTTP_X_CHARACTER_ID=str(self.character_a.id))
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+    def test_get_with_unowned_character_is_not_found(self) -> None:
+        """GET names a character the account does not play: 404, as another account's sheet."""
+        response = self.client.get(URL, {"character_sheet": self.sheet_a.pk})
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_put_with_unowned_character_is_refused(self) -> None:
-        """PUT is refused (403) when the character doesn't belong to the requesting account."""
+    def test_put_with_unowned_character_is_not_found(self) -> None:
+        """PUT names a character the account does not play: 404, and nothing is written."""
         response = self.client.put(
-            URL,
+            f"{URL}?character_sheet={self.sheet_a.pk}",
             {"path_id": self.path.pk},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.character_a.id),
         )
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert not PathIntent.objects.filter(character_sheet=self.sheet_a).exists()

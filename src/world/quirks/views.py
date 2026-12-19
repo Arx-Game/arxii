@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db.models import Q, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -12,8 +12,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.goals.models import GoalJournal
+from world.goals.views import named_sheet
 from world.quirks.filters import QuirkFilterSet, QuirkJournalFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
 from world.quirks.readers import records_staff_may_read
@@ -35,7 +36,14 @@ from world.secrets.entry_visibility import rumor_levels
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
-_NO_CHARACTER = {"detail": "No character found."}
+
+_CHARACTER_SHEET_PARAMETER = OpenApiParameter(
+    "character_sheet",
+    int,
+    OpenApiParameter.QUERY,
+    required=True,
+    description="The sheet id of the character the page is about; one the requester may play.",
+)
 
 
 def quirk_row(quirk: Quirk) -> dict[str, Any]:
@@ -54,8 +62,8 @@ def quirks_payload(sheet: "CharacterSheet", quirks: list[Quirk] | None = None) -
     }
 
 
-@extend_schema(tags=["quirks"])
-class QuirkViewSet(ActingPersonaMixin, viewsets.ViewSet):
+@extend_schema(tags=["quirks"], parameters=[_CHARACTER_SHEET_PARAMETER])
+class QuirkViewSet(viewsets.ViewSet):
     """
     The active character's own likes and struggles.
 
@@ -64,21 +72,18 @@ class QuirkViewSet(ActingPersonaMixin, viewsets.ViewSet):
     - partial_update: change one quirk's words, its status or who can see it
     - destroy: delete one quirk that has no record on it
 
-    Requires the X-Character-ID header to say which of the account's characters acts,
-    as the goals endpoints do. Every write runs the same action telnet runs.
+    Every request names the character in the ``character_sheet`` query parameter, one the
+    requester may play (``MayPlayCatalogSheet``), as the goals endpoints do. Every write runs
+    the same action telnet runs.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
     serializer_class = QuirkSerializer
 
     @extend_schema(responses=QuirkListSerializer)
     def list(self, request: Request) -> Response:
         """The character's quirks. ``?kind=`` and ``?status=`` narrow the list."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
-        character = persona.character_sheet.character
-        sheet = character.sheet_data
+        sheet = named_sheet(request)
         filterset = QuirkFilterSet(
             request.query_params, queryset=Quirk.objects.filter(character=sheet)
         )
@@ -87,10 +92,7 @@ class QuirkViewSet(ActingPersonaMixin, viewsets.ViewSet):
     @extend_schema(request=QuirkCreateSerializer, responses={201: QuirkSerializer})
     def create(self, request: Request) -> Response:
         """Write a new like or struggle, private unless the request says otherwise."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
-        character = persona.character_sheet.character
+        character = named_sheet(request).character
         serializer = QuirkCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -104,10 +106,7 @@ class QuirkViewSet(ActingPersonaMixin, viewsets.ViewSet):
     def partial_update(self, request: Request, pk: int | None = None) -> Response:
         """Change one quirk. A field left out keeps what the quirk has; hiding a quirk
         or making it inactive is ``status``."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
-        character = persona.character_sheet.character
+        character = named_sheet(request).character
         serializer = QuirkUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -123,39 +122,33 @@ class QuirkViewSet(ActingPersonaMixin, viewsets.ViewSet):
     def destroy(self, request: Request, pk: int | None = None) -> Response:
         """Delete one quirk. A quirk with a record on it is refused: make it inactive
         or hide it instead."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
-        character = persona.character_sheet.character
+        character = named_sheet(request).character
         result = get_action("delete_quirk").run(actor=character, quirk_id=pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@extend_schema(tags=["quirks"])
-class ReverieViewSet(ActingPersonaMixin, viewsets.ViewSet):
+@extend_schema(tags=["quirks"], parameters=[_CHARACTER_SHEET_PARAMETER])
+class ReverieViewSet(viewsets.ViewSet):
     """
     The active character's reveries.
 
     - list: how many the character holds and the most they may hold
 
-    Requires the X-Character-ID header, as the quirks endpoints do. Read by a roll's
+    Names the character in the ``character_sheet`` query parameter, as the quirks endpoints
+    do. Read by a roll's
     set-up, which shows the two numbers beside its reverie checkbox. Reading creates
     nothing: a character who has never earned a reverie holds 0.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
     serializer_class = ReveriesSerializer
 
     @extend_schema(responses=ReveriesSerializer)
     def list(self, request: Request) -> Response:
         """``{"held": 2, "limit": 7}`` for the active character."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
-        character = persona.character_sheet.character
-        sheet = character.sheet_data
+        sheet = named_sheet(request)
         return Response({"held": reveries_held(sheet), "limit": reverie_limit(sheet)})
 
 
@@ -167,9 +160,8 @@ class TaggedCheckPagination(PageNumberPagination):
     max_page_size = 100
 
 
-@extend_schema(tags=["quirks"])
+@extend_schema(tags=["quirks"], parameters=[_CHARACTER_SHEET_PARAMETER])
 class TaggedCheckViewSet(
-    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
@@ -178,27 +170,23 @@ class TaggedCheckViewSet(
     The record of a character's entries: each time a goal, a like or a struggle was named
     on a roll or on an interaction (#5381 ruling 16).
 
-    - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+    - list: the named character's record, newest first. ``?goal=`` or ``?quirk=`` gives
       the record of one entry.
     - retrieve: one use
     - partial_update: write the player's note on one of their own uses
 
-    A player reads their active character's record (the X-Character-ID header says which
-    character). Staff read any character's (``?character=`` narrows to one sheet), except
+    A player reads the record of the character the ``character_sheet`` query parameter
+    names. Staff read any character's (``?character=`` narrows to one sheet), except
     what was recorded on a very private interaction, or on one its writer has since
     deleted: those are the player's alone. Nobody else reads a record at all, and only
     the player writes the note.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
     serializer_class = TaggedCheckSerializer
     pagination_class = TaggedCheckPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = TaggedCheckFilterSet
-
-    def _own_sheet_id(self) -> int | None:
-        persona = self.acting_persona
-        return persona.character_sheet.pk if persona is not None else None
 
     def get_queryset(self) -> QuerySet[TaggedCheck]:
         rows = TaggedCheck.objects.select_related(
@@ -209,7 +197,7 @@ class TaggedCheckViewSet(
             "consequence_outcome__check_type",
             "interaction__scene",
         )
-        own = Q(character_id=self._own_sheet_id())
+        own = Q(character_id=query_character_sheet_id(self.request))
         if not self.request.user.is_staff:
             return rows.filter(own)
         # Staff: everything but the records that are their player's alone.
@@ -219,13 +207,13 @@ class TaggedCheckViewSet(
     def partial_update(self, request: Request, pk: int | None = None) -> Response:
         """Write the note on one use. Only the player whose record it is may."""
         tagged_check = self.get_object()
-        persona = self.acting_persona
-        if persona is None or tagged_check.character_id != persona.character_sheet.pk:
+        sheet = named_sheet(request)
+        if tagged_check.character_id != sheet.pk:
             return Response(
                 {"detail": QuirkError.unknown_record().user_message},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        character = persona.character_sheet.character
+        character = sheet.character
         serializer = TaggedCheckNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # The action telnet's ``quirk note`` and ``goal note`` run, so both doors pass
@@ -248,8 +236,8 @@ class QuirkJournalPagination(PageNumberPagination):
     max_page_size = 100
 
 
-@extend_schema(tags=["quirks"])
-class QuirkJournalViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+@extend_schema(tags=["quirks"], parameters=[_CHARACTER_SHEET_PARAMETER])
+class QuirkJournalViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """
     The journal entries a player has written about their character's likes and struggles
     (#5381): a player writes about a like or a struggle as they write about a goal.
@@ -261,24 +249,21 @@ class QuirkJournalViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.Ge
     An entry is a goal journal entry (there is one journal), so it counts against the
     same weekly XP cap and ``is_public`` decides who else reads it, through the public
     journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
-    writer's own: the X-Character-ID header says which of the account's characters it is,
-    and nobody reads another character's here. The write runs the action telnet's
+    writer's own: the ``character_sheet`` query parameter says which of the account's
+    characters it is, and nobody reads another character's here. The write runs the action telnet's
     ``goal log`` runs.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
     serializer_class = QuirkJournalSerializer
     pagination_class = QuirkJournalPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = QuirkJournalFilterSet
 
     def get_queryset(self) -> QuerySet[GoalJournal]:
-        persona = self.acting_persona
-        if persona is None:
-            return GoalJournal.objects.none()
         return (
             GoalJournal.objects.filter(
-                character_id=persona.character_sheet.pk, quirk_link__isnull=False
+                character_id=query_character_sheet_id(self.request), quirk_link__isnull=False
             )
             .select_related("quirk_link__quirk")
             .order_by("-created_at", "-id")
@@ -291,13 +276,11 @@ class QuirkJournalViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.Ge
         ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
         few entries a game week pay XP, counted together with the goal entries.
         """
-        persona = self.acting_persona
-        if persona is None:
-            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
-        character = persona.character_sheet.character
+        sheet = named_sheet(request)
+        character = sheet.character
         serializer = QuirkJournalCreateSerializer(
             data=request.data,
-            context={"quirk_queryset": Quirk.objects.filter(character=character.sheet_data)},
+            context={"quirk_queryset": Quirk.objects.filter(character=sheet)},
         )
         serializer.is_valid(raise_exception=True)
 

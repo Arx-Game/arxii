@@ -343,7 +343,7 @@ class CharacterConditionsViewSet(ActingPersonaMixin, CharacterContextMixin, view
     - summary: Get conditions with all aggregated effects
     - observed: Get conditions visible to observers
 
-    Requires X-Character-ID header to identify which character to operate on.
+    Operates on the character this tab plays (``acting_persona``).
     Conditions are applied via game logic, not directly through this API.
     """
 
@@ -592,7 +592,7 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
 
 
 def _bearer_of(
-    request: Request,
+    view: "TreatmentCandidateViewSet",
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     face: "Persona",
     *,
@@ -604,12 +604,12 @@ def _bearer_of(
     elsewhere, named by that face alone.
     """
     from actions.target_resolution import web_ids_of  # noqa: PLC0415
-    from world.scenes.persona_display import sheet_id_for_request  # noqa: PLC0415
+    from world.scenes.persona_display import sheet_id_for_viewer  # noqa: PLC0415
 
     if here:
         bearer_id, _ = web_ids_of(character, face.character_sheet.character)
         return {"character_id": bearer_id}
-    bearer_id = sheet_id_for_request(request, sheet_id=face.character_sheet_id, face=face)
+    bearer_id = sheet_id_for_viewer(view, sheet_id=face.character_sheet_id, face=face)
     return {"character_id": bearer_id, "character_name": face.name}
 
 
@@ -617,7 +617,7 @@ class TreatmentCandidateViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Read-only discovery endpoint: treatments a character may offer a target.
 
     Mirrors the telnet ``treat`` command's listing path: resolves the helper
-    via the ``X-Character-ID`` header, resolves the active scene at the
+    as the tab's acting character, resolves the active scene at the
     helper's location, and delegates the candidate enumeration to
     ``get_treatment_candidates`` (the same service function the command uses).
     The consent gate handles authorization; anyone present in a scene may
@@ -695,7 +695,7 @@ class TreatmentCandidateViewSet(ActingPersonaMixin, viewsets.ViewSet):
         )
 
         # A scar names its bearer: only a viewer cleared for the face reads their sheet (#5403).
-        bearer = _bearer_of(request, character, target_persona, here=here)
+        bearer = _bearer_of(self, character, target_persona, here=here)
 
         serialized: list[dict[str, object]] = []
         for candidate in candidates:

@@ -50,12 +50,6 @@ interface Props {
   /** True when the viewer owns this character (own-view vs. foreign-view). */
   isMyCharacter: boolean;
   /**
-   * RosterEntry pk of the character being viewed. Own-view only — used to key the
-   * wanted-flag heat lookup to THIS character, not whichever character the account
-   * currently has active (matches the `viewer=` param CrimeTab passes).
-   */
-  viewedEntryId?: number | null;
-  /**
    * Where this character stands, from the sheet payload (#3906). The server has
    * already applied `standing_visibility`, so an empty pair is all a withheld section
    * ever looks like from here — see `OrganizationStandingBlock` for why that settles
@@ -77,7 +71,6 @@ export function ReputationTab({
   entryCharacterId,
   viewerPersonaId,
   isMyCharacter,
-  viewedEntryId,
   standing,
 }: Props) {
   // Renown still branches on ownership: the owner's view carries the wanted flag,
@@ -87,7 +80,7 @@ export function ReputationTab({
   return (
     <Stack wide>
       {isMyCharacter ? (
-        <OwnRenownView entryCharacterId={entryCharacterId} viewedEntryId={viewedEntryId ?? null} />
+        <OwnRenownView entryCharacterId={entryCharacterId} />
       ) : (
         <Stack>
           <Subheading>Renown</Subheading>
@@ -102,14 +95,8 @@ export function ReputationTab({
   );
 }
 
-function OwnRenownView({
-  entryCharacterId,
-  viewedEntryId,
-}: {
-  entryCharacterId: number;
-  viewedEntryId: number | null;
-}) {
-  const { data: heatRows } = usePersonaHeat(viewedEntryId);
+function OwnRenownView({ entryCharacterId }: { entryCharacterId: number }) {
+  const { data: heatRows } = usePersonaHeat(entryCharacterId);
   const wantedSocietyIds = new Set<number>(
     (heatRows ?? []).map((row: PersonaHeatRow) => row.society)
   );

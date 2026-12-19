@@ -160,8 +160,9 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
   );
   const { data: words = [] } = useDifficultyWords();
   const { data: card } = useCheckCard(
-    { check_type: checkTypeId ?? 0, difficulty, character_id: characterId ?? 0, scene: sceneId },
-    checkTypeId !== null && characterId !== null
+    { check_type: checkTypeId ?? 0, difficulty, scene: sceneId },
+    characterId,
+    checkTypeId !== null
   );
   const dispatch = useDispatchPlayerAction(characterId ?? 0);
 

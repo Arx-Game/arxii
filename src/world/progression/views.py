@@ -11,7 +11,8 @@ read-only dashboard endpoint.
 from http import HTTPMethod
 from typing import TYPE_CHECKING, Any, cast
 
-from drf_spectacular.utils import extend_schema
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from evennia.accounts.models import AccountDB
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
@@ -37,6 +38,7 @@ from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.classes.serializers import PathListSerializer
 from world.game_clock.week_services import get_current_game_week
@@ -369,8 +371,8 @@ class PathOptionsView(ActingPersonaMixin, APIView):
     """GET /path-options/ — the calling character's current path + selectable next paths.
 
     Transition-generic (not Audere-specific): the same options drive the level-3
-    pick and future path switches. The character is the one ``ActingPersonaMixin`` names
-    (the X-Character-ID header).
+    pick and future path switches. The character is the one this tab plays
+    (``ActingPersonaMixin.acting_persona``).
     """
 
     permission_classes = [IsAuthenticated]
@@ -393,31 +395,27 @@ class PathOptionsView(ActingPersonaMixin, APIView):
 # --- PathIntent view ---
 
 
-class PathIntentViewSet(ActingPersonaMixin, viewsets.ViewSet):
+@extend_schema(parameters=[OpenApiParameter("character_sheet", int, required=True)])
+class PathIntentViewSet(viewsets.ViewSet):
     """Single-resource endpoint for a character's declared path intent.
 
     GET  path-intent/ — current intent or {"intent": null}
     PUT  path-intent/ — declare/replace intent; body: {"path_id": <int>}
     DELETE path-intent/ — clear intent (idempotent, 204)
 
-    Ownership enforced by ActingPersonaMixin: the X-Character-ID header must refer to
-    a character in the requesting account's available roster.
+    Every request names the character in the ``character_sheet`` query parameter, because the
+    character sheet page can show any of the player's characters while the tab plays another.
+    ``MayPlayCatalogSheet`` checks the requester may play it (staff pass).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, MayPlayCatalogSheet]
 
     def list(self, request: Request) -> Response:
         """GET — return current intent or {"intent": null}."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(
-                {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
-            )
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
 
         try:
-            intent = PathIntent.objects.select_related("intended_path").get(
-                character_sheet=persona.character_sheet
-            )
+            intent = PathIntent.objects.select_related("intended_path").get(character_sheet=sheet)
         except PathIntent.DoesNotExist:
             return Response({"intent": None})
 
@@ -425,12 +423,8 @@ class PathIntentViewSet(ActingPersonaMixin, viewsets.ViewSet):
 
     def update(self, request: Request, pk: Any = None) -> Response:
         """PUT — declare or replace the intent for this character."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(
-                {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
-            )
-        character = persona.character_sheet.character
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
+        character = sheet.character
 
         serializer = PathIntentDeclareSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -440,18 +434,13 @@ class PathIntentViewSet(ActingPersonaMixin, viewsets.ViewSet):
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         PathIntent.flush_instance_cache()
-        sheet = character.sheet_data
         intent = PathIntent.objects.select_related("intended_path").get(character_sheet=sheet)
         return Response({"intent": PathIntentSerializer(intent).data})
 
     def destroy(self, request: Request, pk: Any = None) -> Response:
         """DELETE — clear the intent (idempotent)."""
-        persona = self.acting_persona
-        if persona is None:
-            return Response(
-                {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
-            )
-        character = persona.character_sheet.character
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
+        character = sheet.character
 
         result = ClearPathIntentAction().run(actor=character)
         if not result.success:
@@ -478,8 +467,7 @@ class SelectPathViewSet(ActingPersonaMixin, viewsets.ViewSet):
         general path-change tool — ``PathIntentViewSet``/path advancement
         cover the "already on a path" case).
 
-    Ownership enforced by ActingPersonaMixin: the X-Character-ID header must refer to
-    a character in the requesting account's available roster.
+    The character is the one this tab plays (``ActingPersonaMixin.acting_persona``).
     """
 
     permission_classes = [IsAuthenticated]

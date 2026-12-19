@@ -10,7 +10,8 @@ export const sceneCheckKeys = {
   playerCheckTypes: (search: string, characterId: number | null) =>
     [...sceneCheckKeys.all, 'player-check-types', search, characterId] as const,
   myCheckCalls: () => [...sceneCheckKeys.all, 'my-check-calls'] as const,
-  card: (params: api.CheckCardParams) => [...sceneCheckKeys.all, 'card', params] as const,
+  card: (params: api.CheckCardParams, characterId: number | null) =>
+    [...sceneCheckKeys.all, 'card', params, characterId] as const,
   difficultyWords: () => [...sceneCheckKeys.all, 'difficulty-words'] as const,
   callPreview: (params: api.CheckCallPreviewParams) =>
     [...sceneCheckKeys.all, 'call-preview', params] as const,
@@ -50,12 +51,19 @@ export function useMyCheckCalls(options: { enabled?: boolean } = {}) {
   });
 }
 
-/** The check card for one check, difficulty and character. */
-export function useCheckCard(params: api.CheckCardParams, enabled = true) {
+/**
+ * The check card for one check and difficulty, for the character this tab plays.
+ * `characterId` splits the cache per character and is not sent; nothing is read without one.
+ */
+export function useCheckCard(
+  params: api.CheckCardParams,
+  characterId: number | null,
+  enabled = true
+) {
   return useQuery({
-    queryKey: sceneCheckKeys.card(params),
+    queryKey: sceneCheckKeys.card(params, characterId),
     queryFn: () => api.fetchCheckCard(params),
-    enabled,
+    enabled: enabled && characterId !== null,
     staleTime: 30_000,
   });
 }

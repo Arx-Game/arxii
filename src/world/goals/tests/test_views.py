@@ -1,7 +1,5 @@
 """Tests for goals API views."""
 
-from unittest.mock import PropertyMock, patch
-
 from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -17,13 +15,7 @@ from world.mechanics.constants import (
     GOAL_POINTS_TOTAL_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
-from world.scenes.services import active_persona_for_sheet
 from world.stories.tests.played_by import play_as
-
-
-def _persona_of(character):
-    """What ``acting_persona`` answers for a character: the face it presents now."""
-    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class CharacterGoalViewSetTests(TestCase):
@@ -36,16 +28,12 @@ class CharacterGoalViewSetTests(TestCase):
         play_as(self.user, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
-        patcher = patch(
-            "world.goals.views.CharacterGoalViewSet.acting_persona",
-            new_callable=PropertyMock,
-            return_value=_persona_of(self.character),
-        )
-        self.acting_persona_mock = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.query = f"?character_sheet={self.sheet.pk}"
 
     def _update(self, goals: list[dict]):
-        return self.client.post("/api/goals/my-goals/update/", {"goals": goals}, format="json")
+        return self.client.post(
+            f"/api/goals/my-goals/update/{self.query}", {"goals": goals}, format="json"
+        )
 
     def test_list_counts_active_goals_against_the_characters_numbers(self):
         """Used points are the active goals'; the total and the limit are the character's."""
@@ -56,7 +44,7 @@ class CharacterGoalViewSetTests(TestCase):
             self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -10
         )
 
-        response = self.client.get("/api/goals/my-goals/")
+        response = self.client.get(f"/api/goals/my-goals/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["goals"]) == 2
@@ -66,13 +54,18 @@ class CharacterGoalViewSetTests(TestCase):
         assert response.data["point_limit"] == 20
         assert "revision" not in response.data
 
-    def test_list_goals_no_character(self):
-        """Returns 404 when user has no character."""
-        self.acting_persona_mock.return_value = None
-        response = self.client.get("/api/goals/my-goals/")
+    def test_list_goals_names_a_character_the_account_does_not_play(self):
+        """A sheet the requester may not play reads as absent, not as someone's goals."""
+        stranger = CharacterSheetFactory()
+
+        response = self.client.get(f"/api/goals/my-goals/?character_sheet={stranger.pk}")
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
-        assert "No character found" in response.data["detail"]
+
+    def test_list_goals_without_a_character_sheet_is_refused(self):
+        response = self.client.get("/api/goals/my-goals/")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_update_all_creates_goals(self):
         response = self._update(
@@ -122,14 +115,14 @@ class CharacterGoalViewSetTests(TestCase):
         first = CharacterGoalFactory(character=self.sheet, points=10)
         second = CharacterGoalFactory(character=self.sheet, points=10)
 
-        response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/")
+        response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK, response.data
         assert response.data["detail"] == GOAL_COMPLETION_XP_MESSAGE.format(xp=10)
         assert response.data["xp_awarded"] == 10
         assert response.data["points_used"] == 10
 
-        response = self.client.post(f"/api/goals/my-goals/{second.pk}/complete/")
+        response = self.client.post(f"/api/goals/my-goals/{second.pk}/complete/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["xp_awarded"] == 0
@@ -138,7 +131,7 @@ class CharacterGoalViewSetTests(TestCase):
     def test_another_characters_goal_cannot_be_completed(self):
         other = CharacterGoalFactory()
 
-        response = self.client.post(f"/api/goals/my-goals/{other.pk}/complete/")
+        response = self.client.post(f"/api/goals/my-goals/{other.pk}/complete/{self.query}")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CharacterGoal.objects.get(pk=other.pk).status == GoalStatus.ACTIVE
@@ -146,7 +139,7 @@ class CharacterGoalViewSetTests(TestCase):
     def test_unauthenticated_access_denied(self):
         """Unauthenticated users cannot access character goals."""
         self.client.force_authenticate(user=None)
-        response = self.client.get("/api/goals/my-goals/")
+        response = self.client.get(f"/api/goals/my-goals/{self.query}")
         assert response.status_code in (
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
@@ -172,24 +165,21 @@ class GoalJournalViewSetTests(TestCase):
         """Set up test client."""
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
+        self.query = f"?character_sheet={self.sheet.pk}"
 
-    @patch("world.goals.views.GoalJournalViewSet.acting_persona", new_callable=PropertyMock)
-    def test_list_journals(self, mock_persona):
+    def test_list_journals(self):
         """Can list character's journal entries."""
-        mock_persona.return_value = _persona_of(self.character)
         GoalJournalFactory(character=self.sheet, title="My Journal")
         GoalJournalFactory(character=self.other_sheet, title="Other Journal")
 
-        response = self.client.get("/api/goals/journals/")
+        response = self.client.get(f"/api/goals/journals/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data) == 1
         assert response.data[0]["title"] == "My Journal"
 
-    @patch("world.goals.views.GoalJournalViewSet.acting_persona", new_callable=PropertyMock)
-    def test_create_journal(self, mock_persona):
+    def test_create_journal(self):
         """Can create a new journal entry."""
-        mock_persona.return_value = _persona_of(self.character)
         data = {
             "goal": self.goal.id,
             "title": "New Entry",
@@ -197,7 +187,7 @@ class GoalJournalViewSetTests(TestCase):
             "is_public": False,
         }
         response = self.client.post(
-            "/api/goals/journals/",
+            f"/api/goals/journals/{self.query}",
             data,
             format="json",
         )
@@ -208,28 +198,24 @@ class GoalJournalViewSetTests(TestCase):
         assert response.data["goal_title"] == "Become Count"
         assert response.data["xp_awarded"] == 1
 
-    @patch("world.goals.views.GoalJournalViewSet.acting_persona", new_callable=PropertyMock)
-    def test_create_journal_on_another_characters_goal_is_refused(self, mock_persona):
-        mock_persona.return_value = _persona_of(self.character)
+    def test_create_journal_on_another_characters_goal_is_refused(self):
         other_goal = CharacterGoalFactory(character=self.other_sheet)
         response = self.client.post(
-            "/api/goals/journals/",
+            f"/api/goals/journals/{self.query}",
             {"goal": other_goal.id, "title": "Not mine", "content": "..."},
             format="json",
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.goals.views.GoalJournalViewSet.acting_persona", new_callable=PropertyMock)
-    def test_create_journal_without_goal(self, mock_persona):
+    def test_create_journal_without_goal(self):
         """Can create journal without naming a goal."""
-        mock_persona.return_value = _persona_of(self.character)
         data = {
             "title": "General Thoughts",
             "content": "Some reflections",
         }
         response = self.client.post(
-            "/api/goals/journals/",
+            f"/api/goals/journals/{self.query}",
             data,
             format="json",
         )
@@ -289,11 +275,9 @@ class GoalJournalViewSetTests(TestCase):
         assert len(results) == 1
         assert results[0]["title"] == "Mine"
 
-    @patch("world.goals.views.GoalJournalViewSet.acting_persona", new_callable=PropertyMock)
-    def test_list_journals_no_character(self, mock_persona):
-        """Returns 404 when user has no character."""
-        mock_persona.return_value = None
-        response = self.client.get("/api/goals/journals/")
+    def test_list_journals_names_a_character_the_account_does_not_play(self):
+        """A sheet the requester may not play reads as absent."""
+        response = self.client.get(f"/api/goals/journals/?character_sheet={self.other_sheet.pk}")
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
 

@@ -25,26 +25,20 @@ export async function fetchConditionInstance(id: number): Promise<ConditionInsta
  * GET /api/conditions/character/?awaiting_consent=true
  *
  * The plain list hides a held nudge because it is suppressed; this filter lists only them.
- * The backend resolves the character from the `X-Character-ID` header.
+ * The backend reads the character this tab plays.
  */
-export async function fetchAwaitingConsentConditions(
-  characterId: number
-): Promise<ConditionInstance[]> {
-  const res = await apiFetch('/api/conditions/character/?awaiting_consent=true', {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+export async function fetchAwaitingConsentConditions(): Promise<ConditionInstance[]> {
+  const res = await apiFetch('/api/conditions/character/?awaiting_consent=true');
   if (!res.ok) throw new Error('Failed to load held nudges');
   return res.json() as Promise<ConditionInstance[]>;
 }
 
 /**
  * The acting character's own active conditions, in display order (a bare array).
- * GET /api/conditions/character/ (`X-Character-ID` header).
+ * GET /api/conditions/character/ (the character this tab plays).
  */
-export async function fetchOwnConditions(characterId: number): Promise<ConditionInstance[]> {
-  const res = await apiFetch('/api/conditions/character/', {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+export async function fetchOwnConditions(): Promise<ConditionInstance[]> {
+  const res = await apiFetch('/api/conditions/character/');
   if (!res.ok) throw new Error('Failed to load conditions');
   return res.json() as Promise<ConditionInstance[]>;
 }
@@ -122,17 +116,12 @@ export type TreatmentCandidatesResponse = Omit<
  * Fetch treatments the helper may offer a target persona.
  * GET /api/conditions/treatments/?target_persona_id=<id>
  *
- * The backend resolves the helper via the `X-Character-ID` header (the
- * character ObjectDB pk, not the persona id) — the same header pattern used by
- * the progression path-intent endpoints.
+ * The backend reads the helper from the character this tab plays.
  */
 export async function fetchTreatmentCandidates(
-  targetPersonaId: number,
-  characterId: number
+  targetPersonaId: number
 ): Promise<TreatmentCandidatesResponse> {
-  const res = await apiFetch(`/api/conditions/treatments/?target_persona_id=${targetPersonaId}`, {
-    headers: { 'X-Character-ID': String(characterId) },
-  });
+  const res = await apiFetch(`/api/conditions/treatments/?target_persona_id=${targetPersonaId}`);
   if (!res.ok) throw new Error('Failed to load treatment candidates');
   return res.json() as Promise<TreatmentCandidatesResponse>;
 }

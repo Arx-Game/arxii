@@ -17,7 +17,7 @@
  *
  * Character resolution mirrors `GMAdjudicationPanel`: the account's currently
  * active/puppeted character (not any specific viewed sheet), since this page
- * is account-level, and the backend resolves via the `X-Character-ID` header.
+ * is account-level, and every request names that character in `?character_sheet=`.
  */
 
 import { useRef, useState } from 'react';

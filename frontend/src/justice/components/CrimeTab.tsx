@@ -21,8 +21,8 @@ import type { MyCase, PersonaHeatRow } from '../api';
 import { Button } from '@/components/ui/button';
 
 interface Props {
-  /** The viewer's active RosterEntry pk; null when no character is active. */
-  viewerEntryId: number | null;
+  /** The sheet id of the character the page is about (one the viewer plays). */
+  characterSheetId: number;
 }
 
 const TIER_STYLES: Record<string, string> = {
@@ -90,8 +90,8 @@ function TierBadge({ row }: { row: PersonaHeatRow }) {
  * MyCaseCard (#2378) — the captive's own case: evidence progress toward release
  * and the one lever nobody else holds, calling their own trial.
  */
-function MyCaseCard({ viewerEntryId }: { viewerEntryId: number }) {
-  const { data: myCase } = useMyCase(viewerEntryId);
+function MyCaseCard({ characterSheetId }: { characterSheetId: number }) {
+  const { data: myCase } = useMyCase(characterSheetId);
   const trial = useInitiateTrialMutation();
 
   if (!myCase) return null;
@@ -141,18 +141,10 @@ function MyCaseCard({ viewerEntryId }: { viewerEntryId: number }) {
   );
 }
 
-export function CrimeTab({ viewerEntryId }: Props) {
-  const { data: rows, isLoading } = usePersonaHeat(viewerEntryId);
+export function CrimeTab({ characterSheetId }: Props) {
+  const { data: rows, isLoading } = usePersonaHeat(characterSheetId);
   const lieLow = useLieLowMutation();
   const bribe = useBribeMutation();
-
-  if (viewerEntryId === null) {
-    return (
-      <p className="py-8 text-center text-muted-foreground">
-        No active character to view crime records for.
-      </p>
-    );
-  }
 
   if (isLoading) {
     return (
@@ -165,7 +157,7 @@ export function CrimeTab({ viewerEntryId }: Props) {
   if (!rows || rows.length === 0) {
     return (
       <div className="space-y-3">
-        <MyCaseCard viewerEntryId={viewerEntryId} />
+        <MyCaseCard characterSheetId={characterSheetId} />
         <p className="py-8 text-center text-muted-foreground" data-testid="crime-empty-state">
           So far as you know, no one is hunting you anywhere.
         </p>
@@ -175,7 +167,7 @@ export function CrimeTab({ viewerEntryId }: Props) {
 
   return (
     <div className="space-y-3">
-      <MyCaseCard viewerEntryId={viewerEntryId} />
+      <MyCaseCard characterSheetId={characterSheetId} />
       <ul className="space-y-3" data-testid="crime-list">
         {rows.map((row) => (
           <li key={row.id} className="rounded-lg border bg-card p-4" data-testid="crime-row">

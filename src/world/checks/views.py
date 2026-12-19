@@ -207,19 +207,20 @@ class CheckCallPreviewView(APIView):
         return Response(CheckCallPreviewSerializer(preview).data)
 
 
-class CheckCardView(APIView):
-    """A catalog check at a GM word, as one of the requester's own characters would roll it
-    (#5373).
+class CheckCardView(ActingPersonaMixin, APIView):
+    """A catalog check at a GM word, as the character this tab plays would roll it (#5373).
 
-    The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
-    characters the requester plays. It writes nothing and rolls nothing.
+    The query is validated by ``CheckCardQuerySerializer``, which reads that character from
+    the view's ``acting_persona``. It writes nothing and rolls nothing.
     """
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(parameters=[CheckCardQuerySerializer], responses=CheckCardSerializer)
     def get(self, request: Request) -> Response:
-        query = CheckCardQuerySerializer(data=request.query_params, context={"request": request})
+        query = CheckCardQuerySerializer(
+            data=request.query_params, context={"request": request, "view": self}
+        )
         query.is_valid(raise_exception=True)
         data = query.validated_data
         scene = data.get("scene")

@@ -23,17 +23,17 @@ export type { PaginatedPendingReactionWindowList, PendingReactionWindow } from '
  * The viewer's own warrant rows — where their active persona is wanted.
  * Names the character in the request: see `fetchPersonaHeat`.
  */
-export function usePersonaHeat(viewerEntryId: number | null) {
+export function usePersonaHeat(characterSheetId: number | null) {
   return useQuery({
-    queryKey: ['justice', 'heat', viewerEntryId],
-    queryFn: () => fetchPersonaHeat(viewerEntryId as number),
-    enabled: viewerEntryId !== null,
+    queryKey: ['justice', 'heat', characterSheetId],
+    queryFn: () => fetchPersonaHeat(characterSheetId as number),
+    enabled: characterSheetId !== null,
   });
 }
 
 /**
  * The area's wanted board. The server reads the acting character from the request's
- * `X-Character-ID` header; `viewerEntryId` only splits the cache per character.
+ * character this tab plays; `viewerEntryId` only splits the cache per character.
  */
 export function useWantedList(areaId: number | null, viewerEntryId?: number | null) {
   return useQuery({

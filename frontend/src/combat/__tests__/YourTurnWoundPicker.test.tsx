@@ -292,10 +292,7 @@ describe('YourTurn wound picker (#5436)', () => {
     expect(screen.getByTestId('wound-row-3')).toHaveTextContent('Round 1 injuries');
     expect(screen.getByTestId('wound-row-4')).toHaveTextContent('Heals next round');
     expect(screen.getByTestId('wound-row-4')).toBeDisabled();
-    expect(apiFetch).toHaveBeenCalledWith(
-      `/api/vitals/wounds/?participant=${ALLY_PARTICIPANT_ID}`,
-      expect.objectContaining({ headers: { 'X-Character-ID': '10' } })
-    );
+    expect(apiFetch).toHaveBeenCalledWith(`/api/vitals/wounds/?participant=${ALLY_PARTICIPANT_ID}`);
   });
 
   it('declares the wound the healer picked', async () => {

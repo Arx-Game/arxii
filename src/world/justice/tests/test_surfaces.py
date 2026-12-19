@@ -119,7 +119,7 @@ class HeatApiTests(APITestCase):
         self.client.force_authenticate(user=self.account)
 
     def test_owner_sees_their_rows_as_tiers(self) -> None:
-        data = self.client.get(HEAT_URL, {"viewer": self.entry.pk}).data
+        data = self.client.get(HEAT_URL, {"character_sheet": self.entry.character_sheet_id}).data
         rows = data["results"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["tier"], HeatTier.DANGEROUS.value)
@@ -127,16 +127,15 @@ class HeatApiTests(APITestCase):
         self.assertEqual(rows[0]["society"], self.crown.pk)  # id for reputation join (#1446)
         self.assertNotIn("value", rows[0])  # tiers only — never the raw number
 
-    def test_unowned_viewer_is_empty(self) -> None:
+    def test_unowned_character_is_not_found(self) -> None:
         stranger = RosterEntryFactory()  # not owned by self.account
-        data = self.client.get(HEAT_URL, {"viewer": stranger.pk}).data
-        self.assertEqual(data["results"], [])
+        response = self.client.get(HEAT_URL, {"character_sheet": stranger.character_sheet_id})
+        self.assertEqual(response.status_code, 404)
 
-    def test_missing_viewer_is_empty(self) -> None:
-        data = self.client.get(HEAT_URL).data
-        self.assertEqual(data["results"], [])
+    def test_missing_character_sheet_is_refused(self) -> None:
+        self.assertEqual(self.client.get(HEAT_URL).status_code, 400)
 
     def test_unauthenticated_is_denied(self) -> None:
         self.client.force_authenticate(user=None)
-        response = self.client.get(HEAT_URL, {"viewer": self.entry.pk})
+        response = self.client.get(HEAT_URL, {"character_sheet": self.entry.character_sheet_id})
         self.assertIn(response.status_code, (401, 403))

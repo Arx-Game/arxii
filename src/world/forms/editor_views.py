@@ -1,9 +1,8 @@
 """The persona and kit disguise details editor over REST (#5403).
 
 A read and a write for one of the acting character's personas, the same for the persona its
-worn kit disguise is worn as, and which persona that is. The acting character is the
-``X-Character-ID`` header's character when the account can control it, else the account's
-selected character. Every id is scoped to that character's sheet by
+worn kit disguise is worn as, and which persona that is. The acting character is the one this
+tab plays (``ActingPersonaMixin.acting_persona``). Every id is scoped to that character's sheet by
 ``world.forms.services.details_editor``; the write goes through the ``edit_details_box``
 action.
 """
