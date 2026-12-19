@@ -226,17 +226,13 @@ class AutomaticCreditTests(TestCase):
 
         self.assertEqual(resp.status_code, 200)
         credit = resp.context["credit"]
-        self.assertEqual(credit["name"], "Drenched")
-        self.assertEqual(
-            (credit["written_by"].pk, credit["written_on"]), (self.outside_pk, LONG_AGO)
-        )
-        self.assertEqual(
-            (credit["reviewed_by"].pk, credit["reviewed_on"]), (self.outside_pk, LONG_AGO)
-        )
+        self.assertEqual(credit.name, "Drenched")
+        self.assertEqual((credit.written_by.pk, credit.written_on), (self.outside_pk, LONG_AGO))
+        self.assertEqual((credit.reviewed_by.pk, credit.reviewed_on), (self.outside_pk, LONG_AGO))
         self.assertContains(resp, "Outside Writer, 2026-01-05")
         (block,) = resp.context["inline_credit"]
-        (row,) = block["rows"]
-        self.assertEqual((row["written_by"].pk, row["reviewed_by"]), (self.outside_pk, None))
+        (row,) = block.rows
+        self.assertEqual((row.written_by.pk, row.reviewed_by), (self.outside_pk, None))
         self.assertContains(resp, "Not yet reviewed")
         self.assertContains(resp, reverse(CREDIT, args=[self.theirs_pk]))
 
