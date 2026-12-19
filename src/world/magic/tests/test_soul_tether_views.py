@@ -289,19 +289,15 @@ class SoulTetherDissolveViewTests(APITestCase):
         )
         return sinner_tenure.player_data.account, sinner_sheet, relationship
 
-    def _post(self, data):
-        return self.client.post("/api/magic/soul-tether/dissolve/", data, format="json")
+    def _post(self, data, *, as_sheet=None):
+        extra = {} if as_sheet is None else {"HTTP_X_CHARACTER_ID": str(as_sheet.pk)}
+        return self.client.post("/api/magic/soul-tether/dissolve/", data, format="json", **extra)
 
     def test_happy_path_dissolves_and_returns_204(self) -> None:
         """POST with valid relationship_id dissolves the tether and returns 204."""
         account, sinner_sheet, relationship = self._form_tether()
         self.client.force_authenticate(user=account)
-        response = self._post(
-            {
-                "actor_sheet_id": sinner_sheet.pk,
-                "relationship_id": relationship.pk,
-            }
-        )
+        response = self._post({"relationship_id": relationship.pk}, as_sheet=sinner_sheet)
         self.assertEqual(response.status_code, 204, response.content)
         relationship.refresh_from_db()
         self.assertFalse(relationship.is_soul_tether)
@@ -319,17 +315,12 @@ class SoulTetherDissolveViewTests(APITestCase):
             source=sheet, target=other_sheet, is_soul_tether=False
         )
         self.client.force_authenticate(user=tenure.player_data.account)
-        response = self._post(
-            {
-                "actor_sheet_id": sheet.pk,
-                "relationship_id": normal_rel.pk,
-            }
-        )
+        response = self._post({"relationship_id": normal_rel.pk}, as_sheet=sheet)
         self.assertEqual(response.status_code, 400, response.content)
 
     def test_unauthenticated_returns_403(self) -> None:
         """Unauthenticated requests are rejected."""
-        response = self._post({"actor_sheet_id": 1, "relationship_id": 1})
+        response = self._post({"relationship_id": 1})
         self.assertIn(response.status_code, (401, 403))
 
 
@@ -381,19 +372,20 @@ class SoulTetherRescueViewTests(APITestCase):
         )
         cls.scene = place_in_active_scene(cls.sinner_sheet, cls.sineater_sheet)
 
-    def _post(self, data):
-        return self.client.post("/api/magic/soul-tether/rescue/", data, format="json")
+    def _post(self, data, *, as_sheet=None):
+        extra = {} if as_sheet is None else {"HTTP_X_CHARACTER_ID": str(as_sheet.pk)}
+        return self.client.post("/api/magic/soul-tether/rescue/", data, format="json", **extra)
 
     def test_gate_failure_sinner_not_stage_3_returns_400(self) -> None:
         """Rescue requires Sinner at corruption stage 3+; below that returns 400."""
         self.client.force_authenticate(user=self.sineater_account)
         response = self._post(
             {
-                "actor_sheet_id": self.sineater_sheet.pk,
                 "sinner_sheet_id": self.sinner_sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "scene_id": self.scene.pk,
-            }
+            },
+            as_sheet=self.sineater_sheet,
         )
         self.assertEqual(response.status_code, 400, response.content)
 
@@ -402,15 +394,15 @@ class SoulTetherRescueViewTests(APITestCase):
         response = self._post({})
         self.assertIn(response.status_code, (401, 403))
 
-    def test_wrong_owner_actor_returns_400(self) -> None:
-        """actor_sheet_id not owned by the requesting account returns 400."""
+    def test_wrong_owner_actor_returns_403(self) -> None:
+        """A tab naming a character the requesting account does not play is refused."""
         self.client.force_authenticate(user=self.sinner_account)
         response = self._post(
             {
-                "actor_sheet_id": self.sineater_sheet.pk,
                 "sinner_sheet_id": self.sinner_sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "scene_id": self.scene.pk,
-            }
+            },
+            as_sheet=self.sineater_sheet,
         )
-        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.status_code, 403, response.content)

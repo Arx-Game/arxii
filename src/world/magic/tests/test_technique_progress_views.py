@@ -3,13 +3,13 @@
 Exercises the endpoints the way the web frontend hits them:
   • GET  /api/magic/technique-progress/                  → the actor's own meters
   • POST /api/magic/technique-progress/<technique_id>/train/ → run one session
-  • no puppet → 400 "No active character."
+  • a character the account does not play → 404
   • unauthenticated → 401/403
   • another account's meters never appear in list
   • train 200 happy path; 400 mappings (cap-exceeded, AP-short, already-known,
     no-such-meter)
-  • X-Character-ID header scopes to that (owned, non-puppeted) character; an
-    unowned character 403s rather than falling back to the puppet
+  • ?character_sheet= scopes to that (owned, non-selected) character; an
+    unowned character 404s rather than falling back to the selected one
 
 Setup mirrors ``actions/tests/test_technique_training_action.py`` (the seam
 this viewset dispatches through) for the check-content + meter seeding.
@@ -198,19 +198,18 @@ class TechniqueProgressViewSetTestBase(TestCase):
     # ------------------------------------------------------------------
 
     def _get_list(self, puppet, *, character_id=None):
-        extra = {"HTTP_X_CHARACTER_ID": str(character_id)} if character_id is not None else {}
-        request = self.factory.get("/api/magic/technique-progress/", **extra)
+        named = self.learner.character.pk if character_id is None else character_id
+        request = self.factory.get("/api/magic/technique-progress/", {"character_sheet": named})
         force_authenticate(request, user=puppet)
         view = TechniqueProgressViewSet.as_view({"get": "list"})
         return view(request)
 
     def _post_train(self, puppet, technique_id, payload=None, *, character_id=None):
-        extra = {"HTTP_X_CHARACTER_ID": str(character_id)} if character_id is not None else {}
+        named = self.learner.character.pk if character_id is None else character_id
         request = self.factory.post(
-            f"/api/magic/technique-progress/{technique_id}/train/",
+            f"/api/magic/technique-progress/{technique_id}/train/?character_sheet={named}",
             payload or {},
             format="json",
-            **extra,
         )
         force_authenticate(request, user=puppet)
         view = TechniqueProgressViewSet.as_view({"post": "train"})
@@ -223,11 +222,10 @@ class TechniqueProgressViewSetTestBase(TestCase):
 
 
 class TechniqueProgressListEndpointTests(TechniqueProgressViewSetTestBase):
-    def test_list_no_puppet_returns_400(self) -> None:
+    def test_list_unplayed_character_returns_404(self) -> None:
         resp = self._get_list(_no_puppet_user())
 
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("active character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
     def test_list_anonymous_user_denied(self) -> None:
         client = APIClient()
@@ -293,13 +291,12 @@ class TechniqueProgressListEndpointTests(TechniqueProgressViewSetTestBase):
 
 
 class TechniqueProgressTrainEndpointTests(TechniqueProgressViewSetTestBase):
-    def test_train_no_puppet_returns_400(self) -> None:
+    def test_train_unplayed_character_returns_404(self) -> None:
         self._make_progress(total_required=50)
 
         resp = self._post_train(_no_puppet_user(), self.technique.pk)
 
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("active character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
     def test_train_happy_path_returns_200_and_advances_meter(self) -> None:
         progress = self._make_progress(total_required=50)
@@ -369,11 +366,11 @@ class TechniqueProgressTrainEndpointTests(TechniqueProgressViewSetTestBase):
 
 
 # ===========================================================================
-# X-Character-ID scoping (mirrors #2030's MotifStyleViewSet review fix)
+# ?character_sheet= scoping (mirrors #2030's MotifStyleViewSet review fix)
 # ===========================================================================
 
 
-class TechniqueProgressCharacterHeaderScopingTests(TechniqueProgressViewSetTestBase):
+class TechniqueProgressCharacterQueryScopingTests(TechniqueProgressViewSetTestBase):
     def setUp(self) -> None:
         super().setUp()
         self.alt_sheet = CharacterSheetFactory()
@@ -388,7 +385,7 @@ class TechniqueProgressCharacterHeaderScopingTests(TechniqueProgressViewSetTestB
 
         self.unowned_sheet = CharacterSheetFactory()
 
-    def test_list_scopes_to_header_character_not_puppet(self) -> None:
+    def test_list_scopes_to_named_character_not_selected(self) -> None:
         self._make_progress(total_required=50)
         user = _actor_user(
             self.learner.character,
@@ -401,15 +398,14 @@ class TechniqueProgressCharacterHeaderScopingTests(TechniqueProgressViewSetTestB
         self.assertEqual(len(resp.data), 1)
         self.assertEqual(resp.data[0]["technique_id"], self.alt_technique.pk)
 
-    def test_list_header_naming_unowned_character_returns_403_not_puppet_fallback(self) -> None:
+    def test_list_naming_unowned_character_returns_404_not_selected_fallback(self) -> None:
         user = _actor_user(self.learner.character, available_characters=[self.learner.character])
 
         resp = self._get_list(user, character_id=self.unowned_sheet.character.pk)
 
-        self.assertEqual(resp.status_code, 403)
-        self.assertIn("character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
-    def test_train_header_naming_unowned_character_returns_403(self) -> None:
+    def test_train_naming_unowned_character_returns_404(self) -> None:
         self._make_progress(total_required=50)
         user = _actor_user(self.learner.character, available_characters=[self.learner.character])
 
@@ -417,7 +413,7 @@ class TechniqueProgressCharacterHeaderScopingTests(TechniqueProgressViewSetTestB
             user, self.technique.pk, character_id=self.unowned_sheet.character.pk
         )
 
-        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.status_code, 404)
 
 
 # ===========================================================================
@@ -468,7 +464,8 @@ class TechniqueProgressTrainMissingCheckTypeTests(TestCase):
 
     def _post_train(self, puppet, technique_id, payload=None):
         request = self.factory.post(
-            f"/api/magic/technique-progress/{technique_id}/train/",
+            f"/api/magic/technique-progress/{technique_id}/train/"
+            f"?character_sheet={self.learner.character.pk}",
             payload or {},
             format="json",
         )

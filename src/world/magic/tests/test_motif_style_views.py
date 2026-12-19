@@ -4,11 +4,11 @@ Exercises the endpoints the way the web frontend hits them:
   • GET  /api/magic/motif-styles/        → the actor's style bindings
   • POST /api/magic/motif-styles/bind/   → bind a style to a claimed resonance
   • POST /api/magic/motif-styles/unbind/ → remove a binding
-  • no puppet → 400 "No active character."
+  • a character the account does not play → 404
   • bad style_id / bad resonance_id → 400 with detail
   • bind to an unclaimed resonance → 400 with the service ``user_message``
-  • X-Character-ID header scopes to that (owned, non-puppeted) character
-  • X-Character-ID naming an unowned character → 403, no puppet fallback
+  • ?character_sheet= scopes to that (owned, non-selected) character
+  • ?character_sheet= naming an unowned character → 404, never the selected character
 
 Mirrors ``world/magic/tests/test_signature_viewset.py`` — real Actions run
 against real service-layer state (nothing mocked).
@@ -87,25 +87,25 @@ class MotifStyleViewSetTestBase(TestCase):
     # ------------------------------------------------------------------
 
     def _get_list(self, puppet, *, character_id=None):
-        extra = {"HTTP_X_CHARACTER_ID": str(character_id)} if character_id is not None else {}
-        request = self.factory.get("/api/magic/motif-styles/", **extra)
+        named = self.character.pk if character_id is None else character_id
+        request = self.factory.get("/api/magic/motif-styles/", {"character_sheet": named})
         force_authenticate(request, user=puppet)
         view = MotifStyleViewSet.as_view({"get": "list"})
         return view(request)
 
     def _post_bind(self, puppet, payload, *, character_id=None):
-        extra = {"HTTP_X_CHARACTER_ID": str(character_id)} if character_id is not None else {}
+        named = self.character.pk if character_id is None else character_id
         request = self.factory.post(
-            "/api/magic/motif-styles/bind/", payload, format="json", **extra
+            f"/api/magic/motif-styles/bind/?character_sheet={named}", payload, format="json"
         )
         force_authenticate(request, user=puppet)
         view = MotifStyleViewSet.as_view({"post": "bind"})
         return view(request)
 
     def _post_unbind(self, puppet, payload, *, character_id=None):
-        extra = {"HTTP_X_CHARACTER_ID": str(character_id)} if character_id is not None else {}
+        named = self.character.pk if character_id is None else character_id
         request = self.factory.post(
-            "/api/magic/motif-styles/unbind/", payload, format="json", **extra
+            f"/api/magic/motif-styles/unbind/?character_sheet={named}", payload, format="json"
         )
         force_authenticate(request, user=puppet)
         view = MotifStyleViewSet.as_view({"post": "unbind"})
@@ -118,11 +118,10 @@ class MotifStyleViewSetTestBase(TestCase):
 
 
 class MotifStyleListEndpointTests(MotifStyleViewSetTestBase):
-    def test_list_no_puppet_returns_400(self) -> None:
+    def test_list_unplayed_character_returns_404(self) -> None:
         resp = self._get_list(_no_puppet_user())
 
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("active character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
     def test_list_returns_bindings_with_exact_contract_keys(self) -> None:
         self._post_bind(
@@ -152,14 +151,13 @@ class MotifStyleListEndpointTests(MotifStyleViewSetTestBase):
 
 
 class MotifStyleBindEndpointTests(MotifStyleViewSetTestBase):
-    def test_bind_no_puppet_returns_400(self) -> None:
+    def test_bind_unplayed_character_returns_404(self) -> None:
         resp = self._post_bind(
             _no_puppet_user(),
             {"style_id": self.style.pk, "resonance_id": self.resonance.pk},
         )
 
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("active character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
     def test_bind_creates_row(self) -> None:
         resp = self._post_bind(
@@ -221,11 +219,10 @@ class MotifStyleUnbindEndpointTests(MotifStyleViewSetTestBase):
             {"style_id": self.style.pk, "resonance_id": self.resonance.pk},
         )
 
-    def test_unbind_no_puppet_returns_400(self) -> None:
+    def test_unbind_unplayed_character_returns_404(self) -> None:
         resp = self._post_unbind(_no_puppet_user(), {"style_id": self.style.pk})
 
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("active character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
     def test_unbind_removes_row(self) -> None:
         resp = self._post_unbind(_actor_user(self.character), {"style_id": self.style.pk})
@@ -247,13 +244,13 @@ class MotifStyleUnbindEndpointTests(MotifStyleViewSetTestBase):
 
 
 # ===========================================================================
-# X-Character-ID scoping (#2030 review fix)
+# ?character_sheet= scoping (#2030 review fix)
 # ===========================================================================
 
 
-class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
+class MotifStyleCharacterQueryScopingTests(MotifStyleViewSetTestBase):
     """A puppeted account viewing/mutating a *different*, owned character's sheet
-    must act on THAT character's bindings, not the puppet's — and a header
+    must act on THAT character's bindings, not the selected one's — and a query
     naming a character the account doesn't own must be rejected outright
     rather than silently falling back to the puppet.
     """
@@ -271,14 +268,14 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
         # A wholly unrelated account's character — never owned by our caller.
         self.unowned_character = CharacterFactory()
 
-    def test_list_scopes_to_header_character_not_puppet(self) -> None:
+    def test_list_scopes_to_named_character_not_selected(self) -> None:
         # Bind a style on the PUPPET (self.character) — should NOT show up when
-        # scoped to the alt via the header.
+        # scoped to the alt via the query.
         self._post_bind(
             _actor_user(self.character),
             {"style_id": self.style.pk, "resonance_id": self.resonance.pk},
         )
-        # Bind a different style on the alt character directly via the header.
+        # Bind a different style on the alt character directly via the query.
         alt_style = StyleFactory(name="Stoic")
         user = _actor_user(
             self.character, available_characters=[self.character, self.alt_character]
@@ -297,7 +294,7 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
         self.assertEqual(bindings[0]["style_id"], alt_style.pk)
         self.assertEqual(bindings[0]["resonance_id"], self.alt_resonance.pk)
 
-    def test_bind_writes_to_header_character_not_puppet(self) -> None:
+    def test_bind_writes_to_named_character_not_selected(self) -> None:
         user = _actor_user(
             self.character, available_characters=[self.character, self.alt_character]
         )
@@ -320,7 +317,7 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
             ).exists()
         )
 
-    def test_unbind_writes_to_header_character_not_puppet(self) -> None:
+    def test_unbind_writes_to_named_character_not_selected(self) -> None:
         user = _actor_user(
             self.character, available_characters=[self.character, self.alt_character]
         )
@@ -341,15 +338,14 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
             ).exists()
         )
 
-    def test_list_header_naming_unowned_character_returns_403_not_puppet_fallback(self) -> None:
+    def test_list_naming_unowned_character_returns_404_not_selected_fallback(self) -> None:
         user = _actor_user(self.character, available_characters=[self.character])
 
         resp = self._get_list(user, character_id=self.unowned_character.pk)
 
-        self.assertEqual(resp.status_code, 403)
-        self.assertIn("character", resp.data["detail"].lower())
+        self.assertEqual(resp.status_code, 404)
 
-    def test_bind_header_naming_unowned_character_returns_403(self) -> None:
+    def test_bind_naming_unowned_character_returns_404(self) -> None:
         user = _actor_user(self.character, available_characters=[self.character])
 
         resp = self._post_bind(
@@ -358,14 +354,14 @@ class MotifStyleCharacterHeaderScopingTests(MotifStyleViewSetTestBase):
             character_id=self.unowned_character.pk,
         )
 
-        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.status_code, 404)
         self.assertFalse(MotifResonanceStyle.objects.filter(style=self.style).exists())
 
-    def test_unbind_header_naming_unowned_character_returns_403(self) -> None:
+    def test_unbind_naming_unowned_character_returns_404(self) -> None:
         user = _actor_user(self.character, available_characters=[self.character])
 
         resp = self._post_unbind(
             user, {"style_id": self.style.pk}, character_id=self.unowned_character.pk
         )
 
-        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.status_code, 404)
