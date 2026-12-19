@@ -54,10 +54,12 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.db import DatabaseError, models, transaction
 from django.utils import timezone
 
 from actions.constants import ActionCategory
+from core.identity_map import CacheGuard
+from evennia_extensions.cached_property import pop_cached_rows
 from world.achievements.models import StatDefinition
 from world.areas.positioning.barrier_content import (
     BARRIER_DURABILITY_PROPERTY_NAME,
@@ -611,8 +613,8 @@ def _forget_condition_properties(condition: models.Model) -> None:
 
 
 def _forget_path_stats(path: models.Model) -> None:
-    """Drop the stats a Path remembers (the Path admin does the same on save)."""
-    path.__dict__.pop("cached_stats", None)
+    """Drop the stats a Path remembers, on every copy of the row and again on commit."""
+    pop_cached_rows(Path, path.pk, "cached_stats")
 
 
 def _feeling_properties() -> list[DefaultSpec]:
@@ -1388,16 +1390,19 @@ def _create(
     return True
 
 
-def _fill(spec: FillSpec, created: DefaultRowsCreated) -> bool | None:
+def _fill(spec: FillSpec, created: DefaultRowsCreated, guard: CacheGuard) -> bool | None:
     """Fill the column ``spec`` names while it is blank. ``None`` when a row is not there."""
     row = _find(spec.model, spec.lookup)
     target = _find(spec.target.model, spec.target.lookup) if spec.target is not None else None
     if row is None or (spec.target is not None and target is None):
         return None
-    attname = _attname(spec.model, spec.column)
-    held = getattr(row, attname)
-    if not _is_blank(held):
+    if not _is_blank(getattr(row, _attname(spec.model, spec.column))):
         return True
+    # The row is the shared one every reader holds. It goes back as it was when this fill is
+    # refused (``refused``), and when the press does not commit (``guard``).
+    refused = CacheGuard()
+    refused.keep(row)
+    guard.keep(row)
     setattr(row, spec.column, spec.value if target is None else target)
     # Only this column is checked: another column staff left in a state the model would
     # refuse is not this press's to report. ``clean`` and the constraints that name it still run.
@@ -1405,8 +1410,7 @@ def _fill(spec: FillSpec, created: DefaultRowsCreated) -> bool | None:
     try:
         row.full_clean(exclude=others)
     except ValidationError as refusal:
-        # The row is the shared one every reader holds, so it goes back as it was.
-        setattr(row, attname, held)
+        refused.restore()
         created.refused.append(RefusedRow(spec.group, spec.label, "; ".join(refusal.messages)))
         return False
     row.save(update_fields=[spec.column])
@@ -1443,22 +1447,37 @@ def create_missing_default_rows(
     is, so no write reaches a value staff set. Each new row and each filled column is
     validated before it is written; one the validation refuses (a Fury share that would sit
     below a worse tier's, say) is reported in ``refused`` and the rest go on. A write whose
-    row is missing is reported in ``blocked``. The whole press is one transaction. A second
+    row is missing is reported in ``blocked``. The whole press is one transaction, and when a
+    write fails the rows the idmapper holds go back as they were with the table. A second
     press does nothing.
     """
     created = DefaultRowsCreated()
-    for row in missing_default_rows():
-        if row.blocked_by:
-            created.blocked.append(row)
-            continue
-        spec = row.spec
-        match spec:
-            case RowSpec():
-                done = _create(spec, created, written_by)
-            case FillSpec():
-                done = _fill(spec, created)
-            case LinkSpec():
-                done = _link(spec, created)
-        if done is None:
-            created.blocked.append(row)
+    guard = CacheGuard()
+    # A new row is cached the moment it is saved, and a rolled-back press must not leave it.
+    guard.watch_created(
+        ModifierTarget,
+        *{
+            spec.model
+            for spec in DEFAULT_ROWS
+            if isinstance(spec, RowSpec) and hasattr(spec.model, "get_all_cached_instances")
+        },
+    )
+    try:
+        for row in missing_default_rows():
+            if row.blocked_by:
+                created.blocked.append(row)
+                continue
+            spec = row.spec
+            match spec:
+                case RowSpec():
+                    done = _create(spec, created, written_by)
+                case FillSpec():
+                    done = _fill(spec, created, guard)
+                case LinkSpec():
+                    done = _link(spec, created)
+            if done is None:
+                created.blocked.append(row)
+    except (ValidationError, DatabaseError):
+        guard.restore()
+        raise
     return created

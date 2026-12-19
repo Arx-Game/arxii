@@ -36,10 +36,11 @@ SQLite fast tier these tests are meant to run on.
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.db import DatabaseError, models
 from django.test import Client, TestCase, tag
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
@@ -97,6 +98,7 @@ from world.mechanics.models import (
 )
 from world.missions.models import MissionTheme
 from world.quirks.models import QuirkConfig
+from world.seeds import default_rows
 from world.seeds.default_rows import (
     DEFAULT_ROWS,
     FillSpec,
@@ -668,6 +670,13 @@ class AfterThePress(AfterOnePress):
         self.assertContains(page, "needs the condition template Dismay row first")
         self.assertIsNone(QuirkConfig.objects.get(pk=1).dismay_condition)
 
+        self.press()
+        self.assertFalse(Gift.objects.filter(name="Geomancy"))
+        self.assertFalse(ConditionTemplate.objects.filter(name="Enraged"))
+        self.assertFalse(
+            Property.objects.get(name="furious").condition_templates.filter(name="Enraged")
+        )
+
         # The row arrives; the next press does what waited.
         dismay = ConditionTemplateFactory(name="Dismay")
         self.press()
@@ -713,6 +722,72 @@ class AfterThePress(AfterOnePress):
 
         self.assertEqual(Resonance.objects.get(pk=self.arderi_pk).feeling.name, "delighted")
         self.assertEqual(Path.objects.get(pk=self.voice_pk).action_category, "social")
+
+    def test_a_row_staff_renamed_and_a_column_staff_changed_after_the_press_stay(self) -> None:
+        """The issue's check: edit a created row's name and a filled field, press again."""
+        umbra = Gift.objects.get(name="Umbramancy")
+        umbra.name = "Dusk"
+        umbra.save()
+        tier = FuryTier.objects.get(depth=2)
+        tier.name = "Ire"
+        tier.save()
+        steel = Path.objects.get(pk=self.steel_pk)
+        steel.action_category = "social"
+        steel.save()
+        fera_like = Resonance.objects.get(pk=self.arderi_pk)
+        fera_like.feeling = Property.objects.get(name="tempted by staff")
+        fera_like.save()
+
+        self.press()
+        self.press()
+
+        self.assertEqual(Gift.objects.filter(substance__name="shadow").count(), 1)
+        self.assertEqual(Gift.objects.get(substance__name="shadow").name, "Dusk")
+        self.assertFalse(Gift.objects.filter(name="Umbramancy"))
+        self.assertEqual(
+            list(FuryTier.objects.filter(depth=2).values_list("name", flat=True)), ["Ire"]
+        )
+        self.assertEqual(Path.objects.get(pk=self.steel_pk).action_category, "social")
+        self.assertEqual(Resonance.objects.get(pk=self.arderi_pk).feeling.name, "tempted by staff")
+
+    def test_a_press_that_fails_part_way_leaves_the_cached_rows_as_the_table_has_them(self) -> None:
+        """The rows the press filled before the failure read blank again, and the next press
+        fills them (a stale filled copy would make it skip them and say they were done)."""
+        # The first press already filled these; staff blank them and the table says so.
+        arderi = Resonance.objects.get(pk=self.arderi_pk)
+        arderi.feeling = None
+        arderi.save()
+        steel = Path.objects.get(pk=self.steel_pk)
+        steel.action_category = None
+        steel.save()
+        steel.stats.clear()
+
+        link = default_rows._link
+
+        def fail_on_a_path(spec, created):
+            if spec.model is Path:
+                msg = "broken"
+                raise DatabaseError(msg)
+            return link(spec, created)
+
+        # Arderi's feeling and Steel's arena are filled before the first Path link fails.
+        with (
+            patch.object(default_rows, "_link", fail_on_a_path),
+            self.assertRaises(DatabaseError),
+        ):
+            self.press()
+
+        self.assertIsNone(Resonance.objects.get(pk=self.arderi_pk).feeling)
+        self.assertIsNone(Path.objects.get(pk=self.steel_pk).action_category)
+
+        self.press()
+
+        self.assertEqual(Resonance.objects.get(pk=self.arderi_pk).feeling.name, "delighted")
+        self.assertEqual(Path.objects.get(pk=self.steel_pk).action_category, "physical")
+        self.assertEqual(
+            list(Path.objects.get(pk=self.steel_pk).stats.values_list("name", flat=True)),
+            ["stamina"],
+        )
 
     def edit_every_row(self) -> None:
         """Give each row a real other value in every column its spec writes."""
