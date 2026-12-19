@@ -14,13 +14,16 @@ from django import forms
 from django.contrib import admin
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.test import SimpleTestCase, TestCase
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.sessions.backends.db import SessionStore
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.client import Client
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import given, settings, strategies as st
 
+from web.admin import ArxAdminSite
 from web.admin.authoring.contributors import link_contributor
 from web.admin.change_values import (
     ChangeGroup,
@@ -254,6 +257,61 @@ class StartingValueTests(SimpleTestCase):
             message[0]["changed"]["values"],
             [{"field": "opened", "before": "2026-03-01 11:00:00", "after": "2026-03-01 12:00:00"}],
         )
+
+
+class _SecretNotesForm(forms.ModelForm):
+    """The contributor form with its notes typed into a password box."""
+
+    class Meta:
+        model = ContentContributor
+        fields = ["name", "notes"]
+        widgets = {"notes": forms.PasswordInput(render_value=True)}
+
+
+class _SecretNotesAdmin(admin.ModelAdmin):
+    form = _SecretNotesForm
+
+
+class PasswordBoxOnAnAdminPageTests(TestCase):
+    """A password box changed on an admin page is named in History and never stored.
+
+    No first-party admin page has a password box, so this registers the contributor page
+    again on a site of its own, through the same ``register`` every page goes through,
+    and saves through that page's change view.
+    """
+
+    def test_the_change_view_stores_no_value_of_a_password_box(self) -> None:
+        owner = AccountDB.objects.create_superuser("owner", "owner@example.com", "pw-123456")
+        row = ContentContributor.objects.create(name="Quill", notes="first-secret-text")
+        site = ArxAdminSite(name="admin")
+        site.register(ContentContributor, _SecretNotesAdmin)
+        page = site._registry[ContentContributor]
+        self.assertIsInstance(page, RecordsChangedValuesMixin)
+        request = RequestFactory().post(
+            f"/admin/arxii/contentcontributor/{row.pk}/change/",
+            {"name": "Quill the Elder", "notes": "second-secret-text", "_save": "Save"},
+        )
+        request.user = owner
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+        request._dont_enforce_csrf_checks = True
+
+        response = page.change_view(request, str(row.pk))
+
+        self.assertEqual(response.status_code, 302)
+        row.refresh_from_db()
+        self.assertEqual((row.name, row.notes), ("Quill the Elder", "second-secret-text"))
+        entry = LogEntry.objects.get(object_id=str(row.pk))
+        self.assertEqual(entry.get_change_message(), "Changed Name and Notes.")
+        self.assertNotIn("secret-text", entry.change_message)
+        (group,) = recorded_changes(entry.change_message)
+        self.assertEqual(group.changes, [FieldChange("Name", "Quill", "Quill the Elder")])
+        # The History page, drawn from that entry, shows neither value.
+        self.client.force_login(owner)
+        history = self.client.get(reverse("admin:arxii_contentcontributor_history", args=[row.pk]))
+        self.assertContains(history, "Changed Name and Notes.")
+        self.assertContains(history, "Quill the Elder")
+        self.assertNotContains(history, "secret-text")
 
 
 class PasswordBoxTests(SimpleTestCase):
