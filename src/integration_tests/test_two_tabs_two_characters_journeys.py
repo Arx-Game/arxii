@@ -29,7 +29,7 @@ from world.ships.factories import ShipDetailsFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
-SHIPS_URL = "/api/ships/"
+SHIPS_URL = "/api/ships/ships/"
 
 
 class TwoTabsTwoCharactersJourney(JourneyCase):
