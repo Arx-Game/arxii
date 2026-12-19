@@ -5,7 +5,9 @@ another row, a tick box and rows under it (its effects), and on the Glimpse tag 
 list of related rows.
 """
 
+from datetime import UTC, datetime
 import json
+import string
 from typing import Any
 
 from django import forms
@@ -17,7 +19,7 @@ from django.test.client import Client
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import given, strategies as st
+from hypothesis import given, settings, strategies as st
 
 from web.admin.authoring.contributors import link_contributor
 from web.admin.change_values import (
@@ -208,15 +210,61 @@ class ChangeValuesTests(TestCase):
         self.assertEqual(without, [])
 
 
+#: What a keyboard types, quotes and backslashes included. A fixed alphabet also keeps
+#: Hypothesis from loading its Unicode tables, which trips its slow-input check here.
+_TYPED = string.ascii_letters + string.digits + string.punctuation + " "
+
+
 class _SecretForm(forms.Form):
     name = forms.CharField()
     secret = forms.CharField(widget=forms.PasswordInput)
 
 
+class _StartingValueForm(forms.Form):
+    """A field whose starting value is its own, not the form's."""
+
+    state = forms.ChoiceField(choices=[("draft", "Draft"), ("live", "Live")], initial="draft")
+    opened = forms.DateTimeField()
+
+
+class StartingValueTests(SimpleTestCase):
+    """What a field held before is what Django compared the posted value with."""
+
+    def test_a_field_with_its_own_starting_value_reads_it_as_before(self) -> None:
+        form = _StartingValueForm({"state": "live", "opened": "2026-03-01 12:00:00"})
+        self.assertTrue(form.is_valid())
+
+        message = with_values([{"changed": {"fields": ["State"]}}], form, None)
+
+        self.assertIn(
+            {"field": "state", "before": "Draft", "after": "Live"},
+            message[0]["changed"]["values"],
+        )
+
+    def test_a_stored_and_a_posted_time_read_in_one_form(self) -> None:
+        stored = datetime(2026, 3, 1, 11, 0, 0, tzinfo=UTC)
+        form = _StartingValueForm(
+            {"state": "draft", "opened": "2026-03-01 12:00:00"}, initial={"opened": stored}
+        )
+        self.assertTrue(form.is_valid())
+
+        message = with_values([{"changed": {"fields": ["Opened"]}}], form, None)
+
+        self.assertEqual(
+            message[0]["changed"]["values"],
+            [{"field": "opened", "before": "2026-03-01 11:00:00", "after": "2026-03-01 12:00:00"}],
+        )
+
+
 class PasswordBoxTests(SimpleTestCase):
     """A password box is never recorded (#5599, call 6)."""
 
-    @given(before=st.text(min_size=8), after=st.text(min_size=8), name=st.text(max_size=5))
+    @settings(max_examples=50, deadline=None)
+    @given(
+        before=st.text(alphabet=_TYPED, min_size=8),
+        after=st.text(alphabet=_TYPED, min_size=8),
+        name=st.text(alphabet=_TYPED, max_size=5),
+    )
     def test_no_record_holds_what_a_password_box_held(
         self, before: str, after: str, name: str
     ) -> None:

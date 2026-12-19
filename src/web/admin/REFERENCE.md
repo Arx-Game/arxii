@@ -704,7 +704,8 @@ own name.
   JSON list) gains `values`: the field's label, its value before (the form's `initial`)
   and after (its `cleaned_data`), as the text a person reads. A choice reads as its
   label, a related row as its name, a list of related rows as their names in order, a
-  tick box as Yes or No, nothing as an empty string. Django's reader ignores the key,
+  tick box as Yes or No, a time in the current time zone, nothing as an empty string.
+  The text is stored untranslated, as Django stores the labels. Django's reader ignores the key,
   so every sentence is unchanged. No table and no migration (ADR-5599).
 - **Shown** - `templates/admin/object_history.html` draws a Field, Before, After table
   under the entry's sentence, through the filter `before_and_after`

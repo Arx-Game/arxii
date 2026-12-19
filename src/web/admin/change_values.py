@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 import json
 from typing import Any
 
@@ -32,6 +33,9 @@ from django.forms import (
     PasswordInput,
 )
 from django.http import HttpRequest
+from django.utils import timezone
+from django.utils.choices import flatten_choices
+from django.utils.translation import override as translation_override
 
 #: Keys of Django's change record, and the one this module adds beside ``fields``.
 _CHANGED = "changed"
@@ -60,15 +64,6 @@ class ChangeGroup:
     changes: list[FieldChange]
 
 
-def _flat_choices(choices: Iterable[Any]) -> Iterator[tuple[Any, Any]]:
-    """``choices`` as (value, label) pairs, with any named groups opened up."""
-    for value, label in choices:
-        if isinstance(label, (list, tuple)):
-            yield from label
-        else:
-            yield value, label
-
-
 def _related_rows(field: ModelChoiceField, values: Iterable[Any]) -> list[Any]:
     """The rows ``values`` name: rows as they are, anything else looked up by key."""
     values = list(values)
@@ -94,14 +89,20 @@ def _text(field: Field, value: Any) -> str:
         rows = _related_rows(field, [value])
         return str(rows[0]) if rows else str(value)
     if isinstance(field, ChoiceField):
-        labels = {str(key): str(label) for key, label in _flat_choices(field.choices)}
+        labels = {str(key): str(label) for key, label in flatten_choices(field.choices)}
         if isinstance(value, (list, tuple, set)):
             return _many(labels.get(str(item), item) for item in value)
         return labels.get(str(value), str(value))
     if isinstance(value, bool):
         return "Yes" if value else "No"
-    if isinstance(value, (list, tuple, set, QuerySet)):
+    if isinstance(value, datetime) and timezone.is_aware(value):
+        # The stored value is in UTC and the posted one in the current time zone: one
+        # moment must read the same on both sides.
+        return timezone.localtime(value).strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(value, (set, QuerySet)):
         return _many(value)
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value)
     return str(value)
 
 
@@ -116,7 +117,8 @@ def _values_of(form: BaseForm, changed: Iterable[str]) -> list[dict[str, str]]:
         values.append(
             {
                 _FIELD: str(field.label or name),
-                _BEFORE: _text(field, form.initial.get(name)),
+                # The same value Django compared the posted one with to call the field changed.
+                _BEFORE: _text(field, form.get_initial_for_field(field, name)),
                 _AFTER: _text(field, form.cleaned_data.get(name)),
             }
         )
@@ -139,15 +141,17 @@ def with_values(
     """``message``, Django's change record, with before and after on its "changed" items."""
     changed_items = [item[_CHANGED] for item in message if _CHANGED in item]
     own = [item for item in changed_items if _NAME not in item]
-    for item in own:
-        item[_VALUES] = _values_of(form, form.changed_data)
     under = [item for item in changed_items if _NAME in item]
     inline_forms = list(_changed_inline_forms(formsets or ()))
-    # Django lists one item per changed row, formset by formset, as this walk does. If the
-    # two ever disagree, the record keeps Django's sentence and gains no values.
-    if len(under) == len(inline_forms):
-        for item, (row_form, changed) in zip(under, inline_forms, strict=True):
-            item[_VALUES] = _values_of(row_form, changed)
+    # Stored untranslated, as Django stores the labels in the same record.
+    with translation_override(None):
+        for item in own:
+            item[_VALUES] = _values_of(form, form.changed_data)
+        # Django lists one item per changed row, formset by formset, as this walk does.
+        # If the two ever disagree, the record keeps Django's sentence and gains no values.
+        if len(under) == len(inline_forms):
+            for item, (row_form, changed) in zip(under, inline_forms, strict=True):
+                item[_VALUES] = _values_of(row_form, changed)
     return message
 
 
