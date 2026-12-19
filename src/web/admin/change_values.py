@@ -79,20 +79,21 @@ def _many(values: Iterable[Any]) -> str:
     return ", ".join(sorted(str(value) for value in values))
 
 
-def _text(field: Field, value: Any) -> str:
-    """``value`` of ``field`` as the text a person reads on the form."""
-    if value is None or value == "" or (isinstance(field, FileField) and value is False):
-        return ""
+def _choice_text(field: ChoiceField, value: Any) -> str:
+    """A related row's name, or a choice's label, for the value of a pick list."""
     if isinstance(field, ModelMultipleChoiceField):
         return _many(_related_rows(field, value))
     if isinstance(field, ModelChoiceField):
         rows = _related_rows(field, [value])
         return str(rows[0]) if rows else str(value)
-    if isinstance(field, ChoiceField):
-        labels = {str(key): str(label) for key, label in flatten_choices(field.choices)}
-        if isinstance(value, (list, tuple, set)):
-            return _many(labels.get(str(item), item) for item in value)
-        return labels.get(str(value), str(value))
+    labels = {str(key): str(label) for key, label in flatten_choices(field.choices)}
+    if isinstance(value, (list, tuple, set)):
+        return _many(labels.get(str(item), item) for item in value)
+    return labels.get(str(value), str(value))
+
+
+def _plain_text(value: Any) -> str:
+    """A value that is not a pick from a list, as text."""
     if isinstance(value, bool):
         return "Yes" if value else "No"
     if isinstance(value, datetime) and timezone.is_aware(value):
@@ -104,6 +105,15 @@ def _text(field: Field, value: Any) -> str:
     if isinstance(value, (list, tuple)):
         return ", ".join(str(item) for item in value)
     return str(value)
+
+
+def _text(field: Field, value: Any) -> str:
+    """``value`` of ``field`` as the text a person reads on the form."""
+    if value is None or value == "" or (isinstance(field, FileField) and value is False):
+        return ""
+    if isinstance(field, ChoiceField):
+        return _choice_text(field, value)
+    return _plain_text(value)
 
 
 def _values_of(form: BaseForm, changed: Iterable[str]) -> list[dict[str, str]]:
