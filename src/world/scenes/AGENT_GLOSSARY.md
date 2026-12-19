@@ -11,7 +11,7 @@ The scene's "an unseen observer is present" badge (`has_unseen_observer` on the 
 _Avoid_: lurker, hidden watcher, silent observer (this system explicitly guarantees no silent/undisclosed observation)
 
 **Viewer** (of the reveal rule; #1109, #4413, ADR-4413-A):
-The one character doing the looking, as a `CharacterSheet`: the puppet or actor's own sheet on telnet, the account's selected character (`relationships.reads.resolve_viewer_sheet`) on the web. Its own faces render real, its own `PersonaDiscovery` rows and its own `disguise_sight` reveal a mask; the account's other characters' faces, discoveries and sight are not its own. Staff are universal discoverers. _Avoid_: viewer account, "any of your characters", owned sheets (the account-wide shape #4413 retired).
+The one character doing the looking, as a `CharacterSheet`: the puppet or actor's own sheet on telnet, the character the browser tab plays (`ActingPersonaMixin.acting_persona`) on the web. Its own faces render real, its own `PersonaDiscovery` rows and its own `disguise_sight` reveal a mask; the account's other characters' faces, discoveries and sight are not its own. Staff are universal discoverers. _Avoid_: viewer account, "any of your characters", owned sheets (the account-wide shape #4413 retired).
 
 **Placeholder portrait** (`FacePlaceholderConfig`, #4889):
 The one picture every face with no portrait shows, whoever wears it, so it says nothing about the wearer: staff's chosen staff-authored `Media` while it exists, else a built-in grey silhouette. A mask or alternate self with no portrait of its own shows it, never the character's real face and never a letter.

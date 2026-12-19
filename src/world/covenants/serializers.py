@@ -19,17 +19,20 @@ from world.covenants.models import (
 )
 from world.covenants.services import resolve_effective_role
 from world.relationships.faces import presented_face
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 
 
-def member_sheet_id(request: Any, membership: CharacterCovenantRole) -> int | None:
-    """The member's sheet number, for a viewer who may link the sworn face to it (#5403)."""
-    return sheet_id_for_request(
-        request, sheet_id=membership.character_sheet_id, face=membership.sworn_as
+def member_sheet_id(view: Any, membership: CharacterCovenantRole) -> int | None:
+    """The member's sheet number, for a viewer who may link the sworn face to it (#5403).
+
+    ``view`` is the DRF view the request came through, or None when there is none.
+    """
+    return sheet_id_for_viewer(
+        view, sheet_id=membership.character_sheet_id, face=membership.sworn_as
     )
 
 
-def member_display_name(request: Any, membership: CharacterCovenantRole) -> str:
+def member_display_name(view: Any, membership: CharacterCovenantRole) -> str:
     """The member as the covenant knows them, or a placeholder if they blocked the viewer.
 
     The name is the face the vow was sworn under (``sworn_as``, #4208), never the
@@ -39,11 +42,11 @@ def member_display_name(request: Any, membership: CharacterCovenantRole) -> str:
     """
     from world.scenes.block_services import member_blocked_viewer  # noqa: PLC0415
 
-    if request is None or not request.user.is_authenticated:
+    if view is None or not view.request.user.is_authenticated:
         return membership.sworn_as.name
     try:
         if member_blocked_viewer(
-            viewer_account=request.user, member_sheet=membership.character_sheet
+            viewer_account=view.request.user, member_sheet=membership.character_sheet
         ):
             return "a member has blocked you"
     except ObjectDoesNotExist:
@@ -51,7 +54,7 @@ def member_display_name(request: Any, membership: CharacterCovenantRole) -> str:
     return membership.sworn_as.name
 
 
-def reads_the_vow_now(request: Any, membership: CharacterCovenantRole) -> bool:
+def reads_the_vow_now(view: Any, membership: CharacterCovenantRole) -> bool:
     """Whether this viewer may read what the vow is doing now (#5403).
 
     An engaged vow follows where the member's body is. It is read while the member shows the
@@ -60,11 +63,9 @@ def reads_the_vow_now(request: Any, membership: CharacterCovenantRole) -> bool:
     worn = presented_face(membership.character_sheet)
     if worn is not None and worn.pk == membership.sworn_as_id:
         return True
-    if member_sheet_id(request, membership) is None:
+    if member_sheet_id(view, membership) is None:
         return False
-    return (
-        sheet_id_for_request(request, sheet_id=membership.character_sheet_id, face=worn) is not None
-    )
+    return sheet_id_for_viewer(view, sheet_id=membership.character_sheet_id, face=worn) is not None
 
 
 class CovenantRoleTechniqueSpecialtySerializer(serializers.ModelSerializer):
@@ -274,13 +275,13 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
         return obj.left_at is None
 
     def get_character_sheet(self, obj: CharacterCovenantRole) -> int | None:
-        return member_sheet_id(self.context.get("request"), obj)
+        return member_sheet_id(self.context.get("view"), obj)
 
     def get_engaged(self, obj: CharacterCovenantRole) -> bool:
-        return obj.engaged and reads_the_vow_now(self.context.get("request"), obj)
+        return obj.engaged and reads_the_vow_now(self.context.get("view"), obj)
 
     def get_can_engage(self, obj: CharacterCovenantRole) -> bool:
-        if reads_the_vow_now(self.context.get("request"), obj):
+        if reads_the_vow_now(self.context.get("view"), obj):
             return can_engage_membership(obj)
         # What the covenant alone says, the same as for a member who is elsewhere.
         covenant = obj.covenant
@@ -321,7 +322,7 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
 
     def get_display_name(self, obj: CharacterCovenantRole) -> str:
         """The member as the covenant knows them (``member_display_name``)."""
-        return member_display_name(self.context.get("request"), obj)
+        return member_display_name(self.context.get("view"), obj)
 
 
 class CovenantSerializer(serializers.ModelSerializer):

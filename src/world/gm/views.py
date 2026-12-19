@@ -512,7 +512,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
 
-class GMTableMembershipViewSet(viewsets.ModelViewSet):
+class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """GM table membership management.
 
     Staff sees all memberships. GMs (table owners) see all memberships at their

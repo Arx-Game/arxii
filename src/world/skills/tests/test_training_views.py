@@ -1,7 +1,7 @@
 """Tests for the TrainingAllocationViewSet API.
 
 The acting character is resolved via the durable selection
-(``PlayerData.selected_entry``, #3412) through ``character_for_request``, never
+(``PlayerData.selected_entry``, #3412) through ``ActingPersonaMixin``, never
 ``request.user.puppet``: under ``MULTISESSION_MODE = 3`` that property is a
 list, not a single object, which is how this endpoint 500'd in production
 (#3935, same class as Sentry ARX2-7 — see

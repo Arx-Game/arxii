@@ -241,7 +241,7 @@ Predicates and reads used by other apps:
 
 Per-audience reads live in `reads.py`, never in `services.py`: `tie_audience`,
 `third_party_can_see` / `has_open_public_label`, `visible_labels`, `label_payload`,
-`depth_breakdown`, `tie_stream`, `resolve_viewer_sheet`, `entry_id_for`, and
+`depth_breakdown`, `tie_stream`, `entry_id_for`, and
 **`build_tie_page(sides, *, viewer_sheet, is_staff, force_audience=None,
 include_allocation=True)`** — the batched entry point the tie API and the sheet's Ties cast
 share (three extra queries total regardless of page size: reverse sides, open threads, the

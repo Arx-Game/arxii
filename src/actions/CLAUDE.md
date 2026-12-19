@@ -177,7 +177,7 @@ and accepts only the model instance (`isinstance`), never a bare id; the
 
 **The web names a character by the face shown (#5403, ADR-5403-F).** A character's object id is
 also their sheet id, so one sent to or taken from a browser joins a mask to its roster page.
-Never put a character's id in a payload without `sheet_id_for_request` or the persona id. A
+Never put a character's id in a payload without `sheet_id_for_viewer` or the persona id. A
 web dispatch of an action that declares no inputs passes `target_resolution.web_action_kwargs`
 first; telnet does not. An action that declares inputs skips it, and its shapes do that work in
 `bind_inputs`. A new action takes a character through an input, and an input names each key

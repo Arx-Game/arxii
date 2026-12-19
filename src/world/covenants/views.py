@@ -87,7 +87,7 @@ class CovenantsPagination(PageNumberPagination):
     page_size = 50
 
 
-class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
+class CharacterCovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet for character covenant role assignments.
 
     Non-staff users only see assignments on character sheets they currently
@@ -100,6 +100,25 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = CovenantsPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = CharacterCovenantRoleFilter
+
+    def filter_queryset(self, queryset: QuerySet[CharacterCovenantRole]) -> QuerySet:
+        """A sheet number finds the vows this viewer may link to it (#5403).
+
+        The rows are the ones whose payload would carry that number: asking by number never
+        gathers a vow sworn under a face the viewer has not tied to the character. This reads
+        the viewer from the view, which a FilterSet does not have.
+        """
+        filtered = super().filter_queryset(queryset)
+        # Already validated by CharacterCovenantRoleFilter; it only names the rows to check.
+        sheet_id = self.request.query_params.get("character_sheet")  # noqa: USE_FILTERSET
+        if not sheet_id:
+            return filtered
+        unlinked = [
+            row.pk
+            for row in filtered.filter(character_sheet_id=sheet_id)
+            if member_sheet_id(self, row) is None
+        ]
+        return filtered.exclude(pk__in=unlinked)
 
     def get_queryset(self) -> QuerySet[CharacterCovenantRole]:
         qs = (
@@ -258,7 +277,7 @@ def _build_role_power_row(
     membership: CharacterCovenantRole,
     threads_by_key: dict,
     effects_by_resonance: dict,
-    request: Request,
+    view: ActingPersonaMixin,
 ) -> dict:
     """Join one active membership to its current passive role power (no queries).
 
@@ -281,18 +300,18 @@ def _build_role_power_row(
             narrative_snippet = effect.narrative_snippet or None
     return {
         "membership_id": membership.pk,
-        "character_sheet": member_sheet_id(request, membership),
-        "display_name": member_display_name(request, membership),
+        "character_sheet": member_sheet_id(view, membership),
+        "display_name": member_display_name(view, membership),
         "covenant_role_id": membership.covenant_role_id,
         "covenant_role_name": membership.covenant_role.name,
         "resonance_name": resonance_name,
         "capability_name": capability_name,
         "narrative_snippet": narrative_snippet,
-        "engaged": membership.engaged and reads_the_vow_now(request, membership),
+        "engaged": membership.engaged and reads_the_vow_now(view, membership),
     }
 
 
-class CovenantViewSet(viewsets.ReadOnlyModelViewSet):
+class CovenantViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet for Covenant.
 
     Non-staff users only see covenants where they have an active membership
@@ -449,7 +468,7 @@ class CovenantViewSet(viewsets.ReadOnlyModelViewSet):
 
         # --- Join in Python --------------------------------------------------
         role_power_rows = [
-            _build_role_power_row(membership, threads_by_key, effects_by_resonance, request)
+            _build_role_power_row(membership, threads_by_key, effects_by_resonance, self)
             for membership in memberships
         ]
         role_power_data = CovenantRolePassivePowerSerializer(role_power_rows, many=True).data
@@ -531,7 +550,7 @@ class CovenantLevelThresholdViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None  # Small lookup table — no pagination needed.
 
 
-class CovenantRankViewSet(viewsets.ModelViewSet):
+class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for CovenantRank (the per-covenant administrative authority ladder).
 
     Reads: any active covenant member.
@@ -760,7 +779,9 @@ class CovenantRankViewSet(viewsets.ModelViewSet):
             return Response({"detail": exc.user_message}, status=status.HTTP_403_FORBIDDEN)
         except (LastManagerRankError, CrossCovenantRankError) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        ser = CharacterCovenantRoleSerializer(membership, context={"request": request})
+        ser = CharacterCovenantRoleSerializer(
+            membership, context={"request": request, "view": self}
+        )
         return Response(ser.data)
 
     @extend_schema(

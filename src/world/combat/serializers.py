@@ -83,7 +83,7 @@ from world.scenes.name_search import (
     worn_persona,
     worn_persona_of_sheet,
 )
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
     StandoffSummarySerializer,
@@ -1616,8 +1616,8 @@ class DuelWinnerSerializer(serializers.Serializer):
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_id(self, obj: CharacterSheet) -> int | None:
-        return sheet_id_for_request(
-            self.context.get("request"), sheet_id=obj.pk, face=worn_persona_of_sheet(obj)
+        return sheet_id_for_viewer(
+            self.context.get("view"), sheet_id=obj.pk, face=worn_persona_of_sheet(obj)
         )
 
     def get_name(self, obj: object) -> str:
@@ -1699,7 +1699,7 @@ class DuelChallengeSerializer(serializers.ModelSerializer):
         A row with no stored face (made before it was recorded) reads the face worn now.
         """
         face = face or worn_persona_of_sheet(sheet)
-        sheet_id = sheet_id_for_request(self.context.get("request"), sheet_id=sheet.pk, face=face)
+        sheet_id = sheet_id_for_viewer(self.context.get("view"), sheet_id=sheet.pk, face=face)
         return {"id": sheet_id, "name": face.name if face is not None else sheet.character.db_key}
 
 

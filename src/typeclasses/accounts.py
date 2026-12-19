@@ -241,10 +241,10 @@ class Account(DefaultAccount):
         taken up, with its sheet and character loaded, or None.
 
         One query per account per process, like ``cached_roster_entries``; every web read
-        that asks "who am I acting as" (``selected_character``, so ``character_for_request``
-        and ``resolve_viewer_sheet``, the persona reveal rule's viewer since #4413) reads
-        this. Cleared by any ``PlayerData`` save (``PlayerData.related_cache_fields``), which
-        is how ``set_selected_entry`` invalidates it, and by tenure saves.
+        that asks "who am I acting as" with no tab header (``selected_character``, which
+        ``ActingPersonaMixin.acting_persona`` falls back to) reads this. Cleared by any
+        ``PlayerData`` save (``PlayerData.related_cache_fields``), which is how
+        ``set_selected_entry`` invalidates it, and by tenure saves.
         """
         from evennia_extensions.models import PlayerData
 

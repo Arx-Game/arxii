@@ -22,7 +22,7 @@ from world.items.models import (
     TemplateSlot,
 )
 from world.magic.models.endorsement import PresentationEndorsement
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 
 
 class QualityTierSerializer(serializers.ModelSerializer):
@@ -864,8 +864,8 @@ class FashionPresentationSerializer(serializers.ModelSerializer):
 
     def get_presenter(self, obj: FashionPresentation) -> int | None:
         """The presenting character, when the viewer may link the face to it."""
-        return sheet_id_for_request(
-            self.context.get("request"), sheet_id=obj.presenter_id, face=obj.presenter_persona
+        return sheet_id_for_viewer(
+            self.context.get("view"), sheet_id=obj.presenter_id, face=obj.presenter_persona
         )
 
 
@@ -916,12 +916,12 @@ class PresentationEndorsementSerializer(serializers.ModelSerializer):
     def to_representation(self, instance: PresentationEndorsement) -> dict:
         """Each character only for a viewer who may link the face (#5403)."""
         data = super().to_representation(instance)
-        request = self.context.get("request")
-        data["endorsee_sheet"] = sheet_id_for_request(
-            request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
+        view = self.context.get("view")
+        data["endorsee_sheet"] = sheet_id_for_viewer(
+            view, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
         )
         # No face is recorded for a judge, so only the judge and staff learn who it was.
-        data["endorser_sheet"] = sheet_id_for_request(
-            request, sheet_id=instance.endorser_sheet_id, face=None
+        data["endorser_sheet"] = sheet_id_for_viewer(
+            view, sheet_id=instance.endorser_sheet_id, face=None
         )
         return data

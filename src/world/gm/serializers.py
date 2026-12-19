@@ -50,7 +50,7 @@ from world.roster.services.activity import ReservedForCreatorError
 from world.roster.services.slots import SlotsFullError
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.models import Persona
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 from world.secrets.models import Secret
 from world.societies.constants import RenownRisk
 
@@ -468,7 +468,7 @@ class GMTableMembershipSerializer(serializers.ModelSerializer):
         sheet_id = obj.persona.character_sheet_id
         if request is not None and obj.table.gm.account_id == request.user.pk:
             return sheet_id
-        return sheet_id_for_request(request, sheet_id=sheet_id, face=obj.persona)
+        return sheet_id_for_viewer(self.context.get("view"), sheet_id=sheet_id, face=obj.persona)
 
 
 class GMRosterInviteSerializer(serializers.ModelSerializer):

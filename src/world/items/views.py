@@ -1670,7 +1670,9 @@ class FashionJudgementViewSet(
         serializer.is_valid(raise_exception=True)
         judge = acting_sheet(self)
         endorsement = serializer.save(judge=judge)
-        read = PresentationEndorsementSerializer(endorsement, context={"request": request})
+        read = PresentationEndorsementSerializer(
+            endorsement, context={"request": request, "view": self}
+        )
         return Response(read.data, status=status.HTTP_201_CREATED)
 
 
