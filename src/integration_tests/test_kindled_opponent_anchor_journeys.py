@@ -122,9 +122,8 @@ class SeeingTheBondKindleItAndDrawingOnIt(_OpponentBonded):
         )
 
         response = self.api(self.account_of(self.brannoc)).post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.brannoc.sheet_data.pk}",
             {
-                "character_sheet_id": self.brannoc.sheet_data.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
             },

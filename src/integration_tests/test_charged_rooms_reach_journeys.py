@@ -828,8 +828,8 @@ class WhatThePayloadsCarry(_PlaceFightCase):
             CharacterResonanceFactory(character_sheet=sheet, resonance=resonance, balance=10)
 
         response = self.api(self.account_of(self.orrin_here)).post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": sheet.pk, "tier": 1, "thread_ids": [strand.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={sheet.pk}",
+            {"tier": 1, "thread_ids": [strand.pk]},
             format="json",
         )
 

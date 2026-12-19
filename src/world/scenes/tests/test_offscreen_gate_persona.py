@@ -163,16 +163,12 @@ class OffscreenGatePayloadShapeTests(TestCase):
     def test_goal_update_all_payload_shape(self) -> None:
         client = APIClient()
         client.force_authenticate(user=self.user)
-        with patch(
-            "world.goals.views.CharacterGoalViewSet.acting_persona",
-            new_callable=PropertyMock,
-            return_value=_persona_of(self.character),
-        ):
-            response = client.post(
-                "/api/goals/my-goals/update/",
-                {"goals": [{"title": "Grow rich", "points": 5}]},
-                format="json",
-            )
+        # The goals page names the character it is about in the query string.
+        response = client.post(
+            f"/api/goals/my-goals/update/?character_sheet={self.sheet.pk}",
+            {"goals": [{"title": "Grow rich", "points": 5}]},
+            format="json",
+        )
         self._assert_uniform_captured_refusal(response)
 
     def test_persona_set_active_payload_shape(self) -> None:

@@ -191,7 +191,6 @@ class AttuningByTelnet(_MarasRitual):
 class AttuningOnTheWeb(_MarasRitual):
     def post(self, primal, outward, *, outcome=None):
         body = {
-            "character_sheet_id": self.mara.sheet_data.pk,
             "primal_resonance_id": primal.pk if primal else None,
             "outward_resonance_id": outward.pk if outward else None,
         }
@@ -235,14 +234,20 @@ class AttuningOnTheWeb(_MarasRitual):
     def test_someone_elses_character_cannot_be_attuned(self) -> None:
         stranger = self.make_player("Stranger", room=self.mara.location)
         body = {
-            "character_sheet_id": self.mara.sheet_data.pk,
             "primal_resonance_id": self.marrow.pk,
             "outward_resonance_id": self.dawn.pk,
         }
+        client = self.api(self.account_of(stranger))
 
-        answer = self.api(self.account_of(stranger)).post(ATTUNE, body, format="json")
+        # Naming Mara as the character the tab plays is refused; acting as himself, the
+        # stranger has no anima ritual to attune.
+        named = client.post(
+            ATTUNE, body, format="json", HTTP_X_CHARACTER_ID=str(self.mara.sheet_data.pk)
+        )
+        own = client.post(ATTUNE, body, format="json")
 
-        self.assertEqual(answer.status_code, status.HTTP_400_BAD_REQUEST, answer.content)
+        self.assertEqual(named.status_code, status.HTTP_403_FORBIDDEN, named.content)
+        self.assertEqual(own.status_code, status.HTTP_404_NOT_FOUND, own.content)
         self.assert_nothing_spent()
 
 

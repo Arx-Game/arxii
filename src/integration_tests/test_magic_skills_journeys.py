@@ -256,7 +256,6 @@ class CastingWithATechniqueSkill(JourneyCase):
         panel = client.post(
             "/api/magic/applicable-pulls/",
             {
-                "character_sheet_id": sheet.pk,
                 "technique_id": self.technique.pk,
                 "scene_id": scene.pk,
             },

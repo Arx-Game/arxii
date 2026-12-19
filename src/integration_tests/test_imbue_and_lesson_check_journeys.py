@@ -318,9 +318,7 @@ class AWeavingLessonSetsBonusDevelopmentPoints(_Lessons):
     def test_the_web_answer_carries_the_line_and_the_points(self) -> None:
         offer = self.weaving_offer()
         with force_every_check_outcome(self.outcome(self.success_pk)):
-            response = self.api(self.account).post(
-                ACCEPT_URL.format(offer.pk), {"learner_sheet_id": self.sheet.pk}, format="json"
-            )
+            response = self.api(self.account).post(ACCEPT_URL.format(offer.pk), {}, format="json")
 
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.data["xp_spent"], WEAVING_PRICE)
@@ -370,7 +368,7 @@ class AWeavingLessonSetsBonusDevelopmentPoints(_Lessons):
 
 class ATaughtGiftUnlockFollowsTheSameRule(_Lessons):
     def purchase(self, unlock, *, teacher: bool):
-        body = {"gift_unlock_id": unlock.pk, "learner_sheet_id": self.sheet.pk}
+        body = {"gift_unlock_id": unlock.pk}
         if teacher:
             body["teacher_tenure_id"] = self.teacher_tenure.pk
         return self.api(self.account).post(PURCHASE_URL, body, format="json")

@@ -603,37 +603,39 @@ class SetUpRoute(_PicksWorld):
         """Maintainer: "only let them select what they have available from the aura ... not a
         free text field."
 
-        Given a ritual with no picks, another player naming her character on the set-up route is
-        refused and the picks stay unset; the owner's request writes both picks and answers with
-        the choices locked; the choices route then reads the picks, the outward list and the
-        attunement costs to the owner and refuses the stranger; the owner's second request is
-        refused and changes nothing.
+        Given a ritual with no picks, another player naming her character in the
+        ``X-Character-ID`` header on the set-up route is refused and the picks stay unset;
+        the owner's request writes both picks and answers with the choices locked; the
+        choices route then reads the picks, the outward list and the attunement costs to
+        the owner and refuses the stranger; the owner's second request is refused and
+        changes nothing.
         """
         sheet, ritual = self.unset_performer(RESONANCE_KEYS)
         owner = sheet.character.db_account
         stranger = self.play(CharacterSheetFactory())
         body = {
-            "character_sheet_id": sheet.pk,
             "primal_resonance_id": self.resonances[primal_key].pk,
             "outward_resonance_id": self.resonances[outward_key].pk,
         }
         url = "/api/magic/anima-ritual/set-up/"
         client = APIClient()
+        # The tab names the character it plays; no saved selection is made for these players.
+        hers = {"HTTP_X_CHARACTER_ID": str(sheet.pk)}
 
         client.force_authenticate(stranger)
-        self.assertEqual(client.post(url, body, format="json").status_code, 400)
+        self.assertEqual(client.post(url, body, format="json", **hers).status_code, 403)
         self.assertEqual(stored_picks(ritual), (None, None))
 
         client.force_authenticate(owner)
-        done = client.post(url, body, format="json")
+        done = client.post(url, body, format="json", **hers)
         self.assertEqual(done.status_code, 200)
         self.assertTrue(done.data["locked"])
         self.assertEqual(
             stored_picks(ritual), (self.resonances[primal_key].pk, self.resonances[outward_key].pk)
         )
 
-        read_url = f"/api/magic/anima-ritual/resonances/?character_sheet_id={sheet.pk}"
-        read = client.get(read_url)
+        read_url = "/api/magic/anima-ritual/resonances/"
+        read = client.get(read_url, **hers)
         self.assertEqual(read.status_code, 200)
         self.assertEqual(read.data["primal_pick"]["id"], self.resonances[primal_key].pk)
         self.assertEqual(read.data["outward_pick"]["id"], self.resonances[outward_key].pk)
@@ -646,11 +648,11 @@ class SetUpRoute(_PicksWorld):
             {"anima_cost", "resonance_cost", "ap_cost", "check_type_name"},
         )
         client.force_authenticate(stranger)
-        self.assertEqual(client.get(read_url).status_code, 400)
+        self.assertEqual(client.get(read_url, **hers).status_code, 403)
         client.force_authenticate(owner)
 
         other = {**body, "primal_resonance_id": self.resonances["primal 2"].pk}
-        self.assertEqual(client.post(url, other, format="json").status_code, 400)
+        self.assertEqual(client.post(url, other, format="json", **hers).status_code, 400)
         self.assertEqual(
             stored_picks(ritual), (self.resonances[primal_key].pk, self.resonances[outward_key].pk)
         )
