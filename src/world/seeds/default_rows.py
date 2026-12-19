@@ -12,6 +12,9 @@ helper that corrects a row: ``world.traits.services.ensure_canonical_check_outco
 example, moves a drifted tier back to its level, so it is not used here. Production holds
 rows staff have edited, and overwriting one is the worst thing this page could do. A row
 staff deleted on purpose comes back on the next press, and the page lists it first.
+A row is found by its natural key with the case of its text ignored, as the readers of the
+check outcome names do: a tier staff spelled "Spectacular success" is the tier the code
+reads, and the press does not add a second beside it.
 
 This is the same shape as ``world.mechanics.lever_rows`` (#5581), which stays where it is.
 The page is ``web.admin.default_rows_views``; the Required content line is
@@ -19,9 +22,15 @@ The page is ``web.admin.default_rows_views``; the Required content line is
 
 Left out on purpose: rows whose numbers would change a row that exists (the affinity
 columns, kindled strength tiers, affinity conversion rates), rows that need a name,
-description or choice from the owner, rows the code creates itself on first read (the
-thread perk config, the check scale config, the technique tier budgets), and the
-``opens_dreamside`` property, whose category neither the code nor the issue names.
+description or choice from the owner, rows the code creates itself on first read at the
+number the press would set (the thread perk config, the check scale config, the technique
+tier budgets), and the ``opens_dreamside`` property, whose category neither the code nor
+the issue names.
+
+One singleton is on the page although the code creates it on first read: the corruption
+config. ``get_corruption_config`` creates it at the model's default of 50 the first time it
+is read, and the press sets 60 only while no row at pk 1 exists yet. Once the row exists,
+whoever made it, the press leaves it alone.
 """
 
 from __future__ import annotations
@@ -36,6 +45,11 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from world.achievements.models import StatDefinition
+from world.areas.positioning.barrier_content import (
+    BARRIER_DURABILITY_PROPERTY_NAME,
+    DEFAULT_DURABILITY_SAMPLE_LEVEL,
+    PHYSICAL_PROPERTY_CATEGORY_NAME,
+)
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierTaper
 from world.combat.constants import DEFAULT_TIER_TEMPLATES
@@ -65,13 +79,7 @@ from world.magic.models import (
 )
 from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.models import Property, PropertyCategory, PropertyDurability
-from world.seeds.modifier_values import (
-    LANE_SCALES,
-    STAT_TAPERED_KINDS,
-    TAPER_FLOOR,
-    TAPER_RATIO,
-    TAPERED_KINDS,
-)
+from world.seeds.modifier_values import TAPER_FLOOR, TAPER_RATIO, taper_kinds_by_lane
 from world.stories.constants import DEFAULT_RISK_CALIBRATIONS
 from world.stories.models import RiskCalibration
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
@@ -79,15 +87,6 @@ from world.traits.models import CheckOutcome
 
 if TYPE_CHECKING:
     from world.contributors.models import ContentContributor
-
-#: The name of the property category the barrier and default durability rows sit in
-#: (``world.areas.positioning.barrier_content``).
-PHYSICAL_CATEGORY_NAME = "Physical"
-#: The property the conjured barrier's prop holds (``barrier_content``). Repeated here
-#: because that module's constant is read there only after the seed runs.
-CONJURED_BARRIER_PROPERTY_NAME = "Conjured Barrier"
-#: The toughness level of a thing with no durable property of its own (``barrier_content``).
-DEFAULT_DURABILITY_LEVEL = 1
 
 _PARTIAL = "Partial Success"
 _SUCCESS = "Success"
@@ -133,15 +132,9 @@ class MissingDefaultRow:
     blocked_by: str = ""
 
     @property
-    def group(self) -> str:
-        return self.spec.group
-
-    @property
-    def label(self) -> str:
-        return self.spec.label
-
-    @property
     def model_name(self) -> str:
+        """The kind of row, for the page. A template cannot read ``spec.model._meta``, and
+        calling ``spec.model`` there would build an instance, so this one stays."""
         return str(self.spec.model._meta.verbose_name)  # noqa: SLF001 - Django's model options
 
 
@@ -278,8 +271,6 @@ def _capability_types() -> list[RowSpec]:
 
 
 def _modifier_tapers() -> list[RowSpec]:
-    kinds_by_lane: list[tuple[str, tuple[str, ...]]] = [(ModifierLane.CHECK, TAPERED_KINDS)]
-    kinds_by_lane += [(lane, STAT_TAPERED_KINDS) for lane, _, _ in LANE_SCALES]
     return [
         RowSpec(
             group="Modifier tapers",
@@ -293,7 +284,7 @@ def _modifier_tapers() -> list[RowSpec]:
                 "floor": TAPER_FLOOR,
             },
         )
-        for lane, kinds in kinds_by_lane
+        for lane, kinds in taper_kinds_by_lane()
         for kind in kinds
     ]
 
@@ -307,7 +298,7 @@ def _kindling_situations() -> list[RowSpec]:
             group=group,
             label="thread_tie_in_danger",
             model=KindlingSituation,
-            lookup={"situation": Situation.THREAD_TIE_IN_DANGER},
+            lookup={"situation": Situation.THREAD_TIE_IN_DANGER, "for_affinity__name": None},
             fields={"situation": Situation.THREAD_TIE_IN_DANGER},
         ),
         # A charged place kindles every resonance of the Abyssal affinity.
@@ -315,7 +306,9 @@ def _kindling_situations() -> list[RowSpec]:
             group=group,
             label="place_charged (Abyssal)",
             model=KindlingSituation,
-            lookup={"situation": Situation.PLACE_CHARGED},
+            # ``place_kindles`` reads the row for the affinity, so a row for another affinity
+            # does not stand in for this one.
+            lookup={"situation": Situation.PLACE_CHARGED, "for_affinity__name": AFFINITY_ABYSSAL},
             fields={"situation": Situation.PLACE_CHARGED},
             relations=(abyssal,),
         ),
@@ -368,14 +361,14 @@ def _stat_definitions() -> list[RowSpec]:
 
 def _properties() -> list[RowSpec]:
     group = "Properties"
-    physical = Relation("category", PropertyCategory, {"name": PHYSICAL_CATEGORY_NAME})
+    physical = Relation("category", PropertyCategory, {"name": PHYSICAL_PROPERTY_CATEGORY_NAME})
     specs = [
         RowSpec(
             group=group,
-            label=f"{PHYSICAL_CATEGORY_NAME} (property category)",
+            label=f"{PHYSICAL_PROPERTY_CATEGORY_NAME} (property category)",
             model=PropertyCategory,
-            lookup={"name": PHYSICAL_CATEGORY_NAME},
-            fields={"name": PHYSICAL_CATEGORY_NAME},
+            lookup={"name": PHYSICAL_PROPERTY_CATEGORY_NAME},
+            fields={"name": PHYSICAL_PROPERTY_CATEGORY_NAME},
         )
     ]
     specs += [
@@ -387,7 +380,7 @@ def _properties() -> list[RowSpec]:
             fields={"name": name},
             relations=(physical,),
         )
-        for name in (DEFAULT_DURABILITY_PROPERTY_NAME, CONJURED_BARRIER_PROPERTY_NAME)
+        for name in (DEFAULT_DURABILITY_PROPERTY_NAME, BARRIER_DURABILITY_PROPERTY_NAME)
     ]
     # A durability row is what makes a property tough. The default one says how tough a
     # thing with none of its own is; the barrier's keeps the model's defaults.
@@ -395,20 +388,20 @@ def _properties() -> list[RowSpec]:
         RowSpec(
             group=group,
             label=f"{DEFAULT_DURABILITY_PROPERTY_NAME} durability (default level "
-            f"{DEFAULT_DURABILITY_LEVEL})",
+            f"{DEFAULT_DURABILITY_SAMPLE_LEVEL})",
             model=PropertyDurability,
             lookup={"property__name": DEFAULT_DURABILITY_PROPERTY_NAME},
-            fields={"default_level": DEFAULT_DURABILITY_LEVEL},
+            fields={"default_level": DEFAULT_DURABILITY_SAMPLE_LEVEL},
             relations=(Relation("property", Property, {"name": DEFAULT_DURABILITY_PROPERTY_NAME}),),
         )
     )
     specs.append(
         RowSpec(
             group=group,
-            label=f"{CONJURED_BARRIER_PROPERTY_NAME} durability",
+            label=f"{BARRIER_DURABILITY_PROPERTY_NAME} durability",
             model=PropertyDurability,
-            lookup={"property__name": CONJURED_BARRIER_PROPERTY_NAME},
-            relations=(Relation("property", Property, {"name": CONJURED_BARRIER_PROPERTY_NAME}),),
+            lookup={"property__name": BARRIER_DURABILITY_PROPERTY_NAME},
+            relations=(Relation("property", Property, {"name": BARRIER_DURABILITY_PROPERTY_NAME}),),
         )
     )
     return specs
@@ -454,8 +447,8 @@ def _build_default_rows() -> tuple[RowSpec, ...]:
             group="Corruption config",
             label="Full corruption from share 60",
             model=CorruptionConfig,
-            # The code reads the first row there is, so any row at all is the singleton.
-            lookup={},
+            # ``get_corruption_config`` creates the singleton at pk 1.
+            lookup={"pk": 1},
             fields={"pk": 1, "full_corruption_from_share": 60},
         )
     )
@@ -531,16 +524,26 @@ def _held_keys(specs: list[RowSpec]) -> dict[type[models.Model], set[tuple[objec
             raise ValueError(msg)
     held: dict[type[models.Model], set[tuple[object, ...]]] = {}
     for model, names in names_by_model.items():
-        if names:
-            held[model] = set(model._default_manager.values_list(*names))  # noqa: SLF001
-        else:
-            # A singleton: the row is there when the table has any row.
-            held[model] = {()} if model._default_manager.exists() else set()  # noqa: SLF001
+        rows = model._default_manager.values_list(*names)  # noqa: SLF001
+        held[model] = {_folded(row) for row in rows}
     return held
 
 
+def _folded(key: tuple[object, ...]) -> tuple[object, ...]:
+    """``key`` with the case of its text ignored."""
+    return tuple(part.casefold() if isinstance(part, str) else part for part in key)
+
+
 def _key_of(spec: RowSpec) -> tuple[object, ...]:
-    return tuple(spec.lookup.values())
+    return _folded(tuple(spec.lookup.values()))
+
+
+def _filter_of(lookup: Mapping[str, object]) -> dict[str, object]:
+    """``lookup`` as a filter that ignores the case of its text."""
+    return {
+        f"{name}__iexact" if isinstance(value, str) else name: value
+        for name, value in lookup.items()
+    }
 
 
 def _provided_by_a_spec(relation: Relation) -> bool:
@@ -557,8 +560,9 @@ def missing_default_rows() -> list[MissingDefaultRow]:
     """Each row in ``DEFAULT_ROWS`` the database lacks, in the order a press creates them.
 
     A row is found by its natural key only: the same name with other values is a row that
-    exists. Names match exactly, as the readers match them. A row whose foreign key target
-    is missing and no spec creates (the Abyssal affinity) is listed with ``blocked_by``.
+    exists. Text matches with its case ignored, as the check outcome readers match it. A row
+    whose foreign key target is missing and no spec creates (the Abyssal affinity) is listed
+    with ``blocked_by``.
     One query for each model, plus one for each distinct blocked target.
     """
     held = _held_keys(list(DEFAULT_ROWS))
@@ -574,7 +578,7 @@ def missing_default_rows() -> list[MissingDefaultRow]:
             cache_key = (relation.model, tuple(relation.lookup.items()))
             if cache_key not in target_exists:
                 target_exists[cache_key] = relation.model._default_manager.filter(  # noqa: SLF001
-                    **relation.lookup
+                    **_filter_of(relation.lookup)
                 ).exists()
             if not target_exists[cache_key]:
                 blocked_by = f"needs the {_relation_text(relation)} row first"
@@ -599,7 +603,7 @@ def _resolve(spec: RowSpec) -> dict[str, models.Model] | None:
     """The rows ``spec``'s foreign keys point at, or ``None`` when one is not there."""
     found: dict[str, models.Model] = {}
     for relation in spec.relations:
-        target = relation.model._default_manager.filter(**relation.lookup).first()  # noqa: SLF001
+        target = relation.model._default_manager.filter(**_filter_of(relation.lookup)).first()  # noqa: SLF001
         if target is None:
             return None
         found[relation.field] = target

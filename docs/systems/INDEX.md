@@ -8079,9 +8079,10 @@ Unified modifier system — categories, types, sources, and per-character modifi
   - `world/seeds/default_rows.py` (#5607) — `missing_default_rows() -> list[MissingDefaultRow]`,
     `create_missing_default_rows(*, written_by=None) -> DefaultRowsCreated`, over the one list
     `DEFAULT_ROWS` of `RowSpec`s (check outcomes, opponent tier templates, capability types, modifier
-    tapers, the tier-keyed award tables, two config singletons, kindling situations, risk
+    tapers (the lane and kinds rule is `world.seeds.modifier_values.taper_kinds_by_lane`), the tier-keyed award tables, two config singletons, kindling situations, risk
     calibrations, stat definitions, the Physical property category and two durable properties).
-    A row is found by its natural key; one that exists is never written to, and a press creates the
+    A row is found by its natural key, text compared with its case ignored (a kindling situation by
+    its situation and affinity); one that exists is never written to, and a press creates the
     rest in one transaction, validated, credited to the operator and logged. The superuser page
     "Create the missing default rows" is `admin_default_rows` (`web/admin/default_rows_views.py`);
     Required content row `default-rows`. Beside it, `ensure_canonical_check_outcome` and the other

@@ -54,9 +54,15 @@ def default_rows(request: HttpRequest) -> HttpResponse:
             messages.error(
                 request, f"Not created: {refused.group}, {refused.label}. {refused.reason}"
             )
+        for blocked in created.blocked:
+            waiting_on = blocked.blocked_by or "needs a row that was not created first"
+            messages.error(
+                request,
+                f"Not created: {blocked.spec.group}, {blocked.spec.label}. It {waiting_on}.",
+            )
         return redirect(reverse(PAGE_NAME))
     missing = missing_default_rows()
-    groups = [(name, list(rows)) for name, rows in groupby(missing, key=lambda row: row.group)]
+    groups = [(name, list(rows)) for name, rows in groupby(missing, key=lambda row: row.spec.group)]
     context = {
         **arx_admin_site.each_context(request),
         "title": TITLE,

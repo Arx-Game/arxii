@@ -2167,14 +2167,16 @@ risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`).
   which links `forms.css` itself). A GET lists each missing row under its group and writes nothing.
   A POST creates them through `world.seeds.default_rows.create_missing_default_rows`. A
   non-superuser gets 403.
-- **Rule** - create only. A row is found by its natural key and one that exists is never
-  written to, whatever its values; nothing is deleted. A row the model's own validation refuses
-  is reported and skipped. Rows are credited to the operator where the model carries a credit,
+- **Rule** - create only. A row is found by its natural key, with the case of its text ignored
+  ("Spectacular success" is the tier the code reads), and one that exists is never written to,
+  whatever its values; nothing is deleted. A row the model's own validation refuses, and a row
+  whose foreign key target is missing, is reported in the press's messages and skipped. Rows are credited to the operator where the model carries a credit,
   and each press writes `LogEntry` additions.
 - **Required content** - the `default-rows` row (tuning tier) lists the missing rows and links
   to the page.
-- **Tests** - `tests/test_default_rows.py`; its safety test edits every row, deletes some and
-  checks that a press leaves every edited row as it was.
+- **Tests** - `tests/test_default_rows.py`: one scenario built once for the tests that start
+  from an empty database and one for the tests after a press; its safety test edits every row,
+  deletes some and checks that a press leaves every edited row as it was.
 
 ## Game Tuning & Game Ops Dashboards (#1221)
 

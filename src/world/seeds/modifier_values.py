@@ -151,7 +151,7 @@ _PARTIAL_PROTECTION_LARGE_VALUES: tuple[tuple[int, int], ...] = (
 # Each derived lane: its level-1 baseline total (an example, a typical stat of 20, a to-hit
 # total like the check lane's, Charge's 5 damage, Succor's 50%) and the Large ladder its
 # level widths are drawn from.
-LANE_SCALES: tuple[tuple[str, int, tuple[tuple[int, int], ...]], ...] = (
+_LANE_SCALES: tuple[tuple[str, int, tuple[tuple[int, int], ...]], ...] = (
     (ModifierLane.STAT, 20, _LARGE_VALUES),
     (ModifierLane.TO_HIT, 18, _LARGE_VALUES),
     (ModifierLane.DAMAGE, 5, _DAMAGE_LARGE_VALUES),
@@ -167,7 +167,7 @@ _LARGE_FRACTION_INVERSE = 2
 # combat's own-magic tilts (affinity, pull) get no row.
 TAPER_RATIO = Decimal("0.8750")
 TAPER_FLOOR = Decimal("0.6667")
-TAPERED_KINDS: tuple[str, ...] = (
+_TAPERED_KINDS: tuple[str, ...] = (
     ModifierSourceKind.CONDITION,
     ModifierSourceKind.SCENE,
     ModifierSourceKind.EQUIPMENT,
@@ -178,7 +178,7 @@ TAPERED_KINDS: tuple[str, ...] = (
 )
 # The kinds a stat read gathers (``TraitHandler._get_stat_modifier``): no scene, fashion,
 # relationship or favor source reaches a stat. The maneuver effect read gathers the same.
-STAT_TAPERED_KINDS: tuple[str, ...] = (
+_STAT_TAPERED_KINDS: tuple[str, ...] = (
     ModifierSourceKind.CONDITION,
     ModifierSourceKind.EQUIPMENT,
     ModifierSourceKind.CHARACTER,
@@ -376,6 +376,16 @@ def _seed_fractions(lane: str) -> None:
         )
 
 
+def taper_kinds_by_lane() -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Each lane with the source kinds that get a taper row: the check lane's kinds, then
+    the kinds a stat read gathers for every derived lane. The one place the rule lives;
+    ``seed_modifier_value_tables`` and the default rows page (#5607) both read it."""
+    return (
+        (ModifierLane.CHECK, _TAPERED_KINDS),
+        *((lane, _STAT_TAPERED_KINDS) for lane, _, _ in _LANE_SCALES),
+    )
+
+
 def _seed_taper(lane: str, kinds: tuple[str, ...]) -> None:
     for kind in kinds:
         ModifierTaper.objects.get_or_create(
@@ -386,7 +396,7 @@ def _seed_taper(lane: str, kinds: tuple[str, ...]) -> None:
 
 
 def _seed_derived_lane(lane: str, start: int, large_values: tuple[tuple[int, int], ...]) -> None:
-    """Dense baselines (levels 1-30), size fractions and taper rows for one derived lane."""
+    """Dense baselines (levels 1-30) and size fractions for one derived lane."""
     widths = _level_widths(large_values)
     baseline = start
     for level in _LEVELS:
@@ -395,7 +405,6 @@ def _seed_derived_lane(lane: str, start: int, large_values: tuple[tuple[int, int
         )
         baseline += widths.get(level, 0)
     _seed_fractions(lane)
-    _seed_taper(lane, STAT_TAPERED_KINDS)
 
 
 def seed_check_scale_config() -> None:
@@ -548,9 +557,10 @@ def seed_modifier_value_tables() -> None:
     seed_level_seam_tables()
     seed_value_rows()
     _seed_fractions(ModifierLane.CHECK)
-    _seed_taper(ModifierLane.CHECK, TAPERED_KINDS)
-    for lane, start, large_values in LANE_SCALES:
+    for lane, start, large_values in _LANE_SCALES:
         _seed_derived_lane(lane, start, large_values)
+    for lane, kinds in taper_kinds_by_lane():
+        _seed_taper(lane, kinds)
     for min_power, level in _CAST_POWER_LEVELS:
         CastPowerLevel.objects.get_or_create(min_power=min_power, defaults={"level": level})
     for success_level, shift in _CAST_OUTCOME_SHIFTS:

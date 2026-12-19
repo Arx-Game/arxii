@@ -1561,7 +1561,7 @@ def _probe_default_rows() -> ProbeResult:
 
     from world.seeds.default_rows import missing_default_rows  # noqa: PLC0415
 
-    missing = tuple(f"{row.group} / {row.label}" for row in missing_default_rows())
+    missing = tuple(f"{row.spec.group} / {row.spec.label}" for row in missing_default_rows())
     if not missing:
         return ProbeResult(present=True)
     return ProbeResult(
