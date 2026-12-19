@@ -1,14 +1,14 @@
 """Author the lever categories and their targets on a dev or E2E database (#4394, #4396).
 
 ``ModifierCategory``/``ModifierTarget`` are content-repo owned (#2698): on production staff
-author these rows (the admin, or the content repo's export), so this looks them up and only
-creates them when ``SEED_SAMPLE_CONTENT`` is on, the same shape as ``ensure_menace_target``.
-A missing row makes its lever read as 0, nothing else.
+author these rows (the "Create the missing lever rows" page of #5581, the admin, or the
+content repo's export), so this creates them only when ``SEED_SAMPLE_CONTENT`` is on, the
+same shape as ``ensure_menace_target``. A missing row makes its lever read as 0, nothing
+else, and the Required content panel lists it.
 """
 
 from __future__ import annotations
 
-from world.mechanics.constants import LEVER_TARGETS
 from world.secrets.constants import (
     GOAL_ENTRY_NAMES,
     LIKE_ENTRY_NAMES,
@@ -123,22 +123,14 @@ def ensure_aspect_targets() -> None:
 
 
 def ensure_lever_targets() -> None:
-    """Look up (or, with sample content on, create) every lever category and target."""
-    from world.mechanics.models import ModifierCategory, ModifierTarget  # noqa: PLC0415
-    from world.seeds.sample_content import authored_or_sample  # noqa: PLC0415
+    """With sample content on, create every lever category and target that is missing.
 
-    descriptions = category_descriptions()
-    for category_name, target_name in LEVER_TARGETS:
-        category = authored_or_sample(
-            ModifierCategory,
-            {"description": descriptions[category_name]},
-            name=category_name,
-        )
-        if category is None:
-            continue
-        authored_or_sample(
-            ModifierTarget,
-            {"description": descriptions[category_name]},
-            category=category,
-            name=target_name,
-        )
+    The rows are written by ``world.mechanics.lever_rows.create_missing_lever_rows``, the
+    writer behind the staff button of #5581. On production sample content is off and
+    this creates nothing: staff press that button.
+    """
+    from world.mechanics.lever_rows import create_missing_lever_rows  # noqa: PLC0415
+    from world.seeds.sample_content import sample_content_enabled  # noqa: PLC0415
+
+    if sample_content_enabled():
+        create_missing_lever_rows()

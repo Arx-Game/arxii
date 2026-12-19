@@ -2102,6 +2102,28 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   the Builder pages set above.
 
+## Lever rows page and the "Create card levers" action (#5581)
+
+**Purpose:** staff no longer type the modifier categories and targets the code finds by name.
+
+- **Page** - the Modifier target list has a superuser-only **"Create the missing lever
+  rows"** button (`templates/admin/mechanics/modifiertarget/change_list.html`). It opens
+  `create-lever-rows/` (`admin:arxii_modifiertarget_create_lever_rows`,
+  `world.mechanics.admin.ModifierTargetAdmin.create_lever_rows_view`, template
+  `admin/mechanics/modifiertarget/create_lever_rows.html`, which links `forms.css` itself).
+  A GET lists each `LEVER_TARGETS` pair the database lacks and writes nothing. A POST creates
+  them through `world.mechanics.lever_rows.create_missing_lever_rows`. A non-superuser gets
+  403.
+- **Action** - the Condition template list's **"Create card levers"** creates the build
+  rate, penalty and fade rate targets the selected conditions lack
+  (`create_condition_card_levers`); it is removed from a non-superuser's action list.
+- **Rules both keep** - create only: no row is changed or deleted, and a second press
+  creates nothing. Rows are credited to the operator (`paste_contributor`) and each press
+  writes `LogEntry` additions.
+- **Required content** - the `lever-rows` row (tuning tier) lists the missing pairs and
+  links to the page.
+- **Tests** - `tests/test_lever_rows.py`.
+
 ## Game Tuning & Game Ops Dashboards (#1221)
 
 **Purpose:** Two superuser-only, admin-hosted HTMX dashboards linked from the Game Setup

@@ -3944,6 +3944,7 @@ class KindledStrengthTierForm(forms.ModelForm):
             "dig_deep_scale_percent",
             "earn_percent",
             "cast_power",
+            "size",
         ]
         labels = {
             "name": "Strength",
@@ -3956,9 +3957,14 @@ class KindledStrengthTierForm(forms.ModelForm):
             "dig_deep_scale_percent": "Dig deep and Rally surge",
             "earn_percent": "Earned",
             "cast_power": "Cast power",
+            "size": "Size",
         }
         help_texts = {
             "name": "Staff can rename each strength.",
+            "size": (
+                "With a size chosen, a cast gains that share of a level at the caster's own "
+                "level, and Cast power is not used. Blank keeps Cast power."
+            ),
             "min_bond_tier": (
                 "A thread-anchor bond at or above this tier reaches the strength. "
                 "0 means the strength is not reached this way."
@@ -4058,6 +4064,7 @@ class KindledStrengthTierInline(ConfigRowsInline):
         "min_severity",
         "pull_levels",
         "cast_power",
+        "size",
         "give_in_max_depth",
         "give_in_bonus_percent",
         "give_in_ease_tenths",

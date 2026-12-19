@@ -8066,6 +8066,14 @@ Unified modifier system — categories, types, sources, and per-character modifi
     `EQUIPMENT_RELEVANT_CATEGORIES`
   - `get_modifier_breakdown(sheet, modifier_target) -> ModifierBreakdown` — with sources, immunity, amplification
   - `create_distinction_modifiers(char_distinction) -> list[CharacterModifier]`
+  - `world/mechanics/lever_rows.py` (#5581) — `missing_lever_rows() -> list[MissingLeverRow]`,
+    `create_missing_lever_rows(*, written_by=None) -> LeverRowsCreated` (every `LEVER_TARGETS`
+    row the database lacks; the Modifier target list's "Create the missing lever rows" page,
+    `admin:arxii_modifiertarget_create_lever_rows`, and `ensure_lever_targets`) and
+    `create_condition_card_levers(conditions, *, written_by=None) -> LeverRowsCreated` (a
+    condition's build rate, penalty and fade rate targets; the Condition template list's
+    "Create card levers" action). Create only, credited to the operator. Required content row
+    `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
   - `ensure_aspect_target(aspect) -> ModifierTarget | None` (#4827) — the aspect-category target
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
