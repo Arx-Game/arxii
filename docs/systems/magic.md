@@ -3275,8 +3275,10 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   #5354), the condition severity or the place's charge step (#3771); `clean` refuses blank on a situation with no
   such source), `is_active`, `display_order`, `reason_text`. `KindledStrengthTier` (natural key
   `rank`; `name`, `min_bond_tier`, `min_severity`, `pull_levels`, `give_in_max_depth`,
-  `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`, `cast_power` (#5231); 0 on a reach
-  column means "not reached that way"). Code compares `rank` (1, 2, 3) and never a name.
+  `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`, `cast_power` (#5231), `size` (#5424: with a size the
+  cast gains a share of a level and `cast_power` is not used; blank keeps `cast_power`); 0 on a reach
+  column means "not reached that way"). Staff set every column but `rank` in the "What each strength
+  gives" table on the Kindling config page. Code compares `rank` (1, 2, 3) and never a name.
   `KindlingConfig` (singleton: `harm_property`, the condition property that marks harm a holder
   laid, so a feeling that comes from their own harm does not count as shared; and, since #5327,
   `recorded_act_days` (default 90: how long an unmarked act stays pointable), read through
