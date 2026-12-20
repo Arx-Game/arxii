@@ -22,6 +22,8 @@ import { useAppSelector } from '@/store/hooks';
 import { readAgain } from '@/lib/readAgain';
 import { combatKeys } from '@/combat/queries';
 import { auraKeys } from './auraQueries';
+import { characterSheetKey } from '@/character_sheets/queries';
+import { characterVitalsKey } from '@/vitals/vitalsQueries';
 import { availableActionsKeys } from '@/scenes/actionQueries';
 import type {
   AcceptTeachingOfferRequest,
@@ -1239,9 +1241,14 @@ export function useResonanceCatalog() {
 /** How often the panel re-reads what is kindled; it changes as a scene or a fight moves. */
 const KINDLED_RESONANCES_REFETCH_MS = 30_000;
 
-/** Every character's kindled-resonances reading, re-read (a deed was earned, a room change). */
+/**
+ * Every character's kindled-resonances reading, re-read (a deed was earned, a room change), and
+ * every Feeling row's words with it: a scene ending or a GM changing a feeling moves the depth
+ * she carries too.
+ */
 export function refreshKindledResonances(queryClient: QueryClient): void {
   readAgain(queryClient, [...magicKeys.all, 'kindled-resonances']);
+  readAgain(queryClient, [...magicKeys.all, 'mood-choices']);
 }
 
 /**
@@ -1298,18 +1305,21 @@ export function useMoodChoices(characterSheetId: number | null) {
     queryKey: magicKeys.moodChoices(characterSheetId ?? 0),
     queryFn: () => api.getMoodChoices(characterSheetId ?? 0),
     enabled: characterSheetId != null && characterSheetId > 0,
+    refetchInterval: KINDLED_RESONANCES_REFETCH_MS,
   });
 }
 
 /**
- * Re-read what a declared feeling changes once a pose carrying one posts: the words (the depth
- * she carries) and the panel of what is kindled.
+ * Re-read what a declared feeling changes once one is declared on any door: the words (the
+ * depth she carries), the panel of what is kindled, her fatigue bars and the sheet's Mood row.
  */
 export function useRefreshFeeling(characterSheetId: number | null) {
   const queryClient = useQueryClient();
   return () => {
     if (characterSheetId != null) {
       void queryClient.invalidateQueries({ queryKey: magicKeys.moodChoices(characterSheetId) });
+      void queryClient.invalidateQueries({ queryKey: characterVitalsKey(characterSheetId) });
+      void queryClient.invalidateQueries({ queryKey: characterSheetKey(characterSheetId) });
     }
     refreshKindledResonances(queryClient);
   };
