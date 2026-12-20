@@ -41,10 +41,20 @@ from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_earning_kindled_deeds_journeys import _Gate
 from world.character_sheets.factories import MoodOptionFactory
+from world.character_sheets.models import MoodOption
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
-from world.conditions.constants import DurationType, StackBehavior
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.constants import (
+    ConditionInteractionOutcome,
+    ConditionInteractionTrigger,
+    DurationType,
+    StackBehavior,
+)
+from world.conditions.factories import (
+    ConditionConditionInteractionFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.services import apply_condition, get_condition_instance
 from world.consent.factories import SocialConsentCategoryFactory
 from world.covenants.perks.constants import Situation
 from world.fatigue.services import get_fatigue_capacity, get_or_create_fatigue_pool
@@ -118,7 +128,36 @@ ONE_PLAYER_TIRED = "Daven marked Cruelty on what they did to you. You are wearie
 PICK_ON_THE_BELL = "sets the cracked bell back on its hook and does not look at the empty pew."
 
 
-class _Attested(JourneyCase):
+class _Seams(JourneyCase):
+    """The seams a player reaches the game by, which the two scenarios below both read.
+
+    Not a scenario: each base builds its own world, and this holds only what they share.
+    """
+
+    def telnet(self, character, line: str) -> str:
+        """A typed line, with the lines the game sends once it commits sent too."""
+        with self.captureOnCommitCallbacks(execute=True):
+            return super().telnet(character, line)
+
+    def rest(self, character):
+        """A REST client signed in as ``character``'s player (Django owns the name ``client``)."""
+        return self.api(self.account_of(character))
+
+    def frames(self, character, name: str) -> list[dict]:
+        """The payload of each ``name`` frame the game sent ``character``'s browser."""
+        return [
+            kwargs[name][1] for _args, kwargs in self.mailbox(character).calls if name in kwargs
+        ]
+
+    def kindled(self, character) -> dict[str, dict]:
+        """The kindled panel as ``character``'s own player reads it, by resonance name, only
+        for the resonances that are kindled."""
+        response = self.rest(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return {row["name"]: row for row in response.json()["results"] if row["kindled"]}
+
+
+class _Attested(_Seams):
     """The Lantern, its live scene, six players and the numbers above."""
 
     def setUp(self) -> None:
@@ -171,15 +210,6 @@ class _Attested(JourneyCase):
 
     # -- building ---------------------------------------------------------------
 
-    def telnet(self, character, line: str) -> str:
-        """A typed line, with the lines the game sends once it commits sent too."""
-        with self.captureOnCommitCallbacks(execute=True):
-            return super().telnet(character, line)
-
-    def rest(self, character):
-        """A REST client signed in as ``character``'s player (Django owns the name ``client``)."""
-        return self.api(self.account_of(character))
-
     def notices(self, character) -> str:
         """Every private line the game sent ``character``'s player as a narrative message,
         oldest first, read from the delivery rows so an offline player's lines count too."""
@@ -228,12 +258,6 @@ class _Attested(JourneyCase):
 
     def mark_by_telnet(self, character, resonance: str, act: RecordedAct, text: str) -> str:
         return self.telnet(character, f"pose/reach {resonance}:{act.pk}={text}")
-
-    def frames(self, character, name: str) -> list[dict]:
-        """The payload of each ``name`` frame the game sent ``character``'s browser."""
-        return [
-            kwargs[name][1] for _args, kwargs in self.mailbox(character).calls if name in kwargs
-        ]
 
     def pose_row(self, viewer, pose_id: int) -> dict:
         """The pose as ``viewer``'s own feed read shows it."""
@@ -1232,13 +1256,6 @@ class ARollAtLongOddsKindlesTheResonanceItReaches(_Attested):
         CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=self.fury)
         flush_cache()
 
-    def kindled(self, character) -> dict[str, dict]:
-        """The kindled panel as ``character``'s own player reads it, by resonance name, only
-        for the resonances that are kindled."""
-        response = self.rest(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
-        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
-        return {row["name"]: row for row in response.json()["results"] if row["kindled"]}
-
     def test_a_roll_at_long_odds_kindles_with_nothing_picked_and_a_surer_roll_does_not(
         self,
     ) -> None:
@@ -1286,7 +1303,7 @@ HE_STRUCK_HER = "He struck her in front of the whole room and the room laughed."
 THE_TOAST_WAS_A_LIE = "The toast was a lie and everyone at the table knew it."
 
 
-class _Feeling(JourneyCase):
+class _Feeling(_Seams):
     """Isaure and Tamsin in The Lantern, in one live scene, and a feeling Isaure can declare.
 
     Fury is a Primal resonance in Isaure's aura. Its feeling is a property, and "Their own
@@ -1378,15 +1395,6 @@ class _Feeling(JourneyCase):
 
     # -- the seams a player reaches the game by ------------------------------------
 
-    def telnet(self, character, line: str) -> str:
-        """A typed line, with the lines the game sends once it commits sent too."""
-        with self.captureOnCommitCallbacks(execute=True):
-            return super().telnet(character, line)
-
-    def rest(self, character):
-        """A REST client signed in as ``character``'s player."""
-        return self.api(self.account_of(character))
-
     def pose(self, character, text: str, **extra):
         """A pose through the REST door, as the composer sends it. Returns the response."""
         with self.captureOnCommitCallbacks(execute=True):
@@ -1409,20 +1417,22 @@ class _Feeling(JourneyCase):
             extra["mood_depth"] = depth
         return self.pose(self.isaure(), "grips the edge of the table.", **extra)
 
+    def numb(self) -> None:
+        """Make the Seething feeling unable to land on Isaure: a hidden condition she carries
+        (Numbness) prevents it from being applied, as an authored condition interaction can."""
+        seething = MoodOption.objects.get(pk=self.word_pks["Seething"]).condition
+        numbness = ConditionTemplateFactory(
+            name="Numbness", default_duration_type=DurationType.SCENE, is_visible_to_others=False
+        )
+        ConditionConditionInteractionFactory(
+            condition=numbness,
+            other_condition=seething,
+            trigger=ConditionInteractionTrigger.ON_OTHER_APPLIED,
+            outcome=ConditionInteractionOutcome.PREVENT_OTHER,
+        )
+        apply_condition(self.isaure(), numbness)
+
     # -- what a player reads -------------------------------------------------------------
-
-    def frames(self, character, name: str) -> list[dict]:
-        """The payload of each ``name`` frame the game sent ``character``'s browser."""
-        return [
-            kwargs[name][1] for _args, kwargs in self.mailbox(character).calls if name in kwargs
-        ]
-
-    def kindled(self, character) -> dict[str, dict]:
-        """The kindled panel as ``character``'s own player reads it, by resonance name, only
-        for the resonances that are kindled."""
-        response = self.rest(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
-        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
-        return {row["name"]: row for row in response.json()["results"] if row["kindled"]}
 
     def tired(self, character) -> int:
         """The mental fatigue ``character`` carries."""
@@ -1526,6 +1536,68 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
         self.assertEqual(self.kindled(self.isaure()), {})
 
+    def test_a_pose_that_posts_while_the_feeling_cannot_land_says_so_over_rest(self) -> None:
+        isaure = self.isaure()
+        self.numb()
+
+        response = self.feel_on_a_pose("Seething", HE_STRUCK_HER)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+        body = response.json()
+        self.assertIs(body["mood_recorded"], False)
+        self.assertEqual(body["mood_line"], "That cannot be done now.")
+        self.assertEqual(self.tired(isaure), 0)
+        self.assertEqual(self.declarations(), [])
+        self.assertEqual(self.kindled(isaure), {})
+        tamsin = self.tamsin()
+        seen = self.rest(tamsin).get(f"/api/interactions/{body['id']}/")
+        self.assertEqual(seen.status_code, status.HTTP_200_OK, seen.content)
+        everything_she_can_read = json.dumps(
+            [seen.json(), self.frames(tamsin, "interaction"), self.said(tamsin)], default=str
+        )
+        self.assertIn("grips the edge of the table.", everything_she_can_read)
+        for secret in ("mood", "cannot be done", "Seething", "Numbness", HE_STRUCK_HER):
+            self.assertNotIn(secret, everything_she_can_read)
+
+    def test_a_pose_that_posts_while_the_feeling_cannot_land_says_so_over_the_websocket(
+        self,
+    ) -> None:
+        isaure = self.isaure()
+        self.numb()
+
+        posed = self.web(
+            isaure,
+            "pose",
+            text="grips the edge of the table.",
+            mood_id=self.word_pks["Seething"],
+            mood_reason=HE_STRUCK_HER,
+        )
+
+        self.assertTrue(posed.detail.success, posed.detail.message)
+        self.assertIs(posed.detail.data["mood_recorded"], False)
+        self.assertEqual(posed.detail.data["mood_line"], "That cannot be done now.")
+        self.assertEqual(self.tired(isaure), 0)
+        self.assertEqual(self.declarations(), [])
+        self.assertEqual(self.kindled(isaure), {})
+        tamsin = self.tamsin()
+        everything_she_can_read = json.dumps(
+            [self.frames(tamsin, "interaction"), self.said(tamsin)], default=str
+        )
+        self.assertIn("grips the edge of the table.", everything_she_can_read)
+        for secret in ("mood", "cannot be done", "Seething", "Numbness", HE_STRUCK_HER):
+            self.assertNotIn(secret, everything_she_can_read)
+
+    def test_a_depth_above_one_with_no_reason_is_refused_on_set_mood(self) -> None:
+        isaure = self.isaure()
+
+        felt = self.web(isaure, "set_mood", mood_id=self.word_pks["Seething"], depth=2)
+
+        self.assertFalse(felt.detail.success)
+        self.assertEqual(felt.detail.message, "That cannot be done now.")
+        self.assertEqual(self.tired(isaure), 0)
+        self.assertEqual(self.declarations(), [])
+        self.assertIsNone(self.isaure().sheet_data.current_mood)
+
     def test_the_websocket_door_declares_on_a_pose_and_through_set_mood(self) -> None:
         isaure = self.isaure()
 
@@ -1547,7 +1619,10 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
             depth=1,
         )
         self.assertTrue(felt.detail.success, felt.detail.message)
-        self.assertEqual(felt.detail.message, "You feel quiet fury.")
+        # Seething laid her first level, so this second level is depth 2 of 3, one level paid.
+        self.assertEqual(
+            felt.detail.message, f"You feel quiet fury. Depth 2 of 3. {ONE_LEVEL} mental fatigue."
+        )
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Strong")
         self.assertEqual(self.tired(isaure), 2 * ONE_LEVEL)
 
@@ -1560,7 +1635,8 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
 
         told = self.telnet(isaure, f"feel Seething because {HE_STRUCK_HER}")
 
-        self.assertIn("You feel seething.", told)
+        # One level of a cap of 3, and one level's cost in mental fatigue, from the scenario.
+        self.assertIn(f"You feel seething. Depth 1 of 3. {ONE_LEVEL} mental fatigue.", told)
         fury = self.kindled(isaure)["Fury"]
         self.assertEqual(fury["strength_name"], "Faint")
         self.assertEqual(fury["reasons"], [f"Seething: {HE_STRUCK_HER}"])
@@ -1570,6 +1646,39 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         self.assertEqual(self.kindled(isaure), {})
         self.assertEqual(self.tired(isaure), ONE_LEVEL)
         self.assertEqual(self.declarations(), [("Seething", 1, HE_STRUCK_HER)])
+
+    def test_feel_alone_lets_go_of_what_she_declared_and_leaves_what_a_gm_laid(self) -> None:
+        isaure = self.isaure()
+        brooding = ConditionTemplateFactory(
+            name="Brooding Hollow",
+            default_duration_type=DurationType.SCENE,
+            is_visible_to_others=False,
+        )
+        MoodOptionFactory(
+            name="Brooding",
+            sort_order=4,
+            condition=brooding,
+            fatigue_category=ActionCategory.SOCIAL,
+        )
+        seething = MoodOption.objects.get(pk=self.word_pks["Seething"]).condition
+        # A GM lays it on her; she never says the word Brooding.
+        apply_condition(isaure, brooding, source_description="The GM's note")
+        self.telnet(isaure, f"feel Seething because {HE_STRUCK_HER}")
+        self.assertIsNotNone(get_condition_instance(isaure, seething))
+
+        self.assertIn("Your feelings settle.", self.telnet(isaure, "feel"))
+
+        self.assertIsNone(get_condition_instance(isaure, seething))
+        self.assertIsNotNone(get_condition_instance(isaure, brooding))
+
+    def test_a_depth_with_no_reason_is_refused_with_the_shared_line(self) -> None:
+        isaure = self.isaure()
+
+        told = self.telnet(isaure, "feel Seething depth 2")
+
+        self.assertIn("That cannot be done now.", told)
+        self.assertEqual(self.tired(isaure), 0)
+        self.assertEqual(self.declarations(), [])
 
     def test_a_mood_with_a_space_in_its_name_takes_a_depth_and_a_reason(self) -> None:
         isaure = self.isaure()
@@ -1674,4 +1783,7 @@ class TheFeelingRowReadsHerWords(_Feeling):
         response = staff.get(MOOD_CHOICES, {"character_sheet": self.isaure().sheet_data.pk})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
-        self.assertEqual(len(response.json()["results"]), 3)
+        self.assertEqual(
+            [row["name"] for row in response.json()["results"]],
+            ["Seething", "Quiet Fury", "Content"],
+        )

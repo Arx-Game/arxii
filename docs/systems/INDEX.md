@@ -216,7 +216,7 @@
   `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
   scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`
   (`character_sheets`), `KindlingConfig.mood_fatigue_cost`, and in `services/moods.py` `declare_mood` (the one
-  writer), `clear_moods`, `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
+  writer), `clear_moods` (removes only a feeling she declared into, `declarations_into` in `services/kindling.py`), `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
   steps), with types `MoodDeclared`, `PendingMood` and `MoodChoice` (`types/moods.py`). Doors: `SetMoodAction`
   (inputs `mood`, `reason`, `depth`; telnet `feel <word> [depth <n>] because <reason>`) and a pose's
   `mood_id`, `mood_reason` and `mood_depth` (`PoseAction`, `POST /api/interactions/submit-pose/`,

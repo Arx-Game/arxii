@@ -3345,7 +3345,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   the `OWN_FEELING` situation reads that condition (below). A reach or a mark kindles nothing: a reach
   says what a pose shows the room and earns, and a kindling follows from what her character feels about
   the situation (owner ruling, 2026-12-21).
-  - **What a player does.** On the web, the pose composer's Feeling row: a word, "Why" and "Depth" (1 by
+  - **What a player does.** On the web, the pose composer's Feeling row: a word, "Why" and "Add" (the levels to add, 1 by
     default). On telnet, `feel <word>` (the word only), `feel <word> because <reason>` and
     `feel <word> depth <depth> because <reason>`; a word may have a space in it. Bare `feel` lets every
     feeling go. A word with no reason, or a word whose option names no condition, sets `current_mood` and
@@ -3353,12 +3353,20 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   - **One function, two doors** (`services/moods.py`, types in `types/moods.py`). `declare_mood(sheet,
     mood, *, reason="", depth=1) -> MoodDeclared` is the one writer. Door one is the action
     `SetMoodAction` (key `set_mood`, inputs `mood`, `reason`, `depth`; telnet `feel`, and the web's
-    action dispatch), which calls `declare_mood` or `clear_moods` and keeps its two lines ("You feel
-    <word>." and "Your feelings settle."). Door two is a pose: `mood_id`, `mood_reason` and `mood_depth`
+    action dispatch), which calls `declare_mood` or `clear_moods`. Its lines: "Your feelings settle." for
+    bare `feel`; "You feel <word>." for a word that added no level (a word alone, or a plain word); and,
+    once at least one level was added, "You feel <word>. Depth <carried> of <cap>. <cost> <kind>
+    fatigue." where `<carried>` is the depth she now carries, `<cap>` the condition's `max_stacks`,
+    `<cost>` the fatigue actually charged and `<kind>` mental or social (`MoodDeclared.carried`, `.cap`,
+    `.fatigue_charged`, `.fatigue_kind`). Door two is a pose: `mood_id`, `mood_reason` and `mood_depth`
     ride on `PoseAction` (the websocket pose) and on `POST /api/interactions/submit-pose/`
     (`MoodFieldsMixin`, `PoseSubmitSerializer`). `pending_mood_from(sheet, params)` checks the three
     before anything posts and `record_pending_mood` calls `declare_mood` once the pose is down, on first
     acceptance only (a retried `client_request_id` is not checked or declared again).
+  - **Two requests at once cannot both pass the cap.** `declare_mood` takes a row lock on her sheet (a
+    `select_for_update` by key, so the shared in-memory sheet stays the one in use) before it reads the
+    depth she carries. The word (`current_mood`) is written last, after the declaration row exists, so a
+    failure part-way leaves the shared sheet as it was.
   - **The cap is the condition's `max_stacks`, one stack per level.** The depth she carries is the
     active instance's `severity`; each level is one `apply_condition(..., severity=carried + 1,
     apply_build_rate=False)`, so stacks and severity stay in step. `added = min(depth, max_stacks -
@@ -3380,9 +3388,14 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     400 with `detail`). A declaration that fails after the pose posted (the condition did not land) leaves
     the pose standing: REST answers `mood_line` and `mood_recorded: false`, and `PoseAction` appends the
     line to its message with `data["mood_recorded"] = False`.
-  - **`clear_moods(sheet)`** clears `current_mood` and removes every active condition that some
-    `MoodOption` names, whichever word she declared it with (any condition a mood option names is hers
-    to let go).
+  - **`clear_moods(sheet)`** removes the feelings she declared, then clears `current_mood`. A feeling
+    is hers to let go only when she declared into it: a condition some `MoodOption` names, with a
+    `MoodDeclaration` of hers for a word naming that condition created at or after the instance began
+    (`declarations_into` in `services/kindling.py`, the same rule the panel's reason line reads). A hidden
+    feeling a GM laid on her that she never declared into stays, and so does one left from an earlier
+    scene's declaration. The refusal rule for a depth (a depth below 1, or above 1 with no reason) is one
+    function, `_check_depth`, which `pending_mood_from` (the pose) and `declare_mood` (`feel` and
+    `set_mood`) both call, so every door refuses the same way.
   - **`MoodOption`** (`character_sheets`) gained `condition` (nullable FK to `ConditionTemplate`,
     `PROTECT`, `related_name="mood_options"`) and `fatigue_category` (blank, or `ActionCategory` mental
     or social). `clean` refuses: a condition with no fatigue kind; a fatigue kind with no condition; a
@@ -3397,8 +3410,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     row when the scene ends, but the game never deletes text a player wrote. Game code never deletes a
     `MoodDeclaration`; it is a read-only admin page.
   - **The panel line is her word and her latest reason** (`own_feeling_evidence`, `_feeling_reasons`
-    in `services/kindling.py`). For a feeling condition she carries, when a `MoodDeclaration` of hers
-    for a word naming that condition was written at or after the instance began, the line is
+    in `services/kindling.py`). For a feeling condition she carries, when she declared into it
+    (`declarations_into`: a `MoodDeclaration` of hers for a word naming that condition was written at or
+    after the instance began), the line is
     `"<word>: <the latest reason>"` (an older declaration belongs to a feeling that ended with an earlier
     scene). Else, for a condition whose giver wrote a note (a GM's), `"<condition name>: <the note>"`
     (`source_description`). Else `"You carry <condition name>"`, as before. The declarations are read
@@ -3417,7 +3431,10 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     kindle (its condition carries the resonance's `feeling` property and an active `OWN_FEELING`
     kindling row names the resonance or its affinity), `carried` the depth she carries and `cap` the
     most the word can reach. A plain word has a blank kind and a cost and cap of 0. The reads are
-    bounded by the number of fatigue kinds, never the number of words.
+    bounded by the number of fatigue kinds, never the number of words. The web re-reads the words every
+    30 seconds and whenever the kindled panel is marked stale (a scene ends, a room change, a deed), and
+    declaring a feeling also re-reads her vitals (fatigue bars) and her sheet (the Mood row), so the row
+    does not stay locked at the cap after a GM changes the condition or she uses `feel` elsewhere.
   - **What stays private.** The word, the reason and the depth are read by the server when the pose
     posts. They are never stored on the `Interaction` and never in a broadcast payload, so another
     player sees the pose and nothing else. The condition is hidden from others (`clean` refuses

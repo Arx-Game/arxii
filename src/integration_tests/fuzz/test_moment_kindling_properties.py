@@ -11,8 +11,8 @@ The owner's rulings, from the issue:
 Over any run of rolls in one scene, the character keeps ONE moment kindling for the
 resonance. Its strength never goes down and equals the strongest strength any roll gave. A roll
 at or under the long-odds row's percent gives the higher of the row's strength and the table's
-strength for its result (the lowest rank when the table has no row for it); a roll above it
-kindles nothing.
+strength for its result (the row's strength alone when the table has no row for it); a roll
+above it kindles nothing.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ from world.scenes.factories import SceneFactory
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
 
-LOWEST = 1
 LONG_ODDS_PERCENT = 40
 LONG_ODDS_STRENGTH = 2
 #: The success levels of the roll results; the table has a row for each but the first two.
