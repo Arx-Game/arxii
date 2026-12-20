@@ -33,6 +33,89 @@ class BoxField(models.TextChoices):
     HEIGHT = "height", "Height"
 
 
+class ColorShade(models.TextChoices):
+    """How a color sits beside the listed color it is named for (#5611).
+
+    The label is the word a player reads after the color's name: "Auburn, deep". A color
+    with no shade is the listed color as it is.
+    """
+
+    PALE = "pale", "pale"
+    LIGHT = "light", "light"
+    DEEP = "deep", "deep"
+    DARK = "dark", "dark"
+
+
+class ColorPattern(models.TextChoices):
+    """Where the second color of a feature sits (#5611).
+
+    A feature with a pattern has two natural colors: the base and the second. The label
+    is the choice a player reads in character creation. The words each pattern gives a
+    feature are written in ``world.forms.colors.coloring_words``.
+    """
+
+    STREAKS = "streaks", "Streaks"
+    TIPS = "tips", "Tips"
+    ROOTS = "roots", "Roots"
+    TWO_TONE = "two_tone", "Two-tone"
+    EACH_EYE = "each_eye", "Each eye its own color"
+    RING = "ring", "A ring round the pupil"
+    FLECKS = "flecks", "Flecks"
+
+
+# The patterns each feature offers (#5611), by ``FormTrait.name``, and the name of the
+# choice that is no pattern. A feature that is not listed takes one color. Each pattern
+# names the place of the base color and the place of the second, which the page prints
+# above each row of swatches. Skin tone has no pattern: freckles and the like are markings.
+COLOR_PATTERNS_BY_TRAIT: dict[str, tuple[str, tuple[tuple[ColorPattern, str, str], ...]]] = {
+    "hair_color": (
+        "One color",
+        (
+            (ColorPattern.STREAKS, "Hair", "Streaks"),
+            (ColorPattern.TIPS, "Hair", "Tips"),
+            (ColorPattern.ROOTS, "Hair", "Roots"),
+            (ColorPattern.TWO_TONE, "Top", "Underneath"),
+        ),
+    ),
+    "eye_color": (
+        "Both eyes alike",
+        (
+            (ColorPattern.EACH_EYE, "Left eye", "Right eye"),
+            (ColorPattern.RING, "Eye", "Ring"),
+            (ColorPattern.FLECKS, "Eye", "Flecks"),
+        ),
+    ),
+}
+
+# The longest description a player may give one color ("sea-glass").
+COLOR_DESCRIPTION_MAX_LENGTH = 60
+
+
+class ColorBand(models.TextChoices):
+    """The sixteen words that name a color close to no listed color (#5611).
+
+    Worked out from the color itself (``world.forms.colors.band_of``); staff author
+    none of them. The value is the word a player reads.
+    """
+
+    BLACK = "Black", "Black"
+    GRAY = "Gray", "Gray"
+    WHITE = "White", "White"
+    RED = "Red", "Red"
+    AUBURN = "Auburn", "Auburn"
+    PINK = "Pink", "Pink"
+    BROWN = "Brown", "Brown"
+    COPPER = "Copper", "Copper"
+    BLONDE = "Blonde", "Blonde"
+    HAZEL = "Hazel", "Hazel"
+    AMBER = "Amber", "Amber"
+    GREEN = "Green", "Green"
+    TEAL = "Teal", "Teal"
+    BLUE = "Blue", "Blue"
+    VIOLET = "Violet", "Violet"
+    MAGENTA = "Magenta", "Magenta"
+
+
 class TransformationCause(models.TextChoices):
     """Why a transformation happened, passed to ``trigger_transformation`` (#5347).
 

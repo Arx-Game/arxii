@@ -750,6 +750,10 @@ def _appearance(plan: _Plan) -> AppearanceSection:
     """Mirrors ``_build_appearance`` for the owner: the true form's traits, each followed
     by the primary face's descriptor in brackets (``_apply_form_trait_descriptors``), and
     the striking features finalize turns into modifiers (``_create_striking_features``)."""
+    from world.character_creation.coloring import (  # noqa: PLC0415
+        coloring_look,
+        trait_colorings,
+    )
     from world.character_creation.services import (  # noqa: PLC0415
         _resolve_form_trait_selections,
     )
@@ -781,6 +785,21 @@ def _appearance(plan: _Plan) -> AppearanceSection:
             for name, text in raw.items()
             if name in opened and isinstance(text, str) and text.strip()
         }
+    # A customized color reads as finalize will write it (#5611). The owner reads the
+    # real body, so the player's own words for a color show whatever face is worn.
+    colorings = trait_colorings(draft)
+    looks = {trait_id: coloring_look(coloring) for trait_id, coloring in colorings.items()}
+
+    def entry(trait: FormTrait, option: FormTraitOption) -> FormTraitEntry:
+        look = looks.get(trait.pk)
+        value = look.described if look is not None else option.display_name
+        return FormTraitEntry(
+            trait=trait.display_name,
+            value=described_value(value, descriptors.get(trait.name, "")),
+            pattern=look.pattern if look is not None else "",
+            colors=list(look.colors) if look is not None else [],
+        )
+
     # A chosen trait may add height, as the in-game sheet counts it (#5403).
     added = sum(option.height_modifier_inches or 0 for option in selections.values())
     band = get_height_band(draft.height_inches + added) if draft.height_inches else None
@@ -794,10 +813,7 @@ def _appearance(plan: _Plan) -> AppearanceSection:
         ),
         description=str(data.get("description") or ""),
         form_traits=[
-            FormTraitEntry(
-                trait=trait.display_name,
-                value=described_value(option.display_name, descriptors.get(trait.name, "")),
-            )
+            entry(trait, option)
             # The in-game sheet lists traits in their own order.
             for trait, option in sorted(selections.items(), key=lambda pair: pair[0].sort_order)
         ],

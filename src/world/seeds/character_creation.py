@@ -2049,12 +2049,11 @@ _APPEARANCE_TRAITS: tuple[tuple[str, str, str, bool, tuple[tuple[str, str], ...]
             # under descriptor concealment a viewer still sees the true,
             # memorable fact ("multihued") without the detail.
             ("multihued", "Multihued"),
-            # #3739 umbrella value: a colour no species carries, taken only on a
-            # trait that holds a striking feature (#5283). Kept out of every CG
-            # palette by ``forms.services.get_cg_form_options`` and reached through
-            # the widened list instead, so the normalized layer stays honest under
-            # concealment the way Multihued does.
-            ("unnatural", "Unnatural"),
+            # #3739 umbrella value: a colour no species carries. Kept out of every CG
+            # palette by ``forms.services.get_cg_form_options`` and taken only from a
+            # parent who has it recorded (#5605), so the normalized layer stays honest
+            # under concealment the way Multihued does. Players read "Uncanny" (#5611).
+            ("unnatural", "Uncanny"),
             # #2632 — magical shimmer, distinct from mundane multihued combos;
             # set by Prism's Dye ("blended with magical light").
             ("prismatic", "Prismatic"),
@@ -2092,7 +2091,7 @@ _APPEARANCE_TRAITS: tuple[tuple[str, str, str, bool, tuple[tuple[str, str], ...]
             # pair ("one blue, one amber"); the one-word form stays honest.
             ("mismatched", "Mismatched"),
             # #3739 — see hair_color's note: off-species colour, on a striking feature.
-            ("unnatural", "Unnatural"),
+            ("unnatural", "Uncanny"),
         ),
     ),
     (
@@ -2107,7 +2106,7 @@ _APPEARANCE_TRAITS: tuple[tuple[str, str, str, bool, tuple[tuple[str, str], ...]
             ("tan", "Tan"),
             ("dark", "Dark"),
             # #3739 — see hair_color's note: off-species colour, on a striking feature.
-            ("unnatural", "Unnatural"),
+            ("unnatural", "Uncanny"),
         ),
     ),
 )

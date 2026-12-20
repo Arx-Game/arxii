@@ -20,6 +20,7 @@ from world.character_creation.views import (
     CharacterDraftViewSet,
     ClaimableTitleViewSet,
     DraftApplicationViewSet,
+    DraftColoringViewSet,
     DraftMarkingViewSet,
     DraftStrikingFeatureViewSet,
     FormOptionsView,
@@ -50,6 +51,7 @@ router.register("draft-markings", DraftMarkingViewSet, basename="draft-marking")
 router.register(
     "draft-striking-features", DraftStrikingFeatureViewSet, basename="draft-striking-feature"
 )
+router.register("draft-colorings", DraftColoringViewSet, basename="draft-coloring")
 router.register("applications", DraftApplicationViewSet, basename="application")
 router.register("house-titles", ClaimableTitleViewSet, basename="house-title")
 router.register("tarot-cards", TarotCardViewSet, basename="tarot-card")

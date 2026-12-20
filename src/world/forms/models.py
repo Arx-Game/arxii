@@ -15,7 +15,10 @@ from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCached
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
 from world.forms.constants import (
+    COLOR_DESCRIPTION_MAX_LENGTH,
     AlternateSelfRevertKind,
+    ColorPattern,
+    ColorShade,
     MarkingKind,
     MarkingSource,
 )
@@ -156,9 +159,10 @@ class FormTrait(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         on_delete=models.SET_NULL,
         related_name="unnatural_for_traits",
         help_text=(
-            "The umbrella value for a colour no list carries (#3739, 'Unnatural'): never in "
-            "a species palette, reachable only on a feature made distinctive, so the "
-            "normalized layer stays honest under concealment the way Multihued does."
+            "The umbrella value for a color the species does not normally have (#3739; "
+            "players read 'Uncanny', #5611): never in a species palette, taken only from a "
+            "parent who has it recorded (#5605), so the normalized layer stays honest "
+            "under concealment the way Multihued does."
         ),
     )
     body_region = models.CharField(
@@ -454,6 +458,18 @@ class CharacterFormValue(PopsParentRowsMixin, SharedMemoryModel):
             "creation; cosmetic edits change ``option`` but never this."
         ),
     )
+    pattern = models.CharField(
+        max_length=20,
+        choices=ColorPattern.choices,
+        blank=True,
+        default="",
+        db_default="",
+        help_text=(
+            "Where the second natural color sits (#5611): streaks, tips, a ring, or an "
+            "eye each. Blank for a feature of one color. The colors themselves are the "
+            "value's natural color rows."
+        ),
+    )
 
     class Meta:
         unique_together = [["form", "trait"]]
@@ -465,6 +481,13 @@ class CharacterFormValue(PopsParentRowsMixin, SharedMemoryModel):
         """A blended value's components in order, loaded once (#5403). Cleared by any
         ``FormValueComponent`` save or delete."""
         return list(self.components.select_related("option").order_by("sort_order", "pk"))
+
+    @PrunedCachedProperty
+    def cached_natural_colors(self) -> list["NaturalColor"]:
+        """The value's natural colors in order, loaded once (#5611). Cleared by any
+        ``NaturalColor`` save or delete. A reader of many values fills these with one
+        query (``world.forms.services.coloring.load_natural_colors``)."""
+        return list(self.natural_colors.select_related("option").order_by("sort_order", "pk"))
 
     def __str__(self):
         return f"{self.form}: {self.trait.display_name}={self.option.display_name}"
@@ -1064,6 +1087,80 @@ class FormValueComponent(PopsParentRowsMixin, SharedMemoryModel):
         verbose_name_plural = "Form Value Components"
 
     def __str__(self):
+        return f"{self.value_id}: {self.option.display_name} (#{self.sort_order})"
+
+
+class NaturalColor(PopsParentRowsMixin, SharedMemoryModel):
+    """One color of the coloring a character was born with (#5611).
+
+    Character creation lets a player give a hair, eye or skin color an exact shade, and
+    a second color with a place for it. Those choices are the natural coloring (owner
+    ruling 2026-12-07: "we will have dyes, wigs, contacts, whatever... this means we need
+    to know someone's natural coloring"). They are kept here, apart from
+    ``FormValueComponent``, because a dye in play deletes the components and replaces
+    ``CharacterFormValue.option``, and ``natural_option`` remembers one option only. No
+    cosmetic edit writes or deletes these rows, so washing a dye out brings the whole
+    natural coloring back.
+
+    A feature of one color with an exact shade has one row. A feature with a pattern
+    (``CharacterFormValue.pattern``) has two: ``sort_order`` 0 is the base and 1 is the
+    second color, and the value then sits on its trait's ``composite_option``. A plain
+    pick has no row. ``option`` is the listed color the row is named for, or the trait's
+    ``unnatural_option`` for a color the species does not normally have, which is then
+    named by its color band (``world.forms.colors.band_of``) and reads "Uncanny" to
+    players.
+
+    Play state: the rows go with the form value.
+    """
+
+    # The value's ``cached_natural_colors`` list.
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("value", "cached_natural_colors")]
+
+    value = models.ForeignKey(
+        CharacterFormValue,
+        on_delete=models.CASCADE,
+        related_name="natural_colors",
+    )
+    sort_order = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="0 is the base color; 1 is the second color of a pattern.",
+    )
+    option = models.ForeignKey(
+        FormTraitOption,
+        on_delete=models.PROTECT,
+        related_name="natural_colors",
+        help_text="The listed color this is named for, or the trait's uncanny option.",
+    )
+    color_hex = models.CharField(
+        max_length=7,
+        blank=True,
+        validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Enter a color as #rrggbb.")],
+        help_text="The exact color, as #rrggbb. Blank is the option's own color.",
+    )
+    shade = models.CharField(
+        max_length=10,
+        choices=ColorShade.choices,
+        blank=True,
+        default="",
+        help_text="The word after the color's name: pale, light, deep or dark.",
+    )
+    description = models.CharField(
+        max_length=COLOR_DESCRIPTION_MAX_LENGTH,
+        blank=True,
+        help_text="The player's own words for an uncanny color ('sea-glass').",
+    )
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+        verbose_name = "Natural color"
+        verbose_name_plural = "Natural colors"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["value", "sort_order"], name="naturalcolor_one_per_place"
+            ),
+        ]
+
+    def __str__(self) -> str:
         return f"{self.value_id}: {self.option.display_name} (#{self.sort_order})"
 
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from world.character_sheets.models import Gender
     from world.character_sheets.types import PronounsData
-    from world.forms.models import FormMarking, HeightBand
+    from world.forms.models import FormMarking, FormTrait, FormTraitOption, HeightBand
     from world.scenes.models import PersonaDiscovery
     from world.species.models import Species
 
@@ -27,6 +27,68 @@ class PresentedTrait:
     normalized: str
     descriptor: str
     display: str
+    # The feature's natural colors as ``#rrggbb`` and where the second one sits (#5611),
+    # for the swatch the sheet draws. Empty unless the natural coloring is what shows.
+    pattern: str = ""
+    colors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ColorPart:
+    """One color of a feature's coloring, ready to be put into words (#5611).
+
+    ``name`` is the listed color's name, or the color band's for a color the species
+    does not normally have. ``shade`` is a ``ColorShade`` value or blank. ``description``
+    is the player's own words for the color, kept only for an uncanny one. ``color_hex``
+    is the exact color, blank for an option that has no single color.
+    """
+
+    name: str
+    shade: str = ""
+    description: str = ""
+    color_hex: str = ""
+    uncanny: bool = False
+
+
+@dataclass(frozen=True)
+class NamedColor:
+    """An exact color resolved to the option it is stored under (#5611).
+
+    ``color_hex`` is blank when the color is the option's own. ``shade`` is a
+    ``ColorShade`` value or blank.
+    """
+
+    option: FormTraitOption
+    color_hex: str
+    shade: str
+
+
+@dataclass(frozen=True)
+class TraitColoring:
+    """The natural coloring of one feature, ready to be written (#5611).
+
+    ``colors`` is each color with the player's description of it, the base first; a
+    pattern has two. ``world.forms.services.coloring.set_natural_coloring`` writes it.
+    """
+
+    trait: FormTrait
+    colors: tuple[tuple[NamedColor, str], ...]
+    pattern: str = ""
+
+
+@dataclass(frozen=True)
+class ValueLook:
+    """How one trait value reads (#5611).
+
+    ``plain`` leaves out the player's own words for a color and ``described`` carries
+    them. They are the same text for a value with no such words. ``pattern`` and
+    ``colors`` are set only while the natural coloring is what shows.
+    """
+
+    plain: str
+    described: str
+    pattern: str = ""
+    colors: tuple[str, ...] = ()
 
 
 def described_value(value: str, description: str) -> str:

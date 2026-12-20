@@ -29,7 +29,11 @@ from world.character_creation.factories import (
     OriginTemplateFactory,
     enemy_card_entry,
 )
-from world.character_creation.models import CharacterDraft, DraftStrikingFeature
+from world.character_creation.models import (
+    CharacterDraft,
+    DraftColoring,
+    DraftStrikingFeature,
+)
 from world.character_creation.services import (
     approve_application,
     claim_application,
@@ -54,6 +58,7 @@ from world.currency.models import DistinctionStartingGrant
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
 from world.forms.constants import StrikingQuality
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
+from world.forms.models import TraitType
 from world.forms.tests.test_striking import make_quality_targets
 from world.items.constants import GearArchetype
 from world.items.factories import ItemTemplateFactory, QualityTierFactory
@@ -199,9 +204,12 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         # Two features, each striking (#5283): the hair in two ways, the eyes in one.
         make_quality_targets()
         hair = FormTraitFactory(name="parity_hair", display_name="Hair")
-        eyes = FormTraitFactory(name="parity_eyes", display_name="Eyes")
+        # The eyes are a color with an exact shade (#5611).
+        eyes = FormTraitFactory(name="parity_eyes", display_name="Eyes", trait_type=TraitType.COLOR)
         hair_option = FormTraitOptionFactory(trait=hair, name="red", display_name="Red")
-        eyes_option = FormTraitOptionFactory(trait=eyes, name="green", display_name="Green")
+        eyes_option = FormTraitOptionFactory(
+            trait=eyes, name="green", display_name="Green", color_hex="#4a8a4f"
+        )
         # A ranked card: one holding at rank 2, adding its effect twice.
         charming = self._card("Parity Charming", max_rank=2)
         DistinctionEffectFactory(distinction=charming, target=charm_target, value_per_rank=10)
@@ -355,6 +363,10 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             (hair, StrikingQuality.ALLURING),
         ):
             DraftStrikingFeature.objects.create(draft=draft, trait=trait, quality=quality)
+        # The deep shade of the green: a quarter of the way to black.
+        DraftColoring.objects.create(
+            draft=draft, trait=eyes, option=eyes_option, color_hex="#38683b", shade="deep"
+        )
         return draft
 
     def _approved_payload(self, draft: CharacterDraft) -> dict[str, Any]:
@@ -457,8 +469,8 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertEqual(
             in_game["appearance"]["form_traits"],
             [
-                {"trait": "Hair", "value": "Red (red as a fox)"},
-                {"trait": "Eyes", "value": "Green"},
+                {"trait": "Hair", "value": "Red (red as a fox)", "pattern": "", "colors": []},
+                {"trait": "Eyes", "value": "Green, deep", "pattern": "", "colors": ["#38683b"]},
             ],
         )
         self.assertEqual(

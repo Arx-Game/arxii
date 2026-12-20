@@ -27,6 +27,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer, Serializer
 from rest_framework.views import APIView
 
+from world.character_creation.coloring import reconcile_colorings, shade_swatches
 from world.character_creation.constants import (
     LIFE_LOADED_FOR_KEY,
     ApplicationStatus,
@@ -36,6 +37,7 @@ from world.character_creation.filters import (
     CGCombatStyleOptionFilter,
     CGGiftOptionFilter,
     CGTechniqueOptionFilter,
+    DraftColoringFilter,
     DraftMarkingFilter,
     DraftStrikingFeatureFilter,
     GenderFilter,
@@ -53,6 +55,7 @@ from world.character_creation.models import (
     CharacterDraft,
     DistinctionOffer,
     DraftApplication,
+    DraftColoring,
     DraftMarking,
     DraftStrikingFeature,
     OriginTemplate,
@@ -90,6 +93,7 @@ from world.character_creation.serializers import (
     DraftApplicationCommentSerializer,
     DraftApplicationDetailSerializer,
     DraftApplicationSerializer,
+    DraftColoringSerializer,
     DraftMarkingSerializer,
     DraftStrikingFeatureSerializer,
     GenderSerializer,
@@ -130,7 +134,9 @@ from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
 from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
 from world.covenants.models import CombatStyle, CombatStyleGear
+from world.forms.constants import COLOR_PATTERNS_BY_TRAIT
 from world.forms.models import FormTrait, FormTraitOption, SpeciesFormTrait
+from world.forms.services.coloring import offered_patterns
 from world.magic.exceptions import GiftResonanceUnresolvable
 from world.magic.models import (
     Gift,
@@ -1047,6 +1053,41 @@ class DraftStrikingFeatureViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
 
+class DraftColoringViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    """The requester's own draft's customized colors (#5611).
+
+    A row is one color feature's exact shade, pattern and second color. A POST names the
+    feature and sends its whole coloring, and replaces what the feature held; there is
+    no PATCH and no delete, because a feature whose pick is cleared loses its row when
+    the draft is saved. Rows are scoped to the requesting account's draft and ``draft``
+    is never client-supplied, as with ``DraftStrikingFeatureViewSet``.
+    """
+
+    pagination_class = None  # CG stage data: a small bounded list (ADR-0138 pattern)
+    serializer_class = DraftColoringSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = DraftColoringFilter
+
+    def get_queryset(self) -> QuerySet[DraftColoring]:
+        """Return only the rows on the current user's draft."""
+        return DraftColoring.objects.filter(draft__account=self.request.user).select_related(
+            "trait", "option", "second_option"
+        )
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        """Hand the serializer the requester's draft, which every write is checked against."""
+        context = super().get_serializer_context()
+        context["draft"] = CharacterDraft.objects.filter(account=self.request.user).first()
+        return context
+
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Refuse a row when the account has no draft, before the serializer reads one."""
+        if not CharacterDraft.objects.filter(account=request.user).exists():
+            raise ValidationError({"detail": "You have no character draft in progress."})
+        return super().create(request, *args, **kwargs)
+
+
 class CharacterDraftViewSet(viewsets.ModelViewSet):
     """
     ViewSet for managing character drafts.
@@ -1087,6 +1128,7 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         draft = cast("CharacterDraft", serializer.instance)
         reconcile_offer_picks(draft)
         drop_unavailable_form_picks(draft)
+        reconcile_colorings(draft)
         drop_unoffered_striking_features(draft)
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -1572,12 +1614,32 @@ class FormOptionsView(APIView):
     permission_classes = [IsAuthenticated]
 
     @staticmethod
-    def _trait_payload(trait: FormTrait) -> dict[str, object]:
+    def _trait_payload(trait: FormTrait, legal: dict[int, set[int]]) -> dict[str, object]:
+        """One trait, with what its Customize panel offers (#5611).
+
+        ``patterns`` are the places a second color may sit, each with the label of the
+        base color's row and of the second's. The list is empty for a feature that
+        takes one color and for a draft that may not mix colors on it.
+        ``plain_pattern`` names the choice of no pattern.
+        """
+        offered = offered_patterns(trait, legal.get(trait.id, set()))
+        plain, patterns = COLOR_PATTERNS_BY_TRAIT.get(trait.name, ("", ()))
         return {
             "id": trait.id,
             "name": trait.name,
             "display_name": trait.display_name,
             "trait_type": trait.trait_type,
+            "plain_pattern": plain,
+            "patterns": [
+                {
+                    "value": pattern.value,
+                    "label": pattern.label,
+                    "base_place": base_place,
+                    "second_place": second_place,
+                }
+                for pattern, base_place, second_place in patterns
+                if pattern in offered
+            ],
         }
 
     @staticmethod
@@ -1589,13 +1651,21 @@ class FormOptionsView(APIView):
             "sort_order": opt.sort_order,
             # The colour to draw for a colour option (#5241); blank when it has none.
             "color_hex": opt.color_hex,
+            # The five shades the Customize panel offers for it (#5611); none for an
+            # option with no single color.
+            "shades": [
+                {"shade": swatch.shade, "color_hex": swatch.color_hex}
+                for swatch in shade_swatches(opt.color_hex)
+            ],
+            # The option that stands for a color the species does not normally have.
+            "uncanny": opt.pk == opt.trait.unnatural_option_id,
         }
 
-    def _inherited_payload(self, options: "TraitOptions") -> list[dict]:
+    def _inherited_payload(self, options: "TraitOptions", legal: dict[int, set[int]]) -> list[dict]:
         """The options the draft's parents add, each group named for its parent (#5605)."""
         return [
             {
-                "trait": self._trait_payload(entry.trait),
+                "trait": self._trait_payload(entry.trait, legal),
                 "options": [self._option_payload(opt) for opt in entry.options],
                 "source": entry.source,
             }
@@ -1633,6 +1703,7 @@ class FormOptionsView(APIView):
         # there are no parents, so only the species list.
         lines = get_draft_parent_lines(draft) if draft is not None else []
         allowed = allowed_trait_options(species, lines)
+        legal = allowed.legal_option_ids()
         form_options = allowed.own
         required_trait_ids = set(
             SpeciesFormTrait.objects.filter(
@@ -1650,7 +1721,7 @@ class FormOptionsView(APIView):
         for trait, options in ordered:
             result.append(
                 {
-                    "trait": self._trait_payload(trait),
+                    "trait": self._trait_payload(trait, legal),
                     "is_required": trait.id in required_trait_ids,
                     "options": [self._option_payload(opt) for opt in options],
                 }
@@ -1658,7 +1729,7 @@ class FormOptionsView(APIView):
 
         payload: dict[str, object] = {
             "traits": result,
-            "inherited": self._inherited_payload(allowed),
+            "inherited": self._inherited_payload(allowed, legal),
         }
         return Response(payload)
 
