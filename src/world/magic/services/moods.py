@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.db.models import Q
 
 from actions.errors import (
     TARGET_UNAVAILABLE_MESSAGE,
@@ -29,9 +30,10 @@ from world.conditions.services import (
     get_condition_instance,
     remove_condition,
 )
+from world.covenants.perks.constants import Situation
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, fatigue_cost_for
-from world.magic.models import MoodDeclaration
+from world.magic.models import KindlingSituation, MoodDeclaration
 from world.magic.services.kindling import get_kindling_config
 from world.magic.types.moods import MoodChoice, MoodDeclared, PendingMood
 
@@ -199,10 +201,21 @@ def _feeling_resonance_names(
 ) -> dict[int, tuple[str, ...]]:
     """Condition id -> the names of the resonances in her aura whose feeling it carries.
 
-    A condition carries a feeling on its template or on one of its stages. Two reads for all
-    the words, however many there are.
+    A resonance is listed only when the word would really kindle it: it is in her aura, its
+    ``feeling`` property is carried by the condition (on its template or one of its stages) and
+    an active ``OWN_FEELING`` kindling row reaches it, one that names it or its whole affinity.
+    Three reads for all the words, however many there are.
     """
     held = [row.resonance for row in sheet.cached_resonances if row.resonance.feeling_id]
+    if held:
+        reached = KindlingSituation.objects.filter(
+            Q(resonance__in=held) | Q(for_affinity_id__in={r.affinity_id for r in held}),
+            situation=Situation.OWN_FEELING,
+            is_active=True,
+        ).values_list("resonance_id", "for_affinity_id")
+        named = {resonance_id for resonance_id, _ in reached if resonance_id is not None}
+        affinities = {affinity_id for _, affinity_id in reached if affinity_id is not None}
+        held = [r for r in held if r.pk in named or r.affinity_id in affinities]
     if not held or not conditions:
         return {}
     feeling_ids = {resonance.feeling_id for resonance in held}
@@ -254,6 +267,7 @@ def mood_choices_for(sheet: CharacterSheet) -> list[MoodChoice]:
             name=mood.name,
             fatigue_category=mood.fatigue_category if mood.condition_id else "",
             level_cost=cost_by_category.get(mood.fatigue_category, 0) if mood.condition_id else 0,
+            description=mood.description,
             resonance_names=names.get(mood.condition_id, ()) if mood.condition_id else (),
             carried=depth_by_condition.get(mood.condition_id, 0) if mood.condition_id else 0,
             cap=mood.condition.max_stacks if mood.condition_id else 0,

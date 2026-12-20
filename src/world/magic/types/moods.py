@@ -48,13 +48,15 @@ class MoodChoice:
     ``fatigue_category`` is blank, and ``level_cost`` and ``cap`` are 0, for a plain word with
     no condition: it sets the word and nothing else. ``resonance_names`` are the resonances in
     her aura that the word's condition carries the feeling of. ``carried`` is the depth she
-    carries now and ``cap`` the most the word can reach.
+    carries now and ``cap`` the most the word can reach. ``description`` is the staff's text for
+    the word, blank when none.
     """
 
     id: int
     name: str
     fatigue_category: str
     level_cost: int
+    description: str
     resonance_names: tuple[str, ...]
     carried: int
     cap: int

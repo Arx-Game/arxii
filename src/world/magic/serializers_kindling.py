@@ -45,6 +45,7 @@ class MoodChoiceSerializer(serializers.Serializer):
     name = serializers.CharField()
     fatigue_category = serializers.CharField()
     level_cost = serializers.IntegerField()
+    description = serializers.CharField(allow_blank=True)
     resonance_names = serializers.ListField(child=serializers.CharField())
     carried = serializers.IntegerField()
     cap = serializers.IntegerField()
