@@ -26,6 +26,8 @@ interface Props {
   className?: string;
 }
 
+/** Several resonances read as one phrase: "Fury and Joy", "Fury, Joy, and Awe". */
+const NAME_LIST = new Intl.ListFormat('en-US', { style: 'long', type: 'conjunction' });
 export function FeelingRow({ characterSheetId, value, onChange, className }: Props) {
   const { data: words = [] } = useMoodChoices(characterSheetId);
   if (words.length === 0) return null;
@@ -74,7 +76,7 @@ export function FeelingRow({ characterSheetId, value, onChange, className }: Pro
         )}
         {value.on && chosen && chosen.resonance_names.length > 0 && (
           <span className="text-xs text-muted-foreground" data-testid="feeling-kindles">
-            Kindles {chosen.resonance_names.join(', ')}
+            Kindles {NAME_LIST.format(chosen.resonance_names)}
           </span>
         )}
       </div>

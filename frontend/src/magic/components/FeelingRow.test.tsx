@@ -76,7 +76,7 @@ describe('FeelingRow', () => {
     renderWithProviders(<Harness />);
     await chooseWord(user, '1');
 
-    expect(screen.getByTestId('feeling-kindles')).toHaveTextContent('Kindles Fury, Spite');
+    expect(screen.getByTestId('feeling-kindles')).toHaveTextContent('Kindles Fury and Spite');
     expect(screen.getByTestId('feeling-help')).toHaveTextContent('Anger held in and kept hot.');
     expect(screen.getByTestId('feeling-depth')).toHaveTextContent(
       'Depth 1 of 3 · 3 mental fatigue'
