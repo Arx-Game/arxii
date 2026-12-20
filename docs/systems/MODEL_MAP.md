@@ -1882,6 +1882,7 @@
   - mentor_bonds_as_sidekick <- covenants.MentorBond
   - court_pacts <- covenants.CourtPact
   - kindlings <- magic.Kindling
+  - mood_declarations <- magic.MoodDeclaration
   - manifestations <- magic.CharacterManifestation
   - motif <- magic.Motif
   - scene_condition_stages <- magic.SceneConditionStage
@@ -2052,8 +2053,10 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - condition -> conditions.ConditionTemplate [FK] (nullable)
 **Pointed to by:**
   - tagged_media <- roster.TenureMedia
+  - declarations <- magic.MoodDeclaration
 
 ### Profile
 **Foreign Keys:**
@@ -3514,6 +3517,7 @@
   - control_loss_triggers <- conditions.ControlLossTrigger
   - opponent_modifier_targets <- mechanics.ModifierTarget
   - percent_modifier_targets <- mechanics.ModifierTarget
+  - mood_options <- character_sheets.MoodOption
   - inflicting_prices <- magic.Restriction
   - techniques_applying <- magic.Technique
   - techniqueappliedcondition_applied <- magic.TechniqueAppliedCondition
@@ -6993,6 +6997,12 @@
 ### MishapPoolTier
 **Foreign Keys:**
   - consequence_pool -> actions.ConsequencePool [FK]
+
+### MoodDeclaration
+**Foreign Keys:**
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - mood -> character_sheets.MoodOption [FK]
+  - scene -> scenes.Scene [FK] (nullable)
 
 ### Motif
 **Foreign Keys:**
@@ -10802,6 +10812,7 @@
   - impulses_shown <- magic.ImpulseShown
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
+  - mood_declarations <- magic.MoodDeclaration
   - condition_stages <- magic.SceneConditionStage
   - primum_conjurings <- magic.PrimumConjuring
   - ritual_sessions <- magic.RitualSession

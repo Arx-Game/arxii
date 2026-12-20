@@ -545,14 +545,20 @@ sticky declared internal state — mirrors `current_language`'s shape, but lives
 `Persona`) because a mask doesn't change how the person underneath feels. **INTERNAL and SILENT
 by design**: `SetMoodAction` (telnet `feel <state>` / bare `feel` to clear, `actions/definitions/
 mood.py`) writes only `current_mood`, never calls `message_location` or `record_interaction` — no
-room echo, no scene Interaction row, no look/appearance rendering. It carries no mechanical effect.
+room echo, no scene Interaction row, no look/appearance rendering. The word alone carries no
+mechanical effect. Since #5614 a word declared with a reason (`feel <state> because <reason>`, or a
+pose's Feeling row) also lays the hidden condition its `MoodOption.condition` names, which kindles
+the resonance that feeling belongs to and costs fatigue of `MoodOption.fatigue_category` for each
+level; bare `feel` lets every such condition go. `SetMoodAction` calls `declare_mood` and
+`clear_moods`; the whole rule is in `magic.md`, "A declared mood kindles".
 
 Detection is earned, not ambient: a study for mood (`study <name> for mood`, `sense <name>`, the
 Study menu's Mood; `StudyAction` with `purpose="mood"`, #5423) is the only way another character
 learns a mood. It needs a `skills.Specialization` named "Empathy" (value at least 1; "You lack
 the empathy to read others." otherwise) and reads the look's one roll per scene, raised by the
 Empathy value. A success privately tells the studier "You sense that {name} feels {mood}.", or
-"You sense nothing special." when no mood is set; the target is never notified (SILENT).
+"You sense nothing special." when no mood is set; the target is never notified (SILENT). It reads
+the word only, never the reason she gave (#5614).
 
 `current_mood` is exposed on `CharacterSheetSerializer`'s `identity.current_mood` — owner/staff
 only, `None` for every other viewer (mirrors the age-axes leak-table pattern). `MoodOption` is a
@@ -581,7 +587,7 @@ from world.character_sheets.types import Gender as GenderChoices
 | `Heritage` | Origin story types (Sleeper, Misbegotten, Normal) | `name`, `description`, `is_special`, `family_known`, `family_display`, `first_appeared_ic` (#3663 — nullable IC date the first of the heritage were born; CG caps age at the whole IC years since, floor 18, via `character_creation.services.age_bounds`; Misbegotten = 980-01-01; set on production through `HeritageAdmin`), `chronological_age_unknown` (#2756 — Sleepers: CG leaves `ic_birth_year` null; everyone, the player included, sees "Unknown") |
 | `Gender` | Canonical gender identities | `key`, `display_name`, `is_cg_selectable` (#4022: off for rows staff keep for NPCs or disguises; CG lists and accepts only rows with it on; a sheet with no gender is the unknown case, and the old unread `is_default` flag is gone) |
 | `Pronouns` | Canonical pronoun sets (decoupled from gender) | `key`, `display_name`, `subject`, `object`, `possessive`, `is_default` |
-| `MoodOption` | Curated declared-mood states (#2994) | `name`, `description`, `sort_order`, `is_active` |
+| `MoodOption` | Curated declared-mood states (#2994) | `name`, `description`, `sort_order`, `is_active`, `condition` (#5614: the hidden condition a declared word lays; blank for a plain word), `fatigue_category` (#5614: mental or social; set exactly when there is a condition) |
 
 Appearance traits are NOT here: the legacy `Characteristic`/`CharacteristicValue`/
 `CharacterSheetValue` models were retired (#1119) in favour of the forms app

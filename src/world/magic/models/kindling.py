@@ -262,7 +262,9 @@ class KindledStrengthTier(NaturalKeyMixin, SharedMemoryModel):
 
 
 class KindlingConfig(SharedMemoryModel):
-    """Singleton (pk=1) tuning for kindling (#5124): the harm property."""
+    """Singleton (pk=1) tuning for kindling: the harm property (#5124), how many days an
+    unmarked act stays pointable (``recorded_act_days``, #5327) and the base fatigue one level
+    of a declared mood costs (``mood_fatigue_cost``, #5614)."""
 
     objects = ArxSharedMemoryManager()
 

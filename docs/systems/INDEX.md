@@ -199,7 +199,7 @@
   (`KindlingKind` plus RALLY and GM) counts and the kinds add, capped at the highest written tier
   (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
-  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
+  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`, and since #5614 `mood_fatigue_cost`),
   `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` (since #5614 also read by a roll at long odds)
   on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
@@ -212,7 +212,17 @@
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
   writes of a roll's moment (#5614, ADR-5614): `kindle_moments` (the one writer) and
   `kindle_long_odds`, called by the `perform_check` hook `_kindle_long_odds`;
-  `Resonance.cached_long_odds_rows`;
+  `Resonance.cached_long_odds_rows`; a declared mood (#5614, ADR-5614), which a reach or a mark never does:
+  `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
+  scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`
+  (`character_sheets`), `KindlingConfig.mood_fatigue_cost`, and in `services/moods.py` `declare_mood` (the one
+  writer), `clear_moods`, `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
+  steps), with types `MoodDeclared`, `PendingMood` and `MoodChoice` (`types/moods.py`). Doors: `SetMoodAction`
+  (inputs `mood`, `reason`, `depth`; telnet `feel <word> [depth <n>] because <reason>`) and a pose's
+  `mood_id`, `mood_reason` and `mood_depth` (`PoseAction`, `POST /api/interactions/submit-pose/`,
+  `MoodFieldsMixin`). Read: `GET /api/magic/mood-choices/?character_sheet=<id>` (`MoodChoiceViewSet`, rows
+  `{id, name, fatigue_category, level_cost, description, resonance_names, carried, cap}`). The panel's
+  feeling line is `_feeling_reasons` in `own_feeling_evidence`: her word and latest reason, else a GM's note;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
   strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
   `CombatPullThread.kindled_strength`),
@@ -3673,7 +3683,9 @@ Character identity, appearance, demographics, and guise system.
   it on production), `Gender`, `Pronouns`, `MoodOption`
 - **Mood (#2994):** `CharacterSheet.current_mood` — a sticky, nullable, INTERNAL declared
   state (`feel <state>` telnet / `SetMoodAction`, key `set_mood`). Silent by design: no room
-  echo, no scene Interaction row, no look/appearance rendering, no mechanical effect. Owner/
+  echo, no scene Interaction row, no look/appearance rendering. The word alone has no mechanical
+  effect; since #5614 a word declared with a reason lays a hidden condition (`MoodOption.condition`,
+  `fatigue_category`) that kindles a resonance, see `magic.md`'s "A declared mood kindles". Owner/
   staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
   through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
   `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the

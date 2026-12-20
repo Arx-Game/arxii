@@ -822,6 +822,12 @@ The earned state in which a place no longer tests a character for one affinity, 
 **Kind of source** (#3771, ADR-3771-C):
 Which sort of thing a kindling comes from: yourself, people, place, story (`KindlingKind`, read from the situation), a Rally, a GM or a roll's moment (`Kindling.source`; the moment is a roll at long odds, #5614). The strongest of each kind counts and the kinds add, so thirty frightened people are one kind and a frightened person in a charged room is two. _Avoid_: stack, source type, category.
 
+**Declared mood** (#5614, ADR-5614):
+A mood word (a `MoodOption`) a player declares with a reason, on a pose or with `feel <word> because <reason>`. The word names a hidden, scene-long condition; each level of depth lays one stack of it and costs fatigue of the word's kind (`MoodOption.fatigue_category`), and a resonance whose `feeling` the condition carries is kindled (`OWN_FEELING`), with her word and latest reason as the panel line. `declare_mood` is the one writer and `MoodDeclaration` keeps each reason after the scene ends. A word with no reason, or a word that names no condition, is only the sheet's mood and kindles nothing. A reach or a mark kindles nothing: it says what a pose shows and earns. _Avoid_: emotion, feeling (for the declaration; "feeling" is the Property on a resonance), reach.
+
+**Depth** (#5614, ADR-5614):
+How many levels of a declared mood she carries: the severity of its condition, one stack for each level. Each level costs the same fatigue, and the most a word can reach is the condition's `max_stacks` (there is no separate cap field). A later declaration adds levels up to the cap, and at the cap it is refused. _Avoid_: intensity, stacks, level (a level of a technique or a thread).
+
 **Damage size** (#5424, ADR-5424-B):
 How big a damage or healing row of a technique, variant, perk or vow effect is, as a size on the size ladder (`damage_size`). A row with no size and no weapon deals nothing. It replaces the old base damage, intensity multiplier and per-success-level columns. See Size ladder and Damage level.
 _Avoid_: base damage, damage budget

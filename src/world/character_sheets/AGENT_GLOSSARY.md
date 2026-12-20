@@ -75,7 +75,9 @@ Domain-local vocabulary. Cross-cutting terms live in the root
 - **Mood** — a character's declared internal emotional state (`feel <state>`,
   `SetMoodAction`, `CharacterSheet.current_mood → MoodOption`). INTERNAL and
   SILENT by design: setting one never echoes to the room, is never rendered
-  into look/appearance text, and carries no mechanical effect. Sticky until
+  into look/appearance text. The word alone carries no mechanical effect; a
+  **Declared mood** (a word with a reason, #5614; defined in
+  `src/world/magic/AGENT_GLOSSARY.md`) does. Sticky until
   re-declared or cleared (`feel` with no argument) — mirrors
   `current_language`'s sticky-nullable-FK shape exactly, but lives on
   `CharacterSheet` (not `Persona`) since a mask doesn't change how the person

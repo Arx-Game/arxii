@@ -2379,7 +2379,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`,
   `cast_power`, #5231; `Affinity.kindled_boost_percent`, default 100, scales `pull_levels` and
   `cast_power` per affinity so Abyssal's can be larger),
-  `KindlingConfig` (singleton, `harm_property`, `recorded_act_days`), `KindledDeedAward`, `RallyKindlingStrength`
+  `KindlingConfig` (singleton, `harm_property`, `recorded_act_days`, and since #5614 `mood_fatigue_cost`), `KindledDeedAward`, `RallyKindlingStrength`
   (`OutcomeTierAward` table, also read by a roll's moment since #5614), `Kindling` (Rally, GM or, since #5614,
   a roll's moment: `source` RALLY, GM or MOMENT, `encounter` XOR `scene`).
 - **One read path.** `services/kindling.py`: `kindled_resonances` / `kindled_for` (pass the
@@ -2422,6 +2422,12 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `kindle_moments(sheet, strengths)` is the one writer of `MOMENT` rows (scene of her
   location, else her open fight, else nothing; one row per character, resonance and scope; made at the
   lowest written rank, raised and never lowered). A pose's Reach or Mark kindles nothing.
+  A declared mood (#5614, ADR-5614) kindles through `OWN_FEELING`: `declare_mood`
+  (`services/moods.py`, the one writer; doors `SetMoodAction` and a pose's `mood_id`, `mood_reason`,
+  `mood_depth`) lays one stack of the word's hidden condition for each level, the cap is the
+  condition's `max_stacks`, each level charges `mood_fatigue_cost` at medium effort, and
+  `MoodDeclaration` keeps each reason after the scene. Full description: `docs/systems/magic.md`,
+  "A declared mood kindles".
   `kindle_long_odds(sheet, chance_percent, outcome)` is called by `_kindle_long_odds` in
   `checks/services.py`, which `perform_check` runs beside `_award_check_development`: it reads each held
   resonance's `Resonance.cached_long_odds_rows` (a `PrunedCachedProperty` that a `KindlingSituation`
