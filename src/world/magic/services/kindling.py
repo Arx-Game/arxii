@@ -1387,6 +1387,34 @@ def _active_encounter_id(sheet: CharacterSheet) -> int | None:
     )
 
 
+def _moment_scope(sheet: CharacterSheet) -> tuple[Scene | None, int | None] | None:
+    """Where a moment kindling lives: the active scene of her location, else her open fight.
+
+    Returns (scene, None) or (None, encounter id), or None when she is in neither.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    character = sheet.character
+    scene = get_active_scene(character.location) if character is not None else None
+    if scene is not None:
+        return scene, None
+    encounter_id = _active_encounter_id(sheet)
+    return (None, encounter_id) if encounter_id is not None else None
+
+
+def _raise_moment(row: Kindling, wanted: int, sheet: CharacterSheet, *, named: bool) -> None:
+    """Raise a stored moment to ``wanted`` when that is higher, and record that she named it."""
+    changed = []
+    if wanted > row.strength:
+        row.strength = wanted
+        changed.append("strength")
+    if named and row.kindled_by_id is None:
+        row.kindled_by = sheet
+        changed.append("kindled_by")
+    if changed:
+        row.save(update_fields=changed)
+
+
 def kindle_moments(
     sheet: CharacterSheet,
     strengths: Mapping[Resonance, int | None],
@@ -1405,18 +1433,13 @@ def kindle_moments(
 
     The scope and the rows already there are read once, whatever the number of resonances.
     """
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-
     if not strengths:
         return []
     lowest = KindledStrengthTier.objects.order_by("rank").values_list("rank", flat=True).first()
-    if lowest is None:
+    scope = _moment_scope(sheet) if lowest is not None else None
+    if lowest is None or scope is None:
         return []
-    character = sheet.character
-    scene = get_active_scene(character.location) if character is not None else None
-    encounter_id = None if scene is not None else _active_encounter_id(sheet)
-    if scene is None and encounter_id is None:
-        return []
+    scene, encounter_id = scope
     existing = {
         row.resonance_id: row
         for row in Kindling.objects.filter(
@@ -1442,15 +1465,7 @@ def kindle_moments(
                 kindled_by=sheet if named else None,
             )
         else:
-            changed = []
-            if wanted > row.strength:
-                row.strength = wanted
-                changed.append("strength")
-            if named and row.kindled_by_id is None:
-                row.kindled_by = sheet
-                changed.append("kindled_by")
-            if changed:
-                row.save(update_fields=changed)
+            _raise_moment(row, wanted, sheet, named=named)
         kindled.append(row)
     return kindled
 
