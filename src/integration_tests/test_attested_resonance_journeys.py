@@ -73,6 +73,7 @@ from world.magic.models import (
     Affinity,
     AffinityInteraction,
     CharacterResonance,
+    KindlingSituation,
     MoodDeclaration,
     PoseEndorsement,
     RecordedAct,
@@ -1279,6 +1280,7 @@ class ARollAtLongOddsKindlesTheResonanceItReaches(_Attested):
 
 
 MOOD_CHOICES = "/api/magic/mood-choices/"
+SEETHING_TEXT = "Anger held in and kept hot."
 ONE_LEVEL = 3
 HE_STRUCK_HER = "He struck her in front of the whole room and the room laughed."
 THE_TOAST_WAS_A_LIE = "The toast was a lie and everyone at the table knew it."
@@ -1325,6 +1327,7 @@ class _Feeling(JourneyCase):
             "Seething": MoodOptionFactory(
                 name="Seething",
                 sort_order=1,
+                description=SEETHING_TEXT,
                 condition=condition,
                 fatigue_category=ActionCategory.MENTAL,
             ),
@@ -1334,7 +1337,7 @@ class _Feeling(JourneyCase):
                 condition=condition,
                 fatigue_category=ActionCategory.MENTAL,
             ),
-            "Content": MoodOptionFactory(name="Content", sort_order=3),
+            "Content": MoodOptionFactory(name="Content", sort_order=3, description=""),
         }
         KindlingConfigFactory(mood_fatigue_cost=ONE_LEVEL)
 
@@ -1635,6 +1638,7 @@ class TheFeelingRowReadsHerWords(_Feeling):
                 "name": "Seething",
                 "fatigue_category": "mental",
                 "level_cost": ONE_LEVEL,
+                "description": SEETHING_TEXT,
                 "resonance_names": ["Fury"],
                 "carried": 0,
                 "cap": 3,
@@ -1647,6 +1651,7 @@ class TheFeelingRowReadsHerWords(_Feeling):
                 "name": "Content",
                 "fatigue_category": "",
                 "level_cost": 0,
+                "description": "",
                 "resonance_names": [],
                 "carried": 0,
                 "cap": 0,
@@ -1657,6 +1662,11 @@ class TheFeelingRowReadsHerWords(_Feeling):
 
         self.assertEqual(self.words(isaure)["Quiet Fury"]["carried"], 2)
         self.assertEqual(list(self.words(isaure)), ["Seething", "Quiet Fury", "Content"])
+
+    def test_a_resonance_no_own_feeling_row_reaches_is_not_named(self) -> None:
+        KindlingSituation.objects.filter(situation=Situation.OWN_FEELING).update(is_active=False)
+
+        self.assertEqual(self.words(self.isaure())["Seething"]["resonance_names"], [])
 
     def test_staff_read_anyones_words(self) -> None:
         staff = self.api(AccountFactory(is_staff=True))
