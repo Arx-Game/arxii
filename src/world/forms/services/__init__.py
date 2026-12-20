@@ -749,7 +749,9 @@ def _seed_base_component(value: CharacterFormValue) -> None:
 
     if value.components.exists():
         return
-    natural = natural_colors_showing(value) if value.pattern else []
+    # Only a mix can hold a natural pattern, so only a mix is asked for its colors.
+    mixed = value.option_id == value.trait.composite_option_id
+    natural = natural_colors_showing(value) if mixed else []
     base_options = list(dict.fromkeys(row.option for row in natural)) or [value.option]
     for order, option in enumerate(base_options):
         FormValueComponent.objects.create(value=value, option=option, sort_order=order)

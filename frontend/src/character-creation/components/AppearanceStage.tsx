@@ -38,12 +38,14 @@ import {
   type RecordRow,
 } from '../folio';
 import {
+  characterCreationKeys,
   useBuilds,
   useCGExplanations,
   useDraftOffers,
   useFormOptions,
   useUpdateDraft,
 } from '../queries';
+import { COLORING_SAVE_MUTATION_KEY, savesAnswered, savesOut } from '../useColoringSave';
 import { formatHeight } from '../utils';
 import { useShownPicks } from '../useShownPicks';
 import { listDraftMarkings, updateDraftMarking, type DraftMarking } from '../api';
@@ -314,21 +316,34 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
   };
 
   const handleFormTraitChange = (traitName: string, optionId: number | null) => {
-    const nextFormTraits = { ...(draftData.form_traits ?? {}) };
-    if (optionId === null) {
-      delete nextFormTraits[traitName];
-    } else {
-      nextFormTraits[traitName] = optionId;
-    }
-    updateDraft.mutate({
-      draftId: draft.id,
-      data: {
-        draft_data: {
-          ...draftData,
-          form_traits: nextFormTraits,
+    const send = () => {
+      // The draft as the page holds it now, which a coloring's answer may have changed.
+      const held =
+        queryClient.getQueryData<CharacterDraft>(characterCreationKeys.draft())?.draft_data ??
+        draftData;
+      const nextFormTraits = { ...(held.form_traits ?? {}) };
+      if (optionId === null) {
+        delete nextFormTraits[traitName];
+      } else {
+        nextFormTraits[traitName] = optionId;
+      }
+      updateDraft.mutate({
+        draftId: draft.id,
+        data: {
+          draft_data: {
+            ...held,
+            form_traits: nextFormTraits,
+          },
         },
-      },
-    });
+      });
+    };
+    // A coloring save that is out can move a pick (#5611). A pick sent beside it would
+    // carry the older picks and move it back, so this one waits for the answer.
+    if (savesOut(queryClient, COLORING_SAVE_MUTATION_KEY)) {
+      void savesAnswered(queryClient, COLORING_SAVE_MUTATION_KEY).then(send);
+    } else {
+      send();
+    }
   };
 
   // #2632: optional per-trait flavor text ("red" + "flowing crimson"). The

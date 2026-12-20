@@ -8,7 +8,7 @@
  */
 
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveDraftColoring } from '../../api';
@@ -28,6 +28,7 @@ vi.mock('../../api', () => ({ saveDraftColoring: vi.fn() }));
 const shadesOf = (hex: string) =>
   ['pale', 'light', '', 'deep', 'dark'].map((shade, step) => ({
     shade,
+    label: shade === '' ? 'As chosen' : shade[0].toUpperCase() + shade.slice(1),
     // Five told-apart colors are all the page needs; the real ones are the server's.
     color_hex: shade === '' ? hex : `#${String(step).repeat(6)}`,
   }));
@@ -160,16 +161,16 @@ describe('the Customize panel of a color', () => {
   it('is closed until asked for, and absent with no color chosen', async () => {
     const user = userEvent.setup();
     renderFeature([], null);
-    expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hair color: customize' })).toBeNull();
 
     renderFeature();
     expect(screen.queryByText('Shade')).toBeNull();
     // The option that stands for an uncanny color is no swatch: it has no color.
     expect(screen.getAllByRole('button', { name: 'Multihued' })).not.toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Uncanny' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     expect(screen.getByText('Shade')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: done' }));
     expect(screen.queryByText('Shade')).toBeNull();
   });
 
@@ -182,7 +183,7 @@ describe('the Customize panel of a color', () => {
       })
     );
     renderFeature();
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     await user.click(screen.getByRole('button', { name: 'Hair color: Deep' }));
 
     expect(saveDraftColoring).toHaveBeenCalledWith({
@@ -208,7 +209,7 @@ describe('the Customize panel of a color', () => {
       })
     );
     renderFeature();
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     await user.selectOptions(screen.getByRole('combobox'), 'streaks');
 
     expect(saveDraftColoring).toHaveBeenCalledWith({
@@ -262,18 +263,18 @@ describe('the Customize panel of a color', () => {
       new Error('Your character cannot have that color.')
     );
     renderFeature();
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     fireEvent.change(screen.getByLabelText('Hair color: any color'), {
       target: { value: '#3f9c8c' },
     });
 
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your character cannot have that color.'
+    );
     expect(saveDraftColoring).toHaveBeenCalledWith({
       trait: hair.id,
       base: { color_hex: '#3f9c8c', description: '' },
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Your character cannot have that color.'
-    );
     expect(screen.getByText('Auburn', { selector: '.trait-chosen' })).toBeInTheDocument();
   });
 
@@ -301,22 +302,22 @@ describe('the Customize panel of a color', () => {
     );
     renderFeature([teal], 9);
     expect(screen.getByText('Uncanny')).toBeInTheDocument();
-    const wheelSwatch = screen.getByRole('button', { name: 'Teal (any color)' });
+    const wheelSwatch = screen.getByRole('button', { name: 'Teal (exact shade)' });
     expect(wheelSwatch).toHaveClass('beyond');
     expect(wheelSwatch).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     const box = screen.getByLabelText('Hair color: describe it');
     expect(box).toHaveAttribute('placeholder', 'In a few words: sea-glass, storm cloud');
     fireEvent.change(box, { target: { value: 'sea-glass' } });
 
+    expect(await screen.findByText('Teal (sea-glass)')).toBeInTheDocument();
     expect(saveDraftColoring).toHaveBeenCalledWith({
       trait: hair.id,
       base: { color_hex: '#3f9c8c', description: 'sea-glass' },
       pattern: '',
       second: null,
     });
-    expect(await screen.findByText('Teal (sea-glass)')).toBeInTheDocument();
   });
 
   it('sends only the newest change made while a save is out', async () => {
@@ -336,9 +337,10 @@ describe('the Customize panel of a color', () => {
         })
       );
     renderFeature();
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     const wheel = screen.getByLabelText('Hair color: any color');
     fireEvent.change(wheel, { target: { value: '#111111' } });
+    await waitFor(() => expect(saveDraftColoring).toHaveBeenCalledTimes(1));
     fireEvent.change(wheel, { target: { value: '#222222' } });
     fireEvent.change(wheel, { target: { value: '#333333' } });
     expect(saveDraftColoring).toHaveBeenCalledTimes(1);
@@ -352,6 +354,57 @@ describe('the Customize panel of a color', () => {
       base: { color_hex: '#333333', description: '' },
     });
     expect(screen.queryByText('Auburn, first answer')).toBeNull();
+  });
+
+  it('draws an accepted save whose answer was passed over when the next one is refused', async () => {
+    // Deep is accepted while the wheel color waits; the wheel color is then refused.
+    // The server holds Deep, so the page shows Deep beside the refusal.
+    const user = userEvent.setup();
+    let answer: (row: DraftColoring) => void = () => {};
+    vi.mocked(saveDraftColoring)
+      .mockImplementationOnce(
+        () =>
+          new Promise<DraftColoring>((resolve) => {
+            answer = resolve;
+          })
+      )
+      .mockRejectedValue(new Error('Your character cannot have that color.'));
+    renderFeature();
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: Deep' }));
+    fireEvent.change(screen.getByLabelText('Hair color: any color'), {
+      target: { value: '#3f9c8c' },
+    });
+
+    answer(
+      coloring({
+        base_color: shown(auburn, { shade: 'deep', color_hex: '#333333', words: 'Auburn, deep' }),
+        words: 'Auburn, deep',
+      })
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your character cannot have that color.'
+    );
+    expect(screen.getByText('Auburn, deep')).toBeInTheDocument();
+    expect(saveDraftColoring).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the feature when the swatch of a wheel color is pressed', async () => {
+    const user = userEvent.setup();
+    const { onSelect } = renderFeature([
+      coloring({
+        base_color: shown(auburn, {
+          custom: true,
+          shade: 'light',
+          color_hex: '#8a4433',
+          words: 'Auburn, light',
+        }),
+        words: 'Auburn, light',
+      }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Auburn (exact shade)' }));
+    expect(onSelect).toHaveBeenCalledWith(null);
+    expect(saveDraftColoring).not.toHaveBeenCalled();
   });
 
   it('waits for a save of the pick that is still out, so that answer cannot undo it', async () => {
@@ -376,7 +429,7 @@ describe('the Customize panel of a color', () => {
     });
     void pickSave.execute(undefined);
 
-    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: customize' }));
     await user.click(screen.getByRole('button', { name: 'Hair color: Deep' }));
     expect(saveDraftColoring).not.toHaveBeenCalled();
 

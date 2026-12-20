@@ -443,6 +443,8 @@ export interface FormTraitOption {
 /** One of a color's five shades. A blank `shade` is the color as it is. */
 export interface ShadeSwatch {
   shade: string;
+  /** The shade's name on its button: "Pale", "As chosen". */
+  label: string;
   color_hex: string;
 }
 
@@ -514,6 +516,8 @@ export interface FormTrait {
   eye?: boolean;
   /** The example the "Describe it" box shows while it is empty. */
   describe_hint?: string;
+  /** The most characters a color's description takes. */
+  describe_max_length?: number;
   /** The name of the choice of no pattern, and the patterns this draft may take. */
   plain_pattern?: string;
   patterns?: ColorPatternOption[];

@@ -40,8 +40,8 @@ from world.forms.models import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CharacterForm` | A saved set of form trait values | `character` (FK ObjectDB), `name`, `form_type` (FormType), `is_player_created`, `concealment_level` (ConcealmentLevel, #1272), `created_at` |
-| `CharacterFormValue` | Single trait value within a form | `form` (FK), `trait` (FK), `option` (FK), `natural_option` (the option the character was born with), `pattern` (`ColorPattern`, where the second natural color sits; blank for one color, #5611) |
-| `NaturalColor` | One color of the coloring a character was born with (#5611, ADR-5611) | `value` (FK CharacterFormValue, `related_name="natural_colors"`), `sort_order` (0 the base, 1 the second color of a pattern), `option` (the listed color it is named for, or the trait's `unnatural_option`), `color_hex` (the exact color; blank is the option's own), `shade` (`ColorShade`), `description` (the player's words for an Uncanny color, 60 characters) |
+| `CharacterFormValue` | Single trait value within a form | `form` (FK), `trait` (FK), `option` (FK), `natural_option` (the option the character was born with) |
+| `NaturalColor` | One color of the coloring a character was born with (#5611, ADR-5611) | `value` (FK CharacterFormValue, `related_name="natural_colors"`), `sort_order` (0 the base, 1 the second color of a pattern), `option` (the listed color it is named for, or the trait's `unnatural_option`), `color_hex` (the exact color; blank is the option's own), `shade` (`ColorShade`), `description` (the player's words for an Uncanny color, 60 characters), `pattern` (`ColorPattern`, on the second row only: where that color sits). A check constraint allows a base row with no pattern or a second row with one, nothing else |
 | `FormMarking` | A permanent skin feature of a specific body (#2985): tattoo/scar/brand/birthmark/rune | `form` (FK CharacterForm, `related_name="markings"`), `body_region` (items.BodyRegion), `kind` (MarkingKind), `name`, `description`, `source` (MarkingSource: CHARGEN/GM_GRANT/SYSTEM), `created_at` — no visibility state: the #2985 layer walk decides (ADR-0199) |
 | `CharacterFormState` | Tracks active form + disguise overlay (OneToOne per character) | `character` (OneToOne ObjectDB), `active_form` (FK CharacterForm, nullable), `active_fake_overlay` (FK CharacterForm, nullable, #1110), `overlay_kind` (DisguiseKind, #1110) |
 | `TemporaryFormChange` | Temporary override on top of active form | `character` (FK), `trait` (FK), `option` (FK), `source_type`, `source_id`, `duration_type`, `expires_at`, `expires_after_scenes` |
@@ -652,8 +652,8 @@ the character's **natural coloring**, kept apart from what a dye does in play.
 
 **Where it is kept.** A plain pick is the option alone. A feature of one color with an
 exact shade has one `NaturalColor` row on its `CharacterFormValue`. A feature with a
-pattern has two rows (the base, then the second color), `CharacterFormValue.pattern`
-names where the second sits, and the value is stored on the trait's `composite_option`
+pattern has two rows (the base, then the second color), the second row's `pattern`
+names where it sits, and the value is stored on the trait's `composite_option`
 (Multihued hair, Mismatched eyes), so a viewer who cannot make out the detail still
 reads one true word. No cosmetic edit writes or deletes these rows:
 `change_appearance` replaces `option` or lays `FormValueComponent` rows over the value,
@@ -669,7 +669,7 @@ resolver, the sheet's `appearance.form_traits` and telnet's `sheet` all go throu
 | The body shows | It reads |
 |---|---|
 | A blend made in play (components on the composite option, #2632) | the components joined by hyphens: "Auburn-Blonde-Green" |
-| The natural coloring (`natural_colors_showing`: `option` is `natural_option`, the rows agree with it, and a pattern has no components over it) | `colors.coloring_words`: "Auburn, deep", "Auburn, deep, with light blonde streaks", "Green (left), grey (right)", "Teal (sea-glass)" |
+| The natural coloring (`natural_colors_showing`: `option` is `natural_option`, the rows agree with it, and a pattern has no components over it) | `colors.coloring_words`: "Auburn, deep", "Auburn, deep, with light blonde streaks", "Deep auburn over pale blonde", "Green (left), grey (right)", "Teal (sea-glass)". Two-tone and an eye each are two colors side by side, so both read shade first; in the other patterns the second color is a detail of the first |
 | Anything else (a plain pick, a dye over the natural color) | the option's name |
 
 `plain` leaves the player's description out and `described` keeps it; a disguise that
@@ -698,10 +698,14 @@ The shade word is stored on the row, never worked out again from the color, so a
 reworded band or a retuned listed color changes no character's words.
 
 **Patterns.** `ColorPattern` has Streaks, Tips, Roots and Two-tone for hair, and Each eye
-its own color, A ring round the pupil and Flecks for eyes; `COLOR_PATTERNS_BY_TRAIT` maps
+its own color, A ring around the pupil and Flecks for eyes; `COLOR_PATTERNS_BY_TRAIT` maps
 them by `FormTrait.name` (`hair_color`, `eye_color`) with the place each color takes.
 Skin tone has none: freckles and the like are markings. A pattern is offered only to a
-character allowed the trait's composite option (`offered_patterns`).
+character allowed the trait's composite option (`offered_patterns`). Each color of a
+pattern is a single color: a listed one, or an Uncanny one with its exact color, never
+the composite option itself (`resolve_listed_color(..., one_color=True)`).
+`services.coloring.look_of(trait, parts, pattern)` builds the `ValueLook` of a coloring
+for a finished value and for a draft alike.
 
 In character creation the choices live on `DraftColoring` and are set through
 `/api/character-creation/draft-colorings/`; see

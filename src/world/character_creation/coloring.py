@@ -14,13 +14,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from world.character_creation.models import DraftColoring
-from world.forms.colors import band_of, coloring_words, is_hex, listed_shades
-from world.forms.constants import COLOR_DESCRIPTION_MAX_LENGTH, EYE_TRAIT_NAMES
+from django.db import transaction
+
+from world.character_creation.models import CharacterDraft, DraftColoring
+from world.forms.colors import SHADE_ORDER, band_of, coloring_words, is_hex, shade_of
+from world.forms.constants import (
+    COLOR_AS_CHOSEN_LABEL,
+    COLOR_DESCRIPTION_MAX_LENGTH,
+    ColorShade,
+)
 from world.forms.models import TraitType
 from world.forms.services.coloring import (
     ColorNotAllowedError,
     color_part,
+    listed_colors,
+    look_of,
     offered_patterns,
     resolve_exact_color,
     resolve_listed_color,
@@ -30,7 +38,6 @@ from world.forms.types import NamedColor, TraitColoring, ValueLook
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
 
-    from world.character_creation.models import CharacterDraft
     from world.forms.models import FormTrait, FormTraitOption
 
 
@@ -52,9 +59,10 @@ class ColorRequest:
 @dataclass(frozen=True)
 class ShadeSwatch:
     """One of a color's five shades as the page draws it. A blank ``shade`` is the
-    color as it is."""
+    color as it is. ``label`` names the shade on its button."""
 
     shade: str
+    label: str
     color_hex: str
 
 
@@ -82,7 +90,14 @@ def shade_swatches(color_hex: str) -> list[ShadeSwatch]:
     """The five shades of ``color_hex``; none for an option that has no single color."""
     if not is_hex(color_hex):
         return []
-    return [ShadeSwatch(shade, shown) for shade, shown in listed_shades(color_hex)]
+    return [
+        ShadeSwatch(
+            shade=shade,
+            label=str(ColorShade(shade).label).capitalize() if shade else COLOR_AS_CHOSEN_LABEL,
+            color_hex=shade_of(color_hex, shade),
+        )
+        for shade in SHADE_ORDER
+    ]
 
 
 def shown_color(
@@ -116,12 +131,36 @@ def legal_color_ids(draft: CharacterDraft) -> dict[int, set[int]]:
     return allowed_trait_options(species, get_draft_parent_lines(draft)).legal_option_ids()
 
 
-def _resolve(trait: FormTrait, request: ColorRequest, legal: Collection[int]) -> NamedColor:
+def _resolve(
+    trait: FormTrait, request: ColorRequest, legal: Collection[int], *, one_color: bool
+) -> NamedColor:
+    """The stored color a request asks for. ``one_color`` is for a color in a mix, which
+    must be a single color: never the mixed option, nor the uncanny one with no color."""
     if request.color_hex:
         return resolve_exact_color(trait, request.color_hex, legal)
     if request.option is None:
         raise ColorNotAllowedError
-    return resolve_listed_color(trait, request.option, request.shade, legal)
+    return resolve_listed_color(trait, request.option, request.shade, legal, one_color=one_color)
+
+
+def _one_color(trait: FormTrait, option_id: int | None, color_hex: str) -> bool:
+    """Whether a stored color is a single color, as a color in a mix must be."""
+    if option_id == trait.unnatural_option_id:
+        return bool(color_hex)
+    return any(option.pk == option_id for option in listed_colors(trait))
+
+
+def _mix_allowed(row: DraftColoring, allowed: Collection[int]) -> bool:
+    """Whether the row's pattern and second color still stand for a draft allowed
+    ``allowed``: the pattern is offered, the second color is the draft's to have, and
+    both colors are single colors."""
+    trait = row.trait
+    return (
+        row.pattern in offered_patterns(trait, allowed)
+        and row.second_option_id in allowed
+        and _one_color(trait, row.option_id, row.color_hex)
+        and _one_color(trait, row.second_option_id, row.second_color_hex)
+    )
 
 
 def _description(
@@ -147,7 +186,10 @@ def _description(
         and band_of(before_hex) != band_of(color.color_hex)
     ):
         return ""
-    return requested.strip()[:COLOR_DESCRIPTION_MAX_LENGTH]
+    # One line of plain words: the look prints it, so it carries no line break and no
+    # telnet color code.
+    words = " ".join(requested.replace("|", " ").split())
+    return words[:COLOR_DESCRIPTION_MAX_LENGTH].strip()
 
 
 def set_draft_coloring(
@@ -166,13 +208,27 @@ def set_draft_coloring(
     listed color than the swatch the player started from. A pattern needs a second
     color, and is refused on a feature or a draft that may not mix colors.
 
-    Raises ``ColorNotAllowedError`` and writes nothing when any part is refused.
+    Raises ``ColorNotAllowedError`` and writes nothing when any part is refused. The
+    pick and the row are written together or not at all, and two saves of one draft
+    take their turn: the second finds the row the first made.
     """
     if trait.trait_type != TraitType.COLOR:
         raise ColorNotAllowedError
+    with transaction.atomic():
+        CharacterDraft.objects.select_for_update().filter(pk=draft.pk).values_list("pk").first()
+        return _write_coloring(draft, trait, base, pattern, second)
+
+
+def _write_coloring(
+    draft: CharacterDraft,
+    trait: FormTrait,
+    base: ColorRequest,
+    pattern: str,
+    second: ColorRequest | None,
+) -> DraftColoring:
     legal = legal_color_ids(draft).get(trait.pk, set())
     row = DraftColoring.objects.filter(draft=draft, trait=trait).first()
-    color = _resolve(trait, base, legal)
+    color = _resolve(trait, base, legal, one_color=bool(pattern))
     description = _description(
         trait, color, base.description, (row.option_id, row.color_hex) if row else (None, "")
     )
@@ -181,7 +237,7 @@ def set_draft_coloring(
     if pattern:
         if second is None or pattern not in offered_patterns(trait, legal):
             raise ColorNotAllowedError
-        second_color = _resolve(trait, second, legal)
+        second_color = _resolve(trait, second, legal, one_color=True)
         second_description = _description(
             trait,
             second_color,
@@ -244,11 +300,7 @@ def reconcile_colorings(draft: CharacterDraft) -> None:
             row.shade = ""
             row.description = ""
             changed = True
-        allowed = legal.get(row.trait_id, set())
-        if row.pattern and (
-            row.second_option_id not in allowed
-            or row.pattern not in offered_patterns(row.trait, allowed)
-        ):
+        if row.pattern and not _mix_allowed(row, legal.get(row.trait_id, set())):
             _clear_second(row)
             changed = True
         if changed:
@@ -278,17 +330,12 @@ def coloring_errors(
         and picks.get(name) == trait.unnatural_option_id
         and trait.pk not in colored
     ]
-    for row in rows:
-        if not row.pattern:
-            continue
-        allowed = legal.get(row.trait_id, set())
-        if row.second_option_id not in allowed or row.pattern not in offered_patterns(
-            row.trait, allowed
-        ):
-            errors.append(
-                f"{row.trait.display_name} has a second color that is not available to "
-                "your species or lineage"
-            )
+    errors.extend(
+        f"{row.trait.display_name} has a second color that is not available to "
+        "your species or lineage"
+        for row in rows
+        if row.pattern and not _mix_allowed(row, legal.get(row.trait_id, set()))
+    )
     return errors
 
 
@@ -332,13 +379,7 @@ def coloring_look(coloring: TraitColoring) -> ValueLook:
         color_part(trait, color.option, color.color_hex, color.shade, description)
         for color, description in coloring.colors
     ]
-    return ValueLook(
-        plain=coloring_words(parts, coloring.pattern, described=False),
-        described=coloring_words(parts, coloring.pattern),
-        pattern=coloring.pattern,
-        colors=tuple(part.color_hex for part in parts),
-        eye=trait.name in EYE_TRAIT_NAMES,
-    )
+    return look_of(trait, parts, coloring.pattern)
 
 
 def row_words(row: DraftColoring) -> str:

@@ -50441,7 +50441,7 @@ export interface components {
      *     * `roots` - Roots
      *     * `two_tone` - Two-tone
      *     * `each_eye` - Each eye its own color
-     *     * `ring` - A ring round the pupil
+     *     * `ring` - A ring around the pupil
      *     * `flecks` - Flecks
      * @enum {string}
      */
@@ -54382,6 +54382,7 @@ export interface components {
     /** @description One of a color's five shades. A blank ``shade`` is the color as it is. */
     ShadeSwatch: {
       shade: string;
+      label: string;
       color_hex: string;
     };
     /** @description POST body for the alternate-self shift endpoint. */

@@ -142,7 +142,7 @@ test('a player sets a shade, streaks, an eye each, and a refused color stays out
   await swatch(eyes, /Right eye/, 'Grey').click();
   await expect(words(eyes)).toHaveText('Green (left), grey (right)');
   await shot(info, '07-an-eye-each.png', features);
-  // A ring round the pupil, in the same two colors.
+  // A ring around the pupil, in the same two colors.
   await eyes.getByRole('combobox').selectOption('ring');
   await expect(words(eyes)).toHaveText('Green, with a grey ring');
   await eyes.getByRole('combobox').selectOption('each_eye');
@@ -223,7 +223,7 @@ test('a character with an uncanny parent names, describes and moves such a color
   await hair.getByLabel('Hair color: any color').fill('#3f9c8c');
   await expect(words(hair)).toHaveText('Teal');
   await expect(hair.getByText('Uncanny', { exact: true })).toBeVisible();
-  await expect(hair.getByRole('button', { name: 'Teal (any color)' })).toBeVisible();
+  await expect(hair.getByRole('button', { name: 'Teal (exact shade)' })).toBeVisible();
 
   // The player's own words follow the name in brackets.
   const describe = hair.getByLabel('Hair color: describe it');

@@ -2731,6 +2731,11 @@
   color: var(--cg-label);
 }
 /* The second color's words, after its place, in the body face. */
+.interview .color-refused {
+  margin: 0.4rem 0 0;
+  font-style: italic;
+  color: var(--cg-disadvantage);
+}
 .interview .color-lab .color-words {
   margin-left: 0.6rem;
   font-family: 'EB Garamond', Georgia, serif;

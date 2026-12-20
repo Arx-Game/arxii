@@ -89381,7 +89381,7 @@ components:
         * `roots` - Roots
         * `two_tone` - Two-tone
         * `each_eye` - Each eye its own color
-        * `ring` - A ring round the pupil
+        * `ring` - A ring around the pupil
         * `flecks` - Flecks
     PayerOption:
       type: object
@@ -97750,10 +97750,13 @@ components:
       properties:
         shade:
           type: string
+        label:
+          type: string
         color_hex:
           type: string
       required:
       - color_hex
+      - label
       - shade
     ShiftFormRequestRequest:
       type: object

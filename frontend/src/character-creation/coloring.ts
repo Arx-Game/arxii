@@ -8,6 +8,12 @@ import type { DraftColoring, FormTrait, FormTraitOption, ShownColor } from './ty
 /** The value the swatch of a color off the wheel carries in a row of options. */
 export const WHEEL_SWATCH = -1;
 
+/** A color goes into a style and into the color input, so the page checks it too. */
+export const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** The name of the swatch that shows a color off the wheel: "Teal (exact shade)". */
+export const wheelSwatchLabel = (color: ShownColor) => `${color.name} (exact shade)`;
+
 /** A stored color as a save sends it back, unchanged. */
 export function colorWrite(color: ShownColor): ColorWrite {
   return color.custom
@@ -46,7 +52,7 @@ export function colorSwatches(options: FormTraitOption[], color: ShownColor | nu
     ...listed,
     {
       value: WHEEL_SWATCH,
-      label: `${color.name} (any color)`,
+      label: wheelSwatchLabel(color),
       hex: color.color_hex,
       beyond: color.uncanny,
       fixed: true,

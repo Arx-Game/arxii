@@ -101,7 +101,12 @@ from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Prono
 from world.classes.models import Path, PathStage
 from world.covenants.models import CombatStyle
 from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
-from world.forms.constants import COLOR_DESCRIPTION_MAX_LENGTH, ColorPattern, ColorShade
+from world.forms.constants import (
+    COLOR_DESCRIPTION_MAX_LENGTH,
+    HEX_COLOR_PATTERN,
+    ColorPattern,
+    ColorShade,
+)
 from world.forms.models import Build, FormTrait, FormTraitOption, HeightBand
 from world.forms.serializers import BuildSerializer, HeightBandSerializer
 from world.forms.services import get_cg_form_options
@@ -1472,7 +1477,7 @@ class ColorRequestSerializer(serializers.Serializer):
         queryset=FormTraitOption.objects.all(), required=False, allow_null=True
     )
     shade = serializers.ChoiceField(choices=ColorShade.choices, required=False, allow_blank=True)
-    color_hex = serializers.RegexField(r"^#[0-9a-fA-F]{6}$", required=False, allow_blank=True)
+    color_hex = serializers.RegexField(HEX_COLOR_PATTERN, required=False, allow_blank=True)
     description = serializers.CharField(
         required=False, allow_blank=True, max_length=COLOR_DESCRIPTION_MAX_LENGTH
     )
@@ -1482,6 +1487,7 @@ class ShadeSwatchSerializer(serializers.Serializer):
     """One of a color's five shades. A blank ``shade`` is the color as it is."""
 
     shade = serializers.CharField(allow_blank=True)
+    label = serializers.CharField()
     color_hex = serializers.CharField()
 
 

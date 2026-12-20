@@ -18,10 +18,10 @@ from collections.abc import Sequence
 import math
 import re
 
-from world.forms.constants import ColorBand, ColorPattern, ColorShade
+from world.forms.constants import HEX_COLOR_PATTERN, ColorBand, ColorPattern, ColorShade
 from world.forms.types import ColorPart
 
-HEX_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
+HEX_PATTERN = re.compile(HEX_COLOR_PATTERN)
 
 #: A color nearer than this to a listed color takes that color's name. The measure is
 #: ``distance``; the value is the one the approved mock used.
@@ -44,9 +44,6 @@ SHADE_ORDER: tuple[str, ...] = (
     ColorShade.DARK,
 )
 
-#: The sixteen words a color that is close to no listed color is named with.
-COLOR_BANDS: tuple[str, ...] = tuple(ColorBand.values)
-
 #: Bands that take no shade word: nothing is a pale white or a dark black.
 _PLAIN_BANDS = frozenset({ColorBand.BLACK, ColorBand.WHITE})
 
@@ -55,7 +52,7 @@ _VOWELS = "aeiou"
 
 def is_hex(value: str) -> bool:
     """Whether ``value`` is a color written as ``#rrggbb``."""
-    return bool(HEX_PATTERN.match(value))
+    return bool(HEX_PATTERN.fullmatch(value))
 
 
 def _rgb(color: str) -> tuple[int, int, int]:
@@ -179,11 +176,6 @@ def near_shade(color: str, listed: str) -> str:
     return ""
 
 
-def listed_shades(color: str) -> list[tuple[str, str]]:
-    """The five shades the page offers for ``color``, as (shade, ``#rrggbb``) pairs."""
-    return [(shade, shade_of(color, shade)) for shade in SHADE_ORDER]
-
-
 def _shade_word(shade: str) -> str:
     return str(ColorShade(shade).label) if shade else ""
 
@@ -208,6 +200,13 @@ def _second_words(part: ColorPart, *, described: bool) -> str:
     return words
 
 
+def _paired_words(part: ColorPart, *, described: bool) -> str:
+    """The first of two colors that read as a pair: ``Deep auburn``, to match the
+    ``pale blonde`` beside it. With no shade it reads as its name."""
+    words = _second_words(part, described=described)
+    return words[:1].upper() + words[1:]
+
+
 def coloring_words(parts: Sequence[ColorPart], pattern: str, *, described: bool = True) -> str:
     """The words one feature's coloring reads as (#5611).
 
@@ -217,17 +216,20 @@ def coloring_words(parts: Sequence[ColorPart], pattern: str, *, described: bool 
     sheet and the look all read a coloring through this.
 
     ``Auburn, deep`` / ``Auburn, deep, with light blonde streaks`` /
-    ``Auburn over light blonde`` / ``Green, with an amber ring`` /
-    ``Green (left), gray (right)`` / ``Teal (sea-glass)``.
+    ``Deep auburn over pale blonde`` / ``Green, with an amber ring`` /
+    ``Deep green (left), pale gray (right)`` / ``Teal (sea-glass)``.
+
+    Two-tone and an eye each are two colors side by side, so both read the same way,
+    shade first. In the others the second color is a detail of the first.
     """
     base = _base_words(parts[0], described=described)
     if not pattern or len(parts) < 2:  # noqa: PLR2004
         return base
     second = _second_words(parts[1], described=described)
     if pattern == ColorPattern.TWO_TONE:
-        return f"{base} over {second}"
+        return f"{_paired_words(parts[0], described=described)} over {second}"
     if pattern == ColorPattern.EACH_EYE:
-        return f"{base} (left), {second} (right)"
+        return f"{_paired_words(parts[0], described=described)} (left), {second} (right)"
     if pattern == ColorPattern.RING:
         article = "an" if second[:1] in _VOWELS else "a"
         return f"{base}, with {article} {second} ring"

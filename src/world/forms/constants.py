@@ -59,7 +59,7 @@ class ColorPattern(models.TextChoices):
     ROOTS = "roots", "Roots"
     TWO_TONE = "two_tone", "Two-tone"
     EACH_EYE = "each_eye", "Each eye its own color"
-    RING = "ring", "A ring round the pupil"
+    RING = "ring", "A ring around the pupil"
     FLECKS = "flecks", "Flecks"
 
 
@@ -102,6 +102,12 @@ COLOR_DESCRIBE_HINT_DEFAULT = "In a few words"
 
 # The longest description a player may give one color ("sea-glass").
 COLOR_DESCRIPTION_MAX_LENGTH = 60
+
+# A color as it is stored and sent: ``#rrggbb``.
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+
+# The name of a color's own shade among its five, on the Customize panel's buttons.
+COLOR_AS_CHOSEN_LABEL = "As chosen"
 
 
 class ColorBand(models.TextChoices):

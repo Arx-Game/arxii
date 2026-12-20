@@ -21,7 +21,7 @@ interface SwatchOption<T extends string | number> {
   beyond?: boolean;
   /**
    * A swatch that only shows what is chosen (#5611: the color picked off the wheel).
-   * Pressing it does nothing, pressed or not.
+   * It cannot be picked. Pressed, it clears like any other chosen swatch.
    */
   fixed?: boolean;
 }
@@ -71,12 +71,11 @@ export function SwatchRow<T extends string | number>({
             onFocus={() => onPreview?.(opt.label)}
             onBlur={() => onPreview?.(null)}
             onClick={() => {
-              if (opt.fixed) return;
               if (pressed) {
                 if (clearable) onChange(null);
                 return;
               }
-              onChange(opt.value);
+              if (!opt.fixed) onChange(opt.value);
             }}
           />
         );

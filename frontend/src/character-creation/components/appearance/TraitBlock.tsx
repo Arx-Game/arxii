@@ -32,7 +32,7 @@ import { ColoringSwatch } from '@/components/ColoringSwatch';
 import { HelpWord } from '@/help/HelpWord';
 import { SwatchRow } from '../../folio';
 import type { DraftColoring, FormTrait, FormTraitOption } from '../../types';
-import { WHEEL_SWATCH, currentColoring } from '../../coloring';
+import { WHEEL_SWATCH, currentColoring, wheelSwatchLabel } from '../../coloring';
 import { useColoringSave } from '../../useColoringSave';
 import { ColorCustomize } from './ColorCustomize';
 
@@ -81,6 +81,11 @@ export function TraitBlock({
   // pressed is ahead of the row until the draft's save answers.
   const row = coloring && coloring.base_color.option === selectedId ? coloring : null;
   const words = row?.words ?? chosen?.display_name ?? '';
+  // The name of the pressed swatch. The pointer or the focus on it shows the whole
+  // coloring, so a swatch that keeps the focus after a press never hides the words.
+  const pressedLabel = row?.base_color.custom
+    ? wheelSwatchLabel(row.base_color)
+    : chosen?.display_name;
   const uncanny = row
     ? row.base_color.uncanny || Boolean(row.second_color?.uncanny)
     : Boolean(chosen?.uncanny);
@@ -120,10 +125,9 @@ export function TraitBlock({
         )}
         {/* A dropdown shows its own choice; a strip of swatches has no words, so the
             chosen color (or the one under the pointer) is named here. */}
-        {/* The pointer on the chosen swatch shows the whole coloring, not the bare name. */}
         {isColor && (
           <span className="trait-chosen">
-            {preview && preview !== chosen?.display_name ? preview : words}
+            {preview && preview !== pressedLabel ? preview : words}
           </span>
         )}
         {isColor && uncanny && (
@@ -164,7 +168,7 @@ export function TraitBlock({
                     ? [
                         {
                           value: WHEEL_SWATCH,
-                          label: `${row.base_color.name} (any color)`,
+                          label: wheelSwatchLabel(row.base_color),
                           hex: row.base_color.color_hex,
                           beyond: row.base_color.uncanny,
                           fixed: true,
@@ -181,6 +185,7 @@ export function TraitBlock({
                 <button
                   type="button"
                   className="customize-link"
+                  aria-label={`${trait.display_name}: ${panelOpen ? 'done' : 'customize'}`}
                   aria-expanded={panelOpen}
                   onClick={() => setOpen(!open)}
                 >
@@ -195,9 +200,15 @@ export function TraitBlock({
                 chosen={chosen}
                 row={row}
                 asked={asked}
-                refused={refused}
                 onSave={save}
               />
+            )}
+            {/* Under the strip and not in the panel: a swatch pressed with the panel
+                closed can be refused too. */}
+            {refused && (
+              <p className="color-refused" role="alert">
+                {refused}
+              </p>
             )}
           </>
         ) : (

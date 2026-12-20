@@ -1986,8 +1986,8 @@ shapeshift lifecycle.
   birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state),
   `PersonaTraitDescriptor`, `DetailsBox`, `HiddenFeature`, `LookResult`, `LookOutcomeAward`
   (#5403: what a persona or kit claims and hides, and the stored rolls against it),
-  `NaturalColor` (+ `CharacterFormValue.pattern`, #5611, ADR-5611: the exact shade, second
-  color and description of the coloring a character was born with, which no dye touches)
+  `NaturalColor` (#5611, ADR-5611: the exact shade, second color with its `pattern`
+  and description of the coloring a character was born with, which no dye touches)
 - **Enums:** `TraitType` (color/style/feature — FEATURE = structural species markers:
   horns, wings, fangs, #2815), `FormType` (TRUE/ALTERNATE/DISGUISE), `DurationType`,
   `MarkingKind` / `MarkingSource` (#2985, `constants.py`), `ColorShade` / `ColorPattern` /

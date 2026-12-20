@@ -388,7 +388,8 @@ swatch is still enough. The Customize panel adds a `DraftColoring` row for the f
 the exact shade of the pick (`color_hex`, `shade`), the player's `description` of a color
 the species does not normally have, a `pattern` and the second color's own four columns.
 One row per draft and feature (`draftcoloring_one_per_feature`); `option` repeats the
-pick, so a pick that has since moved is told apart from one that has not.
+pick, so a pick that has since moved is told apart from one that has not. A check
+constraint keeps the second color's columns empty on a row with no pattern.
 
 The page does no color work. Each change in the panel POSTs the feature's whole coloring
 to `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`, the requester's
@@ -401,12 +402,18 @@ to the option the color was named for, and answers with the row as the page draw
 came off the wheel, the five shades to offer, and the feature's words). A color the
 character may not have is a 400 with `{"color": ["Your character cannot have that
 color."]}` and changes nothing. A description is kept only for an Uncanny color and is
-cleared when the color moves to another band. A pick that moves resets the shade and
-keeps the pattern and the second color.
+cleared when the color moves to another band; it is stored as one line, with no line
+break and no `|`. A pick that moves resets the shade and keeps the pattern and the second
+color, unless it moves to the composite option, which is no single color: the pattern is
+then cleared. Both colors of a pattern must be single colors, so a pattern asked for on
+a base of "Multihued" is refused; the page starts such a feature from the first listed
+color. The pick and the row are written in one transaction that locks the draft, so two
+saves of one draft take their turn.
 
 `GET /api/character-creation/form-options/<species_id>/` tells the page what to draw:
-each color option carries its five `shades` and `uncanny`, and each trait carries `eye`,
-`describe_hint`, `plain_pattern` and the `patterns` this draft may use, each with the
+each color option carries its five `shades` (each with the `label` of its button) and
+`uncanny`, and each trait carries `eye`, `describe_hint`, `describe_max_length`,
+`plain_pattern` and the `patterns` this draft may use, each with the
 place its base and second color take. The draft API carries `colorings`.
 
 `coloring.reconcile_colorings(draft)` runs on every draft save beside the cleanup of

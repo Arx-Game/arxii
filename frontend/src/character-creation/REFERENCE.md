@@ -235,7 +235,9 @@ character-creation/
     │   │                    #   swatches, shades and wheel. It does no color work: each
     │   │                    #   control sends the feature's whole coloring through
     │   │                    #   `useColoringSave` (`../../useColoringSave.ts`, one save
-    │   │                    #   at a time, the newest waiting change wins) to
+    │   │                    #   at a time, the newest waiting change wins; it waits for
+    │   │                    #   a save of the pick, and the stage's pick save waits for
+    │   │                    #   it) to
     │   │                    #   `draft-colorings/`, and draws the names the server
     │   │                    #   answers. `../../coloring.ts` holds what a save is built
     │   │                    #   from

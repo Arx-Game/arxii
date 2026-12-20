@@ -351,7 +351,7 @@ class WheelColorsFollowTheAllowedColors(JourneyCase):
             pattern="two_tone",
             second={"option": rows["blonde"].id},
         )
-        self.assertEqual(made.data["words"], "Auburn, deep over blonde")
+        self.assertEqual(made.data["words"], "Deep auburn over blonde")
 
         # Pressing another swatch keeps the pattern and drops the old color's shade.
         pressed = self.client.patch(
@@ -361,6 +361,33 @@ class WheelColorsFollowTheAllowedColors(JourneyCase):
         )
         self.assertEqual(
             [row["words"] for row in pressed.json()["colorings"]], ["Blonde over blonde"]
+        )
+
+        # Each color of a pattern is one color: the mixed option is not, as the second
+        # color or as the base, and the refusal leaves the coloring as it was.
+        for base, second in (
+            ({"option": rows["blonde"].id}, {"option": rows["multihued"].id}),
+            ({"option": rows["multihued"].id}, {"option": rows["blonde"].id}),
+        ):
+            mixed = self._set(trait=rows["hair"].id, base=base, pattern="streaks", second=second)
+            self.assertEqual(mixed.status_code, 400, mixed.data)
+            self.assertEqual(mixed.data, {"color": ["Your character cannot have that color."]})
+        kept = self.client.get(self.url).json()["colorings"]
+        self.assertEqual([row["words"] for row in kept], ["Blonde over blonde"])
+
+        # The mixed swatch pressed over a pattern is the plain mixed color again.
+        plain = self.client.patch(
+            self.url,
+            {"draft_data": {"form_traits": {"hair_color": rows["multihued"].id}}},
+            format="json",
+        )
+        self.assertEqual([row["words"] for row in plain.json()["colorings"]], ["Multihued"])
+        self.assertEqual([row["pattern"] for row in plain.json()["colorings"]], [""])
+        self._set(
+            trait=rows["hair"].id,
+            base={"option": rows["blonde"].id},
+            pattern="two_tone",
+            second={"option": rows["blonde"].id},
         )
 
         # A species that does not list the mixed color offers no pattern.

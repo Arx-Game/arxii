@@ -65,10 +65,21 @@ def listed_colors(trait: FormTrait) -> list[FormTraitOption]:
 
 
 def resolve_listed_color(
-    trait: FormTrait, option: FormTraitOption, shade: str, legal_ids: Collection[int]
+    trait: FormTrait,
+    option: FormTraitOption,
+    shade: str,
+    legal_ids: Collection[int],
+    *,
+    one_color: bool = False,
 ) -> NamedColor:
-    """One of ``option``'s five listed shades, when the character is allowed ``option``."""
+    """One of ``option``'s five listed shades, when the character is allowed ``option``.
+
+    ``one_color`` is for a color that goes into a mix: it must be a single listed color,
+    never the mixed option itself or the uncanny option with no color.
+    """
     if option.trait_id != trait.pk or option.pk not in legal_ids:
+        raise ColorNotAllowedError
+    if one_color and option not in listed_colors(trait):
         raise ColorNotAllowedError
     if not shade:
         return NamedColor(option=option, color_hex="", shade="")
@@ -180,10 +191,28 @@ def natural_colors_showing(value: CharacterFormValue) -> list[NaturalColor]:
     rows = value.cached_natural_colors
     if not rows:
         return []
-    if value.pattern:
+    if len(rows) > 1:
+        # Two colors and where the second sits: stored on the trait's mixed option.
         mixed = value.option_id == trait.composite_option_id
-        return rows[:2] if mixed and len(rows) > 1 and not value.cached_components else []
-    return rows[:1] if rows[0].option_id == value.option_id else []
+        return rows[:2] if mixed and not value.cached_components else []
+    return rows if rows[0].option_id == value.option_id else []
+
+
+def look_of(trait: FormTrait, parts: Sequence[ColorPart], pattern: str) -> ValueLook:
+    """How a coloring reads and is drawn: the base color and, with a pattern, the second.
+
+    The one builder of a coloring's ``ValueLook``: a finished character's value
+    (``value_look``) and a draft's (``character_creation.coloring.coloring_look``) both
+    come through it, so the waiting sheet and the sheet cannot read differently.
+    """
+    pattern = pattern if len(parts) > 1 else ""
+    return ValueLook(
+        plain=coloring_words(parts, pattern, described=False),
+        described=coloring_words(parts, pattern),
+        pattern=pattern,
+        colors=tuple(part.color_hex for part in parts),
+        eye=trait.name in EYE_TRAIT_NAMES,
+    )
 
 
 def value_look(value: CharacterFormValue) -> ValueLook:
@@ -203,14 +232,7 @@ def value_look(value: CharacterFormValue) -> ValueLook:
     parts = [
         color_part(trait, row.option, row.color_hex, row.shade, row.description) for row in rows
     ]
-    pattern = value.pattern if len(parts) > 1 else ""
-    return ValueLook(
-        plain=coloring_words(parts, pattern, described=False),
-        described=coloring_words(parts, pattern),
-        pattern=pattern,
-        colors=tuple(part.color_hex for part in parts),
-        eye=trait.name in EYE_TRAIT_NAMES,
-    )
+    return look_of(trait, parts, rows[-1].pattern)
 
 
 def set_natural_coloring(
@@ -220,19 +242,17 @@ def set_natural_coloring(
 ) -> None:
     """Replace the natural colors of ``value`` (#5611).
 
-    ``colors`` is each color with the player's description of it, the base first. An
-    empty list leaves a plain pick: no rows and no pattern. The caller has already put
-    the value on the right option (the listed color, or the composite option for a
-    pattern); this writes only the pattern and the rows.
+    ``colors`` is each color with the player's description of it, the base first, and
+    ``pattern`` is where a second color sits. An empty list leaves a plain pick: no
+    rows. A second color given with no pattern is not written. The caller has already
+    put the value on the right option (the listed color, or the composite option for a
+    pattern); this writes only the rows.
     """
-    pattern = pattern if len(colors) > 1 else ""
+    kept = colors[:2] if pattern else colors[:1]
     with transaction.atomic():
         for row in list(value.natural_colors.all()):
             row.delete()
-        if value.pattern != pattern:
-            value.pattern = pattern
-            value.save(update_fields=["pattern"])
-        for order, (color, description) in enumerate(colors[:2]):
+        for order, (color, description) in enumerate(kept):
             NaturalColor.objects.create(
                 value=value,
                 sort_order=order,
@@ -240,4 +260,5 @@ def set_natural_coloring(
                 color_hex=color.color_hex,
                 shade=color.shade,
                 description=description.strip(),
+                pattern=pattern if order else "",
             )

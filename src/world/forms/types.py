@@ -16,7 +16,8 @@ if TYPE_CHECKING:
 class PresentedTrait:
     """One appearance trait as presented to a viewer.
 
-    ``normalized`` is the searchable bucket (the option's display value); ``descriptor``
+    ``normalized`` is the value in words: the option's display value, or the words of a
+    customized natural coloring ("Auburn, deep, with light blonde streaks"); ``descriptor``
     is the active persona's free-text flavor (empty when none); ``display`` is what
     prose shows: the normalized value, then the descriptor in brackets when there is one
     (``described_value``).

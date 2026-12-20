@@ -3,19 +3,24 @@
  *
  * The page does no color work of its own: every change sends the feature's whole
  * coloring, and the server names each color and answers with the words. So a save is
- * the only way the page learns what a color is called, and two rules keep that honest:
+ * the only way the page learns what a color is called, and these rules keep that honest:
  *
  * - One save at a time for a feature. A change made while a save is out waits, and
  *   only the newest waiting change is sent (dragging the color wheel sends the color
  *   it stops on, not every color it passed). Two saves in flight could land on the
  *   server in either order.
  * - A change made while a save is out is built on the coloring that save asked for,
- *   never on the older one the page still shows. `current` is that coloring.
- * - A coloring is sent only once no save of the draft itself is out. Pressing a swatch
- *   saves the draft, and that save's answer replaces the draft the page holds. Sent
- *   beside it, a coloring could be answered first and then undone on the page by an
- *   answer made before it existed. A draft save that starts while a coloring is out
- *   can do the same, so the draft is read again once that save has answered.
+ *   never on the older one the page still shows. `asked` is that coloring.
+ * - A save that was accepted while a newer change waited is not drawn, because the
+ *   newer answer replaces it. If the newer change is then refused, the accepted one is
+ *   what the server holds, so it is drawn after all.
+ * - A coloring and a save of the draft itself are never out together. Pressing a
+ *   swatch saves the draft, and that save's answer replaces the draft the page holds:
+ *   sent beside it, a coloring could be answered first and then undone on the page by
+ *   an answer made before it existed. So a coloring waits for draft saves, and it runs
+ *   under `COLORING_SAVE_MUTATION_KEY` so that the stage can make a pick wait for it
+ *   (`savesAnswered`): a coloring can move the pick, and a pick sent from the older
+ *   draft would move it back.
  *
  * The answer is written into the draft the page holds: the feature's row, and the pick
  * in `draft_data.form_traits`, which a color off the wheel can move to another option.
@@ -28,6 +33,27 @@ import type { DraftColoringWrite } from './api';
 import { DRAFT_UPDATE_MUTATION_KEY, characterCreationKeys } from './queries';
 import type { CharacterDraft, DraftColoring } from './types';
 
+/** Every coloring save runs under this key, so other saves can tell one is out. */
+export const COLORING_SAVE_MUTATION_KEY = ['character-creation', 'save-coloring'] as const;
+
+type SaveKey = readonly string[];
+
+/** Whether a save under `key` is out. */
+export const savesOut = (queryClient: QueryClient, key: SaveKey) =>
+  queryClient.isMutating({ mutationKey: key }) > 0;
+
+/** Resolves once no save under `key` is out. */
+export function savesAnswered(queryClient: QueryClient, key: SaveKey): Promise<void> {
+  if (!savesOut(queryClient, key)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = queryClient.getMutationCache().subscribe(() => {
+      if (savesOut(queryClient, key)) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
 interface ColoringSave {
   /** Send a coloring. Returns at once; the draft changes when the server answers. */
   save: (write: DraftColoringWrite) => void;
@@ -35,21 +61,6 @@ interface ColoringSave {
   asked: DraftColoringWrite | null;
   /** Why the last save was refused, null after one that was accepted. */
   refused: string | null;
-}
-
-const draftSavesOut = (queryClient: QueryClient) =>
-  queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) > 0;
-
-/** Resolves once no save of the draft itself is out. */
-function draftSavesAnswered(queryClient: QueryClient): Promise<void> {
-  if (!draftSavesOut(queryClient)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const stop = queryClient.getMutationCache().subscribe(() => {
-      if (draftSavesOut(queryClient)) return;
-      stop();
-      resolve();
-    });
-  });
 }
 
 export function useColoringSave(draftId: number): ColoringSave {
@@ -93,27 +104,36 @@ export function useColoringSave(draftId: number): ColoringSave {
   const run = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    // Accepted by the server and not drawn, because a newer change was waiting.
+    let undrawn: DraftColoring | null = null;
     while (waiting.current) {
-      if (draftSavesOut(queryClient)) await draftSavesAnswered(queryClient);
+      if (savesOut(queryClient, DRAFT_UPDATE_MUTATION_KEY)) {
+        await savesAnswered(queryClient, DRAFT_UPDATE_MUTATION_KEY);
+      }
       // The newest change, which may have arrived during that wait.
       const write = waiting.current;
       if (!write) break;
       waiting.current = null;
       try {
-        const row = await saveDraftColoring(write);
-        // A newer change is waiting: its answer is the one to show.
+        undrawn = await queryClient
+          .getMutationCache()
+          .build(queryClient, {
+            mutationKey: COLORING_SAVE_MUTATION_KEY,
+            mutationFn: () => saveDraftColoring(write),
+          })
+          .execute(undefined);
         if (!waiting.current) {
-          apply(row);
+          apply(undrawn);
+          undrawn = null;
           if (mounted.current) setRefused(null);
-          if (draftSavesOut(queryClient)) {
-            void draftSavesAnswered(queryClient).then(() =>
-              queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() })
-            );
-          }
         }
       } catch (error) {
-        if (!waiting.current && mounted.current) {
-          setRefused(error instanceof Error ? error.message : 'That color did not save.');
+        if (!waiting.current) {
+          if (undrawn) apply(undrawn);
+          undrawn = null;
+          if (mounted.current) {
+            setRefused(error instanceof Error ? error.message : 'That color did not save.');
+          }
         }
       }
     }
@@ -125,6 +145,7 @@ export function useColoringSave(draftId: number): ColoringSave {
     (write: DraftColoringWrite) => {
       waiting.current = write;
       setAsked(write);
+      setRefused(null);
       void run();
     },
     [run]

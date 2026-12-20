@@ -16,6 +16,7 @@ from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
 from world.forms.constants import (
     COLOR_DESCRIPTION_MAX_LENGTH,
+    HEX_COLOR_PATTERN,
     AlternateSelfRevertKind,
     ColorPattern,
     ColorShade,
@@ -456,18 +457,6 @@ class CharacterFormValue(PopsParentRowsMixin, SharedMemoryModel):
         help_text=(
             "The original/natural value — the 'reset to natural' target. Set at "
             "creation; cosmetic edits change ``option`` but never this."
-        ),
-    )
-    pattern = models.CharField(
-        max_length=20,
-        choices=ColorPattern.choices,
-        blank=True,
-        default="",
-        db_default="",
-        help_text=(
-            "Where the second natural color sits (#5611): streaks, tips, a ring, or an "
-            "eye each. Blank for a feature of one color. The colors themselves are the "
-            "value's natural color rows."
         ),
     )
 
@@ -1103,9 +1092,11 @@ class NaturalColor(PopsParentRowsMixin, SharedMemoryModel):
     natural coloring back.
 
     A feature of one color with an exact shade has one row. A feature with a pattern
-    (``CharacterFormValue.pattern``) has two: ``sort_order`` 0 is the base and 1 is the
-    second color, and the value then sits on its trait's ``composite_option``. A plain
-    pick has no row. ``option`` is the listed color the row is named for, or the trait's
+    has two: ``sort_order`` 0 is the base and 1 is the second color, whose ``pattern``
+    says where it sits, and the value then sits on its trait's ``composite_option``. A
+    plain pick has no row. So a feature has a pattern exactly when it has a second row,
+    and the constraints below allow nothing else. ``option`` is the listed color the
+    row is named for, or the trait's
     ``unnatural_option`` for a color the species does not normally have, which is then
     named by its color band (``world.forms.colors.band_of``) and reads "Uncanny" to
     players.
@@ -1134,7 +1125,7 @@ class NaturalColor(PopsParentRowsMixin, SharedMemoryModel):
     color_hex = models.CharField(
         max_length=7,
         blank=True,
-        validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Enter a color as #rrggbb.")],
+        validators=[RegexValidator(HEX_COLOR_PATTERN, "Enter a color as #rrggbb.")],
         help_text="The exact color, as #rrggbb. Blank is the option's own color.",
     )
     shade = models.CharField(
@@ -1149,6 +1140,16 @@ class NaturalColor(PopsParentRowsMixin, SharedMemoryModel):
         blank=True,
         help_text="The player's own words for an uncanny color ('sea-glass').",
     )
+    pattern = models.CharField(
+        max_length=20,
+        choices=ColorPattern.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "Where this second color sits: streaks, tips, a ring, an eye each. Blank on "
+            "the base color."
+        ),
+    )
 
     class Meta:
         ordering = ["sort_order", "pk"]
@@ -1157,6 +1158,14 @@ class NaturalColor(PopsParentRowsMixin, SharedMemoryModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["value", "sort_order"], name="naturalcolor_one_per_place"
+            ),
+            models.CheckConstraint(
+                # The base color, or a second color with the place it sits.
+                condition=(
+                    models.Q(sort_order=0, pattern="")
+                    | (models.Q(sort_order=1) & ~models.Q(pattern=""))
+                ),
+                name="naturalcolor_base_or_placed_second",
             ),
         ]
 

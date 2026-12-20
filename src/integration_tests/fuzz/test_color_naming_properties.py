@@ -26,7 +26,8 @@ from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from core.testing import flush_test_caches
-from world.forms.colors import COLOR_BANDS, band_of
+from world.forms.colors import band_of
+from world.forms.constants import ColorBand
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import TraitType
 from world.forms.services.coloring import (
@@ -118,12 +119,30 @@ class ColorNamingProperties(HypothesisTestCase):
             self.assertFalse(close)
             self.assertTrue(uncanny_allowed)
             self.assertTrue(part.uncanny)
-            self.assertIn(part.name, COLOR_BANDS)
-            self.assertEqual(part.name, band_of(color))
+            self.assertIn(part.name, ColorBand.values)
         # The exact color is kept, or it is the listed color itself.
         self.assertEqual(part.color_hex, color)
 
-    @settings(max_examples=200, deadline=None)
-    @given(color=colors)
-    def test_every_color_falls_in_one_of_the_sixteen_bands(self, color: str) -> None:
-        self.assertIn(band_of(color), COLOR_BANDS)
+    @settings(max_examples=300, deadline=None)
+    @given(strong=st.integers(110, 255), weak=st.tuples(st.integers(0, 127), st.integers(0, 127)))
+    @example(strong=255, weak=(0, 0))
+    def test_a_color_word_matches_the_color(self, strong: int, weak: tuple[int, int]) -> None:
+        """A color one channel clearly leads is never named for another channel's color.
+
+        The oracle is the channels themselves, not hue arithmetic: with one channel at
+        least twice each of the others, a green-led color is Green, a blue-led one is Blue
+        or Violet, and a red-led one is none of Green, Teal or Blue.
+        """
+        first, second = (min(part, strong // 2) for part in weak)
+        green = f"#{first:02x}{strong:02x}{second:02x}"
+        blue = f"#{first:02x}{second:02x}{strong:02x}"
+        red = f"#{strong:02x}{first:02x}{second:02x}"
+        self.assertEqual(band_of(green), ColorBand.GREEN)
+        self.assertIn(band_of(blue), {ColorBand.BLUE, ColorBand.VIOLET})
+        self.assertNotIn(band_of(red), {ColorBand.GREEN, ColorBand.TEAL, ColorBand.BLUE})
+
+    @settings(max_examples=100, deadline=None)
+    @given(level=st.integers(0, 255))
+    def test_a_color_with_no_hue_is_black_gray_or_white(self, level: int) -> None:
+        gray = f"#{level:02x}{level:02x}{level:02x}"
+        self.assertIn(band_of(gray), {ColorBand.BLACK, ColorBand.GRAY, ColorBand.WHITE})

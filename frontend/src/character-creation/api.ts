@@ -349,7 +349,7 @@ export async function saveDraftColoring(data: DraftColoringWrite): Promise<Draft
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
     const refused = (body as { color?: string[] } | null)?.color?.[0];
-    throw new Error(refused ?? 'That color did not save. Try again.');
+    throw new Error(refused ?? 'That color did not save.');
   }
   return res.json();
 }

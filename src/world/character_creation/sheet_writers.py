@@ -191,13 +191,14 @@ def set_true_form_values(
             chosen[trait] = trait.composite_option
     with transaction.atomic():
         form = CharacterForm.objects.filter(character=sheet, form_type=FormType.TRUE).first()
+        written: dict[int, CharacterFormValue] = {}
         if form is None:
             form = create_true_form(sheet.character, chosen)
             before: dict[int, int] = {}
         else:
             before = dict(form.values.values_list("trait_id", "option_id"))
             for trait, option in chosen.items():
-                CharacterFormValue.objects.update_or_create(
+                written[trait.pk], _made = CharacterFormValue.objects.update_or_create(
                     form=form,
                     trait=trait,
                     defaults={"option": option, "natural_option": option},
@@ -207,7 +208,7 @@ def set_true_form_values(
             moved = trait.pk in before and before[trait.pk] != option.pk
             if coloring is None and not moved:
                 continue
-            value = CharacterFormValue.objects.get(form=form, trait=trait)
+            value = written.get(trait.pk) or CharacterFormValue.objects.get(form=form, trait=trait)
             if coloring is None:
                 set_natural_coloring(value, [])
             else:

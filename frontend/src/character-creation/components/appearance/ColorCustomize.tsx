@@ -14,7 +14,7 @@ import type { CSSProperties } from 'react';
 import { HelpWord } from '@/help/HelpWord';
 import { SwatchRow } from '../../folio';
 import type { ColorWrite, DraftColoringWrite } from '../../api';
-import { WHEEL_SWATCH, colorSwatches, colorWrite, currentColoring } from '../../coloring';
+import { HEX, WHEEL_SWATCH, colorSwatches, colorWrite, currentColoring } from '../../coloring';
 import type {
   DraftColoring,
   FormTrait,
@@ -22,17 +22,6 @@ import type {
   ShadeSwatch,
   ShownColor,
 } from '../../types';
-
-const SHADE_NAMES: Record<string, string> = {
-  pale: 'Pale',
-  light: 'Light',
-  '': 'As chosen',
-  deep: 'Deep',
-  dark: 'Dark',
-};
-
-// A color goes into a style and into the color input, so it is checked here too.
-const HEX = /^#[0-9a-fA-F]{6}$/;
 
 interface ColorControlsProps {
   /** Names the controls for a screen reader: "Hair color", "Streaks". */
@@ -44,20 +33,30 @@ interface ColorControlsProps {
   /** What a save that is out asked for this color. */
   asked?: ColorWrite | null;
   describeHint: string;
+  describeMax: number;
   onChange: (color: ColorWrite) => void;
 }
 
 /** One color's shades, the color wheel and, for an uncanny color, its description. */
-function ColorControls({ name, color, option, asked, describeHint, onChange }: ColorControlsProps) {
-  // The wheel's own color while its picker is open, and the words while they are typed:
-  // both are ahead of the server's answer, and both give way to it once the field is left.
-  const [wheel, setWheel] = useState<string | null>(null);
+function ColorControls({
+  name,
+  color,
+  option,
+  asked,
+  describeHint,
+  describeMax,
+  onChange,
+}: ColorControlsProps) {
+  // The words while they are typed are ahead of the server's answer, and give way to it
+  // once the field is left.
   const [typed, setTyped] = useState<string | null>(null);
 
+  // Every control builds on the save that is out when there is one, never on the older
+  // answer the page still shows: a change made in between would be sent back undone.
   const shades: ShadeSwatch[] = color?.shades ?? option?.shades ?? [];
   const pressedShade = asked?.shade ?? (color && !color.custom ? color.shade : '');
   const description = typed ?? asked?.description ?? color?.description ?? '';
-  const shown = color?.color_hex || option?.color_hex || '';
+  const shown = asked?.color_hex ?? (color?.color_hex || option?.color_hex || '');
   const onWheel = Boolean(asked ? asked.color_hex : color?.custom);
 
   const pickShade = (swatch: ShadeSwatch) => {
@@ -65,12 +64,12 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
       // A color off the wheel has no listed shades: a step lighter or darker is another
       // exact color, which the server names again.
       if (swatch.shade === '') return;
-      onChange({ color_hex: swatch.color_hex, description: color.description });
+      onChange({ color_hex: swatch.color_hex, description });
       return;
     }
     const optionId = color?.option ?? option?.id;
     if (optionId === undefined) return;
-    onChange({ option: optionId, shade: swatch.shade, description: color?.description ?? '' });
+    onChange({ option: optionId, shade: swatch.shade, description });
   };
 
   return (
@@ -81,15 +80,14 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
         </div>
         <div className="shade-row">
           {shades.map((swatch) => {
-            const label = SHADE_NAMES[swatch.shade] ?? swatch.shade;
             return (
               <button
                 key={swatch.shade}
                 type="button"
                 className="swatch small"
                 aria-pressed={!onWheel && pressedShade === swatch.shade}
-                aria-label={`${name}: ${label}`}
-                title={label}
+                aria-label={`${name}: ${swatch.label}`}
+                title={swatch.label}
                 style={
                   HEX.test(swatch.color_hex)
                     ? ({ '--swatch': swatch.color_hex } as CSSProperties)
@@ -100,15 +98,14 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
             );
           })}
           <label className={onWheel ? 'color-wheel on' : 'color-wheel'} title="Any color">
+            {/* The input shows the color asked for, then the stored one: a refused color
+                does not stay on it. A color input cannot say it is pressed, so its name
+                says when the color came off it. */}
             <input
               type="color"
-              aria-label={`${name}: any color`}
-              value={wheel ?? (HEX.test(shown) ? shown : '#888888')}
-              onChange={(e) => {
-                setWheel(e.target.value);
-                onChange({ color_hex: e.target.value, description: color?.description ?? '' });
-              }}
-              onBlur={() => setWheel(null)}
+              aria-label={`${name}: any color${onWheel ? ', chosen' : ''}`}
+              value={HEX.test(shown) ? shown : '#888888'}
+              onChange={(e) => onChange({ color_hex: e.target.value, description })}
             />
           </label>
         </div>
@@ -121,12 +118,12 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
           <input
             type="text"
             aria-label={`${name}: describe it`}
-            maxLength={60}
+            maxLength={describeMax}
             value={description}
             placeholder={describeHint}
             onChange={(e) => {
               setTyped(e.target.value);
-              onChange({ ...colorWrite(color), description: e.target.value });
+              onChange({ ...(asked ?? colorWrite(color)), description: e.target.value });
             }}
             onBlur={() => setTyped(null)}
           />
@@ -145,7 +142,6 @@ interface ColorCustomizeProps {
   /** The draft's row for this feature, when it is about the pick the page shows. */
   row: DraftColoring | null;
   asked: DraftColoringWrite | null;
-  refused: string | null;
   onSave: (write: DraftColoringWrite) => void;
 }
 
@@ -155,7 +151,6 @@ export function ColorCustomize({
   chosen,
   row,
   asked,
-  refused,
   onSave,
 }: ColorCustomizeProps) {
   const current = currentColoring(trait, row, chosen?.id ?? null, asked);
@@ -167,11 +162,12 @@ export function ColorCustomize({
   const patterns = listed.length > 0 ? (trait.patterns ?? []) : [];
   const pattern = patterns.find((p) => p.value === current.pattern) ?? null;
   const hint = trait.describe_hint ?? '';
+  const describeMax = trait.describe_max_length ?? 60;
 
   // A new second color starts as the pale shade of the first color's own listed color.
   const firstSecond = (): ColorWrite => {
     const basis = listed.find((o) => o.id === (row?.base_color.option ?? chosen?.id));
-    return { option: (basis && !basis.uncanny ? basis : listed[0]).id, shade: 'pale' };
+    return { option: (basis ?? listed[0]).id, shade: 'pale' };
   };
 
   const setPattern = (value: string) => {
@@ -179,7 +175,11 @@ export function ColorCustomize({
       onSave({ trait: trait.id, base: current.base, pattern: '' });
       return;
     }
-    onSave({ ...current, pattern: value, second: current.second ?? firstSecond() });
+    // A pattern is two single colors. A feature picked as the mixed option itself
+    // ("Multihued") has none yet, so both start from the first listed color.
+    const single = current.base.color_hex || listed.some((o) => o.id === current.base.option);
+    const base = single ? current.base : { option: listed[0].id };
+    onSave({ ...current, base, pattern: value, second: current.second ?? firstSecond() });
   };
 
   const second = row?.second_color ?? null;
@@ -193,6 +193,7 @@ export function ColorCustomize({
         option={chosen}
         asked={asked?.base}
         describeHint={hint}
+        describeMax={describeMax}
         onChange={(base) => onSave({ ...current, base })}
       />
       {patterns.length > 0 && (
@@ -200,7 +201,11 @@ export function ColorCustomize({
           <span className="color-lab">
             <HelpWord>Pattern</HelpWord>
           </span>
-          <select value={current.pattern ?? ''} onChange={(e) => setPattern(e.target.value)}>
+          <select
+            aria-label={`${trait.display_name}: pattern`}
+            value={current.pattern ?? ''}
+            onChange={(e) => setPattern(e.target.value)}
+          >
             <option value="">{trait.plain_pattern}</option>
             {patterns.map((p) => (
               <option key={p.value} value={p.value}>
@@ -230,14 +235,10 @@ export function ColorCustomize({
             option={null}
             asked={asked?.second}
             describeHint={hint}
+            describeMax={describeMax}
             onChange={(next) => onSave({ ...current, second: next })}
           />
         </div>
-      )}
-      {refused && (
-        <p className="ledger-line" role="alert">
-          {refused}
-        </p>
       )}
     </div>
   );

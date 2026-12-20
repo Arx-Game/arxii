@@ -137,6 +137,7 @@ from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.constants import (
     COLOR_DESCRIBE_HINT_DEFAULT,
     COLOR_DESCRIBE_HINTS,
+    COLOR_DESCRIPTION_MAX_LENGTH,
     COLOR_PATTERNS_BY_TRAIT,
     EYE_TRAIT_NAMES,
 )
@@ -1638,6 +1639,7 @@ class FormOptionsView(APIView):
             "eye": trait.name in EYE_TRAIT_NAMES,
             # The example the "Describe it" box shows while it is empty.
             "describe_hint": COLOR_DESCRIBE_HINTS.get(trait.name, COLOR_DESCRIBE_HINT_DEFAULT),
+            "describe_max_length": COLOR_DESCRIPTION_MAX_LENGTH,
             "plain_pattern": plain,
             "patterns": [
                 {
@@ -1663,7 +1665,7 @@ class FormOptionsView(APIView):
             # The five shades the Customize panel offers for it (#5611); none for an
             # option with no single color.
             "shades": [
-                {"shade": swatch.shade, "color_hex": swatch.color_hex}
+                {"shade": swatch.shade, "label": swatch.label, "color_hex": swatch.color_hex}
                 for swatch in shade_swatches(opt.color_hex)
             ],
             # The option that stands for a color the species does not normally have.

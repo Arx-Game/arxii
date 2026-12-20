@@ -2704,9 +2704,15 @@ class DraftColoring(SharedMemoryModel):
                 fields=["draft", "trait"], name="draftcoloring_one_per_feature"
             ),
             models.CheckConstraint(
-                # A pattern has a second color, and only a pattern has one.
+                # A pattern has a second color, and only a pattern holds anything of one.
                 condition=(
-                    models.Q(pattern="", second_option__isnull=True)
+                    models.Q(
+                        pattern="",
+                        second_option__isnull=True,
+                        second_color_hex="",
+                        second_shade="",
+                        second_description="",
+                    )
                     | (~models.Q(pattern="") & models.Q(second_option__isnull=False))
                 ),
                 name="draftcoloring_second_color_with_pattern",

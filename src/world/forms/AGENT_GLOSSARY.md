@@ -59,13 +59,13 @@ otherworldly.
 
 **Natural coloring** (#5611):
 The hair, eye and skin colors a character was born with, as chosen in character
-creation: `CharacterFormValue.natural_option`, its `pattern`, and its `NaturalColor`
-rows (exact shade, second color, the player's description). A dye, wig or lens in play
+creation: `CharacterFormValue.natural_option` and its `NaturalColor` rows (exact
+shade, second color and where it sits, the player's description). A dye, wig or lens in play
 lays over it and never rewrites it.
 _Avoid_: base color (that is the first color of a pattern), true color.
 
 **Color band**:
-One of the sixteen fixed words (`world.forms.colors.COLOR_BANDS`: Teal, Violet, Pink and
+One of the sixteen fixed words (`world.forms.constants.ColorBand`: Teal, Violet, Pink and
 so on) that name an exact color which is close to no listed color. Worked out from the
 color; staff do not author it.
 _Avoid_: hue family, color family.
