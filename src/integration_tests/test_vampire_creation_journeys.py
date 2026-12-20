@@ -1,0 +1,194 @@
+"""Journeys: a player makes a vampire or a dhampir in character creation (#5612).
+
+A Peerage player picks Vampire. The draft asks for Life Before Undeath and has no
+default. A life the beginning does not allow (Cinderi) is refused, and Human is
+accepted. The hair colors offered are the Human ones, and a trait only the Vampire
+row lists (fangs) is offered too. The finished sheet reads "Human Vampire" and the
+character holds the Human gift and the Vampire gift.
+
+A dhampir claims a slot whose mother is a Human vampire. They are never asked for
+Life Before Undeath: it is read from the mother. The child finishes as a Human
+Dhampir with the Human colors. A dhampir claiming a slot with no vampire parent is
+refused on Lineage.
+
+The expected colors, names and gifts come from the authored rows below and the
+maintainer's rulings on the issue, not from the code under test.
+"""
+
+from __future__ import annotations
+
+from evennia_extensions.factories import AccountFactory
+from integration_tests.harness import JourneyCase
+from world.character_creation.services import finalize_character
+from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
+from world.character_sheets.models import Gender
+from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
+from world.forms.models import SpeciesFormTrait
+from world.magic.models import CharacterGift
+from world.roster.factories import KinspersonFactory, ParentageEdgeFactory
+from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
+
+
+class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self._flush_common_caches()
+        self.account = AccountFactory()
+        self._setup_finalization_base(self, prefix="Vj", height_min=700, height_max=800)
+        self.human = SpeciesFactory(name="Vj Human")
+        self.cinderi = SpeciesFactory(name="Vj Cinderi")
+        self.vampire = SpeciesFactory(name="Vj Vampire", is_layered=True)
+        self.dhampir = SpeciesFactory(name="Vj Dhampir", is_layered=True, base_from_parent=True)
+        self.beginnings.allowed_species.set([self.vampire, self.dhampir])
+        self.beginnings.allowed_base_species.set([self.human])
+
+        self.hair = FormTraitFactory(name="vj_hair_color", display_name="Hair color")
+        self.black = FormTraitOptionFactory(trait=self.hair, name="vj_black")
+        self.copper = FormTraitOptionFactory(trait=self.hair, name="vj_copper")
+        self.ash = FormTraitOptionFactory(trait=self.hair, name="vj_ash")
+        SpeciesFormTrait.objects.create(
+            species=self.human, trait=self.hair, is_available_in_cg=True
+        ).allowed_options.set([self.black, self.copper])
+        SpeciesFormTrait.objects.create(
+            species=self.cinderi, trait=self.hair, is_available_in_cg=True
+        ).allowed_options.set([self.ash])
+        # As on production: the Vampire row lists the trait with no colors, which
+        # alone would offer every color.
+        SpeciesFormTrait.objects.create(
+            species=self.vampire, trait=self.hair, is_available_in_cg=True
+        )
+        self.fangs = FormTraitFactory(name="vj_fangs", display_name="Fangs")
+        FormTraitOptionFactory(trait=self.fangs, name="vj_long")
+        SpeciesFormTrait.objects.create(
+            species=self.vampire, trait=self.fangs, is_available_in_cg=True
+        )
+
+        self.human_gift = SpeciesGiftGrantFactory(species=self.human).gift
+        self.vampire_gift = SpeciesGiftGrantFactory(species=self.vampire).gift
+        self.client = self.api(self.account)
+
+    def _url(self, draft) -> str:
+        return f"/api/character-creation/drafts/{draft.pk}/"
+
+    def _errors(self, draft) -> list[str]:
+        body = self.client.get(self._url(draft)).json()
+        return [message for messages in body["stage_errors"].values() for message in messages]
+
+    def _options(self, draft, species) -> dict[str, list[str]]:
+        response = self.client.get(
+            f"/api/character-creation/form-options/{species.pk}/", {"draft": draft.pk}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return {
+            row["trait"]["name"]: sorted(option["name"] for option in row["options"])
+            for row in response.json()["traits"]
+        }
+
+    def _sheet_species_name(self, sheet) -> str:
+        staff = self.api(AccountFactory(is_staff=True))
+        response = staff.get(f"/api/character-sheets/{sheet.pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.data["identity"]["species"]["name"]
+
+    def test_a_vampire_picks_a_life_before_undeath_and_carries_both_species(self) -> None:
+        draft = self._create_base_draft(first_name="Ysolde")
+        picked = self.client.patch(
+            self._url(draft), {"selected_species_id": self.vampire.pk}, format="json"
+        )
+        self.assertEqual(picked.status_code, 200, picked.content)
+        self.assertIsNone(picked.json()["selected_base_species"])
+        self.assertIn("Choose your Life Before Undeath", self._errors(draft))
+
+        refused = self.client.patch(
+            self._url(draft), {"selected_base_species_id": self.cinderi.pk}, format="json"
+        )
+        self.assertEqual(refused.status_code, 400, refused.content)
+
+        human = self.client.patch(
+            self._url(draft), {"selected_base_species_id": self.human.pk}, format="json"
+        )
+        self.assertEqual(human.status_code, 200, human.content)
+        self.assertEqual(human.json()["selected_base_species"]["name"], "Vj Human")
+        self.assertNotIn("Choose your Life Before Undeath", self._errors(draft))
+
+        self.assertEqual(
+            self._options(draft, self.vampire),
+            {"vj_hair_color": ["vj_black", "vj_copper"], "vj_fangs": ["vj_long"]},
+        )
+
+        draft.refresh_from_db()
+        character = finalize_character(draft, add_to_roster=True)
+        sheet = character.sheet_data
+        self.assertEqual((sheet.species, sheet.base_species), (self.vampire, self.human))
+        self.assertEqual(self._sheet_species_name(sheet), "Vj Human Vj Vampire")
+        gifts = set(CharacterGift.objects.filter(character=sheet).values_list("gift", flat=True))
+        self.assertLessEqual({self.human_gift.pk, self.vampire_gift.pk}, gifts)
+
+    def _slot_with_mother(self, species, base=None):
+        female, _ = Gender.objects.get_or_create(key="female", defaults={"display_name": "Female"})
+        male, _ = Gender.objects.get_or_create(key="male", defaults={"display_name": "Male"})
+        mother = KinspersonFactory(gender=female, species=species, base_species=base)
+        father = KinspersonFactory(gender=male, species=self.human)
+        slot = KinspersonFactory(name="Heir", is_appable=True)
+        ParentageEdgeFactory(child=slot, parent=mother)
+        ParentageEdgeFactory(child=slot, parent=father)
+        return slot
+
+    def test_a_dhampir_takes_the_vampire_mothers_life_and_is_never_asked(self) -> None:
+        draft = self._create_base_draft(first_name="Ilse")
+        picked = self.client.patch(
+            self._url(draft), {"selected_species_id": self.dhampir.pk}, format="json"
+        )
+        self.assertEqual(picked.status_code, 200, picked.content)
+        self.assertNotIn("Choose your Life Before Undeath", self._errors(draft))
+        self.assertTrue(
+            any("claim a slot with a vampire parent" in error for error in self._errors(draft))
+        )
+
+        draft.claimed_kin_slot = self._slot_with_mother(self.vampire, base=self.human)
+        draft.save(update_fields=["claimed_kin_slot"])
+        body = self.client.get(self._url(draft)).json()
+        self.assertEqual(body["selected_base_species"]["name"], "Vj Human")
+        lineage_errors = [m for ms in body["stage_errors"].values() for m in ms]
+        self.assertFalse([m for m in lineage_errors if "vampire" in m.lower()], lineage_errors)
+        self.assertEqual(
+            self._options(draft, self.dhampir)["vj_hair_color"], ["vj_black", "vj_copper"]
+        )
+
+        draft.refresh_from_db()
+        character = finalize_character(draft, add_to_roster=True)
+        sheet = character.sheet_data
+        self.assertEqual((sheet.species, sheet.base_species), (self.dhampir, self.human))
+        self.assertEqual(self._sheet_species_name(sheet), "Vj Human Vj Dhampir")
+
+    def test_a_dhampir_cannot_claim_a_slot_with_no_vampire_parent(self) -> None:
+        draft = self._create_base_draft(first_name="Ilse")
+        draft.selected_species = self.dhampir
+        draft.claimed_kin_slot = self._slot_with_mother(self.human)
+        draft.save(update_fields=["selected_species", "claimed_kin_slot"])
+        self.assertIn(
+            "This slot has no vampire mother or father, so a Vj Dhampir cannot claim it",
+            self._errors(draft),
+        )
+
+    def test_a_vampire_other_parent_is_named_with_their_life_and_passes_its_colors(self) -> None:
+        draft = self._create_base_draft(first_name="Maud", other_parent_name="Corvin")
+        named = self.client.patch(
+            self._url(draft), {"second_parent_species_id": self.vampire.pk}, format="json"
+        )
+        self.assertEqual(named.status_code, 200, named.content)
+        self.assertIn("Choose what the Vj Vampire parent was before", self._errors(draft))
+
+        based = self.client.patch(
+            self._url(draft), {"second_parent_base_species_id": self.cinderi.pk}, format="json"
+        )
+        self.assertEqual(based.status_code, 200, based.content)
+        self.assertNotIn("Choose what the Vj Vampire parent was before", self._errors(draft))
+        response = self.client.get(
+            f"/api/character-creation/form-options/{self.species.pk}/", {"draft": draft.pk}
+        )
+        groups = [
+            (group["source"], sorted(option["name"] for option in group["options"]))
+            for group in response.json()["inherited"]
+        ]
+        self.assertEqual(groups, [("Vj Cinderi Vj Vampire parent", ["vj_ash"])])

@@ -2267,6 +2267,17 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         base = obj.layered_base_species
         return SpeciesSerializer(base).data if base is not None else None
 
+    def validate_selected_base_species_id(self, value):
+        """Life Before Undeath must be one the beginning allows (#5612)."""
+        if value is None:
+            return value
+        beginnings = self._requested_or_current(Beginnings, "selected_beginnings")
+        if beginnings is not None and value not in beginnings.get_allowed_base_species():
+            # PLACEHOLDER: Apostate rewrite
+            msg = "This life is not open to the selected beginning."
+            raise serializers.ValidationError(msg)
+        return value
+
     def validate_selected_species(self, value):
         """Ensure species is valid for selected beginnings."""
         if value is None:
