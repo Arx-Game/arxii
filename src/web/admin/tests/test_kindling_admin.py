@@ -164,10 +164,10 @@ class KindlingAdminPagesTests(TestCase):
         # The demo's order: strengths, then the harm property, then Rally, then earned.
         positions = [
             page.index(text)
-            for text in ("What each strength gives", "Harm property", "A roll's result kindles at")
+            for text in ("What each strength gives", "Harm property", "result kindles at")
         ]
         self.assertEqual(positions, sorted(positions))
-        self.assertLess(page.index("A roll's result kindles at"), page.index("Earned per result"))
+        self.assertLess(page.index("result kindles at"), page.index("Earned per result"))
         self.assertLess(page.index("Earned per result"), page.index("Anima ritual earns"))
         self.assertIn("Recorded act days", page)
         data = form_data(response)
