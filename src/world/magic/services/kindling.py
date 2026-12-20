@@ -76,7 +76,7 @@ if TYPE_CHECKING:
     from world.checks.types import ExtraTraitTerm
     from world.combat.models import CombatEncounter
     from world.conditions.models import ConditionInstance
-    from world.magic.models import Technique
+    from world.magic.models import MoodDeclaration, Technique
     from world.magic.types.resonance_checks import GainBonus
     from world.missions.models import MissionInstance
     from world.scenes.models import Scene
@@ -341,14 +341,16 @@ def _feeling_instances(
     return [i for i in instances if i.effective_severity >= floor]
 
 
-def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) -> dict[int, str]:
-    """Instance id -> the line a player reads for a feeling condition she carries (#5614).
+def declarations_into(
+    sheet: CharacterSheet, instances: list[ConditionInstance]
+) -> dict[int, MoodDeclaration]:
+    """Instance id -> her latest ``MoodDeclaration`` into that condition instance (#5614).
 
-    Her word and her latest reason when a ``MoodDeclaration`` of hers for a word naming the
-    condition was written at or after the instance began (an older one belongs to a feeling
-    that ended with an earlier scene). Else the condition's name and the note its giver wrote
-    (``source_description``, a GM's). An instance with neither is left out. The declarations
-    are read in one query.
+    A declaration is "into" an instance when it is hers, its word names the instance's
+    condition, and it was written at or after the instance began (an older one belongs to a
+    feeling that ended with an earlier scene). An instance she never declared into, such as one
+    a GM laid, is left out. The declarations are read in one query. This is the one rule for
+    "this feeling is hers": the panel's reason line and letting go both read it.
     """
     from world.magic.models import MoodDeclaration  # noqa: PLC0415
 
@@ -359,7 +361,7 @@ def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) 
     latest: dict[int, list[MoodDeclaration]] = {}
     for declaration in declared:
         latest.setdefault(declaration.mood.condition_id, []).append(declaration)
-    reasons: dict[int, str] = {}
+    found: dict[int, MoodDeclaration] = {}
     for instance in instances:
         written = next(
             (
@@ -369,6 +371,22 @@ def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) 
             ),
             None,
         )
+        if written is not None:
+            found[instance.pk] = written
+    return found
+
+
+def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) -> dict[int, str]:
+    """Instance id -> the line a player reads for a feeling condition she carries (#5614).
+
+    Her word and her latest reason when she declared into the instance (``declarations_into``).
+    Else the condition's name and the note its giver wrote (``source_description``, a GM's). An
+    instance with neither is left out.
+    """
+    declared = declarations_into(sheet, instances)
+    reasons: dict[int, str] = {}
+    for instance in instances:
+        written = declared.get(instance.pk)
         if written is not None:
             reasons[instance.pk] = f"{written.mood.name}: {written.reason}"
         elif instance.source_description:
@@ -1882,6 +1900,7 @@ __all__ = [
     "act_label",
     "award_kindled_deeds",
     "award_scene_act",
+    "declarations_into",
     "get_kindling_config",
     "held_resonance_names",
     "holds_resonance",

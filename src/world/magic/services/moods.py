@@ -22,7 +22,7 @@ from actions.errors import (
     InputRefused,
     not_found_by_id,
 )
-from world.character_sheets.models import MoodOption
+from world.character_sheets.models import CharacterSheet, MoodOption
 from world.conditions.models import ConditionStage, ConditionTemplate
 from world.conditions.services import (
     apply_condition,
@@ -34,16 +34,29 @@ from world.covenants.perks.constants import Situation
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, fatigue_cost_for
 from world.magic.models import KindlingSituation, MoodDeclaration
-from world.magic.services.kindling import get_kindling_config
+from world.magic.services.kindling import declarations_into, get_kindling_config
 from world.magic.types.moods import MoodChoice, MoodDeclared, PendingMood
 
 if TYPE_CHECKING:
-    from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import ConditionInstance
 
 
 def _refused() -> InputRefused:
     """The engine's shared line for an act that cannot be done now."""
     return InputRefused(TARGET_UNAVAILABLE_MESSAGE)
+
+
+def _check_depth(reason: str, depth: int) -> None:
+    """The one rule for how deep a declaration may ask: at least 1, and above 1 needs a reason.
+
+    Both doors use it: the pose checks it before it posts (``pending_mood_from``) and
+    ``declare_mood`` checks it again, so the ``feel`` command refuses the same way.
+
+    Raises:
+        InputRefused: the shared "cannot be done now" line.
+    """
+    if depth < 1 or (depth > 1 and not reason):
+        raise _refused()
 
 
 def _levels_open(sheet: CharacterSheet, mood: MoodOption) -> tuple[int, int]:
@@ -98,25 +111,31 @@ def declare_mood(
     here refuses because she is tired.
 
     Raises:
-        InputRefused: no level fits under the cap, or none landed. Nothing is written or
+        InputRefused: the shared "cannot be done now" line: a depth below 1, a depth above 1
+            with no reason, no level fits under the cap, or none landed. Nothing is written or
             charged, and the word is not changed.
     """
     reason = reason.strip()
+    _check_depth(reason, depth)
     condition = mood.condition
     if not reason or condition is None:
+        carried, cap = _levels_open(sheet, mood)
         sheet.current_mood = mood
         sheet.save(update_fields=["current_mood"])
-        carried, _cap = _levels_open(sheet, mood)
-        return MoodDeclared(mood=mood, added=0, carried=carried, fatigue_charged=0)
+        return MoodDeclared(
+            mood=mood, added=0, carried=carried, cap=cap, fatigue_charged=0, fatigue_kind=""
+        )
 
+    # Lock her sheet row (by key, so the identity-mapped instance stays the one in use) before
+    # reading what she carries, so two requests at once cannot both pass the cap.
+    locked = CharacterSheet.objects.select_for_update().filter(pk=sheet.pk)
+    list(locked.values_list("pk", flat=True))
     carried, cap = _levels_open(sheet, mood)
     wanted = min(depth, cap - carried)
     landed = _lay_levels(sheet, condition, carried, wanted) if wanted > 0 else 0
     if landed <= 0:
         raise _refused()
 
-    sheet.current_mood = mood
-    sheet.save(update_fields=["current_mood"])
     base_cost = get_kindling_config().mood_fatigue_cost
     charged = sum(
         apply_fatigue(sheet, mood.fatigue_category, base_cost, EffortLevel.MEDIUM)
@@ -131,24 +150,42 @@ def declare_mood(
         depth_added=landed,
         scene=get_active_scene(sheet.character.location),
     )
-    return MoodDeclared(mood=mood, added=landed, carried=carried + landed, fatigue_charged=charged)
+    # The word is written last, so a failure above leaves the shared sheet as it was.
+    sheet.current_mood = mood
+    sheet.save(update_fields=["current_mood"])
+    return MoodDeclared(
+        mood=mood,
+        added=landed,
+        carried=carried + landed,
+        cap=cap,
+        fatigue_charged=charged,
+        fatigue_kind=mood.fatigue_category,
+    )
+
+
+def _declared_feelings(sheet: CharacterSheet) -> list[ConditionInstance]:
+    """The feeling conditions she carries that she declared into, for a word naming each."""
+    named = list(
+        get_active_conditions(sheet.character, include_suppressed=True)
+        .filter(condition__mood_options__isnull=False)
+        .distinct()
+    )
+    hers = declarations_into(sheet, named)
+    return [instance for instance in named if instance.pk in hers]
 
 
 @transaction.atomic
 def clear_moods(sheet: CharacterSheet) -> None:
-    """Let every feeling go: clear the word and remove each condition a mood option names.
+    """Let go of the feelings she declared, then clear the word.
 
-    Any condition some ``MoodOption`` names is hers to let go. Fatigue is not returned.
+    Only a feeling she declared into goes (``declarations_into``): one a GM laid on her stays,
+    and so does a feeling she carries from an earlier scene's declaration she never made again.
+    Fatigue is not returned. The word is cleared last, so a failure leaves it as it was.
     """
+    for instance in _declared_feelings(sheet):
+        remove_condition(sheet.character, instance.condition, include_suppressed=True)
     sheet.current_mood = None
     sheet.save(update_fields=["current_mood"])
-    carried = (
-        get_active_conditions(sheet.character, include_suppressed=True)
-        .filter(condition__mood_options__isnull=False)
-        .values_list("condition_id", flat=True)
-    )
-    for condition in ConditionTemplate.objects.filter(pk__in=set(carried)):
-        remove_condition(sheet.character, condition, include_suppressed=True)
 
 
 def pending_mood_from(sheet: CharacterSheet, params: Mapping[str, Any]) -> PendingMood | None:
@@ -172,13 +209,12 @@ def pending_mood_from(sheet: CharacterSheet, params: Mapping[str, Any]) -> Pendi
     try:
         pk = int(raw)
         depth = 1 if raw_depth in (None, "") else int(raw_depth)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise not_found_by_id(raw) from exc
     mood = MoodOption.objects.filter(pk=pk, is_active=True).select_related("condition").first()
     if mood is None:
         raise not_found_by_id(raw)
-    if depth < 1 or (depth > 1 and not reason):
-        raise _refused()
+    _check_depth(reason, depth)
     if reason and mood.condition is not None:
         carried, cap = _levels_open(sheet, mood)
         if cap - carried <= 0:

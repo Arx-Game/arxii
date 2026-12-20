@@ -89,7 +89,13 @@ class SetMoodAction(Action):
             return ActionResult(success=True, message="Your feelings settle.")
 
         try:
-            declare_mood(sheet, mood, reason=reason or "", depth=depth)
+            declared = declare_mood(sheet, mood, reason=reason or "", depth=depth)
         except InputRefused as refusal:
             return ActionResult(success=False, message=refusal.user_message)
-        return ActionResult(success=True, message=f"You feel {mood.name.lower()}.")
+        line = f"You feel {mood.name.lower()}."
+        if declared.added > 0:
+            line += (
+                f" Depth {declared.carried} of {declared.cap}."
+                f" {declared.fatigue_charged} {declared.fatigue_kind.lower()} fatigue."
+            )
+        return ActionResult(success=True, message=line)

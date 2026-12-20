@@ -19,14 +19,17 @@ class MoodDeclared:
     """What one declaration did.
 
     ``added`` is the levels that landed (0 for a plain word, or one with no reason),
-    ``carried`` the depth she carries of the word's condition afterwards (0 when it has none)
-    and ``fatigue_charged`` the total fatigue the levels cost her.
+    ``carried`` the depth she carries of the word's condition afterwards (0 when it has none),
+    ``cap`` the most it can reach (0 when it has none), ``fatigue_charged`` the total fatigue the
+    levels cost her and ``fatigue_kind`` the kind it was charged in (blank when none was).
     """
 
     mood: MoodOption
     added: int
     carried: int
+    cap: int
     fatigue_charged: int
+    fatigue_kind: str
 
 
 @dataclass(frozen=True)

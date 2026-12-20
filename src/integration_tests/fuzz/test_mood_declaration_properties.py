@@ -85,32 +85,38 @@ class DeclaredMoodAddsLevelsUpToTheCap(HypothesisTestCase):
         sheet = CharacterSheet.objects.get(pk=self.sheet_id)
         one_level = fatigue_cost_for(sheet, ActionCategory.MENTAL, LEVEL_COST, EffortLevel.MEDIUM)
         fatigue_before = self._fatigue(sheet)
+        # The expected depth is worked out here from the rule alone (the levels asked for, up to
+        # the cap), never read back from what the code under test wrote.
+        expected = 0
         for index, depth in run:
             mood = MoodOption.objects.get(pk=self.word_ids[index])
-            carried_before = self._carried(sheet)
             tired_before = self._fatigue(sheet)
             written_before = MoodDeclaration.objects.filter(character_sheet=sheet).count()
-            room = CAP - carried_before
-            if room <= 0:
+            if expected >= CAP:
                 with self.assertRaises(InputRefused) as refused:
                     declare_mood(sheet, mood, reason="It keeps coming back.", depth=depth)
                 self.assertEqual(refused.exception.user_message, TARGET_UNAVAILABLE_MESSAGE)
-                self.assertEqual(self._carried(sheet), carried_before)
+                self.assertEqual(self._carried(sheet), expected)
                 self.assertEqual(self._fatigue(sheet), tired_before)
                 self.assertEqual(
                     MoodDeclaration.objects.filter(character_sheet=sheet).count(), written_before
                 )
                 continue
+            added = min(depth, CAP - expected)
+            expected = min(CAP, expected + depth)
             declared = declare_mood(sheet, mood, reason="It keeps coming back.", depth=depth)
-            self.assertEqual(declared.added, min(depth, room))
-            self.assertEqual(declared.fatigue_charged, declared.added * one_level)
-            self.assertEqual(self._fatigue(sheet), tired_before + declared.added * one_level)
+            self.assertEqual(declared.added, added)
+            self.assertEqual(declared.carried, expected)
+            self.assertEqual(declared.fatigue_charged, added * one_level)
+            self.assertEqual(self._carried(sheet), expected)
+            self.assertEqual(self._fatigue(sheet), tired_before + added * one_level)
 
+        self.assertEqual(self._carried(sheet), expected)
+        self.assertEqual(self._fatigue(sheet) - fatigue_before, expected * one_level)
+        # A second check on the record: the rows add up to the same depth.
         recorded = sum(
             MoodDeclaration.objects.filter(character_sheet=sheet).values_list(
                 "depth_added", flat=True
             )
         )
-        self.assertEqual(self._carried(sheet), recorded)
-        self.assertLessEqual(self._carried(sheet), CAP)
-        self.assertEqual(self._fatigue(sheet) - fatigue_before, recorded * one_level)
+        self.assertEqual(recorded, expected)
