@@ -104,13 +104,11 @@ def resolve_exact_color(trait: FormTrait, color_hex: str, legal_ids: Collection[
     if not is_hex(color_hex):
         raise ColorNotAllowedError
     color = color_hex.lower()
+    gaps = [
+        (distance(color, option.color_hex), option.pk, option) for option in listed_colors(trait)
+    ]
     close = sorted(
-        (
-            (gap, option.pk, option)
-            for option in listed_colors(trait)
-            if (gap := distance(color, option.color_hex)) < CLOSE_DISTANCE
-        ),
-        key=lambda entry: entry[:2],
+        (entry for entry in gaps if entry[0] < CLOSE_DISTANCE), key=lambda entry: entry[:2]
     )
     allowed = [option for _gap, _pk, option in close if option.pk in legal_ids]
     if allowed:
@@ -250,7 +248,7 @@ def set_natural_coloring(
     """
     kept = colors[:2] if pattern else colors[:1]
     with transaction.atomic():
-        for row in list(value.natural_colors.all()):
+        for row in value.natural_colors.all():
             row.delete()
         for order, (color, description) in enumerate(kept):
             NaturalColor.objects.create(

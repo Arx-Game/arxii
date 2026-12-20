@@ -40,12 +40,20 @@ export function currentColoring(
   return selectedId === null ? null : { trait: trait.id, base: { option: selectedId } };
 }
 
-/** A row of swatches for a second color: the listed colors, and the wheel's when used. */
-export function colorSwatches(options: FormTraitOption[], color: ShownColor | null) {
+/**
+ * A row of swatches: the listed colors, and the wheel's when one is used. `ownIds` marks
+ * the colors outside the feature's ordinary list, which are drawn dashed.
+ */
+export function colorSwatches(
+  options: FormTraitOption[],
+  color: ShownColor | null,
+  ownIds?: Set<number>
+) {
   const listed = options.map((o) => ({
     value: o.id,
     label: o.display_name,
     hex: o.color_hex,
+    beyond: ownIds ? !ownIds.has(o.id) : false,
   }));
   if (!color?.custom) return listed;
   return [
@@ -58,4 +66,53 @@ export function colorSwatches(options: FormTraitOption[], color: ShownColor | nu
       fixed: true,
     },
   ];
+}
+
+/**
+ * The save a swatch press makes on a customized feature: its pattern and second color
+ * are kept, and the new color starts at its own shade with no description. Null when the
+ * press is a plain pick, or clears the feature.
+ */
+export function customizedPress(
+  trait: FormTrait,
+  row: DraftColoring | null,
+  selectedId: number | null,
+  asked: DraftColoringWrite | null,
+  optionId: number | null
+): DraftColoringWrite | null {
+  if (optionId === null) return null;
+  if (!row && !asked) return null;
+  const current = currentColoring(trait, row, selectedId, asked);
+  return current ? { ...current, base: { option: optionId } } : null;
+}
+
+/** What a color feature's name column reads, from its coloring row and its pick. */
+export function shownColoring(row: DraftColoring | null, chosen: FormTraitOption | null) {
+  if (!row) {
+    return {
+      words: chosen?.display_name ?? '',
+      pressedLabel: chosen?.display_name,
+      uncanny: Boolean(chosen?.uncanny),
+      customized: false,
+    };
+  }
+  const base = row.base_color;
+  return {
+    words: row.words,
+    // The name of the pressed swatch. The pointer or the focus on it shows the whole
+    // coloring, so a swatch that keeps the focus after a press never hides the words.
+    pressedLabel: base.custom ? wheelSwatchLabel(base) : chosen?.display_name,
+    uncanny: base.uncanny || Boolean(row.second_color?.uncanny),
+    customized: Boolean(row.pattern || base.custom || base.shade),
+  };
+}
+
+/** The swatch a color feature shows pressed: the save that is out, else what is stored. */
+export function pressedSwatch(
+  row: DraftColoring | null,
+  selectedId: number | null,
+  asked: DraftColoringWrite | null
+): number | null {
+  const stored = row?.base_color.custom ? WHEEL_SWATCH : selectedId;
+  return asked?.base.option ?? stored;
 }

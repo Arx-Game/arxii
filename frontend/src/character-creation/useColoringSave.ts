@@ -63,6 +63,31 @@ interface ColoringSave {
   refused: string | null;
 }
 
+/** One save's answer: the stored coloring, or why the server refused it. */
+interface Answer {
+  row: DraftColoring | null;
+  refusal: string | null;
+}
+
+/** Send one coloring under the key the draft's own save waits on. Never throws. */
+async function send(queryClient: QueryClient, write: DraftColoringWrite): Promise<Answer> {
+  try {
+    const row = await queryClient
+      .getMutationCache()
+      .build(queryClient, {
+        mutationKey: COLORING_SAVE_MUTATION_KEY,
+        mutationFn: () => saveDraftColoring(write),
+      })
+      .execute(undefined);
+    return { row, refusal: null };
+  } catch (error) {
+    return {
+      row: null,
+      refusal: error instanceof Error ? error.message : 'That color did not save.',
+    };
+  }
+}
+
 export function useColoringSave(draftId: number): ColoringSave {
   const queryClient = useQueryClient();
   const waiting = useRef<DraftColoringWrite | null>(null);
@@ -114,27 +139,14 @@ export function useColoringSave(draftId: number): ColoringSave {
       const write = waiting.current;
       if (!write) break;
       waiting.current = null;
-      try {
-        undrawn = await queryClient
-          .getMutationCache()
-          .build(queryClient, {
-            mutationKey: COLORING_SAVE_MUTATION_KEY,
-            mutationFn: () => saveDraftColoring(write),
-          })
-          .execute(undefined);
-        if (!waiting.current) {
-          apply(undrawn);
-          undrawn = null;
-          if (mounted.current) setRefused(null);
-        }
-      } catch (error) {
-        if (!waiting.current) {
-          if (undrawn) apply(undrawn);
-          undrawn = null;
-          if (mounted.current) {
-            setRefused(error instanceof Error ? error.message : 'That color did not save.');
-          }
-        }
+      const answer = await send(queryClient, write);
+      undrawn = answer.row ?? undrawn;
+      if (!waiting.current) {
+        // The last answer is the one drawn: the newest accepted coloring, and why this
+        // save was refused when it was.
+        if (undrawn) apply(undrawn);
+        undrawn = null;
+        if (mounted.current) setRefused(answer.refusal);
       }
     }
     busy.current = false;

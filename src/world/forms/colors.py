@@ -107,20 +107,35 @@ def distance(first: str, second: str) -> float:
     )
 
 
+def _red_band(lightness: float) -> str:
+    """A red hue by how light it is: Pink, Red or Auburn."""
+    if lightness > 0.72:  # noqa: PLR2004
+        return ColorBand.PINK
+    return ColorBand.AUBURN if lightness < 0.3 else ColorBand.RED  # noqa: PLR2004
+
+
+def _orange_band(saturation: float, lightness: float) -> str:
+    """An orange hue: Brown when dark and dull, else Blonde or Copper by lightness."""
+    if lightness < 0.42 and saturation < 0.6:  # noqa: PLR2004
+        return ColorBand.BROWN
+    return ColorBand.BLONDE if lightness > 0.72 else ColorBand.COPPER  # noqa: PLR2004
+
+
+def _yellow_band(lightness: float) -> str:
+    """A yellow hue by how light it is: Blonde, Amber or Hazel."""
+    if lightness < 0.36:  # noqa: PLR2004
+        return ColorBand.HAZEL
+    return ColorBand.BLONDE if lightness > 0.6 else ColorBand.AMBER  # noqa: PLR2004
+
+
 def _warm_band(hue: float, saturation: float, lightness: float) -> str | None:
     """The band of a red, orange or yellow hue; None for any other hue."""
     if hue < 12 or hue >= 345:  # noqa: PLR2004
-        if lightness > 0.72:  # noqa: PLR2004
-            return ColorBand.PINK
-        return ColorBand.AUBURN if lightness < 0.3 else ColorBand.RED  # noqa: PLR2004
+        return _red_band(lightness)
     if hue < 40:  # noqa: PLR2004
-        if lightness < 0.42 and saturation < 0.6:  # noqa: PLR2004
-            return ColorBand.BROWN
-        return ColorBand.BLONDE if lightness > 0.72 else ColorBand.COPPER  # noqa: PLR2004
+        return _orange_band(saturation, lightness)
     if hue < 62:  # noqa: PLR2004
-        if lightness < 0.36:  # noqa: PLR2004
-            return ColorBand.HAZEL
-        return ColorBand.BLONDE if lightness > 0.6 else ColorBand.AMBER  # noqa: PLR2004
+        return _yellow_band(lightness)
     return None
 
 
