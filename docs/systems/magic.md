@@ -3344,7 +3344,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   was inward and silent and did nothing; now a word with a reason lays a hidden condition on her, and
   the `OWN_FEELING` situation reads that condition (below). A reach or a mark kindles nothing: a reach
   says what a pose shows the room and earns, and a kindling follows from what her character feels about
-  the situation (owner ruling, 2026-12-21).
+  the situation (owner ruling, 2026-12-20).
   - **What a player does.** On the web, the pose composer's Feeling row: a word, "Why" and "Add" (the levels to add, 1 by
     default). On telnet, `feel <word>` (the word only), `feel <word> because <reason>` and
     `feel <word> depth <depth> because <reason>`; a word may have a space in it. Bare `feel` lets every

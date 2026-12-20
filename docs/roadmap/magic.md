@@ -2006,9 +2006,9 @@ a roll at long odds, and her player says the rest with a declared mood (the entr
   (`ARollAtLongOddsKindlesTheResonanceItReaches`);
   `src/integration_tests/fuzz/test_moment_kindling_properties.py`.
 
-## A declared mood kindles a resonance in any scene (#5614, ADR-5614, BUILT 2026-12-21)
+## A declared mood kindles a resonance in any scene (#5614, ADR-5614, BUILT 2026-12-20)
 
-The game cannot read most Primal moments, so on 2026-12-21 the owner ruled that her player says what her
+The game cannot read most Primal moments, so on 2026-12-20 the owner ruled that her player says what her
 character feels and why, and that this kindles the resonance that feeling belongs to. A reach says what a
 pose shows the room and earns; a kindling follows from what the character feels about the situation. The
 first design of this issue made a reach or a mark kindle; that was removed before it shipped.
