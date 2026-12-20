@@ -3312,8 +3312,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   #5614 only a Rally or a GM was stored. Now a third source is, and ADR-5124 and ADR-3771-C say so.
 - **A player's moment (#5614, ADR-5614) [BUILT & WIRED].** The owner named the Primal moments (daring,
   victory, joy, discovery, fury, determination, devotion, spectacle) and ruled that the player's say-so
-  kindles for now. Two things write a `MOMENT` row, both through `kindle_moment(sheet, resonance, *,
-  strength, named)` in `services/kindling.py`, the one writer. It finds where the row lives: the active
+  kindles for now. Two things write a `MOMENT` row, both through `kindle_moments(sheet, strengths, *,
+  named)` in `services/kindling.py`, the one writer, which reads the scope and the rows already there
+  once for all the resonances it is given. It finds where the row lives: the active
   scene of her location (`get_active_scene`), else her open fight; with neither, or with no
   `KindledStrengthTier` written, it writes nothing. It keeps one row for each character, resonance and
   scope, makes it at the larger of the lowest written rank and the strength it was given, and only ever

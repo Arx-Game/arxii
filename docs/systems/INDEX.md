@@ -210,7 +210,7 @@
   `mission_theme` and `enemies_only`. #5614 adds one more, `ROLL_AT_LONG_ODDS` ("A roll at long odds": kindling
   only, required `threshold_percent`, read as each roll lands rather than by an evaluator). Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
-  writes of a player's moment (#5614, ADR-5614): `kindle_moment` (the one writer), `kindle_named_moment`,
+  writes of a player's moment (#5614, ADR-5614): `kindle_moments` (the one writer), `kindle_named_moment`,
   `kindle_long_odds`, called by `record_pending_reach` and `record_pending_mark` (a pose's Reach or
   Mark for a Primal resonance in her aura kindles it for the scene) and by the `perform_check` hook
   `_kindle_long_odds`; `Resonance.cached_long_odds_rows`;

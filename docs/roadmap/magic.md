@@ -1997,7 +1997,7 @@ scene and adds no new picker. Built as one PR:
   the Rally table's strength for the result. The reason line is the row's `reason_text`, or "A roll at long
   odds" when blank.
 - **Rules.** One stored row of source `MOMENT` for each character, resonance and scene (or fight), made
-  by `kindle_moment`, raised and never lowered. A reach and a long-odds read are one source, so the
+  by `kindle_moments`, raised and never lowered. A reach and a long-odds read are one source, so the
   stronger counts, and it adds to every other kind of source. With no scene and no fight nothing is
   written. Nothing limits how often a player reaches.
 - **Schema.** The `MOMENT` choice on `Kindling.source`. No migration and no new table: the strength by

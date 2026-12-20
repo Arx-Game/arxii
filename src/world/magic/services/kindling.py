@@ -29,7 +29,7 @@ this act feed it"; the finders read it where the spec's "act that earns it" colu
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
@@ -1387,60 +1387,72 @@ def _active_encounter_id(sheet: CharacterSheet) -> int | None:
     )
 
 
-def kindle_moment(
+def kindle_moments(
     sheet: CharacterSheet,
-    resonance: Resonance,
+    strengths: Mapping[Resonance, int | None],
     *,
-    strength: int | None,
     named: bool,
-) -> Kindling | None:
-    """Kindle ``resonance`` on the character as a moment (#5614): the one writer of the row.
+) -> list[Kindling]:
+    """Kindle each resonance on the character as a moment (#5614): the one writer of the rows.
 
-    The kindling lives where the character is: the active scene of her location, else her
-    open fight. With neither, or with no strength tier written at all, nothing is written and
-    None comes back. One row of source ``MOMENT`` is kept per character, resonance and scope.
-    It is made at the larger of the lowest written rank and ``strength``, and a later call
-    raises it when ``strength`` is higher and never lowers it. ``named`` says the player named
-    the moment herself: it sets ``kindled_by`` to her own sheet, and no call clears it.
+    ``strengths`` gives each resonance the strength asked for, or None for the lowest. The
+    kindlings live where the character is: the active scene of her location, else her open
+    fight. With neither, or with no strength tier written at all, nothing is written and the
+    list is empty. One row of source ``MOMENT`` is kept per character, resonance and scope. It
+    is made at the larger of the lowest written rank and the strength asked for, and a later
+    call raises it when that strength is higher and never lowers it. ``named`` says the player
+    named the moment herself: it sets ``kindled_by`` to her own sheet, and no call clears it.
+
+    The scope and the rows already there are read once, whatever the number of resonances.
     """
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
+    if not strengths:
+        return []
     lowest = KindledStrengthTier.objects.order_by("rank").values_list("rank", flat=True).first()
     if lowest is None:
-        return None
+        return []
     character = sheet.character
     scene = get_active_scene(character.location) if character is not None else None
     encounter_id = None if scene is not None else _active_encounter_id(sheet)
     if scene is None and encounter_id is None:
-        return None
-    wanted = max(lowest, strength or lowest)
-    existing = Kindling.objects.filter(
-        character_sheet=sheet,
-        resonance=resonance,
-        source=KindlingSource.MOMENT,
-        scene=scene,
-        encounter_id=encounter_id,
-    ).first()
-    if existing is None:
-        return Kindling.objects.create(
+        return []
+    existing = {
+        row.resonance_id: row
+        for row in Kindling.objects.filter(
             character_sheet=sheet,
-            resonance=resonance,
-            strength=wanted,
+            resonance__in=list(strengths),
             source=KindlingSource.MOMENT,
             scene=scene,
             encounter_id=encounter_id,
-            kindled_by=sheet if named else None,
         )
-    changed = []
-    if wanted > existing.strength:
-        existing.strength = wanted
-        changed.append("strength")
-    if named and existing.kindled_by_id is None:
-        existing.kindled_by = sheet
-        changed.append("kindled_by")
-    if changed:
-        existing.save(update_fields=changed)
-    return existing
+    }
+    kindled: list[Kindling] = []
+    for resonance, strength in strengths.items():
+        wanted = max(lowest, strength or lowest)
+        row = existing.get(resonance.pk)
+        if row is None:
+            row = Kindling.objects.create(
+                character_sheet=sheet,
+                resonance=resonance,
+                strength=wanted,
+                source=KindlingSource.MOMENT,
+                scene=scene,
+                encounter_id=encounter_id,
+                kindled_by=sheet if named else None,
+            )
+        else:
+            changed = []
+            if wanted > row.strength:
+                row.strength = wanted
+                changed.append("strength")
+            if named and row.kindled_by_id is None:
+                row.kindled_by = sheet
+                changed.append("kindled_by")
+            if changed:
+                row.save(update_fields=changed)
+        kindled.append(row)
+    return kindled
 
 
 def _moment_table_strength(outcome: CheckOutcome | None) -> int | None:
@@ -1466,7 +1478,8 @@ def kindle_named_moment(
     result, which can raise it to the ``RallyKindlingStrength`` row for that result. A result
     with no row leaves it where it is. Returns None when nothing was kindled.
     """
-    return kindle_moment(sheet, resonance, strength=_moment_table_strength(outcome), named=True)
+    rows = kindle_moments(sheet, {resonance: _moment_table_strength(outcome)}, named=True)
+    return rows[0] if rows else None
 
 
 def kindle_reached_moment(
@@ -1494,27 +1507,27 @@ def kindle_long_odds(
     aura, the active long-odds rows that reach it and whose ``threshold_percent`` is at or
     above the chance count. When any do, the resonance is kindled at the higher of the
     strongest such row's ``strength`` and what the result gives in the Rally table. A named
-    moment's ``kindled_by`` is never cleared. No query runs for a resonance no row reaches.
+    moment's ``kindled_by`` is never cleared. No query runs when no row reaches any resonance,
+    and the reads do not grow with the number of resonances reached.
     """
-    table_strength: int | None = None
-    table_read = False
-    kindled: list[Kindling] = []
+    reached: dict[Resonance, int] = {}
     for held in sheet.cached_resonances:
         resonance = held.resonance
-        reached = [
-            row
+        strengths = [
+            row.strength or 0
             for row in resonance.cached_long_odds_rows
             if row.threshold_percent is not None and row.threshold_percent >= chance_percent
         ]
-        if not reached:
-            continue
-        if not table_read:
-            table_strength, table_read = _moment_table_strength(outcome), True
-        strength = max([row.strength or 0 for row in reached] + [table_strength or 0])
-        row = kindle_moment(sheet, resonance, strength=strength, named=False)
-        if row is not None:
-            kindled.append(row)
-    return kindled
+        if strengths:
+            reached[resonance] = max(strengths)
+    if not reached:
+        return []
+    table_strength = _moment_table_strength(outcome) or 0
+    return kindle_moments(
+        sheet,
+        {resonance: max(strength, table_strength) for resonance, strength in reached.items()},
+        named=False,
+    )
 
 
 # --- Earning: a deed on a kindling situation --------------------------------------------

@@ -2420,7 +2420,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   kindled, never a strength; a Rally writes one `Kindling` at `RallyKindlingStrength(outcome)`, even when
   the resonance is already kindled, and takes only the social action, `CombatRoundAction.rally_target`).
   GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. A player's moment (#5614, ADR-5614):
-  `kindle_moment(sheet, resonance, *, strength, named)` is the one writer of a `MOMENT` row (scene of her
+  `kindle_moments(sheet, strengths, *, named)` is the one writer of `MOMENT` rows (scene of her
   location, else her open fight, else nothing; one row per character, resonance and scope; made at the
   lowest written rank, raised and never lowered; `named` sets `kindled_by` and nothing clears it).
   `kindle_named_moment(sheet, resonance, outcome=None)` reads `RallyKindlingStrength` for the result (no
