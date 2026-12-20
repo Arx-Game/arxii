@@ -40,8 +40,10 @@ from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_earning_kindled_deeds_journeys import _Gate
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.services import perform_check
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.consent.factories import SocialConsentCategoryFactory
+from world.covenants.perks.constants import Situation
 from world.fatigue.services import get_fatigue_capacity, get_or_create_fatigue_pool
 from world.fatigue.tests import setup_stat
 from world.gm.constants import GMLevel, GMPromptStatus
@@ -54,6 +56,9 @@ from world.magic.factories import (
     DramaticMomentTypeFactory,
     KindledDeedAwardFactory,
     KindledStrengthTierFactory,
+    KindlingConfigFactory,
+    KindlingSituationFactory,
+    MomentKindlingStrengthFactory,
     PoseResonanceReachFactory,
     RecordedActFactory,
     ResonanceFactory,
@@ -93,13 +98,14 @@ from world.scenes.factories import (
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction, Persona
 from world.traits.factories import CheckSystemSetupFactory
-from world.traits.models import TraitCategory
+from world.traits.models import ResultChart, TraitCategory
 from world.traits.services import ensure_canonical_check_outcome
 
 SUBMIT_POSE = "/api/interactions/submit-pose/"
 JOURNAL_ENTRIES = "/api/journals/entries/"
 POSE_ENDORSEMENTS = "/api/magic/pose-endorsements/"
 RECORDED_ACTS = "/api/magic/recorded-acts/"
+KINDLED = "/api/magic/kindled-resonances/"
 GRANTS = "/api/magic/resonance-grants/"
 ONE_PLAYER_TIRED = "Daven marked Cruelty on what they did to you. You are wearier."
 PICK_ON_THE_BELL = "sets the cracked bell back on its hook and does not look at the empty pew."
@@ -1203,3 +1209,116 @@ class StaffSeeWhatMarksNeedBeforeTheyWork(JourneyCase):
         weightless.save()
 
         self.assertNotIn("Gain fatigue is 0 for affinity(ies)", self.page())
+
+
+class APoseThatReachesForHerPrimalResonanceKindlesIt(_Attested):
+    """The "Reaching for" row of a pose also kindles a Primal resonance in her aura (#5614).
+
+    Daven holds Fury and Grief is not in his aura; Fury and Grief are Primal, Mercy is Celestial
+    and he holds it. A reach kindles at the lowest strength (Faint). A pose that points at a
+    Success kindles at the strength the moment table gives a Success (Strong) and a later,
+    weaker reach never lowers it.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        KindlingConfigFactory()
+        self.strong = KindledStrengthTierFactory(rank=2, name="Strong", earn_percent=100)
+        MomentKindlingStrengthFactory(outcome_tier=self.success, strength=2)
+        for resonance in (self.fury, self.mercy):
+            CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=resonance)
+        flush_cache()
+
+    def kindled(self, character) -> dict[str, dict]:
+        """The kindled panel as ``character``'s own player reads it, by resonance name, only
+        for the resonances that are kindled."""
+        response = self.rest(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return {row["name"]: row for row in response.json()["results"] if row["kindled"]}
+
+    def test_a_bare_reach_kindles_at_the_lowest_strength_with_its_reason(self) -> None:
+        self.assertEqual(self.kindled(self.daven), {})
+
+        self.web_pose(
+            self.daven, "bellows a challenge across the room.", reach_resonance_id=self.fury.pk
+        )
+
+        fury = self.kindled(self.daven)["Fury"]
+        self.assertEqual(fury["strength_name"], "Faint")
+        self.assertEqual(fury["reasons"], ["Reached for in a pose"])
+
+    def test_a_reach_for_a_resonance_outside_her_aura_or_not_primal_kindles_nothing(
+        self,
+    ) -> None:
+        self.web_pose(self.daven, "stares at the ashes.", reach_resonance_id=self.grief.pk)
+        self.web_pose(self.daven, "offers the bell a prayer.", reach_resonance_id=self.mercy.pk)
+
+        self.assertEqual(self.kindled(self.daven), {})
+
+    def test_a_pose_that_points_at_a_success_kindles_at_its_strength_and_a_weaker_reach_keeps_it(
+        self,
+    ) -> None:
+        self.give_capacity(self.daven, ActionCategory.PHYSICAL)
+        act = RecordedActFactory(
+            character_sheet=self.daven.sheet_data,
+            outcome=self.success,
+            label="Struck the raider",
+            fatigue_category=ActionCategory.PHYSICAL,
+        )
+
+        self.web_pose(
+            self.daven,
+            "drives a shoulder into the raider.",
+            reach_act_id=act.pk,
+            reach_resonance_id=self.fury.pk,
+        )
+        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Strong")
+
+        self.web_pose(self.daven, "snarls again.", reach_resonance_id=self.fury.pk)
+
+        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Strong")
+
+    def test_nobody_else_in_the_scene_reads_it_and_a_telnet_reach_kindles_the_same(self) -> None:
+        self.telnet(self.daven, "pose/reach fury=bares his teeth.")
+
+        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Faint")
+        self.assertEqual(self.kindled(self.hale), {})
+
+    def test_a_reach_in_an_ephemeral_scene_stores_no_pose_and_still_kindles(self) -> None:
+        road = self.make_room("The Road")
+        # An ephemeral scene may only be held in a room that is not publicly listed (#1287).
+        road.room_profile.is_public = False
+        road.room_profile.save()
+        SceneFactory(room=road, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        invalidate_active_scene_cache(road)
+        self.daven.move_to(road, quiet=True)
+
+        self.telnet(self.daven, "pose/reach fury=bares his teeth.")
+
+        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Faint")
+
+    def test_a_roll_at_long_odds_kindles_with_nothing_picked_and_a_surer_roll_does_not(
+        self,
+    ) -> None:
+        # The roll's chart gives a Success or better 40 percent of the time. Fury's row counts
+        # a roll at 100 percent or under; Grief's counts only a roll at 10 percent or under.
+        ResultChart.clear_cache()
+        failure = CheckSystemSetupFactory.create()["outcomes"]["failure"]
+        CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=self.grief)
+        flush_cache()
+        for resonance, percent, text in ((self.fury, 100, "A long shot"), (self.grief, 10, "")):
+            KindlingSituationFactory(
+                resonance=resonance,
+                situation=Situation.ROLL_AT_LONG_ODDS,
+                threshold_percent=percent,
+                strength=2,
+                reason_text=text,
+            )
+
+        with force_check_outcome(failure):
+            perform_check(self.daven, CheckTypeFactory(name="Leap"), target_difficulty=0)
+
+        kindled = self.kindled(self.daven)
+        self.assertEqual(list(kindled), ["Fury"])
+        self.assertEqual(kindled["Fury"]["strength_name"], "Strong")
+        self.assertEqual(kindled["Fury"]["reasons"], ["A long shot"])
