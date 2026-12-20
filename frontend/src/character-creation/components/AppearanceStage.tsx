@@ -361,6 +361,10 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
     return formTraits?.[traitName] ?? null;
   };
 
+  // A color feature's exact shade, pattern and second color (#5611), when it has any.
+  const coloringFor = (traitId: number) =>
+    (draft.colorings ?? []).find((c) => c.trait === traitId) ?? null;
+
   // What each trait offers without a striking feature on it: the species palette and
   // the lineage's own inherited options.
   const ordinaryOptions = (traitId: number, own: FormTraitOption[]) => [
@@ -418,9 +422,15 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
     if (railed.has(trait.name)) return;
     railed.add(trait.name);
     const selected = getSelectedOptionId(trait.name);
+    // A customized color reads as its whole coloring, the words the feature itself
+    // shows (#5611).
+    const row = coloringFor(trait.id);
     featureRows.push({
       label: trait.display_name,
-      value: options.find((o) => o.id === selected)?.display_name,
+      value:
+        row && row.base_color.option === selected
+          ? row.words
+          : options.find((o) => o.id === selected)?.display_name,
     });
   };
   for (const t of formOptions?.traits ?? []) {
@@ -701,6 +711,8 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
                   required={t.is_required}
                   selectedId={getSelectedOptionId(t.trait.name)}
                   onSelect={(optionId) => handleFormTraitChange(t.trait.name, optionId)}
+                  draftId={draft.id}
+                  coloring={coloringFor(t.trait.id)}
                 />
               );
             })}
@@ -716,6 +728,8 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
                   source={group.source}
                   selectedId={getSelectedOptionId(group.trait.name)}
                   onSelect={(optionId) => handleFormTraitChange(group.trait.name, optionId)}
+                  draftId={draft.id}
+                  coloring={coloringFor(group.trait.id)}
                 />
               );
             })}

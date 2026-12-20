@@ -87,6 +87,19 @@ COLOR_PATTERNS_BY_TRAIT: dict[str, tuple[str, tuple[tuple[ColorPattern, str, str
     ),
 }
 
+# The features the page and the sheet draw as an eye, with a pupil (#5611), by
+# ``FormTrait.name``.
+EYE_TRAIT_NAMES: frozenset[str] = frozenset({"eye_color"})
+
+# The example the "Describe it" box shows while it is empty (#5611), by
+# ``FormTrait.name``, and the one any other color feature shows.
+COLOR_DESCRIBE_HINTS: dict[str, str] = {
+    "hair_color": "In a few words: sea-glass, storm cloud",
+    "eye_color": "In a few words: molten gold, frost",
+    "skin_tone": "In a few words: moonlit, ashen",
+}
+COLOR_DESCRIBE_HINT_DEFAULT = "In a few words"
+
 # The longest description a player may give one color ("sea-glass").
 COLOR_DESCRIPTION_MAX_LENGTH = 60
 

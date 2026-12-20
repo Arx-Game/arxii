@@ -469,8 +469,20 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertEqual(
             in_game["appearance"]["form_traits"],
             [
-                {"trait": "Hair", "value": "Red (red as a fox)", "pattern": "", "colors": []},
-                {"trait": "Eyes", "value": "Green, deep", "pattern": "", "colors": ["#38683b"]},
+                {
+                    "trait": "Hair",
+                    "value": "Red (red as a fox)",
+                    "pattern": "",
+                    "colors": [],
+                    "eye": False,
+                },
+                {
+                    "trait": "Eyes",
+                    "value": "Green, deep",
+                    "pattern": "",
+                    "colors": ["#38683b"],
+                    "eye": False,
+                },
             ],
         )
         self.assertEqual(

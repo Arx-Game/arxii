@@ -211,6 +211,7 @@ class StrikingFeatureJourney(FinalizationTestMixin, JourneyCase):
                     "value": "Grey (grey as a winter sea)",
                     "pattern": "",
                     "colors": [],
+                    "eye": False,
                 }
             ],
         )

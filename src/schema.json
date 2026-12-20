@@ -5482,6 +5482,51 @@ paths:
                 items:
                   $ref: '#/components/schemas/CGExplanationVersion'
           description: ''
+  /api/character-creation/draft-colorings/:
+    get:
+      operationId: character_creation_draft_colorings_list
+      description: |-
+        The requester's own draft's customized colors (#5611).
+
+        A row is one color feature's exact shade, pattern and second color. A POST names the
+        feature and sends its whole coloring, and replaces what the feature held; there is
+        no PATCH and no delete, because a feature whose pick is cleared loses its row when
+        the draft is saved. Rows are scoped to the requesting account's draft and ``draft``
+        is never client-supplied, as with ``DraftStrikingFeatureViewSet``.
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DraftColoring'
+          description: ''
+    post:
+      operationId: character_creation_draft_colorings_create
+      description: Refuse a row when the account has no draft, before the serializer
+        reads one.
+      tags:
+      - character-creation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftColoringRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftColoring'
+          description: ''
   /api/character-creation/draft-markings/:
     get:
       operationId: character_creation_draft_markings_list
@@ -55410,6 +55455,11 @@ components:
           items:
             $ref: '#/components/schemas/StrikingQualityOption'
           readOnly: true
+        colorings:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftColoring'
+          readOnly: true
         stat_bonuses:
           type: object
           additionalProperties:
@@ -55559,6 +55609,7 @@ components:
       - cg_points_spent
       - claimed_kin_pool
       - claimed_kin_slot
+      - colorings
       - crime_kinds
       - derived_anchors
       - enemy_degree_grants
@@ -57285,6 +57336,54 @@ components:
       - name
       - parent_name
       - path
+    ColorRequest:
+      type: object
+      description: |-
+        One color as the Customize panel asks for it (#5611).
+
+        A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+        wheel, which the server names and stores under the option it belongs to.
+      properties:
+        option:
+          type: integer
+          nullable: true
+        shade:
+          oneOf:
+          - $ref: '#/components/schemas/ShadeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color_hex:
+          oneOf:
+          - type: string
+            pattern: ^#[0-9a-fA-F]{6}$
+          - type: string
+            maxLength: 0
+        description:
+          type: string
+          maxLength: 60
+    ColorRequestRequest:
+      type: object
+      description: |-
+        One color as the Customize panel asks for it (#5611).
+
+        A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+        wheel, which the server names and stores under the option it belongs to.
+      properties:
+        option:
+          type: integer
+          nullable: true
+        shade:
+          oneOf:
+          - $ref: '#/components/schemas/ShadeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color_hex:
+          oneOf:
+          - type: string
+            pattern: ^#[0-9a-fA-F]{6}$
+          - type: string
+            maxLength: 0
+        description:
+          type: string
+          maxLength: 60
     ColumnEnum:
       enum:
       - win
@@ -61143,6 +61242,85 @@ components:
       - status
       - submission_notes
       - submitted_at
+    DraftColoring:
+      type: object
+      description: |-
+        How a draft customizes one color feature (#5611).
+
+        A write names the feature and sends the whole coloring: the base color, the pattern
+        and, with a pattern, the second color. It replaces what the feature held. The
+        answer is the coloring as stored, with each color's name and the words the feature
+        reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+        ``base_color.option`` is the pick the write left there.
+
+        A write needs ``context["draft"]``, the requester's draft: the view passes it.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        trait:
+          type: integer
+          description: The color feature this customizes (hair color, eye color, skin
+            tone).
+        trait_name:
+          type: string
+          readOnly: true
+        pattern:
+          oneOf:
+          - $ref: '#/components/schemas/PatternEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        base_color:
+          allOf:
+          - $ref: '#/components/schemas/ShownColor'
+          readOnly: true
+        second_color:
+          allOf:
+          - $ref: '#/components/schemas/ShownColor'
+          nullable: true
+          readOnly: true
+        words:
+          type: string
+          readOnly: true
+      required:
+      - base_color
+      - id
+      - second_color
+      - trait
+      - trait_name
+      - words
+    DraftColoringRequest:
+      type: object
+      description: |-
+        How a draft customizes one color feature (#5611).
+
+        A write names the feature and sends the whole coloring: the base color, the pattern
+        and, with a pattern, the second color. It replaces what the feature held. The
+        answer is the coloring as stored, with each color's name and the words the feature
+        reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+        ``base_color.option`` is the pick the write left there.
+
+        A write needs ``context["draft"]``, the requester's draft: the view passes it.
+      properties:
+        trait:
+          type: integer
+          description: The color feature this customizes (hair color, eye color, skin
+            tone).
+        pattern:
+          oneOf:
+          - $ref: '#/components/schemas/PatternEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        base:
+          allOf:
+          - $ref: '#/components/schemas/ColorRequestRequest'
+          writeOnly: true
+        second:
+          allOf:
+          - $ref: '#/components/schemas/ColorRequestRequest'
+          writeOnly: true
+          nullable: true
+      required:
+      - base
+      - trait
     DraftDistinctionCreateRequest:
       type: object
       description: |-
@@ -89187,6 +89365,24 @@ components:
       required:
       - id
       - name
+    PatternEnum:
+      enum:
+      - streaks
+      - tips
+      - roots
+      - two_tone
+      - each_eye
+      - ring
+      - flecks
+      type: string
+      description: |-
+        * `streaks` - Streaks
+        * `tips` - Tips
+        * `roots` - Roots
+        * `two_tone` - Two-tone
+        * `each_eye` - Each eye its own color
+        * `ring` - A ring round the pupil
+        * `flecks` - Flecks
     PayerOption:
       type: object
       description: One resonance that could pay for a pulled thread, with its cost
@@ -97535,6 +97731,30 @@ components:
         * `3` - Grave
         * `4` - Dire
         * `5` - Removal from play
+    ShadeEnum:
+      enum:
+      - pale
+      - light
+      - deep
+      - dark
+      type: string
+      description: |-
+        * `pale` - pale
+        * `light` - light
+        * `deep` - deep
+        * `dark` - dark
+    ShadeSwatch:
+      type: object
+      description: One of a color's five shades. A blank ``shade`` is the color as
+        it is.
+      properties:
+        shade:
+          type: string
+        color_hex:
+          type: string
+      required:
+      - color_hex
+      - shade
     ShiftFormRequestRequest:
       type: object
       description: POST body for the alternate-self shift endpoint.
@@ -97677,6 +97897,40 @@ components:
       - description
       - id
       - name
+    ShownColor:
+      type: object
+      description: A ``world.character_creation.coloring.ShownColor`` (#5611).
+      properties:
+        option:
+          type: integer
+        name:
+          type: string
+        shade:
+          type: string
+        color_hex:
+          type: string
+        description:
+          type: string
+        uncanny:
+          type: boolean
+        custom:
+          type: boolean
+        words:
+          type: string
+        shades:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShadeSwatch'
+      required:
+      - color_hex
+      - custom
+      - description
+      - name
+      - option
+      - shade
+      - shades
+      - uncanny
+      - words
     SideRoleEnum:
       enum:
       - attacker

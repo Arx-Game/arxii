@@ -3525,6 +3525,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/character-creation/draft-colorings/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The requester's own draft's customized colors (#5611).
+     *
+     *     A row is one color feature's exact shade, pattern and second color. A POST names the
+     *     feature and sends its whole coloring, and replaces what the feature held; there is
+     *     no PATCH and no delete, because a feature whose pick is cleared loses its row when
+     *     the draft is saved. Rows are scoped to the requesting account's draft and ``draft``
+     *     is never client-supplied, as with ``DraftStrikingFeatureViewSet``.
+     */
+    get: operations['character_creation_draft_colorings_list'];
+    put?: never;
+    /** @description Refuse a row when the account has no draft, before the serializer reads one. */
+    post: operations['character_creation_draft_colorings_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/character-creation/draft-markings/': {
     parameters: {
       query?: never;
@@ -33034,6 +33060,7 @@ export interface components {
       readonly cg_points_remaining: number;
       readonly striking_features: components['schemas']['DraftStrikingFeature'][];
       readonly striking_qualities: components['schemas']['StrikingQualityOption'][];
+      readonly colorings: components['schemas']['DraftColoring'][];
       /** @description The species' stat bonuses. A card's effect on a statistic is not here (#5317). */
       readonly stat_bonuses: {
         [key: string]: number;
@@ -33861,6 +33888,30 @@ export interface components {
       readonly path: {
         [key: string]: unknown;
       }[];
+    };
+    /**
+     * @description One color as the Customize panel asks for it (#5611).
+     *
+     *     A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+     *     wheel, which the server names and stores under the option it belongs to.
+     */
+    ColorRequest: {
+      option?: number | null;
+      shade?: components['schemas']['ShadeEnum'] | components['schemas']['BlankEnum'];
+      color_hex?: string;
+      description?: string;
+    };
+    /**
+     * @description One color as the Customize panel asks for it (#5611).
+     *
+     *     A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+     *     wheel, which the server names and stores under the option it belongs to.
+     */
+    ColorRequestRequest: {
+      option?: number | null;
+      shade?: components['schemas']['ShadeEnum'] | components['schemas']['BlankEnum'];
+      color_hex?: string;
+      description?: string;
     };
     /**
      * @description * `win` - Win
@@ -35534,6 +35585,45 @@ export interface components {
       readonly draft_summary: {
         [key: string]: unknown;
       };
+    };
+    /**
+     * @description How a draft customizes one color feature (#5611).
+     *
+     *     A write names the feature and sends the whole coloring: the base color, the pattern
+     *     and, with a pattern, the second color. It replaces what the feature held. The
+     *     answer is the coloring as stored, with each color's name and the words the feature
+     *     reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+     *     ``base_color.option`` is the pick the write left there.
+     *
+     *     A write needs ``context["draft"]``, the requester's draft: the view passes it.
+     */
+    DraftColoring: {
+      readonly id: number;
+      /** @description The color feature this customizes (hair color, eye color, skin tone). */
+      trait: number;
+      readonly trait_name: string;
+      pattern?: components['schemas']['PatternEnum'] | components['schemas']['BlankEnum'];
+      readonly base_color: components['schemas']['ShownColor'];
+      readonly second_color: components['schemas']['ShownColor'] | null;
+      readonly words: string;
+    };
+    /**
+     * @description How a draft customizes one color feature (#5611).
+     *
+     *     A write names the feature and sends the whole coloring: the base color, the pattern
+     *     and, with a pattern, the second color. It replaces what the feature held. The
+     *     answer is the coloring as stored, with each color's name and the words the feature
+     *     reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+     *     ``base_color.option`` is the pick the write left there.
+     *
+     *     A write needs ``context["draft"]``, the requester's draft: the view passes it.
+     */
+    DraftColoringRequest: {
+      /** @description The color feature this customizes (hair color, eye color, skin tone). */
+      trait: number;
+      pattern?: components['schemas']['PatternEnum'] | components['schemas']['BlankEnum'];
+      base: components['schemas']['ColorRequestRequest'];
+      second?: components['schemas']['ColorRequestRequest'] | null;
     };
     /**
      * @description Request body for adding a distinction to a draft (create).
@@ -50345,6 +50435,17 @@ export interface components {
       id: number;
       name: string;
     };
+    /**
+     * @description * `streaks` - Streaks
+     *     * `tips` - Tips
+     *     * `roots` - Roots
+     *     * `two_tone` - Two-tone
+     *     * `each_eye` - Each eye its own color
+     *     * `ring` - A ring round the pupil
+     *     * `flecks` - Flecks
+     * @enum {string}
+     */
+    PatternEnum: 'streaks' | 'tips' | 'roots' | 'two_tone' | 'each_eye' | 'ring' | 'flecks';
     /** @description One resonance that could pay for a pulled thread, with its cost and balance (#5123). */
     PayerOption: {
       resonance_id: number;
@@ -54270,6 +54371,19 @@ export interface components {
      * @enum {integer}
      */
     SeverityEnum: 1 | 2 | 3 | 4 | 5;
+    /**
+     * @description * `pale` - pale
+     *     * `light` - light
+     *     * `deep` - deep
+     *     * `dark` - dark
+     * @enum {string}
+     */
+    ShadeEnum: 'pale' | 'light' | 'deep' | 'dark';
+    /** @description One of a color's five shades. A blank ``shade`` is the color as it is. */
+    ShadeSwatch: {
+      shade: string;
+      color_hex: string;
+    };
     /** @description POST body for the alternate-self shift endpoint. */
     ShiftFormRequestRequest: {
       alternate_self_id: number;
@@ -54323,6 +54437,18 @@ export interface components {
       readonly base_crew_capacity: number;
       /** @description PLACEHOLDER baseline cargo capacity. */
       readonly base_cargo_capacity: number;
+    };
+    /** @description A ``world.character_creation.coloring.ShownColor`` (#5611). */
+    ShownColor: {
+      option: number;
+      name: string;
+      shade: string;
+      color_hex: string;
+      description: string;
+      uncanny: boolean;
+      custom: boolean;
+      words: string;
+      shades: components['schemas']['ShadeSwatch'][];
     };
     /**
      * @description * `attacker` - Attacker
@@ -64153,6 +64279,48 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CGExplanationVersion'][];
+        };
+      };
+    };
+  };
+  character_creation_draft_colorings_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftColoring'][];
+        };
+      };
+    };
+  };
+  character_creation_draft_colorings_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DraftColoringRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftColoring'];
         };
       };
     };

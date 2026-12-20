@@ -111,6 +111,7 @@ class _Shown:
             display=described_value(self.value, self.words) if self.value else self.words,
             pattern=self.look.pattern if self.look is not None else "",
             colors=self.look.colors if self.look is not None else (),
+            eye=self.look.eye if self.look is not None else False,
         )
 
 

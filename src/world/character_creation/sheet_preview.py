@@ -798,6 +798,7 @@ def _appearance(plan: _Plan) -> AppearanceSection:
             value=described_value(value, descriptors.get(trait.name, "")),
             pattern=look.pattern if look is not None else "",
             colors=list(look.colors) if look is not None else [],
+            eye=look.eye if look is not None else False,
         )
 
     # A chosen trait may add height, as the in-game sheet counts it (#5403).

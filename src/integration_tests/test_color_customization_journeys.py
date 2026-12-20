@@ -186,6 +186,9 @@ class CustomizedColorsReachTheSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(traits["Hair Color"]["colors"], ["#5c2618", "#e3cb8f"])
         self.assertEqual(traits["Eye Color"]["value"], "Green (left), grey (right)")
         self.assertEqual(traits["Eye Color"]["pattern"], "each_eye")
+        # The eyes are drawn as eyes, and the hair is not.
+        self.assertTrue(traits["Eye Color"]["eye"])
+        self.assertFalse(traits["Hair Color"]["eye"])
 
         # A mix is stored under the feature's mixed option, as a dye mix in play is.
         value = CharacterFormValue.objects.get(form__character=sheet, trait=rows["hair"])

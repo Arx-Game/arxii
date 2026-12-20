@@ -17,12 +17,24 @@
  * a striking feature (#5283). `ownIds` says which of those the ordinary list holds, so
  * the rest are drawn apart (a dashed swatch, a "Striking" group in the dropdown). The
  * feature's description is written on its striking feature's row, not here.
+ *
+ * A chosen color has a "Customize" link at the end of its swatches (#5611). It opens the
+ * panel for an exact shade, a second color and where it sits (`ColorCustomize`). The
+ * words under the feature's name are then the whole coloring as the server names it
+ * ("Auburn, deep, with light blonde streaks"), with the mix drawn under them, and a
+ * color the species does not normally have carries a dashed "Uncanny" tag. Pressing a
+ * swatch on a customized feature keeps the pattern and the second color and drops the
+ * old color's shade; pressing the chosen swatch again clears the feature.
  */
 
 import { useState } from 'react';
+import { ColoringSwatch } from '@/components/ColoringSwatch';
 import { HelpWord } from '@/help/HelpWord';
 import { SwatchRow } from '../../folio';
-import type { FormTrait, FormTraitOption } from '../../types';
+import type { DraftColoring, FormTrait, FormTraitOption } from '../../types';
+import { WHEEL_SWATCH, currentColoring } from '../../coloring';
+import { useColoringSave } from '../../useColoringSave';
+import { ColorCustomize } from './ColorCustomize';
 
 interface TraitBlockProps {
   trait: FormTrait;
@@ -36,6 +48,10 @@ interface TraitBlockProps {
   source?: string;
   selectedId: number | null;
   onSelect: (optionId: number | null) => void;
+  /** The draft the feature belongs to: a customized color is saved to it. */
+  draftId: number;
+  /** The draft's customized coloring for this feature, when it has one (#5611). */
+  coloring?: DraftColoring | null;
 }
 
 export function TraitBlock({
@@ -47,8 +63,12 @@ export function TraitBlock({
   source,
   selectedId,
   onSelect,
+  draftId,
+  coloring = null,
 }: TraitBlockProps) {
   const [preview, setPreview] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const { save, asked, refused } = useColoringSave(draftId);
   const key = `${trait.id}${idSuffix}`;
   const isColor = trait.trait_type === 'color';
   const chosen = options.find((o) => o.id === selectedId) ?? null;
@@ -57,8 +77,35 @@ export function TraitBlock({
   const name = `${trait.display_name}${required ? ' (required)' : ''}`;
   const gloss = source ? <span className="entry-gloss"> (from {source})</span> : null;
 
+  // The row counts only while it is about the pick the page shows: a swatch just
+  // pressed is ahead of the row until the draft's save answers.
+  const row = coloring && coloring.base_color.option === selectedId ? coloring : null;
+  const words = row?.words ?? chosen?.display_name ?? '';
+  const uncanny = row
+    ? row.base_color.uncanny || Boolean(row.second_color?.uncanny)
+    : Boolean(chosen?.uncanny);
+  const customized = Boolean(row && (row.pattern || row.base_color.custom || row.base_color.shade));
+  const pattern = (trait.patterns ?? []).find((p) => p.value === (asked ?? row)?.pattern);
+  const panelOpen = open && isColor && selectedId !== null;
+
+  const pressSwatch = (optionId: number | null) => {
+    if (optionId === null) {
+      setOpen(false);
+      onSelect(null);
+      return;
+    }
+    const current = currentColoring(trait, row, selectedId, asked);
+    if (current && (row || asked)) {
+      // A customized feature keeps its pattern and second color; the new color starts
+      // at its own shade with no description.
+      save({ ...current, base: { option: optionId } });
+      return;
+    }
+    onSelect(optionId);
+  };
+
   return (
-    <div className="trait">
+    <div className={panelOpen ? 'trait open' : 'trait'}>
       <div className="trait-name">
         {isColor ? (
           <span className="trait-h" id={`trait-${key}`}>
@@ -73,23 +120,78 @@ export function TraitBlock({
         )}
         {/* A dropdown shows its own choice; a strip of swatches has no words, so the
             chosen color (or the one under the pointer) is named here. */}
-        {isColor && <span className="trait-chosen">{preview ?? chosen?.display_name ?? ''}</span>}
+        {/* The pointer on the chosen swatch shows the whole coloring, not the bare name. */}
+        {isColor && (
+          <span className="trait-chosen">
+            {preview && preview !== chosen?.display_name ? preview : words}
+          </span>
+        )}
+        {isColor && uncanny && <span className="uncanny-tag">Uncanny</span>}
+        {customized && row && (
+          <span className="trait-drawn">
+            <ColoringSwatch
+              pattern={row.pattern}
+              colors={[row.base_color.color_hex, row.second_color?.color_hex ?? '']}
+              eye={trait.eye}
+            />
+          </span>
+        )}
       </div>
       <div className="trait-control">
         {isColor ? (
-          <SwatchRow
-            labelledBy={`trait-${key}`}
-            options={options.map((o) => ({
-              value: o.id,
-              label: o.display_name,
-              hex: o.color_hex,
-              beyond: !ownIds.has(o.id),
-            }))}
-            value={selectedId}
-            onChange={onSelect}
-            clearable={!required}
-            onPreview={setPreview}
-          />
+          <>
+            {panelOpen && pattern && <div className="color-lab">{pattern.base_place}</div>}
+            <div className="trait-strip">
+              <SwatchRow
+                labelledBy={`trait-${key}`}
+                options={[
+                  ...options.map((o) => ({
+                    value: o.id,
+                    label: o.display_name,
+                    hex: o.color_hex,
+                    beyond: !ownIds.has(o.id),
+                  })),
+                  // A color off the wheel is one more swatch, dashed when it is uncanny.
+                  ...(row?.base_color.custom
+                    ? [
+                        {
+                          value: WHEEL_SWATCH,
+                          label: `${row.base_color.name} (any color)`,
+                          hex: row.base_color.color_hex,
+                          beyond: row.base_color.uncanny,
+                          fixed: true,
+                        },
+                      ]
+                    : []),
+                ]}
+                value={asked?.base.option ?? (row?.base_color.custom ? WHEEL_SWATCH : selectedId)}
+                onChange={pressSwatch}
+                clearable={!required}
+                onPreview={setPreview}
+              />
+              {selectedId !== null && (
+                <button
+                  type="button"
+                  className="customize-link"
+                  aria-expanded={panelOpen}
+                  onClick={() => setOpen(!open)}
+                >
+                  {panelOpen ? 'Done' : 'Customize'}
+                </button>
+              )}
+            </div>
+            {panelOpen && (
+              <ColorCustomize
+                trait={trait}
+                options={options}
+                chosen={chosen}
+                row={row}
+                asked={asked}
+                refused={refused}
+                onSave={save}
+              />
+            )}
+          </>
         ) : (
           <select
             id={`trait-${key}`}

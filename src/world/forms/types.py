@@ -31,6 +31,8 @@ class PresentedTrait:
     # for the swatch the sheet draws. Empty unless the natural coloring is what shows.
     pattern: str = ""
     colors: tuple[str, ...] = ()
+    # Whether the swatch is drawn as an eye, with a pupil.
+    eye: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,13 +84,15 @@ class ValueLook:
 
     ``plain`` leaves out the player's own words for a color and ``described`` carries
     them. They are the same text for a value with no such words. ``pattern`` and
-    ``colors`` are set only while the natural coloring is what shows.
+    ``colors`` are set only while the natural coloring is what shows. ``eye`` says the
+    feature is drawn as an eye, with a pupil.
     """
 
     plain: str
     described: str
     pattern: str = ""
     colors: tuple[str, ...] = ()
+    eye: bool = False
 
 
 def described_value(value: str, description: str) -> str:

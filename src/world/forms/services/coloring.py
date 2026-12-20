@@ -29,7 +29,12 @@ from world.forms.colors import (
     near_shade,
     shade_of,
 )
-from world.forms.constants import COLOR_PATTERNS_BY_TRAIT, ColorPattern, ColorShade
+from world.forms.constants import (
+    COLOR_PATTERNS_BY_TRAIT,
+    EYE_TRAIT_NAMES,
+    ColorPattern,
+    ColorShade,
+)
 from world.forms.models import NaturalColor, TraitType
 from world.forms.types import ColorPart, NamedColor, ValueLook
 
@@ -204,6 +209,7 @@ def value_look(value: CharacterFormValue) -> ValueLook:
         described=coloring_words(parts, pattern),
         pattern=pattern,
         colors=tuple(part.color_hex for part in parts),
+        eye=trait.name in EYE_TRAIT_NAMES,
     )
 
 

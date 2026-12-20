@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from world.character_creation.models import DraftColoring
 from world.forms.colors import band_of, coloring_words, is_hex, listed_shades
-from world.forms.constants import COLOR_DESCRIPTION_MAX_LENGTH
+from world.forms.constants import COLOR_DESCRIPTION_MAX_LENGTH, EYE_TRAIT_NAMES
 from world.forms.models import TraitType
 from world.forms.services.coloring import (
     ColorNotAllowedError,
@@ -321,6 +321,7 @@ def coloring_look(coloring: TraitColoring) -> ValueLook:
         described=coloring_words(parts, coloring.pattern),
         pattern=coloring.pattern,
         colors=tuple(part.color_hex for part in parts),
+        eye=trait.name in EYE_TRAIT_NAMES,
     )
 
 

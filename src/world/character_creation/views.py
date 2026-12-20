@@ -134,7 +134,12 @@ from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
 from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
 from world.covenants.models import CombatStyle, CombatStyleGear
-from world.forms.constants import COLOR_PATTERNS_BY_TRAIT
+from world.forms.constants import (
+    COLOR_DESCRIBE_HINT_DEFAULT,
+    COLOR_DESCRIBE_HINTS,
+    COLOR_PATTERNS_BY_TRAIT,
+    EYE_TRAIT_NAMES,
+)
 from world.forms.models import FormTrait, FormTraitOption, SpeciesFormTrait
 from world.forms.services.coloring import offered_patterns
 from world.magic.exceptions import GiftResonanceUnresolvable
@@ -1629,6 +1634,10 @@ class FormOptionsView(APIView):
             "name": trait.name,
             "display_name": trait.display_name,
             "trait_type": trait.trait_type,
+            # Drawn as an eye, with a pupil.
+            "eye": trait.name in EYE_TRAIT_NAMES,
+            # The example the "Describe it" box shows while it is empty.
+            "describe_hint": COLOR_DESCRIBE_HINTS.get(trait.name, COLOR_DESCRIBE_HINT_DEFAULT),
             "plain_pattern": plain,
             "patterns": [
                 {
