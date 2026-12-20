@@ -253,6 +253,8 @@ vi.mock('@/magic/api', () => ({
   getReflectionOptions: () => getReflectionOptionsMock(),
   getSineatingOptions: () => getSineatingOptionsMock(),
   getRecordedActs: () => getRecordedActsMock(),
+  // #5614 — the Feeling row's words; a character with none shows no row.
+  getMoodChoices: () => Promise.resolve([]),
   // Read by the set-up of an attached action on someone, for its thread pull (#5381).
   getCharacterResonances: () => Promise.resolve([]),
 }));

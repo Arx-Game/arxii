@@ -126,6 +126,9 @@ export const magicKeys = {
   kindledResonances: (characterSheetId: number) =>
     [...magicKeys.all, 'kindled-resonances', characterSheetId] as const,
 
+  moodChoices: (characterSheetId: number) =>
+    [...magicKeys.all, 'mood-choices', characterSheetId] as const,
+
   reflectionOptionsAll: () => [...magicKeys.all, 'reflection-options'] as const,
   reflectionOptions: (characterSheetId: number) =>
     [...magicKeys.all, 'reflection-options', characterSheetId] as const,
@@ -1283,6 +1286,32 @@ export function useRefreshReflectionOptions(characterSheetId: number | null) {
     void queryClient.invalidateQueries({
       queryKey: magicKeys.reflectionOptions(characterSheetId),
     });
+  };
+}
+
+/**
+ * The words of the pose's Feeling row (#5614), each with its cost and the depth she carries.
+ * Empty until the reading loads, and while `characterSheetId` is unknown.
+ */
+export function useMoodChoices(characterSheetId: number | null) {
+  return useQuery({
+    queryKey: magicKeys.moodChoices(characterSheetId ?? 0),
+    queryFn: () => api.getMoodChoices(characterSheetId ?? 0),
+    enabled: characterSheetId != null && characterSheetId > 0,
+  });
+}
+
+/**
+ * Re-read what a declared feeling changes once a pose carrying one posts: the words (the depth
+ * she carries) and the panel of what is kindled.
+ */
+export function useRefreshFeeling(characterSheetId: number | null) {
+  const queryClient = useQueryClient();
+  return () => {
+    if (characterSheetId != null) {
+      void queryClient.invalidateQueries({ queryKey: magicKeys.moodChoices(characterSheetId) });
+    }
+    refreshKindledResonances(queryClient);
   };
 }
 

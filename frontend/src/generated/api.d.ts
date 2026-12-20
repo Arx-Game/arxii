@@ -15888,6 +15888,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/magic/mood-choices/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The words of the pose composer's Feeling row for one character (#5614).
+     *
+     *     ``GET /api/magic/mood-choices/?character_sheet=<id>`` lists each active mood option with
+     *     its fatigue kind, what one level costs this character, the resonances in her aura it
+     *     kindles, the depth she carries and the cap. The owner reads their own characters', staff
+     *     anyone's, exactly as ``KindledResonanceViewSet``; another player's character is an empty
+     *     page. Nothing here writes: ``declare_mood`` does, through the feel command or a pose.
+     */
+    get: operations['magic_mood_choices_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/magic/motif-styles/': {
     parameters: {
       query?: never;
@@ -42151,6 +42176,24 @@ export interface components {
        */
       readonly codex_entry_id: number | null;
     };
+    /**
+     * @description One word of the pose composer's Feeling row (#5614): a ``MoodChoice``.
+     *
+     *     ``level_cost`` is the fatigue one level costs this character in ``fatigue_category``,
+     *     ``resonance_names`` the resonances in her aura the word kindles, ``carried`` the depth she
+     *     carries now and ``cap`` the most the word can reach. A plain word has a blank category and
+     *     a cost and cap of 0.
+     */
+    MoodChoice: {
+      id: number;
+      name: string;
+      fatigue_category: string;
+      level_cost: number;
+      description: string;
+      resonance_names: string[];
+      carried: number;
+      cap: number;
+    };
     /** @description A mood a look can be tagged with (#4151): what the picture shows, not a feeling. */
     MoodOption: {
       readonly id: number;
@@ -45950,6 +45993,21 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['Missive'][];
+    };
+    PaginatedMoodChoiceList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['MoodChoice'][];
     };
     PaginatedMoodOptionList: {
       /** @example 123 */
@@ -80282,6 +80340,30 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PaginatedManifestChoiceList'];
+        };
+      };
+    };
+  };
+  magic_mood_choices_list: {
+    parameters: {
+      query?: {
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedMoodChoiceList'];
         };
       };
     };
