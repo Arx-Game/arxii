@@ -103,7 +103,6 @@ from world.magic.models import (
     KindlingConfig,
     KindlingSituation,
     LessonOutcomeAward,
-    MomentKindlingStrength,
     RallyKindlingStrength,
     Resonance,
     ResonanceCheckAward,
@@ -1071,13 +1070,6 @@ def _build_default_rows(abyssal_resonances: Sequence[str] = ()) -> tuple[Default
         RallyKindlingStrength,
         "strength",
         {_PARTIAL: 1, _SUCCESS: 2, _CRITICAL: 3},
-        "strength",
-    )
-    rows += _tier_awards(
-        "Moment kindling strengths",
-        MomentKindlingStrength,
-        "strength",
-        {_SUCCESS: 2, _CRITICAL: 3},
         "strength",
     )
     rows += _tier_awards(

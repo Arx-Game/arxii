@@ -123,7 +123,6 @@ from world.magic.models import (
     MagicProgressionMilestone,
     MireHolding,
     MishapPoolTier,
-    MomentKindlingStrength,
     Motif,
     MotifResonance,
     MotifResonanceAssociation,
@@ -4083,31 +4082,16 @@ class KindledStrengthTierInline(ConfigRowsInline):
 
 
 class RallyKindlingStrengthInline(StrengthByNameMixin, ConfigRowsInline):
-    """The strength a Rally kindles at per roll result (screen 8)."""
+    """The strength a roll's result kindles at: Rally and moment readers (screen 8, #5614)."""
 
     model = RallyKindlingStrength
     extra = 1
-    verbose_name_plural = "Rally kindles at"
-    fields = ["outcome_tier", "strength"]
-    note = "A failed Rally kindles nothing: a result with no row kindles nothing."
-
-    def formfield_for_dbfield(self, db_field, request, **kwargs):
-        field = super().formfield_for_dbfield(db_field, request, **kwargs)
-        if db_field.name == "outcome_tier":  # noqa: STRING_LITERAL - a model field name
-            field.label = "Rally's result"
-        return field
-
-
-class MomentKindlingStrengthInline(StrengthByNameMixin, ConfigRowsInline):
-    """The strength a moment kindles at per roll result (#5614)."""
-
-    model = MomentKindlingStrength
-    extra = 1
-    verbose_name_plural = "A moment kindles at"
+    verbose_name_plural = "A roll's result kindles at"
     fields = ["outcome_tier", "strength"]
     note = (
-        "Used when a player names a roll as her character's moment and when a roll at long "
-        "odds kindles. A result with no row kindles at the lowest strength."
+        "Read by a Rally, by a pose that points at a roll, and by a roll at long odds. A failed "
+        "Rally kindles nothing. A pose or a long-odds roll with no row for its result kindles "
+        "at the lowest strength."
     )
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
@@ -4225,8 +4209,8 @@ class KindlingConfigAdmin(admin.ModelAdmin):
     """The one Kindling config page (#5124, screen 8).
 
     Its change form edits the harm property and, on the same page and in the same submit,
-    the strength table, Rally's table, the moment table and the earned table. The list page
-    opens the single row, creating it the first time.
+    the strength table, Rally's table and the earned table. The list page opens the single
+    row, creating it the first time.
     """
 
     change_form_template = "admin/magic/kindlingconfig/change_form.html"
@@ -4235,7 +4219,6 @@ class KindlingConfigAdmin(admin.ModelAdmin):
     inlines = [
         KindledStrengthTierInline,
         RallyKindlingStrengthInline,
-        MomentKindlingStrengthInline,
         KindledDeedAwardInline,
         AnimaRitualResonanceAwardInline,
         ThreadKindlingSituationInline,

@@ -5519,16 +5519,6 @@ class RallyKindlingStrengthFactory(factory.django.DjangoModelFactory):
     strength = 1
 
 
-class MomentKindlingStrengthFactory(factory.django.DjangoModelFactory):
-    """The strength a moment kindles at one roll result (#5614)."""
-
-    class Meta:
-        model = "arxii.MomentKindlingStrength"
-
-    outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
-    strength = 1
-
-
 class KindlingSituationFactory(factory.django.DjangoModelFactory):
     """A situation that kindles one resonance (pass ``resonance=None, for_affinity=...`` for
     an affinity-wide row). Defaults to the parameterless ``Situation.IN_MELEE``."""

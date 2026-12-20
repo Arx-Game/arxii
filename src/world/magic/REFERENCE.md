@@ -2381,7 +2381,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `cast_power`, #5231; `Affinity.kindled_boost_percent`, default 100, scales `pull_levels` and
   `cast_power` per affinity so Abyssal's can be larger),
   `KindlingConfig` (singleton, `harm_property`, `recorded_act_days`), `KindledDeedAward`, `RallyKindlingStrength`
-  and `MomentKindlingStrength` (#5614) (`OutcomeTierAward` tables), `Kindling` (Rally, GM or, since #5614,
+  (`OutcomeTierAward` table, also read by a moment since #5614), `Kindling` (Rally, GM or, since #5614,
   a player's moment: `source` RALLY, GM or MOMENT, `encounter` XOR `scene`).
 - **One read path.** `services/kindling.py`: `kindled_resonances` / `kindled_for` (pass the
   `resolution` and `mission` you hold, and an `act` to ask "does this act feed it"),
@@ -2423,7 +2423,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `kindle_moment(sheet, resonance, *, strength, named)` is the one writer of a `MOMENT` row (scene of her
   location, else her open fight, else nothing; one row per character, resonance and scope; made at the
   lowest written rank, raised and never lowered; `named` sets `kindled_by` and nothing clears it).
-  `kindle_named_moment(sheet, resonance, outcome=None)` reads `MomentKindlingStrength` for the result (no
+  `kindle_named_moment(sheet, resonance, outcome=None)` reads `RallyKindlingStrength` for the result (no
   row: the lowest rank). `record_pending_reach` and `record_pending_mark` call it, through one helper
   that tests Primal and in her aura, so a pose's "Reaching for" row kindles; a journal entry's mark
   kindles nothing. `kindle_long_odds(sheet, chance_percent, outcome)` is called by `_kindle_long_odds` in

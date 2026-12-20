@@ -55,7 +55,6 @@ from world.magic.models import (
     Kindling,
     KindlingConfig,
     KindlingSituation,
-    MomentKindlingStrength,
     RallyKindlingStrength,
     RecordedAct,
     RecordedActSuggestion,
@@ -1445,14 +1444,14 @@ def kindle_moment(
 
 
 def _moment_table_strength(outcome: CheckOutcome | None) -> int | None:
-    """What a roll's result gives in the moment table, or None when it has no row.
+    """What a roll's result gives in the Rally strength table, or None when it has no row.
 
     A result with no row of its own gives None, so it kindles at the lowest rank: the tier
     rule (``nearest_tier_row``) reads a lower row only for a tier above Critical Success.
     """
     if outcome is None:
         return None
-    row = nearest_tier_row(MomentKindlingStrength.objects.all(), outcome)
+    row = nearest_tier_row(RallyKindlingStrength.objects.all(), outcome)
     return row.strength if row is not None else None
 
 
@@ -1464,7 +1463,7 @@ def kindle_named_moment(
     """The player named ``resonance`` as the moment of a roll or a pose (#5614).
 
     Called before the roll with no ``outcome`` (the lowest rank), then again with the roll's
-    result, which can raise it to the ``MomentKindlingStrength`` row for that result. A result
+    result, which can raise it to the ``RallyKindlingStrength`` row for that result. A result
     with no row leaves it where it is. Returns None when nothing was kindled.
     """
     return kindle_moment(sheet, resonance, strength=_moment_table_strength(outcome), named=True)
@@ -1494,7 +1493,7 @@ def kindle_long_odds(
     ``chance_percent`` is the roll's chance of success, 0 to 100. For each resonance in her
     aura, the active long-odds rows that reach it and whose ``threshold_percent`` is at or
     above the chance count. When any do, the resonance is kindled at the higher of the
-    strongest such row's ``strength`` and what the result gives in the moment table. A named
+    strongest such row's ``strength`` and what the result gives in the Rally table. A named
     moment's ``kindled_by`` is never cleared. No query runs for a resonance no row reaches.
     """
     table_strength: int | None = None

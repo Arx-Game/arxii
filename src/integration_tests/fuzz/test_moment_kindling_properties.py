@@ -35,7 +35,7 @@ from world.magic.factories import (
     CharacterResonanceFactory,
     KindledStrengthTierFactory,
     KindlingSituationFactory,
-    MomentKindlingStrengthFactory,
+    RallyKindlingStrengthFactory,
     ResonanceFactory,
     ensure_canonical_affinities,
 )
@@ -96,7 +96,7 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
             outcome = CheckOutcomeFactory(name=f"Moment result {level}", success_level=level)
             cls.outcome_ids[level] = outcome.pk
             if level in TABLE:
-                MomentKindlingStrengthFactory(outcome_tier=outcome, strength=TABLE[level])
+                RallyKindlingStrengthFactory(outcome_tier=outcome, strength=TABLE[level])
         cls.sheet_id = sheet.pk
         cls.resonance_id = resonance.pk
         flush_cache()

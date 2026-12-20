@@ -331,39 +331,21 @@ class AnimaRitualResonanceAward(OutcomeTierAward):
 
 
 class RallyKindlingStrength(OutcomeTierAward):
-    """How strongly a Rally kindles an ally's resonance at one roll result.
+    """The strength a roll's result kindles at.
 
-    A tier with no row kindles nothing.
+    A Rally reads it for the ally it encourages, and a pose that points at a roll she made and
+    a roll at long odds read it for her own resonance (#5614). A Rally result with no row
+    kindles nothing; a moment with no row kindles at the lowest strength.
     """
 
     strength = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1)],
-        help_text="The strength rank a Rally kindles at this roll result.",
+        help_text="The strength rank a roll kindles at for this result.",
     )
 
     class Meta(OutcomeTierAward.Meta):
         verbose_name = "Rally kindling strength"
         verbose_name_plural = "Rally kindling strengths"
-
-    def __str__(self) -> str:
-        return f"{self.outcome_tier.name}: kindles at strength {self.strength}"
-
-
-class MomentKindlingStrength(OutcomeTierAward):
-    """How strongly a moment kindles the resonance at one roll result (#5614).
-
-    A named moment and a roll at long odds both read this table. A result with no row kindles
-    at the lowest strength, so a moment still works with no rows.
-    """
-
-    strength = models.PositiveSmallIntegerField(
-        validators=[MinValueValidator(1)],
-        help_text="The strength a moment kindles at for a roll's result.",
-    )
-
-    class Meta(OutcomeTierAward.Meta):
-        verbose_name = "Moment kindling strength"
-        verbose_name_plural = "Moment kindling strengths"
 
     def __str__(self) -> str:
         return f"{self.outcome_tier.name}: kindles at strength {self.strength}"

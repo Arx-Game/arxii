@@ -200,8 +200,8 @@
   (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
   `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
-  `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` and, since #5614,
-  `MomentKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
+  `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` (since #5614 also read by a pose's moment and a roll at long odds)
+  on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since

@@ -3297,11 +3297,11 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   marked, #5381),
   `AnimaRitualResonanceAward` (#5181, an `OutcomeTierAward`: `amount` an Anima ritual with a partner earns per
   outcome, split between its two picks by the aura's settled shares, #5280; a tier with no row earns nothing) and
-  `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a Rally kindles at per outcome; a
-  failed Rally has no row and kindles nothing) and, since #5614, `MomentKindlingStrength` (an
-  `OutcomeTierAward` on the same admin page: the strength a player's moment kindles at per roll result; a
-  result with no row kindles at the lowest written rank, so a moment works with no rows; the default-rows
-  button makes Success rank 2 and Critical Success rank 3). `Resonance.feeling` is a Property FK: the feeling
+  `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a roll's result kindles at; a
+  Rally reads it for the ally it encourages and a failed Rally has no row and kindles nothing; since #5614
+  a pose that points at a roll and a roll at long odds read it too, and for them a result with no row
+  kindles at the lowest written rank, so a moment works with no rows; the default-rows button makes
+  Partial rank 1, Success rank 2 and Critical Success rank 3). `Resonance.feeling` is a Property FK: the feeling
   that `OWN_FEELING`, `SHARED_FEELING` and `TARGET_IN_STATE_THEY_CAUSED` look for on a condition.
   `missions.MissionTheme` (`themes` M2M on `MissionTemplate` and `MissionOption`) is what
   `MISSION_THEME` reads; a theme is not a mission category.
@@ -3323,7 +3323,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     `holds_resonance`) also kindles it for the scene. `record_pending_reach` and `record_pending_mark`
     each call one small helper in `services/kindling.py` that makes that test and then calls
     `kindle_named_moment(sheet, resonance, outcome=None)`. A bare reach passes no outcome and kindles at
-    the lowest rank. A mark passes the pointed act's result, which reads its `MomentKindlingStrength` row
+    the lowest rank. A mark passes the pointed act's result, which reads its `RallyKindlingStrength` row
     (a result with no row kindles at the lowest rank, never a higher tier's). A mark kindles before it pays and
     whatever it pays: the ephemeral scene's "pays nothing" branch and a mark refused for paying nothing
     kindle too, because the pose is posted. It kindles only off an act that is hers. A bare reach in an
@@ -3340,7 +3340,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     rows of situation `ROLL_AT_LONG_ODDS` that name the resonance or cover its affinity, cleared when a
     row is saved or deleted, so a roll adds no query once it is warm). Rows whose `threshold_percent`
     is at or above the chance count. The resonance is kindled with `named=False` at the higher of the
-    strongest matching row's `strength` and the moment table's strength for the result. The kindling
+    strongest matching row's `strength` and the Rally table's strength for the result. The kindling
     lands after the roll and does not help the roll that set it off.
   - **One source, so the stronger counts.** A reach and a long-odds read are the same `MOMENT` row. Its
     strength is the strongest either gave, and it adds to every other kind of source (a situation row, a
@@ -3479,7 +3479,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     the act later, in a pose in another scene or from a journal entry." (a line true on telnet too).
     Since #5614 a mark on a pose also kindles, whatever it pays (the ephemeral branch and a mark
     refused for paying nothing included): a Primal resonance in her aura is kindled for the scene at the strength the pointed
-    act's result has in `MomentKindlingStrength`. A mark on a journal entry kindles nothing.
+    act's result has in `RallyKindlingStrength`. A mark on a journal entry kindles nothing.
   - **Where a mark rides.** `PoseAction` (`reach_act_id` beside `reach_resonance_id`; `_pending_pose_mark` and
     `_record_pose_mark` in `actions/definitions/communication.py`), the REST pose
     (`POST /api/interactions/submit-pose/`, which answers `mark_line` and `mark_recorded`), and the journal

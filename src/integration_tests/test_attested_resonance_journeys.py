@@ -58,8 +58,8 @@ from world.magic.factories import (
     KindledStrengthTierFactory,
     KindlingConfigFactory,
     KindlingSituationFactory,
-    MomentKindlingStrengthFactory,
     PoseResonanceReachFactory,
+    RallyKindlingStrengthFactory,
     RecordedActFactory,
     ResonanceFactory,
     WeeklyMarkReturnFactory,
@@ -1216,7 +1216,7 @@ class APoseThatReachesForHerPrimalResonanceKindlesIt(_Attested):
 
     Daven holds Fury and Grief is not in his aura; Fury and Grief are Primal, Mercy is Celestial
     and he holds it. A reach kindles at the lowest strength (Faint). A pose that points at a
-    Success kindles at the strength the moment table gives a Success (Strong) and a later,
+    Success kindles at the strength the Rally table gives a Success (Strong) and a later,
     weaker reach never lowers it.
     """
 
@@ -1224,7 +1224,7 @@ class APoseThatReachesForHerPrimalResonanceKindlesIt(_Attested):
         super().setUp()
         KindlingConfigFactory()
         self.strong = KindledStrengthTierFactory(rank=2, name="Strong", earn_percent=100)
-        MomentKindlingStrengthFactory(outcome_tier=self.success, strength=2)
+        RallyKindlingStrengthFactory(outcome_tier=self.success, strength=2)
         for resonance in (self.fury, self.mercy):
             CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=resonance)
         flush_cache()

@@ -6994,10 +6994,6 @@
 **Foreign Keys:**
   - consequence_pool -> actions.ConsequencePool [FK]
 
-### MomentKindlingStrength
-**Foreign Keys:**
-  - outcome_tier -> traits.CheckOutcome [OneToOne]
-
 ### Motif
 **Foreign Keys:**
   - character -> character_sheets.CharacterSheet [OneToOne]
@@ -12884,7 +12880,6 @@
   - arxii_kindleddeedaward <- magic.KindledDeedAward
   - arxii_animaritualresonanceaward <- magic.AnimaRitualResonanceAward
   - arxii_rallykindlingstrength <- magic.RallyKindlingStrength
-  - arxii_momentkindlingstrength <- magic.MomentKindlingStrength
   - arxii_resonancecheckaward <- magic.ResonanceCheckAward
   - arxii_sanctumhomecominggainaward <- magic.SanctumHomecomingGainAward
   - arxii_sanctumpurgingretentionaward <- magic.SanctumPurgingRetentionAward

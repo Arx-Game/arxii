@@ -1986,23 +1986,23 @@ scene and adds no new picker. Built as one PR:
   A pose's "Reaching for" row named a resonance and earned, and kindled nothing.
 - **Now.** A pose whose "Reaching for" row names a Primal resonance in her aura kindles it for the rest
   of the scene. A bare Reach kindles at the lowest strength. A Mark, which points the pose at a roll she
-  made, kindles at the strength that roll's result has in the new `MomentKindlingStrength` table (default
-  rows: Success rank 2, Critical Success rank 3). A reach for any other resonance, and a journal entry's
+  made, kindles at the strength that roll's result has in the existing `RallyKindlingStrength` table (default
+  rows: Partial 1, Success 2, Critical Success 3). A reach for any other resonance, and a journal entry's
   mark, kindle nothing. Telnet `pose/reach` runs the same service. The kindled panel refreshes after the
   pose, and the reason line reads "Reached for in a pose".
 - **A roll at long odds kindles with nothing picked.** The new kindling-only situation
   `ROLL_AT_LONG_ODDS` ("A roll at long odds") carries a chance in `threshold_percent` and a strength.
   `perform_check` reads every roll's chance of success after it lands (`_kindle_long_odds`), and the
   resonances whose cached long-odds rows reach it are kindled at the higher of the row's strength and
-  the table's strength for the result. The reason line is the row's `reason_text`, or "A roll at long
+  the Rally table's strength for the result. The reason line is the row's `reason_text`, or "A roll at long
   odds" when blank.
 - **Rules.** One stored row of source `MOMENT` for each character, resonance and scene (or fight), made
   by `kindle_moment`, raised and never lowered. A reach and a long-odds read are one source, so the
   stronger counts, and it adds to every other kind of source. With no scene and no fight nothing is
   written. Nothing limits how often a player reaches.
-- **Schema.** One new table, `MomentKindlingStrength` (migration 0215), and the `MOMENT` choice on
-  `Kindling.source`. No data moved.
-- **Staff must author.** `MomentKindlingStrength` rows (the default-rows button makes the two above) and a
+- **Schema.** The `MOMENT` choice on `Kindling.source`. No migration and no new table: the strength by
+  result comes from `RallyKindlingStrength`, and a separate moment table was rejected as a duplicate.
+- **Staff must author.** `RallyKindlingStrength` rows (the default-rows button makes them) and a
   "A roll at long odds" row on the resonance Audax, with its threshold percent and strength. With no
   long-odds row no roll kindles anything.
 - **Not built (by design).** No new picker on a roll or a pose (drafted and rejected as a second wheel).
