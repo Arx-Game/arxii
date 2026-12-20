@@ -16,12 +16,10 @@ from typing import TYPE_CHECKING, Any
 
 from world.magic.exceptions import ReachError
 from world.magic.models import PoseResonanceReach, Resonance
-from world.magic.services.kindling import kindle_reached_moment
 from world.magic.types.kindling import PendingReach
 from world.scenes.interaction_services import notify_interaction_changed
 
 if TYPE_CHECKING:
-    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Interaction
 
 _UNKNOWN_RESONANCE = "That resonance does not exist."
@@ -78,29 +76,14 @@ def record_pending_reach(interaction: Interaction, pending: PendingReach) -> Pos
     row clears the pose's cached lists (``related_cache_fields``); the new row is then set as the
     pose's cached reach so the response reads it without a query. The pose was pushed to the
     room before the reach existed, so the room is told it changed and each page refetches it.
-    A Primal resonance in her aura is also kindled for the scene (``kindle_reached_moment``).
     """
-    resonance = Resonance.objects.select_related("affinity").get(pk=pending.resonance_id)
-    reach = PoseResonanceReach.objects.create(interaction=interaction, resonance=resonance)
+    reach = PoseResonanceReach.objects.create(
+        interaction=interaction,
+        resonance=Resonance.objects.get(pk=pending.resonance_id),
+    )
     interaction.cached_resonance_reaches = [reach]
     notify_interaction_changed(interaction)
-    kindle_reached_moment(interaction.persona.character_sheet, resonance)
     return reach
 
 
-def kindle_pending_reach(sheet: CharacterSheet, pending: PendingReach) -> None:
-    """Kindle what a pose reached for when no row is written to reach from (#5614).
-
-    A pose in an ephemeral scene stores no writing, so ``record_pending_reach`` has none to
-    attach a reach to, yet the reach still kindles a Primal resonance in her aura.
-    """
-    resonance = Resonance.objects.select_related("affinity").get(pk=pending.resonance_id)
-    kindle_reached_moment(sheet, resonance)
-
-
-__all__ = [
-    "kindle_pending_reach",
-    "pending_reach_from",
-    "record_pending_reach",
-    "resolve_reach_name",
-]
+__all__ = ["pending_reach_from", "record_pending_reach", "resolve_reach_name"]

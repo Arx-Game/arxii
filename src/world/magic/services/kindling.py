@@ -1,9 +1,9 @@
 """Kindled resonances (#5124): which of a character's resonances the situation kindles now.
 
 A resonance is *kindled* while a situation authored on it (a ``KindlingSituation`` row on the
-resonance, or on its affinity) holds, or while a Rally, a GM or the player herself has named
-it for this fight or scene (a live ``Kindling``; a player's moment, #5614, is written by
-``kindle_named_moment`` and ``kindle_long_odds``). Everything is computed on demand and
+resonance, or on its affinity) holds, or while a Rally, a GM or a roll at long odds has named
+it for this fight or scene (a live ``Kindling``; a roll's moment, #5614, is written by
+``kindle_long_odds``). Everything is computed on demand and
 never stored, the way vow perk situations are. Code compares only a strength's ``rank``; the
 word players read is the ``KindledStrengthTier.name`` staff wrote.
 
@@ -825,9 +825,6 @@ def _live_kindlings(sheet: CharacterSheet) -> list[Kindling]:
     )
 
 
-#: What a player reads for a kindling her pose's "Reaching for" row set (#5614).
-REACH_REASON = "Reached for in a pose"
-
 #: What a player reads for a moment a roll at long odds kindled, when no row has text.
 LONG_ODDS_REASON = "A roll at long odds"
 
@@ -838,8 +835,6 @@ def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
         name = shown_names(viewer, [by_id]).get(by_id) if by_id is not None else None
         return f"{name} rallied you" if name else "An ally rallied you"
     if kindling.source == KindlingSource.MOMENT:
-        if kindling.kindled_by_id is not None:
-            return REACH_REASON
         # No query: the long-odds rows are a list cached on the resonance.
         for row in kindling.resonance.cached_long_odds_rows:
             if row.reason_text:
@@ -1402,24 +1397,16 @@ def _moment_scope(sheet: CharacterSheet) -> tuple[Scene | None, int | None] | No
     return (None, encounter_id) if encounter_id is not None else None
 
 
-def _raise_moment(row: Kindling, wanted: int, sheet: CharacterSheet, *, named: bool) -> None:
-    """Raise a stored moment to ``wanted`` when that is higher, and record that she named it."""
-    changed = []
+def _raise_moment(row: Kindling, wanted: int) -> None:
+    """Raise a stored moment to ``wanted`` when that is higher; it is never lowered."""
     if wanted > row.strength:
         row.strength = wanted
-        changed.append("strength")
-    if named and row.kindled_by_id is None:
-        row.kindled_by = sheet
-        changed.append("kindled_by")
-    if changed:
-        row.save(update_fields=changed)
+        row.save(update_fields=["strength"])
 
 
 def kindle_moments(
     sheet: CharacterSheet,
     strengths: Mapping[Resonance, int | None],
-    *,
-    named: bool,
 ) -> list[Kindling]:
     """Kindle each resonance on the character as a moment (#5614): the one writer of the rows.
 
@@ -1428,8 +1415,7 @@ def kindle_moments(
     fight. With neither, or with no strength tier written at all, nothing is written and the
     list is empty. One row of source ``MOMENT`` is kept per character, resonance and scope. It
     is made at the larger of the lowest written rank and the strength asked for, and a later
-    call raises it when that strength is higher and never lowers it. ``named`` says the player
-    named the moment herself: it sets ``kindled_by`` to her own sheet, and no call clears it.
+    call raises it when that strength is higher and never lowers it.
 
     The scope and the rows already there are read once, whatever the number of resonances.
     """
@@ -1462,10 +1448,9 @@ def kindle_moments(
                 source=KindlingSource.MOMENT,
                 scene=scene,
                 encounter_id=encounter_id,
-                kindled_by=sheet if named else None,
             )
         else:
-            _raise_moment(row, wanted, sheet, named=named)
+            _raise_moment(row, wanted)
         kindled.append(row)
     return kindled
 
@@ -1482,48 +1467,17 @@ def _moment_table_strength(outcome: CheckOutcome | None) -> int | None:
     return row.strength if row is not None else None
 
 
-def kindle_named_moment(
-    sheet: CharacterSheet,
-    resonance: Resonance,
-    outcome: CheckOutcome | None = None,
-) -> Kindling | None:
-    """The player named ``resonance`` as the moment of a roll or a pose (#5614).
-
-    Called before the roll with no ``outcome`` (the lowest rank), then again with the roll's
-    result, which can raise it to the ``RallyKindlingStrength`` row for that result. A result
-    with no row leaves it where it is. Returns None when nothing was kindled.
-    """
-    rows = kindle_moments(sheet, {resonance: _moment_table_strength(outcome)}, named=True)
-    return rows[0] if rows else None
-
-
-def kindle_reached_moment(
-    sheet: CharacterSheet,
-    resonance: Resonance,
-    outcome: CheckOutcome | None = None,
-) -> Kindling | None:
-    """A pose reached or marked ``resonance``: kindle it when it is Primal and in her aura.
-
-    The one rule for a pose's "Reaching for" row (#5614). Any other resonance kindles nothing
-    and the reach or mark works as before. ``outcome`` is the result of the roll a mark points
-    at, or None for a bare reach.
-    """
-    if resonance.affinity.name != AFFINITY_PRIMAL or not holds_resonance(sheet, resonance):
-        return None
-    return kindle_named_moment(sheet, resonance, outcome)
-
-
 def kindle_long_odds(
     sheet: CharacterSheet, chance_percent: float, outcome: CheckOutcome | None
 ) -> list[Kindling]:
-    """Kindle the resonances a roll at long odds reaches, with nothing named (#5614).
+    """Kindle the resonances a roll at long odds reaches (#5614).
 
     ``chance_percent`` is the roll's chance of success, 0 to 100. For each resonance in her
     aura, the active long-odds rows that reach it and whose ``threshold_percent`` is at or
     above the chance count. When any do, the resonance is kindled at the higher of the
-    strongest such row's ``strength`` and what the result gives in the Rally table. A named
-    moment's ``kindled_by`` is never cleared. No query runs when no row reaches any resonance,
-    and the reads do not grow with the number of resonances reached.
+    strongest such row's ``strength`` and what the result gives in the Rally table. No query
+    runs when no row reaches any resonance, and the reads do not grow with the number of
+    resonances reached.
     """
     reached: dict[Resonance, int] = {}
     for held in sheet.cached_resonances:
@@ -1541,7 +1495,6 @@ def kindle_long_odds(
     return kindle_moments(
         sheet,
         {resonance: max(strength, table_strength) for resonance, strength in reached.items()},
-        named=False,
     )
 
 

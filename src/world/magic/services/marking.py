@@ -269,45 +269,8 @@ def _tagged_check_bonus(act: RecordedAct) -> int:
     return tagged_resonance_bonus(act)
 
 
-def record_pending_mark(
-    sheet: CharacterSheet,
-    pending: PendingMark,
-    *,
-    interaction: Interaction | None = None,
-    journal_entry: JournalEntry | None = None,
-) -> MarkResult:
-    """Pay a ``pending_mark_from`` result (``_pay_pending_mark``), and kindle for a pose (#5614).
-
-    A pose, stored or not, also kindles the resonance when it is a Primal one in her aura, at
-    the strength the pointed act's result gives (``kindle_reached_moment``). That happens first
-    and whatever the mark pays: a mark that pays nothing, or is refused, still kindles, because
-    the pose is posted. A journal entry's mark kindles nothing, as a journal is not a scene.
-    """
-    if journal_entry is None:
-        _kindle_pointed_moment(sheet, pending)
-    return _pay_pending_mark(sheet, pending, interaction=interaction, journal_entry=journal_entry)
-
-
-def _kindle_pointed_moment(sheet: CharacterSheet, pending: PendingMark) -> None:
-    """Kindle the resonance a pose's mark names, at the result of the act it points at.
-
-    Nothing happens when the act is not hers: a pose cannot kindle off another's roll.
-    """
-    from world.magic.services.kindling import kindle_reached_moment  # noqa: PLC0415
-
-    act = (
-        RecordedAct.objects.select_related("outcome")
-        .filter(pk=pending.act_id, character_sheet=sheet)
-        .first()
-    )
-    if act is None:
-        return
-    resonance = Resonance.objects.select_related("affinity").get(pk=pending.resonance_id)
-    kindle_reached_moment(sheet, resonance, act.outcome)
-
-
 @transaction.atomic
-def _pay_pending_mark(
+def record_pending_mark(
     sheet: CharacterSheet,
     pending: PendingMark,
     *,

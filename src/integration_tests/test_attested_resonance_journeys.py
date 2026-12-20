@@ -58,7 +58,6 @@ from world.magic.factories import (
     KindlingConfigFactory,
     KindlingSituationFactory,
     PoseResonanceReachFactory,
-    RallyKindlingStrengthFactory,
     RecordedActFactory,
     ResonanceFactory,
     WeeklyMarkReturnFactory,
@@ -1210,22 +1209,18 @@ class StaffSeeWhatMarksNeedBeforeTheyWork(JourneyCase):
         self.assertNotIn("Gain fatigue is 0 for affinity(ies)", self.page())
 
 
-class APoseThatReachesForHerPrimalResonanceKindlesIt(_Attested):
-    """The "Reaching for" row of a pose also kindles a Primal resonance in her aura (#5614).
+class ARollAtLongOddsKindlesTheResonanceItReaches(_Attested):
+    """A roll at long odds kindles a resonance in her aura with nothing picked (#5614).
 
-    Daven holds Fury and Grief is not in his aura; Fury and Grief are Primal, Mercy is Celestial
-    and he holds it. A reach kindles at the lowest strength (Faint). A pose that points at a
-    Success kindles at the strength the Rally table gives a Success (Strong) and a later,
-    weaker reach never lowers it.
+    Daven holds Fury, and Grief joins his aura in the journey. A row on a resonance says how
+    long the odds must be for it to kindle.
     """
 
     def setUp(self) -> None:
         super().setUp()
         KindlingConfigFactory()
         self.strong = KindledStrengthTierFactory(rank=2, name="Strong", earn_percent=100)
-        RallyKindlingStrengthFactory(outcome_tier=self.success, strength=2)
-        for resonance in (self.fury, self.mercy):
-            CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=resonance)
+        CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=self.fury)
         flush_cache()
 
     def kindled(self, character) -> dict[str, dict]:
@@ -1234,101 +1229,6 @@ class APoseThatReachesForHerPrimalResonanceKindlesIt(_Attested):
         response = self.rest(character).get(KINDLED, {"character_sheet": character.sheet_data.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
         return {row["name"]: row for row in response.json()["results"] if row["kindled"]}
-
-    def panel_read_by(self, reader, character) -> dict:
-        """What ``reader``'s player is answered when asking for ``character``'s panel."""
-        response = self.rest(reader).get(KINDLED, {"character_sheet": character.sheet_data.pk})
-        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
-        return response.json()
-
-    def test_a_bare_reach_kindles_at_the_lowest_strength_with_its_reason(self) -> None:
-        self.assertEqual(self.kindled(self.daven), {})
-
-        self.web_pose(
-            self.daven, "bellows a challenge across the room.", reach_resonance_id=self.fury.pk
-        )
-
-        fury = self.kindled(self.daven)["Fury"]
-        self.assertEqual(fury["strength_name"], "Faint")
-        self.assertEqual(fury["reasons"], ["Reached for in a pose"])
-
-    def test_a_reach_outside_her_aura_or_not_primal_or_in_no_scene_kindles_nothing(
-        self,
-    ) -> None:
-        self.web_pose(self.daven, "stares at the ashes.", reach_resonance_id=self.grief.pk)
-        self.web_pose(self.daven, "offers the bell a prayer.", reach_resonance_id=self.mercy.pk)
-        # A room with no active scene and no fight has nothing to end a kindling, so a reach
-        # for Fury (Primal, in his aura) there writes none, and none waits for him back home.
-        cellar = self.make_room("The Cellar")
-        invalidate_active_scene_cache(cellar)
-        self.daven.move_to(cellar, quiet=True)
-
-        self.telnet(self.daven, "pose/reach fury=mutters over the barrels.")
-        self.assertEqual(self.kindled(self.daven), {})
-        self.daven.move_to(self.room, quiet=True)
-
-        self.assertEqual(self.kindled(self.daven), {})
-
-    def test_a_pose_that_points_at_a_success_kindles_at_its_strength_and_a_weaker_reach_keeps_it(
-        self,
-    ) -> None:
-        self.give_capacity(self.daven, ActionCategory.PHYSICAL)
-        act = RecordedActFactory(
-            character_sheet=self.daven.sheet_data,
-            outcome=self.success,
-            label="Struck the raider",
-            fatigue_category=ActionCategory.PHYSICAL,
-        )
-
-        self.web_pose(
-            self.daven,
-            "drives a shoulder into the raider.",
-            reach_act_id=act.pk,
-            reach_resonance_id=self.fury.pk,
-        )
-        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Strong")
-
-        self.web_pose(self.daven, "snarls again.", reach_resonance_id=self.fury.pk)
-
-        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Strong")
-
-    def test_nobody_else_in_the_scene_reads_it_and_a_telnet_reach_kindles_the_same(self) -> None:
-        self.telnet(self.daven, "pose/reach fury=bares his teeth.")
-
-        self.assertEqual(self.kindled(self.daven)["Fury"]["strength_name"], "Faint")
-        # Hale asks for Daven's panel and is answered an empty one, while the same request
-        # from Daven lists Fury. The room reads the pose and nothing of the kindling.
-        self.assertEqual(self.panel_read_by(self.hale, self.daven)["results"], [])
-        self.assertTold(self.hale, "bares his teeth.")
-        for private in ("Reached for in a pose", "Faint", "kindled"):
-            self.assertNotTold(self.hale, private)
-
-    def test_a_reach_in_an_ephemeral_scene_stores_no_pose_and_still_kindles(self) -> None:
-        CharacterResonanceFactory(character_sheet=self.daven.sheet_data, resonance=self.grief)
-        flush_cache()
-        road = self.make_room("The Road")
-        # An ephemeral scene may only be held in a room that is not publicly listed (#1287).
-        road.room_profile.is_public = False
-        road.room_profile.save()
-        ephemeral = SceneFactory(room=road, privacy_mode=ScenePrivacyMode.EPHEMERAL)
-        invalidate_active_scene_cache(road)
-        self.daven.move_to(road, quiet=True)
-
-        self.telnet(self.daven, "pose/reach fury=bares his teeth.")
-        self.assertEqual(list(self.kindled(self.daven)), ["Fury"])
-        # The web pose is a second door to the same scene: it stores no row either, and a
-        # reach for a second Primal resonance kindles it.
-        posed = self.web_pose(
-            self.daven,
-            "stares at the ashes.",
-            scene_id=ephemeral.pk,
-            reach_resonance_id=self.grief.pk,
-        )
-
-        self.assertTrue(posed["ephemeral"])
-        kindled = self.kindled(self.daven)
-        self.assertEqual(sorted(kindled), ["Fury", "Grief"])
-        self.assertEqual(kindled["Grief"]["strength_name"], "Faint")
 
     def test_a_roll_at_long_odds_kindles_with_nothing_picked_and_a_surer_roll_does_not(
         self,
@@ -1368,24 +1268,3 @@ class APoseThatReachesForHerPrimalResonanceKindlesIt(_Attested):
         self.assertEqual(list(kindled), ["Fury"])
         self.assertEqual(kindled["Fury"]["strength_name"], "Strong")
         self.assertEqual(kindled["Fury"]["reasons"], ["A long shot"])
-
-    def test_a_journal_entry_that_marks_an_act_pays_it_and_kindles_nothing(self) -> None:
-        self.give_capacity(self.daven)
-        act = self.take_act(self.daven, None, "Struck the raider")
-
-        response = self.rest(self.daven).post(
-            JOURNAL_ENTRIES,
-            {
-                "title": "The raider",
-                "body": "I hit him harder than I meant to.",
-                "is_public": False,
-                "reach_act_id": act.pk,
-                "reach_resonance_id": self.fury.pk,
-            },
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.daven.pk),
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
-        self.assertTrue(response.json()["mark_recorded"])
-        self.assertEqual(self.kindled(self.daven), {})

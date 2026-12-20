@@ -900,11 +900,10 @@ class ReflectionTargetKind(models.TextChoices):
 
 
 class KindlingSource(models.TextChoices):
-    """How a stored ``Kindling`` row came to be: a Rally, a GM, or a player's moment.
+    """How a stored ``Kindling`` row came to be: a Rally, a GM, or a roll at long odds.
 
-    A Rally and a GM came with #5124. A moment (#5614) is a player naming a roll or a pose as
-    the moment her character feels it, or a roll at long odds reading as one; the two are one
-    source, so the stronger counts and they do not add to each other.
+    A Rally and a GM came with #5124. A moment (#5614) is a roll at long odds reading as the
+    moment her character feels it.
     """
 
     RALLY = "RALLY", "Rally"

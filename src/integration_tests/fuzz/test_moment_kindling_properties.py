@@ -1,23 +1,18 @@
-"""Fuzz: a moment's kindling only rises, and its naming sticks (#5614).
+"""Fuzz: a roll at long odds kindles a moment that only rises (#5614).
 
 The owner's rulings, from the issue:
 
-    3. The attempt kindles before the roll, and the result can make it stronger. "that would
-    probably, kindle her resonance possibly to a lesser extent ... and then it would kindle
-    more if she succeeds spectacularly"
+    4. A kindling lasts the whole scene, as a GM's kindling does. "I think duration should be
+    identical for everyone. It just might intensify"
 
-    4. A player's say-so lasts the whole scene, as a GM's kindling does. "I think duration
-    should be identical for everyone. It just might intensify"
+    12. A roll at long odds is a "Moment" source. The stronger of the reads counts and they do
+    not add to each other.
 
-    12. A say-so and a long-odds read are one kind of source, "Moment". The stronger of the
-    two counts and they do not add to each other.
-
-Over any run of named moments (before a roll, or with a result) and long-odds reads in one
-scene, the character keeps ONE moment kindling for the resonance. Its strength never goes down
-and equals the strongest strength any step gave. A step gives the lowest rank when she names
-the moment with no result, the table's strength for the result (the lowest rank when the table
-has no row for it), and for a roll at or under the long-odds row's percent the higher of the
-row's strength and the table's. Once a moment has been named, ``kindled_by`` stays set.
+Over any run of rolls in one scene, the character keeps ONE moment kindling for the
+resonance. Its strength never goes down and equals the strongest strength any roll gave. A roll
+at or under the long-odds row's percent gives the higher of the row's strength and the table's
+strength for its result (the lowest rank when the table has no row for it); a roll above it
+kindles nothing.
 """
 
 from __future__ import annotations
@@ -39,8 +34,8 @@ from world.magic.factories import (
     ResonanceFactory,
     ensure_canonical_affinities,
 )
-from world.magic.models import Kindling, Resonance
-from world.magic.services.kindling import kindle_long_odds, kindle_named_moment
+from world.magic.models import Kindling
+from world.magic.services.kindling import kindle_long_odds
 from world.scenes.factories import SceneFactory
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
@@ -53,22 +48,16 @@ LEVELS = (-2, -1, 1, 2)
 #: What the table gives for the results that have a row (success level to strength).
 TABLE = {1: 2, 2: 4}
 
-#: One step: ("named", None) before a roll, ("named", level) with a result, or
-#: ("odds", level, chance) for a roll the game reads.
-named_before = st.tuples(st.just("named"), st.none(), st.none())
-named_after = st.tuples(st.just("named"), st.sampled_from(LEVELS), st.none())
-odds = st.tuples(st.just("odds"), st.sampled_from(LEVELS), st.integers(1, 100))
-steps = st.lists(st.one_of(named_before, named_after, odds), min_size=1, max_size=12)
+#: One step: a roll the game reads, as (success level, chance of success in percent).
+odds = st.tuples(st.sampled_from(LEVELS), st.integers(1, 100))
+steps = st.lists(odds, min_size=1, max_size=12)
 
 
-def _given(kind: str, level: int | None, chance: int | None) -> int | None:
-    """The strength this step gives by the rule, or None when it kindles nothing."""
-    from_table = TABLE.get(level) if level is not None else None
-    if kind == "named":
-        return max(LOWEST, from_table or LOWEST)
-    if chance is not None and chance <= LONG_ODDS_PERCENT:
-        return max(LONG_ODDS_STRENGTH, from_table or 0)
-    return None
+def _given(level: int, chance: int) -> int | None:
+    """The strength this roll gives by the rule, or None when it kindles nothing."""
+    if chance > LONG_ODDS_PERCENT:
+        return None
+    return max(LONG_ODDS_STRENGTH, TABLE.get(level) or 0)
 
 
 class MomentKindlingOnlyRises(HypothesisTestCase):
@@ -106,17 +95,11 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
     def test_the_strength_never_drops_and_is_the_strongest_step(self, run) -> None:
         flush_cache()
         sheet = CharacterSheet.objects.get(pk=self.sheet_id)
-        resonance = Resonance.objects.get(pk=self.resonance_id)
         strongest: int | None = None
-        named = False
-        for kind, level, chance in run:
-            outcome = CheckOutcome.objects.get(pk=self.outcome_ids[level]) if level else None
-            if kind == "named":
-                kindle_named_moment(sheet, resonance, outcome)
-                named = True
-            else:
-                kindle_long_odds(sheet, float(chance), outcome)
-            given = _given(kind, level, chance)
+        for level, chance in run:
+            outcome = CheckOutcome.objects.get(pk=self.outcome_ids[level])
+            kindle_long_odds(sheet, float(chance), outcome)
+            given = _given(level, chance)
             if given is not None:
                 strongest = given if strongest is None else max(strongest, given)
             rows = list(
@@ -124,12 +107,9 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
                     character_sheet_id=self.sheet_id,
                     resonance_id=self.resonance_id,
                     source=KindlingSource.MOMENT,
-                ).values_list("strength", "kindled_by_id")
+                ).values_list("strength", flat=True)
             )
             if strongest is None:
                 self.assertEqual(rows, [])
                 continue
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0][0], strongest)
-            if named:
-                self.assertEqual(rows[0][1], self.sheet_id)
+            self.assertEqual(rows, [strongest])

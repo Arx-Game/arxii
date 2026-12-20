@@ -3,8 +3,8 @@
 A resonance is *kindled* while a situation authored on it (or on its affinity) holds for the
 character. Kindling is worked out on demand from the scene, the fight and the character, the
 way vow perk situations are, so nothing is stored for it except the cases the scene cannot
-supply: a Rally's naming of an ally's resonance, a GM's hand, and a player's moment (#5614):
-the resonance she named on a roll or a pose, or one a roll at long odds read (``Kindling``).
+supply: a Rally's naming of an ally's resonance, a GM's hand, and a roll at long odds read as
+a moment (#5614) (``Kindling``).
 
 Strength is a rank (1, 2, 3). Code knows only the rank; ``KindledStrengthTier`` carries the word
 players read and what each rank gives (a higher thread level on a pull, how deep Fury may go,
@@ -333,9 +333,9 @@ class AnimaRitualResonanceAward(OutcomeTierAward):
 class RallyKindlingStrength(OutcomeTierAward):
     """The strength a roll's result kindles at.
 
-    A Rally reads it for the ally it encourages, and a pose that points at a roll she made and
-    a roll at long odds read it for her own resonance (#5614). A Rally result with no row
-    kindles nothing; a moment with no row kindles at the lowest strength.
+    A Rally reads it for the ally it encourages, and a roll at long odds reads it for her own
+    resonance (#5614). A Rally result with no row kindles nothing; a moment with no row kindles
+    at the lowest strength.
     """
 
     strength = models.PositiveSmallIntegerField(
@@ -352,7 +352,7 @@ class RallyKindlingStrength(OutcomeTierAward):
 
 
 class Kindling(SharedMemoryModel):
-    """A kindling the scene cannot supply (#5124): a Rally, a GM or a player's moment (#5614).
+    """A kindling the scene cannot supply (#5124): a Rally, a GM or a roll at long odds (#5614).
 
     Ends with its fight or scene (CASCADE).
     """
@@ -391,10 +391,7 @@ class Kindling(SharedMemoryModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
-        help_text=(
-            "The ally whose Rally kindled it, the GM's character, or the character who named "
-            "the moment."
-        ),
+        help_text="The ally whose Rally kindled it, or the GM's character.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
