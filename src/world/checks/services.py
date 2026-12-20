@@ -12,6 +12,7 @@ from django.db.models import Max, Q
 from world.checks.constants import (
     BOTCH_SUCCESS_LEVEL_MAX,
     MODIFIER_SOURCE_LABEL_MAX_LENGTH,
+    SUCCESS_TIER_MIN_LEVEL,
     ModifierLane,
     ModifierSourceKind,
 )
@@ -209,6 +210,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         if not silent:
             _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
             _record_legend_contribution(character, check_type, result)
+            _kindle_long_odds(character, result)
         return result
 
     check_breakdown = _compute_check_breakdown(
@@ -252,7 +254,31 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     if not silent:
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
         _record_legend_contribution(character, check_type, result)
+        _kindle_long_odds(character, result)
     return result
+
+
+def _kindle_long_odds(character: "ObjectDB", result: "CheckResult") -> None:
+    """Kindle the resonances a roll at long odds reaches (#5614).
+
+    Hooked beside ``_award_check_development`` for the same reason: every production roll
+    passes ``perform_check``, so the odds are read in one place, on the rolled path and the
+    forced one. The chance is the roll's chance of a Success or better, read off the slid
+    chart the roll used, the number its card shows. A roll with no chart (no standing, or a
+    chart with no bands) has no odds and kindles nothing. Skips silently for a character with
+    no ``CharacterSheet``.
+    """
+    standing = result.standing
+    if standing is None or not standing.slid.bands:
+        return
+    sheet = character.character_sheet  # type: ignore[attr-defined] — typeclass extension
+    if sheet is None:
+        return
+
+    from world.magic.services.kindling import kindle_long_odds  # noqa: PLC0415
+
+    chance_percent = standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100
+    kindle_long_odds(sheet, chance_percent, result.outcome)
 
 
 def _record_legend_contribution(

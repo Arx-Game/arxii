@@ -2,8 +2,9 @@
 
 A resonance is *kindled* while a situation authored on it (or on its affinity) holds for the
 character. Kindling is worked out on demand from the scene, the fight and the character, the
-way vow perk situations are, so nothing is stored for it except the two cases the scene cannot
-supply: a Rally's naming of an ally's resonance, and a GM's hand (``Kindling``).
+way vow perk situations are, so nothing is stored for it except the cases the scene cannot
+supply: a Rally's naming of an ally's resonance, a GM's hand, and a player's moment (#5614):
+the resonance she named on a roll or a pose, or one a roll at long odds read (``Kindling``).
 
 Strength is a rank (1, 2, 3). Code knows only the rank; ``KindledStrengthTier`` carries the word
 players read and what each rank gives (a higher thread level on a pull, how deep Fury may go,
@@ -20,6 +21,7 @@ from django.db.models import Q
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import pop_cached_rows
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.covenants.models import SituationRequirementMixin
@@ -143,6 +145,41 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
                     )
                 }
             )
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._long_odds_scope = self._current_long_odds_scope()
+
+    def _current_long_odds_scope(self) -> tuple[int | None, int | None]:
+        return (self.resonance_id, self.for_affinity_id)
+
+    def _pop_long_odds_rows(self, scope: tuple[int | None, int | None]) -> None:
+        """Clear the long-odds list (#5614) of the resonance, or of every resonance of the
+        affinity, a row of this scope reaches."""
+        from world.magic.models.affinity import Resonance  # noqa: PLC0415
+
+        resonance_id, affinity_id = scope
+        if resonance_id is not None:
+            pop_cached_rows(Resonance, resonance_id, "cached_long_odds_rows")
+        if affinity_id is not None:
+            for pk in Resonance.objects.filter(affinity_id=affinity_id).values_list(
+                "pk", flat=True
+            ):
+                pop_cached_rows(Resonance, pk, "cached_long_odds_rows")
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        super().save(*args, **kwargs)
+        before, now = self._long_odds_scope, self._current_long_odds_scope()
+        self._pop_long_odds_rows(now)
+        if before != now:
+            self._pop_long_odds_rows(before)
+        self._long_odds_scope = now
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        scope = self._current_long_odds_scope()
+        result = super().delete(*args, **kwargs)
+        self._pop_long_odds_rows(scope)
+        return result
 
     def __str__(self) -> str:
         return self.get_situation_display()
@@ -312,8 +349,28 @@ class RallyKindlingStrength(OutcomeTierAward):
         return f"{self.outcome_tier.name}: kindles at strength {self.strength}"
 
 
+class MomentKindlingStrength(OutcomeTierAward):
+    """How strongly a moment kindles the resonance at one roll result (#5614).
+
+    A named moment and a roll at long odds both read this table. A result with no row kindles
+    at the lowest strength, so a moment still works with no rows.
+    """
+
+    strength = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text="The strength a moment kindles at for a roll's result.",
+    )
+
+    class Meta(OutcomeTierAward.Meta):
+        verbose_name = "Moment kindling strength"
+        verbose_name_plural = "Moment kindling strengths"
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier.name}: kindles at strength {self.strength}"
+
+
 class Kindling(SharedMemoryModel):
-    """A kindling the scene cannot supply: a Rally or a GM named a resonance (#5124).
+    """A kindling the scene cannot supply (#5124): a Rally, a GM or a player's moment (#5614).
 
     Ends with its fight or scene (CASCADE).
     """
@@ -352,7 +409,10 @@ class Kindling(SharedMemoryModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
-        help_text="The ally whose Rally kindled it, or the GM's character.",
+        help_text=(
+            "The ally whose Rally kindled it, the GM's character, or the character who named "
+            "the moment."
+        ),
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

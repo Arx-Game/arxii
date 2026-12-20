@@ -38,7 +38,8 @@ Submodules (see Scope 6 §4.4):
 - resonance_check: ResonanceCheckAward, ResonanceGainSourceStat (#5308)
 - trickle: TrickleAccrual (#5308)
 - kindling: KindlingSituation, KindledStrengthTier, KindlingConfig, KindledDeedAward,
-  AnimaRitualResonanceAward (#5181), RallyKindlingStrength, Kindling (#5124)
+  AnimaRitualResonanceAward (#5181), RallyKindlingStrength, MomentKindlingStrength (#5614),
+  Kindling (#5124)
 - recorded_act: RecordedAct, RecordedActSuggestion (#5327)
 - reflection: Reflection, SettlingRite (#5124)
 - progression_milestone: MagicProgressionMilestone
@@ -176,6 +177,7 @@ from world.magic.models.kindling import (
     Kindling,
     KindlingConfig,
     KindlingSituation,
+    MomentKindlingStrength,
     RallyKindlingStrength,
 )
 from world.magic.models.knowledge import CharacterRitualKnowledge
@@ -471,6 +473,7 @@ __all__ = [
     "MireHolding",
     # soulfray
     "MishapPoolTier",
+    "MomentKindlingStrength",
     "Motif",
     "MotifResonance",
     "MotifResonanceAssociation",
