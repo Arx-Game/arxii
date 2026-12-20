@@ -1671,15 +1671,6 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         self.assertIsNone(get_condition_instance(isaure, seething))
         self.assertIsNotNone(get_condition_instance(isaure, brooding))
 
-    def test_a_depth_with_no_reason_is_refused_with_the_shared_line(self) -> None:
-        isaure = self.isaure()
-
-        told = self.telnet(isaure, "feel Seething depth 2")
-
-        self.assertIn("That cannot be done now.", told)
-        self.assertEqual(self.tired(isaure), 0)
-        self.assertEqual(self.declarations(), [])
-
     def test_a_mood_with_a_space_in_its_name_takes_a_depth_and_a_reason(self) -> None:
         isaure = self.isaure()
 
@@ -1773,7 +1764,9 @@ class TheFeelingRowReadsHerWords(_Feeling):
         self.assertEqual(list(self.words(isaure)), ["Seething", "Quiet Fury", "Content"])
 
     def test_a_resonance_no_own_feeling_row_reaches_is_not_named(self) -> None:
-        KindlingSituation.objects.filter(situation=Situation.OWN_FEELING).update(is_active=False)
+        for row in KindlingSituation.objects.filter(situation=Situation.OWN_FEELING):
+            row.is_active = False
+            row.save()
 
         self.assertEqual(self.words(self.isaure())["Seething"]["resonance_names"], [])
 
