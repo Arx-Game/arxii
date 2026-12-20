@@ -32,6 +32,7 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from evennia.objects.models import ObjectDB
 
+from actions.constants import ActionCategory
 from core.descriptors import ReverseOneToOneOrNone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
@@ -54,6 +55,7 @@ from world.character_sheets.types import (
     RetortConsent,
     SheetVisibility,
 )
+from world.conditions.constants import StackBehavior
 from world.contributors.models import CreditedContent
 
 # Max day per month for the celebrated birthday pair (#2756); 29 for February so
@@ -159,10 +161,35 @@ class MoodOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         "who already declared them",
     )
 
+    condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="mood_options",
+        help_text=(
+            "The condition this word puts on a character who declares it with a reason. "
+            "Leave blank for a plain mood."
+        ),
+    )
+    fatigue_category = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[
+            (ActionCategory.MENTAL.value, ActionCategory.MENTAL.label),
+            (ActionCategory.SOCIAL.value, ActionCategory.SOCIAL.label),
+        ],
+        help_text=(
+            "The fatigue pool a declared level of this word charges. "
+            "Required with a condition, blank without one."
+        ),
+    )
+
     objects = NaturalKeyManager()
 
     class NaturalKeyConfig:
         fields = ["name"]
+        dependencies = ["arxii.ConditionTemplate"]
 
     class Meta:
         verbose_name = "Mood Option"
@@ -171,6 +198,28 @@ class MoodOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.name
+
+    def clean(self) -> None:
+        super().clean()
+        if self.condition is None:
+            if self.fatigue_category:
+                raise ValidationError(
+                    {"fatigue_category": "Leave the fatigue kind blank when there is no condition."}
+                )
+            return
+        if not self.fatigue_category:
+            raise ValidationError({"fatigue_category": "A condition needs a fatigue kind."})
+        if self.condition.is_visible_to_others:
+            raise ValidationError(
+                {"condition": "This condition is visible to others. Pick a hidden one."}
+            )
+        if self.condition.max_stacks > 1 and self.condition.stack_behavior not in (
+            StackBehavior.INTENSITY,
+            StackBehavior.BOTH,
+        ):
+            raise ValidationError(
+                {"condition": "A stacking condition must raise severity with each stack."}
+            )
 
 
 class Profile(SharedMemoryModel):

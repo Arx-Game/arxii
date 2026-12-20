@@ -287,6 +287,15 @@ class KindlingConfig(SharedMemoryModel):
         ),
     )
 
+    mood_fatigue_cost = models.PositiveSmallIntegerField(
+        default=1,
+        db_default=1,
+        help_text=(
+            "Base fatigue one level of a declared mood costs. The fatigue pool's own "
+            "reductions apply to it."
+        ),
+    )
+
     class Meta:
         verbose_name = "Kindling config"
         verbose_name_plural = "Kindling config"
@@ -408,3 +417,43 @@ class Kindling(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"Kindling(sheet={self.character_sheet_id}, resonance={self.resonance_id})"
+
+
+class MoodDeclaration(SharedMemoryModel):
+    """One declared mood and the reason its player wrote (#5614).
+
+    The condition a declaration lays ends with the scene and its row is deleted, so the
+    reason is kept here. Rows are written by ``declare_mood`` and never deleted by game code.
+    """
+
+    character_sheet = models.ForeignKey(
+        "arxii.CharacterSheet",
+        on_delete=models.CASCADE,
+        related_name="mood_declarations",
+    )
+    mood = models.ForeignKey(
+        "arxii.MoodOption",
+        on_delete=models.PROTECT,
+        related_name="declarations",
+    )
+    reason = models.TextField(help_text="What her player wrote as the reason.")
+    depth_added = models.PositiveSmallIntegerField(
+        help_text="The levels of the mood this declaration added.",
+    )
+    scene = models.ForeignKey(
+        "arxii.Scene",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mood_declarations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["character_sheet", "created_at"], name="mooddecl_sheet_created"),
+        ]
+
+    def __str__(self) -> str:
+        return f"MoodDeclaration(sheet={self.character_sheet_id}, mood={self.mood_id})"

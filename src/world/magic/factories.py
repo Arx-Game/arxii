@@ -5436,6 +5436,7 @@ class KindlingConfigFactory(factory.django.DjangoModelFactory):
         model = "arxii.KindlingConfig"
 
     pk = 1
+    mood_fatigue_cost = 1
 
     @classmethod
     def _create(cls, model_class, *args, **kwargs):
@@ -5545,6 +5546,19 @@ class KindlingFactory(factory.django.DjangoModelFactory):
     strength = 1
     source = "RALLY"
     encounter = factory.SubFactory("world.combat.factories.CombatEncounterFactory")
+    scene = None
+
+
+class MoodDeclarationFactory(factory.django.DjangoModelFactory):
+    """A declared mood and its reason (#5614). Pass ``mood=`` for a word with a condition."""
+
+    class Meta:
+        model = "arxii.MoodDeclaration"
+
+    character_sheet = factory.SubFactory(CharacterSheetFactory)
+    mood = factory.SubFactory("world.character_sheets.factories.MoodOptionFactory")
+    reason = "Something happened that she cannot let go."
+    depth_added = 1
     scene = None
 
 

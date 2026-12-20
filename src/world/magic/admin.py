@@ -123,6 +123,7 @@ from world.magic.models import (
     MagicProgressionMilestone,
     MireHolding,
     MishapPoolTier,
+    MoodDeclaration,
     Motif,
     MotifResonance,
     MotifResonanceAssociation,
@@ -4214,7 +4215,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
     """
 
     change_form_template = "admin/magic/kindlingconfig/change_form.html"
-    fields = ["harm_property", "recorded_act_days"]
+    fields = ["harm_property", "recorded_act_days", "mood_fatigue_cost"]
     autocomplete_fields = ["harm_property"]
     inlines = [
         KindledStrengthTierInline,
@@ -4543,6 +4544,18 @@ class KindlingAdmin(PlayRowAdmin):
     list_filter = ["source", "strength", "resonance"]
     list_select_related = ["character_sheet", "resonance", "encounter", "scene", "kindled_by"]
     raw_id_fields = ["character_sheet", "kindled_by", "scene", "encounter"]
+    date_hierarchy = "created_at"
+
+
+@admin.register(MoodDeclaration)
+class MoodDeclarationAdmin(PlayRowAdmin):
+    """A mood a player declared and the reason she wrote, kept after the scene (#5614)."""
+
+    list_display = ["id", "character_sheet", "mood", "depth_added", "scene", "created_at"]
+    list_filter = ["mood"]
+    list_select_related = ["character_sheet", "mood", "scene"]
+    search_fields = ["reason"]
+    raw_id_fields = ["character_sheet", "scene"]
     date_hierarchy = "created_at"
 
 
