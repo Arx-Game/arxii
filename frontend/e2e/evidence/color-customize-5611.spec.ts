@@ -179,6 +179,22 @@ test('a player sets a shade, streaks, an eye each, and a refused color stays out
     ['skin_tone', 'Olive, light'],
   ]);
 
+  // Review lays the whole draft out as its sheet will read: the same three lines.
+  const stageLink = (name: string) =>
+    page.locator('.interview .toc-list a').filter({ hasText: name });
+  await stageLink('Review').click();
+  const reviewed = page.getByRole('region', { name: 'Appearance', exact: true });
+  await expect(reviewed).toContainText('Auburn, light, with light blonde streaks', {
+    timeout: 20000,
+  });
+  await expect(reviewed).toContainText('Green (left), grey (right)');
+  await expect(reviewed).toContainText('Olive, light');
+  await shot(info, '09b-review.png', reviewed);
+  await stageLink('Appearance').click();
+  await expect(page.getByRole('heading', { name: 'Physical features' })).toBeVisible({
+    timeout: 20000,
+  });
+
   // Pressing the chosen swatch again clears the feature and everything set on it.
   const skinAgain = feature(page, 'Skin tone');
   await swatch(skinAgain, /Skin tone/, 'Olive').click();

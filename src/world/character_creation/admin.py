@@ -440,6 +440,7 @@ class DraftColoringInline(admin.TabularInline):
     """
 
     model = DraftColoring
+    formset = OneRowPerFormSet
     extra = 0
     fields = [
         "trait",

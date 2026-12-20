@@ -22,7 +22,9 @@ read back from the code.
 
 from __future__ import annotations
 
-from evennia_extensions.factories import AccountFactory
+from evennia.utils.ansi import strip_ansi
+
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import CharacterDraftFactory
@@ -34,6 +36,8 @@ from world.character_creation.tests.finalization_fixtures import (
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import CharacterFormValue, FormTrait, SpeciesFormTrait, TraitType
 from world.forms.services import change_appearance, reset_trait_to_natural
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.models import ItemTemplateAppearanceEffect
 from world.roster.factories import (
     KinspersonFactory,
     KinspersonTraitValueFactory,
@@ -125,7 +129,8 @@ class CustomizedColorsReachTheSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(response.status_code, 200)
         return {entry["trait"]: entry for entry in response.data["appearance"]["form_traits"]}
 
-    def test_a_shade_streaks_and_an_eye_each_read_on_the_page_and_the_sheet(self) -> None:
+    def _colored_draft(self):
+        """A draft with a deep auburn head streaked light blonde, and an eye of each color."""
         rows = self.rows
         draft = self._create_base_draft(
             first_name="Isolde",
@@ -156,6 +161,29 @@ class CustomizedColorsReachTheSheet(FinalizationTestMixin, JourneyCase):
             second={"option": rows["grey"].id},
         )
         self.assertEqual(eyes["words"], "Green (left), grey (right)")
+        return draft
+
+    def _finished(self, draft):
+        """The draft finalized, played by the journey's account."""
+        draft.refresh_from_db()
+        sheet = finalize_character(draft, add_to_roster=True).sheet_data
+        entry = RosterEntry.objects.get(character_sheet=sheet)
+        RosterTenureFactory(
+            player_data=PlayerData.objects.get_or_create(account=self.account)[0],
+            roster_entry=entry,
+        )
+        # A factory row is not a tenure service: the entry's memoised tenures are the
+        # ones finalize read, so they are dropped by hand.
+        entry.invalidate_tenure_cache()
+        character = sheet.character
+        character.db_account = self.account
+        character.location = self.make_room("Coloring Room")
+        character.save()
+        return sheet, character
+
+    def test_a_shade_streaks_and_an_eye_each_read_on_the_page_and_the_sheet(self) -> None:
+        rows = self.rows
+        draft = self._colored_draft()
 
         # The draft carries both rows, and the picks are still the base colors.
         saved = self.client.get(f"/api/character-creation/drafts/{draft.id}/").data
@@ -168,16 +196,18 @@ class CustomizedColorsReachTheSheet(FinalizationTestMixin, JourneyCase):
             {"hair_color": rows["auburn"].id, "eye_color": rows["green"].id},
         )
 
-        draft.refresh_from_db()
-        sheet = finalize_character(draft, add_to_roster=True).sheet_data
-        entry = RosterEntry.objects.get(character_sheet=sheet)
-        RosterTenureFactory(
-            player_data=PlayerData.objects.get_or_create(account=self.account)[0],
-            roster_entry=entry,
+        # Review lays the draft out as the sheet will read it, in the same words.
+        review = self.client.get(f"/api/character-creation/drafts/{draft.pk}/review/")
+        self.assertEqual(review.status_code, 200, review.content)
+        self.assertEqual(
+            {row["trait"]: row["value"] for row in review.json()["appearance"]["form_traits"]},
+            {
+                "Hair Color": "Auburn, deep, with light blonde streaks",
+                "Eye Color": "Green (left), grey (right)",
+            },
         )
-        # A factory row is not a tenure service: the entry's memoised tenures are the
-        # ones finalize read, so they are dropped by hand.
-        entry.invalidate_tenure_cache()
+
+        sheet, character = self._finished(draft)
 
         traits = self._sheet_traits(sheet)
         self.assertEqual(traits["Hair Color"]["value"], "Auburn, deep, with light blonde streaks")
@@ -196,23 +226,48 @@ class CustomizedColorsReachTheSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(value.natural_option, rows["multihued"])
 
         # Telnet's sheet reads the same words, typed as the character.
-        character = sheet.character
-        character.db_account = self.account
-        character.save()
         told = self.telnet(character, "sheet")
         self.assertIn("Hair Color: Auburn, deep, with light blonde streaks", told)
         self.assertIn("Eye Color: Green (left), grey (right)", told)
 
-        # A dye in play lays over the natural coloring and does not erase it.
+        # A look at her reads the same words.
+        looked = strip_ansi(self.telnet(character, "look me"))
+        self.assertIn("Hair: Auburn, deep, with light blonde streaks\n", looked)
+        self.assertIn("Eyes: Green (left), grey (right)\n", looked)
+
+    def test_a_dye_covers_the_natural_coloring_and_washing_it_out_brings_it_back(self) -> None:
+        rows = self.rows
+        sheet, character = self._finished(self._colored_draft())
+
+        # A dye in play lays over the natural coloring and does not erase it. She uses
+        # a dye she holds, the way a player dyes her hair.
         persona = sheet.primary_persona
-        change_appearance(character, rows["hair"], rows["blonde"], persona=persona)
+        dye = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Blonde Dye", is_consumable=True, max_charges=1),
+            game_object=ObjectDBFactory(db_key="Blonde Dye", location=character),
+            holder_character_sheet=sheet,
+            charges=1,
+        )
+        ItemTemplateAppearanceEffect.objects.create(
+            item_template=dye.template, trait=rows["hair"], target_option=rows["blonde"]
+        )
+        character.carried_items.invalidate()
+        used = self.telnet(character, "use Blonde Dye")
+        self.assertIn("You use Blonde Dye.", used)
         self.assertEqual(self._sheet_traits(sheet)["Hair Color"]["value"], "Blonde")
         self.assertEqual(self._sheet_traits(sheet)["Hair Color"]["colors"], [])
+        dyed = strip_ansi(self.telnet(character, "look me"))
+        self.assertIn("Hair: Blonde\n", dyed)
+        self.assertNotIn("streaks", dyed)
+        # No item or action washes a dye out yet, so the wash-out is the service a
+        # future one will call.
         reset_trait_to_natural(character, rows["hair"], persona=persona)
         self.assertEqual(
             self._sheet_traits(sheet)["Hair Color"]["value"],
             "Auburn, deep, with light blonde streaks",
         )
+        washed = strip_ansi(self.telnet(character, "look me"))
+        self.assertIn("Hair: Auburn, deep, with light blonde streaks\n", washed)
 
         # A dye blended over a natural mix reads as every color in it, and washes out.
         change_appearance(character, rows["hair"], rows["hair_green"], persona=persona, blend=True)
