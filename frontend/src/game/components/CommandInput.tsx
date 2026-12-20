@@ -356,15 +356,12 @@ function markLineOf(payload: ActionResultPayload): string {
 
 /**
  * The refusal line of a declared feeling in a pose action's result (#5614): empty unless the pose
- * posted and the feeling was not recorded (`data.mood_recorded` is false). It is the result's
- * last line, after any reflection's and mark's.
+ * posted and the feeling was not recorded (`data.mood_recorded` is false).
  */
 function moodLineOf(payload: ActionResultPayload): string {
   if (payload.data?.mood_recorded !== false) return '';
   const line = payload.data?.mood_line;
-  if (typeof line === 'string') return line;
-  const lines = (payload.message ?? '').split('\n').filter((text) => text.trim() !== '');
-  return lines.at(-1) ?? '';
+  return typeof line === 'string' ? line : '';
 }
 
 export function CommandInput({

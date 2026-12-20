@@ -998,6 +998,7 @@ def _pose_result(
         # The pose posted and the declared mood could not land: say why, on the poser's own line.
         lines.append(mood_refusals[0])
         data["mood_recorded"] = False
+        data["mood_line"] = mood_refusals[0]
     if not lines:
         return ActionResult(success=True)
     return ActionResult(success=True, message="\n".join(lines), data=data)
