@@ -650,8 +650,12 @@ def _resolve_is_member_of_society(ctx: ResolverContext, *, society: str) -> bool
 
 
 def _resolve_has_species(ctx: ResolverContext, *, species_id: int) -> bool:
-    """True if the character's species is the species with this id (#4145)."""
-    return ctx.sheet.species_id == species_id
+    """True if the character's species is the species with this id (#4145).
+
+    A vampire carries two species (#5612): a Human Vampire matches both Human and
+    Vampire, so ``NOT has_species(Vampire)`` is how content keeps the undead out.
+    """
+    return species_id in (ctx.sheet.species_id, ctx.sheet.base_species_id)
 
 
 def _resolve_has_upbringing(ctx: ResolverContext, *, origin_template_id: int) -> bool:

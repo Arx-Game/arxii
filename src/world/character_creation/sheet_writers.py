@@ -383,11 +383,16 @@ def grant_distinction_codex(sheet: CharacterSheet, distinctions: Iterable[Distin
 def grant_species_codex(sheet: CharacterSheet, *, require_roster_entry: bool = False) -> None:
     """The codex entries owed to the sheet's species and its parents (#2880)."""
     from world.codex.services import grant_codex_entry  # noqa: PLC0415
+    from world.species.layers import species_layers  # noqa: PLC0415
 
-    species = sheet.species
-    if species is None:
+    if sheet.species is None:
         return
-    entries = species.codex_entries
+    # Both layers of a layered species are owed their entries (#5612).
+    entries = [
+        layer.codex_entry
+        for layer in species_layers(sheet.species, sheet.base_species)
+        if layer.codex_entry_id is not None
+    ]
     if not entries:
         return
     roster_entry = sheet.roster_entry if require_roster_entry else _roster_entry(sheet)

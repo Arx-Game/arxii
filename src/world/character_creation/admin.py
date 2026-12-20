@@ -167,7 +167,7 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     ]
     search_fields = ["name", "description", "frame", "station"]
     ordering = ["starting_area__name", "sort_order", "name"]
-    filter_horizontal = ["allowed_species", "starting_languages"]
+    filter_horizontal = ["allowed_species", "allowed_base_species", "starting_languages"]
     inlines = [
         BeginningTraditionInline,
         BeginningsCodexGrantInline,
@@ -185,7 +185,12 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         (
             "Species Selection",
             {
-                "fields": ["allowed_species", "cg_point_cost", "beat_mode"],
+                "fields": [
+                    "allowed_species",
+                    "allowed_base_species",
+                    "cg_point_cost",
+                    "beat_mode",
+                ],
                 "description": "Select species (parent species include all subtypes)",
             },
         ),

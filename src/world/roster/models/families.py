@@ -246,6 +246,15 @@ class Kinsperson(SharedMemoryModel):
             "parent to the child's species; staff author it directly."
         ),
     )
+    #: #5612: Life Before Undeath for a layered species (a vampire parent's Human).
+    base_species = models.ForeignKey(
+        "arxii.Species",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Life Before Undeath when the species is layered (a vampire's Human).",
+    )
     power_band = models.CharField(
         max_length=20,
         choices=PowerBand.choices,

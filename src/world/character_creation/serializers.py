@@ -126,6 +126,7 @@ from world.societies.houses.models import (
 )
 from world.societies.houses.types import ClaimKinDraft, ClaimLandDraft, ClaimObservanceDraft
 from world.societies.models import Organization, Vacancy
+from world.species.layers import has_eternal_youth, layered_display_name
 from world.species.models import Language, Species
 from world.worship.models import WorshippedBeing
 from world.worship.serializers import WorshippedBeingRefSerializer
@@ -236,6 +237,7 @@ class BeginningsSerializer(serializers.ModelSerializer):
     """Serializer for Beginnings options."""
 
     allowed_species_ids = serializers.SerializerMethodField()
+    allowed_base_species_ids = serializers.SerializerMethodField()
     heritage = HeritageAnchorSerializer(read_only=True, allow_null=True)
     art_image = serializers.SerializerMethodField()
     codex_entry_ids = serializers.SerializerMethodField()
@@ -250,6 +252,10 @@ class BeginningsSerializer(serializers.ModelSerializer):
         the leaf species it fetches with has_parent=true.
         """
         return list(obj.get_available_species().values_list("id", flat=True))
+
+    def get_allowed_base_species_ids(self, obj: Beginnings) -> list[int]:
+        """Life Before Undeath choices for a layered species on this path (#5612)."""
+        return list(obj.get_allowed_base_species().values_list("id", flat=True))
 
     class Meta:
         model = Beginnings
@@ -266,6 +272,7 @@ class BeginningsSerializer(serializers.ModelSerializer):
             "no_glimpse_memory",
             "art_image",
             "allowed_species_ids",
+            "allowed_base_species_ids",
             "grants_species_languages",
             "cg_point_cost",
             "codex_entry_ids",
@@ -351,6 +358,8 @@ class SpeciesSerializer(serializers.ModelSerializer):
             "stat_bonuses",
             "codex_entry_id",
             "eternal_youth",
+            "is_layered",
+            "base_from_parent",
         ]
 
     def get_stat_bonuses(self, obj: Species) -> dict[str, int]:
@@ -1577,6 +1586,16 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
+    # Life Before Undeath (#5612): the species a vampire was. Read back as the base
+    # the draft carries, so a dhampir shows the base read from their parent.
+    selected_base_species = serializers.SerializerMethodField()
+    selected_base_species_id = serializers.PrimaryKeyRelatedField(
+        queryset=Species.objects.filter(is_layered=False),
+        source="selected_base_species",
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     selected_gender = GenderSerializer(read_only=True)
     selected_gender_id = serializers.PrimaryKeyRelatedField(
         queryset=Gender.objects.filter(is_cg_selectable=True),
@@ -1660,6 +1679,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     second_parent_species_id = serializers.PrimaryKeyRelatedField(
         queryset=Species.objects.all(),
         source="second_parent_species",
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
+    # A vampire other parent's Life Before Undeath (#5612).
+    second_parent_base_species = serializers.PrimaryKeyRelatedField(read_only=True)
+    second_parent_base_species_id = serializers.PrimaryKeyRelatedField(
+        queryset=Species.objects.filter(is_layered=False),
+        source="second_parent_base_species",
         write_only=True,
         required=False,
         allow_null=True,
@@ -1790,6 +1818,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "selected_beginnings_id",
             "selected_species",
             "selected_species_id",
+            "selected_base_species",
+            "selected_base_species_id",
             "selected_gender",
             "selected_gender_id",
             "age",
@@ -1811,6 +1841,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "defer_parents",
             "second_parent_species",
             "second_parent_species_id",
+            "second_parent_base_species",
+            "second_parent_base_species_id",
             "height_band",
             "height_band_id",
             "height_bands",
@@ -2057,14 +2089,24 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     def get_age_min(self, obj: CharacterDraft) -> int:
         # The general floor, raised by the career points the draft has spent (#5202).
-        general = age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
+        general = age_bounds(
+            obj.selected_species,
+            obj.selected_beginnings,
+            get_ic_now(),
+            obj.layered_base_species,
+        ).minimum
         return max(general, career_minimum_age(obj))
 
     def get_career_points_unspent(self, obj: CharacterDraft) -> int:
         return career_points_unspent(obj)
 
     def get_age_max(self, obj: CharacterDraft) -> int:
-        return age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).maximum
+        return age_bounds(
+            obj.selected_species,
+            obj.selected_beginnings,
+            get_ic_now(),
+            obj.layered_base_species,
+        ).maximum
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_ic_month_names(self, _obj: CharacterDraft) -> list[str]:
@@ -2220,6 +2262,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
         return value
 
+    def get_selected_base_species(self, obj: CharacterDraft) -> dict | None:
+        """The base species the draft carries (#5612), or None."""
+        base = obj.layered_base_species
+        return SpeciesSerializer(base).data if base is not None else None
+
     def validate_selected_species(self, value):
         """Ensure species is valid for selected beginnings."""
         if value is None:
@@ -2258,6 +2305,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
+    def _requested_or_current(self, model, field: str, *, current: str | None = None):
+        """The row this request names for ``<field>_id``, else the draft's own.
+
+        ``current`` names the draft attribute to fall back on when it is not ``field``.
+        """
+        requested_id = self.initial_data.get(f"{field}_id")
+        if requested_id:
+            return model.objects.filter(id=requested_id).first()
+        if self.instance:
+            return getattr(self.instance, current or field)
+        return None
+
     def validate_age(self, value):
         """Validate age against ``age_bounds`` for the draft's species and heritage (#3663).
 
@@ -2268,19 +2327,13 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         if value is None:
             return value
 
-        species = None
-        species_id = self.initial_data.get("selected_species_id")
-        if species_id:
-            species = Species.objects.filter(id=species_id).first()
-        elif self.instance:
-            species = self.instance.selected_species
-        beginnings = None
-        beginnings_id = self.initial_data.get("selected_beginnings_id")
-        if beginnings_id:
-            beginnings = Beginnings.objects.filter(id=beginnings_id).first()
-        elif self.instance:
-            beginnings = self.instance.selected_beginnings
-        bounds = age_bounds(species, beginnings, get_ic_now())
+        species = self._requested_or_current(Species, "selected_species")
+        beginnings = self._requested_or_current(Beginnings, "selected_beginnings")
+        # A dhampir's base is read from the parent, so the instance's carried base.
+        base_species = self._requested_or_current(
+            Species, "selected_base_species", current="layered_base_species"
+        )
+        bounds = age_bounds(species, beginnings, get_ic_now(), base_species)
 
         if value < AGE_MIN or value > AGE_MAX:
             msg = f"Age must be between {AGE_MIN} and {AGE_MAX} years."
@@ -2292,7 +2345,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         # the heritage's first appearance (the only other thing that tightens it).
         if (
             species is not None
-            and species.eternal_youth
+            and has_eternal_youth(species, base_species)
             and bounds.maximum == AGE_MAX_ETERNAL_YOUTH
         ):
             msg = (
@@ -3247,7 +3300,11 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "first_name": draft.draft_data.get("first_name", ""),
             "description": draft.draft_data.get("description", ""),
             "background": draft.draft_data.get("background", ""),
-            "species": draft.selected_species.name if draft.selected_species else None,
+            "species": (
+                layered_display_name(draft.selected_species, draft.layered_base_species)
+                if draft.selected_species
+                else None
+            ),
             "area": draft.selected_area.name if draft.selected_area else None,
             "beginnings": draft.selected_beginnings.name if draft.selected_beginnings else None,
             "family": draft.family.name if draft.family else None,

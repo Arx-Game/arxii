@@ -368,6 +368,7 @@ class StaffSheetRowsMixin:
             account=tenure.player_data.account if tenure else cast("AccountDB", request.user),
             origin=AcquisitionOrigin.CHARACTER_CREATION,
             species=sheet.species,
+            base_species=sheet.base_species,
             beginnings=creation_beginnings(sheet),
             glimpse_story=data["glimpse"],
         )
@@ -776,7 +777,9 @@ def _staff_options(sheet: CharacterSheet) -> dict[str, Any]:
     from world.skills.models import Specialization  # noqa: PLC0415
     from world.worship.models import WorshippedBeing  # noqa: PLC0415
 
-    form = get_cg_form_options(sheet.species) if sheet.species is not None else {}
+    form = (
+        get_cg_form_options(sheet.species, sheet.base_species) if sheet.species is not None else {}
+    )
     return {
         "stats": stat_options(),
         "skills": skill_options(),
@@ -813,7 +816,7 @@ def _magic_options(sheet: CharacterSheet, tradition_id: str | None, gift_id: str
     path_row = CharacterPathHistory.objects.filter(character=sheet).order_by("-pk").first()
     return magic_options(
         path=path_row.path if path_row else None,
-        species=sheet.species,
+        species=(sheet.species, sheet.base_species),
         tradition_id=tradition_id,
         gift_id=gift_id,
         technique_limit=technique_pick_limit(sheet),
@@ -823,13 +826,14 @@ def _magic_options(sheet: CharacterSheet, tradition_id: str | None, gift_id: str
 def magic_options(
     *,
     path: Path | None,
-    species: Species | None,
+    species: tuple[Species | None, Species | None],
     tradition_id: str | None,
     gift_id: str | None,
     technique_limit: int,
 ) -> dict:
     """Traditions; the tradition's gifts on ``path``; the gift's techniques and
-    resonances (plus ``species``' own); the limit. No stat or skill is offered: a
+    resonances (plus the species' own; ``species`` is the species and its Life Before
+    Undeath, #5612); the limit. No stat or skill is offered: a
     character's magic check rolls her Path's (#5394).
 
     Needs no sheet, so the NPC form's power options (``/api/roster/npcs/power-options/``,
@@ -855,7 +859,7 @@ def magic_options(
             for technique in [
                 *options.pool,
                 *options.tradition,
-                *get_species_technique_options(species, include_unready=True),
+                *get_species_technique_options(*species, include_unready=True),
             ]
             if technique.action_template_id
         ]

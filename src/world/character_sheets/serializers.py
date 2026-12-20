@@ -261,6 +261,19 @@ def _id_name_or_null(obj: Model | None, name_field: str = "name") -> IdNameRef |
     return _id_name(obj, name_field)
 
 
+def _species_ref(sheet: CharacterSheet) -> IdNameRef | None:
+    """The sheet's species as ``{id, name}``, a vampire named with both layers (#5612).
+
+    The id stays the species' own; the name reads "Human Vampire".
+    """
+    from world.species.layers import layered_display_name  # noqa: PLC0415
+
+    ref = _id_name_or_null(sheet.species)
+    if ref is not None:
+        ref["name"] = layered_display_name(sheet.species, sheet.base_species)
+    return ref
+
+
 # --- Shared prefetch constants (used by multiple builders) ---
 
 _SHARED_PATH_HISTORY_PREFETCH = Prefetch(
@@ -505,7 +518,7 @@ def _build_identity(  # noqa: PLR0913 - what the page resolved for this viewer
         withered_years=sheet.withered_years if privileged else None,
         gender=_id_name_or_null(sheet.gender, name_field="display_name"),
         pronouns=pronouns,
-        species=_id_name_or_null(sheet.species),
+        species=_species_ref(sheet),
         heritage=lineage["heritage"],
         beginnings=lineage["beginnings"],
         family=_id_name_or_null(family),

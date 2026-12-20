@@ -208,19 +208,28 @@ def _own_and_inheritable_ancestor_pks(species):
     return own_pk, ancestor_pks
 
 
-def _inheritable_grant_filter(species):
+def _inheritable_grant_filter(species, base_species=None):
     """Build a Q filter for SpeciesGiftGrant that respects the inheritable flag.
 
     Own species: all grants (including non-inheritable).
     Ancestor species: only inheritable=True grants.
+
+    A layered species with a base (#5612) gives both: a Human Vampire is given every
+    Human grant and every Vampire grant, each lineage filtered the same way.
     """
-    own_pk, ancestor_pks = _own_and_inheritable_ancestor_pks(species)
     from django.db.models import Q  # noqa: PLC0415
 
-    return Q(species_id=own_pk) | Q(species_id__in=ancestor_pks, inheritable=True)
+    tops = [species]
+    if base_species is not None and species.is_layered:
+        tops.append(base_species)
+    combined = Q()
+    for top in tops:
+        own_pk, ancestor_pks = _own_and_inheritable_ancestor_pks(top)
+        combined |= Q(species_id=own_pk) | Q(species_id__in=ancestor_pks, inheritable=True)
+    return combined
 
 
-def species_innate_distinction_ids(species) -> set[int]:
+def species_innate_distinction_ids(species, base_species=None) -> set[int]:
     """Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).
 
     Consumed by the CG draft validator: an innately-granted distinction is
@@ -229,7 +238,7 @@ def species_innate_distinction_ids(species) -> set[int]:
     """
     return set(
         SpeciesGiftGrant.objects.filter(
-            _inheritable_grant_filter(species), drawback_distinction__isnull=False
+            _inheritable_grant_filter(species, base_species), drawback_distinction__isnull=False
         ).values_list("drawback_distinction_id", flat=True)
     )
 
@@ -246,7 +255,7 @@ def _grant_species_distinction_once(sheet, distinction) -> None:
     grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
 
 
-def total_species_gift_cost(species) -> int:
+def total_species_gift_cost(species, base_species=None) -> int:
     """Total CG-point cost of a species' gift grants, summed over it and its ancestors.
 
     Mirrors provision_species_gifts' species+ancestor walk so a subspecies is charged
@@ -255,14 +264,16 @@ def total_species_gift_cost(species) -> int:
     from django.db.models import Sum  # noqa: PLC0415
 
     return (
-        SpeciesGiftGrant.objects.filter(_inheritable_grant_filter(species))
+        SpeciesGiftGrant.objects.filter(_inheritable_grant_filter(species, base_species))
         .aggregate(total=Sum("cg_point_cost"))
         .get("total")
         or 0
     )
 
 
-def species_gift_grants(species: Species | None) -> list[SpeciesGiftGrant]:
+def species_gift_grants(
+    species: Species | None, base_species: Species | None = None
+) -> list[SpeciesGiftGrant]:
     """The gift grants a character of ``species`` is given at creation (#1580, #5206).
 
     The species' own grants and its ancestors' inheritable ones, with what each grant
@@ -274,7 +285,9 @@ def species_gift_grants(species: Species | None) -> list[SpeciesGiftGrant]:
     if species is None:
         return []
     return list(
-        SpeciesGiftGrant.objects.filter(_inheritable_grant_filter(species)).select_related(
+        SpeciesGiftGrant.objects.filter(
+            _inheritable_grant_filter(species, base_species)
+        ).select_related(
             "gift",
             "gift__natural_weapon_template",
             "drawback_condition",
@@ -304,7 +317,7 @@ def provision_species_gifts(
     if sheet.species_id is None:
         return []
 
-    grants = species_gift_grants(sheet.species)
+    grants = species_gift_grants(sheet.species, sheet.base_species)
     minted: list[CharacterGift] = []
     for grant in grants:
         cg, _ = grant_gift_to_character(
@@ -320,7 +333,11 @@ def provision_species_gifts(
     return minted
 
 
-def starting_languages(species: Species | None, beginnings: Beginnings | None) -> list[Language]:
+def starting_languages(
+    species: Species | None,
+    beginnings: Beginnings | None,
+    base_species: Species | None = None,
+) -> list[Language]:
     """The languages a new character starts fluent in (#2993, #5206).
 
     Every ``is_universal`` language, then the Beginnings' computed starting set for the
@@ -333,7 +350,7 @@ def starting_languages(species: Species | None, beginnings: Beginnings | None) -
         lang.pk: lang for lang in Language.objects.filter(is_universal=True)
     }
     if beginnings is not None and species is not None:
-        for lang in beginnings.get_starting_languages(species):
+        for lang in beginnings.get_starting_languages(species, base_species):
             languages[lang.pk] = lang
     return list(languages.values())
 
@@ -359,7 +376,7 @@ def provision_starting_languages(
     )
 
     granted: list[Language] = []
-    for lang in starting_languages(sheet.species, beginnings):
+    for lang in starting_languages(sheet.species, beginnings, sheet.base_species):
         if lang.trait_id is None:
             continue
         _value, created = CharacterTraitValue.objects.get_or_create(

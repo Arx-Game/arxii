@@ -59,6 +59,8 @@ class MagicPicks:
     account: AccountDB
     origin: str
     species: Species | None = None
+    #: Life Before Undeath when ``species`` is layered (#5612).
+    base_species: Species | None = None
     beginnings: Beginnings | None = None
     glimpse_story: str = ""
     #: The answers to write, already narrowed to the ones asked (#5292).
@@ -174,7 +176,7 @@ def _check_techniques(sheet: CharacterSheet, picks: MagicPicks, path: Path, gift
     available = [
         *options.pool,
         *options.tradition,
-        *get_species_technique_options(picks.species, include_unready=True),
+        *get_species_technique_options(picks.species, picks.base_species, include_unready=True),
     ]
     by_id = {technique.pk: technique for technique in available}
     if not picks.techniques:
@@ -239,7 +241,9 @@ def link_gift_and_techniques(sheet: CharacterSheet, picks: MagicPicks) -> None:
     )
     species_ids = {
         technique.pk
-        for technique in get_species_technique_options(picks.species, include_unready=True)
+        for technique in get_species_technique_options(
+            picks.species, picks.base_species, include_unready=True
+        )
     }
     gained: list[Technique] = []
     for technique in picks.techniques:

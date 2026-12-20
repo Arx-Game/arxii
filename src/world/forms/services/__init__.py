@@ -35,7 +35,6 @@ from world.forms.services.appearance import (
     get_height_band,
     presented_traits,
     real_traits,
-    walk_species_chain,
 )
 from world.forms.services.transformation import SCALE
 from world.forms.types import PresentedTrait
@@ -601,7 +600,9 @@ def _revert(sheet: CharacterSheet, active: ActiveAlternateSelf) -> None:
     )
 
 
-def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOption]]:
+def get_cg_form_options(
+    species: Species, base_species: Species | None = None
+) -> dict[FormTrait, list[FormTraitOption]]:
     """
     Get available form trait options for character creation.
 
@@ -616,11 +617,18 @@ def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOptio
     ``allowed_options`` says: it is the umbrella value for a colour no species
     carries, and a character takes it only from a parent who has it recorded
     (``world.roster.services.heredity.allowed_trait_options``, #5605).
+
+    A layered species with a base (#5612) offers both layers' traits, and the base
+    species comes first in the chain, so a trait both list (hair, eyes, skin) takes the
+    base species' colors: a Human Vampire picks from the Human colors and also gets a
+    trait only the Vampire row has.
     """
+    from world.species.layers import species_layers  # noqa: PLC0415
+
     result: dict[FormTrait, list[FormTraitOption]] = {}
 
     # Get traits available for this species (and ancestors) in CG
-    species_pks = [s.pk for s in walk_species_chain(species)]
+    species_pks = [s.pk for s in species_layers(species, base_species)]
     species_traits = (
         SpeciesFormTrait.objects.filter(species_id__in=species_pks, is_available_in_cg=True)
         .select_related("trait")

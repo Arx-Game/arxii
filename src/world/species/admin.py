@@ -71,6 +71,8 @@ class SpeciesAdmin(admin.ModelAdmin):
 
     fieldsets = [
         (None, {"fields": ["name", "parent", "sort_order"]}),
+        # #5612: Vampire and Dhampir sit on top of the species a character was.
+        ("Layered species (#5612)", {"fields": ["is_layered", "base_from_parent"]}),
         ("Description", {"fields": ["description", "codex_entry"]}),
         ("Languages", {"fields": ["starting_languages"]}),
         ("Aging (#2756)", {"fields": ["eternal_youth", "decline_start_age", "cg_point_cost"]}),

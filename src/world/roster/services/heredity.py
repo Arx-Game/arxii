@@ -56,6 +56,23 @@ class ParentLine:
     species: Species | None
     band: str | None
     is_dominant_role: bool
+    #: Life Before Undeath when ``species`` is layered (#5612): a vampire parent's Human.
+    base_species: Species | None = None
+
+    @property
+    def is_layered(self) -> bool:
+        """True for a vampire parent: a layered species with its base recorded."""
+        return (
+            self.species is not None and self.species.is_layered and self.base_species is not None
+        )
+
+    @property
+    def living_species(self) -> Species | None:
+        """The species this parent passes by blood: a vampire's base, else their own.
+
+        A Human vampire's colors and a flip to their kind both come from Human (#5612).
+        """
+        return self.base_species if self.is_layered else self.species
 
 
 @dataclass(frozen=True)
@@ -64,6 +81,9 @@ class SpeciesDerivation:
 
     allowed: list[Species]
     chimeric_possible: bool
+    #: #5612: the dominant parent is a vampire, so the child must be a species born
+    #: into that layer (``Species.base_from_parent``, a Dhampir) carrying this base.
+    born_layered_base: Species | None = None
 
 
 @dataclass(frozen=True)
@@ -97,7 +117,7 @@ def derive_lines_for_child(child: Kinsperson) -> list[ParentLine]:
     edges = list(
         ParentageEdge.objects.filter(
             child=child, is_true=True, kind__in=_HEREDITY_KINDS
-        ).select_related("parent__gender", "parent__species")
+        ).select_related("parent__gender", "parent__species", "parent__base_species")
     )
     if not edges:
         return []
@@ -117,6 +137,7 @@ def derive_lines_for_child(child: Kinsperson) -> list[ParentLine]:
             species=edge.parent.species,
             band=edge.parent.power_band,
             is_dominant_role=edge is dominant_edge,
+            base_species=edge.parent.base_species,
         )
         for edge in edges
     ]
@@ -130,11 +151,16 @@ def derivable_species(lines: list[ParentLine], *, fallback_maternal: Species) ->
     parent is undeclared, per back-inference. A non-dominant parent's species
     is additionally allowed when their tier strictly exceeds the dominant
     parent's. Chimeric is possible when both sides are Grand+ and differ.
+
+    Layered parents (#5612) are matched by the species they pass by blood
+    (``ParentLine.living_species``), so ``allowed`` holds living species and a
+    vampire child is matched by its base species. A dominant vampire parent also
+    sets ``born_layered_base``: the child is a dhampir carrying that base.
     """
     dominant = next((line for line in lines if line.is_dominant_role), None)
     maternal_species = (
-        dominant.species
-        if dominant is not None and dominant.species is not None
+        dominant.living_species
+        if dominant is not None and dominant.living_species is not None
         else fallback_maternal
     )
     maternal_tier = dominance_tier(dominant.band) if dominant is not None else 0
@@ -146,7 +172,13 @@ def derivable_species(lines: list[ParentLine], *, fallback_maternal: Species) ->
             allowed.append(species)
         if line_tier >= CHIMERIC_MIN_TIER and maternal_tier >= CHIMERIC_MIN_TIER:
             chimeric_possible = True
-    return SpeciesDerivation(allowed=allowed, chimeric_possible=chimeric_possible)
+    return SpeciesDerivation(
+        allowed=allowed,
+        chimeric_possible=chimeric_possible,
+        born_layered_base=(
+            dominant.base_species if dominant is not None and dominant.is_layered else None
+        ),
+    )
 
 
 def _competing_lines(
@@ -160,7 +192,7 @@ def _competing_lines(
     """
     competing: list[tuple[Species, int]] = []
     for line in lines:
-        species = line.species
+        species = line.living_species
         if line.is_dominant_role or species is None or species == maternal_species:
             continue
         competing.append((species, dominance_tier(line.band)))
@@ -185,7 +217,11 @@ def _source_label(line: ParentLine) -> str:
     kinsperson = line.kinsperson
     if kinsperson is not None and (kinsperson.name or kinsperson.sheet_id):
         return kinsperson.display_name
-    return f"{line.species.name} parent" if line.species is not None else "Parent"
+    if line.species is None:
+        return "Parent"  # noqa: STRING_LITERAL - the label shown, not an identifier
+    from world.species.layers import layered_display_name  # noqa: PLC0415
+
+    return f"{layered_display_name(line.species, line.base_species)} parent"
 
 
 def _line_offers(
@@ -198,13 +234,18 @@ def _line_offers(
     of another species offers that species' list for the trait; the first child to
     take one records it on the parent at approval (ADR-0173). A parent of the
     child's own species with nothing recorded adds nothing the child lacks.
+
+    A vampire parent offers what a living parent of their base species would
+    (#5612): ``child_species`` is the species whose list the child already has, the
+    base species for a vampire or dhampir child.
     """
     pins = _line_pins(line)
     offers: list[tuple[FormTrait, list[FormTraitOption], bool]] = [
         (option.trait, [option], True) for option in pins.values()
     ]
-    if line.species is not None and line.species != child_species:
-        for trait, options in get_cg_form_options(line.species).items():
+    living = line.living_species
+    if living is not None and living != child_species:
+        for trait, options in get_cg_form_options(living).items():
             if trait.pk not in pins:
                 offers.append((trait, list(options), False))
     return offers
@@ -231,7 +272,11 @@ class TraitOptions:
         return legal
 
 
-def allowed_trait_options(child_species: Species, lines: list[ParentLine]) -> TraitOptions:
+def allowed_trait_options(
+    child_species: Species,
+    lines: list[ParentLine],
+    child_base_species: Species | None = None,
+) -> TraitOptions:
     """The colors a child of ``child_species`` with these parents may pick (#5605).
 
     The one place the rule lives: the child's species list, plus every color a
@@ -240,8 +285,13 @@ def allowed_trait_options(child_species: Species, lines: list[ParentLine]) -> Tr
     clearing of a pick that is no longer allowed and the approval-time pinning all
     read it. A parent option already in the species list, or already offered by an
     earlier parent, is not repeated.
+
+    A vampire or dhampir child (#5612) has its base species' list as its own, plus
+    any trait only the layered species lists; parents are compared to the base.
     """
-    own = get_cg_form_options(child_species)
+    own = get_cg_form_options(child_species, child_base_species)
+    if child_base_species is not None and child_species.is_layered:
+        child_species = child_base_species
     seen: dict[int, set[int]] = {
         trait.pk: {opt.pk for opt in options} for trait, options in own.items()
     }

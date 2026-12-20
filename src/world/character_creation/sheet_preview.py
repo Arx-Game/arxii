@@ -461,7 +461,7 @@ def _species_drawbacks(draft: CharacterDraft, held: list[_Holding]) -> list[_Hol
 
     plain = {h.distinction.pk for h in held}
     out: list[_Holding] = []
-    for grant in species_gift_grants(draft.selected_species):
+    for grant in species_gift_grants(draft.selected_species, draft.layered_base_species):
         card = grant.drawback_distinction
         if card is None or card.pk in plain:
             continue
@@ -610,6 +610,7 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
         account=draft.account,
         origin=AcquisitionOrigin.CHARACTER_CREATION,
         species=draft.selected_species,
+        base_species=draft.layered_base_species,
         beginnings=draft.selected_beginnings,
         # What ``finalize_magic_data`` hands over (#5292): only what the draft's memory
         # state asks.
@@ -1701,7 +1702,11 @@ def _languages(plan: _Plan) -> list[StartingLanguageEntry]:
     band = fluency_band(FLUENT_GRANT_VALUE).value
     languages = [
         lang
-        for lang in starting_languages(plan.draft.selected_species, plan.draft.selected_beginnings)
+        for lang in starting_languages(
+            plan.draft.selected_species,
+            plan.draft.selected_beginnings,
+            plan.draft.selected_base_species,
+        )
         if lang.trait_id is not None
     ]
     languages.sort(key=lambda lang: lang.name)
@@ -2042,7 +2047,7 @@ def _gifts(plan: _Plan, picks: MagicPicks) -> list[GiftEntry]:
         )
     ]
     seen = {major.pk}
-    for grant in species_gift_grants(plan.draft.selected_species):
+    for grant in species_gift_grants(plan.draft.selected_species, plan.draft.layered_base_species):
         if grant.gift_id not in seen:
             seen.add(grant.gift_id)
             gifts.append(_gift_entry(grant.gift, []))
@@ -2183,7 +2188,12 @@ def _natural_weapons(plan: _Plan) -> list[NaturalWeaponEntry]:
     gifts: list[tuple[Gift, bool]] = (
         [(picks.gift, False)] if picks is not None and picks.gift is not None else []
     )
-    gifts.extend((grant.gift, True) for grant in species_gift_grants(plan.draft.selected_species))
+    gifts.extend(
+        (grant.gift, True)
+        for grant in species_gift_grants(
+            plan.draft.selected_species, plan.draft.layered_base_species
+        )
+    )
     weapons: list[NaturalWeaponEntry] = []
     for gift, from_species in gifts:
         template = gift.natural_weapon_template
