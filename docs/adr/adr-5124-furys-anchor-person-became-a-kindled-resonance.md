@@ -2,7 +2,7 @@
 
 > Amended in part by ADR-3771-C: the strongest situation no longer sets the tier alone. The strongest of each kind of source counts and the kinds add.
 
-> Amended in part by ADR-5614: a stored kindling is no longer only a Rally or a GM. A player's moment (a Reach or a Mark for a Primal resonance in her aura, or a roll at long odds) is stored too, with source `MOMENT`.
+> Amended in part by ADR-5614: a stored kindling is no longer only a Rally or a GM. A roll's moment (a roll at long odds) is stored too, with source `MOMENT`.
 
 > Amended in part by ADR-5327: a kindled deed no longer pays on every authored situation. A situation still kindles a resonance and still sets its strength (the give-in depth, bonus and ease, and the strength an act's mark pays at), but only a chosen-deed row such as a mission option's theme pays at once. Every other row suggests the resonance beside a recorded act, and her player marks it.
 
