@@ -909,7 +909,7 @@ class PoseAction(Action):
             # Both ways of posting (with and without a request id) end here, once, and a
             # replayed request never gets here.
             _carry_attachments(actor, pending, sineating, interaction, told, sineated)
-            _record_pose_reach(interaction, reach)
+            _record_pose_reach(actor, interaction, reach)
             _carry_pose_mark(actor, mark, interaction, marked)
             first_pose.append(True)
 
@@ -1065,13 +1065,22 @@ def _pending_pose_attachment(
     return reflection, sineating, reach, mark, None
 
 
-def _record_pose_reach(interaction: Interaction | None, reach: PendingReach | None) -> None:
+def _record_pose_reach(
+    actor: ObjectDB, interaction: Interaction | None, reach: PendingReach | None
+) -> None:
     """Write the reach a posted pose carried (#5308). A pose in an ephemeral scene leaves no
-    row to reach from, so nothing is written."""
-    from world.magic.services.reach import record_pending_reach  # noqa: PLC0415
+    row to reach from, so none is written, but the reach still kindles (#5614)."""
+    from world.magic.services.reach import (  # noqa: PLC0415
+        kindle_pending_reach,
+        record_pending_reach,
+    )
 
-    if reach is not None and interaction is not None:
+    if reach is None:
+        return
+    if interaction is not None:
         record_pending_reach(interaction, reach)
+    elif actor.character_sheet is not None:
+        kindle_pending_reach(actor.character_sheet, reach)
 
 
 def _pending_pose_reach(

@@ -27,7 +27,11 @@ from world.magic.models import (
     RecordedAct,
 )
 from world.magic.services.marking import pending_mark_from, record_pending_mark
-from world.magic.services.reach import pending_reach_from, record_pending_reach
+from world.magic.services.reach import (
+    kindle_pending_reach,
+    pending_reach_from,
+    record_pending_reach,
+)
 from world.magic.services.reflection import (
     pending_reflection_from,
     record_pending_reflection,
@@ -287,6 +291,9 @@ def _pose_deed_fields(  # noqa: PLR0913
     if reach is not None and writing is not None:
         # Only the pose's author gets here, with the pose they have just posted.
         record_pending_reach(writing, reach)
+    elif reach is not None:
+        # An ephemeral scene stores no writing, but the reach still kindles (#5614).
+        kindle_pending_reach(persona.character_sheet, reach)
     fields: dict[str, object] = {}
     if mark is not None:
         fields = _recorded_mark_fields(persona, mark, writing)

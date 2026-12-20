@@ -34,6 +34,7 @@ import { ReachRow } from '@/magic/components/ReachRow';
 import { ReflectingOnRow } from '@/magic/components/ReflectingOnRow';
 import { SineatingRow } from '@/magic/components/SineatingRow';
 import {
+  refreshKindledResonances,
   useRefreshRecordedActs,
   useRefreshReflectionOptions,
   useRefreshSineating,
@@ -728,6 +729,8 @@ export function CommandInput({
         setReach(NO_REACH);
         if (markLine) showMarkLine(markLine, payload.data?.mark_recorded !== false);
         refreshRecordedActs();
+        // A reach or a mark kindles a Primal resonance (#5614): the panel reads it again.
+        refreshKindledResonances(queryClient);
       }
       acknowledge(pending.clientRequestId);
       // Recorded unconditionally: this text demonstrably went out, so
@@ -1230,6 +1233,8 @@ export function CommandInput({
           showMarkLine(response.mark_line, response.mark_recorded !== false);
         }
         refreshRecordedActs();
+        // A reach or a mark kindles a Primal resonance (#5614): the panel reads it again.
+        refreshKindledResonances(queryClient);
       }
       function settleSineating(response: SubmitPoseResult | undefined) {
         if (!isSineating(sineating)) return;

@@ -826,8 +826,8 @@ def _live_kindlings(sheet: CharacterSheet) -> list[Kindling]:
     )
 
 
-#: What a player reads for a kindling she named as her character's moment (#5614).
-NAMED_MOMENT_REASON = "Named as the moment"
+#: What a player reads for a kindling her pose's "Reaching for" row set (#5614).
+REACH_REASON = "Reached for in a pose"
 
 #: What a player reads for a moment a roll at long odds kindled, when no row has text.
 LONG_ODDS_REASON = "A roll at long odds"
@@ -840,7 +840,7 @@ def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
         return f"{name} rallied you" if name else "An ally rallied you"
     if kindling.source == KindlingSource.MOMENT:
         if kindling.kindled_by_id is not None:
-            return NAMED_MOMENT_REASON
+            return REACH_REASON
         # No query: the long-odds rows are a list cached on the resonance.
         for row in kindling.resonance.cached_long_odds_rows:
             if row.reason_text:
@@ -1468,6 +1468,22 @@ def kindle_named_moment(
     with no row leaves it where it is. Returns None when nothing was kindled.
     """
     return kindle_moment(sheet, resonance, strength=_moment_table_strength(outcome), named=True)
+
+
+def kindle_reached_moment(
+    sheet: CharacterSheet,
+    resonance: Resonance,
+    outcome: CheckOutcome | None = None,
+) -> Kindling | None:
+    """A pose reached or marked ``resonance``: kindle it when it is Primal and in her aura.
+
+    The one rule for a pose's "Reaching for" row (#5614). Any other resonance kindles nothing
+    and the reach or mark works as before. ``outcome`` is the result of the roll a mark points
+    at, or None for a bare reach.
+    """
+    if resonance.affinity.name != AFFINITY_PRIMAL or not holds_resonance(sheet, resonance):
+        return None
+    return kindle_named_moment(sheet, resonance, outcome)
 
 
 def kindle_long_odds(
