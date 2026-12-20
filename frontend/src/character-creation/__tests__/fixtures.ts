@@ -51,6 +51,7 @@ export const mockBeginnings: Beginnings = {
   struck_stages_text: '',
   no_glimpse_memory: false,
   art_image: null,
+  allowed_base_species_ids: [],
   allowed_species_ids: [1, 2],
   grants_species_languages: true,
   cg_point_cost: 0,
@@ -71,6 +72,7 @@ export const mockBeginningsUnknownFamily: Beginnings = {
   struck_stages_text: '',
   no_glimpse_memory: false,
   art_image: null,
+  allowed_base_species_ids: [],
   allowed_species_ids: [1, 2, 3],
   grants_species_languages: false,
   cg_point_cost: 0,
@@ -130,6 +132,8 @@ export const mockSpeciesHuman: Species = {
   stat_bonuses: { strength: 1 },
   codex_entry_id: null,
   eternal_youth: false,
+  is_layered: false,
+  base_from_parent: false,
 };
 
 export const mockSpeciesElf: Species = {
@@ -139,6 +143,8 @@ export const mockSpeciesElf: Species = {
   stat_bonuses: { agility: 1, intellect: 1 },
   codex_entry_id: null,
   eternal_youth: true,
+  is_layered: false,
+  base_from_parent: false,
 };
 
 export const mockSpeciesDwarf: Species = {
@@ -148,6 +154,8 @@ export const mockSpeciesDwarf: Species = {
   stat_bonuses: { stamina: 1, willpower: 1 },
   codex_entry_id: null,
   eternal_youth: false,
+  is_layered: false,
+  base_from_parent: false,
 };
 
 export const mockSpeciesList: Species[] = [mockSpeciesHuman, mockSpeciesElf, mockSpeciesDwarf];
@@ -749,6 +757,8 @@ export const mockEmptyDraft: CharacterDraft = {
   public_worship: null,
   secret_worship: null,
   second_parent_species: null,
+  second_parent_base_species: null,
+  selected_base_species: null,
   age: null,
   birthday_month: null,
   birthday_day: null,

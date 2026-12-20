@@ -200,6 +200,8 @@ export function InventedParentsCard({
   const updateDraft = useUpdateDraft();
   const { data: genders } = useGenders();
   const { data: species } = useSpecies();
+  const otherParentLayered =
+    species?.find((entry) => entry.id === draft.second_parent_species)?.is_layered ?? false;
 
   const draftData = draft.draft_data;
   const [lineName, setLineName] = useState<string>(draftData.line_parent_name ?? '');
@@ -314,6 +316,7 @@ export function InventedParentsCard({
                   draftId: draft.id,
                   data: {
                     second_parent_species_id: value === 'same' ? null : parseInt(value, 10),
+                    second_parent_base_species_id: null,
                   },
                 })
               }
@@ -325,6 +328,36 @@ export function InventedParentsCard({
                 <SelectItem value="same">Same as yours</SelectItem>
                 {(species ?? [])
                   .filter((entry) => entry.id !== draft.selected_species?.id)
+                  .map((entry) => (
+                    <SelectItem key={entry.id} value={String(entry.id)}>
+                      {entry.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          )}
+          {!adoptive && otherParentLayered && (
+            // A vampire parent is named with the species they were (#5612).
+            <Select
+              value={
+                draft.second_parent_base_species !== null &&
+                draft.second_parent_base_species !== undefined
+                  ? String(draft.second_parent_base_species)
+                  : ''
+              }
+              onValueChange={(value) =>
+                updateDraft.mutate({
+                  draftId: draft.id,
+                  data: { second_parent_base_species_id: parseInt(value, 10) },
+                })
+              }
+            >
+              <SelectTrigger aria-label="Other parent life before undeath">
+                <SelectValue placeholder="Life Before Undeath" />
+              </SelectTrigger>
+              <SelectContent>
+                {(species ?? [])
+                  .filter((entry) => !entry.is_layered)
                   .map((entry) => (
                     <SelectItem key={entry.id} value={String(entry.id)}>
                       {entry.name}
