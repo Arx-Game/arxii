@@ -13,7 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveDraftColoring } from '../../api';
 import { TraitBlock } from '../../components/appearance/TraitBlock';
-import { characterCreationKeys } from '../../queries';
+import { DRAFT_UPDATE_MUTATION_KEY, characterCreationKeys } from '../../queries';
 import type {
   CharacterDraft,
   DraftColoring,
@@ -58,6 +58,16 @@ const multihued: FormTraitOption = {
   color_hex: '',
   shades: [],
   uncanny: false,
+};
+
+const uncannyOption: FormTraitOption = {
+  id: 8,
+  name: 'unnatural',
+  display_name: 'Uncanny',
+  sort_order: 4,
+  color_hex: '',
+  shades: [],
+  uncanny: true,
 };
 
 const hair: FormTrait = {
@@ -114,7 +124,7 @@ function Feature({ onSelect }: { onSelect: (id: number | null) => void }) {
     <div className="interview">
       <TraitBlock
         trait={hair}
-        options={[auburn, blonde, multihued]}
+        options={[auburn, blonde, multihued, uncannyOption]}
         ownIds={new Set([auburn.id, blonde.id, multihued.id])}
         selectedId={draft.draft_data.form_traits?.[hair.name] ?? null}
         onSelect={onSelect}
@@ -154,6 +164,9 @@ describe('the Customize panel of a color', () => {
 
     renderFeature();
     expect(screen.queryByText('Shade')).toBeNull();
+    // The option that stands for an uncanny color is no swatch: it has no color.
+    expect(screen.getAllByRole('button', { name: 'Multihued' })).not.toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Uncanny' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Customize' }));
     expect(screen.getByText('Shade')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -339,5 +352,36 @@ describe('the Customize panel of a color', () => {
       base: { color_hex: '#333333', description: '' },
     });
     expect(screen.queryByText('Auburn, first answer')).toBeNull();
+  });
+
+  it('waits for a save of the pick that is still out, so that answer cannot undo it', async () => {
+    // Found in the live pass for #5611: a swatch pressed and Customize used before the
+    // swatch's save answered. That answer, made before the coloring existed, replaced
+    // the draft the page held, and the panel showed no pattern.
+    const user = userEvent.setup();
+    vi.mocked(saveDraftColoring).mockResolvedValue(
+      coloring({
+        base_color: shown(auburn, { shade: 'deep', color_hex: '#333333', words: 'Auburn, deep' }),
+        words: 'Auburn, deep',
+      })
+    );
+    const { client } = renderFeature();
+    let answerPick: () => void = () => {};
+    const pickSave = client.getMutationCache().build(client, {
+      mutationKey: DRAFT_UPDATE_MUTATION_KEY,
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          answerPick = resolve;
+        }),
+    });
+    void pickSave.execute(undefined);
+
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Hair color: Deep' }));
+    expect(saveDraftColoring).not.toHaveBeenCalled();
+
+    answerPick();
+    expect(await screen.findByText('Auburn, deep')).toBeInTheDocument();
+    expect(saveDraftColoring).toHaveBeenCalledTimes(1);
   });
 });

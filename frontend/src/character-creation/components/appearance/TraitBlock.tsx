@@ -126,7 +126,11 @@ export function TraitBlock({
             {preview && preview !== chosen?.display_name ? preview : words}
           </span>
         )}
-        {isColor && uncanny && <span className="uncanny-tag">Uncanny</span>}
+        {isColor && uncanny && (
+          <span className="uncanny-tag">
+            <HelpWord>Uncanny</HelpWord>
+          </span>
+        )}
         {customized && row && (
           <span className="trait-drawn">
             <ColoringSwatch
@@ -145,12 +149,16 @@ export function TraitBlock({
               <SwatchRow
                 labelledBy={`trait-${key}`}
                 options={[
-                  ...options.map((o) => ({
-                    value: o.id,
-                    label: o.display_name,
-                    hex: o.color_hex,
-                    beyond: !ownIds.has(o.id),
-                  })),
+                  // The uncanny option stands for no color, so it is no swatch: such a
+                  // color is chosen on the wheel.
+                  ...options
+                    .filter((o) => !o.uncanny)
+                    .map((o) => ({
+                      value: o.id,
+                      label: o.display_name,
+                      hex: o.color_hex,
+                      beyond: !ownIds.has(o.id),
+                    })),
                   // A color off the wheel is one more swatch, dashed when it is uncanny.
                   ...(row?.base_color.custom
                     ? [

@@ -11,6 +11,7 @@
 
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
+import { HelpWord } from '@/help/HelpWord';
 import { SwatchRow } from '../../folio';
 import type { ColorWrite, DraftColoringWrite } from '../../api';
 import { WHEEL_SWATCH, colorSwatches, colorWrite, currentColoring } from '../../coloring';
@@ -75,7 +76,9 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
   return (
     <>
       <div>
-        <div className="color-lab">Shade</div>
+        <div className="color-lab">
+          <HelpWord>Shade</HelpWord>
+        </div>
         <div className="shade-row">
           {shades.map((swatch) => {
             const label = SHADE_NAMES[swatch.shade] ?? swatch.shade;
@@ -96,7 +99,7 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
               />
             );
           })}
-          <label className={`color-wheel${onWheel ? 'on' : ''}`} title="Any color">
+          <label className={onWheel ? 'color-wheel on' : 'color-wheel'} title="Any color">
             <input
               type="color"
               aria-label={`${name}: any color`}
@@ -112,7 +115,9 @@ function ColorControls({ name, color, option, asked, describeHint, onChange }: C
       </div>
       {color?.uncanny && (
         <label className="color-describe">
-          <span className="color-lab">Describe it</span>
+          <span className="color-lab">
+            <HelpWord>Describe it</HelpWord>
+          </span>
           <input
             type="text"
             aria-label={`${name}: describe it`}
@@ -192,7 +197,9 @@ export function ColorCustomize({
       />
       {patterns.length > 0 && (
         <label className="color-pattern">
-          <span className="color-lab">Pattern</span>
+          <span className="color-lab">
+            <HelpWord>Pattern</HelpWord>
+          </span>
           <select value={current.pattern ?? ''} onChange={(e) => setPattern(e.target.value)}>
             <option value="">{trait.plain_pattern}</option>
             {patterns.map((p) => (

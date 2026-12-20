@@ -255,14 +255,30 @@ def reconcile_colorings(draft: CharacterDraft) -> None:
             row.save()
 
 
-def coloring_errors(draft: CharacterDraft, legal: Mapping[int, Collection[int]]) -> list[str]:
+def coloring_errors(
+    draft: CharacterDraft,
+    legal: Mapping[int, Collection[int]],
+    traits: Mapping[str, FormTrait],
+) -> list[str]:
     """What the Appearance stage's check says of the draft's colorings (#5611).
 
     The base color is the pick, which the form-trait check already covers. This names a
-    pattern or a second color the draft is not allowed.
+    pattern or a second color the draft is not allowed, and a pick of the uncanny option
+    with no exact color: that option stands for no color, so the feature is not chosen
+    yet. The page reaches it only through the color wheel, which always gives a color.
+    ``traits`` is the draft's offered traits by name.
     """
-    errors = []
-    for row in draft.coloring_rows():
+    rows = draft.coloring_rows()
+    picks = draft.draft_data.get("form_traits") or {}
+    colored = {row.trait_id for row in rows if row.color_hex}
+    errors = [
+        f"Pick a {trait.display_name.lower()}"
+        for name, trait in sorted(traits.items())
+        if trait.unnatural_option_id is not None
+        and picks.get(name) == trait.unnatural_option_id
+        and trait.pk not in colored
+    ]
+    for row in rows:
         if not row.pattern:
             continue
         allowed = legal.get(row.trait_id, set())

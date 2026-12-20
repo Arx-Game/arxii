@@ -11,15 +11,21 @@
  *   server in either order.
  * - A change made while a save is out is built on the coloring that save asked for,
  *   never on the older one the page still shows. `current` is that coloring.
+ * - A coloring is sent only once no save of the draft itself is out. Pressing a swatch
+ *   saves the draft, and that save's answer replaces the draft the page holds. Sent
+ *   beside it, a coloring could be answered first and then undone on the page by an
+ *   answer made before it existed. A draft save that starts while a coloring is out
+ *   can do the same, so the draft is read again once that save has answered.
  *
  * The answer is written into the draft the page holds: the feature's row, and the pick
  * in `draft_data.form_traits`, which a color off the wheel can move to another option.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { saveDraftColoring } from './api';
 import type { DraftColoringWrite } from './api';
-import { characterCreationKeys } from './queries';
+import { DRAFT_UPDATE_MUTATION_KEY, characterCreationKeys } from './queries';
 import type { CharacterDraft, DraftColoring } from './types';
 
 interface ColoringSave {
@@ -29,6 +35,21 @@ interface ColoringSave {
   asked: DraftColoringWrite | null;
   /** Why the last save was refused, null after one that was accepted. */
   refused: string | null;
+}
+
+const draftSavesOut = (queryClient: QueryClient) =>
+  queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) > 0;
+
+/** Resolves once no save of the draft itself is out. */
+function draftSavesAnswered(queryClient: QueryClient): Promise<void> {
+  if (!draftSavesOut(queryClient)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = queryClient.getMutationCache().subscribe(() => {
+      if (draftSavesOut(queryClient)) return;
+      stop();
+      resolve();
+    });
+  });
 }
 
 export function useColoringSave(draftId: number): ColoringSave {
@@ -73,7 +94,10 @@ export function useColoringSave(draftId: number): ColoringSave {
     if (busy.current) return;
     busy.current = true;
     while (waiting.current) {
+      if (draftSavesOut(queryClient)) await draftSavesAnswered(queryClient);
+      // The newest change, which may have arrived during that wait.
       const write = waiting.current;
+      if (!write) break;
       waiting.current = null;
       try {
         const row = await saveDraftColoring(write);
@@ -81,6 +105,11 @@ export function useColoringSave(draftId: number): ColoringSave {
         if (!waiting.current) {
           apply(row);
           if (mounted.current) setRefused(null);
+          if (draftSavesOut(queryClient)) {
+            void draftSavesAnswered(queryClient).then(() =>
+              queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() })
+            );
+          }
         }
       } catch (error) {
         if (!waiting.current && mounted.current) {
@@ -90,7 +119,7 @@ export function useColoringSave(draftId: number): ColoringSave {
     }
     busy.current = false;
     if (mounted.current) setAsked(null);
-  }, [apply]);
+  }, [apply, queryClient]);
 
   const save = useCallback(
     (write: DraftColoringWrite) => {

@@ -294,9 +294,21 @@ class WheelColorsFollowTheAllowedColors(JourneyCase):
         rows = self.rows
         self._give_a_parent_uncanny_hair()
 
+        # The option alone stands for no color, so the stage still asks for one.
+        bare = self.client.patch(
+            self.url,
+            {"draft_data": {"form_traits": {"hair_color": rows["uncanny"].id}}},
+            format="json",
+        )
+        self.assertEqual(bare.status_code, 200, bare.content)
+        asked = [line for lines in bare.json()["stage_errors"].values() for line in lines]
+        self.assertIn("Pick a hair color", asked)
+
         teal = self._set(trait=rows["hair"].id, base={"color_hex": TEAL})
         self.assertEqual(teal.status_code, 201, teal.data)
         self.assertEqual(teal.data["words"], "Teal")
+        asked = [line for lines in self._saved()["stage_errors"].values() for line in lines]
+        self.assertNotIn("Pick a hair color", asked)
         self.assertTrue(teal.data["base_color"]["uncanny"])
 
         described = self._set(
