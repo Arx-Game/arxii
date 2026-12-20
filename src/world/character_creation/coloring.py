@@ -307,6 +307,12 @@ def reconcile_colorings(draft: CharacterDraft) -> None:
             row.save()
 
 
+def _pick_line(feature: str) -> str:
+    """The to-do line that asks for a feature: "Pick a hair color", "Pick an eye color"."""
+    article = "an" if feature[:1] in "aeiou" else "a"  # noqa: STRING_LITERAL - the vowels
+    return f"Pick {article} {feature}"
+
+
 def coloring_errors(
     draft: CharacterDraft,
     legal: Mapping[int, Collection[int]],
@@ -324,7 +330,7 @@ def coloring_errors(
     picks = draft.draft_data.get("form_traits") or {}
     colored = {row.trait_id for row in rows if row.color_hex}
     errors = [
-        f"Pick a {trait.display_name.lower()}"
+        _pick_line(trait.display_name.lower())
         for name, trait in sorted(traits.items())
         if trait.unnatural_option_id is not None
         and picks.get(name) == trait.unnatural_option_id
