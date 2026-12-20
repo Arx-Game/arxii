@@ -55,24 +55,72 @@ interface TraitBlockProps {
   coloring?: DraftColoring | null;
 }
 
-/** What both kinds of feature are given: the props, with the name and the id worked out. */
-interface FeatureProps extends TraitBlockProps {
-  /** The id of the feature's name, or of its dropdown. */
-  id: string;
-  /** The feature's name as the page prints it, with where it comes from. */
-  heading: ReactNode;
-}
-
-export function TraitBlock(props: TraitBlockProps) {
-  const { trait, idSuffix = '', required = false, source } = props;
+export function TraitBlock({
+  trait,
+  idSuffix = '',
+  options,
+  ownIds,
+  required = false,
+  source,
+  selectedId,
+  onSelect,
+  draftId,
+  coloring = null,
+}: TraitBlockProps) {
+  const id = `trait-${trait.id}${idSuffix}`;
   const heading = (
     <>
       <HelpWord>{`${trait.display_name}${required ? ' (required)' : ''}`}</HelpWord>
       {source && <span className="entry-gloss"> (from {source})</span>}
     </>
   );
-  const feature = { ...props, required, id: `trait-${trait.id}${idSuffix}`, heading };
-  return trait.trait_type === 'color' ? <ColorTrait {...feature} /> : <ListTrait {...feature} />;
+  if (trait.trait_type !== 'color') {
+    return (
+      <ListTrait
+        id={id}
+        heading={heading}
+        options={options}
+        ownIds={ownIds}
+        required={required}
+        selectedId={selectedId}
+        onSelect={onSelect}
+      />
+    );
+  }
+  return (
+    <ColorTrait
+      id={id}
+      heading={heading}
+      trait={trait}
+      options={options}
+      ownIds={ownIds}
+      required={required}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      draftId={draftId}
+      coloring={coloring}
+    />
+  );
+}
+
+/** What a dropdown feature is given. */
+interface ListTraitProps {
+  /** The id of the dropdown, which the feature's name is the label of. */
+  id: string;
+  /** The feature's name as the page prints it, with where it comes from. */
+  heading: ReactNode;
+  options: FormTraitOption[];
+  ownIds: Set<number>;
+  required: boolean;
+  selectedId: number | null;
+  onSelect: (optionId: number | null) => void;
+}
+
+/** What a color feature is given: the same, with the draft's coloring for it. */
+interface ColorTraitProps extends ListTraitProps {
+  trait: FormTrait;
+  draftId: number;
+  coloring: DraftColoring | null;
 }
 
 /** The name column of a color feature: its name, the coloring in words, and the mix drawn. */
@@ -130,8 +178,8 @@ function ColorTrait({
   selectedId,
   onSelect,
   draftId,
-  coloring = null,
-}: FeatureProps) {
+  coloring,
+}: ColorTraitProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const { save, asked, refused } = useColoringSave(draftId);
@@ -215,7 +263,15 @@ function ColorTrait({
 }
 
 /** Any other feature: one dropdown, which shows its own choice. */
-function ListTrait({ id, heading, options, ownIds, required, selectedId, onSelect }: FeatureProps) {
+function ListTrait({
+  id,
+  heading,
+  options,
+  ownIds,
+  required,
+  selectedId,
+  onSelect,
+}: ListTraitProps) {
   const ordinary = options.filter((o) => ownIds.has(o.id));
   const beyond = options.filter((o) => !ownIds.has(o.id));
   return (
