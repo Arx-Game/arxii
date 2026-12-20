@@ -3267,8 +3267,9 @@ A resonance is **kindled** when something it cares about is present. Players rea
 their resonances are kindled, how strongly in a staff-named word (Faint, Strong and Blazing to
 start) and what kindled each one; the numbers never leave the server. Kindling works wherever a
 pull, a Dig deep, a Rally, a give-in or an earning can happen: combat, missions and ordinary
-scenes. It is decided by rule, built first for missions with no GM; a GM can also kindle by hand.
-The word "stirred" appears nowhere. Why Fury's anchor person became a resonance and the bond is now
+scenes. It is decided by rule, built first for missions with no GM; a GM can also kindle by hand, and
+since #5614 a player kindles a Primal resonance of her own by reaching for it on a pose. The word
+"stirred" appears nowhere. Why Fury's anchor person became a resonance and the bond is now
 one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindled-resonance.md`.
 
 - **Authored rows** (`models/kindling.py`, all admin-authored on the Resonance and Affinity pages,
@@ -3297,14 +3298,58 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   `AnimaRitualResonanceAward` (#5181, an `OutcomeTierAward`: `amount` an Anima ritual with a partner earns per
   outcome, split between its two picks by the aura's settled shares, #5280; a tier with no row earns nothing) and
   `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a Rally kindles at per outcome; a
-  failed Rally has no row and kindles nothing). `Resonance.feeling` is a Property FK: the feeling
+  failed Rally has no row and kindles nothing) and, since #5614, `MomentKindlingStrength` (an
+  `OutcomeTierAward` on the same admin page: the strength a player's moment kindles at per roll result; a
+  result with no row kindles at the lowest written rank, so a moment works with no rows; the default-rows
+  button makes Success rank 2 and Critical Success rank 3). `Resonance.feeling` is a Property FK: the feeling
   that `OWN_FEELING`, `SHARED_FEELING` and `TARGET_IN_STATE_THEY_CAUSED` look for on a condition.
   `missions.MissionTheme` (`themes` M2M on `MissionTemplate` and `MissionOption`) is what
   `MISSION_THEME` reads; a theme is not a mission category.
-- **Stored kindling** (`Kindling`): only a Rally or a GM is stored (`source` RALLY or GM,
-  `strength` rank, `encounter` XOR `scene`, `kindled_by`). A Rally row ends with the encounter
-  (`_live_kindlings` ignores a completed one) and a GM row with the scene. Every other kindling is
-  read live from the situations, so it can never go stale.
+- **Stored kindling** (`Kindling`): a Rally, a GM or, since #5614, a player's moment is stored
+  (`source` RALLY, GM or MOMENT, `strength` rank, `encounter` XOR `scene`, `kindled_by`). A Rally row
+  ends with the encounter (`_live_kindlings` ignores a completed one), and a GM or moment row with the
+  scene. Every other kindling is read live from the situations, so it can never go stale. Before
+  #5614 only a Rally or a GM was stored. Now a third source is, and ADR-5124 and ADR-3771-C say so.
+- **A player's moment (#5614, ADR-5614) [BUILT & WIRED].** The owner named the Primal moments (daring,
+  victory, joy, discovery, fury, determination, devotion, spectacle) and ruled that the player's say-so
+  kindles for now. Two things write a `MOMENT` row, both through `kindle_moment(sheet, resonance, *,
+  strength, named)` in `services/kindling.py`, the one writer. It finds where the row lives: the active
+  scene of her location (`get_active_scene`), else her open fight; with neither, or with no
+  `KindledStrengthTier` written, it writes nothing. It keeps one row for each character, resonance and
+  scope, makes it at the larger of the lowest written rank and the strength it was given, and only ever
+  raises it. `named=True` sets `kindled_by` to her own sheet, and no later call clears it.
+  - **A Reach or a Mark kindles.** Before, the pose composer's "Reaching for" row only earned resonance.
+    Now a pose that reaches for a Primal resonance in her aura (`affinity.name == AFFINITY_PRIMAL` and
+    `holds_resonance`) also kindles it for the scene. `record_pending_reach` and `record_pending_mark`
+    each call one small helper in `services/kindling.py` that makes that test and then calls
+    `kindle_named_moment(sheet, resonance, outcome=None)`. A bare reach passes no outcome and kindles at
+    the lowest rank. A mark passes the pointed act's result, which reads its `MomentKindlingStrength` row
+    (a result with no row kindles at the lowest rank, never a higher tier's). A mark kindles before it pays and
+    whatever it pays: the ephemeral scene's "pays nothing" branch and a mark refused for paying nothing
+    kindle too, because the pose is posted. It kindles only off an act that is hers. A bare reach in an
+    ephemeral scene writes no `PoseResonanceReach` (no pose is stored) and still kindles. A journal
+    entry's mark kindles nothing, because a journal is not written in a scene. A reach for a resonance outside her aura, or a
+    Celestial or Abyssal one, works as before and kindles nothing. Telnet `pose/reach` runs the same
+    service as the web row. The kindled panel refreshes after such a pose.
+  - **A roll at long odds kindles with nothing picked.** `perform_check` calls `_kindle_long_odds` beside
+    `_award_check_development`, inside `if not silent:`, on the rolled and the forced path. It returns at
+    once for a roller with no sheet and for a roll with no result chart (`standing.slid.bands` empty).
+    The chance is `standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100`, the chance of a Success or
+    better. `kindle_long_odds(sheet, chance_percent, outcome)` takes each resonance in `sheet.cached_resonances`
+    and its `Resonance.cached_long_odds_rows` (a `PrunedCachedProperty`: the active `KindlingSituation`
+    rows of situation `ROLL_AT_LONG_ODDS` that name the resonance or cover its affinity, cleared when a
+    row is saved or deleted, so a roll adds no query once it is warm). Rows whose `threshold_percent`
+    is at or above the chance count. The resonance is kindled with `named=False` at the higher of the
+    strongest matching row's `strength` and the moment table's strength for the result. The kindling
+    lands after the roll and does not help the roll that set it off.
+  - **One source, so the stronger counts.** A reach and a long-odds read are the same `MOMENT` row. Its
+    strength is the strongest either gave, and it adds to every other kind of source (a situation row, a
+    Rally, a GM).
+  - **The reason line** (`_live_reason`). A moment row with `kindled_by` set reads `REACH_REASON`
+    ("Reached for in a pose"). A row with none reads the `reason_text` of the first cached long-odds row
+    of its resonance that has one, else `LONG_ODDS_REASON` ("A roll at long odds"). It reads the cached
+    list, so it costs no query per row. Nothing new is shown to another player. `gm_list_kindling`
+    filters `source=GM` and shows no moment rows.
 - **The six situations of #5124** (`world/covenants/perks/constants.py`; they also work as vow perk
   situations, see `docs/systems/covenants.md`): `THREAD_ANCHOR_PRESENT` (a person or organization one
   of her live relationship, capstone or organization threads is tied to is present; with
@@ -3316,7 +3361,11 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   the affinity of the resonance being kindled, reaches a charge step with a `kindled_strength`, and
   that strength is what the row kindles at). A vow perk row carries no affinity, so `PLACE_CHARGED`
   never holds there, and the vow admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`). #5347 adds
-  two more, below. With no
+  two more, below. #5614 adds `ROLL_AT_LONG_ODDS` ("A roll at long odds": `threshold_percent` required,
+  `strength` required; kindling only, in `KINDLING_ONLY_SITUATIONS`; its evaluator always returns False
+  because it is read only as a roll lands, by `kindle_long_odds`, and it is in none of the
+  evidence-finder or kind tables). `threshold_percent` is a floor for the aura and health situations and,
+  for a roll at long odds, the chance of success at or under which a roll counts. With no
   `SituationContext.act` a situation answers "does this hold now"; with an act it answers "does
   this act feed it" (a thread anchor wants an attack, defense or technique aimed at the anchor;
   trouble wants an aiding act; a mission theme wants the option taken to carry it; a feeling or a
@@ -3325,7 +3374,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   `YOURSELF` (own feeling), `PEOPLE` (thread anchor, shared feeling, state she caused, someone in
   trouble), `PLACE` (charged place) and `STORY` (every other situation), read from the situation
   (`_SITUATION_KINDS`; there is no column for staff to set). A stored kindling's kind is its
-  `Kindling.source` (`RALLY` or `GM`). The strongest strength of each kind counts, the kinds add, and
+  `Kindling.source` (`RALLY`, `GM` or, since #5614, `MOMENT`). The strongest strength of each kind counts, the kinds add, and
   the sum reads as the highest written tier rank at or below it, so it never passes the strongest
   tier staff wrote. Every reader of `tier` follows: cast power, the worth roll, pull levels, Fury,
   Dig deep, the Rally surge, mark awards, the anima ritual share and the corruption impulses.
@@ -3428,6 +3477,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     posted, and the poser reads why. In an ephemeral scene no pose is stored to carry the mark, so it pays
     nothing and the line says "This scene is ephemeral and stores nothing, so a mark here pays nothing. Mark
     the act later, in a pose in another scene or from a journal entry." (a line true on telnet too).
+    Since #5614 a mark on a pose also kindles, whatever it pays (the ephemeral branch and a mark
+    refused for paying nothing included): a Primal resonance in her aura is kindled for the scene at the strength the pointed
+    act's result has in `MomentKindlingStrength`. A mark on a journal entry kindles nothing.
   - **Where a mark rides.** `PoseAction` (`reach_act_id` beside `reach_resonance_id`; `_pending_pose_mark` and
     `_record_pose_mark` in `actions/definitions/communication.py`), the REST pose
     (`POST /api/interactions/submit-pose/`, which answers `mark_line` and `mark_recorded`), and the journal
@@ -3584,7 +3636,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   act-scoped situation never enables a give-in. A rollless act (Cover) and an auto-succeeding mission
   approach earn at the lowest successful outcome tier (`lowest_success_outcome`). A Rally or GM
   kindling does not by itself make an act earn or be suggested. A Rally kindles at a strength set by its roll
-  (`RallyKindlingStrength`), and since #3771 it writes its row even when the resonance is already kindled. Deployment notes: migrations 0411 to 0416 (0413 seeds the three
+  (`RallyKindlingStrength`), and since #3771 it writes its row even when the resonance is already kindled.
+  A player's moment (#5614) kindles by itself and earns nothing: a Reach or a Mark earns exactly what it
+  did before. Deployment notes: migrations 0411 to 0416 (0413 seeds the three
   strength tiers from the old FuryConfig numbers, or its field defaults when there was no row).
 
 ### Fury: surrendering control for intensity (#4738 part B, #4727 decision 5) [BUILT & WIRED]
@@ -6176,6 +6230,9 @@ the stat staff set for `ENTRY_FLOURISH`. The web dialog lists every resonance, h
 for, held or not. `pending_reach_from(params)` reads `reach_resonance_id` and checks it before the pose posts
 (`ReachError` for an unknown id), and `record_pending_reach(interaction, pending)` writes the
 `PoseResonanceReach` after it posts, on first acceptance only, and tells the room the pose changed.
+Since #5614 it also kindles: when the reached resonance is Primal and in her aura, the same call kindles it
+for the scene at the lowest strength (see "A player's moment" under "Kindled resonances"); any other
+resonance kindles nothing and the reach works as before.
 `resolve_reach_name(name)` resolves a telnet name without regard to case. Web: `reach_resonance_id` on the
 pose body (`ReachFieldsMixin` on `PoseSubmitSerializer`); the interaction payload carries
 `reached_resonance: {id, name} | null` and `endorsable_resonances` lists only that resonance for a reached

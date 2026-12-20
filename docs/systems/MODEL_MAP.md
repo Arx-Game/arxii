@@ -1011,6 +1011,7 @@
 - `get_or_create_location_board(room_profile: 'RoomProfile') -> 'Board' - Get or create the LOCATION board anchored to this room (#3286).`
 - `get_or_create_org_board(organization: 'Organization') -> 'Board' - Get or create the ORG board anchored to this organization (#3286).`
 - `remove_board_post(*, post: 'BoardPost', remover_persona: 'Persona', actor_room_profile: 'RoomProfile | None' = None, is_staff: 'bool' = False) -> 'BoardPost' - Soft-delete a notice: stamp ``removed_by_persona``/``removed_at`` (#3286).`
+- `sheets_played_by_players(player_ids: 'Iterable[int]') -> 'QuerySet[RosterEntry, dict[str, Any]]' - The sheets that one of ``player_ids`` plays now, as a subquery of sheet ids.`
 - `visible_posts_for_board(board: 'Board') -> 'QuerySet[BoardPost]' - Active posts on ``board``, newest-first, capped to ``max_active_posts``.`
 
 
@@ -1400,6 +1401,7 @@
 - `pending_conversion_offers_for_account(account: object) -> 'QuerySet[WorshipConversionOffer]' - Pending offers for characters currently held by the account, on open rites.`
 - `pending_seance_offers_for_account(account: object) -> 'QuerySet[SeanceManifestationOffer]' - PENDING seance offers addressed to any character this account has ever held (#2393).`
 - `pending_wedding_consent_offers_for_account(account: object) -> 'QuerySet[WeddingConsentOffer]' - PENDING wedding consent offers addressed to any character this account holds (#2358).`
+- `played_by(account: 'AbstractBaseUser | AnonymousUser', sheet: 'str' = 'character_sheet') -> 'Q' - A filter for rows whose character ``account`` plays now. ``sheet`` as in ``current_tenure``.`
 - `read_item(instance: 'ItemInstance', sheet: 'CharacterSheet', *, facet: 'Facet | None', being: 'WorshippedBeing | None' = None, request: 'RequestedItem | None' = None) -> world.ceremonies.services.ItemReading - The item's meaning points for ``sheet``, with the favored-facet multiplier.`
 - `record_offering(*, ceremony: world.ceremonies.models.Ceremony, item_instances: 'list[ItemInstance]') -> list[world.ceremonies.models.CeremonyOffering] - Sacrifice items: destroy them, feed the being's pool, log offerings.`
 - `record_speech(*, ceremony: world.ceremonies.models.Ceremony, speaker_persona: 'Persona', target_honoree: world.ceremonies.models.CeremonyHonoree | None = None) -> world.ceremonies.models.CeremonySpeech - Recognize a speaker; their Performance/Oratory roll shapes the tally.`
@@ -1446,6 +1448,7 @@
 - `blocked_player_ids_for(player: 'PlayerData') -> 'set[int]' - Account-level Block partner ids for this player, either direction (#2996).`
 - `can_access_channel(account: 'AccountDB', channel: 'Channel') -> 'bool'`
 - `channel_named(account: 'AccountDB', name: 'str') -> 'Channel | None' - The active channel this account names, matched case-insensitively on`
+- `current_tenure(sheet: 'str' = 'character_sheet', /, **tenure_lookups: 'object') -> 'Q' - A filter for rows whose character somebody plays now.`
 - `default_tenure_for(account: 'AccountDB', channel: 'Channel') -> 'RosterTenure | None' - The tenure of the puppeted character (else of the selected character), if it is`
 - `delete_channel_message(*, message: 'ChannelMessage', staff_account: 'AccountDB') -> 'None' - Delete ``message`` and tell every subscriber's web sessions to drop it.`
 - `deliver_channel_message(message: 'ChannelMessage') -> 'None' - Push ``message`` live to every subscriber who may see it, the author included.`
@@ -6211,6 +6214,7 @@
 - `sealed_effective_q() -> 'Q' - A ``Q`` matching ``JournalEntry`` rows whose EFFECTIVE posthumous disposition is SEAL.`
 - `set_retort_consent(*, sheet: 'CharacterSheet', consent: 'str') -> 'CharacterSheet' - Set who may Retort or Condemn this character's entries (#3941).`
 - `set_sheet_posthumous_disposition(*, sheet: 'CharacterSheet', disposition: 'str') -> 'CharacterSheet' - Set a character's sheet-level default posthumous journal disposition (#3287).`
+- `sheets_played_by_players(player_ids: 'Iterable[int]') -> 'QuerySet[RosterEntry, dict[str, Any]]' - The sheets that one of ``player_ids`` plays now, as a subquery of sheet ids.`
 - `visible_entries_q(*, viewer_sheet: 'CharacterSheet | None', is_staff: 'bool') -> 'Q' - The one visibility rule (#3941 Decision 1) as a ``Q`` for list-style reads.`
 
 
@@ -6989,6 +6993,10 @@
 ### MishapPoolTier
 **Foreign Keys:**
   - consequence_pool -> actions.ConsequencePool [FK]
+
+### MomentKindlingStrength
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
 
 ### Motif
 **Foreign Keys:**
@@ -8012,7 +8020,7 @@
 - `involved_trait_ids(check_type: 'CheckType', extra_traits: 'Sequence[ExtraTraitTerm]') -> 'tuple[int, ...]' - Trait ids a roll involves: the check type's traits, then the terms', once each.`
 - `near_xp_lock_threads(character_sheet: 'CharacterSheet', within: 'int' = 100) -> 'list[ThreadXPLockProspect]' - Return threads whose dev_points are within `within` of the next XP-locked boundary.`
 - `preview_resonance_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', *, combat_encounter: 'CombatEncounter | None' = None, scene_id: 'int | None' = None, excluded_kinds: 'frozenset[str] | None' = None, target: 'ObjectDB | None' = None, technique: 'Technique | None' = None, burn_parts: 'Sequence[BurnPartRequest]' = (), wound: 'ConditionInstance | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, with_options: 'bool' = True) -> 'PullPreviewResult' - Read-only preview of a resonance pull (Spec A §5.6).`
-- `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, primal_resonance: 'Resonance | None' = None, outward_resonance: 'Resonance | None' = None) -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
+- `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, primal_resonance: 'Resonance | None' = None, outward_resonance: 'Resonance | None' = None, description: 'str' = "A personal ritual for restoring anima. Edit this description to match your character's practice.") -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
 - `recompute_max_health_with_threads(character_sheet: 'CharacterSheet') -> 'int' - Recompute max_health folding in thread-derived VITAL_BONUS addends.`
 - `reconcile_ritual_knowledge(roster_entry: 'RosterEntry') -> None - Ensure CharacterRitualKnowledge rows exist for all granted rituals.`
 - `resolve_and_consume_ritual_components(*, ritual: 'Ritual', components: 'list[ItemInstance]', performer_sheet: 'CharacterSheet', resonance_context: 'Resonance | None' = None) -> 'None' - Validate and atomically consume ``ritual``'s components from ``components``.`
@@ -12876,6 +12884,7 @@
   - arxii_kindleddeedaward <- magic.KindledDeedAward
   - arxii_animaritualresonanceaward <- magic.AnimaRitualResonanceAward
   - arxii_rallykindlingstrength <- magic.RallyKindlingStrength
+  - arxii_momentkindlingstrength <- magic.MomentKindlingStrength
   - arxii_resonancecheckaward <- magic.ResonanceCheckAward
   - arxii_sanctumhomecominggainaward <- magic.SanctumHomecomingGainAward
   - arxii_sanctumpurgingretentionaward <- magic.SanctumPurgingRetentionAward

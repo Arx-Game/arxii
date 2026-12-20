@@ -1579,7 +1579,7 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
 
 - **Kindled.** A resonance is kindled when one of its staff-authored `KindlingSituation` rows holds
   (on the resonance, or once on an affinity for all of its resonances), or a Rally or a GM kindled
-  it. Strength is a staff-named `KindledStrengthTier` (Faint, Strong, Blazing to start); players
+  it (since #5614 also a player's own moment, see the entry at the end of this file). Strength is a staff-named `KindledStrengthTier` (Faint, Strong, Blazing to start); players
   see the word and the reason, never a number. Six new `Situation` members (thread anchor present,
   own feeling, shared feeling, target in a state they caused, someone in trouble, mission theme)
   are shared with vow perks. `Resonance.feeling` and `MissionTheme` feed them.
@@ -1975,3 +1975,40 @@ ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
 - No data migration: existing grant rows are read as cast grants (owner ruling 2026-12-11).
 - Journey: `src/integration_tests/test_casting_a_capability_journeys.py`; properties:
   `src/integration_tests/fuzz/test_technique_capability_properties.py`.
+
+## Each Primal moment kindles its resonance in any scene (#5614, ADR-5614, BUILT 2026-12-20)
+
+The owner named the eight Primal moments on 2026-12-20 (daring, victory, joy, discovery, fury,
+determination, devotion, spectacle) and ruled that the player's say-so kindles for now, lasts the whole
+scene and adds no new picker. Built as one PR:
+
+- **Before.** A character in a scene with no GM was kindled only by a staff row that held for her.
+  A pose's "Reaching for" row named a resonance and earned, and kindled nothing.
+- **Now.** A pose whose "Reaching for" row names a Primal resonance in her aura kindles it for the rest
+  of the scene. A bare Reach kindles at the lowest strength. A Mark, which points the pose at a roll she
+  made, kindles at the strength that roll's result has in the new `MomentKindlingStrength` table (default
+  rows: Success rank 2, Critical Success rank 3). A reach for any other resonance, and a journal entry's
+  mark, kindle nothing. Telnet `pose/reach` runs the same service. The kindled panel refreshes after the
+  pose, and the reason line reads "Reached for in a pose".
+- **A roll at long odds kindles with nothing picked.** The new kindling-only situation
+  `ROLL_AT_LONG_ODDS` ("A roll at long odds") carries a chance in `threshold_percent` and a strength.
+  `perform_check` reads every roll's chance of success after it lands (`_kindle_long_odds`), and the
+  resonances whose cached long-odds rows reach it are kindled at the higher of the row's strength and
+  the table's strength for the result. The reason line is the row's `reason_text`, or "A roll at long
+  odds" when blank.
+- **Rules.** One stored row of source `MOMENT` for each character, resonance and scene (or fight), made
+  by `kindle_moment`, raised and never lowered. A reach and a long-odds read are one source, so the
+  stronger counts, and it adds to every other kind of source. With no scene and no fight nothing is
+  written. Nothing limits how often a player reaches.
+- **Schema.** One new table, `MomentKindlingStrength` (migration 0215), and the `MOMENT` choice on
+  `Kindling.source`. No data moved.
+- **Staff must author.** `MomentKindlingStrength` rows (the default-rows button makes the two above) and a
+  "A roll at long odds" row on the resonance Audax, with its threshold percent and strength. With no
+  long-odds row no roll kindles anything.
+- **Not built (by design).** No new picker on a roll or a pose (drafted and rejected as a second wheel).
+  The game reads no moment other than long odds by itself yet: discovery, spectacle and an unrecorded
+  act still wait for the player's say-so. The owner wants the game to read more of them later, building on
+  what players already declare. Existing kindling rows keep ending with their situation; Celestial and
+  Abyssal resonances are unchanged.
+- **Journeys and properties.** The row "A pose that reaches for her Primal resonance kindles it" in
+  `docs/testing/journeys.md`; `src/integration_tests/fuzz/test_moment_kindling_properties.py`.

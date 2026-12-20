@@ -1391,7 +1391,8 @@ declaring a residence, tagging a room's aura, and reaching both without a manual
   pull rolls twice for one affinity (declaration and resolution), a recorded deviation.
 - **A pose can reach.** `pending_reach_from` before the pose posts, `record_pending_reach` after
   (`services/reach.py`); an unheld resonance is a valid reach, and it pays only when another player
-  endorses the pose. Since #5327 only an authored choice pays at once, for every resonance, held or not,
+  endorses the pose. Since #5614 a reach for a Primal resonance in her aura also kindles it for the
+  scene at the lowest strength; any other resonance kindles nothing. Since #5327 only an authored choice pays at once, for every resonance, held or not,
   and a Primal resonance she lacks is never paid: a Celestial or Abyssal one she has no row for is paid
   only when she chose the deed (`kindled_resonances(include_named_unheld=True)`, set by
 - **Authoring left to staff:** the three skills and the affinity link, `ResonanceCheckAward` rows,
@@ -2379,8 +2380,9 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`,
   `cast_power`, #5231; `Affinity.kindled_boost_percent`, default 100, scales `pull_levels` and
   `cast_power` per affinity so Abyssal's can be larger),
-  `KindlingConfig` (singleton, `harm_property`, `recorded_act_days`), `KindledDeedAward` and `RallyKindlingStrength`
-  (`OutcomeTierAward` tables), `Kindling` (Rally or GM only, `encounter` XOR `scene`).
+  `KindlingConfig` (singleton, `harm_property`, `recorded_act_days`), `KindledDeedAward`, `RallyKindlingStrength`
+  and `MomentKindlingStrength` (#5614) (`OutcomeTierAward` tables), `Kindling` (Rally, GM or, since #5614,
+  a player's moment: `source` RALLY, GM or MOMENT, `encounter` XOR `scene`).
 - **One read path.** `services/kindling.py`: `kindled_resonances` / `kindled_for` (pass the
   `resolution` and `mission` you hold, and an `act` to ask "does this act feed it"),
   `kindling_context_for(sheet)` and `kindled_resonances_now(sheet)` when you hold neither,
@@ -2392,10 +2394,12 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   nor an affinity), and `PLACE_CHARGED` from #3771 live in
   `world/covenants/perks/constants.py` with evaluators that call the same finders
   (`KINDLING_EVIDENCE_FINDERS`), so a vow perk and a kindling read one logic. `PLACE_CHARGED`
-  is for kindling rows only (`KINDLING_ONLY_SITUATIONS`).
+  is for kindling rows only (`KINDLING_ONLY_SITUATIONS`), and so is `ROLL_AT_LONG_ODDS` from #5614, whose
+  evaluator returns False because it is read only as a roll lands (below).
 - **Kinds add (#3771, ADR-3771-C).** The strongest strength of each kind of source counts
   (`_SITUATION_KINDS`, `STORY` for an unlisted situation; a stored row's kind is `Kindling.source`),
-  the kinds add, and the sum reads as the highest written tier at or below it. A new situation that
+  the kinds add, and the sum reads as the highest written tier at or below it. A `MOMENT` row is a kind
+  of its own (#5614). A new situation that
   should not count as story needs its entry in `_SITUATION_KINDS`. `THREAD_TIE_IN_DANGER` and
   `COVENANT_IN_BAD_SHAPE` count as `PEOPLE`, beside someone in trouble.
 - **Uses.** Drawing strength: `resolve_pull_effects(..., kindled=)` takes a `PullKindling` and adds the
@@ -2415,7 +2419,19 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `declare_rally(participant, ally, resonance=)`; a rallier sees whether the ally's resonance is
   kindled, never a strength; a Rally writes one `Kindling` at `RallyKindlingStrength(outcome)`, even when
   the resonance is already kindled, and takes only the social action, `CombatRoundAction.rally_target`).
-  GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. Earning (#5327): a situation never
+  GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. A player's moment (#5614, ADR-5614):
+  `kindle_moment(sheet, resonance, *, strength, named)` is the one writer of a `MOMENT` row (scene of her
+  location, else her open fight, else nothing; one row per character, resonance and scope; made at the
+  lowest written rank, raised and never lowered; `named` sets `kindled_by` and nothing clears it).
+  `kindle_named_moment(sheet, resonance, outcome=None)` reads `MomentKindlingStrength` for the result (no
+  row: the lowest rank). `record_pending_reach` and `record_pending_mark` call it, through one helper
+  that tests Primal and in her aura, so a pose's "Reaching for" row kindles; a journal entry's mark
+  kindles nothing. `kindle_long_odds(sheet, chance_percent, outcome)` is called by `_kindle_long_odds` in
+  `checks/services.py`, which `perform_check` runs beside `_award_check_development`: it reads each held
+  resonance's `Resonance.cached_long_odds_rows` (a `PrunedCachedProperty` that a `KindlingSituation`
+  save or delete pops) and kindles at the higher of the strongest matching row and the table.
+  `_live_reason` reads `REACH_REASON` for a row with `kindled_by` and the long-odds row's `reason_text`,
+  else `LONG_ODDS_REASON`, for one without. Earning (#5327): a situation never
   pays by itself. `award_kindled_deeds` writes one `GainSource.KINDLED_DEED` grant per resonance a
   chosen-deed row reached (`KindledResonance.chosen_tier`), `KindledDeedAward(outcome).amount x
   earn_percent // 100`, in full at once, with `grant_resonance(kindling_situation=)`; every other
@@ -2450,7 +2466,8 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   Do not store a second copy of what an act paid.
 - **Marking** (`services/marking.py`). `pending_mark_from(sheet, params)` checks before the writing posts
   (`reach_act_id` with `reach_resonance_id`; raises `MarkError`), `record_pending_mark(sheet, pending, *,
-  interaction=None, journal_entry=None)` pays after it, in one transaction: the act's award times the
+  interaction=None, journal_entry=None)` pays after it, in one transaction (and, since #5614, a mark on a
+  pose first kindles the Primal resonance it names at the pointed act's result, whatever it pays): the act's award times the
   strength share, `weekly_percent_paid`, `charge_gain_fatigue`, then `grant_resonance(source=MARKED_ACT,
   act_stat=, deed_label=)`. A mark that would pay nothing consumes nothing. A journal entry must name an act;
   one whose mark is refused late STAYS posted (the refusal is caught inside the entry's transaction and

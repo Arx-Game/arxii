@@ -194,20 +194,26 @@
 
 - **Kindled resonances (#5124) [BUILT & WIRED]:** a resonance is kindled when one of its staff-authored
   `KindlingSituation` rows holds (`models/kindling.py`: set on a `resonance` or once on an `affinity`;
-  `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
-  RALLY/GM, ends with its fight or scene). Since #3771 the strongest of each kind of source
+  `strength` a rank; `reason_text`), or a Rally, a GM or, since #5614, the player's own moment kindled it
+  (`Kindling`, `source` RALLY/GM/MOMENT, ends with its fight or scene). Since #3771 the strongest of each kind of source
   (`KindlingKind` plus RALLY and GM) counts and the kinds add, capped at the highest written tier
   (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
   `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
-  `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
+  `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` and, since #5614,
+  `MomentKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since
-  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 37 since #5347 and #3771). The first six also
+  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 38 since #5347, #3771 and #5614). The first six also
   serve vow perks (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
-  `mission_theme` and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
+  `mission_theme` and `enemies_only`. #5614 adds one more, `ROLL_AT_LONG_ODDS` ("A roll at long odds": kindling
+  only, required `threshold_percent`, read as each roll lands rather than by an evaluator). Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
+  writes of a player's moment (#5614, ADR-5614): `kindle_moment` (the one writer), `kindle_named_moment`,
+  `kindle_long_odds`, called by `record_pending_reach` and `record_pending_mark` (a pose's Reach or
+  Mark for a Primal resonance in her aura kindles it for the scene) and by the `perform_check` hook
+  `_kindle_long_odds`; `Resonance.cached_long_odds_rows`;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
   strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
   `CombatPullThread.kindled_strength`),
@@ -278,7 +284,7 @@
   resonance, and every other row only suggests. The entry flourish accepts an unheld resonance. A pose can name the resonance it reaches for with no act (`PoseResonanceReach`,
   `services/reach.py`: `pending_reach_from`, `record_pending_reach`, `resolve_reach_name`; `ReachError`;
   `Interaction.cached_resonance_reach`; wire field `reach_resonance_id`, payload `reached_resonance`; telnet
-  `pose/reach <resonance>=<text>`), and an endorsement of a reached pose pays that resonance
+  `pose/reach <resonance>=<text>`; since #5614 a reach for a Primal resonance in her aura also kindles it for the scene), and an endorsement of a reached pose pays that resonance
   (`create_pose_endorsement(resonance=None)`; on a pose that named none it takes any resonance and waits for the poser). The daily residence and worn-piece ticks write
   `TrickleAccrual` rows (`TrickleSource`) instead of granting; an anima ritual harvests them
   (`harvest_trickles` in `services/ritual_bond.py`, `GainSource.TRICKLE_HARVEST`, `HarvestedTrickle`,
