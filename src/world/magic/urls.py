@@ -182,11 +182,14 @@ router.register("manifest-choices", ManifestChoiceViewSet, basename="manifest-ch
 # #5124 - the "Your resonances" panel: what is kindled, how strongly and why
 from world.magic.views_kindling import (  # noqa: E402
     KindledResonanceViewSet,
+    MoodChoiceViewSet,
     RecordedActViewSet,
 )
 
 router.register("kindled-resonances", KindledResonanceViewSet, basename="kindled-resonance")
 router.register("recorded-acts", RecordedActViewSet, basename="recorded-act")
+# #5614 - the pose composer's Feeling row: the words, what a level costs, what each kindles
+router.register("mood-choices", MoodChoiceViewSet, basename="mood-choice")
 
 # #5124 - the "Reflecting on" row: the deeds and the unsettling resonance a writer can name
 from world.magic.views_reflection import ReflectableViewSet  # noqa: E402

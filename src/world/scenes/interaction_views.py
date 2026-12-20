@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
 from actions.definitions.sineating import run_pose_sineating
+from actions.errors import InputRefused
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from world.checks.outcome_models import ConsequenceOutcome
@@ -27,6 +28,7 @@ from world.magic.models import (
     RecordedAct,
 )
 from world.magic.services.marking import pending_mark_from, record_pending_mark
+from world.magic.services.moods import pending_mood_from, record_pending_mood
 from world.magic.services.reach import pending_reach_from, record_pending_reach
 from world.magic.services.reflection import (
     pending_reflection_from,
@@ -95,6 +97,7 @@ from world.scenes.thread_services import InteractionThreadError, ReplyTarget
 if TYPE_CHECKING:
     from world.magic.types.kindling import PendingReach
     from world.magic.types.marking import PendingMark
+    from world.magic.types.moods import PendingMood
     from world.magic.types.reflection import PendingReflection
     from world.magic.types.soul_tether import PendingSineating
     from world.quirks.types import CheckContext
@@ -273,6 +276,7 @@ def _pose_deed_fields(  # noqa: PLR0913
     sineating: PendingSineating | None,
     reach: PendingReach | None = None,
     mark: PendingMark | None = None,
+    mood: PendingMood | None = None,
     writing: Interaction | None,
 ) -> dict[str, object]:
     """The reflection, Sineating and mark lines a new pose answers with (#5124, #5177, #5327),
@@ -317,7 +321,20 @@ def _pose_deed_fields(  # noqa: PLR0913
             "sineating_line": sineating_line,
             "sineating_recorded": sineating_recorded,
         }
+    if mood is not None:
+        fields = {**fields, **_declared_mood_fields(persona, mood)}
     return fields
+
+
+def _declared_mood_fields(persona: Persona, mood: PendingMood) -> dict[str, object]:
+    """Declare the mood a new pose carried (#5614). Only the writer's own response says
+    anything, and only when it could not land: the pose stands and the shared refusal line says
+    so. Nothing about the mood is stored on the pose or sent to the room."""
+    try:
+        record_pending_mood(persona.character_sheet, mood)
+    except InputRefused as refusal:
+        return {"mood_line": refusal.user_message, "mood_recorded": False}
+    return {}
 
 
 def _recorded_mark_fields(
@@ -350,6 +367,7 @@ def _record_submitted_pose(  # noqa: PLR0913
     sineating: PendingSineating | None = None,
     reach: PendingReach | None = None,
     mark: PendingMark | None = None,
+    mood: PendingMood | None = None,
 ) -> Response:
     """Record, broadcast, and serialize a submitted pose.
 
@@ -359,7 +377,10 @@ def _record_submitted_pose(  # noqa: PLR0913
     response carries ``sineating_line`` and ``sineating_recorded``. ``reach`` (#5308) is the
     resonance the pose reaches for, written against the new row on first acceptance only.
     ``mark`` (#5327) is the act and resonance the pose marks, paid on first acceptance only; the
-    response carries ``mark_line`` and ``mark_recorded``.
+    response carries ``mark_line`` and ``mark_recorded``. ``mood`` (#5614) is declared once the
+    pose is down, on first acceptance only; it is never stored on the row or broadcast, and the
+    response says something only when the declaration could not land (``mood_line``,
+    ``mood_recorded``).
     """
     target_pks = frozenset(p.pk for p in target_personas) if target_personas else frozenset()
     try:
@@ -413,6 +434,7 @@ def _record_submitted_pose(  # noqa: PLR0913
         sineating=sineating,
         reach=reach,
         mark=mark,
+        mood=mood,
         writing=interaction,
     )
     if not result.replayed:
@@ -461,6 +483,19 @@ def _checked_pose_deeds(
     except (ReachError, MarkError) as exc:
         return None, None, None, None, _bad_request(exc.user_message)
     return reflection, sineating, reach, mark, None
+
+
+def _checked_pose_mood(
+    persona: Persona, data: Mapping[str, Any]
+) -> tuple[PendingMood | None, Response | None]:
+    """Check a pose's declared mood before anything posts (#5614). A refused one costs the
+    writer nothing; a retry of a pose that already landed asks for no check."""
+    if pose_already_submitted(persona, data["client_request_id"]):
+        return None, None
+    try:
+        return pending_mood_from(persona.character_sheet, data), None
+    except InputRefused as refusal:
+        return None, _bad_request(refusal.user_message)
 
 
 def _bad_request(detail: str) -> Response:
@@ -842,8 +877,9 @@ class InteractionViewSet(
         # A retry of a pose that already landed is the replay it is, and its reflection was
         # recorded the first time: it is not checked again (the deed it names is now taken).
         reflection, sineating, reach, mark, refusal = _checked_pose_deeds(persona, data)
+        mood, mood_refusal = _checked_pose_mood(persona, data)
         pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data)
-        refusal = refusal or tag_refusal
+        refusal = refusal or mood_refusal or tag_refusal
         if refusal is not None:
             return refusal
 
@@ -906,6 +942,7 @@ class InteractionViewSet(
             sineating=sineating,
             reach=reach,
             mark=mark,
+            mood=mood,
         )
 
 

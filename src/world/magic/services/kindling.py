@@ -341,13 +341,55 @@ def _feeling_instances(
     return [i for i in instances if i.effective_severity >= floor]
 
 
+def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) -> dict[int, str]:
+    """Instance id -> the line a player reads for a feeling condition she carries (#5614).
+
+    Her word and her latest reason when a ``MoodDeclaration`` of hers for a word naming the
+    condition was written at or after the instance began (an older one belongs to a feeling
+    that ended with an earlier scene). Else the condition's name and the note its giver wrote
+    (``source_description``, a GM's). An instance with neither is left out. The declarations
+    are read in one query.
+    """
+    from world.magic.models import MoodDeclaration  # noqa: PLC0415
+
+    declared = MoodDeclaration.objects.filter(
+        character_sheet=sheet, mood__condition_id__in={i.condition_id for i in instances}
+    ).select_related("mood")
+    # Newest first (the model's ordering), so the first one found for a condition is the latest.
+    latest: dict[int, list[MoodDeclaration]] = {}
+    for declaration in declared:
+        latest.setdefault(declaration.mood.condition_id, []).append(declaration)
+    reasons: dict[int, str] = {}
+    for instance in instances:
+        written = next(
+            (
+                d
+                for d in latest.get(instance.condition_id, [])
+                if d.created_at >= instance.applied_at
+            ),
+            None,
+        )
+        if written is not None:
+            reasons[instance.pk] = f"{written.mood.name}: {written.reason}"
+        elif instance.source_description:
+            reasons[instance.pk] = f"{instance.condition.name}: {instance.source_description}"
+    return reasons
+
+
 def own_feeling_evidence(ctx: SituationContext, params: SituationParams) -> list[KindlingEvidence]:
-    """The holder bears a condition with the feeling. Any act while bearing it feeds it."""
+    """The holder bears a condition with the feeling. Any act while bearing it feeds it.
+
+    The reason is her own word and why she wrote it when she declared the feeling, else a GM's
+    note on the condition, else "You carry <the condition>" (#5614).
+    """
+    instances = _feeling_instances([ctx.holder.pk], params)
+    reasons = _feeling_reasons(ctx.holder, instances) if instances else {}
     return [
         KindlingEvidence(
-            reason=f"You carry {instance.condition.name}", severity=instance.effective_severity
+            reason=reasons.get(instance.pk, f"You carry {instance.condition.name}"),
+            severity=instance.effective_severity,
         )
-        for instance in _feeling_instances([ctx.holder.pk], params)
+        for instance in instances
     ]
 
 

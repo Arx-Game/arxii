@@ -15,6 +15,11 @@ from commands.syntax.forms import Form
 class CmdFeel(ArxCommand):
     """Declare (or clear) your internal mood.
 
+    ``feel <mood>`` sets the word. ``feel <mood> because <reason>`` also lays the feeling on
+    you for the scene, which kindles the resonance that feeling belongs to, and costs fatigue.
+    ``feel <mood> depth <depth> because <reason>`` goes that many levels deep. ``feel`` alone
+    lets every feeling go.
+
     Silent and internal -- nothing is shown to the room. Others learn your mood
     only if they can read it via an earned empathy sense.
     """
@@ -24,5 +29,7 @@ class CmdFeel(ArxCommand):
     action = SetMoodAction()
     forms = (
         Form("", SetMoodAction),
+        Form("<mood> depth <depth> because <reason>", SetMoodAction),
+        Form("<mood> because <reason>", SetMoodAction),
         Form("<mood>", SetMoodAction),
     )

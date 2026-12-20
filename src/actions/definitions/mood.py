@@ -18,11 +18,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.inputs.kinds import InputKind, Record
+from actions.errors import InputRefused
+from actions.inputs.kinds import InputKind, Number, Record, Text
 from actions.inputs.shapes import NamedRow
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 from world.character_sheets.models import MoodOption
+from world.magic.services.moods import clear_moods, declare_mood
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -47,6 +49,12 @@ class SetMoodAction(Action):
         mood: the active ``MoodOption`` to declare, or left out to clear the declaration (the
             web sends ``mood_id``). INTERNAL and SILENT -- message only to self, no room echo,
             no recorded Interaction.
+        reason: why she feels it (#5614). With a reason, a word that names a condition lays its
+            feeling on her and costs fatigue; without one the word is set and nothing else.
+        depth: how many levels of the feeling to lay, 1 by default (needs a reason).
+
+    Clearing lets every feeling go (``clear_moods``); declaring is ``declare_mood``, the one
+    function the pose's mood fields call too.
     """
 
     key: str = "set_mood"
@@ -55,7 +63,11 @@ class SetMoodAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
-    inputs: ClassVar[dict[str, InputKind]] = {"mood": Record(DECLARABLE_MOOD, optional=True)}
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "mood": Record(DECLARABLE_MOOD, optional=True),
+        "depth": Number(minimum=1, optional=True),
+        "reason": Text(optional=True),
+    }
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -66,15 +78,18 @@ class SetMoodAction(Action):
         context: ActionContext | None = None,
         *,
         mood: MoodOption | None = None,
+        reason: str = "",
+        depth: int = 1,
         **kwargs: Any,
     ) -> ActionResult:
         sheet = actor.sheet_data
 
         if mood is None:
-            sheet.current_mood = None
-            sheet.save(update_fields=["current_mood"])
+            clear_moods(sheet)
             return ActionResult(success=True, message="Your feelings settle.")
 
-        sheet.current_mood = mood
-        sheet.save(update_fields=["current_mood"])
+        try:
+            declare_mood(sheet, mood, reason=reason or "", depth=depth)
+        except InputRefused as refusal:
+            return ActionResult(success=False, message=refusal.user_message)
         return ActionResult(success=True, message=f"You feel {mood.name.lower()}.")
