@@ -123,7 +123,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The rows are the check outcomes, tiers and the rest, the
 #: new groups and the bonus rows of the three skills; the fills are the columns the scenario
 #: leaves blank; the links are the feelings on the conditions the scenario holds.
-ROWS_MADE = 167
+ROWS_MADE = 169
 COLUMNS_FILLED = 9
 LINKS_ADDED = 9
 #: What the scenario leaves waiting, each for a row staff have not written: conditions, three

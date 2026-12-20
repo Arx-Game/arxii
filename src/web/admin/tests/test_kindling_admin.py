@@ -149,13 +149,13 @@ class KindlingAdminPagesTests(TestCase):
         # on the page itself.
         self.assertIn(".kindling-config-inline td.original p { display: none; }", page)
         self.assertIn("table-layout: fixed", page)
-        self.assertEqual(page.count('class="kindling-config-inline"'), 5)
+        self.assertEqual(page.count('class="kindling-config-inline"'), 6)
 
     def test_the_config_page_saves_all_its_tables_in_one_submit(self) -> None:
         self.client.force_login(self.staff)
         url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
         response = self.client.get(url)
-        self.assertEqual(len(response.context["inline_admin_formsets"]), 5)
+        self.assertEqual(len(response.context["inline_admin_formsets"]), 6)
         tiers = response.context["inline_admin_formsets"][0].formset
         self.assertNotIn("rank", tiers.forms[0].fields)
         self.assertEqual(len(tiers.forms), 3)
