@@ -1404,7 +1404,7 @@ const MOOD_CHOICES_URL = '/api/magic/mood-choices/';
  */
 export async function getMoodChoices(characterSheetId: number): Promise<MoodChoice[]> {
   const res = await apiFetch(`${MOOD_CHOICES_URL}?character_sheet=${characterSheetId}`);
-  if (!res.ok) await readErrorDetail(res, 'Failed to load your feelings');
+  if (!res.ok) await readErrorDetail(res, 'Failed to load feelings');
   const page = (await res.json()) as { results: MoodChoice[] };
   return page.results;
 }
