@@ -88,6 +88,15 @@ public tree.
 
 ## Heredity service (`world.roster.services.heredity`, #2815)
 
+**Vampire parents (#5612, ADR-5612).** `Kinsperson.base_species` records a vampire's
+Life Before Undeath, and `ParentLine.base_species` carries it. `ParentLine.living_species`
+(the base for a vampire, else the species) is what a parent passes by blood: the
+species `derivable_species` matches and the colors `allowed_trait_options` offers. When
+the dominant parent is a vampire, `SpeciesDerivation.born_layered_base` is that parent's
+base, and the child must be a species born into the layer (`Species.base_from_parent`,
+a Dhampir) carrying it. `allowed_trait_options(child_species, lines, child_base_species)`
+gives a vampire or dhampir child its base species' list as its own.
+
 Parent Dominance: species inheritance is magical and maternal by default.
 `DOMINANCE_TIER` collapses `PowerBand` values (everything sub-Puissant,
 including null, is tier 0; then Puissant < True < Grand < Transcendent).

@@ -300,6 +300,42 @@ leaf's own field — the pre-#2880 behavior — left the three umbrella entries 
 by nobody who picked a subspecies. Ancestors whose `codex_entry` is still null drop
 out rather than contributing a `None`.
 
+### Layered species (#5612, ADR-5612)
+
+A **layered species** (`Species.is_layered`) sits on top of another species, its
+**base species**. Vampire and Dhampir are layered. The player sees the base species as
+"Life Before Undeath". A character of a layered species carries both: a Human Vampire
+has every Human trait and every Vampire trait, and picks from the Human colors.
+
+- **Where the base is stored.** `CharacterSheet.base_species`,
+  `CharacterDraft.selected_base_species`, `CharacterDraft.second_parent_base_species`
+  and `Kinsperson.base_species`: nullable FKs to `Species`, set only when the species
+  beside them is layered. `Beginnings.allowed_base_species` (M2M) lists the bases a
+  beginning allows; empty means every species with no children that is not layered
+  (`Beginnings.get_allowed_base_species`).
+- **Born into the layer.** `Species.base_from_parent` marks a layered species a
+  character is born into (Dhampir). Its base is never asked: it is the claimed slot's
+  dominant vampire parent's base (`CharacterDraft.layered_base_species`). A dhampir
+  always comes from a claimed slot with a vampire parent; a slot whose dominant
+  parent is a vampire only takes a species with this flag.
+- **One reader.** `world.species.layers.species_layers(species, base_species)` returns
+  the base species' lineage, then the layered species' own lineage, each species once.
+  Gifts (`species_gift_grants`, `provision_species_gifts`,
+  `species_innate_distinction_ids`, `total_species_gift_cost`), species techniques
+  (`get_species_technique_options`), languages (`Beginnings.get_starting_languages`),
+  codex grants (`grant_species_codex`), form traits (`get_cg_form_options`), eternal
+  youth (`has_eternal_youth`: true when any carried species has it) and the
+  `has_species` predicate (true when either layer matches) all read both layers. The
+  draft adds both species' stat bonuses and both prices.
+- **Display.** `layered_display_name` gives "Human Vampire"; the sheet's identity, the
+  draft list and the CG point line use it.
+- **Heredity.** `ParentLine.living_species` is a vampire parent's base species, so a
+  vampire passes what a living parent of their base would. `derivable_species` matches
+  on living species and sets `born_layered_base` when the dominant parent is a vampire.
+
+Staff edit the authored Vampire and Dhampir rows in the admin ("Layered species"
+fieldset); no migration writes them.
+
 ## Appetites (#2853, ADR-0182)
 
 Hunger is tag-anchored like sun sensitivity: `Appetite: Blood` (Vampire, Dhampir),

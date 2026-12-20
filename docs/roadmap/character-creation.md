@@ -486,6 +486,19 @@ content (eight beats, about seventy options) is ApostateCD's to author; the staf
 builder for beats and beginnings; a Glimpse row "you remember a life you never lived"
 (a past-life source exists, `PAST_LIFE`, the option is content).
 
+## Built (2026-12-20, #5612: a vampire or a dhampir in character creation)
+
+A player can now pick Vampire and is then asked for Life Before Undeath, the species they
+were, from the beginning's `allowed_base_species`; there is no default. The character
+carries both species (`world.species.layers.species_layers`): both species' gifts,
+languages, codex entries, stat bonuses, prices and traits, and the base species' colors.
+The sheet, the draft list and Review name it "Human Vampire". A dhampir is never asked:
+the base comes from the vampire mother or father of the slot they claim, and a slot whose
+dominant parent is a vampire takes only a dhampir. A vampire named as the other parent is
+named with their own Life Before Undeath and passes that species' colors (ADR-5612).
+What a vampire does after creation (feeding, hunger, the Blood Patriarch, concealment) is
+part 2, written up on #5612.
+
 ## Built (2026-12-19, #5605: colors come from the species and the parents)
 
 A draft's color choices are now its species' list, every color a parent has recorded

@@ -1962,6 +1962,11 @@ ADR-0214), and species-gift provisioning.
   language)` spends XP (telnet `progression unlock language=<id>`; see progression.md's Unlock
   Shop).
 - **Key Methods:** `Species.get_stat_bonuses_dict()`, `Species.is_subspecies`
+- **Layered species (#5612, ADR-5612):** `Species.is_layered` / `base_from_parent`; the
+  `base_species` FK on `CharacterSheet`, `Kinsperson` and the draft
+  (`selected_base_species`, `second_parent_base_species`); `Beginnings.allowed_base_species`.
+  `world.species.layers.species_layers(species, base_species)` (every species a character
+  carries, base first), `has_eternal_youth`, `layered_display_name` ("Human Vampire").
 - **Integrates with:** character_creation (Beginnings.allowed_species, CG points
   breakdown, `provision_starting_languages` at CG finalize), forms (physical traits — per-species
   palettes + `is_required` identity markers on `SpeciesFormTrait`), roster heredity (Parent Dominance
