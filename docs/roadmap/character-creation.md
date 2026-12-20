@@ -486,6 +486,24 @@ content (eight beats, about seventy options) is ApostateCD's to author; the staf
 builder for beats and beginnings; a Glimpse row "you remember a life you never lived"
 (a past-life source exists, `PAST_LIFE`, the option is content).
 
+## Built (2026-12-20, #5611: exact shades, a second color and Uncanny colors)
+
+Pressing a swatch on the Appearance stage is still enough. A Customize link at the end
+of a chosen color's row opens a panel under it: five shades of the color and a color
+wheel, a pattern with a second color (streaks, tips, roots or two-tone for hair; an eye
+each, a ring or flecks for eyes; skin takes a shade only), and the result drawn beside
+the feature's name. The feature reads in words everywhere: "Auburn, deep, with light
+blonde streaks" on the stage, the side panel, the waiting sheet, the finished sheet, the
+look and telnet's `sheet`. A color off the wheel is named by where it falls: close to a
+color the character is allowed it takes that color's name and a shade word, close only
+to another line's color it is refused, and close to none it is an Uncanny color, named
+by one of sixteen color bands with a few words of the player's own ("Teal (sea-glass)"),
+open only to a character whose parent has such a color recorded (#5605). The choices are
+the character's natural coloring, stored apart from dyes, so a dye in play covers them
+and washing it out brings them back (ADR-5611). Remaining for staff: no color trait on
+production has its Uncanny option set, so no such color can be reached there until the
+option is authored and recorded on a parent.
+
 ## Built (2026-12-19, #5605: colors come from the species and the parents)
 
 A draft's color choices are now its species' list, every color a parent has recorded
@@ -500,7 +518,8 @@ recorded same-species parents no longer narrow the child to their colors (ADR-56
 
 *Changed by #5241 (above), and then replaced by #5283 (above): no distinction is held per
 feature any more. A striking feature is stored as the allure, menace or majesty modifier
-itself; the covered-marking rule and the Unnatural umbrella stand. The widened palette was
+itself; the covered-marking rule and the Unnatural umbrella stand (players read
+"Uncanny" for it since #5611). The widened palette was
 ended by #5605 (below).*
 
 A feature is any trait row or any marking, species-required markers included.

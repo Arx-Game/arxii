@@ -382,6 +382,44 @@ row on a trait and skips a row on a marking with a warning. The waiting sheet sh
 (`sheet_preview._appearance`, `_striking_flats`). No distinction stands for a quality: the
 per-feature picks of #3739 and the ten free points of #5241 are removed.
 
+**Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611).** A color
+feature's pick is still the option id in `draft_data["form_traits"]`, and pressing a
+swatch is still enough. The Customize panel adds a `DraftColoring` row for the feature:
+the exact shade of the pick (`color_hex`, `shade`), the player's `description` of a color
+the species does not normally have, a `pattern` and the second color's own four columns.
+One row per draft and feature (`draftcoloring_one_per_feature`); `option` repeats the
+pick, so a pick that has since moved is told apart from one that has not.
+
+The page does no color work. Each change in the panel POSTs the feature's whole coloring
+to `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`, the requester's
+own draft, no pagination): `{trait, base: {option, shade} | {color_hex}, pattern,
+second, description}`. `coloring.set_draft_coloring` names each color through
+`forms.services.coloring` against the colors the draft is allowed
+(`coloring.legal_color_ids`, the species list plus the parents', #5605), moves the pick
+to the option the color was named for, and answers with the row as the page draws it
+(`ShownColor`: the option, its name and shade, the exact color, whether it is Uncanny and
+came off the wheel, the five shades to offer, and the feature's words). A color the
+character may not have is a 400 with `{"color": ["Your character cannot have that
+color."]}` and changes nothing. A description is kept only for an Uncanny color and is
+cleared when the color moves to another band. A pick that moves resets the shade and
+keeps the pattern and the second color.
+
+`GET /api/character-creation/form-options/<species_id>/` tells the page what to draw:
+each color option carries its five `shades` and `uncanny`, and each trait carries `eye`,
+`describe_hint`, `plain_pattern` and the `patterns` this draft may use, each with the
+place its base and second color take. The draft API carries `colorings`.
+
+`coloring.reconcile_colorings(draft)` runs on every draft save beside the cleanup of
+colors the draft is no longer allowed: it clears a shade worked out for another pick, a
+second color or pattern the draft may no longer have, and a row whose feature has no
+pick. The Appearance validator (`coloring.coloring_errors`) names a second color or
+pattern the draft may not have, and asks for the feature again ("Pick a hair color")
+when the pick is the Uncanny option with no exact color: that option stands for no color,
+so the page draws no swatch for it and reaches it only through the color wheel. At finalize `coloring.trait_colorings(draft)` turns the rows into
+`forms.types.TraitColoring` and `sheet_writers.set_true_form_values` writes them as the
+character's natural coloring; see [forms.md](forms.md), "Natural coloring". The waiting
+sheet reads the same words and colors (`coloring.coloring_look`).
+
 **Which stances a state opens (#4457, ADR-4457-A).** The Tradition Step
 offers are the schooling stances. `_opener_satisfied` opens an offer when its `schooling_line.rank`
 is at most `schooling_max_rank(slate_state)`: a LIVING_MASTERS Tradition opens ranks 0 to 2, a
