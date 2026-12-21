@@ -219,22 +219,27 @@
     flex: 0 1 22rem;
 }
 
-#page-list.only-in-use:not(.searching) tr.page-row:not(.page-in-use),
-#page-list.searching tr.page-row:not(.page-found) {
+#page-list.only-in-use tr.page-row:not(.page-in-use),
+#page-list.only-in-use .module:not(:has(tr.page-in-use)),
+#page-list.only-in-use .app-group:not(:has(tr.page-in-use)) {
     display: none;
 }
 
-#page-list.only-in-use:not(.searching) .module:not(:has(tr.page-in-use)),
-#page-list.only-in-use:not(.searching) .app-group:not(:has(tr.page-in-use)),
-#page-list.searching .module:not(:has(tr.page-found)),
-#page-list.searching .app-group:not(:has(tr.page-found)) {
-    display: none;
+/* A search (#5623): the matches are one list right under the search box, above every
+   group, so a match shows whatever group it is in and whether or not that group is
+   folded. */
+#page-matches {
+    margin-bottom: 1rem;
 }
 
-/* A search shows its matches even in a group that is collapsed. */
-#page-list.searching .app-group .app-group-content {
-    max-height: none !important;
-    opacity: 1;
+#page-matches table {
+    width: 100%;
+}
+
+#page-matches .page-match-block {
+    color: var(--body-quiet-color, #666);
+    text-align: right;
+    white-space: nowrap;
 }
 
 #nav-sidebar.only-in-use tr.page-row:not(.page-in-use):not(.current-model),
