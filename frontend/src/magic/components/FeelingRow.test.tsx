@@ -79,12 +79,12 @@ describe('FeelingRow', () => {
     expect(screen.getByTestId('feeling-kindles')).toHaveTextContent('Kindles Fury and Spite');
     expect(screen.getByTestId('feeling-help')).toHaveTextContent('Anger held in and kept hot.');
     expect(screen.getByTestId('feeling-depth')).toHaveTextContent('Depth 1/3');
-    expect(screen.getByTestId('feeling-cost')).toHaveTextContent('Costs mental fatigue 3');
+    expect(screen.getByTestId('feeling-cost')).toHaveTextContent('Costs: 3 mental fatigue');
 
     await user.clear(screen.getByLabelText('Add'));
     await user.type(screen.getByLabelText('Add'), '2');
     expect(screen.getByTestId('feeling-depth')).toHaveTextContent('Depth 1/3');
-    expect(screen.getByTestId('feeling-cost')).toHaveTextContent('Costs mental fatigue 6');
+    expect(screen.getByTestId('feeling-cost')).toHaveTextContent('Costs: 6 mental fatigue');
   });
 
   it('sends the word alone, and the reason and depth only with a reason', async () => {

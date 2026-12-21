@@ -94,7 +94,7 @@ class SetMoodAction(Action):
             line += (
                 f" Depth {declared.carried}/{declared.cap}."
                 # What it cost her, worded as Dig Deep's cost line is.
-                f" Cost: {declared.fatigue_kind.lower()} fatigue {declared.fatigue_charged}."
+                f" Costs: {declared.fatigue_charged} {declared.fatigue_kind.lower()} fatigue."
             )
         return ActionResult(success=True, message=line)
 

@@ -1631,7 +1631,7 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
         # Seething laid her first level, so this second level is depth 2/3, one level paid.
         self.assertEqual(
             felt.detail.message,
-            f"You feel quiet fury. Depth 2/3. Cost: mental fatigue {ONE_LEVEL}.",
+            f"You feel quiet fury. Depth 2/3. Costs: {ONE_LEVEL} mental fatigue.",
         )
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Strong")
         self.assertEqual(self.tired(isaure), 2 * ONE_LEVEL)
@@ -1646,7 +1646,7 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         told = self.telnet(isaure, f"feel Seething because {HE_STRUCK_HER}")
 
         # One level of a cap of 3, and one level's cost in mental fatigue, from the scenario.
-        self.assertIn(f"You feel seething. Depth 1/3. Cost: mental fatigue {ONE_LEVEL}.", told)
+        self.assertIn(f"You feel seething. Depth 1/3. Costs: {ONE_LEVEL} mental fatigue.", told)
         fury = self.kindled(isaure)["Fury"]
         self.assertEqual(fury["strength_name"], "Faint")
         self.assertEqual(fury["reasons"], [f"Seething: {HE_STRUCK_HER}"])
@@ -1971,7 +1971,7 @@ class CalmingAFeelingDown(_Feeling):
 
         told = self.telnet(isaure, f"feel Seething because {THE_TOAST_WAS_A_LIE}")
 
-        self.assertIn(f"You feel seething. Depth 3/3. Cost: mental fatigue {ONE_LEVEL}.", told)
+        self.assertIn(f"You feel seething. Depth 3/3. Costs: {ONE_LEVEL} mental fatigue.", told)
         self.assertEqual(self.depth(), 3)
         self.assertEqual(self.tired(isaure), 4 * ONE_LEVEL)
 
