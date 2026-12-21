@@ -2,7 +2,7 @@
 
 Covers the core service (durable face, default-primary, foreign rejection,
 SET_NULL revert, restore-through-nesting), the player switch endpoint, and that
-a converted call site (`currency.views._viewer_persona`) now resolves the
+a converted call site (the currency books view) resolves the
 ACTIVE persona rather than always-primary (the leak fix).
 """
 
