@@ -136,26 +136,41 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
   const chooseBeginning = (b: Beginnings) => {
     updateDraft.mutate({
       draftId: draft.id,
-      data: { selected_beginnings_id: b.id, selected_species_id: null },
+      data: {
+        selected_beginnings_id: b.id,
+        selected_species_id: null,
+        selected_base_species_id: null,
+      },
     });
   };
 
   const clearBeginning = () => {
     updateDraft.mutate({
       draftId: draft.id,
-      data: { selected_beginnings_id: null, selected_species_id: null },
+      data: {
+        selected_beginnings_id: null,
+        selected_species_id: null,
+        selected_base_species_id: null,
+      },
     });
   };
 
   const chooseSpecies = (id: number) => {
-    updateDraft.mutate({ draftId: draft.id, data: { selected_species_id: id } });
+    // A new species asks Life Before Undeath again (#5612): no default carries over.
+    updateDraft.mutate({
+      draftId: draft.id,
+      data: { selected_species_id: id, selected_base_species_id: null },
+    });
   };
 
   // The same null the beginnings doors already write on a beginnings change,
   // so the species pick has a Clear door of its own rather than being
   // changeable only by picking a different species.
   const clearSpecies = () => {
-    updateDraft.mutate({ draftId: draft.id, data: { selected_species_id: null } });
+    updateDraft.mutate({
+      draftId: draft.id,
+      data: { selected_species_id: null, selected_base_species_id: null },
+    });
   };
 
   // `sole`: the only entry of its list, which arrives open (#5204).
@@ -208,6 +223,39 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
         <EntryList label={`${item.name} kinds`}>
           {item.children.map((child) => renderLeafSpecies(child, item.children.length === 1))}
         </EntryList>
+      </Entry>
+    );
+  };
+
+  // Life Before Undeath (#5612): a vampire picks the species they were, from the
+  // beginning's list. A dhampir is not asked; the vampire parent decides it.
+  const chosenSpecies = draft.selected_species;
+  const asksBase = Boolean(chosenSpecies?.is_layered && !chosenSpecies.base_from_parent);
+  const baseIds = draft.selected_beginnings?.allowed_base_species_ids;
+  const baseChoices = (allSpecies ?? []).filter((species) => baseIds?.includes(species.id));
+  const chooseBase = (id: number | null) => {
+    updateDraft.mutate({ draftId: draft.id, data: { selected_base_species_id: id } });
+  };
+  const renderBaseSpecies = (s: Species) => {
+    const isChosen = draft.selected_base_species?.id === s.id;
+    return (
+      <Entry
+        key={s.id}
+        name={s.name}
+        gloss={formatStatBonuses(s.stat_bonuses) || undefined}
+        chosen={isChosen}
+        open={isChosen || baseChoices.length === 1}
+        onChoose={() => chooseBase(s.id)}
+        onSetAside={() => chooseBase(null)}
+      >
+        <Paragraphs text={s.description} />
+        <CodexLine entryId={s.codex_entry_id} name={s.name} />
+        <EntryDoors
+          chooseLabel={`Select ${s.name}`}
+          onChoose={() => chooseBase(s.id)}
+          chosen={isChosen}
+          onSetAside={() => chooseBase(null)}
+        />
       </Entry>
     );
   };
@@ -302,6 +350,17 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
             <p className="section-desc">{copy.heritage_species_desc}</p>
           )}
           <EntryList label="Species">{topLevel.map(renderSpeciesEntry)}</EntryList>
+        </>
+      )}
+
+      {asksBase && (
+        <>
+          <h2 className="section-h" id="life-before-undeath">
+            <HelpWord copyKey="heritage_base_species_heading">
+              {copy?.heritage_base_species_heading ?? 'Life Before Undeath'}
+            </HelpWord>
+          </h2>
+          <EntryList label="Life Before Undeath">{baseChoices.map(renderBaseSpecies)}</EntryList>
         </>
       )}
 

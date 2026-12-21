@@ -31,7 +31,7 @@ from world.forms.models import (
 |-------|---------|------------|
 | `HeightBand` | Height ranges mapping to descriptive bands; `CreditedContent` because `cg_hint` is player-facing prose (#3675) | `name`, `display_name`, `min_inches`, `max_inches`, `weight_min`, `weight_max`, `is_cg_selectable`, `cg_hint` (staff copy shown on the CG option, e.g. what opens a band players cannot normally take), `hide_build`, `sort_order`, `written_by`, `written_on`, `reviewed_by`, `reviewed_on` |
 | `Build` | Body type with weight calculation factor | `name`, `display_name`, `weight_factor` (Decimal), `is_cg_selectable`, `sort_order` |
-| `FormTrait` | Physical characteristic type (e.g., hair_color); `CreditedContent` because `oddity_line` is player-facing prose (#5403) | `name`, `display_name`, `trait_type` (TraitType), `sort_order`, `composite_option` (the blend umbrella, #2632), `unnatural_option` (the off-species umbrella, #3739 — never in a CG palette, see below), `body_region` (where clothing covers the trait; blank means clothing never covers it), `oddity_line` (the line read when the species shown does not have the trait, #5403) |
+| `FormTrait` | Physical characteristic type (e.g., hair_color); `CreditedContent` because `oddity_line` is player-facing prose (#5403) | `name`, `display_name`, `trait_type` (TraitType), `sort_order`, `composite_option` (the blend umbrella, #2632), `unnatural_option` (the option that stands for a color the species does not normally have, #3739; players read "Uncanny", #5611; never in a species' CG palette, see below), `body_region` (where clothing covers the trait; blank means clothing never covers it), `oddity_line` (the line read when the species shown does not have the trait, #5403) |
 | `FormTraitOption` | Valid value for a trait (e.g., "black" for hair_color) | `trait` (FK), `name`, `display_name`, `color_hex` (the colour drawn for a colour option where a player picks it, `#rrggbb`, blank for an option with no single colour, #5241), `height_modifier_inches` (nullable), `sort_order` |
 | `SpeciesFormTrait` | Links species to available traits/options in CG | `species` (FK), `trait` (FK), `is_available_in_cg`, `is_required` (species identity marker, #2815), `allowed_options` (M2M, empty = all) |
 
@@ -40,7 +40,8 @@ from world.forms.models import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CharacterForm` | A saved set of form trait values | `character` (FK ObjectDB), `name`, `form_type` (FormType), `is_player_created`, `concealment_level` (ConcealmentLevel, #1272), `created_at` |
-| `CharacterFormValue` | Single trait value within a form | `form` (FK), `trait` (FK), `option` (FK) |
+| `CharacterFormValue` | Single trait value within a form | `form` (FK), `trait` (FK), `option` (FK), `natural_option` (the option the character was born with) |
+| `NaturalColor` | One color of the coloring a character was born with (#5611, ADR-5611) | `value` (FK CharacterFormValue, `related_name="natural_colors"`), `sort_order` (0 the base, 1 the second color of a pattern), `option` (the listed color it is named for, or the trait's `unnatural_option`), `color_hex` (the exact color; blank is the option's own), `shade` (`ColorShade`), `description` (the player's words for an Uncanny color, 60 characters), `pattern` (`ColorPattern`, on the second row only: where that color sits). A check constraint allows a base row with no pattern or a second row with one, nothing else |
 | `FormMarking` | A permanent skin feature of a specific body (#2985): tattoo/scar/brand/birthmark/rune | `form` (FK CharacterForm, `related_name="markings"`), `body_region` (items.BodyRegion), `kind` (MarkingKind), `name`, `description`, `source` (MarkingSource: CHARGEN/GM_GRANT/SYSTEM), `created_at` — no visibility state: the #2985 layer walk decides (ADR-0199) |
 | `CharacterFormState` | Tracks active form + disguise overlay (OneToOne per character) | `character` (OneToOne ObjectDB), `active_form` (FK CharacterForm, nullable), `active_fake_overlay` (FK CharacterForm, nullable, #1110), `overlay_kind` (DisguiseKind, #1110) |
 | `TemporaryFormChange` | Temporary override on top of active form | `character` (FK), `trait` (FK), `option` (FK), `source_type`, `source_id`, `duration_type`, `expires_at`, `expires_after_scenes` |
@@ -195,7 +196,7 @@ reader of a body or a face goes through it. A face is composed in layers:
 
 A trait is hidden by a `HiddenFeature` row or by clothing over its `body_region`. A feature the
 shown species is not offered in character creation reads under **Oddities** (its `oddity_line`,
-else "trait: value"); an ordinary feature the body lacks in one direction is left out. A kit at
+else "trait: value"); a vampire has the parts of its base species too (#5612). An ordinary feature the body lacks in one direction is left out. A kit at
 the strongest concealment shows nothing and lists no features.
 
 **Corruption on the Status line.** A corruption condition (a `ConditionTemplate` with a
@@ -602,19 +603,17 @@ of its own (ADR-5283): it is one `CharacterModifier` of `STRIKING_FEATURE_VALUE`
   The modifier list endpoint is the character's own player's and staff's.
 
 In character creation a striking feature is a row of `DraftStrikingFeature`; see
-[character_creation.md](character_creation.md), "Striking features". Holding one does two
-things to a **trait** and no other:
+[character_creation.md](character_creation.md), "Striking features". Holding one keeps a
+**trait's description**: `PersonaTraitDescriptor` is written at finalize only for a trait
+that holds a striking feature; a marking's own name and description were always free and
+are unaffected.
 
-1. **Widens its palette.** `get_cg_form_options` narrows a trait to the species'
-   `allowed_options` and always drops the trait's `unnatural_option`; a trait with a
-   striking feature reaches past both, to every option the trait carries. The gate is
-   `character_creation.validators._get_form_trait_errors`, which skips the palette-legality
-   check for such a trait. The Appearance stage reads the same widened list from the
-   form-options view's `all_options`, and draws the values the species does not itself list
-   apart from the ones it does.
-2. **Keeps its description.** `PersonaTraitDescriptor` is written at finalize only for a
-   trait that holds a striking feature; a marking's own name and description were always
-   free and are unaffected.
+A striking feature opens no colors (#5605, ADR-5605). Until #5605 it widened its trait's
+palette to every option the trait carries, the Uncanny option (then named Unnatural)
+included. A character's colors now come only from the species list and the parents
+(`world.roster.services.heredity.allowed_trait_options`; see
+[kinship.md](kinship.md)), and an Uncanny color is reached only from a parent who has
+that option recorded.
 
 ### How a described trait reads (#5283)
 
@@ -636,10 +635,85 @@ when it creates an option, and migration `swatch_colour_fill` wrote the same val
 the 62 single-colour options production held, only where the value was blank. Staff own
 the values from there.
 
-`FormTrait.unnatural_option` is the umbrella value for a colour no species
-carries — the same honest-under-concealment shape as `composite_option`
-("multihued", "mismatched"): a viewer who cannot make out the detail still gets
-one true word. Seeded on hair colour, eye colour and skin tone.
+`FormTrait.unnatural_option` is the option that stands for a color the species does
+not normally have. Players read the word "Uncanny" for it (owner ruling 2026-12-19,
+#5611); the field keeps its name. It has the same honest-under-concealment shape as
+`composite_option` ("multihued", "mismatched"). The sample seed puts it on hair color,
+eye color and skin tone; no trait on production had one set on 2026-12-20, so staff
+author the option and record it on a parent before any character there can have such a
+color.
+
+### Natural coloring: exact shades, a second color, Uncanny colors (#5611, ADR-5611)
+
+A color feature's value says more than its option. Character creation lets a player give
+a hair, eye or skin color an exact shade, a second color with a place for it, and, for a
+color the species does not normally have, a name and a few words of their own. That is
+the character's **natural coloring**, kept apart from what a dye does in play.
+
+**Where it is kept.** A plain pick is the option alone. A feature of one color with an
+exact shade has one `NaturalColor` row on its `CharacterFormValue`. A feature with a
+pattern has two rows (the base, then the second color), the second row's `pattern`
+names where it sits, and the value is stored on the trait's `composite_option`
+(Multihued hair, Mismatched eyes), so a viewer who cannot make out the detail still
+reads one true word. No cosmetic edit writes or deletes these rows:
+`change_appearance` replaces `option` or lays `FormValueComponent` rows over the value,
+and `reset_trait_to_natural` puts `option` back on `natural_option` and deletes the
+components, which brings the whole natural coloring back. The rows are written only by
+`services.coloring.set_natural_coloring`, which character creation's finalize calls
+through `sheet_writers.set_true_form_values(sheet, selections, colorings)`.
+
+**What a value reads as.** `services.coloring.value_look(value)` gives a `ValueLook`
+(`plain`, `described`, `pattern`, `colors`, `eye`) and is the one reader: the appearance
+resolver, the sheet's `appearance.form_traits` and telnet's `sheet` all go through it.
+
+| The body shows | It reads |
+|---|---|
+| A blend made in play (components on the composite option, #2632) | the components joined by hyphens: "Auburn-Blonde-Green" |
+| The natural coloring (`natural_colors_showing`: `option` is `natural_option`, the rows agree with it, and a pattern has no components over it) | `colors.coloring_words`: "Auburn, deep", "Auburn, deep, with light blonde streaks", "Deep auburn over pale blonde", "Green (left), grey (right)", "Teal (sea-glass)". Two-tone and an eye each are two colors side by side, so both read shade first; in the other patterns the second color is a detail of the first |
+| Anything else (a plain pick, a dye over the natural color) | the option's name |
+
+`plain` leaves the player's description out and `described` keeps it; a disguise that
+hides descriptions (`ConcealmentLevel.DESCRIPTOR`) shows `plain`, so the shade and the
+pattern stay and "(sea-glass)" goes. `colors` is each color as `#rrggbb` for a page to
+draw, and `eye` says the feature is an eye (`EYE_TRAIT_NAMES`), drawn with a pupil.
+
+**How an exact color gets its name** (`world/forms/colors.py`, pure functions with no
+database). A listed color has five shades: pale, light, as listed, deep, dark
+(`shade_of`). A color off the wheel is named by where it falls
+(`services.coloring.resolve_exact_color`):
+
+- Within `CLOSE_DISTANCE` (26) of a listed color the character is allowed, it is that
+  color, with the shade word for how it differs (`near_shade`). The nearest allowed
+  color wins.
+- Close only to listed colors the character is not allowed, it is refused
+  (`ColorNotAllowedError`, "Invalid color for current heritage."): it is another
+  line's color.
+- Close to no listed color, it is stored on the trait's `unnatural_option` when the
+  character is allowed that option, and refused otherwise. Such a color is named by one
+  of sixteen **color bands** (`ColorBand`: Black, Gray, White, Red, Auburn, Pink, Brown,
+  Copper, Blonde, Hazel, Amber, Green, Teal, Blue, Violet, Magenta; `band_of`), so the
+  name always matches the color, and it alone keeps a player's description.
+
+The shade word is stored on the row, never worked out again from the color, so a
+reworded band or a retuned listed color changes no character's words.
+
+**Patterns.** `ColorPattern` has Streaks, Tips, Roots and Two-tone for hair, and
+Heterochromatic Irises (an eye of each color), Colored Pupil Rings and Colored Flecks for
+eyes; `COLOR_PATTERNS_BY_TRAIT` maps them by `FormTrait.name` (`hair_color`, `eye_color`)
+with the place each color takes and the name of the choice that is no pattern ("Single
+Colored", "Standard Eyes"). The wording a player reads in the Customize panel is the
+owner's (2026-12-21).
+Skin tone has none: freckles and the like are markings. A pattern is offered only to a
+character allowed the trait's composite option (`offered_patterns`). Each color of a
+pattern is a single color: a listed one, or an Uncanny one with its exact color, never
+the composite option itself (`resolve_listed_color(..., one_color=True)`).
+`services.coloring.look_of(trait, parts, pattern)` builds the `ValueLook` of a coloring
+for a finished value and for a draft alike.
+
+In character creation the choices live on `DraftColoring` and are set through
+`/api/character-creation/draft-colorings/`; see
+[character_creation.md](character_creation.md), "Colors with a shade, a pattern or an
+Uncanny color".
 
 **A bonus travels with visibility.** `mechanics.services.get_modifier_breakdown`
 drops a modifier whose `CharacterDistinction` names a `FormMarking` while the

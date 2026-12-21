@@ -4,16 +4,21 @@ Mechanics System Admin
 Admin configuration for game mechanics models.
 """
 
+import json
 from typing import Any
 
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.contrib.admin.models import ADDITION, LogEntry
+from django.core.exceptions import PermissionDenied
 from django.db.models import F
 from django.forms import ModelForm
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import URLPattern, path, reverse
 from django.utils.html import format_html_join
 
 from world.achievements.models import RewardDefinition
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import CLOSED, RARELY_CHANGED, FoldedFieldsMixin, OneRowPerFormSet
 from world.conditions.models import ConditionModifierEffect
 from world.covenants.models import CovenantLevelBonus, CovenantRoleBonus, VowStatScaling
 from world.distinctions.models import DistinctionEffect
@@ -23,6 +28,7 @@ from world.items.models import FashionStyleBonus
 from world.mechanics.constants import (
     EQUIPMENT_RELEVANT_CATEGORIES,
     MANEUVER_EFFECT_BASE_HELP,
+    MODIFIER_TARGET_LINK_CATEGORIES,
     EffectKind,
 )
 from world.mechanics.models import (
@@ -60,8 +66,9 @@ DESCRIPTION_TRUNCATE_LENGTH = 50
 
 
 @admin.register(ModifierCategory)
-class ModifierCategoryAdmin(admin.ModelAdmin):
+class ModifierCategoryAdmin(FoldedFieldsMixin, admin.ModelAdmin):
     list_display = ["name", "description_truncated", "display_order"]
+    folded_fields = ["display_order"]
     search_fields = ["name", "description"]
     ordering = ["display_order", "name"]
     list_editable = ["display_order"]
@@ -95,6 +102,27 @@ class BeingFavorRowsFilter(admin.SimpleListFilter):
         if self.value() == self.ONLY:
             return queryset.filter(target_being__isnull=False)
         return queryset
+
+
+def _boxes_by_category_attrs() -> dict[str, str]:
+    """What ``arx_admin.js`` reads off the category select of a modifier target (#5622).
+
+    ``data-boxes-shown-for`` maps each category-bound box to the ids of the categories it
+    goes with (``MODIFIER_TARGET_LINK_CATEGORIES``). The script shows a box when the picked
+    category is one of them, or the box holds a value or an error, and adds one link that
+    shows every box. With scripting off every box shows.
+    """
+    names = set().union(*MODIFIER_TARGET_LINK_CATEGORIES.values())
+    ids = dict(ModifierCategory.objects.filter(name__in=names).values_list("name", "pk"))
+    shown_for = {
+        box: sorted(str(ids[name]) for name in categories if name in ids)
+        for box, categories in MODIFIER_TARGET_LINK_CATEGORIES.items()
+    }
+    return {
+        "data-boxes-shown-for": json.dumps(shown_for),
+        "data-boxes-show": "Show the boxes other categories use",
+        "data-boxes-hide": "Hide the boxes other categories use",
+    }
 
 
 @admin.register(ModifierTarget)
@@ -144,6 +172,7 @@ class ModifierTargetAdmin(admin.ModelAdmin):
     # target_being__name (#4333): a being's favor targets are found by the being's
     # name in every picker that autocompletes against this admin.
     search_fields = ["name", "description", "target_being__name"]
+    change_list_template = "admin/mechanics/modifiertarget/change_list.html"
     # A target that names a being sorts after every target that names none, beside
     # that being's other target: each being has two, so sorted by category first they
     # stood ahead of the stats and resonances and would bury them as beings are added.
@@ -174,6 +203,53 @@ class ModifierTargetAdmin(admin.ModelAdmin):
     # #4386: staff see what hands out a target (e.g. what grants "cannot botch at
     # Riding") without leaving the page: every authored row that grants a modifier on it.
     readonly_fields = ["granted_by"]
+
+    # Rarely used boxes sit in closed blocks at the foot of the form (#5622).
+    _rarely_changed = ["display_order", "spent_at_creation", "is_styleable", "styleable_adjective"]
+    # The scopes belong to maneuver effect targets, and "all checks" to botch immunity.
+    _scope = [
+        "scope_maneuver_effect",
+        "scope_effect_kind",
+        "scope_technique",
+        "scope_gift",
+        "scope_technique_function",
+        "scope_damage_type",
+        "scope_resonance",
+        "scope_opponent_property",
+        "scope_opponent_condition",
+        "scope_all_checks",
+    ]
+
+    def get_fieldsets(self, request: HttpRequest, obj: ModifierTarget | None = None) -> Any:
+        """The default form, with the rarely used boxes and the scopes in closed blocks.
+
+        Built from ``get_fields``, so a column added to the model later still appears in
+        the first block. The Scope block is drawn open for a target that has a scope,
+        because the scope is what such a target is: a saved one, one the page is being
+        filled in with ("Save and add another"), or one just posted.
+        """
+        fields = self.get_fields(request, obj)
+        folded = {*self._rarely_changed, *self._scope}
+        scope: dict[str, Any] = {"fields": [name for name in self._scope if name in fields]}
+        if request.method == "POST":
+            shown: Any = request.POST
+        elif obj is None:
+            shown = self.get_changeform_initial_data(request)
+        else:
+            shown = {name: obj.serializable_value(name) for name in scope["fields"]}
+        if not any(shown.get(name) for name in scope["fields"]):
+            scope["classes"] = [CLOSED]
+        return [
+            (None, {"fields": [name for name in fields if name not in folded]}),
+            (
+                RARELY_CHANGED,
+                {
+                    "fields": [name for name in self._rarely_changed if name in fields],
+                    "classes": [CLOSED],
+                },
+            ),
+            ("Scope", scope),
+        ]
 
     @admin.display(description="Granted by")
     def granted_by(self, obj: ModifierTarget) -> str:
@@ -251,8 +327,11 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         ]
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        """Correct the trait help text for language traits (model text says stat only)."""
+        """Correct the trait help text for language traits (model text says stat only),
+        and tell the page which boxes go with which category (#5622)."""
         formfield = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "category" and formfield:  # noqa: STRING_LITERAL
+            formfield.widget.attrs.update(_boxes_by_category_attrs())
         if db_field.name == "target_trait" and formfield:  # noqa: STRING_LITERAL
             formfield.help_text = (
                 "The trait this target modifies. For the stat category pick the stat; "
@@ -260,6 +339,74 @@ class ModifierTargetAdmin(admin.ModelAdmin):
                 "categories whose target systems are not built yet."
             )
         return formfield
+
+    # -- "Create the missing lever rows" (#5581) ---------------------------------
+
+    def get_urls(self) -> list[URLPattern]:
+        extra = [
+            path(
+                "create-lever-rows/",
+                self.admin_site.admin_view(self.create_lever_rows_view),
+                name="arxii_modifiertarget_create_lever_rows",
+            )
+        ]
+        return extra + super().get_urls()
+
+    def changelist_view(self, request: HttpRequest, extra_context: dict | None = None):
+        """The list page, with the button for the lever rows (superusers only)."""
+        extra_context = dict(extra_context or {})
+        if request.user.is_superuser:
+            extra_context["lever_rows_url"] = reverse(
+                "admin:arxii_modifiertarget_create_lever_rows"
+            )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def create_lever_rows_view(self, request: HttpRequest) -> HttpResponse:
+        """List the lever rows the code reads and the database lacks; create them on POST.
+
+        ``world.mechanics.lever_rows`` does the work. The page never changes or deletes
+        a row. The rows are credited to the superuser who pressed the button, who is
+        linked to a contributor on the spot when they have none, as the table paste does.
+        """
+        # Imported here: web.admin loads this app's models and admins at import.
+        from web.admin.paste_common import paste_contributor  # noqa: PLC0415
+        from world.mechanics.lever_rows import (  # noqa: PLC0415
+            create_missing_lever_rows,
+            missing_lever_rows,
+        )
+
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        changelist_url = reverse("admin:arxii_modifiertarget_changelist")
+        if request.method == "POST":
+            try:
+                contributor = paste_contributor(request.user)
+            except ValueError as refusal:
+                self.message_user(request, str(refusal), messages.ERROR)
+                return HttpResponseRedirect(changelist_url)
+            created = create_missing_lever_rows(written_by=contributor)
+            if created.targets:
+                LogEntry.objects.log_actions(
+                    request.user.pk,
+                    created.targets,
+                    ADDITION,
+                    change_message="Created as a missing lever row (#5581)",
+                )
+                names = ", ".join(f"{t.category.name} / {t.name}" for t in created.targets)
+                self.message_user(request, f"Created: {names}.", messages.SUCCESS)
+            else:
+                self.message_user(request, "Every lever row exists.", messages.WARNING)
+            return HttpResponseRedirect(changelist_url)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,  # noqa: SLF001 - Django's public model options
+            "title": "Create the missing lever rows",
+            "missing": missing_lever_rows(),
+            "changelist_url": changelist_url,
+        }
+        return TemplateResponse(
+            request, "admin/mechanics/modifiertarget/create_lever_rows.html", context
+        )
 
 
 @admin.register(ManeuverEffect)

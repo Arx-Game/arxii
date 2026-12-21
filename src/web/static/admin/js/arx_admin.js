@@ -184,10 +184,10 @@ document.addEventListener('DOMContentLoaded', function() {
         pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
         if (pinned) {
             pinBtn.classList.add('pinned');
-            textEl.textContent = 'Unpin from Recent';
+            textEl.textContent = 'Unpin';
         } else {
             pinBtn.classList.remove('pinned');
-            textEl.textContent = 'Pin to Recent';
+            textEl.textContent = 'Pin';
         }
     }
 });
@@ -231,5 +231,183 @@ document.addEventListener('DOMContentLoaded', function() {
                     checkbox.disabled = false;
                 });
         });
+    });
+});
+
+// The short page list (#5600). The front page and the sidebar hide the pages not in
+// use; typing in a search box searches every page.
+document.addEventListener('DOMContentLoaded', function() {
+    'use strict';
+
+    // Front page: its own search box, over the rows of every group. While it holds
+    // text, the matches are one list right under it, above every group (#5623). The
+    // groups below stay as they are.
+    const pageSearch = document.getElementById('page-search');
+    const pageList = document.getElementById('page-list');
+    const pageTools = document.getElementById('page-list-tools');
+    if (pageSearch && pageList && pageTools) {
+        const pages = Array.from(pageList.querySelectorAll('tr.page-row')).map(function(row) {
+            const name = row.querySelector('th');
+            const link = name ? name.querySelector('a') : null;
+            const block = row.closest('.module');
+            const caption = block ? block.querySelector('caption') : null;
+            const group = row.closest('.app-group');
+            return {
+                row: row,
+                name: name ? name.textContent.trim().toLowerCase() : '',
+                // A pinned page is drawn twice, in the pinned block and in its own.
+                key: link ? link.getAttribute('href') : null,
+                block: caption ? caption.textContent.trim() : '',
+                pinned: group !== null && group.dataset.group === 'recent',
+            };
+        });
+        // Its own block is the one a pinned page is listed under.
+        pages.sort(function(a, b) { return Number(a.pinned) - Number(b.pinned); });
+
+        const matches = document.createElement('div');
+        matches.id = 'page-matches';
+        matches.className = 'module';
+        matches.hidden = true;
+        const table = document.createElement('table');
+        const caption = document.createElement('caption');
+        caption.textContent = 'Matches';
+        const body = document.createElement('tbody');
+        table.append(caption, body);
+        matches.append(table);
+        pageTools.after(matches);
+
+        const matchRow = function(page) {
+            const copy = page.row.cloneNode(true);
+            const exportCell = copy.querySelector('.export-checkbox-cell');
+            if (exportCell) {
+                exportCell.remove();
+            }
+            const where = document.createElement('td');
+            where.className = 'page-match-block';
+            where.textContent = page.block;
+            copy.append(where);
+            return copy;
+        };
+        const search = function() {
+            const text = pageSearch.value.trim().toLowerCase();
+            matches.hidden = text === '';
+            body.replaceChildren();
+            if (text === '') {
+                return;
+            }
+            const seen = new Set();
+            const found = pages.filter(function(page) {
+                if (!page.name.includes(text) || (page.key !== null && seen.has(page.key))) {
+                    return false;
+                }
+                seen.add(page.key);
+                return true;
+            });
+            // A name that starts with the text comes before one that only holds it,
+            // and a shorter name, the closer match, before a longer one.
+            found.sort(function(a, b) {
+                return Number(!a.name.startsWith(text)) - Number(!b.name.startsWith(text))
+                    || a.name.length - b.name.length
+                    || a.name.localeCompare(b.name);
+            });
+            found.forEach(function(page) { body.append(matchRow(page)); });
+            if (!found.length) {
+                const none = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.className = 'page-match-none';
+                cell.textContent = 'No page has that in its name.';
+                none.append(cell);
+                body.append(none);
+            }
+        };
+        pageSearch.addEventListener('input', search);
+        search();
+    }
+
+    // Sidebar: Django's filter box hides the rows that do not match. While it holds
+    // text, the short list steps aside so a match among the hidden pages shows.
+    const navFilter = document.getElementById('nav-filter');
+    const navSidebar = document.getElementById('nav-sidebar');
+    if (navFilter && navSidebar) {
+        const sync = function() {
+            // Not trimmed: Django's filter treats a lone space as text to match.
+            navSidebar.classList.toggle('only-in-use', navFilter.value === '');
+        };
+        navFilter.addEventListener('input', sync);
+        navFilter.addEventListener('change', sync);
+        navFilter.addEventListener('keyup', sync);
+        sync();
+    }
+});
+
+// Change forms (#5622): table columns folded behind a button, and boxes that show
+// only for the category they belong to.
+document.addEventListener('DOMContentLoaded', function() {
+    'use strict';
+
+    // A table with folded columns (admin/edit_inline/tabular_folded.html). The style
+    // rules that hide the columns come with the table; this only opens and closes it.
+    document.querySelectorAll('.folded-columns').forEach(function(wrapper) {
+        const button = wrapper.querySelector('.folded-columns-toggle');
+        const table = wrapper.querySelector('table');
+        if (!button || !table) {
+            return;
+        }
+        table.before(button);
+        button.addEventListener('click', function() {
+            const open = wrapper.classList.toggle('columns-open');
+            button.textContent = open ? button.dataset.hide : button.dataset.show;
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    });
+
+    // A select that decides which boxes apply (the category on a modifier target). Its
+    // data-boxes-shown-for maps a box's name to the values of the select it belongs to.
+    // A box also shows while it holds a value or an error, and one link shows them all.
+    document.querySelectorAll('select[data-boxes-shown-for]').forEach(function(select) {
+        const shownFor = JSON.parse(select.dataset.boxesShownFor);
+        const boxes = Object.keys(shownFor).map(function(name) {
+            return { name: name, row: document.querySelector('.form-row.field-' + name) };
+        }).filter(function(box) { return box.row; });
+        if (!boxes.length) {
+            return;
+        }
+        const filled = function(row) {
+            return Array.from(row.querySelectorAll('input, select, textarea')).some(function(el) {
+                if (el.type === 'checkbox') {
+                    return el.checked;
+                }
+                return el.type !== 'hidden' && el.value !== '';
+            });
+        };
+        const link = document.createElement('a');
+        link.href = '#';
+        const holder = document.createElement('div');
+        holder.className = 'form-row other-boxes';
+        holder.append(link);
+        boxes[boxes.length - 1].row.after(holder);
+
+        let showAll = false;
+        const apply = function() {
+            let notForThis = 0;
+            boxes.forEach(function(box) {
+                const applies = shownFor[box.name].includes(select.value)
+                    || filled(box.row)
+                    || box.row.querySelector('.errorlist') !== null;
+                if (!applies) {
+                    notForThis += 1;
+                }
+                box.row.classList.toggle('box-not-for-category', !applies && !showAll);
+            });
+            holder.hidden = notForThis === 0;
+            link.textContent = showAll ? select.dataset.boxesHide : select.dataset.boxesShow;
+        };
+        link.addEventListener('click', function(event) {
+            event.preventDefault();
+            showAll = !showAll;
+            apply();
+        });
+        select.addEventListener('change', apply);
+        apply();
     });
 });

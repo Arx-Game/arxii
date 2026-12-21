@@ -23,6 +23,7 @@ from actions.errors import (
 
 typed_text = st.text(min_size=1, max_size=40)
 reasons = st.sampled_from(list(RefusalReason))
+choice_names = st.lists(st.text(min_size=1, max_size=12), min_size=1, max_size=6)
 
 
 def _fields(template: str) -> list[str]:
@@ -36,6 +37,26 @@ class SharedRefusalLineProperties(SimpleTestCase):
         refusal = not_found(typed)
         self.assertEqual(refusal.user_message, f"'{typed}' not found.")
         self.assertIsNone(refusal.reason)
+
+    @given(typed=typed_text, names=choice_names)
+    @settings(max_examples=50, deadline=None)
+    def test_not_found_with_choices_lists_every_name_after_the_same_line(
+        self, typed: str, names: list[str]
+    ) -> None:
+        """Owner ruling 2026-12-21 (#5614): "'<typed>' not found. Choices: A, B, and C."
+
+        The shared line is unchanged, so the command layer still reads it as a name not
+        found, and every name is in the list in the order given.
+        """
+        refusal = not_found(typed, names)
+        self.assertEqual(refusal.line, f"'{typed}' not found.")
+        listed = refusal.user_message.removeprefix(f"'{typed}' not found. Choices: ")
+        self.assertTrue(listed.endswith("."))
+        position = 0
+        for name in names:
+            position = listed.index(name, position) + len(name)
+        if len(names) > 2:
+            self.assertTrue(listed.endswith(f", and {names[-1]}."))
 
     @given(reason=reasons, data=st.data())
     @settings(max_examples=50, deadline=None)

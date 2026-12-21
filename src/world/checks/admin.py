@@ -3,8 +3,9 @@
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
+from django.http import HttpRequest
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import FoldedFieldsMixin, OneRowPerFormSet
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.models import (
@@ -83,7 +84,8 @@ class CheckTypeCapabilityModifierInline(admin.TabularInline):
 
 
 @admin.register(CheckType)
-class CheckTypeAdmin(admin.ModelAdmin):
+class CheckTypeAdmin(FoldedFieldsMixin, admin.ModelAdmin):
+    # Kept although the owner is read-only here: the wide-select check reads it (W001).
     autocomplete_fields = ["owner_sheet"]
     list_display = ["name", "category", "is_active", "display_order", "owner_sheet"]
     list_filter = ["category", "is_active"]
@@ -91,6 +93,16 @@ class CheckTypeAdmin(admin.ModelAdmin):
     ordering = ["category__display_order", "display_order", "name"]
     list_editable = ["is_active", "display_order"]
     inlines = [CheckTypeTraitInline, CheckTypeAspectInline, CheckTypeCapabilityModifierInline]
+    folded_fields = ["display_order"]
+    # The code sets the owner for a check it builds for one character; staff never pick
+    # one, so it is a read-only line, and only on a check that has one (#5622).
+    readonly_fields = ["owner_sheet"]
+
+    def get_fields(self, request: HttpRequest, obj: CheckType | None = None) -> list[str]:
+        fields = super().get_fields(request, obj)
+        if obj is None or obj.owner_sheet_id is None:
+            return [name for name in fields if name != "owner_sheet"]  # noqa: STRING_LITERAL
+        return fields
 
 
 # ---------------------------------------------------------------------------

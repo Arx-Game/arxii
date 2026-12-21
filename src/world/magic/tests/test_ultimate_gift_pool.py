@@ -3,6 +3,7 @@
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
+from web.admin.checks import CREDIT_FIELD_NAMES
 from world.classes.factories import PathFactory
 from world.covenants.constants import RoleArchetype
 from world.magic.admin import GiftAdminForm
@@ -120,14 +121,11 @@ class GiftAdminFormTests(TestCase):
             "ultimate_techniques",
             "natural_weapon_template",
             "substance",
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
         }
         editable = {f.name for f in Gift._meta.get_fields() if not f.auto_created and f.editable}
         self.assertEqual(set(GiftAdminForm.base_fields), explicit)
-        self.assertEqual(set(GiftAdminForm.base_fields), editable)
+        # Credit is on no admin form: it is set on save (#5596).
+        self.assertEqual(set(GiftAdminForm.base_fields), editable - set(CREDIT_FIELD_NAMES))
 
     def _form(self, gift, techniques, kind=None):
         data = {

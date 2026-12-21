@@ -35,7 +35,6 @@ from world.forms.services.appearance import (
     get_height_band,
     presented_traits,
     real_traits,
-    walk_species_chain,
 )
 from world.forms.services.transformation import SCALE
 from world.forms.types import PresentedTrait
@@ -601,7 +600,9 @@ def _revert(sheet: CharacterSheet, active: ActiveAlternateSelf) -> None:
     )
 
 
-def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOption]]:
+def get_cg_form_options(
+    species: Species, base_species: Species | None = None
+) -> dict[FormTrait, list[FormTraitOption]]:
     """
     Get available form trait options for character creation.
 
@@ -614,15 +615,20 @@ def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOptio
 
     A trait's ``unnatural_option`` (#3739) is never in the CG palette, whatever
     ``allowed_options`` says: it is the umbrella value for a colour no species
-    carries, and it is reachable only on a feature the draft has paid to make
-    distinctive. Every caller that widens the palette on purpose (the form-options
-    view's ``all_options``) reads the trait's options directly instead of coming
-    through here.
+    carries, and a character takes it only from a parent who has it recorded
+    (``world.roster.services.heredity.allowed_trait_options``, #5605).
+
+    A layered species with a base (#5612) offers both layers' traits, and the base
+    species comes first in the chain, so a trait both list (hair, eyes, skin) takes the
+    base species' colors: a Human Vampire picks from the Human colors and also gets a
+    trait only the Vampire row has.
     """
+    from world.species.layers import species_layers  # noqa: PLC0415
+
     result: dict[FormTrait, list[FormTraitOption]] = {}
 
     # Get traits available for this species (and ancestors) in CG
-    species_pks = [s.pk for s in walk_species_chain(species)]
+    species_pks = [s.pk for s in species_layers(species, base_species)]
     species_traits = (
         SpeciesFormTrait.objects.filter(species_id__in=species_pks, is_available_in_cg=True)
         .select_related("trait")
@@ -738,13 +744,25 @@ def _seed_base_component(value: CharacterFormValue) -> None:
     Creates a ``FormValueComponent`` with sort_order 0 pointing at the value's
     current option. No-op when components already exist (blend-in-progress).
 
+    A value showing a natural mix (#5611: two natural colors under a pattern, the value
+    on the composite option with no components) seeds one component per natural color
+    instead, so a dye blended over auburn hair with blonde streaks reads
+    "Auburn-Blonde-Blue" and not as the dye alone.
+
     Args:
         value: The ``CharacterFormValue`` being blended.
     """
     from world.forms.models import FormValueComponent  # noqa: PLC0415
+    from world.forms.services.coloring import natural_colors_showing  # noqa: PLC0415
 
-    if not value.components.exists():
-        FormValueComponent.objects.create(value=value, option=value.option, sort_order=0)
+    if value.components.exists():
+        return
+    # Only a mix can hold a natural pattern, so only a mix is asked for its colors.
+    mixed = value.option_id == value.trait.composite_option_id
+    natural = natural_colors_showing(value) if mixed else []
+    base_options = list(dict.fromkeys(row.option for row in natural)) or [value.option]
+    for order, option in enumerate(base_options):
+        FormValueComponent.objects.create(value=value, option=option, sort_order=order)
 
 
 def _append_blend_component(value: CharacterFormValue, new_option: FormTraitOption) -> None:
@@ -889,14 +907,27 @@ def reset_trait_to_natural(
     actor_persona: Persona | None = None,
     note: str = "",
 ) -> CharacterFormValue:
-    """Restore one trait to its natural (origin) value — "wash out the dye."""
+    """Restore one trait to its natural (origin) value — "wash out the dye."
+
+    The blend components go too (#5611). They are the dyed look, and a value whose
+    natural coloring is a mix sits on the composite option both before and after a dye
+    is blended over it, so the components are the only sign of that dye. The natural
+    colors (``NaturalColor``) are never touched, so the whole natural coloring shows
+    again.
+    """
     form = _true_form(character)
     value = CharacterFormValue.objects.get(form=form, trait=trait)
-    if value.natural_option_id is None or value.option_id == value.natural_option_id:
+    if value.natural_option_id is None:
+        return value
+    blended = value.components.exists()
+    if value.option_id == value.natural_option_id and not blended:
         return value
     from_option = value.option
-    value.option = value.natural_option
-    value.save(update_fields=["option"])
+    if blended:
+        value.components.all().delete()
+    if value.option_id != value.natural_option_id:
+        value.option = value.natural_option
+        value.save(update_fields=["option"])
     AppearanceChangeLog.objects.create(
         form=form,
         persona=persona,

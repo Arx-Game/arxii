@@ -27,14 +27,10 @@ from world.checks.test_helpers import force_check_outcome
 from world.checks.types import round_half_up
 from world.combat.constants import CONCENTRATION_CHECK_TYPE_NAME, SustainedKind
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     SustainedActionFactory,
 )
 from world.combat.models import (
-    CombatEncounter,
-    CombatParticipant,
     CombatRoundAction,
     SustainedAction,
 )
@@ -44,6 +40,7 @@ from world.combat.services import (
     resolve_round,
     roll_sustained_absorption_budget,
 )
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -56,7 +53,6 @@ from world.magic.factories import (
     RitualFactory,
     TechniqueFactory,
 )
-from world.scenes.constants import RoundStatus
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -65,19 +61,6 @@ from world.traits.factories import (
     ResultChartOutcomeFactory,
 )
 from world.traits.models import ResultChart
-from world.vitals.models import CharacterVitals
-
-
-def _make_declaring_encounter(round_number: int = 1) -> CombatEncounter:
-    return CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=round_number)
-
-
-def _make_participant(encounter: CombatEncounter) -> CombatParticipant:
-    participant = CombatParticipantFactory(encounter=encounter)
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet, health=100, max_health=100
-    )
-    return participant
 
 
 class _SustainedTestBase(TestCase):
@@ -113,8 +96,8 @@ class SustainedTechniqueDeclarationTests(_SustainedTestBase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = _make_declaring_encounter(round_number=1)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def test_windup_technique_creates_sustained_action(self) -> None:
         """A windup_rounds=2 technique creates exactly one SustainedAction with
@@ -286,8 +269,8 @@ class SustainedTechniqueSyncScopingTests(_SustainedTestBase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = _make_declaring_encounter(round_number=1)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def test_sync_does_not_delete_a_same_round_ritual_commitment(self) -> None:
         ritual = RitualFactory()
@@ -323,8 +306,8 @@ class SustainedAbsorptionPoolTests(_SustainedTestBase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = _make_declaring_encounter(round_number=1)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     @staticmethod
     def _pool_at(level: str) -> int:
@@ -407,8 +390,8 @@ class SustainedAbsorptionConditionModifierTests(_SustainedTestBase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = _make_declaring_encounter(round_number=1)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
 
     def test_condition_modifier_lowers_budget(self) -> None:
         budget_without, _ = roll_sustained_absorption_budget(self.participant)

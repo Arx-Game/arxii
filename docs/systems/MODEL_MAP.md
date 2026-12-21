@@ -1011,6 +1011,7 @@
 - `get_or_create_location_board(room_profile: 'RoomProfile') -> 'Board' - Get or create the LOCATION board anchored to this room (#3286).`
 - `get_or_create_org_board(organization: 'Organization') -> 'Board' - Get or create the ORG board anchored to this organization (#3286).`
 - `remove_board_post(*, post: 'BoardPost', remover_persona: 'Persona', actor_room_profile: 'RoomProfile | None' = None, is_staff: 'bool' = False) -> 'BoardPost' - Soft-delete a notice: stamp ``removed_by_persona``/``removed_at`` (#3286).`
+- `sheets_played_by_players(player_ids: 'Iterable[int]') -> 'QuerySet[RosterEntry, dict[str, Any]]' - The sheets that one of ``player_ids`` plays now, as a subquery of sheet ids.`
 - `visible_posts_for_board(board: 'Board') -> 'QuerySet[BoardPost]' - Active posts on ``board``, newest-first, capped to ``max_active_posts``.`
 
 
@@ -1400,6 +1401,7 @@
 - `pending_conversion_offers_for_account(account: object) -> 'QuerySet[WorshipConversionOffer]' - Pending offers for characters currently held by the account, on open rites.`
 - `pending_seance_offers_for_account(account: object) -> 'QuerySet[SeanceManifestationOffer]' - PENDING seance offers addressed to any character this account has ever held (#2393).`
 - `pending_wedding_consent_offers_for_account(account: object) -> 'QuerySet[WeddingConsentOffer]' - PENDING wedding consent offers addressed to any character this account holds (#2358).`
+- `played_by(account: 'AbstractBaseUser | AnonymousUser', sheet: 'str' = 'character_sheet') -> 'Q' - A filter for rows whose character ``account`` plays now. ``sheet`` as in ``current_tenure``.`
 - `read_item(instance: 'ItemInstance', sheet: 'CharacterSheet', *, facet: 'Facet | None', being: 'WorshippedBeing | None' = None, request: 'RequestedItem | None' = None) -> world.ceremonies.services.ItemReading - The item's meaning points for ``sheet``, with the favored-facet multiplier.`
 - `record_offering(*, ceremony: world.ceremonies.models.Ceremony, item_instances: 'list[ItemInstance]') -> list[world.ceremonies.models.CeremonyOffering] - Sacrifice items: destroy them, feed the being's pool, log offerings.`
 - `record_speech(*, ceremony: world.ceremonies.models.Ceremony, speaker_persona: 'Persona', target_honoree: world.ceremonies.models.CeremonyHonoree | None = None) -> world.ceremonies.models.CeremonySpeech - Recognize a speaker; their Performance/Oratory roll shapes the tally.`
@@ -1446,6 +1448,7 @@
 - `blocked_player_ids_for(player: 'PlayerData') -> 'set[int]' - Account-level Block partner ids for this player, either direction (#2996).`
 - `can_access_channel(account: 'AccountDB', channel: 'Channel') -> 'bool'`
 - `channel_named(account: 'AccountDB', name: 'str') -> 'Channel | None' - The active channel this account names, matched case-insensitively on`
+- `current_tenure(sheet: 'str' = 'character_sheet', /, **tenure_lookups: 'object') -> 'Q' - A filter for rows whose character somebody plays now.`
 - `default_tenure_for(account: 'AccountDB', channel: 'Channel') -> 'RosterTenure | None' - The tenure of the puppeted character (else of the selected character), if it is`
 - `delete_channel_message(*, message: 'ChannelMessage', staff_account: 'AccountDB') -> 'None' - Delete ``message`` and tell every subscriber's web sessions to drop it.`
 - `deliver_channel_message(message: 'ChannelMessage') -> 'None' - Push ``message`` live to every subscriber who may see it, the author included.`
@@ -1504,6 +1507,7 @@
   - property_grant_profile -> buildings.PropertyGrantProfile [FK] (nullable)
   - prelude_mission -> missions.MissionTemplate [FK] (nullable)
   - allowed_species -> species.Species [M2M]
+  - allowed_base_species -> species.Species [M2M]
   - starting_languages -> species.Language [M2M]
   - societies -> societies.Society [M2M]
   - traditions -> magic.Tradition [M2M]
@@ -1540,6 +1544,7 @@
   - selected_area -> character_creation.StartingArea [FK] (nullable)
   - selected_beginnings -> character_creation.Beginnings [FK] (nullable)
   - selected_species -> species.Species [FK] (nullable)
+  - selected_base_species -> species.Species [FK] (nullable)
   - selected_gender -> character_sheets.Gender [FK] (nullable)
   - public_worship -> worship.WorshippedBeing [FK] (nullable)
   - secret_worship -> worship.WorshippedBeing [FK] (nullable)
@@ -1550,6 +1555,7 @@
   - selected_vacancy -> societies.Vacancy [FK] (nullable)
   - served_house -> societies.Organization [FK] (nullable)
   - second_parent_species -> species.Species [FK] (nullable)
+  - second_parent_base_species -> species.Species [FK] (nullable)
   - selected_path -> classes.Path [FK] (nullable)
   - selected_tradition -> magic.Tradition [FK] (nullable)
   - selected_combat_style -> covenants.CombatStyle [FK] (nullable)
@@ -1560,6 +1566,7 @@
   - stage_visits <- character_creation.DraftStageVisit
   - markings <- character_creation.DraftMarking
   - striking_features <- character_creation.DraftStrikingFeature
+  - colorings <- character_creation.DraftColoring
   - application <- character_creation.DraftApplication
   - house_claim <- societies.HouseClaim
 
@@ -1602,6 +1609,13 @@
 **Foreign Keys:**
   - application -> character_creation.DraftApplication [FK]
   - author -> evennia.AccountDB [FK] (nullable)
+
+### DraftColoring
+**Foreign Keys:**
+  - draft -> character_creation.CharacterDraft [FK]
+  - trait -> forms.FormTrait [FK]
+  - option -> forms.FormTraitOption [FK]
+  - second_option -> forms.FormTraitOption [FK] (nullable)
 
 ### DraftMarking
 **Foreign Keys:**
@@ -1714,7 +1728,7 @@
 
 ### Service Functions
 - `add_application_comment(application: 'DraftApplication', *, author: 'AbstractBaseUser | AnonymousUser', text: 'str') -> 'DraftApplicationComment' - Add a message comment to an application.`
-- `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None') -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
+- `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None', base_species: 'Species | None' = None) -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
 - `approve_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str' = '') -> 'None' - Approve an application and finalize the character.`
 - `asked_glimpse_tags(draft: 'CharacterDraft') -> 'list[GlimpseTag]' - The draft's Glimpse answers that count: asked in its memory state, one for each part.`
 - `assemble_origin_prose(sheet: 'CharacterSheet') -> 'str' - Compose the frame narrative + slot answers into prose.`
@@ -1778,8 +1792,8 @@
   - gender -> character_sheets.Gender [FK] (nullable)
   - pronouns -> character_sheets.Pronouns [FK] (nullable)
   - species -> species.Species [FK] (nullable)
+  - base_species -> species.Species [FK] (nullable)
   - current_language -> species.Language [FK] (nullable)
-  - current_mood -> character_sheets.MoodOption [FK] (nullable)
   - combat_style -> covenants.CombatStyle [FK] (nullable)
   - current_residence -> evennia_extensions.RoomProfile [FK] (nullable)
   - true_profile -> character_sheets.Profile [OneToOne] (nullable)
@@ -1879,6 +1893,7 @@
   - mentor_bonds_as_sidekick <- covenants.MentorBond
   - court_pacts <- covenants.CourtPact
   - kindlings <- magic.Kindling
+  - mood_declarations <- magic.MoodDeclaration
   - manifestations <- magic.CharacterManifestation
   - motif <- magic.Motif
   - scene_condition_stages <- magic.SceneConditionStage
@@ -2049,8 +2064,10 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - condition -> conditions.ConditionTemplate [FK] (nullable)
 **Pointed to by:**
   - tagged_media <- roster.TenureMedia
+  - declarations <- magic.MoodDeclaration
 
 ### Profile
 **Foreign Keys:**
@@ -3511,6 +3528,7 @@
   - control_loss_triggers <- conditions.ControlLossTrigger
   - opponent_modifier_targets <- mechanics.ModifierTarget
   - percent_modifier_targets <- mechanics.ModifierTarget
+  - mood_options <- character_sheets.MoodOption
   - inflicting_prices <- magic.Restriction
   - techniques_applying <- magic.Technique
   - techniqueappliedcondition_applied <- magic.TechniqueAppliedCondition
@@ -3641,7 +3659,7 @@
 - `apply_condition_by_name(*, payload: object, condition_name: str) -> None - Apply a named condition to the character carried by the event payload.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
-- `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None) -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
+- `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None, action_name: str = 'Break Free') -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
 - `attempt_refusal(name: str, waits: 'Sequence[float | None]') -> 'InputRefused' - The shared refusal for a try that is held back, naming the act.`
 - `available_rally_holds(holds, context) - Lock in a stable order and recheck before rolling or spending an attempt.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
@@ -3677,6 +3695,7 @@
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
 - `draws_aggro_target_ids(targets: collections.abc.Iterable['ObjectDB']) -> set[int] - ObjectDB pks among ``targets`` carrying an active draws_aggro condition (#4572).`
+- `ease_by_band(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> world.conditions.types.BreakFreeResult | None - What another character's roll does to a condition that owns a band for the outcome.`
 - `emit_event(event_name: str, payload: Any, location: Any, *, parent_stack: flows.flow_stack.FlowStack | None = None) -> flows.flow_stack.FlowStack - Dispatch ``event_name`` to every handler in ``location`` + contents.`
 - `ensure_conditions_content() -> None - Idempotently seed all core conditions content.`
 - `ensure_poison_content() -> None - Idempotently seed poison content (#1050).`
@@ -4789,6 +4808,7 @@
   - natural_option -> forms.FormTraitOption [FK] (nullable)
 **Pointed to by:**
   - components <- forms.FormValueComponent
+  - natural_colors <- forms.NaturalColor
 
 ### CharacterKnownStyle
 **Foreign Keys:**
@@ -4835,6 +4855,7 @@
   - kinsperson_values <- roster.KinspersonTraitValue
   - modifier_sources <- mechanics.ModifierSource
   - draft_striking_features <- character_creation.DraftStrikingFeature
+  - draft_colorings <- character_creation.DraftColoring
   - options <- forms.FormTraitOption
   - species_links <- forms.SpeciesFormTrait
   - character_values <- forms.CharacterFormValue
@@ -4850,6 +4871,8 @@
   - trait -> forms.FormTrait [FK]
 **Pointed to by:**
   - kinsperson_values <- roster.KinspersonTraitValue
+  - draft_colorings <- character_creation.DraftColoring
+  - draft_second_colorings <- character_creation.DraftColoring
   - composite_for_traits <- forms.FormTrait
   - unnatural_for_traits <- forms.FormTrait
   - species_restrictions <- forms.SpeciesFormTrait
@@ -4858,6 +4881,7 @@
   - temporary_changes <- forms.TemporaryFormChange
   - persona_descriptors <- forms.PersonaTraitDescriptor
   - component_of_values <- forms.FormValueComponent
+  - natural_colors <- forms.NaturalColor
   - knowers <- forms.CharacterKnownStyle
   - item_template_effects <- items.ItemTemplateAppearanceEffect
   - styling_offers <- npc_services.StylingOfferDetails
@@ -4895,6 +4919,11 @@
   - disguise_form -> forms.CharacterForm [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
 
+### NaturalColor
+**Foreign Keys:**
+  - value -> forms.CharacterFormValue [FK]
+  - option -> forms.FormTraitOption [FK]
+
 ### PersonaTraitDescriptor
 **Foreign Keys:**
   - persona -> scenes.Persona [FK]
@@ -4928,7 +4957,7 @@
 - `get_apparent_form(character: 'Any') -> 'dict[FormTrait, FormTraitOption]' - The body as it is now: the active form plus temporary changes, trait to option.`
 - `get_apparent_height(character: 'Any') -> 'tuple[int, HeightBand | None]' - Get the apparent height for a character including trait modifiers.`
 - `get_cg_builds() -> 'QuerySet[Build]' - Get builds available in character creation.`
-- `get_cg_form_options(species: 'Species') -> 'dict[FormTrait, list[FormTraitOption]]' - Get available form trait options for character creation.`
+- `get_cg_form_options(species: 'Species', base_species: 'Species | None' = None) -> 'dict[FormTrait, list[FormTraitOption]]' - Get available form trait options for character creation.`
 - `get_cg_height_bands(extra_bands: 'int' = 0) -> 'QuerySet[HeightBand]' - Get height bands available in character creation.`
 - `get_height_band(height_inches: 'int') -> 'HeightBand | None' - Get the HeightBand for a given height in inches.`
 - `get_presented_appearance(character: 'Any', *, pierced: 'bool' = False) -> 'list[PresentedTrait]' - The form traits a viewer reads, for telnet and web.`
@@ -4937,13 +4966,12 @@
 - `presented_traits(sheet: 'CharacterSheet', *, persona: 'Persona | None' = None) -> 'list[PresentedTrait]' - The form traits the face visibly shows: ``resolve_appearance(...).traits`` alone.`
 - `real_traits(sheet: 'CharacterSheet', *, through_clothing: 'bool' = True) -> 'list[PresentedTrait]' - The body as it is now with the real face's words.`
 - `remove_disguise(character: 'Any') -> 'None' - Drop the active fake overlay — the real form presents again (#1110). Idempotent.`
-- `reset_trait_to_natural(character: 'Any', trait: 'FormTrait', *, persona: 'Persona', actor_persona: 'Persona | None' = None, note: 'str' = '') -> 'CharacterFormValue' - Restore one trait to its natural (origin) value — "wash out the dye.`
+- `reset_trait_to_natural(character: 'Any', trait: 'FormTrait', *, persona: 'Persona', actor_persona: 'Persona | None' = None, note: 'str' = '') -> 'CharacterFormValue' - Restore one trait to its natural (origin) value — "wash out the dye."`
 - `revert_alternate_self(sheet: 'CharacterSheet') -> 'None' - Revert the active alternate self — restore return anchors, delete the`
 - `revert_audere_alternate_self(sheet: 'CharacterSheet') -> 'bool' - Revert the self she took on through the Audere reveal, when Audere ends (#4731).`
 - `revert_audere_alternate_selves(sheet_ids: 'list[int]') -> 'None' - Revert every Audere-assumed AUTOMATIC self worn among ``sheet_ids``, in one query.`
 - `revert_to_true_form(character: 'Any') -> 'None' - Revert a character to their true form.`
 - `switch_form(character: 'Any', target_form: 'CharacterForm') -> 'None' - Switch a character to a different form.`
-- `walk_species_chain(species: 'Species') -> 'list[Species]' - Return [species, parent, grandparent, ...] walking the parent chain.`
 
 
 ## world.game_clock
@@ -6211,6 +6239,7 @@
 - `sealed_effective_q() -> 'Q' - A ``Q`` matching ``JournalEntry`` rows whose EFFECTIVE posthumous disposition is SEAL.`
 - `set_retort_consent(*, sheet: 'CharacterSheet', consent: 'str') -> 'CharacterSheet' - Set who may Retort or Condemn this character's entries (#3941).`
 - `set_sheet_posthumous_disposition(*, sheet: 'CharacterSheet', disposition: 'str') -> 'CharacterSheet' - Set a character's sheet-level default posthumous journal disposition (#3287).`
+- `sheets_played_by_players(player_ids: 'Iterable[int]') -> 'QuerySet[RosterEntry, dict[str, Any]]' - The sheets that one of ``player_ids`` plays now, as a subquery of sheet ids.`
 - `visible_entries_q(*, viewer_sheet: 'CharacterSheet | None', is_staff: 'bool') -> 'Q' - The one visibility rule (#3941 Decision 1) as a ``Q`` for list-style reads.`
 
 
@@ -6989,6 +7018,12 @@
 ### MishapPoolTier
 **Foreign Keys:**
   - consequence_pool -> actions.ConsequencePool [FK]
+
+### MoodDeclaration
+**Foreign Keys:**
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - mood -> character_sheets.MoodOption [FK]
+  - scene -> scenes.Scene [FK] (nullable)
 
 ### Motif
 **Foreign Keys:**
@@ -8012,7 +8047,7 @@
 - `involved_trait_ids(check_type: 'CheckType', extra_traits: 'Sequence[ExtraTraitTerm]') -> 'tuple[int, ...]' - Trait ids a roll involves: the check type's traits, then the terms', once each.`
 - `near_xp_lock_threads(character_sheet: 'CharacterSheet', within: 'int' = 100) -> 'list[ThreadXPLockProspect]' - Return threads whose dev_points are within `within` of the next XP-locked boundary.`
 - `preview_resonance_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', *, combat_encounter: 'CombatEncounter | None' = None, scene_id: 'int | None' = None, excluded_kinds: 'frozenset[str] | None' = None, target: 'ObjectDB | None' = None, technique: 'Technique | None' = None, burn_parts: 'Sequence[BurnPartRequest]' = (), wound: 'ConditionInstance | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, with_options: 'bool' = True) -> 'PullPreviewResult' - Read-only preview of a resonance pull (Spec A §5.6).`
-- `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, primal_resonance: 'Resonance | None' = None, outward_resonance: 'Resonance | None' = None) -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
+- `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, primal_resonance: 'Resonance | None' = None, outward_resonance: 'Resonance | None' = None, description: 'str' = "A personal ritual for restoring anima. Edit this description to match your character's practice.") -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
 - `recompute_max_health_with_threads(character_sheet: 'CharacterSheet') -> 'int' - Recompute max_health folding in thread-derived VITAL_BONUS addends.`
 - `reconcile_ritual_knowledge(roster_entry: 'RosterEntry') -> None - Ensure CharacterRitualKnowledge rows exist for all granted rituals.`
 - `resolve_and_consume_ritual_components(*, ritual: 'Ritual', components: 'list[ItemInstance]', performer_sheet: 'CharacterSheet', resonance_context: 'Resonance | None' = None) -> 'None' - Validate and atomically consume ``ritual``'s components from ``components``.`
@@ -10191,6 +10226,7 @@
   - functionary -> npc_services.Functionary [FK] (nullable)
   - family -> roster.Family [FK] (nullable)
   - species -> species.Species [FK] (nullable)
+  - base_species -> species.Species [FK] (nullable)
   - deferred_definer -> character_sheets.CharacterSheet [FK] (nullable)
   - created_by -> evennia.AccountDB [FK] (nullable)
   - allowed_genders -> character_sheets.Gender [M2M]
@@ -10798,6 +10834,7 @@
   - impulses_shown <- magic.ImpulseShown
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
+  - mood_declarations <- magic.MoodDeclaration
   - condition_stages <- magic.SceneConditionStage
   - primum_conjurings <- magic.PrimumConjuring
   - ritual_sessions <- magic.RitualSession
@@ -12178,10 +12215,10 @@
 - `reconcile_sunlight_exposure(character, room) -> 'None' - Reconcile the Sunlight Exposure condition to the character's felt sun exposure`
 - `remove_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, remove_all_stacks: bool = True, include_suppressed: bool = False) -> bool - Remove a condition from a target.`
 - `run_reconcile_safely(character, reconcile, label: 'str') -> 'None' - Best-effort celestial reconcile for hook/cron call sites (#2846/#2845).`
-- `species_gift_grants(species: 'Species | None') -> 'list[SpeciesGiftGrant]' - The gift grants a character of ``species`` is given at creation (#1580, #5206).`
-- `species_innate_distinction_ids(species) -> 'set[int]' - Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).`
-- `starting_languages(species: 'Species | None', beginnings: 'Beginnings | None') -> 'list[Language]' - The languages a new character starts fluent in (#2993, #5206).`
-- `total_species_gift_cost(species) -> 'int' - Total CG-point cost of a species' gift grants, summed over it and its ancestors.`
+- `species_gift_grants(species: 'Species | None', base_species: 'Species | None' = None) -> 'list[SpeciesGiftGrant]' - The gift grants a character of ``species`` is given at creation (#1580, #5206).`
+- `species_innate_distinction_ids(species, base_species=None) -> 'set[int]' - Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).`
+- `starting_languages(species: 'Species | None', beginnings: 'Beginnings | None', base_species: 'Species | None' = None) -> 'list[Language]' - The languages a new character starts fluent in (#2993, #5206).`
+- `total_species_gift_cost(species, base_species=None) -> 'int' - Total CG-point cost of a species' gift grants, summed over it and its ancestors.`
 
 
 ## world.staff_inbox

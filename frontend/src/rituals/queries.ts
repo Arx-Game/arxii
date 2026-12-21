@@ -103,8 +103,7 @@ export function usePatchRitual() {
 export function useAnimaRitualChoices(characterSheetId: number, enabled = true) {
   return useQuery({
     queryKey: animaRitualKeys.choices(characterSheetId),
-    // The character is the tab's own; the id only splits the cache per character.
-    queryFn: () => api.fetchAnimaRitualChoices(),
+    queryFn: () => api.fetchAnimaRitualChoices(characterSheetId),
     enabled: enabled && characterSheetId > 0,
   });
 }
@@ -120,18 +119,26 @@ function useRefreshAnimaRitual() {
   };
 }
 
-export function useSetUpAnimaRitual() {
+export function useDefineAnimaRitual(characterSheetId: number) {
   const refresh = useRefreshAnimaRitual();
   return useMutation({
-    mutationFn: (body: AnimaRitualPicksBody) => api.setUpAnimaRitual(body),
+    mutationFn: (body: api.AnimaRitualDefineBody) => api.defineAnimaRitual(characterSheetId, body),
     onSuccess: refresh,
   });
 }
 
-export function useAttuneAnimaRitual() {
+export function useSetUpAnimaRitual(characterSheetId: number) {
   const refresh = useRefreshAnimaRitual();
   return useMutation({
-    mutationFn: (body: AnimaRitualPicksBody) => api.attuneAnimaRitual(body),
+    mutationFn: (body: AnimaRitualPicksBody) => api.setUpAnimaRitual(characterSheetId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useAttuneAnimaRitual(characterSheetId: number) {
+  const refresh = useRefreshAnimaRitual();
+  return useMutation({
+    mutationFn: (body: AnimaRitualPicksBody) => api.attuneAnimaRitual(characterSheetId, body),
     onSuccess: refresh,
   });
 }

@@ -685,7 +685,7 @@ request resolved with no effect and no payment.
 
 *The ritual's check follows the edit (#5222).* The ritual rolls the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The Anima Check is now only this: the stat and skill of the anima ritual's own roll. No magic check reads it (#5394). `validate_anima_check_picks` refuses a Magic-category skill because the ritual's roll adds the Magic skills staff mapped to `MagicActivity.ANIMA_RITUAL` as terms of its own.
 
-*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character defines her ritual after creation, during the onboarding step of #5210 ([ABSENT] today). Until then every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the picks endpoint answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
+*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, from her own sheet's Magic tab, free and once (#5210; the Academy step that will lead her there is #5603). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
@@ -760,9 +760,18 @@ setup is the only way to set empty picks) and when nothing changes, spends actio
 check, never refuses for lack of anima (a shortfall becomes Soulfray, as every other spend of anima
 does), and a failed roll spends the costs and keeps the old picks. A refusal spends nothing, and a
 failure after the first spend rolls back the database and puts the cached rows back.
-`GET /api/magic/anima-ritual/resonances/` (the tab's own character) lists the choices and the costs, and
-`POST /api/magic/anima-ritual/set-up/` is the free setup (`AnimaRitualSetupViewSet`, a ViewSet of its own
-so a player can write nothing else). Web: the Rituals page's `AnimaRitualEditDialog`,
+`GET /api/magic/anima-ritual/resonances/` lists the choices and the costs (with empty picks before a
+ritual exists), `POST /api/magic/anima-ritual/set-up/` is the free setup, and
+`POST /api/magic/anima-ritual/define/` creates a first ritual (#5210): name, description, stat, skill
+and optional picks, through `define_anima_ritual`, which refuses a second ritual with "This character
+already has an anima ritual. Edit it from the Rituals page." (`AnimaRitualDefineError`), a Magic skill or a
+non-statistic (`AnimaCheckChangeError`) and an unheld or wrong-affinity pick (`AnimaRitualPickError`),
+and replies 201 `{id, name}`. All four live on `AnimaRitualSetupViewSet`, a ViewSet of its own so a
+player can write nothing else, and each names whose ritual it is with `?character_sheet=<id>` (#5593): a
+character the requester does not play is a 404, and staff may name any. The sheet's
+Magic tab shows "Create anima ritual" to the owner of a character with no ritual, which opens
+`AnimaRitualEditDialog` with `ritual={null}`. Journey:
+`src/integration_tests/test_creating_the_anima_ritual_journeys.py`; property `OneFirstRitual`. Web: the Rituals page's `AnimaRitualEditDialog`,
 `AnimaRitualAttuneDialog` and `AnimaRitualPillPicker`. Journeys:
 `src/integration_tests/test_performing_the_anima_ritual_journeys.py`,
 `test_anima_ritual_partner_journeys.py`, `test_attuning_the_anima_ritual_journeys.py`; properties in
@@ -3258,8 +3267,9 @@ A resonance is **kindled** when something it cares about is present. Players rea
 their resonances are kindled, how strongly in a staff-named word (Faint, Strong and Blazing to
 start) and what kindled each one; the numbers never leave the server. Kindling works wherever a
 pull, a Dig deep, a Rally, a give-in or an earning can happen: combat, missions and ordinary
-scenes. It is decided by rule, built first for missions with no GM; a GM can also kindle by hand.
-The word "stirred" appears nowhere. Why Fury's anchor person became a resonance and the bond is now
+scenes. It is decided by rule, built first for missions with no GM; a GM can also kindle by hand, and
+since #5614 a roll at long odds kindles and so does a mood her player declares with a reason. The word
+"stirred" appears nowhere. Why Fury's anchor person became a resonance and the bond is now
 one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindled-resonance.md`.
 
 - **Authored rows** (`models/kindling.py`, all admin-authored on the Resonance and Affinity pages,
@@ -3274,26 +3284,211 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   #5354), the condition severity or the place's charge step (#3771); `clean` refuses blank on a situation with no
   such source), `is_active`, `display_order`, `reason_text`. `KindledStrengthTier` (natural key
   `rank`; `name`, `min_bond_tier`, `min_severity`, `pull_levels`, `give_in_max_depth`,
-  `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`, `cast_power` (#5231); 0 on a reach
-  column means "not reached that way"). Code compares `rank` (1, 2, 3) and never a name.
+  `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`, `cast_power` (#5231), `size` (#5424: with a size the
+  cast gains a share of a level and `cast_power` is not used; blank keeps `cast_power`); 0 on a reach
+  column means "not reached that way"). Staff set every column but `rank` in the "What each strength
+  gives" table on the Kindling config page. Code compares `rank` (1, 2, 3) and never a name.
   `KindlingConfig` (singleton: `harm_property`, the condition property that marks harm a holder
   laid, so a feeling that comes from their own harm does not count as shared; and, since #5327,
-  `recorded_act_days` (default 90: how long an unmarked act stays pointable), read through
+  `recorded_act_days` (default 90: how long an unmarked act stays pointable) and, since #5614,
+  `mood_fatigue_cost` (default 1: the base fatigue one level of a declared mood costs), read through
   `get_kindling_config()`, which creates the row when none exists),
   `KindledDeedAward` (an `OutcomeTierAward`: `amount` earned per outcome; a tier above Critical
   Success with no row reads the nearest lower success tier's when a deed is earned and when it is
   marked, #5381),
   `AnimaRitualResonanceAward` (#5181, an `OutcomeTierAward`: `amount` an Anima ritual with a partner earns per
   outcome, split between its two picks by the aura's settled shares, #5280; a tier with no row earns nothing) and
-  `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a Rally kindles at per outcome; a
-  failed Rally has no row and kindles nothing). `Resonance.feeling` is a Property FK: the feeling
+  `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a roll's result kindles at; a
+  Rally reads it for the ally it encourages and a failed Rally has no row and kindles nothing; since #5614
+  a roll at long odds reads it too, and for it a result with no row kindles at the lowest written rank,
+  so a moment works with no rows; the default-rows button makes
+  Partial rank 1, Success rank 2 and Critical Success rank 3). `Resonance.feeling` is a Property FK: the feeling
   that `OWN_FEELING`, `SHARED_FEELING` and `TARGET_IN_STATE_THEY_CAUSED` look for on a condition.
   `missions.MissionTheme` (`themes` M2M on `MissionTemplate` and `MissionOption`) is what
   `MISSION_THEME` reads; a theme is not a mission category.
-- **Stored kindling** (`Kindling`): only a Rally or a GM is stored (`source` RALLY or GM,
-  `strength` rank, `encounter` XOR `scene`, `kindled_by`). A Rally row ends with the encounter
-  (`_live_kindlings` ignores a completed one) and a GM row with the scene. Every other kindling is
-  read live from the situations, so it can never go stale.
+- **Stored kindling** (`Kindling`): a Rally, a GM or, since #5614, a roll at long odds is stored
+  (`source` RALLY, GM or MOMENT, `strength` rank, `encounter` XOR `scene`, `kindled_by`). A Rally row
+  ends with the encounter (`_live_kindlings` ignores a completed one), and a GM or moment row with the
+  scene. Every other kindling is read live from the situations, so it can never go stale. Before
+  #5614 only a Rally or a GM was stored. Now a third source is, and ADR-5124 and ADR-3771-C say so.
+- **A roll's moment (#5614, ADR-5614) [BUILT & WIRED].** The owner named the Primal moments (daring,
+  victory, joy, discovery, fury, determination, devotion, spectacle). A roll at long odds writes a
+  `MOMENT` row through `kindle_moments(sheet, strengths)` in `services/kindling.py`, the one writer,
+  which reads the scope and the rows already there
+  once for all the resonances it is given. It finds where the row lives: the active
+  scene of her location (`get_active_scene`), else her open fight; with neither, or with no
+  `KindledStrengthTier` written, it writes nothing. It keeps one row for each character, resonance and
+  scope, makes it at the larger of the lowest written rank and the strength it was given, and only ever
+  raises it. A pose's Reach or Mark does not kindle: it only earns, as it did before.
+  - **A roll at long odds kindles with nothing picked.** `perform_check` calls `_kindle_long_odds` beside
+    `_award_check_development`, inside `if not silent:`, on the rolled and the forced path. It returns at
+    once for a roller with no sheet and for a roll with no result chart (`standing.slid.bands` empty).
+    The chance is `standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100`, the chance of a Success or
+    better. `kindle_long_odds(sheet, chance_percent, outcome)` takes each resonance in `sheet.cached_resonances`
+    and its `Resonance.cached_long_odds_rows` (a `PrunedCachedProperty`: the active `KindlingSituation`
+    rows of situation `ROLL_AT_LONG_ODDS` that name the resonance or cover its affinity, cleared when a
+    row is saved or deleted, so a roll adds no query once it is warm). Rows whose `threshold_percent`
+    is at or above the chance count. The resonance is kindled at the higher of the
+    strongest matching row's `strength` and the Rally table's strength for the result. The kindling
+    lands after the roll and does not help the roll that set it off.
+  - **One source, so the stronger counts.** Every long-odds read of a resonance in a scene is the same
+    `MOMENT` row. Its strength is the strongest any read gave, and it adds to every other kind of
+    source (a situation row, a Rally, a GM).
+  - **The reason line** (`_live_reason`). A moment row reads the `reason_text` of the first cached
+    long-odds row of its resonance that has one, else `LONG_ODDS_REASON` ("A roll at long odds"). It
+    reads the cached list, so it costs no query per row. Nothing new is shown to another player. `gm_list_kindling`
+    filters `source=GM` and shows no moment rows.
+- **A declared mood kindles (#5614, ADR-5614) [BUILT & WIRED].** The game cannot read most Primal
+  moments (only her player knows whether a drink was joy or grief), so her player says what her character
+  feels and why. A mood is a `MoodOption`, the word staff wrote and `feel` already set. Before #5614 it
+  was inward and silent and did nothing; now a word with a reason lays a hidden condition on her, and
+  the `OWN_FEELING` situation reads that condition (below). A reach or a mark kindles nothing: a reach
+  says what a pose shows the room and earns, and a kindling follows from what her character feels about
+  the situation (owner ruling, 2026-12-20).
+  - **What a player does.** On the web, the pose composer's Feeling row: a word, "Why" and "Add" (the levels to add, 1 by
+    default). On telnet, `feel <mood>`, `feel <mood> because <reason>` and
+    `feel <mood> depth <depth> because <reason>`; a word may have a space in it. `feel` alone lists what
+    she feels and changes nothing, and `feel clear` drops her free feelings (owner rulings, 2026-12-21).
+  - **Everything she says is a feeling, and her mood is all of them.** A word with a reason, whose option
+    names a condition, is a feeling with depth: it kindles and costs fatigue. A word with no reason, or
+    one whose option names no condition, is a free feeling: no depth, no cost, kindles nothing, and a
+    feeling she already carries is left as it is. She can carry several at once, and a new one replaces
+    nothing. Nothing stores a mood: `feelings_felt(sheet) -> list[FeelingFelt]` gives every feeling she
+    carries (those with depth first, deepest first, then the free ones in the order she said them) and
+    `mood_words(sheet)` gives their words. Her `feel` list, her conditions panel, her sheet's Mood row
+    and a study of her all read those two. `CharacterSheet.current_mood` is gone (migration 0217; play
+    state, nothing carried).
+  - **A feeling needs a scene.** `declare_mood` and `pending_mood_from` call `_scene_here`, which
+    refuses with `TARGET_UNAVAILABLE_MESSAGE` and `RefusalReason.NO_SCENE` ("That cannot be done now.
+    No scene is running here.") where `get_active_scene(location)` finds none. That holds with or
+    without a reason, on `feel` and on a pose, and nothing is charged. `feel` alone still answers.
+  - **A free feeling is kept in the room's memory, never in a table.** `_remember_free_feeling` starts
+    `free_feeling_key(sheet_pk, mood_pk)` in `Room.line_cooldowns` (`world/narrative/line_cooldowns.py`,
+    kind `FREE_FEELING`); `_free_feelings` reads the room's waiting keys and resolves each word through
+    the identity map, and `clear_free_feelings` forgets hers. `Scene._forget_scene_memory` forgets the
+    kind when the scene finishes. A server restart drops them, as it drops every other scene memory.
+  - **Her feelings are cached.** `character.feelings` (`CharacterFeelingHandler`, `magic/handlers.py`)
+    keeps, for each condition a mood word names that she is aware of, the word and her latest reason:
+    her own when she declared into it (`declarations_into`), else the first word naming the condition
+    and no reason (a GM laid it). Depth is read from the condition row in her cached condition handler.
+    The handler loads once (two queries) and is worked out again when `declare_mood` calls
+    `invalidate()` or when her condition rows change (`ConditionHandler.version`, raised by its own
+    `invalidate()`). A repeat `feel`, sheet read or study makes no query for her feelings.
+  - **One function writes, three actions call the service** (`services/moods.py`, types in
+    `types/moods.py`; actions in `actions/definitions/mood.py`). `declare_mood(sheet, mood, *,
+    reason="", depth=1) -> MoodDeclared` is the one writer. `SetMoodAction` (key `set_mood`, inputs
+    `mood` (required), `reason`, `depth`; telnet `feel <mood> ...` and the web's action dispatch) calls
+    it. Its lines: "You feel <word>." for a word that added no level; and, once at least one level was
+    added, "You feel <word>. Depth <carried>/<cap>. Cost: <cost> <kind> fatigue." (the cost worded as Dig
+    Deep's line is) where `<carried>` is the
+    depth she now carries, `<cap>` the condition's `max_stacks`, `<cost>` the fatigue actually charged
+    and `<kind>` mental or social (`MoodDeclared.carried`, `.cap`, `.fatigue_charged`, `.fatigue_kind`).
+    `ListFeelingsAction` (key `list_feelings`; `feel` alone) reads "No feeling declared.", or "You feel
+    <words>." (joined with `iter_to_str`, Oxford comma) followed by one line for each feeling with depth,
+    "<Word>: depth <n>/<cap>. <her reason>". `ClearMoodAction` (key `clear_mood`; `feel clear`) calls
+    `clear_free_feelings` and reads "Feelings with no depth have been removed."; feelings with depth stay. The pose is the
+    other door: `mood_id`, `mood_reason` and `mood_depth` ride on `PoseAction` (the websocket pose) and
+    on `POST /api/interactions/submit-pose/` (`MoodFieldsMixin`, `PoseSubmitSerializer`).
+    `pending_mood_from(sheet, params)` checks the three before anything posts and `record_pending_mood`
+    calls `declare_mood` once the pose is down, on first acceptance only (a retried `client_request_id`
+    is not checked or declared again).
+  - **Two requests at once cannot both pass the cap.** `declare_mood` takes a row lock on her sheet (a
+    `select_for_update` by key, so the shared in-memory sheet stays the one in use) before it reads the
+    depth she carries.
+  - **The cap is the condition's `max_stacks`, one stack per level.** The depth she carries is the
+    active instance's `severity`; each level is one `apply_condition(..., severity=carried + 1,
+    apply_build_rate=False)`, so stacks and severity stay in step. `added = min(depth, max_stacks -
+    carried)`. A level that does not land (prevented, resisted, or not raising the severity) ends the
+    run, and only the levels that landed are charged and recorded. `apply_condition` caps the stack
+    count and not the severity, which is why `declare_mood` checks the cap itself. The cap is not a new
+    field.
+  - **The cost is one fatigue charge for each level that landed.** `apply_fatigue(sheet,
+    mood.fatigue_category, KindlingConfig.mood_fatigue_cost, EffortLevel.MEDIUM)` (medium is the level
+    whose multiplier is 1), so any reduction the fatigue pool already gives her applies, and the total is
+    the levels times what `fatigue_cost_for` gives for one level. The word names the kind (mental or
+    social, `MoodOption.fatigue_category`). The game never refuses a declaration because she is tired,
+    and fatigue is not returned when the feeling comes down or ends.
+  - **The refusal line is the engine's, reused.** A typed word that is unknown or inactive reads
+    `NOT_FOUND_TEMPLATE` ("'<typed>' not found.") followed by the active words ("Choices: Angry,
+    Content, and Seething."), since feeling words come from the staff list only and telnet has no
+    other way to read that list (owner rulings 2026-12-21; `DECLARABLE_MOOD` sets
+    `lists_choices`, see `docs/systems/command-syntax.md`). The command's forms run shortest
+    first so the line quotes the word alone when a reason follows it. A depth below 1, a depth above 1 with no reason, a
+    reason or depth with no word, a word already at its cap and a declaration where no level landed all
+    read `TARGET_UNAVAILABLE_MESSAGE` ("That cannot be done now."), as `InputRefused`; nothing is written
+    or charged. On a pose these are checked first, so a refused one posts nothing (the REST pose answers
+    400 with `detail`). A declaration that fails after the pose posted (the condition did not land) leaves
+    the pose standing: REST answers `mood_line` and `mood_recorded: false`, and `PoseAction` appends the
+    line to its message with `data["mood_recorded"] = False`.
+  - **One depth rule.** The refusal for a depth (below 1, or above 1 with no reason) is one function,
+    `_check_depth`, which `pending_mood_from` (the pose) and `declare_mood` (`feel` and `set_mood`) both
+    call, so every door refuses the same way.
+  - **A feeling with depth comes down by calming** (owner rulings, 2026-12-21; the shape of talking
+    someone down from a berserk rage). Another character's Calm (`RestoreSenseAction`) and her own
+    (`CalmSelfAction`, key `calm_self`, telnet `calm` with no name, the Calm button on her conditions
+    panel) both read the condition's `ConditionStruggleBand` row for the roll's outcome, so staff rows
+    say how many levels each result takes off; see `conditions.md`, "Calm". Fatigue is not returned, the
+    resonance's kindled strength follows the lower severity, and her `MoodDeclaration` rows stay.
+  - **Every feeling ends with the scene.** `finish_scene_full` calls `end_feelings_with_scene(scene,
+    took_part)` after the scene's own condition sweep. It reaches the characters who took part, every
+    played character in the room and every sheet with a `MoodDeclaration` in the scene (`feel` is
+    silent, so a character can carry a feeling without posing), and removes their scene-long
+    conditions a mood word names. Nobody has to calm down for a feeling to end.
+  - **`MoodOption`** (`character_sheets`) gained `condition` (nullable FK to `ConditionTemplate`,
+    `PROTECT`, `related_name="mood_options"`) and `fatigue_category` (blank, or `ActionCategory` mental
+    or social). `clean` refuses: a condition with no fatigue kind; a fatigue kind with no condition; a
+    condition other characters can see (`is_visible_to_others`); and a condition with `max_stacks` above
+    1 whose stack behavior does not raise severity (`INTENSITY` or `BOTH`); and a condition whose
+    `default_duration_type` is not `SCENE` ("This condition does not end with the scene. Pick one that
+    does."). The condition is authored as
+    a hidden, scene-long condition that carries the resonance's `feeling` property. Several words can
+    name one condition (delight, joy and bliss for one resonance).
+  - **`MoodDeclaration` keeps what she wrote** (`models/kindling.py`: `character_sheet` CASCADE, `mood`
+    PROTECT, `reason`, `depth_added`, `scene` SET_NULL, `created_at`; newest first; indexed on sheet and
+    time). `declare_mood` writes one per declaration that landed. The reason is not kept on the condition
+    instance: its `source_description` is 200 characters, and `expire_scene_scoped_conditions` deletes the
+    row when the scene ends, but the game never deletes text a player wrote. Game code never deletes a
+    `MoodDeclaration`; it is a read-only admin page.
+  - **The panel line is her word and her latest reason** (`own_feeling_evidence`, `_feeling_reasons`
+    in `services/kindling.py`). For a feeling condition she carries, when she declared into it
+    (`declarations_into`: a `MoodDeclaration` of hers for a word naming that condition was written at or
+    after the instance began), the line is
+    `"<word>: <the latest reason>"` (an older declaration belongs to a feeling that ended with an earlier
+    scene). Else, for a condition whose giver wrote a note (a GM's), `"<condition name>: <the note>"`
+    (`source_description`). Else `"You carry <condition name>"`, as before. The declarations are read
+    in one query for all her feeling conditions.
+  - **Staff leave Strength and Reason text blank on a "Their own feeling" row.** `_row_contribution`
+    gives a row's `strength` to every piece of evidence whatever the condition's severity, and a row's
+    `reason_text` replaces the reasons the evidence carries. Blank on both, the strength follows the
+    condition's severity through `KindledStrengthTier.min_severity` (depth 1 is the lowest tier, depth 3
+    can reach the third) and the reason is her own. The code does not stop a row that sets them.
+  - **The Feeling row's words** (`mood_choices_for(sheet) -> list[MoodChoice]`; `GET
+    /api/magic/mood-choices/?character_sheet=<id>`, `MoodChoiceViewSet`, one page of up to 100, scoped
+    like the kindled panel: her own sheets, or staff anyone's; another player's character is an empty
+    page). Each active word, in the staff's order, as `{id, name, fatigue_category, level_cost,
+    description, resonance_names, carried, cap}`: `level_cost` is what one level costs this character
+    (`fatigue_cost_for` at medium effort), `resonance_names` the resonances in her aura the word would
+    kindle (its condition carries the resonance's `feeling` property and an active `OWN_FEELING`
+    kindling row names the resonance or its affinity), `carried` the depth she carries and `cap` the
+    most the word can reach. A plain word has a blank kind and a cost and cap of 0. The reads are
+    bounded by the number of fatigue kinds, never the number of words. The web re-reads the words every
+    30 seconds and whenever the kindled panel is marked stale (a scene ends, a room change, a deed), and
+    declaring a feeling also re-reads her vitals (fatigue bars) and her sheet (the Mood row), so the row
+    does not stay locked at the cap after a GM changes the condition or she uses `feel` elsewhere.
+  - **What stays private.** The word, the reason and the depth are read by the server when the pose
+    posts. They are never stored on the `Interaction` and never in a broadcast payload, so another
+    player sees the pose and nothing else. The condition is hidden from others (`clean` refuses
+    otherwise). The kindled panel is unchanged in who reads it (her player, staff and the scene's GM).
+    A study for mood reads `mood_words` and tells the studier every word ("You sense that <name> feels
+    seething and delighted."), never a reason or a depth. Her sheet's `identity.mood` (a list of words)
+    is the owner's and staff's; every other viewer gets an empty list.
+  - **Staff must author** the words (`MoodOption` rows with a hidden scene-long condition and a fatigue
+    kind), the condition's `feeling` property on the resonance, a "Their own feeling" kindling row (blank
+    Strength and Reason text), `KindledStrengthTier.min_severity` for each depth, and
+    `KindlingConfig.mood_fatigue_cost`. For calming, each feeling's condition needs a `break_free_mode`
+    other than NONE, a `break_free_check_type` (Composure), a `ConditionStruggleBand` row for each roll
+    result and a `RemoveConditionOnCheckConfig` row on Calm's enhancement. All magic content is
+    placeholder; nothing is seeded.
 - **The six situations of #5124** (`world/covenants/perks/constants.py`; they also work as vow perk
   situations, see `docs/systems/covenants.md`): `THREAD_ANCHOR_PRESENT` (a person or organization one
   of her live relationship, capstone or organization threads is tied to is present; with
@@ -3305,7 +3500,11 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   the affinity of the resonance being kindled, reaches a charge step with a `kindled_strength`, and
   that strength is what the row kindles at). A vow perk row carries no affinity, so `PLACE_CHARGED`
   never holds there, and the vow admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`). #5347 adds
-  two more, below. With no
+  two more, below. #5614 adds `ROLL_AT_LONG_ODDS` ("A roll at long odds": `threshold_percent` required,
+  `strength` required; kindling only, in `KINDLING_ONLY_SITUATIONS`; its evaluator always returns False
+  because it is read only as a roll lands, by `kindle_long_odds`, and it is in none of the
+  evidence-finder or kind tables). `threshold_percent` is a floor for the aura and health situations and,
+  for a roll at long odds, the chance of success at or under which a roll counts. With no
   `SituationContext.act` a situation answers "does this hold now"; with an act it answers "does
   this act feed it" (a thread anchor wants an attack, defense or technique aimed at the anchor;
   trouble wants an aiding act; a mission theme wants the option taken to carry it; a feeling or a
@@ -3314,7 +3513,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   `YOURSELF` (own feeling), `PEOPLE` (thread anchor, shared feeling, state she caused, someone in
   trouble), `PLACE` (charged place) and `STORY` (every other situation), read from the situation
   (`_SITUATION_KINDS`; there is no column for staff to set). A stored kindling's kind is its
-  `Kindling.source` (`RALLY` or `GM`). The strongest strength of each kind counts, the kinds add, and
+  `Kindling.source` (`RALLY`, `GM` or, since #5614, `MOMENT`). The strongest strength of each kind counts, the kinds add, and
   the sum reads as the highest written tier rank at or below it, so it never passes the strongest
   tier staff wrote. Every reader of `tier` follows: cast power, the worth roll, pull levels, Fury,
   Dig deep, the Rally surge, mark awards, the anima ritual share and the corruption impulses.
@@ -3354,7 +3553,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   someone in trouble share one kind instead of adding as story.
 - **Panel.** `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) lists each
   held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}` plus, since
-  #5308, `waiting_trickle` (what her days piled up there for the next anima ritual); telnet `resonance kindled`. See the "Your resonances" row in the table below.
+  #5308, `waiting_trickle` (what her days piled up there for the next anima ritual); telnet `resonance kindled`. Since #5614 a feeling line reads her own word and reason ("A declared mood kindles", above). See the "Your resonances" row in the table below.
 - **Two ways to use it.** Drawing strength: a kindled payer reads the thread higher (below under the
   pull section); the character gives up no control. Giving in: Fury for any kindled resonance (the
   Fury section above). Dig deep and Rally name a resonance (table below). Emotion and control are
@@ -3573,7 +3772,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   act-scoped situation never enables a give-in. A rollless act (Cover) and an auto-succeeding mission
   approach earn at the lowest successful outcome tier (`lowest_success_outcome`). A Rally or GM
   kindling does not by itself make an act earn or be suggested. A Rally kindles at a strength set by its roll
-  (`RallyKindlingStrength`), and since #3771 it writes its row even when the resonance is already kindled. Deployment notes: migrations 0411 to 0416 (0413 seeds the three
+  (`RallyKindlingStrength`), and since #3771 it writes its row even when the resonance is already kindled.
+  A roll's moment (#5614) kindles by itself and earns nothing. A declared mood (#5614) kindles through its condition and earns nothing. A Reach or a Mark kindles nothing. Deployment notes: migrations 0411 to 0416 (0413 seeds the three
   strength tiers from the old FuryConfig numbers, or its field defaults when there was no row).
 
 ### Fury: surrendering control for intensity (#4738 part B, #4727 decision 5) [BUILT & WIRED]

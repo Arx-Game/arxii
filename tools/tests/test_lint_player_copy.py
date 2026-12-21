@@ -18,6 +18,17 @@ def test_a_comma_in_a_short_msg_line_is_flagged():
     assert rules(source, PY) == [(2, "COMMA_IN_SHORT_LINE")]
 
 
+def test_command_help_is_not_read_by_the_short_line_rules():
+    """Regression for #5628. Help is prose, and the owner approved this opening line."""
+    source = (
+        "class CmdCalm(ArxCommand):\n"
+        '    """Calm another character, or calm yourself."""\n'
+        "\n"
+        '    key = "calm"\n'
+    )
+    assert rules(source, PY) == []
+
+
 def test_a_comma_in_a_long_line_is_not_flagged():
     source = (
         'caller.msg("The warding stone hums under your hand and the door stays shut, '

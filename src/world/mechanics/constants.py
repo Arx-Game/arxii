@@ -572,3 +572,33 @@ class WayOfPerceiving(models.TextChoices):
 
     SEES = "sees", "Sees"
     FOLLOWS_SPEECH = "follows_speech", "Follows speech"
+
+
+# ---------------------------------------------------------------------------
+# Which boxes of a modifier target go with which category (#5622)
+# ---------------------------------------------------------------------------
+
+#: For each category-bound link of a ``ModifierTarget``, the names of the categories whose
+#: targets use it. The admin form shows a link's box when the picked category is one of
+#: these, and always when the box holds a value.
+#:
+#: ``ModifierTarget.clean`` enforces the category for the being, the patron, the botch
+#: immunity scopes and the condition. For the other seven the category is the custom the
+#: field's help text states, and a target of any category may still carry one: the check
+#: seam finds a target by its check type or Aspect whatever its category, and the
+#: ``roll_modifier`` targets that reach one check are the standing example. The form
+#: therefore keeps one link that shows every box.
+MODIFIER_TARGET_LINK_CATEGORIES: dict[str, frozenset[str]] = {
+    "target_trait": frozenset({STAT_CATEGORY_NAME, "language"}),
+    "target_affinity": frozenset({"affinity"}),
+    "target_resonance": frozenset({RESONANCE_CATEGORY_NAME}),
+    "target_capability": frozenset({"capability"}),
+    "target_check_type": frozenset({CHECK_CATEGORY_NAME, "roll_modifier"}),
+    "target_aspect": frozenset({ASPECT_CATEGORY_NAME}),
+    "target_damage_type": frozenset({"resistance"}),
+    "target_being": FAVOR_CATEGORY_NAMES,
+    "targets_patron": FAVOR_CATEGORY_NAMES,
+    "target_check_category": frozenset({BOTCH_IMMUNITY_CATEGORY_NAME}),
+    "target_scope_check_type": frozenset({BOTCH_IMMUNITY_CATEGORY_NAME}),
+    "target_condition": CONDITION_PERCENT_CATEGORY_NAMES,
+}

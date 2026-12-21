@@ -6,7 +6,7 @@ from django.test import TestCase
 from web.admin.checks import (
     _is_large_table,
     check_admin_fk_widgets,
-    check_credited_admin_fieldsets,
+    check_credit_fields_off_admin,
 )
 from world.magic.models import EffectType
 
@@ -112,39 +112,56 @@ class CheckAdminFkWidgetsTest(TestCase):
                 )
 
 
-class CreditedAdminFieldsetsCheckTests(TestCase):
-    """web_admin.E001: fieldsets-declaring credited admins must show the credit fields."""
+class CreditFieldsOffAdminCheckTests(TestCase):
+    """web_admin.E001: no admin page or inline for credited content names a credit field."""
 
     def test_live_registry_is_clean(self) -> None:
-        # Permanently guards the ItemTemplateAdmin fix and the 7 admins that
-        # already carry CREDIT_FIELDSET.
-        self.assertEqual(check_credited_admin_fieldsets(None), [])
+        self.assertEqual(check_credit_fields_off_admin(None), [])
 
-    def _with_registered_fieldsets(self, fieldsets):
+    def _with_registered(self, **options):
         bad = admin.ModelAdmin(EffectType, admin.site)
-        bad.fieldsets = fieldsets
+        for name, value in options.items():
+            setattr(bad, name, value)
         original = admin.site._registry[EffectType]
         admin.site._registry[EffectType] = bad
         try:
-            return check_credited_admin_fieldsets(None)
+            return check_credit_fields_off_admin(None)
         finally:
             admin.site._registry[EffectType] = original
 
-    def test_missing_credit_fields_is_an_error(self) -> None:
-        errors = self._with_registered_fieldsets([(None, {"fields": ["name", "description"]})])
+    def test_a_fieldset_that_names_a_credit_field_is_an_error(self) -> None:
+        errors = self._with_registered(
+            fieldsets=[(None, {"fields": ["name"]}), ("Credit", {"fields": ["written_by"]})]
+        )
 
         self.assertEqual([e.id for e in errors], ["web_admin.E001"])
-        self.assertIn("reviewed_on", errors[0].msg)
+        self.assertIn("written_by", errors[0].msg)
 
-    def test_nested_tuple_layout_cannot_evade_the_check(self) -> None:
-        errors = self._with_registered_fieldsets(
-            [
-                (None, {"fields": ["name"]}),
-                (
-                    "Credit",
-                    {"fields": [("written_by", "written_on"), ("reviewed_by", "reviewed_on")]},
-                ),
-            ]
+    def test_a_nested_tuple_layout_cannot_evade_the_check(self) -> None:
+        errors = self._with_registered(
+            fieldsets=[(None, {"fields": ["name", ("reviewed_by", "reviewed_on")]})]
         )
+
+        self.assertEqual([e.id for e in errors], ["web_admin.E001"])
+        self.assertIn("reviewed_by, reviewed_on", errors[0].msg)
+
+    def test_a_list_column_or_a_read_only_credit_field_is_an_error(self) -> None:
+        for option in ("list_display", "readonly_fields", "fields", "raw_id_fields"):
+            with self.subTest(option=option):
+                errors = self._with_registered(**{option: ["name", "written_by"]})
+                self.assertEqual([e.id for e in errors], ["web_admin.E001"])
+
+    def test_an_inline_that_names_a_credit_field_is_an_error(self) -> None:
+        class CreditedInline(admin.TabularInline):
+            model = EffectType
+            fields = ["name", "written_on"]
+
+        errors = self._with_registered(inlines=[CreditedInline])
+
+        self.assertEqual([e.id for e in errors], ["web_admin.E001"])
+        self.assertIn("CreditedInline", errors[0].msg)
+
+    def test_fieldsets_without_credit_fields_are_clean(self) -> None:
+        errors = self._with_registered(fieldsets=[(None, {"fields": ["name", "description"]})])
 
         self.assertEqual(errors, [])

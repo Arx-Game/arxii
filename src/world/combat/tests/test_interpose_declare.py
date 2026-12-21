@@ -4,26 +4,19 @@ from django.test import TestCase
 import pytest
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services import declare_interpose
+from world.combat.test_helpers import FightSetup
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
-class DeclareInterposeServiceTest(TestCase):
+class DeclareInterposeServiceTest(FightSetup, TestCase):
     """Tests for the declare_interpose service function."""
+
+    fight_options = {"pcs": 2, "opponents": 0}
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet, health=50, max_health=100
-        )
-        CharacterVitals.objects.create(
-            character_sheet=self.ally.character_sheet, health=50, max_health=100
-        )
+        self.participant, self.ally = self.fight.participants
 
     def test_interpose_sets_maneuver_and_ally(self) -> None:
         """declare_interpose creates an action with maneuver=INTERPOSE and is_ready=True."""
@@ -69,11 +62,7 @@ class DeclareInterposeServiceTest(TestCase):
             declare_interpose(self.participant, self.ally)
 
         # Foreign encounter ally
-        other_encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        foreign_ally = CombatParticipantFactory(encounter=other_encounter)
-        CharacterVitals.objects.create(
-            character_sheet=foreign_ally.character_sheet, health=50, max_health=100
-        )
+        foreign_ally = self.new_fight(pcs=1).participant
         with pytest.raises(ValueError, match="active participant in this encounter"):
             declare_interpose(self.participant, foreign_ally)
 

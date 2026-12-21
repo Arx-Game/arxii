@@ -104,15 +104,27 @@ Two doors into the same backlog:
   leaves the list the moment you save it without the word (#4557).
   Your filters survive a credit or review stamp and a page reload (they live
   in the page URL), so a session on one domain never re-picks it.
-- **The stock changelists** (#3020) are the browser's door: every
-  registered credited model's changelist carries a **credit status**
-  column and filter (`?credit=unwritten|written|reviewed`). When you are
-  already in a model doing mechanical work, flip the filter to "Unwritten"
-  and the prose debt is right there. The status cell links into the
-  workbench editor for that row, and every change form has an **Open in
-  Authoring Workbench** button. Credit fields are editable on every
-  credited admin; a system check (`web_admin.E001`) fails any admin whose
-  explicit fieldsets would hide them.
+- **The stock admin pages** credit rows for you (#5596). No add form, change
+  form, inline row or list page shows a credit field. A row you add is written
+  and reviewed by you, dated today, and the first change you save to a row
+  nobody has written credits it to you the same way; a row that already has a
+  writer keeps it. To see who wrote and reviewed a row, open its **History**
+  page: the credit sits above the list of changes, and **Change credit** there
+  opens the four fields for crediting someone else. Each entry in that list
+  also shows what the save changed: every changed field with its value before
+  and after (#5599), for saves made on these pages from then on. To find what still needs
+  writing, use the workbench queue above; the list pages no longer carry a
+  credit status column or filter. Every change form still has an **Open in
+  Authoring Workbench** button.
+- **Rarely used boxes are folded away** on the eleven most used forms (#5622).
+  A block headed **Rarely changed** at the foot of a form opens when you press
+  its heading. A table with **Show N more columns** above it has columns folded
+  away; the button shows them. An empty table is drawn closed. On a modifier
+  target the form shows the boxes the picked category uses, and **Show the
+  boxes other categories use** shows the rest. An action template has no
+  Pipeline box: saving it with a gate makes it gated, and without one single.
+  The list of boxes is under "Rarely used boxes are folded away" in
+  `src/web/admin/REFERENCE.md`.
 
 ## Editing, crediting, reviewing
 

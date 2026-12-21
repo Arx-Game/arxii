@@ -211,7 +211,7 @@ obligation, tradition codex, aura and Glimpse, aura recompute and affinity nudge
 and fatigue pools, resonance codex (#5123: the aura row, then the settled
 shares and the seeded starting resonance, `_seed_resonances`). It makes no anima ritual
 (#5394): no `Ritual`, `RitualCheckConfig` or ritual knowledge row is written, and the
-character defines her ritual after creation (#5210). `MagicPicks` carries no `anima_stat`,
+character creates her ritual after creation, from the sheet's Magic tab (#5210). `MagicPicks` carries no `anima_stat`,
 `anima_skill` or `ritual_name` any more. `finalize_magic_data` builds the picks
 from the draft and passes its draft-only steps as `MagicHooks`; staff edit mode calls
 `validate_staff_magic` (the stage's structural rules, without costs) first, and Grant magic
@@ -381,6 +381,52 @@ features". `finalize_gm_character` makes neither a true form nor markings, so it
 row on a trait and skips a row on a marking with a warning. The waiting sheet shows the same block and the same bonuses
 (`sheet_preview._appearance`, `_striking_flats`). No distinction stands for a quality: the
 per-feature picks of #3739 and the ten free points of #5241 are removed.
+
+**Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611).** A color
+feature's pick is still the option id in `draft_data["form_traits"]`, and pressing a
+swatch is still enough. The Customize panel adds a `DraftColoring` row for the feature:
+the exact shade of the pick (`color_hex`, `shade`), the player's `description` of a color
+the species does not normally have, a `pattern` and the second color's own four columns.
+One row per draft and feature (`draftcoloring_one_per_feature`); `option` repeats the
+pick, so a pick that has since moved is told apart from one that has not. A check
+constraint keeps the second color's columns empty on a row with no pattern.
+
+The page does no color work. Each change in the panel POSTs the feature's whole coloring
+to `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`, the requester's
+own draft, no pagination): `{trait, base: {option, shade} | {color_hex}, pattern,
+second, description}`. `coloring.set_draft_coloring` names each color through
+`forms.services.coloring` against the colors the draft is allowed
+(`coloring.legal_color_ids`, the species list plus the parents', #5605), moves the pick
+to the option the color was named for, and answers with the row as the page draws it
+(`ShownColor`: the option, its name and shade, the exact color, whether it is Uncanny and
+came off the wheel, the five shades to offer, and the feature's words). A color the
+character may not have is a 400 with `{"color": ["Your character cannot have that
+color."]}` and changes nothing. A description is kept only for an Uncanny color and is
+cleared when the color moves to another band; it is stored as one line, with no line
+break and no `|`. A pick that moves resets the shade and keeps the pattern and the second
+color, unless it moves to the composite option, which is no single color: the pattern is
+then cleared. Both colors of a pattern must be single colors, so a pattern asked for on
+a base of "Multihued" is refused; the page starts such a feature from the first listed
+color. The pick and the row are written in one transaction that locks the draft, so two
+saves of one draft take their turn.
+
+`GET /api/character-creation/form-options/<species_id>/` tells the page what to draw:
+each color option carries its five `shades` (each with the `label` of its button) and
+`uncanny`, and each trait carries `eye`, `describe_hint`, `describe_max_length`,
+`plain_pattern` and the `patterns` this draft may use, each with the
+place its base and second color take. The draft API carries `colorings`.
+
+`coloring.reconcile_colorings(draft)` runs on every draft save beside the cleanup of
+colors the draft is no longer allowed: it clears a shade worked out for another pick, a
+second color or pattern the draft may no longer have, and a row whose feature has no
+pick. The Appearance validator (`coloring.coloring_errors`) says when the draft
+holds a second color or pattern it may not have (one line, `SECOND_COLOR_GONE_LINE`, which
+names no feature), and asks for the feature again ("Pick hair color:")
+when the pick is the Uncanny option with no exact color: that option stands for no color,
+so the page draws no swatch for it and reaches it only through the color wheel. At finalize `coloring.trait_colorings(draft)` turns the rows into
+`forms.types.TraitColoring` and `sheet_writers.set_true_form_values` writes them as the
+character's natural coloring; see [forms.md](forms.md), "Natural coloring". The waiting
+sheet reads the same words and colors (`coloring.coloring_look`).
 
 **Which stances a state opens (#4457, ADR-4457-A).** The Tradition Step
 offers are the schooling stances. `_opener_satisfied` opens an offer when its `schooling_line.rank`
@@ -1074,8 +1120,8 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   `tie_creation_facets`. Finalize still seeds the new character's Motif with the lead
   resonance (`seed_motif_from_gift_resonance`) and ties no facets, and
   `creation_personalization_options` offers no perk that has a `required_facet`. A player
-  writes the motif and ties facets on the sheet's Magic tab; what leads a new character
-  there is #5210.
+  writes the motif and ties facets on the sheet's Magic tab. Nothing leads a new character
+  there yet (#5210 left the motif out by ruling).
 
 ### Application Workflow (Player)
 - `POST /api/character-creation/drafts/{id}/submit/` - Submit for review

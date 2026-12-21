@@ -102,7 +102,7 @@ class CharacterSerializer(serializers.ModelSerializer):
         if species:
             species_data = {
                 "id": species.id,
-                "name": species.name,
+                "name": item_data.species_name,
                 "description": species.description,
             }
             # Include parent info if this is a subspecies

@@ -54,6 +54,9 @@ _BARRIER_CHECK_TYPE_NAME: str = "Athletics"
 #: The property the wall's prop holds; its value is the wall's toughness level.
 BARRIER_DURABILITY_PROPERTY_NAME: str = "Conjured Barrier"
 
+#: The property category the barrier's and the default durability's properties sit in.
+PHYSICAL_PROPERTY_CATEGORY_NAME: str = "Physical"
+
 # (property name, property category, capability, application, approach, fiction)
 _BARRIER_APPROACHES: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
@@ -90,14 +93,14 @@ def _ensure_destroy_on_success(template: ChallengeTemplate) -> None:
 
 
 #: The toughness level a sample "Unreinforced Thing" gets (a placeholder; staff set the real one).
-_DEFAULT_DURABILITY_SAMPLE_LEVEL: int = 1
+DEFAULT_DURABILITY_SAMPLE_LEVEL: int = 1
 
 
 def ensure_default_durability_content() -> None:
     """Idempotently seed the default durability (#5350): the property whose durability row is
     how tough a thing with none of its own is, so nothing is unbreakable. The level is a
     placeholder that staff set; an authored row is left as it is."""
-    physical = authored_or_sample(PropertyCategory, {}, name="Physical")
+    physical = authored_or_sample(PropertyCategory, {}, name=PHYSICAL_PROPERTY_CATEGORY_NAME)
     if physical is None:
         return
     prop = authored_or_sample(
@@ -107,7 +110,7 @@ def ensure_default_durability_content() -> None:
         return
     authored_or_sample(
         PropertyDurability,
-        {"default_level": _DEFAULT_DURABILITY_SAMPLE_LEVEL},
+        {"default_level": DEFAULT_DURABILITY_SAMPLE_LEVEL},
         property=prop,
     )
 
@@ -176,7 +179,7 @@ def ensure_conjured_barrier_content() -> None:
             challenge_template=template,
             application=application,
         )
-    physical = authored_or_sample(PropertyCategory, {}, name="Physical")
+    physical = authored_or_sample(PropertyCategory, {}, name=PHYSICAL_PROPERTY_CATEGORY_NAME)
     if physical is None:
         return
     durable = authored_or_sample(

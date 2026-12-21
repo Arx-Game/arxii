@@ -10,6 +10,12 @@ from django.db.models import Q
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.character_creation.coloring import (
+    ColorRequest,
+    row_words,
+    set_draft_coloring,
+    shown_color,
+)
 from world.character_creation.constants import (
     AGE_MAX_ETERNAL_YOUTH,
     ALTER_EGO_KEY,
@@ -63,6 +69,7 @@ from world.character_creation.models import (
     DistinctionOffer,
     DraftApplication,
     DraftApplicationComment,
+    DraftColoring,
     DraftMarking,
     DraftStrikingFeature,
     OriginTemplate,
@@ -94,9 +101,16 @@ from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Prono
 from world.classes.models import Path, PathStage
 from world.covenants.models import CombatStyle
 from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
-from world.forms.models import Build, FormTrait, HeightBand
+from world.forms.constants import (
+    COLOR_DESCRIPTION_MAX_LENGTH,
+    HEX_COLOR_PATTERN,
+    ColorPattern,
+    ColorShade,
+)
+from world.forms.models import Build, FormTrait, FormTraitOption, HeightBand
 from world.forms.serializers import BuildSerializer, HeightBandSerializer
 from world.forms.services import get_cg_form_options
+from world.forms.services.coloring import ColorNotAllowedError
 from world.forms.services.striking import quality_targets
 from world.game_clock.constants import IC_MONTH_NAMES
 from world.game_clock.services import get_ic_now
@@ -126,6 +140,7 @@ from world.societies.houses.models import (
 )
 from world.societies.houses.types import ClaimKinDraft, ClaimLandDraft, ClaimObservanceDraft
 from world.societies.models import Organization, Vacancy
+from world.species.layers import has_eternal_youth, layered_display_name
 from world.species.models import Language, Species
 from world.worship.models import WorshippedBeing
 from world.worship.serializers import WorshippedBeingRefSerializer
@@ -236,6 +251,7 @@ class BeginningsSerializer(serializers.ModelSerializer):
     """Serializer for Beginnings options."""
 
     allowed_species_ids = serializers.SerializerMethodField()
+    allowed_base_species_ids = serializers.SerializerMethodField()
     heritage = HeritageAnchorSerializer(read_only=True, allow_null=True)
     art_image = serializers.SerializerMethodField()
     codex_entry_ids = serializers.SerializerMethodField()
@@ -250,6 +266,10 @@ class BeginningsSerializer(serializers.ModelSerializer):
         the leaf species it fetches with has_parent=true.
         """
         return list(obj.get_available_species().values_list("id", flat=True))
+
+    def get_allowed_base_species_ids(self, obj: Beginnings) -> list[int]:
+        """Life Before Undeath choices for a layered species on this path (#5612)."""
+        return list(obj.get_allowed_base_species().values_list("id", flat=True))
 
     class Meta:
         model = Beginnings
@@ -266,6 +286,7 @@ class BeginningsSerializer(serializers.ModelSerializer):
             "no_glimpse_memory",
             "art_image",
             "allowed_species_ids",
+            "allowed_base_species_ids",
             "grants_species_languages",
             "cg_point_cost",
             "codex_entry_ids",
@@ -351,6 +372,8 @@ class SpeciesSerializer(serializers.ModelSerializer):
             "stat_bonuses",
             "codex_entry_id",
             "eternal_youth",
+            "is_layered",
+            "base_from_parent",
         ]
 
     def get_stat_bonuses(self, obj: Species) -> dict[str, int]:
@@ -1441,7 +1464,9 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
     def _check_trait(draft: CharacterDraft, trait: FormTrait) -> None:
         """A trait the draft's species offers, with an option chosen for it."""
         species = draft.selected_species
-        offered = get_cg_form_options(species) if species is not None else {}
+        offered = (
+            get_cg_form_options(species, draft.layered_base_species) if species is not None else {}
+        )
         if trait not in offered:
             raise serializers.ValidationError(
                 {"trait": "Your character's species does not have that feature."}
@@ -1450,6 +1475,118 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"trait": f"Pick a {trait.display_name.lower()} before making it striking."}
             )
+
+
+class ColorRequestSerializer(serializers.Serializer):
+    """One color as the Customize panel asks for it (#5611).
+
+    A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+    wheel, which the server names and stores under the option it belongs to.
+    """
+
+    option = serializers.PrimaryKeyRelatedField(
+        queryset=FormTraitOption.objects.all(), required=False, allow_null=True
+    )
+    shade = serializers.ChoiceField(choices=ColorShade.choices, required=False, allow_blank=True)
+    color_hex = serializers.RegexField(HEX_COLOR_PATTERN, required=False, allow_blank=True)
+    description = serializers.CharField(
+        required=False, allow_blank=True, max_length=COLOR_DESCRIPTION_MAX_LENGTH
+    )
+
+
+class ShadeSwatchSerializer(serializers.Serializer):
+    """One of a color's five shades. A blank ``shade`` is the color as it is."""
+
+    shade = serializers.CharField(allow_blank=True)
+    label = serializers.CharField()
+    color_hex = serializers.CharField()
+
+
+class ShownColorSerializer(serializers.Serializer):
+    """A ``world.character_creation.coloring.ShownColor`` (#5611)."""
+
+    option = serializers.IntegerField()
+    name = serializers.CharField()
+    shade = serializers.CharField(allow_blank=True)
+    color_hex = serializers.CharField(allow_blank=True)
+    description = serializers.CharField(allow_blank=True)
+    uncanny = serializers.BooleanField()
+    custom = serializers.BooleanField()
+    words = serializers.CharField()
+    shades = ShadeSwatchSerializer(many=True)
+
+
+class DraftColoringSerializer(serializers.ModelSerializer):
+    """How a draft customizes one color feature (#5611).
+
+    A write names the feature and sends the whole coloring: the base color, the pattern
+    and, with a pattern, the second color. It replaces what the feature held. The
+    answer is the coloring as stored, with each color's name and the words the feature
+    reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+    ``base_color.option`` is the pick the write left there.
+
+    A write needs ``context["draft"]``, the requester's draft: the view passes it.
+    """
+
+    trait_name = serializers.CharField(source="trait.name", read_only=True)
+    pattern = serializers.ChoiceField(
+        choices=ColorPattern.choices, required=False, allow_blank=True
+    )
+    base = ColorRequestSerializer(write_only=True)
+    second = ColorRequestSerializer(write_only=True, required=False, allow_null=True)
+    base_color = serializers.SerializerMethodField()
+    second_color = serializers.SerializerMethodField()
+    words = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DraftColoring
+        fields = [
+            "id",
+            "trait",
+            "trait_name",
+            "pattern",
+            "base",
+            "second",
+            "base_color",
+            "second_color",
+            "words",
+        ]
+
+    @extend_schema_field(ShownColorSerializer)
+    def get_base_color(self, obj: DraftColoring) -> dict[str, Any]:
+        shown = shown_color(obj.trait, obj.option, obj.color_hex, obj.shade, obj.description)
+        return ShownColorSerializer(shown).data
+
+    @extend_schema_field(ShownColorSerializer(allow_null=True))
+    def get_second_color(self, obj: DraftColoring) -> dict[str, Any] | None:
+        if not obj.pattern or obj.second_option is None:
+            return None
+        shown = shown_color(
+            obj.trait,
+            obj.second_option,
+            obj.second_color_hex,
+            obj.second_shade,
+            obj.second_description,
+        )
+        return ShownColorSerializer(shown).data
+
+    def get_words(self, obj: DraftColoring) -> str:
+        return row_words(obj)
+
+    def create(self, validated_data: dict[str, Any]) -> DraftColoring:
+        """Set the feature's coloring; a color the draft may not have is refused."""
+        draft: CharacterDraft = self.context["draft"]
+        second_data = validated_data.get("second")
+        try:
+            return set_draft_coloring(
+                draft,
+                validated_data["trait"],
+                base=ColorRequest(**validated_data["base"]),
+                pattern=validated_data.get("pattern", ""),
+                second=ColorRequest(**second_data) if second_data else None,
+            )
+        except ColorNotAllowedError as error:
+            raise serializers.ValidationError({"color": [error.user_message]}) from error
 
 
 class OfferEffectTermSerializer(serializers.Serializer):
@@ -1577,6 +1714,16 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
+    # Life Before Undeath (#5612): the species a vampire was. Read back as the base
+    # the draft carries, so a dhampir shows the base read from their parent.
+    selected_base_species = serializers.SerializerMethodField()
+    selected_base_species_id = serializers.PrimaryKeyRelatedField(
+        queryset=Species.objects.filter(is_layered=False),
+        source="selected_base_species",
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     selected_gender = GenderSerializer(read_only=True)
     selected_gender_id = serializers.PrimaryKeyRelatedField(
         queryset=Gender.objects.filter(is_cg_selectable=True),
@@ -1664,6 +1811,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
+    # A vampire other parent's Life Before Undeath (#5612).
+    second_parent_base_species = serializers.PrimaryKeyRelatedField(read_only=True)
+    second_parent_base_species_id = serializers.PrimaryKeyRelatedField(
+        queryset=Species.objects.filter(is_layered=False),
+        source="second_parent_base_species",
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     # Appearance fields
     height_band = HeightBandSerializer(read_only=True)
     # Any band resolves here; ``validate`` refuses one the draft is not offered (#5315).
@@ -1726,6 +1882,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     # offer (one whose modifier target is missing is left out).
     striking_features = serializers.SerializerMethodField()
     striking_qualities = serializers.SerializerMethodField()
+    # The draft's customized colors (#5611), one row per feature opened in Customize.
+    colorings = serializers.SerializerMethodField()
     stat_bonuses = serializers.SerializerMethodField()
     stage_completion = serializers.SerializerMethodField()
     stage_errors = serializers.SerializerMethodField()
@@ -1790,6 +1948,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "selected_beginnings_id",
             "selected_species",
             "selected_species_id",
+            "selected_base_species",
+            "selected_base_species_id",
             "selected_gender",
             "selected_gender_id",
             "age",
@@ -1811,6 +1971,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "defer_parents",
             "second_parent_species",
             "second_parent_species_id",
+            "second_parent_base_species",
+            "second_parent_base_species_id",
             "height_band",
             "height_band_id",
             "height_bands",
@@ -1833,6 +1995,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "cg_points_remaining",
             "striking_features",
             "striking_qualities",
+            "colorings",
             "stat_bonuses",
             "stage_completion",
             "stage_errors",
@@ -1881,6 +2044,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "cg_points_remaining",
             "striking_features",
             "striking_qualities",
+            "colorings",
             "stat_bonuses",
             "stage_completion",
             "stage_errors",
@@ -2012,6 +2176,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """The draft's striking features, oldest first (#5283)."""
         return DraftStrikingFeatureSerializer(obj.striking_feature_rows(), many=True).data
 
+    @extend_schema_field(DraftColoringSerializer(many=True))
+    def get_colorings(self, obj: CharacterDraft) -> list[dict[str, Any]]:
+        """The draft's customized colors (#5611)."""
+        return DraftColoringSerializer(obj.coloring_rows(), many=True).data
+
     @extend_schema_field(StrikingQualityOptionSerializer(many=True))
     def get_striking_qualities(self, _obj: CharacterDraft) -> list[dict[str, str]]:
         """The qualities a striking feature can have here, in the page's order (#5283)."""
@@ -2057,14 +2226,24 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     def get_age_min(self, obj: CharacterDraft) -> int:
         # The general floor, raised by the career points the draft has spent (#5202).
-        general = age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
+        general = age_bounds(
+            obj.selected_species,
+            obj.selected_beginnings,
+            get_ic_now(),
+            obj.layered_base_species,
+        ).minimum
         return max(general, career_minimum_age(obj))
 
     def get_career_points_unspent(self, obj: CharacterDraft) -> int:
         return career_points_unspent(obj)
 
     def get_age_max(self, obj: CharacterDraft) -> int:
-        return age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).maximum
+        return age_bounds(
+            obj.selected_species,
+            obj.selected_beginnings,
+            get_ic_now(),
+            obj.layered_base_species,
+        ).maximum
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_ic_month_names(self, _obj: CharacterDraft) -> list[str]:
@@ -2220,6 +2399,22 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
         return value
 
+    def get_selected_base_species(self, obj: CharacterDraft) -> dict | None:
+        """The base species the draft carries (#5612), or None."""
+        base = obj.layered_base_species
+        return SpeciesSerializer(base).data if base is not None else None
+
+    def validate_selected_base_species_id(self, value):
+        """Life Before Undeath must be one the beginning allows (#5612)."""
+        if value is None:
+            return value
+        beginnings = self._requested_or_current(Beginnings, "selected_beginnings")
+        if beginnings is not None and value not in beginnings.get_allowed_base_species():
+            # PLACEHOLDER: Apostate rewrite
+            msg = "This life is not open to the selected beginning."
+            raise serializers.ValidationError(msg)
+        return value
+
     def validate_selected_species(self, value):
         """Ensure species is valid for selected beginnings."""
         if value is None:
@@ -2258,6 +2453,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
+    def _requested_or_current(self, model, field: str, *, current: str | None = None):
+        """The row this request names for ``<field>_id``, else the draft's own.
+
+        ``current`` names the draft attribute to fall back on when it is not ``field``.
+        """
+        requested_id = self.initial_data.get(f"{field}_id")
+        if requested_id:
+            return model.objects.filter(id=requested_id).first()
+        if self.instance:
+            return getattr(self.instance, current or field)
+        return None
+
     def validate_age(self, value):
         """Validate age against ``age_bounds`` for the draft's species and heritage (#3663).
 
@@ -2268,19 +2475,13 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         if value is None:
             return value
 
-        species = None
-        species_id = self.initial_data.get("selected_species_id")
-        if species_id:
-            species = Species.objects.filter(id=species_id).first()
-        elif self.instance:
-            species = self.instance.selected_species
-        beginnings = None
-        beginnings_id = self.initial_data.get("selected_beginnings_id")
-        if beginnings_id:
-            beginnings = Beginnings.objects.filter(id=beginnings_id).first()
-        elif self.instance:
-            beginnings = self.instance.selected_beginnings
-        bounds = age_bounds(species, beginnings, get_ic_now())
+        species = self._requested_or_current(Species, "selected_species")
+        beginnings = self._requested_or_current(Beginnings, "selected_beginnings")
+        # A dhampir's base is read from the parent, so the instance's carried base.
+        base_species = self._requested_or_current(
+            Species, "selected_base_species", current="layered_base_species"
+        )
+        bounds = age_bounds(species, beginnings, get_ic_now(), base_species)
 
         if value < AGE_MIN or value > AGE_MAX:
             msg = f"Age must be between {AGE_MIN} and {AGE_MAX} years."
@@ -2292,7 +2493,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         # the heritage's first appearance (the only other thing that tightens it).
         if (
             species is not None
-            and species.eternal_youth
+            and has_eternal_youth(species, base_species)
             and bounds.maximum == AGE_MAX_ETERNAL_YOUTH
         ):
             msg = (
@@ -3247,7 +3448,11 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "first_name": draft.draft_data.get("first_name", ""),
             "description": draft.draft_data.get("description", ""),
             "background": draft.draft_data.get("background", ""),
-            "species": draft.selected_species.name if draft.selected_species else None,
+            "species": (
+                layered_display_name(draft.selected_species, draft.layered_base_species)
+                if draft.selected_species
+                else None
+            ),
             "area": draft.selected_area.name if draft.selected_area else None,
             "beginnings": draft.selected_beginnings.name if draft.selected_beginnings else None,
             "family": draft.family.name if draft.family else None,

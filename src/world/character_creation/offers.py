@@ -239,7 +239,12 @@ def draft_max_age(draft: CharacterDraft) -> int:
     from world.character_creation.services import age_bounds  # noqa: PLC0415
     from world.game_clock.services import get_ic_now  # noqa: PLC0415
 
-    return age_bounds(draft.selected_species, draft.selected_beginnings, get_ic_now()).maximum
+    return age_bounds(
+        draft.selected_species,
+        draft.selected_beginnings,
+        get_ic_now(),
+        draft.layered_base_species,
+    ).maximum
 
 
 def career_points_spent(draft: CharacterDraft) -> int:
@@ -833,7 +838,7 @@ def _innate_ids(draft: CharacterDraft) -> set[int]:
         return set()
     from world.species.services import species_innate_distinction_ids  # noqa: PLC0415
 
-    return set(species_innate_distinction_ids(draft.selected_species))
+    return set(species_innate_distinction_ids(draft.selected_species, draft.layered_base_species))
 
 
 def visible_offers(draft: CharacterDraft) -> dict[int, DistinctionOffer]:
@@ -1415,6 +1420,39 @@ def _apply_bundled(
     return changed
 
 
+def drop_unavailable_form_picks(draft: CharacterDraft) -> None:
+    """Clear each color pick the draft is no longer allowed, back to unselected (#5605).
+
+    Called after every draft save. A change of species or parents can take away a
+    color the player picked: the parent who had it is gone, or the new species does
+    not offer it. The pick is removed from ``draft_data["form_traits"]`` so the
+    player picks again; a required trait then asks for a value, and a striking
+    feature on the trait asks for one too. ``allowed_trait_options`` is the rule,
+    the same one the page and the draft check read.
+    """
+    from world.character_creation.validators import get_draft_parent_lines  # noqa: PLC0415
+    from world.roster.services.heredity import allowed_trait_options  # noqa: PLC0415
+
+    picks = draft.draft_data.get("form_traits") or {}
+    species = draft.selected_species
+    if not picks or species is None:
+        return
+    allowed = allowed_trait_options(
+        species, get_draft_parent_lines(draft), draft.layered_base_species
+    )
+    legal = allowed.legal_option_ids()
+    trait_ids = {trait.name: trait.pk for trait in allowed.own}
+    trait_ids.update((entry.trait.name, entry.trait.pk) for entry in allowed.inherited)
+    kept = {
+        name: option_id
+        for name, option_id in picks.items()
+        if name in trait_ids and option_id in legal.get(trait_ids[name], set())
+    }
+    if kept != picks:
+        draft.draft_data["form_traits"] = kept
+        draft.save(update_fields=["draft_data"])
+
+
 def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     """Delete the draft's striking features on traits its species does not offer (#5283).
 
@@ -1430,7 +1468,11 @@ def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     if not trait_ids:
         return
     species = draft.selected_species
-    offered = {trait.pk for trait in get_cg_form_options(species)} if species else set()
+    offered = (
+        {trait.pk for trait in get_cg_form_options(species, draft.layered_base_species)}
+        if species
+        else set()
+    )
     stale = trait_ids - offered
     if stale:
         draft.striking_features.filter(trait_id__in=stale).delete()

@@ -814,9 +814,9 @@ class PlayableCombatScenario:
 class PlayableCombatScenarioFactory:
     """Compose a complete combat scenario in one call.
 
-    Wires a Scene + CombatEncounter (in DECLARING status) + 2 PC
-    CombatParticipants (with character sheets, vitals, anima, a clash-capable
-    technique) + 1 NPC CombatOpponent + an active Clash on a threat-entry.
+    Starts from ``world.combat.test_helpers.make_fight`` (a declaring encounter and 2 PCs
+    with vitals and anima), then gives each PC a clash-capable technique and adds 1 NPC
+    CombatOpponent and an active Clash on a threat-entry.
 
     Used by:
       - The full UI round-trip integration test as a setUp.
@@ -835,49 +835,33 @@ class PlayableCombatScenarioFactory:
         npc_name: str = "Practice Dummy",
         round_number: int = 1,
     ) -> PlayableCombatScenario:
-        from world.character_sheets.factories import CharacterSheetFactory
+        from world.combat.test_helpers import make_fight
         from world.magic.factories import (
-            CharacterAnimaFactory,
             CharacterResonanceFactory,
             CharacterTechniqueFactory,
             ResonanceFactory,
             TechniqueFactory,
             ThreadFactory,
         )
-        from world.scenes.constants import RoundStatus
-        from world.scenes.factories import SceneFactory
-        from world.vitals.models import CharacterVitals
 
         # Singletons (idempotent via django_get_or_create).
         ClashConfigFactory()
         StrainConfigFactory()
 
-        # Scene + encounter.
-        scene = SceneFactory()
-        encounter = CombatEncounterFactory(
-            scene=scene,
-            status=RoundStatus.DECLARING,
-            round_number=round_number,
+        fight = make_fight(
+            pcs=num_pcs, opponents=0, round_number=round_number, pc_health=50, pc_anima=10
         )
+        encounter = fight.encounter
+        scene = encounter.scene
+        participants = fight.participants
 
-        # PCs.
-        participants: list[CombatParticipant] = []
+        # Each PC can clash: a resonance, a clash-capable technique and a thread.
         resonance = ResonanceFactory()
-        for _ in range(num_pcs):
-            sheet = CharacterSheetFactory()
-            CharacterVitals.objects.create(
-                character_sheet=sheet,
-                health=50,
-                max_health=50,
-                base_max_health=50,
-            )
-            CharacterAnimaFactory(character=sheet, current=10, maximum=10)
+        for sheet in fight.sheets:
             CharacterResonanceFactory(character_sheet=sheet, resonance=resonance, balance=10)
             technique = TechniqueFactory(clash_capable=True)
             CharacterTechniqueFactory(character=sheet, technique=technique)
             ThreadFactory(owner=sheet, resonance=resonance)
-            participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-            participants.append(participant)
 
         # NPC opponent.
         threat_pool = ThreatPoolFactory()
@@ -997,13 +981,12 @@ class BossFightScenarioFactory:
         (a room is made when it is left out).
         """
         from actions.factories import ActionTemplateFactory
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.checks.factories import CheckTypeFactory
         from world.combat.constants import ComboLearningMethod
+        from world.combat.test_helpers import make_fight
         from world.conditions.factories import ConditionTemplateFactory
         from world.fatigue.models import FatiguePool
         from world.magic.factories import (
-            CharacterAnimaFactory,
             CharacterTechniqueFactory,
             EffectTypeFactory,
             GiftFactory,
@@ -1011,19 +994,18 @@ class BossFightScenarioFactory:
         )
         from world.mechanics.factories import CharacterEngagementFactory
         from world.scenes.constants import RoundStatus
-        from world.scenes.factories import SceneFactory
-        from world.vitals.models import CharacterVitals
 
-        if sheets is not None:
-            num_pcs = len(sheets)
         room_kwargs = {} if room is None else {"room": room}
-        scene = SceneFactory(**room_kwargs)
-        encounter = CombatEncounterFactory(
-            scene=scene,
+        fight = make_fight(
+            pcs=num_pcs if sheets is None else sheets,
+            opponents=0,
             status=encounter_status or RoundStatus.DECLARING,
             round_number=round_number,
+            pc_anima=50,
             **room_kwargs,
         )
+        encounter = fight.encounter
+        scene = encounter.scene
 
         # --- Threat pool: a flat-damage entry (defense_check_type set so the
         # enrage damage_multiplier applies — see resolve_npc_attack) and a
@@ -1107,15 +1089,9 @@ class BossFightScenarioFactory:
 
         # --- PCs: one technique each of a distinct EffectType. ---
         gift = GiftFactory()
-        participants: list[CombatParticipant] = []
+        participants = fight.participants
         techniques: list[object] = []
-        for i in range(num_pcs):
-            sheet = sheets[i] if sheets is not None else CharacterSheetFactory()
-            CharacterVitals.objects.get_or_create(
-                character_sheet=sheet,
-                defaults={"health": 100, "max_health": 100, "base_max_health": 100},
-            )
-            CharacterAnimaFactory(character=sheet, current=50, maximum=50)
+        for i, sheet in enumerate(fight.sheets):
             FatiguePool.objects.get_or_create(character_sheet=sheet)
             CharacterEngagementFactory(character=sheet)
             effect_type = EffectTypeFactory(name=f"Boss Fight Effect {i}", base_power=10)
@@ -1125,8 +1101,6 @@ class BossFightScenarioFactory:
                 action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
             )
             CharacterTechniqueFactory(character=sheet, technique=technique)
-            participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-            participants.append(participant)
             techniques.append(technique)
 
         # --- Learned combo between PCs 1-2 (already known — no discovery needed). ---

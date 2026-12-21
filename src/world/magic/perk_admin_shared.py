@@ -25,7 +25,6 @@ from world.admin_utils import OneRowPerFormSet
 from world.checks.constants import ModifierLane
 from world.conditions.inspection import condition_channel_label, inspect_condition_template
 from world.conditions.line_filler import persona_line_problem
-from world.contributors.admin import CREDIT_FIELDSET
 from world.covenants.models import VowSituationalPerk, VowSituationalPerkSituation
 from world.magic.constants import TargetKind
 from world.magic.models.perks import (
@@ -195,7 +194,6 @@ THREAD_PERK_FIELDSETS = (
     WHAT_IT_COSTS,
     WHAT_IT_DOES,
     EXTRAS,
-    CREDIT_FIELDSET,
 )
 VOW_PERK_FIELDSETS = (
     WHAT_IT_IS,
@@ -204,7 +202,6 @@ VOW_PERK_FIELDSETS = (
     WHAT_IT_COSTS,
     WHAT_A_VOW_PERK_DOES,
     VOW_EXTRAS,
-    CREDIT_FIELDSET,
 )
 
 #: Fields the form draws as a large text box, wide enough to write a line in.
@@ -217,10 +214,6 @@ _TEXT_BOXES = (
 
 #: Every perk column staff can edit. Each admin page draws the ones its fieldsets name.
 PERK_FORM_FIELDS = (
-    "written_by",
-    "written_on",
-    "reviewed_by",
-    "reviewed_on",
     "discovery_achievement",
     "name",
     "description",

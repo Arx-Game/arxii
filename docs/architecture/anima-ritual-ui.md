@@ -7,8 +7,8 @@
 >
 > **Superseded in part (#5394, ADR-5394):** flow A below, "Character creation: player authors anima
 > ritual", is no longer built. Character creation asks for no Anima Check and writes no anima ritual.
-> A player defines the ritual after creation, during the onboarding step of #5210, which is not built
-> yet. The ritual's stat and skill are its own roll only: a magic check rolls the Path's stats and skill.
+> A player creates the ritual after creation from the sheet's Magic tab (#5210); the Academy step
+> that will teach it in play is #5603. The ritual's stat and skill are its own roll only: a magic check rolls the Path's stats and skill.
 
 **Date:** 2026-05-07
 **Status:** Approved (design conversation)

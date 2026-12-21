@@ -132,3 +132,14 @@ export function countNoun(count: number, noun: string): string {
 export function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
+
+/**
+ * The draft's species as the sheet names it (#5612): "Human Vampire" for a layered
+ * species with its Life Before Undeath, else the species name.
+ */
+export function draftSpeciesName(draft: CharacterDraft): string | undefined {
+  const species = draft.selected_species;
+  if (!species) return undefined;
+  const base = draft.selected_base_species;
+  return species.is_layered && base ? `${base.name} ${species.name}` : species.name;
+}

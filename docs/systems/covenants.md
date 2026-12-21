@@ -234,6 +234,12 @@ modules import combat/checks contexts at function level, never the reverse):
   an NPC opponent's authored affinity counts. #3771 added `PLACE_CHARGED` (no params), which only a kindling
   row can use: it takes its affinity from the resonance being kindled, so it never holds on a vow
   perk, rung or added effect, and those admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`).
+  #5614 added `ROLL_AT_LONG_ODDS` ("A roll at long odds"; requires `threshold_percent`, and its kindling
+  row requires a `strength`), also kindling only: its evaluator returns False, because the game reads it
+  as each roll lands (`perform_check` calls `kindle_long_odds`, see `magic.md` "Kindled resonances").
+  `threshold_percent` now reads as a floor (1-100) for the aura and health situations and, for this
+  one, the chance of success at or under which a roll counts; before, its help text called it a floor
+  only. `Situation` has 38 values.
   `SITUATION_PARAM_SPECS` (#2623) names, per situation, which of the seven `SituationRequirementMixin`
   columns are ALLOWED and which are REQUIRED — `ATTACKER_AFFINITY` requires `affinity`;
   `ALLY_LOW_HEALTH`/`SURROUNDED`/`TARGET_FAVORABLY_DISPOSED` allow (but don't require) their

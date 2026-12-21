@@ -205,3 +205,78 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* The short page list (#5600). Every page is in the markup; a page not in use is hidden
+   until a search box names it. A block or group with nothing to show is hidden too. */
+#page-list-tools {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+#page-list-tools #page-search {
+    flex: 0 1 22rem;
+}
+
+#page-list.only-in-use tr.page-row:not(.page-in-use),
+#page-list.only-in-use .module:not(:has(tr.page-in-use)),
+#page-list.only-in-use .app-group:not(:has(tr.page-in-use)) {
+    display: none;
+}
+
+/* A search (#5623): the matches are one list right under the search box, above every
+   group, so a match shows whatever group it is in and whether or not that group is
+   folded. */
+#page-matches {
+    margin-bottom: 1rem;
+}
+
+#page-matches table {
+    width: 100%;
+}
+
+#page-matches .page-match-block {
+    color: var(--body-quiet-color, #666);
+    text-align: right;
+    white-space: nowrap;
+}
+
+#nav-sidebar.only-in-use tr.page-row:not(.page-in-use):not(.current-model),
+#nav-sidebar.only-in-use .module:not(:has(tr.page-in-use, tr.current-model)) {
+    display: none;
+}
+
+#nav-sidebar #nav-all-pages {
+    margin: 0;
+    padding: 4px 8px 8px;
+}
+
+/* Change forms (#5622): a table's folded columns, and boxes shown only for their
+   category. The rules that hide a folded column come with its table
+   (admin/edit_inline/tabular_folded.html). */
+.folded-columns .folded-columns-toggle {
+    display: block;
+    margin: 6px 10px;
+    padding: 2px 8px;
+    border: 1px solid var(--border-color, #ccc);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--link-fg, #417690);
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.folded-columns .folded-columns-toggle:hover,
+.folded-columns .folded-columns-toggle:focus-visible {
+    color: var(--link-hover-color, #036);
+    border-color: currentColor;
+}
+
+.form-row.box-not-for-category {
+    display: none;
+}
+
+.form-row.other-boxes {
+    font-size: 0.8125rem;
+}

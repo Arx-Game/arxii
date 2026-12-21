@@ -1376,10 +1376,12 @@ and the Path's skill, where it rolled the chosen stat, the chosen skill and the 
 and the Path of Tomes loses the Arcana aspect bonus the old personal check gave it.
 
 **Left open, each in its own issue:**
-- The anima ritual is defined after creation (#5210, not built). Until then a new character has
-  no ritual, daily regen is her only anima recovery (feeding, for a character with an
-  appetite), and her waiting resonance trickles are not harvested. `provision_player_anima_ritual` stays for that work and has no production caller
-  today.
+- The anima ritual is created after creation. Built (#5210): the owner of a character with no
+  ritual creates it from the sheet's Magic tab, free and once (`define_anima_ritual`,
+  `POST /api/magic/anima-ritual/define/`). Not built: the Academy step that teaches it in
+  play, with a roll that adds a side effect or a bonus and never fails (#5603). Until a
+  character creates hers, daily regen is her only anima recovery (feeding, for a character with
+  an appetite), and her waiting resonance trickles are not harvested.
 - The magic check counts no aspect: "let's not have any of the magic skills sit under these
   aspects yet" (owner, 2026-12-02). How aspects and magic skills meet is part of the subpath
   design (#5384), which also adds a stat at each stage.
@@ -1577,7 +1579,7 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
 
 - **Kindled.** A resonance is kindled when one of its staff-authored `KindlingSituation` rows holds
   (on the resonance, or once on an affinity for all of its resonances), or a Rally or a GM kindled
-  it. Strength is a staff-named `KindledStrengthTier` (Faint, Strong, Blazing to start); players
+  it (since #5614 also a roll at long odds, see the entry at the end of this file). Strength is a staff-named `KindledStrengthTier` (Faint, Strong, Blazing to start); players
   see the word and the reason, never a number. Six new `Situation` members (thread anchor present,
   own feeling, shared feeling, target in a state they caused, someone in trouble, mission theme)
   are shared with vow perks. `Resonance.feeling` and `MissionTheme` feed them.
@@ -1973,3 +1975,81 @@ ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
 - No data migration: existing grant rows are read as cast grants (owner ruling 2026-12-11).
 - Journey: `src/integration_tests/test_casting_a_capability_journeys.py`; properties:
   `src/integration_tests/fuzz/test_technique_capability_properties.py`.
+
+## A roll at long odds kindles its resonance in any scene (#5614, ADR-5614, BUILT 2026-12-20)
+
+The owner named the eight Primal moments on 2026-12-20 (daring, victory, joy, discovery, fury,
+determination, devotion, spectacle) and ruled that a kindling lasts the whole scene. A pose's
+"Reaching for" row only earns, as it did before; it kindles nothing. The game reads one moment by itself,
+a roll at long odds, and her player says the rest with a declared mood (the entry after this one). Built:
+
+- **Before.** A character in a scene with no GM was kindled only by a staff row that held for her.
+- **Now.** The new kindling-only situation `ROLL_AT_LONG_ODDS` ("A roll at long odds") carries a chance
+  in `threshold_percent` and a strength. `perform_check` reads every roll's chance of success after it
+  lands (`_kindle_long_odds`), and the resonances whose cached long-odds rows reach it are kindled at the
+  higher of the row's strength and the Rally table's strength for the result. The reason line is the
+  row's `reason_text`, or "A roll at long odds" when blank.
+- **Rules.** One stored row of source `MOMENT` for each character, resonance and scene (or fight), made
+  by `kindle_moments`, raised and never lowered. The stronger read counts, and the row adds to every
+  other kind of source. With no scene and no fight nothing is written.
+- **Schema.** The `MOMENT` choice on `Kindling.source`. No new table: the strength by result comes from
+  `RallyKindlingStrength`, and a separate moment table was rejected as a duplicate.
+- **Staff must author.** `RallyKindlingStrength` rows (the default-rows button makes them) and a
+  "A roll at long odds" row on the resonance Audax, with its threshold percent and strength. With no
+  long-odds row no roll kindles anything.
+- **Not built (by design).** No picker on a roll (a picker on a pose was drafted as a second wheel, then
+  replaced by the declared mood below). The game reads no moment other than long odds by itself yet:
+  discovery, spectacle and an unrecorded act still wait. The owner wants the game to read more of them
+  later. Existing kindling rows keep ending with their situation; Celestial and Abyssal resonances are
+  unchanged.
+- **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
+  (`ARollAtLongOddsKindlesTheResonanceItReaches`);
+  `src/integration_tests/fuzz/test_moment_kindling_properties.py`.
+
+## A declared mood kindles a resonance in any scene (#5614, ADR-5614, BUILT 2026-12-20)
+
+The game cannot read most Primal moments, so on 2026-12-20 the owner ruled that her player says what her
+character feels and why, and that this kindles the resonance that feeling belongs to. A reach says what a
+pose shows the room and earns; a kindling follows from what the character feels about the situation. The
+first design of this issue made a reach or a mark kindle; that was removed before it shipped.
+
+- **Before.** The `feel` word was a private label with no effect, and a character in a scene with no GM was
+  kindled only by a staff row that held for her, or by a roll at long odds.
+- **Now.** A word declared with a reason (`feel <word> because <reason>`, `feel <word> depth <n> because
+  <reason>`, or the pose composer's Feeling row: a word, "Why", "Depth") lays the hidden scene-long
+  condition the word names, one stack for each level, and costs fatigue of the word's kind for each level.
+  The `OWN_FEELING` kindling row reads the condition, so the resonance is kindled at the strength its
+  severity reaches, and the panel line is `"<word>: <her latest reason>"`. The room sees the pose and
+  nothing else.
+- **Reading and ending a feeling (owner rulings 2026-12-21).** `feel` alone lists what she feels and
+  changes nothing. She can carry several feelings, and her mood is all of them, deepest first; nothing
+  stores a mood (`CharacterSheet.current_mood` is removed) and a study of her reads every word. A
+  feeling needs a running scene ("That cannot be done now. No scene is running here.") and every feeling
+  ends with the scene. A feeling with depth comes down by Calm: another character's `calm <name>`, or her
+  own `calm`, a Composure roll, and staff rows say how many levels each roll result takes off.
+- **Rules.** `declare_mood` (`services/moods.py`) is the one writer, called by `SetMoodAction` and by a
+  pose's `mood_id`, `mood_reason`, `mood_depth` after it posts. The cap is the condition's `max_stacks`; a
+  declaration past it adds the levels that fit, and at the cap it is refused with the engine's "That cannot
+  be done now." and costs nothing. Each level charges `KindlingConfig.mood_fatigue_cost` at medium effort
+  through the fatigue pool, and being tired never refuses a declaration. A word with no reason, or no
+  condition, is a free feeling: no depth, no cost, kept in the room's memory for the scene.
+- **Schema.** `MoodOption.condition` and `MoodOption.fatigue_category`; `KindlingConfig.mood_fatigue_cost`;
+  one new table, `MoodDeclaration` (each reason, kept after the scene because the scene-end sweep deletes
+  the condition's row and the game never deletes text a player wrote). `CharacterSheet.current_mood` is
+  removed (play state, nothing carried). Schema migrations only.
+- **Endpoint.** `GET /api/magic/mood-choices/?character_sheet=<id>` fills the Feeling row: each word with its
+  fatigue kind, what one level costs her, the resonances in her aura it kindles, the depth she carries and
+  the cap.
+- **Staff must author.** The words (a hidden, scene-long condition carrying the resonance's `feeling`
+  property, a fatigue kind, a `max_stacks`), a "Their own feeling" kindling row with Strength and Reason
+  text left blank (a strength on the row would ignore the condition's severity, and its reason text would
+  replace her own), `KindledStrengthTier.min_severity` for each depth, and `mood_fatigue_cost`. For calming: on each
+  feeling's condition a Break free mode other than None, a Break free check (Composure) and a Break Free
+  row for each roll result (how many levels it eases), and one row for the condition on Calm's removal
+  list. All magic content is placeholder, so nothing is seeded.
+- **Not built (by design).** No sight that reads the feeling (a study still reads the words and never a
+  reason), and no rows the game reads by itself beyond a roll at long odds. Each would be its own issue.
+- **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
+  (`ASetWordAndReasonKindleHerResonance`, `TheFeelCommandDeclaresAFeeling`, `TheFeelingRowReadsHerWords`,
+  `EveryFeelingEndsWithTheScene`, `CalmingAFeelingDown`);
+  `src/integration_tests/fuzz/test_mood_declaration_properties.py`.

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from typeclasses.characters import Character
-    from world.conditions.models import DamageType
+    from world.conditions.models import ConditionInstance, DamageType
     from world.magic.models import CapabilityPowerConfig, CharacterTechnique, Facet, Resonance
     from world.magic.types.pull import PullActionContext
 
@@ -845,6 +845,64 @@ class CharacterThreadHandler:
         combat_pulls_handler = self.character.__dict__.get("combat_pulls")
         if combat_pulls_handler is not None:
             combat_pulls_handler.invalidate()
+
+
+class CharacterFeelingHandler:
+    """What each feeling a character carries is called, and why (#5614). Cached.
+
+    A feeling with depth is a condition a mood word names. For each such condition she is
+    aware of, this keeps the word and her latest reason: her own word and reason when she
+    declared into it (``declarations_into``), else the first word that names the condition and
+    no reason (a GM laid it). Her ``feel`` list, her conditions panel, her sheet and a study of
+    her all read it, and once loaded none of them makes a query.
+
+    It is worked out again when she declares (``declare_mood`` calls ``invalidate``) and
+    whenever her condition rows change (the condition handler's ``version``). Depth is not kept
+    here: it is the severity on the condition row itself. A word staff rename is picked up at
+    the next of those changes.
+    """
+
+    def __init__(self, character: Character) -> None:
+        self.character = character
+        self._named: dict[int, tuple[str, str]] | None = None
+        self._seen_version: int | None = None
+
+    def named(self) -> dict[int, tuple[str, str]]:
+        """Condition instance id -> ``(word, reason)`` for every feeling with depth on her."""
+        conditions = self.character.conditions
+        rows = conditions.current()
+        if self._named is None or self._seen_version != conditions.version:
+            self._named = self._load(rows)
+            self._seen_version = conditions.version
+        return self._named
+
+    def _load(self, rows: list[ConditionInstance]) -> dict[int, tuple[str, str]]:
+        from world.character_sheets.models import MoodOption  # noqa: PLC0415
+        from world.magic.services.kindling import declarations_into  # noqa: PLC0415
+
+        aware = [row for row in rows if row.is_aware]
+        if not aware:
+            return {}
+        first_word: dict[int, str] = {}
+        for word in MoodOption.objects.filter(condition_id__in={row.condition_id for row in aware}):
+            first_word.setdefault(word.condition_id, word.name)
+        feelings = [row for row in aware if row.condition_id in first_word]
+        if not feelings:
+            return {}
+        # A sheet shares its character's primary key.
+        hers = declarations_into(self.character.pk, feelings)
+        return {
+            row.pk: (
+                (hers[row.pk].mood.name, hers[row.pk].reason)
+                if row.pk in hers
+                else (first_word[row.condition_id], "")
+            )
+            for row in feelings
+        }
+
+    def invalidate(self) -> None:
+        """Drop the names and reasons so the next read works them out again."""
+        self._named = None
 
 
 class CharacterResonanceHandler:

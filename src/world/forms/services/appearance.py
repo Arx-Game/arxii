@@ -43,6 +43,7 @@ from world.forms.models import (
     SpeciesFormTrait,
     TraitType,
 )
+from world.forms.services.coloring import load_natural_colors, value_look
 from world.forms.types import (
     NOTHING_REVEALED,
     Appearance,
@@ -55,10 +56,12 @@ from world.forms.types import (
     OddityLine,
     PresentedTrait,
     ShownPronouns,
+    ValueLook,
     described_value,
     trait_detail_key,
 )
 from world.scenes.constants import PersonaType
+from world.species.layers import species_layers
 from world.species.models import Species
 
 if TYPE_CHECKING:
@@ -72,12 +75,23 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class BodyValue:
-    """One trait of the body as it is now. ``changed`` means it differs from the true form."""
+    """One trait of the body as it is now. ``changed`` means it differs from the true form.
+
+    ``label`` is what the value reads as with no words of the player's in it. ``look``
+    (#5611) adds the reading that carries the player's own words for a color, and the
+    natural colors the sheet draws; a value with neither has the label for both.
+    """
 
     trait: FormTrait
     option: FormTraitOption
     label: str
     changed: bool
+    look: ValueLook | None = None
+
+    @property
+    def described(self) -> str:
+        """The label with the player's own words for a color in it, when there are any."""
+        return self.look.described if self.look is not None else self.label
 
 
 @dataclass(frozen=True)
@@ -87,6 +101,7 @@ class _Shown:
     trait: FormTrait
     value: str
     words: str
+    look: ValueLook | None = None
 
     def presented(self) -> PresentedTrait:
         return PresentedTrait(
@@ -95,6 +110,9 @@ class _Shown:
             normalized=self.value,
             descriptor=self.words,
             display=described_value(self.value, self.words) if self.value else self.words,
+            pattern=self.look.pattern if self.look is not None else "",
+            colors=self.look.colors if self.look is not None else (),
+            eye=self.look.eye if self.look is not None else False,
         )
 
 
@@ -157,21 +175,20 @@ def true_form(sheet: CharacterSheet) -> CharacterForm | None:
     return next((form for form in sheet.cached_forms if form.form_type == FormType.TRUE), None)
 
 
-def _labels(values: list[CharacterFormValue]) -> dict[int, str]:
-    """Each value's label by trait id, a blend reading as its components (#2632).
+def _looks(values: list[CharacterFormValue]) -> dict[int, ValueLook]:
+    """How each value reads, by trait id (#2632, #5611).
 
-    Only a value holding its trait's composite option has components, each read once from
-    the value's cached list.
+    A blend made in play reads as its components, and a natural coloring as its colors
+    and pattern (``world.forms.services.coloring.value_look``). Only a value holding its
+    trait's composite option has components, each read once from the value's cached
+    list. The natural colors of every value are read in one query the first time.
     """
-    labels = {}
-    for v in values:
-        parts = (
-            [row.option.display_name for row in v.cached_components]
-            if v.option_id == v.trait.composite_option_id
-            else []
-        )
-        labels[v.trait_id] = "-".join(parts) if parts else v.option.display_name
-    return labels
+    load_natural_colors(values)
+    return {v.trait_id: value_look(v) for v in values}
+
+
+def _body_value(value: CharacterFormValue, look: ValueLook, *, changed: bool) -> BodyValue:
+    return BodyValue(value.trait, value.option, look.plain, changed=changed, look=look)
 
 
 def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
@@ -198,13 +215,10 @@ def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
 
     true_options = {v.trait_id: v.option_id for v in true_values}
 
-    labels = _labels(list(values.values()))
+    looks = _looks(list(values.values()))
     body = {
-        v.trait_id: BodyValue(
-            trait=v.trait,
-            option=v.option,
-            label=labels[v.trait_id],
-            changed=true_options.get(v.trait_id) != v.option_id,
+        v.trait_id: _body_value(
+            v, looks[v.trait_id], changed=true_options.get(v.trait_id) != v.option_id
         )
         for v in values.values()
     }
@@ -284,11 +298,8 @@ def _face(
         rows = list(persona.cached_trait_descriptors)
     persona_box = None if primary or persona is None else _box(persona)
     kit_values = _form_values(overlay)
-    kit_labels = _labels(kit_values)
-    kit = {
-        v.trait_id: BodyValue(v.trait, v.option, kit_labels[v.trait_id], changed=True)
-        for v in kit_values
-    }
+    kit_looks = _looks(kit_values)
+    kit = {v.trait_id: _body_value(v, kit_looks[v.trait_id], changed=True) for v in kit_values}
 
     persona_hidden: set[int] = set()
     if persona_box is not None and read_hidden is not None:
@@ -321,13 +332,17 @@ def _fill(face: _Face, trait_id: int, body: BodyValue | None) -> _Shown | None:
         return _Shown(kit.trait, kit.label, "")
     row = face.rows.get(trait_id)
     words = row.text.strip() if row is not None else ""
-    if face.overlay is not None and face.concealment == ConcealmentLevel.DESCRIPTOR:
+    concealed = face.overlay is not None and face.concealment == ConcealmentLevel.DESCRIPTOR
+    if concealed:
         words = ""
     if face.primary:
         if body is None:
             return None
+        # A disguise that hides descriptions hides the player's words for a color too
+        # (#5611). The exact shade and the pattern are what a witness sees, so they stay.
+        value = body.label if concealed else body.described
         # The words describe the true body, not a changed one.
-        return _Shown(body.trait, body.label, "" if body.changed else words)
+        return _Shown(body.trait, value, "" if body.changed else words, look=body.look)
     return _fill_other(row, words, body)
 
 
@@ -406,6 +421,7 @@ def _column_claims(sheet: CharacterSheet, height_band: HeightBand | None = None)
         pronouns=ShownPronouns(
             sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive
         ),
+        base_species=sheet.base_species,
     )
 
 
@@ -455,6 +471,7 @@ def _over(claims: FaceClaims, box: DetailsBox) -> FaceClaims:
             if pronouns is not None
             else claims.pronouns
         ),
+        base_species=claims.base_species if box.shown_species is None else None,
     )
 
 
@@ -479,7 +496,7 @@ def _claims(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> F
 
 def _field_texts(claims: FaceClaims) -> dict[str, str]:
     return {
-        BoxField.SPECIES: claims.species.name if claims.species is not None else "",
+        BoxField.SPECIES: claims.species_name,
         BoxField.GENDER: claims.gender.display_name if claims.gender is not None else "",
         BoxField.AGE: str(claims.age) if claims.age is not None else "",
         BoxField.HEIGHT: (
@@ -488,17 +505,18 @@ def _field_texts(claims: FaceClaims) -> dict[str, str]:
     }
 
 
-def _species_parts(species: Species | None, traits: list[FormTrait]) -> dict[int, int]:
-    """For each of ``traits`` the species has: how many ways it can look.
+def _species_parts(claims: FaceClaims, traits: list[FormTrait]) -> dict[int, int]:
+    """For each of ``traits`` the claimed species has: how many ways it can look.
 
     A species has a part when character creation offers it to the species or an ancestor
-    (#5403, call 78). A trait missing from the result is one the species lacks.
+    (#5403, call 78). A vampire has the parts of the species it was before too (#5612).
+    A trait missing from the result is one the species lacks.
     """
-    if species is None or not traits:
+    if claims.species is None or not traits:
         return {}
     wanted = {trait.pk: trait for trait in traits}
     # The authored catalogs, kept whole in the identity map: a repeat read costs nothing.
-    chain = {s.pk for s in walk_species_chain(species)}
+    chain = {s.pk for s in species_layers(claims.species, claims.base_species)}
     allowed: dict[int, set[int]] = {}
     for link in SpeciesFormTrait.objects.cached_all():
         if link.species_id in chain and link.trait_id in wanted and link.is_available_in_cg:
@@ -729,7 +747,7 @@ class FaceRead:
                 ordered=ordered,
                 covered=_covered_traits(self.sheet, ordered),
                 box_traits=box_traits,
-                parts=_species_parts(self.claims.species, [*ordered, *box_traits]),
+                parts=_species_parts(self.claims, [*ordered, *box_traits]),
             )
         return layout
 
@@ -902,7 +920,7 @@ def unknown_box_lines(reading: FaceReading) -> list[BoxLine]:
     )
     lines = [
         *_field_lines(reading.claims, None, None),
-        *_box_trait_lines(box_traits, _species_parts(reading.claims.species, box_traits), box),
+        *_box_trait_lines(box_traits, _species_parts(reading.claims, box_traits), box),
     ]
     return [line for line in lines if line.value == UNKNOWN_VALUE]
 
@@ -934,10 +952,8 @@ def shown_reading(sheet: CharacterSheet, *, persona: Persona | None = None) -> F
 def _true_body(sheet: CharacterSheet) -> dict[int, BodyValue]:
     """The body's own values: no shapeshift and no temporary change."""
     values = _form_values(true_form(sheet))
-    labels = _labels(values)
-    return {
-        v.trait_id: BodyValue(v.trait, v.option, labels[v.trait_id], changed=False) for v in values
-    }
+    looks = _looks(values)
+    return {v.trait_id: _body_value(v, looks[v.trait_id], changed=False) for v in values}
 
 
 def page_reading(sheet: CharacterSheet, persona: Persona | None) -> FaceReading:

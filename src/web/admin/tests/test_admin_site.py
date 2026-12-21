@@ -36,7 +36,7 @@ class ArxAdminSiteTestCase(TestCase):
         """Each group in APP_GROUPS has a heading, and Recent and Other have theirs."""
         for group in self.site.APP_GROUPS:
             self.assertTrue(self.site.GROUP_NAMES.get(group), f"{group} has no heading")
-        self.assertEqual(self.site.GROUP_NAMES["recent"], "Recent")
+        self.assertEqual(self.site.GROUP_NAMES["recent"], "Pinned")
         self.assertEqual(self.site.GROUP_NAMES["other"], "Other")
 
     def test_get_app_list_returns_list(self):
@@ -283,7 +283,7 @@ class AdminFrontPageGroupsTest(TestCase):
         self.assertIn('data-app-label="channels"', communication)
         self.assertNotIn('class="app-boards module"', page)
 
-    def test_a_pinned_folded_model_is_listed_under_recent(self) -> None:
+    def test_a_pinned_folded_model_is_listed_under_pinned(self) -> None:
         pinned = self.client.post(
             reverse("admin_toggle_pin"), {"app_label": "arxii", "model_name": "board"}
         )

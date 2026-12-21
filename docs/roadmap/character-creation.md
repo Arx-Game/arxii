@@ -89,7 +89,7 @@ Details: `docs/systems/character_creation.md`, `docs/systems/quirks.md`,
 Owner rulings 2026-11-18 and 2026-12-12. Previously the Magic stage held a Motif box and a
 facets control under its funnel, and a draft carried a motif text and up to five facet
 picks. Now the motif and its facets are defined after creation, on the sheet's Magic tab.
-What leads a new character there is #5210.
+Nothing leads a new character there yet; the motif was left out of #5210 by ruling.
 
 - **The Motif box and the facets control are gone from the stage.** The funnel is followed
   by the Glimpse. The draft keys `motif_description` and `selected_gift_facet_ids` are
@@ -131,8 +131,8 @@ and manifestation as its skill."
 
 Owed on production (in #5341): set the stat of each of the five starting Paths in admin. Until
 then the Required content dashboard lists them, and a magic check on that Path rolls without a
-stat. Not built: the onboarding step where a player defines her anima ritual and motif (#5210),
-and the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
+stat. Built: a player creates her anima ritual from the sheet's Magic tab (#5210). Not built:
+the Academy step that teaches it in play (#5603), and the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
 "The magic check rolls the Path's stats and skill"; details in
 `docs/systems/character_creation.md` and ADR-5394.
 
@@ -319,8 +319,8 @@ authored for them and the block works on production as soon as the code is deplo
 draft's rows live in `DraftStrikingFeature` and finalize turns each into its modifier. On
 the sheet a feature reads its value with the description after it in brackets ("Eye color:
 Grey (grey as a winter sea)"), and a "Striking features" block lists each feature with its
-quality words. A covered marking still gives nothing, and a trait holding a striking
-feature still reaches every option the trait carries.
+quality words. A covered marking still gives nothing. (A trait holding a striking feature
+reached every option the trait carries until #5605 ended it.)
 
 Removed, all holding nothing on production: `Distinction.taken_per_feature` and
 `cg_max_rank`, `CharacterDistinction.feature_trait` and `feature_marking`,
@@ -486,11 +486,54 @@ content (eight beats, about seventy options) is ApostateCD's to author; the staf
 builder for beats and beginnings; a Glimpse row "you remember a life you never lived"
 (a past-life source exists, `PAST_LIFE`, the option is content).
 
+## Built (2026-12-20, #5612: a vampire or a dhampir in character creation)
+
+A player can now pick Vampire and is then asked for Life Before Undeath, the species they
+were, from the beginning's `allowed_base_species`; there is no default. The character
+carries both species (`world.species.layers.species_layers`): both species' gifts,
+languages, codex entries, stat bonuses, prices and traits, and the base species' colors.
+The sheet, the draft list and Review name it "Human Vampire". A dhampir is never asked:
+the base comes from the vampire mother or father of the slot they claim, and a slot whose
+dominant parent is a vampire takes only a dhampir. A vampire named as the other parent is
+named with their own Life Before Undeath and passes that species' colors (ADR-5612).
+What a vampire does after creation (feeding, hunger, the Blood Patriarch, concealment) is
+part 2, written up on #5612.
+
+## Built (2026-12-20, #5611: exact shades, a second color and Uncanny colors)
+
+Pressing a swatch on the Appearance stage is still enough. A Customize link at the end
+of a chosen color's row opens a panel under it: five shades of the color and a color
+wheel, a pattern with a second color (streaks, tips, roots or two-tone for hair; an eye
+each, a ring or flecks for eyes; skin takes a shade only), and the result drawn beside
+the feature's name. The feature reads in words everywhere: "Auburn, deep, with light
+blonde streaks" on the stage, the side panel, the waiting sheet, the finished sheet, the
+look and telnet's `sheet`. A color off the wheel is named by where it falls: close to a
+color the character is allowed it takes that color's name and a shade word, close only
+to another line's color it is refused, and close to none it is an Uncanny color, named
+by one of sixteen color bands with a few words of the player's own ("Teal (sea-glass)"),
+open only to a character whose parent has such a color recorded (#5605). The choices are
+the character's natural coloring, stored apart from dyes, so a dye in play covers them
+and washing it out brings them back (ADR-5611). Remaining for staff: no color trait on
+production has its Uncanny option set, so no such color can be reached there until the
+option is authored and recorded on a parent.
+
+## Built (2026-12-19, #5605: colors come from the species and the parents)
+
+A draft's color choices are now its species' list, every color a parent has recorded
+(magical colors included), and, for a parent of another species with nothing recorded on a
+trait, that species' list. One function, `world.roster.services.heredity.allowed_trait_options`,
+gives this, and the form options page, the draft check, the approval-time pinning and the
+cleanup after each draft save read it. Changing the parents clears a color only the old
+parent gave back to unselected. A striking feature opens no colors any more, and two
+recorded same-species parents no longer narrow the child to their colors (ADR-5605).
+
 ## Built (2026-09-10, #3739: distinctive physical features)
 
 *Changed by #5241 (above), and then replaced by #5283 (above): no distinction is held per
 feature any more. A striking feature is stored as the allure, menace or majesty modifier
-itself; the covered-marking rule, the widened palette and the Unnatural umbrella stand.*
+itself; the covered-marking rule and the Unnatural umbrella stand (players read
+"Uncanny" for it since #5611). The widened palette was
+ended by #5605 (below).*
 
 A feature is any trait row or any marking, species-required markers included.
 One CG point on "Make It Distinctive" opens that feature's description, widens

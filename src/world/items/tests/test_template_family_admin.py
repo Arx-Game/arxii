@@ -4,11 +4,9 @@ from django.contrib import admin
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
-from django.utils.html import escape
 
 from core.app_domains import credited_content_models
 from evennia_extensions.factories import AccountFactory
-from web.admin.authoring.links import workbench_editor_url
 from world.items.constants import (
     ARMOR_TEMPLATE_KINDS,
     WEAPON_TEMPLATE_KINDS,
@@ -73,15 +71,14 @@ class ItemTemplateFamilyAdminTests(TestCase):
                 self.assertIn(template, listed)
                 self.assertFalse(listed & (everyone - {template}))
 
-    def test_a_family_list_links_each_credit_to_the_workbench_as_an_item_template(self) -> None:
-        # Empty the identity map so the list loads its rows as WeaponTemplate instances.
-        ItemTemplate.flush_instance_cache()
+    def test_a_family_list_offers_only_its_own_kinds_in_the_kind_filter(self) -> None:
         response = self.client.get(reverse("admin:arxii_weapontemplate_changelist"))
-        expected = workbench_editor_url("items.ItemTemplate", self.sword.pk)
-        self.assertContains(response, escape(expected))
-        self.assertNotContains(response, "items.WeaponTemplate")
-        offered = response.context["cl"].filter_specs[1].lookup_choices
-        self.assertEqual([value for value, _label in offered], list(WEAPON_TEMPLATE_KINDS))
+        offered = [
+            [value for value, _label in spec.lookup_choices]
+            for spec in response.context["cl"].filter_specs
+            if hasattr(spec, "lookup_choices")
+        ]
+        self.assertIn(list(WEAPON_TEMPLATE_KINDS), offered)
 
     def test_the_family_pages_sit_beside_item_templates_on_the_admin_home(self) -> None:
         response = self.client.get(reverse("admin:index"))

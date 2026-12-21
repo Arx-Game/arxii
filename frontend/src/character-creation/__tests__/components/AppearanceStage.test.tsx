@@ -54,16 +54,13 @@ vi.mock('../../queries', async (importOriginal) => ({
         {
           trait: { id: 1, name: 'hair_color', display_name: 'Hair color', trait_type: 'color' },
           is_required: true,
+          // Blue is not a color this species lists, and no parent adds it.
           options: [black, prismatic],
-          // Blue is not a color this species lists: only a trait with a striking
-          // feature on it reaches it.
-          all_options: [black, prismatic, blue],
         },
         {
           trait: { id: 2, name: 'ear_type', display_name: 'Ears', trait_type: 'feature' },
           is_required: false,
           options: [pointed, feline],
-          all_options: [pointed, feline],
         },
       ],
       inherited: [],
@@ -383,20 +380,18 @@ describe('AppearanceStage (folio)', () => {
   it('keeps the palette narrow on a trait with no striking feature', () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     expect(screen.queryByRole('button', { name: 'Blue' })).toBeNull();
-    expect(screen.queryByLabelText('Describe it')).toBeNull();
+    expect(screen.queryByLabelText('Enter Uncanny color description')).toBeNull();
   });
 
-  it('opens the whole palette on a trait that holds a striking feature', () => {
+  it('keeps the palette narrow on a trait that holds a striking feature (#5605)', () => {
     const striking = createMockDraft({
       ...draft,
       draft_data: { form_traits: { hair_color: black.id } },
       striking_features: [onTrait(1, 'hair_color', 'allure')],
     });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={striking} />);
-    const unnatural = screen.getByRole('button', { name: 'Blue' });
-    // Drawn apart from the species' own values.
-    expect(unnatural).toHaveClass('beyond');
-    expect(screen.getByRole('button', { name: 'Black' })).not.toHaveClass('beyond');
+    expect(screen.queryByRole('button', { name: 'Blue' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Black' })).toBeInTheDocument();
   });
 
   it('adds a row on a feature that has a value, and offers no feature without one', async () => {

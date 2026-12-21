@@ -65,7 +65,7 @@ from world.combat.services import (
     upgrade_action_to_combo,
 )
 from world.combat.simulation import SimulationParams, run_party_vs_boss_simulation
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionStageFactory,
     ConditionTemplateFactory,
@@ -598,7 +598,8 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         ensure_interpose_content()
         ensure_reflect_content()
         mirror_ward = Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        fight = make_fight(pcs=3, opponents=0, pc_anima=24)
+        encounter, sheets, participants = fight.encounter, fight.sheets, fight.participants
         pool = ThreatPoolFactory(name="Telegraphed Bridge Threats")
         ThreatPoolEntryFactory(
             pool=pool,
@@ -608,17 +609,10 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         )
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)
 
-        sheets = [CharacterSheetFactory() for _ in range(3)]
-        participants = []
         for sheet in sheets:
             sheet.character.db_location = encounter.room
             sheet.character.save(update_fields=["db_location"])
-            CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-            CharacterAnimaFactory(character=sheet, current=24, maximum=24)
             CharacterEngagementFactory(character=sheet)
-            participants.append(
-                CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-            )
         # Lowest health makes the victim selection deterministic, independent of PK ordering.
         victim = participants[0]
         victim_vitals = CharacterVitals.objects.get(character_sheet=victim.character_sheet)

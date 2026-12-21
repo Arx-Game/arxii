@@ -60,7 +60,7 @@ jq -e --argjson issue "$ISSUE" '
   (.url | type == "string" and startswith("https://github.com/")) and
   .state == "OPEN" and (.body | type == "string") and
   (.assignees | type == "array") and
-  ([.labels[].name | select(startswith("status:"))] | length == 1)
+  ([.labels[].name | select(startswith("status:") and . != "status:in-progress")] | length == 1)
 ' "$TMP_DIR/before.json" >/dev/null || fail "approval requires an identified open issue and one consistent workflow claim."
 CURRENT_USER=$(gh api user --jq '.login') || fail "could not determine the authenticated user."
 [[ "$CURRENT_USER" =~ ^[a-zA-Z0-9-]+$ ]] || fail "authenticated user is uncertain."

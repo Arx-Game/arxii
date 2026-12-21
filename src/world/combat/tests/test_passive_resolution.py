@@ -10,7 +10,6 @@ from django.test import TestCase
 
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     ComboDefinitionFactory,
@@ -25,7 +24,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.conditions.models import ConditionInstance, ConditionResistanceModifier
 from world.distinctions.factories import DistinctionEffectFactory
@@ -47,13 +46,13 @@ from world.mechanics.factories import (
     ModifierCategoryFactory,
     ModifierTargetFactory,
 )
-from world.scenes.constants import RoundStatus
 
 
-class ApplyPassiveTechniqueSelfBuffTest(TestCase):
+class ApplyPassiveTechniqueSelfBuffTest(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     def setUp(self):
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        super().setUp()
         self.tech = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
             technique=self.tech,
@@ -80,13 +79,14 @@ class ApplyPassiveTechniqueSelfBuffTest(TestCase):
         self.assertEqual(instances.first().severity, expected_severity)
 
 
-class ApplyPassiveTechniqueDurationBonusTest(TestCase):
+class ApplyPassiveTechniqueDurationBonusTest(FightSetup, TestCase):
     """#4822: the actor's condition duration modifier reaches a passive's rounds (and not its
     severity). Read straight after ``_apply_passive_technique``, before any round ticks."""
 
+    fight_options = {"opponents": 0}
+
     def setUp(self):
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        super().setUp()
         self.tech = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
             technique=self.tech,
@@ -131,11 +131,9 @@ class ApplyPassiveTechniqueDurationBonusTest(TestCase):
         self.assertEqual((instance.severity, instance.rounds_remaining), (2, 3 + 1))
 
 
-class ApplyPassiveTechniqueComboOpeningTest(TestCase):
+class ApplyPassiveTechniqueComboOpeningTest(FightSetup, TestCase):
     def setUp(self):
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
+        super().setUp()
         self.tech = TechniqueFactory(
             action_category="physical",
             intensity=4,
@@ -149,7 +147,7 @@ class ApplyPassiveTechniqueComboOpeningTest(TestCase):
         self.assertEqual(self.opponent.probing_current, before + 3)
 
 
-class ResolveRoundAppliesPassiveTest(TestCase):
+class ResolveRoundAppliesPassiveTest(FightSetup, TestCase):
     """Integration: ``resolve_round`` applies declared passives this round.
 
     A PC declares a self-buff passive (no focused action). After ``resolve_round``
@@ -159,19 +157,7 @@ class ResolveRoundAppliesPassiveTest(TestCase):
     """
 
     def setUp(self):
-        from world.vitals.models import CharacterVitals
-
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
+        super().setUp()
 
         self.passive = TechniqueFactory(action_category="physical", intensity=4)
         self.applied = TechniqueAppliedConditionFactory(
@@ -280,18 +266,8 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
 
     def _build_round(self, *, with_passive: bool):
         """Build an identical encounter; declare the defensive passive iff asked."""
-        from world.vitals.models import CharacterVitals
-
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = CombatParticipantFactory(encounter=encounter)
-        CharacterVitals.objects.create(
-            character_sheet=participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
+        fight = make_fight(opponents=0)
+        encounter, participant = fight.encounter, fight.participant
 
         # Fixed-damage, fixed-type NPC attack targeting the PC.
         pool = ThreatPoolFactory()
@@ -350,7 +326,7 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
         )
 
 
-class ComboOpeningPassiveUnlocksGatedComboTest(TestCase):
+class ComboOpeningPassiveUnlocksGatedComboTest(FightSetup, TestCase):
     """End-to-end (#874): a combo-opening passive raises probing and unlocks a combo.
 
     Closes the combo-opening archetype loop: a passive whose ``Technique`` carries
@@ -361,20 +337,8 @@ class ComboOpeningPassiveUnlocksGatedComboTest(TestCase):
     """
 
     def setUp(self):
-        from world.vitals.models import CharacterVitals
-
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        CharacterVitals.objects.create(
-            character_sheet=self.participant.character_sheet,
-            health=100,
-            max_health=100,
-        )
+        super().setUp()
         # Active opponent starts with zero probing (factory/model default ACTIVE).
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.assertEqual(self.opponent.probing_current, 0)
 
         # Round-1 passive: a bare technique carrying combo-opening probing (no

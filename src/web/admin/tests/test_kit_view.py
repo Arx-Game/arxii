@@ -291,4 +291,6 @@ class KitViewStylingTest(KitPageCase):
 # #5352: 52 fewer. A config singleton's add check now reads the identity map, so the admin
 # chrome makes no query per singleton on a repeat load.
 # #5424: one fewer, the kit reads cost 24 (``test_kit_view_live.KIT_QUERIES``) not 25.
-PAGE_QUERIES = 31
+# #5600: one more, the pages the account saved on lately, which every admin page's sidebar
+# reads (``web.admin.pages_in_use.recently_saved_on``).
+PAGE_QUERIES = 32

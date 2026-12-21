@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from web.api.permissions import account_may_play
 from world.gm.models import GMProfile, GMTable
 from world.gm.services import played_sheet_ids
+from world.roster.services.selection import SelectionError
 from world.stories.constants import AssistantClaimStatus, StoryOwner
 from world.stories.models import (
     AssistantGMClaim,
@@ -239,6 +240,27 @@ class IsGMOrStaff(permissions.BasePermission):
             db_account=request.user,
             db_typeclass_path__contains="GMCharacter",
         ).exists()
+
+
+class MayPlayRequestedCharacter(permissions.BasePermission):
+    """The ``character_id`` a request body names is a character the account may play (#5591).
+
+    The rule is ``account_may_play``, so an NPC lent to the account counts. One answer
+    covers another player's character, an id that names nothing and a malformed id, so
+    the reply reveals none of them. A request with no id passes: the view answers that
+    with its own 400.
+    """
+
+    message = SelectionError.user_message
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        raw_id = str(request.data.get("character_id") or "")
+        if not raw_id:
+            return True
+        # ASCII digits only: "²" passes ``isdigit`` and ``int`` refuses it.
+        if not (raw_id.isascii() and raw_id.isdigit()):
+            return False
+        return account_may_play(request.user, int(raw_id))
 
 
 class CanParticipateInStory(permissions.BasePermission):

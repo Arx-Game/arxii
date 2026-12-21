@@ -1,18 +1,18 @@
 """Tests for the hated-foe escalation spike leg (#2013, decisions 5-6)."""
 
 from django.test import TestCase, override_settings
+import factory
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import CombatAllegiance, ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import CombatAllegiance, SurgeTriggerKind
 from world.combat.escalation import check_hated_foe_surges_for_new_opponent
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
 )
 from world.combat.models import DramaticSurgeRecord
 from world.combat.services import add_opponent, join_encounter
+from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -26,13 +26,18 @@ from world.scenes.factories import PersonaFactory
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
-class HatedFoeSpikeTests(TestCase):
+class HatedFoeSpikeTests(FightSetup, TestCase):
+    fight_options = {
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory, hated_foe_spike_intensity_amount=6
+        ),
+    }
+
     def setUp(self):
-        self.curve = EscalationCurveFactory(hated_foe_spike_intensity_amount=6)
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.pc = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.pc = self.participant
         self.pc_char = self.pc.character_sheet.character
         begin_engagement(self.pc_char, EngagementType.COMBAT, source=self.encounter)
         self.foe_sheet = CharacterSheetFactory()
@@ -128,8 +133,8 @@ class HatedFoeSpikeTests(TestCase):
         self.assertEqual(self._intensity(), 0)
 
     def test_no_surge_without_curve(self):
-        plain_encounter = CombatEncounterFactory(escalation_curve=None)
-        pc = CombatParticipantFactory(encounter=plain_encounter, status=ParticipantStatus.ACTIVE)
+        fight = self.new_fight(escalation_curve=None)
+        plain_encounter, pc = fight.encounter, fight.participant
         begin_engagement(
             pc.character_sheet.character, EngagementType.COMBAT, source=plain_encounter
         )

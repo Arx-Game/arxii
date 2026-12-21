@@ -13,12 +13,10 @@ from django.test import TestCase, override_settings
 
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import SurgeTriggerKind
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentActionFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
     SurgeDegreeBandFactory,
     SurgeTuningFactory,
@@ -26,12 +24,11 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatParticipant, DramaticSurgeRecord
 from world.combat.services import _resolve_npc_action
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
 from world.traits.factories import CheckOutcomeFactory
-from world.vitals.factories import CharacterVitalsFactory
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
@@ -40,14 +37,14 @@ class NpcTauntEntryTests(TestCase):
     def setUpTestData(cls) -> None:
         seed_damage_levels()
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
-        cls.encounter = CombatEncounterFactory(escalation_curve=cls.curve, round_number=1)
-        cls.target = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
+        fight = make_fight(escalation_curve=cls.curve)
+        cls.encounter, cls.target, cls.opponent = (
+            fight.encounter,
+            fight.participant,
+            fight.opponent,
         )
-        cls.character = cls.target.character_sheet.character
-        CharacterVitalsFactory(character_sheet=cls.target.character_sheet)
+        cls.character = fight.sheet.character
         begin_engagement(cls.character, EngagementType.COMBAT, source=cls.encounter)
-        cls.opponent = CombatOpponentFactory(encounter=cls.encounter)
         cls.tuning = SurgeTuningFactory(
             trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED,
             check_type=CheckTypeFactory(name="Npc Taunt Composure"),

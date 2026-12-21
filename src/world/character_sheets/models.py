@@ -32,6 +32,7 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from evennia.objects.models import ObjectDB
 
+from actions.constants import ActionCategory
 from core.descriptors import ReverseOneToOneOrNone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
@@ -54,6 +55,7 @@ from world.character_sheets.types import (
     RetortConsent,
     SheetVisibility,
 )
+from world.conditions.constants import DurationType, StackBehavior
 from world.contributors.models import CreditedContent
 
 # Max day per month for the celebrated birthday pair (#2756); 29 for February so
@@ -159,10 +161,35 @@ class MoodOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         "who already declared them",
     )
 
+    condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="mood_options",
+        help_text=(
+            "The condition this word puts on a character who declares it with a reason. "
+            "Leave blank for a plain mood."
+        ),
+    )
+    fatigue_category = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[
+            (ActionCategory.MENTAL.value, ActionCategory.MENTAL.label),
+            (ActionCategory.SOCIAL.value, ActionCategory.SOCIAL.label),
+        ],
+        help_text=(
+            "The fatigue pool a declared level of this word charges. "
+            "Required with a condition, blank without one."
+        ),
+    )
+
     objects = NaturalKeyManager()
 
     class NaturalKeyConfig:
         fields = ["name"]
+        dependencies = ["arxii.ConditionTemplate"]
 
     class Meta:
         verbose_name = "Mood Option"
@@ -171,6 +198,32 @@ class MoodOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.name
+
+    def clean(self) -> None:
+        super().clean()
+        if self.condition is None:
+            if self.fatigue_category:
+                raise ValidationError(
+                    {"fatigue_category": "Leave the fatigue kind blank when there is no condition."}
+                )
+            return
+        if not self.fatigue_category:
+            raise ValidationError({"fatigue_category": "A condition needs a fatigue kind."})
+        if self.condition.is_visible_to_others:
+            raise ValidationError(
+                {"condition": "This condition is visible to others. Pick a hidden one."}
+            )
+        if self.condition.default_duration_type != DurationType.SCENE:
+            raise ValidationError(
+                {"condition": "This condition does not end with the scene. Pick one that does."}
+            )
+        if self.condition.max_stacks > 1 and self.condition.stack_behavior not in (
+            StackBehavior.INTENSITY,
+            StackBehavior.BOTH,
+        ):
+            raise ValidationError(
+                {"condition": "A stacking condition must raise severity with each stack."}
+            )
 
 
 class Profile(SharedMemoryModel):
@@ -552,6 +605,15 @@ class CharacterSheet(SharedMemoryModel):
         related_name="character_sheets",
         help_text="Character's species (may have parent for subspecies)",
     )
+    #: #5612: the species under a layered species (a Human Vampire's Human).
+    base_species = models.ForeignKey(
+        "arxii.Species",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Life Before Undeath: the species under a layered species, else empty.",
+    )
     current_language = models.ForeignKey(
         "arxii.Language",
         null=True,
@@ -560,19 +622,6 @@ class CharacterSheet(SharedMemoryModel):
         related_name="+",
         help_text="Sticky spoken language; null = the universal default.",
     )
-    current_mood = models.ForeignKey(
-        "arxii.MoodOption",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="+",
-        help_text=(
-            "Sticky declared mood (#2994); null = none declared. INTERNAL — never "
-            "rendered to observers. Others learn it only via the earned sense_mood "
-            "action (Empathy specialization + perform_check), never ambiently."
-        ),
-    )
-
     # How this character was taught to fight with magic (#4759). Sets their defense
     # style and armor share; null means no defense style (the vow's per-role defense
     # profile it replaced was retired in #4975).

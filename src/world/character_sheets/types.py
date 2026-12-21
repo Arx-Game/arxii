@@ -78,20 +78,29 @@ class IdentitySection(TypedDict):
     worship: IdNameRef | None
     # #2361 — the heart-vs-lip-service inward truth (WorshipDeclaration.public_is_sincere).
     # Owner/staff only, always None for other viewers — the public record shows only
-    # the public act (Ratified amendment #2); mirrors the current_mood leak-table pattern.
+    # the public act (Ratified amendment #2); mirrors the mood's leak-table pattern.
     worship_sincere: bool | None
-    # #2994 — internal declared mood; owner/staff only, always None for other
-    # viewers (never rendered to observers, per the spec's inward-only ruling).
-    current_mood: IdNameRef | None
+    # Her mood: the word of every feeling she carries, deepest first (#2994, #5614). Owner
+    # and staff only, always empty for other viewers (never rendered to observers).
+    mood: list[str]
     # #3648 - the character's held vacancy, if any active membership carries one.
     vacancy: VacancyRef | None
 
 
 class FormTraitEntry(TypedDict):
-    """A single form trait (e.g. hair color, eye color) from the TRUE form."""
+    """A single form trait (e.g. hair color, eye color) from the TRUE form.
+
+    ``colors`` and ``pattern`` (#5611) are the feature's natural colors as ``#rrggbb``
+    and where the second one sits, for the swatch the sheet draws beside the words.
+    ``colors`` is empty for a feature with a plain pick and for one whose natural
+    coloring is not what shows. ``eye`` says the swatch is drawn as an eye.
+    """
 
     trait: str
     value: str
+    pattern: str
+    colors: list[str]
+    eye: bool
 
 
 class UnknownLineEntry(TypedDict):

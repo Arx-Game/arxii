@@ -5,14 +5,11 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase, override_settings
 
-from world.combat.constants import ParticipantStatus, StakesLevel, SurgeTriggerKind
+from world.combat.constants import StakesLevel, SurgeTriggerKind
 from world.combat.escalation import apply_escalation_tick, assign_default_escalation_curve
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
-    EscalationCurveFactory,
-)
+from world.combat.factories import CombatEncounterFactory, EscalationCurveFactory
 from world.combat.models import DramaticSurgeRecord, StakesEscalationModifier
+from world.combat.test_helpers import make_fight
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -31,10 +28,8 @@ class StakesStepBonusTests(TestCase):
             stakes_level=StakesLevel.NATIONAL, intensity_step_bonus=2
         )
         curve = EscalationCurveFactory(intensity_step=1, start_round=1)
-        encounter = CombatEncounterFactory(
-            escalation_curve=curve, stakes_level=StakesLevel.NATIONAL, round_number=1
-        )
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(opponents=0, escalation_curve=curve, stakes_level=StakesLevel.NATIONAL)
+        encounter, participant = fight.encounter, fight.participant
         character = participant.character_sheet.character
         begin_engagement(character, EngagementType.COMBAT, source=encounter)
 
@@ -45,10 +40,8 @@ class StakesStepBonusTests(TestCase):
 
     def test_no_matching_row_is_zero_bonus(self):
         curve = EscalationCurveFactory(intensity_step=1, start_round=1)
-        encounter = CombatEncounterFactory(
-            escalation_curve=curve, stakes_level=StakesLevel.LOCAL, round_number=1
-        )
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(opponents=0, escalation_curve=curve, stakes_level=StakesLevel.LOCAL)
+        encounter, participant = fight.encounter, fight.participant
         character = participant.character_sheet.character
         begin_engagement(character, EngagementType.COMBAT, source=encounter)
 
@@ -63,10 +56,8 @@ class InitialStakesSurgeTests(TestCase):
     def test_initial_surge_fires_once_across_two_ticks(self):
         StakesEscalationModifier.objects.create(stakes_level=StakesLevel.WORLD, initial_surge=4)
         curve = EscalationCurveFactory(intensity_step=0, start_round=1)
-        encounter = CombatEncounterFactory(
-            escalation_curve=curve, stakes_level=StakesLevel.WORLD, round_number=1
-        )
-        participant = CombatParticipantFactory(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        fight = make_fight(opponents=0, escalation_curve=curve, stakes_level=StakesLevel.WORLD)
+        encounter, participant = fight.encounter, fight.participant
         character = participant.character_sheet.character
         begin_engagement(character, EngagementType.COMBAT, source=encounter)
 

@@ -866,6 +866,16 @@ export type RecordedActSuggestion = components['schemas']['RecordedActSuggestion
 export type RecordedAct = components['schemas']['RecordedAct'];
 
 // ---------------------------------------------------------------------------
+// Feeling (#5614): the words of the "Feeling" row on a pose.
+// ---------------------------------------------------------------------------
+
+/**
+ * One word of the Feeling row: what one level costs her, the resonances it kindles, the depth she
+ * carries and the cap. A plain word has a blank `fatigue_category` and a `level_cost` and `cap` of 0.
+ */
+export type MoodChoice = components['schemas']['MoodChoice'];
+
+// ---------------------------------------------------------------------------
 // Reflections (#5124): the "Reflecting on" row on a pose or a journal entry.
 // ---------------------------------------------------------------------------
 

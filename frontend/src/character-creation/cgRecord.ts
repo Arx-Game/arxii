@@ -20,7 +20,7 @@
  */
 import type { RecordRow } from './folio/RecordRail';
 import { resolveFamilyPath, type CharacterDraft } from './types';
-import { draftFullName } from './utils';
+import { draftFullName, draftSpeciesName } from './utils';
 
 export interface CgRecord {
   head: RecordRow[];
@@ -49,7 +49,7 @@ export function cgRecord(draft: CharacterDraft, overrides: CgRecordOverrides = {
       ...(name ? [{ label: 'Name', value: name }] : []),
       { label: 'Origin', value: draft.selected_area?.name },
       { label: 'Beginning', value: draft.selected_beginnings?.name },
-      { label: 'Species', value: draft.selected_species?.name },
+      { label: 'Species', value: draftSpeciesName(draft) },
       { label: 'Gender', value: draft.selected_gender?.display_name },
       path === 'none'
         ? { label: 'Surname', value: surname || undefined }

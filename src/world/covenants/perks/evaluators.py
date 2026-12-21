@@ -1903,3 +1903,10 @@ def place_charged(ctx: SituationContext, params: SituationParams) -> bool:
     kindled strength (#3771). Kindling supplies the affinity from the resonance it reads; a
     vow perk row carries none, so there it is False."""
     return _kindling_holds(Situation.PLACE_CHARGED, ctx, params)
+
+
+@register(Situation.ROLL_AT_LONG_ODDS)
+def roll_at_long_odds(ctx: SituationContext, params: SituationParams) -> bool:  # noqa: ARG001
+    """Never holds here (#5614): a roll at long odds is read as the roll lands, by
+    ``kindle_long_odds``, and is not a state to be found from the scene."""
+    return False

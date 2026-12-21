@@ -179,7 +179,10 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
     8. ``clear_queue_on_scene_finish(scene)`` (#2356), when ``scene.location`` is
        set — closes any active speaker queue for the room.
     9. ``expire_scene_scoped_conditions`` (#2514) — clears scene-scoped
-       conditions (social moods, etc.) for all participants.
+       conditions (social moods, etc.) for all participants. Then
+       ``end_feelings_with_scene`` (#5614) ends every declared feeling and clears every
+       mood, for the participants, for whoever declared a feeling here without posing and
+       for the played characters in the room.
     10. ``release_won_over_npcs_in_room(scene.location)`` (Decision 19), when
         ``scene.location`` is set — a still-open charmed-nameless bind window
         closes at scene end (R3).
@@ -274,12 +277,15 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
     # never every character on a participating account (#5288).
     from world.conditions.services import expire_scene_scoped_conditions  # noqa: PLC0415
 
-    participant_targets = [
-        sheet.character
-        for sheet in scene.persona_handler.took_part_sheets()
-        if sheet.character is not None
-    ]
+    took_part = scene.persona_handler.took_part_sheets()
+    participant_targets = [sheet.character for sheet in took_part if sheet.character is not None]
     expire_scene_scoped_conditions(participant_targets)
+
+    # #5614: every feeling ends with the scene, and so does the mood. ``feel`` is silent, so
+    # this also reaches a character who declared a feeling here and never posed.
+    from world.magic.services.moods import end_feelings_with_scene  # noqa: PLC0415
+
+    end_feelings_with_scene(scene, took_part)
 
     # Decision 19: a charmed nameless enemy's bind window stays open only while its
     # charmer is in the room. The scene ending closes it regardless, so sweep this

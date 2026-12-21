@@ -333,31 +333,14 @@ test.describe('striking features', () => {
       'Alluring eye color, Menacing eye color'
     );
 
-    // A row on the hair opens every colour the trait has, and closes it when it goes.
+    // A row on the hair opens no colour the species does not list (#5605).
     await addButton(page).click();
     await expect(rows(page)).toHaveCount(3);
-    draft = await expectRows(page, seed, ['eyes allure', 'eyes menace', 'hair allure']);
-    const cobalt = page.getByRole('button', { name: 'Cobalt', exact: true });
-    await expect(cobalt).toBeVisible();
-    await expect(cobalt).toHaveClass(/beyond/);
-    await cobalt.click();
-    await expect
-      .poll(async () => (await savedDraft(page, seed)).draft_data.form_traits?.striking_hair)
-      .toBe(seed.blue_option_id);
-    draft = await savedDraft(page, seed);
-    seen('with an off-species colour on a striking trait', {
-      hair: draft.draft_data.form_traits?.striking_hair,
-      appearanceErrors: draft.stage_errors['8'] ?? [],
-    });
-    expect((draft.stage_errors['8'] ?? []).join(' ')).not.toContain('not available');
-    await shot(page, info, '05-stage-off-species-colour-1440.png');
+    await expectRows(page, seed, ['eyes allure', 'eyes menace', 'hair allure']);
+    await expect(page.getByRole('button', { name: 'Black', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cobalt', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Remove alluring hair color', exact: true }).click();
     draft = await expectRows(page, seed, ['eyes allure', 'eyes menace']);
-    // The colour only a striking trait may hold is let go with its last row.
-    await expect
-      .poll(async () => (await savedDraft(page, seed)).draft_data.form_traits?.striking_hair)
-      .toBeUndefined();
-    await expect(cobalt).toHaveCount(0);
 
     // Removing the first row on a feature hands its description to the next row.
     await page.getByRole('button', { name: 'Remove alluring eye color', exact: true }).click();

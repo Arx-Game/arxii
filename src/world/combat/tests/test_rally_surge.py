@@ -12,10 +12,8 @@ from django.test import TestCase, override_settings
 from world.checks.factories import CheckTypeFactory
 from world.checks.gm_words import gm_word_difficulty
 from world.checks.test_helpers import force_check_outcome
-from world.combat.constants import ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import SurgeTriggerKind
 from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatParticipantFactory,
     EscalationCurveFactory,
     SurgeDegreeBandFactory,
     SurgeTuningFactory,
@@ -26,12 +24,12 @@ from world.combat.social_combat_content import (
     INSPIRED_SEED_TEMPLATE_NAME,
     ensure_social_combat_content,
 )
+from world.combat.test_helpers import make_fight
 from world.conditions.models import ConditionInstance
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
 from world.scenes.action_constants import DifficultyChoice
-from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -41,15 +39,9 @@ class RallySurgeTests(TestCase):
     def setUpTestData(cls) -> None:
         ensure_social_combat_content()
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
-        cls.encounter = CombatEncounterFactory(
-            escalation_curve=cls.curve, round_number=1, status=RoundStatus.DECLARING
-        )
-        cls.rallier = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
-        cls.ally = CombatParticipantFactory(
-            encounter=cls.encounter, status=ParticipantStatus.ACTIVE
-        )
+        fight = make_fight(pcs=2, opponents=0, escalation_curve=cls.curve)
+        cls.encounter = fight.encounter
+        cls.rallier, cls.ally = fight.participants
         begin_engagement(
             cls.ally.character_sheet.character, EngagementType.COMBAT, source=cls.encounter
         )
@@ -157,10 +149,11 @@ class RallySurgeTests(TestCase):
         )
 
     def test_rally_without_a_curve_gives_no_surge(self) -> None:
-        plain = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        rallier = CombatParticipantFactory(encounter=plain, status=ParticipantStatus.ACTIVE)
-        ally = CombatParticipantFactory(encounter=plain, status=ParticipantStatus.ACTIVE)
-        begin_engagement(ally.character_sheet.character, EngagementType.COMBAT, source=plain)
+        plain = make_fight(pcs=2, opponents=0)
+        rallier, ally = plain.participants
+        begin_engagement(
+            ally.character_sheet.character, EngagementType.COMBAT, source=plain.encounter
+        )
         action = declare_rally(rallier, ally)
         with force_check_outcome(self.success):
             _resolve_rally(rallier, action)

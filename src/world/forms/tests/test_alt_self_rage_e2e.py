@@ -124,7 +124,8 @@ class AltSelfRageEndToEndTests(SeededLevelLadderMixin, TestCase):
         mock_check: MagicMock,
     ):
         """Full slice-4 lifecycle with the real Fury + RestoreSense system."""
-        mock_check.return_value = MagicMock(success_level=1)
+        # The Calm effect reads the roll's outcome row to find a band; a mocked roll has none.
+        mock_check.return_value = MagicMock(success_level=1, outcome=None)
         mock_resolve.return_value = _make_pending_resolution(success=True)
 
         # 1. Shift into the alt-self -- NOT in_control-gated; succeeds.

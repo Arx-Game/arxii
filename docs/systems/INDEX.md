@@ -194,20 +194,35 @@
 
 - **Kindled resonances (#5124) [BUILT & WIRED]:** a resonance is kindled when one of its staff-authored
   `KindlingSituation` rows holds (`models/kindling.py`: set on a `resonance` or once on an `affinity`;
-  `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
-  RALLY/GM, ends with its fight or scene). Since #3771 the strongest of each kind of source
+  `strength` a rank; `reason_text`), or a Rally, a GM or, since #5614, a roll at long odds kindled it
+  (`Kindling`, `source` RALLY/GM/MOMENT, ends with its fight or scene). Since #3771 the strongest of each kind of source
   (`KindlingKind` plus RALLY and GM) counts and the kinds add, capped at the highest written tier
   (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
-  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
-  `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
+  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`, and since #5614 `mood_fatigue_cost`),
+  `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` (since #5614 also read by a roll at long odds)
+  on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since
-  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 37 since #5347 and #3771). The first six also
+  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 38 since #5347, #3771 and #5614). The first six also
   serve vow perks (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
-  `mission_theme` and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
+  `mission_theme` and `enemies_only`. #5614 adds one more, `ROLL_AT_LONG_ODDS` ("A roll at long odds": kindling
+  only, required `threshold_percent`, read as each roll lands rather than by an evaluator). Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
+  writes of a roll's moment (#5614, ADR-5614): `kindle_moments` (the one writer) and
+  `kindle_long_odds`, called by the `perform_check` hook `_kindle_long_odds`;
+  `Resonance.cached_long_odds_rows`; a declared mood (#5614, ADR-5614), which a reach or a mark never does:
+  `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
+  scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`
+  (`character_sheets`), `KindlingConfig.mood_fatigue_cost`, and in `services/moods.py` `declare_mood` (the one
+  writer), `feelings_felt` and `mood_words` (her mood: every feeling she carries, never stored), `clear_free_feelings`, `end_feelings_with_scene` (every feeling ends with the scene), the cached `character.feelings` (`CharacterFeelingHandler`, `handlers.py`), `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
+  steps), with types `MoodDeclared`, `PendingMood` and `MoodChoice` (`types/moods.py`). Doors: `SetMoodAction`
+  (inputs `mood`, `reason`, `depth`; telnet `feel <word> [depth <n>] because <reason>`) and a pose's
+  `mood_id`, `mood_reason` and `mood_depth` (`PoseAction`, `POST /api/interactions/submit-pose/`,
+  `MoodFieldsMixin`). Read: `GET /api/magic/mood-choices/?character_sheet=<id>` (`MoodChoiceViewSet`, rows
+  `{id, name, fatigue_category, level_cost, description, resonance_names, carried, cap}`). The panel's
+  feeling line is `_feeling_reasons` in `own_feeling_evidence`: her word and latest reason, else a GM's note;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
   strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
   `CombatPullThread.kindled_strength`),
@@ -480,7 +495,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the edit of its statistic and skill
     (`change_anima_check`, #5222: rebuilds the character's own check type so the ritual's roll follows;
     refuses a Magic skill with `AnimaCheckChangeError`; since #5394 that check is the ritual's alone and
-    no magic check reads it, and a character has no ritual until she defines one after creation, #5210),
+    no magic check reads it, and a character has no ritual until she creates one from her sheet, #5210),
     the partner's answer
     (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
     `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
@@ -1113,8 +1128,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `character_scene_action_rituals(character_id)` is the shared query.
     `provision_player_anima_ritual(...)` (`services/anima.py`) — creates a player's anima
     ritual and points `RitualCheckConfig.check_type` at her per-character check.
-    [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the
-    onboarding step that will (#5210) is not built.
+    Since #5394 creation and staff Grant magic no longer call it; `define_anima_ritual(sheet, account,
+    *, name, description, stat, skill, primal=None, outward=None)` does (#5210), the one writer of a
+    first ritual from a player's picks, behind `POST /api/magic/anima-ritual/define/`.
   - Technique morale effect (#4619, ADR-4619-A): `TechniqueMoraleEffect` (one-to-one payload
     row, `Technique.cached_morale_effect`), `TechniqueDraftMoraleEffect` (draft copy), shared
     columns and `compute_morale` on `AbstractMoraleEffect`; `MoraleEffectSpec` /
@@ -1961,6 +1977,11 @@ ADR-0214), and species-gift provisioning.
   language)` spends XP (telnet `progression unlock language=<id>`; see progression.md's Unlock
   Shop).
 - **Key Methods:** `Species.get_stat_bonuses_dict()`, `Species.is_subspecies`
+- **Layered species (#5612, ADR-5612):** `Species.is_layered` / `base_from_parent`; the
+  `base_species` FK on `CharacterSheet`, `Kinsperson` and the draft
+  (`selected_base_species`, `second_parent_base_species`); `Beginnings.allowed_base_species`.
+  `world.species.layers.species_layers(species, base_species)` (every species a character
+  carries, base first), `has_eternal_youth`, `layered_display_name` ("Human Vampire").
 - **Integrates with:** character_creation (Beginnings.allowed_species, CG points
   breakdown, `provision_starting_languages` at CG finalize), forms (physical traits — per-species
   palettes + `is_required` identity markers on `SpeciesFormTrait`), roster heredity (Parent Dominance
@@ -1984,10 +2005,14 @@ shapeshift lifecycle.
   `AlternateSelf`, `ActiveAlternateSelf`, `FormMarking` (#2985 — tattoo/scar/brand/
   birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state),
   `PersonaTraitDescriptor`, `DetailsBox`, `HiddenFeature`, `LookResult`, `LookOutcomeAward`
-  (#5403: what a persona or kit claims and hides, and the stored rolls against it)
+  (#5403: what a persona or kit claims and hides, and the stored rolls against it),
+  `NaturalColor` (#5611, ADR-5611: the exact shade, second color with its `pattern`
+  and description of the coloring a character was born with, which no dye touches)
 - **Enums:** `TraitType` (color/style/feature — FEATURE = structural species markers:
   horns, wings, fangs, #2815), `FormType` (TRUE/ALTERNATE/DISGUISE), `DurationType`,
-  `MarkingKind` / `MarkingSource` (#2985, `constants.py`)
+  `MarkingKind` / `MarkingSource` (#2985, `constants.py`), `ColorShade` / `ColorPattern` /
+  `ColorBand` (#5611, `constants.py`: the shade word, where a second color sits, and the
+  sixteen bands that name an Uncanny color)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
   `switch_form(character, target_form)`, `revert_to_true_form(character)`,
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
@@ -2005,17 +2030,22 @@ shapeshift lifecycle.
   `trigger_transformation(sheet, alt, *, cause, instance_value=1.0)` (the seam both non-command cause-paths call; #1604),
   `identification_difficulty(viewer_sheet, target_character)` / `attempt_identification(viewer, target, guess_name=None)` (`world/forms/services/identification.py`, #1107 slice 5 — the PC-to-PC "who's really under this mask" check; second `PersonaDiscovery` producer, see [appearance_and_identity.md](appearance_and_identity.md) §"Identification loop (slice 5)"),
   `grant_marking(sheet, ...)` / `visible_markings_for(character, observer)` (`world/forms/services/markings.py`, #2985 — the marking write seam + the observer-filtered read behind look's "Markings:" line and `GET /api/items/visible-markings/`),
-  `get_cg_form_options(species)` (the CG palette: species `allowed_options`, minus each
-  trait's `unnatural_option` — the off-species umbrella a trait with a striking feature
-  reaches past it to, #3739; see forms.md "Striking features");
+  `get_cg_form_options(species)` (the species' CG palette: `allowed_options`, minus each
+  trait's `unnatural_option`, the umbrella reached only from a parent who has it; the
+  draft's full list adds the parents' colors, `heredity.allowed_trait_options`, #5605);
   `add_striking_feature(sheet, *, quality, trait=None, marking=None)` /
   `striking_features(sheet)` / `quality_targets()` (`world/forms/services/striking.py`,
   #5283 — a striking feature is one `CharacterModifier` on allure, menace or majesty
   whose `ModifierSource` names the feature; `StrikingQuality` and
   `STRIKING_FEATURE_VALUE` in `world/forms/constants.py`); `described_value(value,
   description)` (`world/forms/types.py`, #5283 — "Grey (grey as a winter sea)", the one
-  composition of a trait's value and its description)
-- **Key Exceptions:** `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
+  composition of a trait's value and its description); `value_look(value)` /
+  `natural_colors_showing(value)` / `resolve_listed_color` / `resolve_exact_color` /
+  `offered_patterns` / `set_natural_coloring` (`world/forms/services/coloring.py`, #5611:
+  the one reader of what a color value reads as, and the rule that names an exact color
+  or refuses it), over the pure color functions in `world/forms/colors.py` (`shade_of`,
+  `distance`, `band_of`, `coloring_words`)
+- **Key Exceptions:** `ColorNotAllowedError` (#5611), `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
   `StrikingFeatureError` and its three kinds (#5283),
   `TraitNotBlendableError`, `StyleNotKnownError` (#2632; items-side wrappers
   `BlendNotSupported` / `StyleNotKnown` / `StyleChoiceRequired` on `use_item`)
@@ -3665,9 +3695,14 @@ Character identity, appearance, demographics, and guise system.
   the first of a heritage were born; `character_creation.services.age_bounds` caps CG
   age at the whole IC years since, floor 18 — Misbegotten 980 AS; `HeritageAdmin` sets
   it on production), `Gender`, `Pronouns`, `MoodOption`
-- **Mood (#2994):** `CharacterSheet.current_mood` — a sticky, nullable, INTERNAL declared
-  state (`feel <state>` telnet / `SetMoodAction`, key `set_mood`). Silent by design: no room
-  echo, no scene Interaction row, no look/appearance rendering, no mechanical effect. Owner/
+- **Mood (#2994, #5614):** a character's mood is every feeling she carries, worked out by
+  `mood_words(sheet)` (`magic/services/moods.py`) and never stored. `feel <mood>` declares one
+  (`SetMoodAction`, key `set_mood`), `feel` alone lists them (`ListFeelingsAction`, `list_feelings`)
+  and `feel clear` drops the free ones (`ClearMoodAction`, `clear_mood`). Silent by design: no room
+  echo, no scene Interaction row, no look/appearance rendering. A feeling needs a running scene and
+  ends with it. A word alone has no mechanical effect; a word declared with a reason lays a hidden
+  condition (`MoodOption.condition`, `fatigue_category`) that kindles a resonance, see `magic.md`'s
+  "A declared mood kindles". Owner/
   staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
   through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
   `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the
@@ -3783,8 +3818,16 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
+  (one row per draft and color feature: the pick's exact shade, a pattern and the second
+  color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
+  by `coloring.set_draft_coloring`, kept in line with the picks by
+  `coloring.reconcile_colorings`, and turned into the character's natural coloring at
+  finalize (`coloring.trait_colorings`, `sheet_writers.set_true_form_values`). The server
+  names every color; see [character_creation.md](character_creation.md) and the Forms
+  entry above.
 - **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
-  finalize writes no anima ritual (the character defines it after creation, #5210). The Path card
+  finalize writes no anima ritual (the character creates it from her sheet, #5210). The Path card
   names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
   Path's skill starts at 10 (`PATH_SKILL_START`; `magic_training.path_skill`, `skill_start`,
   `training_capacity`, `magic_skill_ratings`; `constants.skill_headroom`), the training pool raises it, and
@@ -4166,7 +4209,8 @@ Secrets, souls with per-life-knowledge reincarnation chains, app-in slots/pools.
   (`record_parentage`/`record_union`/`record_incarnation`, memberships,
   `mint_from_pool`/`claim_appable_node`/`define_deferred`); `OMNISCIENT` sentinel.
   `world.roster.services.heredity` (#2815) — Parent Dominance:
-  `derive_lines_for_child`/`derivable_species`/`inherited_options`.
+  `derive_lines_for_child`/`derivable_species`/`allowed_trait_options` (#5605: the
+  species' colors plus the parents', the one rule every color reader uses).
   `world.societies.houses.almanach.record_public_belief` (#3983) is the one
   writer of `believed_deceased` — a house's staff/service-placed retainer
   **household** (never a `FamilyMembership`) is a societies-side concept
@@ -8068,6 +8112,34 @@ Unified modifier system — categories, types, sources, and per-character modifi
     `EQUIPMENT_RELEVANT_CATEGORIES`
   - `get_modifier_breakdown(sheet, modifier_target) -> ModifierBreakdown` — with sources, immunity, amplification
   - `create_distinction_modifiers(char_distinction) -> list[CharacterModifier]`
+  - `world/mechanics/lever_rows.py` (#5581) — `missing_lever_rows() -> list[MissingLeverRow]`,
+    `create_missing_lever_rows(*, written_by=None) -> LeverRowsCreated` (every `LEVER_TARGETS`
+    row the database lacks; the Modifier target list's "Create the missing lever rows" page,
+    `admin:arxii_modifiertarget_create_lever_rows`, and `ensure_lever_targets`) and
+    `create_condition_card_levers(conditions, *, written_by=None) -> LeverRowsCreated` (a
+    condition's build rate, penalty and fade rate targets; the Condition template list's
+    "Create card levers" action). Create only, credited to the operator. Required content row
+    `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
+  - `world/seeds/default_rows.py` (#5607, #5609) — `missing_default_rows() -> list[MissingDefaultRow]`,
+    `create_missing_default_rows(*, written_by=None) -> DefaultRowsCreated`, over `DEFAULT_ROWS`
+    (plus the Abyssal kindling rows `default_specs()` builds from the Abyssal resonances that exist).
+    Three spec kinds: `RowSpec` (create a missing row: check outcomes, opponent tier templates,
+    capability types, modifier tapers (the lane and kinds rule is
+    `world.seeds.modifier_values.taper_kinds_by_lane`), the tier-keyed award tables, config
+    singletons, kindling situations, risk calibrations, stat definitions, properties, the Feelings
+    and Elemental properties, three magic skills and their bonus rows, substances and their
+    relations, a major gift for each substance (found by substance), Fury tiers, the Fury config
+    singleton (made naming Berserk when absent), three damage types,
+    mission themes), `FillSpec` (fill a column that is null or blank: affinity skills, gift
+    substances, resonance feelings, Path arena, the Kindling, Fury and Quirk config conditions) and
+    `LinkSpec` (add a many-to-many link the row lacks: feelings on conditions, a Path's stats up to
+    its stage number). A row is found by its natural key, text compared with its case ignored; a
+    filled value is never changed, a link is never removed, nothing is deleted. A write whose row is
+    missing is listed blocked and skipped. A press does the rest in one transaction, validated,
+    credited to the operator and logged. The superuser page "Create the missing default rows" is
+    `admin_default_rows` (`web/admin/default_rows_views.py`); Required content row `default-rows`.
+    Beside it, `ensure_canonical_check_outcome` and the other `ensure_*` helpers correct a drifted
+    row, so this writer never calls them
   - `ensure_aspect_target(aspect) -> ModifierTarget | None` (#4827) — the aspect-category target
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
@@ -12481,20 +12553,38 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   database-filtered query per table), after the credited rows, linked to
   their admin forms; no marker field, the text is the signal. See the
   "Authoring Workbench" section in `src/web/admin/CLAUDE.md`.
-- **Stock-admin credit complement (#3020):** every registered credited-model admin
-  gets a `credit_status` changelist filter and linked column
-  (`world/contributors/admin.py`'s `CreditStatusListFilter`/`credit_status`),
-  attached uniformly by `web/admin/apps.py`'s `_attach_credit_admin_extras`, a
-  `web_admin.E001` system check (`web/admin/checks.py`'s
-  `check_credited_admin_fieldsets`) that catches a fieldset missing credit
-  coverage, and an "Open in Authoring Workbench" deep link on the change form
-  (`web/admin/templatetags/authoring_tags.py`, built from the shared
-  `web/admin/authoring/links.py`'s `workbench_editor_url`).
+- **Credit on the stock admin is automatic (#5596):** no stock admin form, inline
+  row or list page holds the four credit fields. `web/admin/automatic_credit.py`'s
+  `AutomaticCreditMixin`, applied by `ArxAdminSite.register`, credits a new row and
+  the first change to an uncredited row to the operator on save, and a row's
+  History page shows the credit and links to a "Change credit" page
+  (`admin:arxii_<model>_credit`). The `web_admin.E001` system check
+  (`web/admin/checks.py`'s `check_credit_fields_off_admin`) fails an admin or
+  inline that names a credit field (ADR-5596). Each History entry also lists what
+  its save changed, before and after (#5599): `web/admin/change_values.py`'s
+  `RecordsChangedValuesMixin` stores the values in Django's own change record
+  (ADR-5599) and `templatetags/history_tags.py`'s `before_and_after` reads them
+  back. The change form keeps its "Open in
+  Authoring Workbench" deep link (`web/admin/templatetags/authoring_tags.py`,
+  built from the shared `web/admin/authoring/links.py`'s `workbench_editor_url`).
 - **Operator guide:** `docs/systems/content-authoring.md` - the end-to-end staff
   walkthrough (load, find gaps, edit/credit, row export, session PR, conflict
   resolution) across #3017-#3020.
 - **Permissions:** every view superuser-only (`web.admin.tuning.views.superuser_required`,
   mirroring `game_setup_views.py`'s gate).
+- **Folded forms (#5622):** the eleven most used change forms fold rarely used boxes
+  into a closed block "Rarely changed", fold rarely used table columns behind a button,
+  and draw an empty table closed (`world/admin_utils.py`: `FoldedFieldsMixin`,
+  `FoldedColumnsMixin`, `ClosedWhileEmptyMixin`). A modifier target's form shows the
+  boxes its category uses (`world.mechanics.constants.MODIFIER_TARGET_LINK_CATEGORIES`).
+  See "Rarely used boxes are folded away" in `src/web/admin/REFERENCE.md`.
+- **Page list (#5600):** the admin's front page and sidebar list the pages in use:
+  pinned (`AdminPinnedModel`) or saved on by the signed-in account in the last 90 days
+  (`web/admin/pages_in_use.py`, read from Django's `LogEntry`). `ArxAdminSite.get_app_list`
+  marks each page; "All pages" (`?all=1`) and the search boxes reach the rest. The front
+  page's search box is first on the page and lists its matches right under it, above
+  every group (#5623). See "The page list shows the pages in use" in
+  `src/web/admin/REFERENCE.md`.
 - **Scaling settings panel (#5093):** `_tuning/scaling/` (`admin_tuning_scaling`), `web/admin/tuning/scaling_settings.py` `build_scaling_settings_panel()` returns frozen dataclasses (strength table at the path-change levels, worked example, settings, development cost, pools and caps, buff sizes); read-only, one load per table.
 - **Source:** `src/web/admin/tuning/`, `src/web/admin/content_load_views.py`,
   `src/core_management/grid_export.py`, `src/core_management/grid_import.py`,

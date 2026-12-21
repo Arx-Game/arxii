@@ -42,10 +42,12 @@ export type AnimaRitualAttuned = components['schemas']['AnimaRitualAttuned'];
 export type AnimaRitualEndorsement = components['schemas']['AnimaRitualEndorsement'];
 export type PaginatedAnimaRitualEndorsementList =
   components['schemas']['PaginatedAnimaRitualEndorsementList'];
+export type AnimaRitualDefineBody = components['schemas']['AnimaRitualDefineRequest'];
+export type AnimaRitualDefined = components['schemas']['AnimaRitualDefined'];
 /** Both picks, each a resonance id or null (null leaves that slot empty). */
 export type AnimaRitualPicksBody = Omit<
   components['schemas']['AnimaRitualAttuneRequest'],
-  'character_sheet_id' | 'primal_resonance_id' | 'outward_resonance_id'
+  'primal_resonance_id' | 'outward_resonance_id'
 > & {
   primal_resonance_id: number | null;
   outward_resonance_id: number | null;
@@ -138,19 +140,42 @@ const ANIMA_RITUAL_URL = '/api/magic/anima-ritual';
 const ANIMA_ENDORSEMENTS_URL = '/api/magic/anima-ritual-endorsements';
 
 /**
- * GET /api/magic/anima-ritual/resonances/
- * The resonances the character this tab plays holds for each pick, the picks now, whether
- * they are locked, and what attuning costs.
+ * GET /api/magic/anima-ritual/resonances/?character_sheet=<id>
+ * The resonances the named character holds for each pick, the picks now, whether they are
+ * locked, and what attuning costs. Every call here names the character the ritual belongs to:
+ * the sheet page that creates one may be about another character than the one this tab plays.
  */
-export async function fetchAnimaRitualChoices(): Promise<AnimaRitualChoices> {
-  const res = await apiFetch(`${ANIMA_RITUAL_URL}/resonances/`);
+export async function fetchAnimaRitualChoices(
+  characterSheetId: number
+): Promise<AnimaRitualChoices> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/resonances/`, characterSheetId));
   if (!res.ok) await throwApiError(res, 'Failed to load your ritual resonances');
   return res.json() as Promise<AnimaRitualChoices>;
 }
 
-/** POST /api/magic/anima-ritual/set-up/ - writes both picks for free, once. */
-export async function setUpAnimaRitual(body: AnimaRitualPicksBody): Promise<AnimaRitualChoices> {
-  const res = await apiFetch(`${ANIMA_RITUAL_URL}/set-up/`, {
+/**
+ * POST /api/magic/anima-ritual/define/?character_sheet=<id> - creates a first anima ritual for
+ * free, once (#5210). A refusal is a 400 whose `detail` is a plain sentence.
+ */
+export async function defineAnimaRitual(
+  characterSheetId: number,
+  body: AnimaRitualDefineBody
+): Promise<AnimaRitualDefined> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/define/`, characterSheetId), {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await throwApiError(res, 'Failed to create the ritual');
+  return res.json() as Promise<AnimaRitualDefined>;
+}
+
+/** POST /api/magic/anima-ritual/set-up/?character_sheet=<id> - writes both picks free, once. */
+export async function setUpAnimaRitual(
+  characterSheetId: number,
+  body: AnimaRitualPicksBody
+): Promise<AnimaRitualChoices> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/set-up/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(body),
@@ -160,11 +185,15 @@ export async function setUpAnimaRitual(body: AnimaRitualPicksBody): Promise<Anim
 }
 
 /**
- * POST /api/magic/anima-ritual/attune/ - pays to change the picks. A refusal is a 400 whose
- * `detail` is a plain sentence, which `throwApiError` carries as the error message.
+ * POST /api/magic/anima-ritual/attune/?character_sheet=<id> - pays to change the picks. A
+ * refusal is a 400 whose `detail` is a plain sentence, which `throwApiError` carries as the
+ * error message.
  */
-export async function attuneAnimaRitual(body: AnimaRitualPicksBody): Promise<AnimaRitualAttuned> {
-  const res = await apiFetch(`${ANIMA_RITUAL_URL}/attune/`, {
+export async function attuneAnimaRitual(
+  characterSheetId: number,
+  body: AnimaRitualPicksBody
+): Promise<AnimaRitualAttuned> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/attune/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(body),

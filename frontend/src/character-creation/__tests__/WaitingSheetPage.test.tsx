@@ -60,7 +60,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       path: { id: 6, name: 'Steel' },
       worship: null,
       worship_sincere: null,
-      current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {

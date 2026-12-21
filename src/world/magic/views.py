@@ -62,6 +62,8 @@ from world.magic.crossing.handlers import (
     open_labels_by_relationship_id,
 )
 from world.magic.exceptions import (
+    AnimaCheckChangeError,
+    AnimaRitualDefineError,
     AnimaRitualPickError,
     DuplicateTechniqueName,
     EndorsementValidationError,
@@ -142,6 +144,8 @@ from world.magic.serializers import (
     AnimaRitualAttunedSerializer,
     AnimaRitualAttuneSerializer,
     AnimaRitualChoicesSerializer,
+    AnimaRitualDefinedSerializer,
+    AnimaRitualDefineSerializer,
     AnimaRitualEndorsementSerializer,
     AnimaRitualSetUpSerializer,
     ApplicablePullsRequestSerializer,
@@ -2734,18 +2738,24 @@ def _plain_detail(errors: object) -> str:
     return " ".join(part for part in parts if part)
 
 
-class AnimaRitualSetupViewSet(ActingPersonaMixin, GenericViewSet):
+class AnimaRitualSetupViewSet(GenericViewSet):
     """The picks of the character's anima ritual: what she may choose, and the free first setup
     (#5280).
 
     A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
-    ``create`` would let any player write a ritual. Here a player can only act as her own
-    character (``acting_persona``), and the one write goes through
-    ``set_up_anima_ritual_resonances``.
+    ``create`` would let any player write a ritual. Every route names the character the ritual
+    belongs to with ``?character_sheet=<id>`` (#5593), because the sheet page that creates one
+    may be about another of the player's characters than the one the tab plays.
+    ``PlaysCatalogSheet`` refuses one the requester may not play (404); staff may name any.
 
     GET  /api/magic/anima-ritual/resonances/
         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-        carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+        carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+        are empty, so the create dialog can offer what she holds (#5210).
+    POST /api/magic/anima-ritual/define/  {name, description, stat_id, skill_id,
+        primal_resonance_id?, outward_resonance_id?}
+        Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+        Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``.
     POST /api/magic/anima-ritual/set-up/  {primal_resonance_id, outward_resonance_id}
         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
     POST /api/magic/anima-ritual/attune/  {primal_resonance_id, outward_resonance_id}
@@ -2755,7 +2765,7 @@ class AnimaRitualSetupViewSet(ActingPersonaMixin, GenericViewSet):
     The ``GET`` returns one object, so ``pagination_class`` is ``None``.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
     pagination_class = None
     filter_backends: list = []
     serializer_class = AnimaRitualChoicesSerializer
@@ -2770,17 +2780,58 @@ class AnimaRitualSetupViewSet(ActingPersonaMixin, GenericViewSet):
             msg = "You have no anima ritual to set up."
             raise NotFound(msg)
 
-    @extend_schema(responses={200: AnimaRitualChoicesSerializer})
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        responses={200: AnimaRitualChoicesSerializer},
+    )
     @action(detail=False, methods=["get"], url_path="resonances")
     def resonances(self, request: Request) -> Response:
         from world.magic.services.anima_ritual_picks import anima_ritual_choices  # noqa: PLC0415
 
-        sheet = acting_sheet(self)
-        self._require_ritual(sheet)
-        return Response(AnimaRitualChoicesSerializer(anima_ritual_choices(sheet)).data)
+        return Response(
+            AnimaRitualChoicesSerializer(anima_ritual_choices(named_sheet(request))).data
+        )
 
     @extend_schema(
-        request=AnimaRitualSetUpSerializer, responses={200: AnimaRitualChoicesSerializer}
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=AnimaRitualDefineSerializer,
+        responses={201: AnimaRitualDefinedSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="define")
+    def define(self, request: Request) -> Response:
+        """Create the character's first anima ritual from the player's picks, for free."""
+        from world.magic.services.anima import define_anima_ritual  # noqa: PLC0415
+
+        serializer = AnimaRitualDefineSerializer(data=request.data, context={"request": request})
+        if not serializer.is_valid():
+            return Response(
+                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        data = serializer.validated_data
+        try:
+            ritual = define_anima_ritual(
+                named_sheet(request),
+                request.user,
+                name=data["name"].strip(),
+                description=data["description"].strip(),
+                stat=data["stat_id"],
+                skill=data["skill_id"],
+                primal=data.get("primal_resonance_id"),
+                outward=data.get("outward_resonance_id"),
+            )
+        except (AnimaRitualDefineError, AnimaCheckChangeError, AnimaRitualPickError) as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            AnimaRitualDefinedSerializer({"id": ritual.pk, "name": ritual.name}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=AnimaRitualSetUpSerializer,
+        responses={200: AnimaRitualChoicesSerializer},
     )
     @action(detail=False, methods=["post"], url_path="set-up")
     def set_up(self, request: Request) -> Response:
@@ -2795,7 +2846,7 @@ class AnimaRitualSetupViewSet(ActingPersonaMixin, GenericViewSet):
                 {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
             )
         data = serializer.validated_data
-        sheet = acting_sheet(self)
+        sheet = named_sheet(request)
         self._require_ritual(sheet)
         try:
             set_up_anima_ritual_resonances(
@@ -2808,6 +2859,7 @@ class AnimaRitualSetupViewSet(ActingPersonaMixin, GenericViewSet):
         return Response(AnimaRitualChoicesSerializer(anima_ritual_choices(sheet)).data)
 
     @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
         request=AnimaRitualAttuneSerializer,
         responses={200: AnimaRitualAttunedSerializer},
     )
@@ -2828,7 +2880,7 @@ class AnimaRitualSetupViewSet(ActingPersonaMixin, GenericViewSet):
                 {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
             )
         data = serializer.validated_data
-        sheet = acting_sheet(self)
+        sheet = named_sheet(request)
         self._require_ritual(sheet)
         primal, outward = data["primal_resonance_id"], data["outward_resonance_id"]
         result = AttuneAnimaRitualAction().run(

@@ -83,7 +83,10 @@ def _aging_sheets() -> "list[CharacterSheet]":
         CharacterSheet.objects.filter(
             lifecycle_state=LifecycleState.ALIVE,
             aging_paused=False,
-        ).filter(Q(species__isnull=True) | Q(species__eternal_youth=False))
+        )
+        .filter(Q(species__isnull=True) | Q(species__eternal_youth=False))
+        # A layered species' base can be ageless too (#5612): an Elf Dhampir.
+        .filter(Q(base_species__isnull=True) | Q(base_species__eternal_youth=False))
     )
 
 

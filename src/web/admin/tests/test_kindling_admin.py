@@ -6,6 +6,9 @@ from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
 from web.admin.tests.support import form_data
+from world.character_sheets.models import MoodOption
+from world.checks.constants import ModifierSize
+from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.perks.constants import Situation
 from world.magic.factories import (
     AffinityFactory,
@@ -163,10 +166,10 @@ class KindlingAdminPagesTests(TestCase):
         # The demo's order: strengths, then the harm property, then Rally, then earned.
         positions = [
             page.index(text)
-            for text in ("What each strength gives", "Harm property", "Rally kindles at")
+            for text in ("What each strength gives", "Harm property", "result kindles at")
         ]
         self.assertEqual(positions, sorted(positions))
-        self.assertLess(page.index("Rally kindles at"), page.index("Earned per result"))
+        self.assertLess(page.index("result kindles at"), page.index("Earned per result"))
         self.assertLess(page.index("Earned per result"), page.index("Anima ritual earns"))
         self.assertIn("Recorded act days", page)
         data = form_data(response)
@@ -202,6 +205,25 @@ class KindlingAdminPagesTests(TestCase):
         self.assertFalse(
             KindlingSituation.objects.filter(resonance=None, for_affinity=None).exists()
         )
+
+    @tag("regression")
+    def test_staff_set_a_strengths_size_on_the_config_page(self) -> None:
+        """Regression for #5424. A strength's size makes its lift a share of a level, and the
+        cast reads it, but the page had no column for it, so no staff member could set one."""
+        self.client.force_login(self.staff)
+        url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
+        response = self.client.get(url)
+        tiers = response.context["inline_admin_formsets"][0].formset
+        self.assertIn("size", tiers.forms[0].fields)
+        data = form_data(response)
+        data["kindledstrengthtier-1-size"] = str(ModifierSize.MODERATE.value)
+        data["_save"] = "Save"
+
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 302)
+        sizes = dict(KindledStrengthTier.objects.values_list("rank", "size"))
+        self.assertEqual(sizes, {1: None, 2: ModifierSize.MODERATE, 3: None})
 
     @tag("regression")
     def test_an_unchanged_save_of_the_config_page_is_accepted(self) -> None:
@@ -277,3 +299,29 @@ class KindlingAdminPagesTests(TestCase):
             (None, None, 50),
         )
         self.assertEqual(covenant.strength, 2)
+
+    def test_a_mood_option_cannot_name_a_condition_others_can_see(self) -> None:
+        """#5614: a feeling's condition is hidden, so the word's add form refuses a visible one."""
+        self.client.force_login(self.staff)
+        visible = ConditionTemplateFactory(name="Open Grief", is_visible_to_others=True)
+
+        response = self.client.post(
+            reverse("admin:arxii_moodoption_add"),
+            {
+                "name": "Grieving",
+                "description": "",
+                "sort_order": "0",
+                "is_active": "on",
+                "condition": str(visible.pk),
+                "fatigue_category": "mental",
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFormError(
+            response.context["adminform"].form,
+            "condition",
+            "This condition is visible to others. Pick a hidden one.",
+        )
+        self.assertFalse(MoodOption.objects.filter(name="Grieving").exists())

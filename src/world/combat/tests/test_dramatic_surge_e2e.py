@@ -7,6 +7,7 @@ outcome-delta assertion the grief spike's WIRED-UNPROVEN journey lacked.
 """
 
 from django.test import TestCase, override_settings, tag
+import factory
 
 from flows.constants import EventName
 from flows.emit import emit_event
@@ -26,6 +27,7 @@ from world.combat.factories import (
 )
 from world.combat.models import StakesEscalationModifier
 from world.combat.services import add_opponent
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import BleedingOutConditionFactory, ConditionStageFactory
 from world.conditions.services import apply_condition
 from world.magic.factories import (
@@ -66,7 +68,7 @@ def _bond(source_sheet, target_sheet, *, valence=TypeValence.WARM, points=10, **
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 @tag("postgres")
-class DramaticSurgeE2ETests(TestCase):
+class DramaticSurgeE2ETests(FightSetup, TestCase):
     """Bleeding Out is progressive (PG DISTINCT ON) — Postgres tier only.
 
     flows.FlowDefinition/TriggerDefinition are content-repo-owned (#2698);
@@ -74,20 +76,22 @@ class DramaticSurgeE2ETests(TestCase):
     test drives the real reactive-trigger firing, so it opts in.
     """
 
-    def setUp(self):
-        self.curve = EscalationCurveFactory(
+    fight_options = {
+        "pcs": 2,
+        "opponents": 0,
+        "escalation_curve": factory.SubFactory(
+            EscalationCurveFactory,
             spike_intensity_amount=3,
             spike_minimum_track_points=5,
             peril_spike_intensity_amount=4,
             hated_foe_spike_intensity_amount=5,
-        )
-        self.encounter = CombatEncounterFactory(escalation_curve=self.curve)
-        self.protector = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        self.ally = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        ),
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.curve = self.encounter.escalation_curve
+        self.protector, self.ally = self.fight.participants
         self.protector_char = self.protector.character_sheet.character
         self.ally_char = self.ally.character_sheet.character
         self.protector_char.location = self.encounter.room

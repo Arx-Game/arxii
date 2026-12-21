@@ -14,9 +14,7 @@ from world.combat.constants import (
     SurgeTriggerKind,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     SurgeTuningFactory,
     ThreatPoolFactory,
 )
@@ -26,6 +24,7 @@ from world.combat.services import (
     declare_rally,
     declare_taunt,
 )
+from world.combat.test_helpers import FightSetup
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -48,16 +47,14 @@ from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuver_effect
 from world.mechanics.models import ModifierCategory
 from world.npc_services.factories import NPCStandingFactory
-from world.scenes.constants import RoundStatus
 
 
-class DeclareSocialVerbTests(TestCase):
+class DeclareSocialVerbTests(FightSetup, TestCase):
+    fight_options = {"pcs": 2}
+
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        pool = ThreatPoolFactory()
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
+        super().setUp()
+        self.participant, self.ally = self.fight.participants
 
     def test_declare_rally_sets_the_rally_target(self) -> None:
         action = declare_rally(self.participant, self.ally)
@@ -102,21 +99,19 @@ from world.traits.factories import CheckOutcomeFactory  # noqa: E402
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_social_combat_content gates on #2698
-class ResolveSocialVerbTests(TestCase):
+class ResolveSocialVerbTests(FightSetup, TestCase):
     """E2E resolve tests for the social verbs (#2015).
 
     Each declares the verb, forces a check outcome via force_check_outcome,
     runs resolve_round, and asserts the effect.
     """
 
+    fight_options = {"pcs": 2}
+
     def setUp(self) -> None:
-        super().setUp()
         ensure_social_combat_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
-        self.ally = CombatParticipantFactory(encounter=self.encounter)
-        pool = ThreatPoolFactory()
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
+        super().setUp()
+        self.participant, self.ally = self.fight.participants
         # The success outcome (success_level=1).
         self.success = CheckOutcomeFactory(name="SocialTestSuccess", success_level=1)
 
@@ -355,18 +350,18 @@ class ResolveSocialVerbTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_social_combat_content gates on #2698
-class ResolveSocialCheckSituationContextTests(TestCase):
+class ResolveSocialCheckSituationContextTests(FightSetup, TestCase):
     """#2536 Task 5 review fix: `roll_social_check` (the shared Rally/
     Demoralize/Taunt/Parley roll seam) must thread a SituationContext into
     perform_check so a future CHECK_BONUS perk scoped to one of these social
     CheckTypes can actually fire, mirroring CombatTechniqueResolver._roll_check.
     """
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
-        super().setUp()
         ensure_social_combat_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        super().setUp()
 
     def test_situation_ctx_threaded_with_live_round_context(self) -> None:
         from world.combat.round_context import CombatRoundContext
@@ -390,7 +385,7 @@ class ResolveSocialCheckSituationContextTests(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_social_combat_content gates on #2698
-class TargetSituationalPerkFiresThroughSocialCombatTests(TestCase):
+class TargetSituationalPerkFiresThroughSocialCombatTests(FightSetup, TestCase):
     """#2536 Task 6 review fix (Important finding — untested fold-in): proves
     a TARGET_* situational perk genuinely fires through the shared
     ``roll_social_check`` CHECK_BONUS path for each verb that resolves
@@ -407,11 +402,11 @@ class TargetSituationalPerkFiresThroughSocialCombatTests(TestCase):
     genuine firing.
     """
 
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
-        super().setUp()
         ensure_social_combat_content()
-        self.encounter = CombatEncounterFactory(round_number=1, status=RoundStatus.DECLARING)
-        self.participant = CombatParticipantFactory(encounter=self.encounter)
+        super().setUp()
         pool = ThreatPoolFactory()
         # A "story NPC" opponent (persona-linked) so _resolve_primary_target_sheet
         # can resolve a real CharacterSheet target — a bare MOOK opponent has no

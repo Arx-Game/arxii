@@ -9,13 +9,12 @@ from django.test import TestCase
 
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.consider import consider_opponent, ensure_consider_check_type
-from world.combat.constants import OpponentTier, ParticipantStatus
+from world.combat.constants import OpponentTier
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     seed_scaling_defaults,
 )
+from world.combat.test_helpers import FightSetup
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -25,13 +24,12 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance
 
 
-class ConsiderSpendsOnceOnlyInsightTests(TestCase):
+class ConsiderSpendsOnceOnlyInsightTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     def setUp(self) -> None:
         seed_scaling_defaults()
-        self.encounter = CombatEncounterFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
+        super().setUp()
         CharacterClassLevelFactory(
             character=self.participant.character_sheet, level=10, is_primary=True
         )

@@ -97,6 +97,7 @@ def get_heritage_errors(draft: CharacterDraft) -> list[str]:
         available_species = draft.selected_beginnings.get_available_species()
         if draft.selected_species not in available_species:
             errors.append("Selected species is not allowed for this beginning")
+    errors.extend(_life_before_undeath_errors(draft))
 
     # Lineage's errors are Lineage's own row in the stage table (#5199). They were
     # repeated here from when the family was chosen on this stage (#313), which made
@@ -107,6 +108,44 @@ def get_heritage_errors(draft: CharacterDraft) -> list[str]:
     if remaining < 0:
         errors.append(f"CG points over budget by {abs(remaining)}")
 
+    return errors
+
+
+def _life_before_undeath_errors(draft: CharacterDraft) -> list[str]:
+    """A vampire picks the species they were, from the beginning's list (#5612).
+
+    Required, with no default (owner ruling 2026-12-20). A dhampir is not asked:
+    their base comes from the vampire parent whose slot they claim (Lineage).
+    """
+    species = draft.selected_species
+    if species is None or not species.is_layered or species.base_from_parent:
+        return []
+    base = draft.selected_base_species
+    if base is None:
+        # PLACEHOLDER: Apostate rewrite
+        return ["Choose your Life Before Undeath"]
+    beginnings = draft.selected_beginnings
+    if beginnings is not None and base not in beginnings.get_allowed_base_species():
+        # PLACEHOLDER: Apostate rewrite
+        return [f"A {base.name} life is not open to this beginning's {species.name}s"]
+    return []
+
+
+def _layered_parent_errors(draft: CharacterDraft) -> list[str]:
+    """Lineage checks for vampire and dhampir families (#5612).
+
+    A dhampir is always born to a claimed slot's vampire parent, and a vampire
+    named as the other parent is named with the species they were.
+    """
+    errors: list[str] = []
+    species = draft.selected_species
+    if species is not None and species.base_from_parent and draft.claimed_kin_slot_id is None:
+        # PLACEHOLDER: Apostate rewrite
+        errors.append(f"A {species.name} is born to a vampire: claim a slot with a vampire parent")
+    other = draft.second_parent_species
+    if other is not None and other.is_layered and draft.second_parent_base_species is None:
+        # PLACEHOLDER: Apostate rewrite
+        errors.append(f"Choose what the {other.name} parent was before")
     return errors
 
 
@@ -129,10 +168,12 @@ def get_draft_parent_lines(draft: CharacterDraft) -> list:
     if draft.claimed_kin_slot is not None:
         return derive_lines_for_child(draft.claimed_kin_slot)
     if draft.second_parent_species is not None:
+        # A vampire child's invented mother was alive at the birth (#5612): she is
+        # the child's base species, not a vampire.
         return [
             ParentLine(
                 kinsperson=None,
-                species=draft.selected_species,
+                species=draft.layered_base_species or draft.selected_species,
                 band=None,
                 is_dominant_role=True,
             ),
@@ -141,6 +182,7 @@ def get_draft_parent_lines(draft: CharacterDraft) -> list:
                 species=draft.second_parent_species,
                 band=None,
                 is_dominant_role=False,
+                base_species=draft.second_parent_base_species,
             ),
         ]
     return []
@@ -162,14 +204,27 @@ def _get_heredity_species_errors(draft: CharacterDraft) -> list[str]:
     lines = get_draft_parent_lines(draft)
     if not lines:
         return []
-    derivation = derivable_species(lines, fallback_maternal=draft.selected_species)
-    if draft.selected_species in derivation.allowed or derivation.chimeric_possible:
+    child = draft.selected_species
+    base = draft.layered_base_species
+    # A child is matched by the species they were born as (#5612): a vampire by
+    # their base, a dhampir by the base they carry.
+    born_as = base or child
+    derivation = derivable_species(lines, fallback_maternal=born_as)
+    if derivation.born_layered_base is not None:
+        if child.base_from_parent and base == derivation.born_layered_base:
+            return []
+        # PLACEHOLDER: Apostate rewrite
+        return [
+            f"This slot's mother or father is a {derivation.born_layered_base.name} "
+            "vampire, so the child is a dhampir"
+        ]
+    if child.base_from_parent:
+        # PLACEHOLDER: Apostate rewrite
+        return [f"This slot has no vampire mother or father, so a {child.name} cannot claim it"]
+    if born_as in derivation.allowed or derivation.chimeric_possible:
         return []
     allowed_names = ", ".join(species.name for species in derivation.allowed)
-    return [
-        f"{draft.selected_species.name} is not derivable from this slot's parents "
-        f"(allowed: {allowed_names})"
-    ]
+    return [f"{born_as.name} is not derivable from this slot's parents (allowed: {allowed_names})"]
 
 
 def get_lineage_errors(draft: CharacterDraft) -> list[str]:
@@ -184,6 +239,7 @@ def get_lineage_errors(draft: CharacterDraft) -> list[str]:
         and not str(draft.draft_data.get("other_parent_name", "")).strip()
     ):
         errors.append("Name the parent whose species you selected")
+    errors.extend(_layered_parent_errors(draft))
     errors.extend(_get_heredity_species_errors(draft))
 
     template = draft.selected_origin_template
@@ -513,24 +569,17 @@ def get_attributes_errors(draft: CharacterDraft) -> list[str]:
 
 
 def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
-    """Required traits + palette legality for form-trait picks (#2815).
+    """Required traits, and whether each form-trait pick is allowed (#2815, #5605).
 
     Every ``is_required`` trait for the species needs a selection, and every
-    selected option must sit in the species' own palette or among the
-    inherited options a cross-species parent makes legal (pinned-aware).
-
-    A trait the draft holds a striking feature on (#3739, #5283) is exempt from the
-    palette check: it reaches every option the trait carries including the Unnatural
-    umbrella, on the standing assumption that an off-species colour has a magical
-    explanation. The required-trait check still applies, and a striking feature left
-    on a trait whose option was cleared is named, because a feature with no value
-    cannot be striking.
+    selected option must be one ``allowed_trait_options`` gives the draft: its
+    species list or a color its parents add. A striking feature opens no colors
+    (#5605, reversing the widened palette of ADR-0287). A striking feature left on a
+    trait whose option was cleared is named, because a feature with no value cannot
+    be striking.
     """
     from world.forms.models import SpeciesFormTrait  # noqa: PLC0415
-    from world.roster.services.heredity import (  # noqa: PLC0415
-        base_trait_options,
-        inherited_options,
-    )
+    from world.roster.services.heredity import allowed_trait_options  # noqa: PLC0415
 
     species = draft.selected_species
     if species is None:
@@ -538,8 +587,10 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     errors: list[str] = []
     selections = draft.draft_data.get("form_traits") or {}
 
+    # A vampire must fill what its Life Before Undeath requires too (#5612).
+    layers = [layer.pk for layer in (species, draft.layered_base_species) if layer is not None]
     required_links = SpeciesFormTrait.objects.filter(
-        species=species, is_available_in_cg=True, is_required=True
+        species_id__in=layers, is_available_in_cg=True, is_required=True
     ).select_related("trait")
     errors.extend(
         f"Select a {link.trait.display_name}"
@@ -563,29 +614,26 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     if not selections:
         return errors
 
-    # Legality is scoped per offered trait: a trait the species has no
-    # SpeciesFormTrait link for was never offered — finalize silently skips
-    # it (pre-#2815 behavior), so validation ignores it too. Children of
-    # fully-defined parents work from the family look (base_trait_options
-    # narrows a trait to the parents' pins when every line carries one).
-    lines = get_draft_parent_lines(draft)
-    base_palette = base_trait_options(species, lines)
-    legal_by_trait: dict[str, set[int]] = {
-        trait.name: {opt.pk for opt in options} for trait, options in base_palette.items()
-    }
-    if lines:
-        for entry in inherited_options(species, lines):
-            legal_by_trait.setdefault(entry.trait.name, set()).update(
-                opt.pk for opt in entry.options
-            )
-    trait_names = {trait.name: trait.display_name for trait in base_palette}
+    # Legality is scoped per offered trait: a trait neither the species nor a
+    # parent offers was never shown, and finalize skips it, so it is not checked.
+    allowed = allowed_trait_options(
+        species, get_draft_parent_lines(draft), draft.layered_base_species
+    )
+    legal_by_trait = allowed.legal_option_ids()
+    traits = {trait.name: trait for trait in allowed.own}
+    traits.update((entry.trait.name, entry.trait) for entry in allowed.inherited)
     for trait_name, option_id in selections.items():
-        legal = legal_by_trait.get(trait_name)
-        if legal is None or trait_name in striking_traits:
+        trait = traits.get(trait_name)
+        if trait is None:
             continue
-        if isinstance(option_id, int) and option_id not in legal:
-            display = trait_names.get(trait_name, trait_name)
-            errors.append(f"{display} selection is not available to your species or lineage")
+        if isinstance(option_id, int) and option_id not in legal_by_trait.get(trait.pk, set()):
+            errors.append(
+                f"{trait.display_name} selection is not available to your species or lineage"
+            )
+    # A second color and its pattern are checked against the same rule (#5611).
+    from world.character_creation.coloring import coloring_errors  # noqa: PLC0415
+
+    errors.extend(coloring_errors(draft, legal_by_trait, traits))
     return errors
 
 
@@ -771,7 +819,9 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
     available_techniques = [
         *technique_options.pool,
         *technique_options.tradition,
-        *get_species_technique_options(draft.selected_species, include_unready=True),
+        *get_species_technique_options(
+            draft.selected_species, draft.layered_base_species, include_unready=True
+        ),
     ]
     available_ids = {technique.id for technique in available_techniques}
     selected_ids = set(technique_ids)

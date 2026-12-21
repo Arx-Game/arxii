@@ -30,13 +30,10 @@ from world.combat.constants import (
     SustainedKind,
 )
 from world.combat.factories import (
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     SustainedActionFactory,
 )
 from world.combat.models import (
-    CombatParticipant,
     CombatRoundAction,
     CombatRoundActionTarget,
     SustainedAction,
@@ -48,21 +45,13 @@ from world.combat.services import (
     declare_action,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import EffectTypeFactory, GiftFactory, RitualFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
-
-
-def _make_participant(encounter, **kwargs) -> CombatParticipant:
-    participant = CombatParticipantFactory(encounter=encounter, **kwargs)
-    CharacterVitals.objects.create(
-        character_sheet=participant.character_sheet, health=100, max_health=100
-    )
-    return participant
 
 
 class _SustainedMaturationTestBase(TestCase):
@@ -85,8 +74,8 @@ class _SustainedMaturationTestBase(TestCase):
 class SustainedMaturationCloneTests(_SustainedMaturationTestBase):
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, round_number=2, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.technique = self._make_technique(windup_rounds=2)
         self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.declared_action = CombatRoundAction.objects.create(
@@ -176,8 +165,8 @@ class SustainedMaturationStaleFieldResetTests(_SustainedMaturationTestBase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, round_number=2, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.technique = self._make_technique(windup_rounds=2)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
@@ -276,8 +265,8 @@ class SustainedMaturationStaleFieldResetTests(_SustainedMaturationTestBase):
 class SustainedMaturationExtraTargetsTests(_SustainedMaturationTestBase):
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, round_number=2, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.technique = self._make_technique(windup_rounds=2)
         self.primary_opponent = CombatOpponentFactory(encounter=self.encounter)
         self.extra_opponent = CombatOpponentFactory(encounter=self.encounter)
@@ -328,8 +317,8 @@ class SustainedMaturationExtraTargetsTests(_SustainedMaturationTestBase):
 class SustainedMaturationBrokenTests(_SustainedMaturationTestBase):
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, round_number=2, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.technique = self._make_technique(windup_rounds=2)
         self.declared_action = CombatRoundAction.objects.create(
             participant=self.participant,
@@ -415,8 +404,8 @@ class SustainedMaturationBrokenTests(_SustainedMaturationTestBase):
 class SustainedMaturationZeroBudgetTests(_SustainedMaturationTestBase):
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, round_number=2, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.technique = self._make_technique(windup_rounds=2)
         self.declared_action = CombatRoundAction.objects.create(
             participant=self.participant,
@@ -486,8 +475,8 @@ class SustainedMaturationZeroBudgetTests(_SustainedMaturationTestBase):
 class SustainedMaturationLostHolderTests(_SustainedMaturationTestBase):
     def setUp(self) -> None:
         super().setUp()
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        fight = make_fight(status=RoundStatus.RESOLVING, round_number=2, opponents=0)
+        self.encounter, self.participant = fight.encounter, fight.participant
         self.technique = self._make_technique(windup_rounds=2)
         self.declared_action = CombatRoundAction.objects.create(
             participant=self.participant,
@@ -551,10 +540,11 @@ class SustainedMaturationLostHolderTests(_SustainedMaturationTestBase):
 # ---------------------------------------------------------------------------
 
 
-class SustainedMaturationRitualTests(TestCase):
+class SustainedMaturationRitualTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "round_number": 2, "opponents": 0}
+
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        self.participant = _make_participant(self.encounter)
+        super().setUp()
         self.ritual = RitualFactory()
 
     @mock.patch("world.magic.services.ritual_dispatch.dispatch_ritual")
@@ -647,11 +637,12 @@ class SustainedMaturationRitualTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class SustainedMaturationMissingDeclaredActionTests(TestCase):
+class SustainedMaturationMissingDeclaredActionTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING, "round_number": 2, "opponents": 0}
+
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_missing_declared_action_breaks_rather_than_crashing(self, mock_broadcast) -> None:
-        encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=2)
-        participant = _make_participant(encounter)
+        encounter, participant = self.encounter, self.participant
         gift = GiftFactory()
         effect_type = EffectTypeFactory(base_power=None)
         technique = TechniqueFactory(gift=gift, effect_type=effect_type, windup_rounds=2)
@@ -681,7 +672,9 @@ class SustainedMaturationMissingDeclaredActionTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class SustainedMaturationCriticalFailureBudgetTests(TestCase):
+class SustainedMaturationCriticalFailureBudgetTests(FightSetup, TestCase):
+    fight_options = {"opponents": 0}
+
     @classmethod
     def setUpTestData(cls) -> None:
         # The pool reads the barrier-pool lane and the impact grade table (#5424).
@@ -695,8 +688,7 @@ class SustainedMaturationCriticalFailureBudgetTests(TestCase):
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_a_hit_as_big_as_the_pool_breaks_on_the_first_hit(self, mock_broadcast) -> None:  # noqa: ARG002
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        participant = _make_participant(encounter)
+        encounter, participant = self.encounter, self.participant
         technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type, windup_rounds=2)
 
         crit_fail_outcome = CheckOutcomeFactory(success_level=-2)
@@ -735,7 +727,7 @@ class SustainedMaturationCriticalFailureBudgetTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class SustainedDeclaringRoundSkipTests(TestCase):
+class SustainedDeclaringRoundSkipTests(FightSetup, TestCase):
     """Full ``resolve_round`` round-trip proving the skip + maturation wiring.
 
     ``_run_combat_technique_pipeline`` is patched (not run for real) so the
@@ -743,6 +735,8 @@ class SustainedDeclaringRoundSkipTests(TestCase):
     that it is/isn't CALLED for the sustaining participant in each round,
     which is exactly what Task 4c's wiring controls.
     """
+
+    fight_options = {"opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -756,8 +750,7 @@ class SustainedDeclaringRoundSkipTests(TestCase):
         cls.effect_type = EffectTypeFactory(base_power=None)
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        self.participant = _make_participant(self.encounter)
+        super().setUp()
         # An ACTIVE ENEMY opponent with no threat_pool: keeps
         # _check_encounter_completion from closing the encounter after round
         # 1 (an encounter with zero active ENEMY opponents auto-completes),

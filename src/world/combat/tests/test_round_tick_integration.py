@@ -4,24 +4,15 @@ from unittest.mock import patch
 
 from evennia.utils.test_resources import EvenniaTestCase
 
-from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import (
-    ParticipantStatus,
-)
-from world.combat.factories import (
-    CombatEncounterFactory,
-    CombatOpponentFactory,
-    CombatParticipantFactory,
-)
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import FightSetup, make_fight
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.vitals.models import CharacterVitals
 
 
 def _make_active_round_encounter():
@@ -32,16 +23,8 @@ def _make_active_round_encounter():
     runs without needing the full magic pipeline.  The opponent has no threat
     pool entry and no NPC action, so no damage is dealt to the PC.
     """
-    encounter = CombatEncounterFactory(
-        status=RoundStatus.DECLARING,
-        round_number=1,
-    )
-    sheet = CharacterSheetFactory()
-    participant = CombatParticipantFactory(
-        encounter=encounter,
-        character_sheet=sheet,
-    )
-    CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
+    fight = make_fight()
+    encounter, participant = fight.encounter, fight.participant
     # Passives-only action — no focused_action, no focused_opponent_target.
     # This keeps the participant ACTIVE (not FLED) while making the round
     # resolve cleanly.
@@ -52,16 +35,13 @@ def _make_active_round_encounter():
         focused_opponent_target=None,
         is_ready=True,
     )
-    # Opponent with no NPC action — skipped in _resolve_actions, stays ACTIVE.
-    opponent = CombatOpponentFactory(
-        encounter=encounter,
-        health=50,
-        max_health=50,
-    )
-    return encounter, participant, opponent
+    # The opponent has no NPC action — skipped in _resolve_actions, stays ACTIVE.
+    return encounter, participant, fight.opponent
 
 
-class RoundTickIntegrationTests(EvenniaTestCase):
+class RoundTickIntegrationTests(FightSetup, EvenniaTestCase):
+    fight_options = {"status": RoundStatus.BETWEEN_ROUNDS}
+
     def test_end_of_round_decrements_condition_rounds(self) -> None:
         """After resolve_round, conditions on active participants should have
         their rounds_remaining decremented."""
@@ -89,28 +69,9 @@ class RoundTickIntegrationTests(EvenniaTestCase):
         active participant's character."""
         # Set up an encounter in BETWEEN_ROUNDS so begin_declaration_phase
         # can advance it.
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.BETWEEN_ROUNDS,
-            round_number=1,
-        )
-        sheet = CharacterSheetFactory()
-        CombatParticipantFactory(
-            encounter=encounter,
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=100,
-            max_health=100,
-        )
         # Need at least one active opponent for begin_declaration_phase to
         # proceed.
-        CombatOpponentFactory(
-            encounter=encounter,
-            health=50,
-            max_health=50,
-        )
+        encounter, sheet = self.encounter, self.sheet
 
         with patch(
             "world.conditions.services.process_round_start",
@@ -160,21 +121,15 @@ class RoundTickIntegrationTests(EvenniaTestCase):
         resolve_round(encounter)
 
 
-class RoundTickBeginDeclarationTests(EvenniaTestCase):
+class RoundTickBeginDeclarationTests(FightSetup, EvenniaTestCase):
     """process_round_start fires at begin_declaration_phase for opponents."""
+
+    fight_options = {"status": RoundStatus.BETWEEN_ROUNDS, "pcs": 0}
 
     def test_round_tick_runs_for_active_opponents_at_round_start(self) -> None:
         """Active opponents should receive process_round_start at begin of
         next round."""
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.BETWEEN_ROUNDS,
-            round_number=1,
-        )
-        CombatOpponentFactory(
-            encounter=encounter,
-            health=50,
-            max_health=50,
-        )
+        encounter = self.encounter
 
         with patch("world.conditions.services.process_round_start") as mock_start:
             begin_declaration_phase(encounter)

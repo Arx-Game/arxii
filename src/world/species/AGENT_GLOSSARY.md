@@ -19,6 +19,17 @@ Domain-local vocabulary for `world.species`. Root terms live in
   subspecies character is granted the umbrella entry too (#2880). Still
   taxonomy, not a character's ancestry. _Avoid:_ "ancestry", "family tree"
   (those are the roster kinship graph).
+- **Layered species** — `Species.is_layered`: a species that sits on top of a
+  **base species** (Vampire, Dhampir; #5612, ADR-5612). A character carries both,
+  through `world.species.layers.species_layers`. _Avoid:_ para-species, template,
+  undead flag.
+- **Base species** — the species under a layered one: what a vampire was before.
+  Players see it as "Life Before Undeath". Stored as `base_species` on the sheet and
+  the family-tree node, `selected_base_species` on a draft. _Avoid:_ former species,
+  original species, subspecies (that is the `parent` taxonomy).
+- **Born into the layer** — `Species.base_from_parent`: a layered species a character
+  is born into (Dhampir), whose base comes from the dominant vampire parent and is
+  never asked.
 - **Required trait** — `SpeciesFormTrait.is_required=True`: a species
   identity marker (horns + tail for Infernals, wings for Daeva, fangs
   for vampires) that CG must fill. ("True Infernal" is a retired term and the

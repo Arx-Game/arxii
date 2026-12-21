@@ -153,47 +153,18 @@ def _resolve_scene_pk(value: int) -> object:
         raise serializers.ValidationError(_ERR_SCENE_NOT_FOUND) from exc
 
 
-def _resolve_account_sheet(
-    sheet_id: int,
-    request,
-    *,
-    exception_class: type[Exception] = serializers.ValidationError,
-) -> CharacterSheet:
+def _resolve_account_sheet(sheet_id: int, request) -> CharacterSheet:
     """Resolve ``sheet_id`` to a CharacterSheet owned by ``request.user``.
 
-    Staff bypass the ownership check. Raises ``exception_class`` on lookup miss or
-    ownership violation. Every pre-existing caller keeps the default
-    ``serializers.ValidationError`` (400, two distinct messages — not-found vs
-    not-owned).
-
-    #4098 fix round 1: the two ultimate serializers pass ``exception_class=NotFound``
-    instead — there, ownership is a permission (404), not a validation error (400): a
-    foreign account's sheet and a missing sheet must read identically, so the
-    not-owned branch raises the SAME ``_ERR_CHARACTER_SHEET_NOT_FOUND`` body a
-    ``NotFound`` caller gets on lookup miss, never revealing whether a sheet with
-    that id exists at all. (Final review item 10 merged the former
-    ``_resolve_account_sheet_or_404`` near-duplicate into this parameter.)
+    Staff bypass the ownership check. A sheet that does not exist and one the account does
+    not own are both a ``serializers.ValidationError`` (400), each with its own message.
     """
-    try:
-        sheet = CharacterSheet.objects.get(pk=sheet_id)
-    except CharacterSheet.DoesNotExist as exc:
-        raise exception_class(_ERR_CHARACTER_SHEET_NOT_FOUND) from exc
-
+    sheet = _resolve_sheet_pk(sheet_id)
     user = request.user if request is not None else None
     if user is not None and user.is_staff:
         return sheet
-
-    not_owned_message = (
-        _ERR_CHARACTER_SHEET_NOT_OWNED
-        if exception_class is serializers.ValidationError
-        else _ERR_CHARACTER_SHEET_NOT_FOUND
-    )
-    if user is None:
-        raise exception_class(not_owned_message)
-
-    owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
-    if sheet.pk not in owned_ids:
-        raise exception_class(not_owned_message)
+    if user is None or sheet.pk not in set(RosterEntry.objects.for_account(user).character_ids()):
+        raise serializers.ValidationError(_ERR_CHARACTER_SHEET_NOT_OWNED)
     return sheet
 
 
@@ -4807,8 +4778,9 @@ class AnimaRitualChoicesSerializer(serializers.Serializer):
 class AnimaRitualSetUpSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/anima-ritual/set-up/.
 
-    The ritual is the character the request acts as. Each pick is a resonance id or null, and
-    the service decides whether the picks are held and of the right affinity.
+    ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Each pick is a
+    resonance id or null, and the service decides whether the picks are held and of the right
+    affinity.
     """
 
     primal_resonance_id = serializers.PrimaryKeyRelatedField(
@@ -4819,12 +4791,57 @@ class AnimaRitualSetUpSerializer(serializers.Serializer):
     )
 
 
+class AnimaRitualDefineSerializer(serializers.Serializer):
+    """Request shape for POST /api/magic/anima-ritual/define/ (#5210).
+
+    ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). ``stat_id`` and
+    ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
+    a statistic and a skill outside Magic, and whether the resonance picks are held.
+    """
+
+    name = serializers.CharField(max_length=120)
+    description = serializers.CharField(max_length=2000)
+    stat_id = serializers.IntegerField()
+    skill_id = serializers.IntegerField()
+    primal_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
+    )
+    outward_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
+    )
+
+    def validate_stat_id(self, value: int) -> object:
+        from world.traits.models import Trait  # noqa: PLC0415
+
+        try:
+            return Trait.objects.get(pk=value)
+        except Trait.DoesNotExist as exc:
+            msg = "That is not a statistic."
+            raise serializers.ValidationError(msg) from exc
+
+    def validate_skill_id(self, value: int) -> object:
+        from world.skills.models import Skill  # noqa: PLC0415
+
+        try:
+            return Skill.objects.get(pk=value, is_active=True)
+        except Skill.DoesNotExist as exc:
+            msg = "That is not a skill."
+            raise serializers.ValidationError(msg) from exc
+
+
+class AnimaRitualDefinedSerializer(serializers.Serializer):
+    """Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210)."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class AnimaRitualAttuneSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/anima-ritual/attune/.
 
-    The ritual is the character the request acts as. Both picks are required, each a resonance
-    id or null (null clears that slot), because an attunement writes both. The service decides
-    whether they are held, of the right affinity and paid for.
+    ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Both picks are
+    required, each a resonance id or null (null clears that slot), because an attunement writes
+    both. The service decides whether they are held, of the right affinity and paid for.
     """
 
     primal_resonance_id = serializers.PrimaryKeyRelatedField(

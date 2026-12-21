@@ -1,7 +1,13 @@
 """Django admin registrations for actions app models."""
 
-from django.contrib import admin
+from typing import Any
 
+from django import forms
+from django.contrib import admin
+from django.core.exceptions import ValidationError
+from django.http import HttpRequest
+
+from actions.constants import Pipeline
 from actions.models import (
     ActionEnhancement,
     ActionTemplate,
@@ -13,7 +19,7 @@ from actions.models import (
     ModifyKwargsConfig,
     RemoveConditionOnCheckConfig,
 )
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import FoldedFieldsMixin, OneRowPerFormSet
 
 
 class ConsequencePoolEntryInline(admin.TabularInline):
@@ -31,15 +37,70 @@ class ConsequencePoolAdmin(admin.ModelAdmin):
     inlines = [ConsequencePoolEntryInline]
 
 
+class OneGateFormSet(OneRowPerFormSet):
+    """Refuses a second gate, which the hidden Gate role column can no longer do (#5622).
+
+    A template takes one gate for each role and there is one role. With the role off the
+    row, neither Django's duplicate check nor ``OneRowPerFormSet`` sees two rows that
+    share it, and the save would fail on the database's own rule.
+    """
+
+    def clean(self) -> None:
+        super().clean()
+        kept = [
+            form
+            for form in self.forms
+            if form.cleaned_data
+            and not form.cleaned_data.get("DELETE")  # noqa: STRING_LITERAL
+            and (form.instance.pk is not None or form.has_changed())
+        ]
+        if len(kept) > 1:
+            message = "A template takes one gate. Delete a row, or change the gate it has."
+            raise ValidationError(message)
+
+
 class ActionTemplateGateInline(admin.TabularInline):
     model = ActionTemplateGate
-    formset = OneRowPerFormSet
+    formset = OneGateFormSet
     extra = 0
     raw_id_fields = ("consequence_pool",)
+    # The role has one value, activation, which the column's default supplies (#5622).
+    # One role means one gate, so the table offers one row. If a second role is added,
+    # put the column back on the row and drop ``max_num`` and ``OneGateFormSet``.
+    exclude = ("gate_role",)
+    max_num = 1
+
+
+def _pipeline_for(template: ActionTemplate) -> str:
+    """Gated when the template has a gate, single when it has none."""
+    return Pipeline.GATED if template.gates.exists() else Pipeline.SINGLE
+
+
+class ActionTemplateForm(forms.ModelForm):
+    """The template's form without the Pipeline box (#5622).
+
+    ``ActionTemplateAdmin.exclude`` takes the box off; the admin builds this form's
+    ``Meta`` from it, so every other column stays and a new one appears by itself.
+
+    The model refuses a single template that has gates and a gated one that has none, so
+    the box only repeated what the gates table says. Before the model checks that rule,
+    the form sets the pipeline from the gates the template has now, so a template whose
+    stored pipeline and gates disagree can still be saved. ``save_related`` sets it again
+    from the gates the save leaves.
+    """
+
+    def clean(self) -> dict[str, Any] | None:
+        cleaned = super().clean()
+        if self.instance.pk is not None:
+            self.instance.pipeline = _pipeline_for(self.instance)
+        return cleaned
 
 
 @admin.register(ActionTemplate)
-class ActionTemplateAdmin(admin.ModelAdmin):
+class ActionTemplateAdmin(FoldedFieldsMixin, admin.ModelAdmin):
+    form = ActionTemplateForm
+    exclude = ("pipeline",)
+    folded_fields = ["difficulty_tier_modifier", "grants_entry_flourish", "settles_allegiance"]
     list_display = (
         "name",
         "key",
@@ -53,6 +114,15 @@ class ActionTemplateAdmin(admin.ModelAdmin):
     search_fields = ("name", "key")
     raw_id_fields = ("consequence_pool",)
     inlines = [ActionTemplateGateInline]
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: Any) -> None:
+        """Save the gates, then set the pipeline from whether the template has one."""
+        super().save_related(request, form, formsets, change)
+        template = form.instance
+        pipeline = _pipeline_for(template)
+        if template.pipeline != pipeline:
+            template.pipeline = pipeline
+            template.save(update_fields=["pipeline"])
 
 
 @admin.register(ActionEnhancement)

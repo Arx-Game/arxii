@@ -123,6 +123,7 @@ from world.magic.models import (
     MagicProgressionMilestone,
     MireHolding,
     MishapPoolTier,
+    MoodDeclaration,
     Motif,
     MotifResonance,
     MotifResonanceAssociation,
@@ -1356,24 +1357,6 @@ class GlimpseTagAdmin(admin.ModelAdmin):
             request, context, add=add, change=change, form_url=form_url, obj=obj
         )
 
-    def save_formset(self, request, form, formset, change):
-        """Credits every saved offer row (#3675), mirroring the Builder pages' save."""
-        if formset.model is not DistinctionOffer:
-            super().save_formset(request, form, formset, change)
-            return
-        from web.admin.authoring.contributors import current_contributor  # noqa: PLC0415
-        from web.admin.authoring.credit import stamp_written  # noqa: PLC0415
-
-        instances = formset.save(commit=False)
-        for obj in formset.deleted_objects:
-            obj.delete()
-        contributor = current_contributor(request.user)
-        for obj in instances:
-            obj.save()
-            if contributor is not None:
-                stamp_written(obj, contributor)
-        formset.save_m2m()
-
 
 @admin.action(description="Staff grant resonance to this row")
 def grant_resonance_action(modeladmin, request, queryset):  # type: ignore[no-untyped-def]  # noqa: ARG001
@@ -1451,10 +1434,6 @@ class GiftAdminForm(forms.ModelForm):
             "substance",
             "resonances",
             "ultimate_techniques",
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
         ]
         help_texts = {
             "substance": (
@@ -1612,10 +1591,6 @@ class SubstanceAdminForm(forms.ModelForm):
             "stat_key",
             "direction",
             "property",
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
         ]
         labels = {
             "name": "Name",
@@ -1686,10 +1661,6 @@ class SubstanceAdmin(admin.ModelAdmin):
         "direction",
         "property",
         "harvest_item",
-        "written_by",
-        "written_on",
-        "reviewed_by",
-        "reviewed_on",
     ]
 
     class Media:
@@ -2496,10 +2467,6 @@ class RitualAdminForm(forms.ModelForm):
         model = Ritual
         # Every editable column; execution_kind and flow are read-only on RitualAdmin.
         fields = [
-            "written_by",
-            "written_on",
-            "reviewed_by",
-            "reviewed_on",
             "name",
             "description",
             "hedge_accessible",
@@ -3978,6 +3945,7 @@ class KindledStrengthTierForm(forms.ModelForm):
             "dig_deep_scale_percent",
             "earn_percent",
             "cast_power",
+            "size",
         ]
         labels = {
             "name": "Strength",
@@ -3990,9 +3958,14 @@ class KindledStrengthTierForm(forms.ModelForm):
             "dig_deep_scale_percent": "Dig deep and Rally surge",
             "earn_percent": "Earned",
             "cast_power": "Cast power",
+            "size": "Size",
         }
         help_texts = {
             "name": "Staff can rename each strength.",
+            "size": (
+                "With a size chosen, a cast gains that share of a level at the caster's own "
+                "level, and Cast power is not used. Blank keeps Cast power."
+            ),
             "min_bond_tier": (
                 "A thread-anchor bond at or above this tier reaches the strength. "
                 "0 means the strength is not reached this way."
@@ -4092,6 +4065,7 @@ class KindledStrengthTierInline(ConfigRowsInline):
         "min_severity",
         "pull_levels",
         "cast_power",
+        "size",
         "give_in_max_depth",
         "give_in_bonus_percent",
         "give_in_ease_tenths",
@@ -4109,18 +4083,22 @@ class KindledStrengthTierInline(ConfigRowsInline):
 
 
 class RallyKindlingStrengthInline(StrengthByNameMixin, ConfigRowsInline):
-    """The strength a Rally kindles at per roll result (screen 8)."""
+    """The strength a roll's result kindles at: Rally and moment readers (screen 8, #5614)."""
 
     model = RallyKindlingStrength
     extra = 1
-    verbose_name_plural = "Rally kindles at"
+    verbose_name_plural = "A roll's result kindles at"
     fields = ["outcome_tier", "strength"]
-    note = "A failed Rally kindles nothing: a result with no row kindles nothing."
+    note = (
+        "Read by a Rally, by a pose that points at a roll, and by a roll at long odds. A failed "
+        "Rally kindles nothing. A pose or a long-odds roll with no row for its result kindles "
+        "at the lowest strength."
+    )
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         field = super().formfield_for_dbfield(db_field, request, **kwargs)
         if db_field.name == "outcome_tier":  # noqa: STRING_LITERAL - a model field name
-            field.label = "Rally's result"
+            field.label = "The roll's result"
         return field
 
 
@@ -4237,7 +4215,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
     """
 
     change_form_template = "admin/magic/kindlingconfig/change_form.html"
-    fields = ["harm_property", "recorded_act_days"]
+    fields = ["harm_property", "recorded_act_days", "mood_fatigue_cost"]
     autocomplete_fields = ["harm_property"]
     inlines = [
         KindledStrengthTierInline,
@@ -4566,6 +4544,18 @@ class KindlingAdmin(PlayRowAdmin):
     list_filter = ["source", "strength", "resonance"]
     list_select_related = ["character_sheet", "resonance", "encounter", "scene", "kindled_by"]
     raw_id_fields = ["character_sheet", "kindled_by", "scene", "encounter"]
+    date_hierarchy = "created_at"
+
+
+@admin.register(MoodDeclaration)
+class MoodDeclarationAdmin(PlayRowAdmin):
+    """A mood a player declared and the reason she wrote, kept after the scene (#5614)."""
+
+    list_display = ["id", "character_sheet", "mood", "depth_added", "scene", "created_at"]
+    list_filter = ["mood"]
+    list_select_related = ["character_sheet", "mood", "scene"]
+    search_fields = ["reason"]
+    raw_id_fields = ["character_sheet", "scene"]
     date_hierarchy = "created_at"
 
 

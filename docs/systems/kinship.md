@@ -88,6 +88,15 @@ public tree.
 
 ## Heredity service (`world.roster.services.heredity`, #2815)
 
+**Vampire parents (#5612, ADR-5612).** `Kinsperson.base_species` records a vampire's
+Life Before Undeath, and `ParentLine.base_species` carries it. `ParentLine.living_species`
+(the base for a vampire, else the species) is what a parent passes by blood: the
+species `derivable_species` matches and the colors `allowed_trait_options` offers. When
+the dominant parent is a vampire, `SpeciesDerivation.born_layered_base` is that parent's
+base, and the child must be a species born into the layer (`Species.base_from_parent`,
+a Dhampir) carrying it. `allowed_trait_options(child_species, lines, child_base_species)`
+gives a vampire or dhampir child its base species' list as its own.
+
 Parent Dominance: species inheritance is magical and maternal by default.
 `DOMINANCE_TIER` collapses `PowerBand` values (everything sub-Puissant,
 including null, is tier 0; then Puissant < True < Grand < Transcendent).
@@ -95,13 +104,21 @@ including null, is tier 0; then Puissant < True < Grand < Transcendent).
 BIOLOGICAL, `is_ritual_invoker` for TREE_OF_SOULS); `derivable_species`
 returns the legal child species (maternal always; paternal appended when his
 tier strictly exceeds hers; `chimeric_possible` when both are Grand+ and
-differ); `inherited_options` returns cross-line `FormTraitOption`s per trait
-(pins constrain, unpinned parents expose their species palette, own-palette
-overlap excluded so hidden ancestry stays hideable); `base_trait_options`
-narrows a child of fully-defined parents to the family look — when every
-parent line is pinned for a trait, options collapse to the same-species
-parents' pins, dominant line first (an unpinned side keeps the species
-palette open). Validation built on it
+differ). `allowed_trait_options(child_species, lines)` is the one rule for a
+child's colors (#5605, ADR-5605). It returns a `TraitOptions`: `own`, the
+child's species list per trait, and `inherited`, one `InheritedTraitOptions`
+per parent and trait for the options that parent adds. A parent's recorded
+color (`KinspersonTraitValue`) passes down whatever the parent's species,
+magical colors included. A parent of another species with nothing recorded on
+a trait offers that species' list for it, and the first child to take one
+records it on that parent at approval. An option already in the species list,
+or already offered by an earlier parent, is not repeated, so hidden ancestry
+stays hideable. Each entry carries `parent` (the `Kinsperson`, or None for a
+parent invented in character creation) and `recorded`. `legal_option_ids()`
+gives every allowed option id by trait. The form options view, the draft
+check, the cleanup after each draft save and the approval-time pinning all
+read it. Two recorded same-species parents no longer narrow the child to
+their colors (the #2815 "family look" is gone). Validation built on it
 is **one-directional and creation-time only** (ADR-0173): outcomes require
 supporting bands when created; parents may be retro-defined upward freely.
 Named "heredity" — NOT "lineage" (that word is taken three other ways).

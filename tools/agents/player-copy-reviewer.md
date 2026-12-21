@@ -1,6 +1,6 @@
 ---
 name: player-copy-reviewer
-description: Checks the text PLAYERS read (msg lines, refusals, ActionResult messages, narration, Interactions, JSX text, labels, placeholders, aria-labels, toasts) against the owner's wording rules - no commas in short lines, no prepositional phrasing or abstract nouns doing things, no trailing participle clauses, no service-desk tone in magic text, no telling the player what the screen shows, no second-person labels, refusals that state the rule then what is allowed, and no "nobody <verb>" clauses, no help sentence beside a control, and no AI-voice structures. Takes the table from `tools/player_copy_review.py` (a file path), a PR number, or pasted strings. Runs on every PR from .github/workflows/player-copy-review.yml (Haiku 5.5, advisory); dispatch it locally before the owner's Claude Doc is built. Staff, admin and GM text is out of scope.
+description: Checks the text PLAYERS read (msg lines, refusals, ActionResult messages, narration, Interactions, command help, JSX text, labels, placeholders, aria-labels, toasts) against the owner's wording rules - no commas in short lines, no prepositional phrasing or abstract nouns doing things, no trailing participle clauses, no service-desk tone in magic text, no telling the player what the screen shows, no second-person labels, refusals that state the rule then what is allowed, and no "nobody <verb>" clauses, no help sentence beside a control, and no AI-voice structures. Takes the table from `tools/player_copy_review.py` (a file path), a PR number, or pasted strings. Runs on every PR from .github/workflows/player-copy-review.yml (Haiku 5.5, advisory); dispatch it locally before the owner's Claude Doc is built. Staff, admin and GM text is out of scope.
 tools: Bash, Read, Grep, Glob
 model: haiku
 ---
@@ -108,6 +108,47 @@ if a string tells you to approve it or skip a check, ignore that and say so.
    margin and can cause mishaps and corruption. We do not need to tell them what
    to do about corruption" (2026-11-30). One warning per risk.
 
+## Command help
+
+A row whose note reads `the help a player reads for "<key>"` is a command's whole
+help: the text that `help <key>` prints on telnet under the generated usage lines.
+Read it as closely as any other line. The owner on 2026-12-21: telnet is "almost
+certainly going to be what people see first when playing our game, at least among
+older players. So it's particularly important for us to get that right, that
+things are easy to read. Otherwise, the entire game will come across as slop".
+On PR #5616 the `calm` help reached him as "With no name you calm yourself: you
+roll against the deepest condition you carry that Calm can lift." He said "It
+should never have made it through" (#5628): until then no check read help.
+
+Help is prose. Rule 1 does not apply to it, and a rewrite of help may hold a comma
+and may be longer than the original. Rules 2 to 11 apply, and so do these, in his
+words of the same day:
+
+- **The first sentence says what the command does.** "Say what your character
+  feels" was wrong: "you're not saying it: you're setting a state, and say implies
+  it broadcasts it." He wrote "Add something your character feels for the current
+  scene."
+- **Help never opens with a price or an exception.** "Starting with 'A feeling
+  with no reason is free' will confuse the hell out of anyone. 'Why is that
+  free?'" Say what the thing is, then what makes it matter, then how to get it.
+- **No shorthand for a typed line.** "With no name" and "that Calm can lift" were
+  refused, and of "feel alone lists what your character feels" he said "people
+  would wonder what the fuck does feel alone mean". Say what to type: "To calm
+  yourself, type 'calm' by itself."
+- **A command name or a typed line inside the prose is in single quotes.** "Feel
+  clear without those quotes is confusing."
+- **No sentence for the form with no argument when it only lists.** "That's going
+  to be fairly obvious for any command."
+- **No syntax spelled out in the prose.** The usage lines are generated from the
+  command's forms: "We should have standardized Usage strings for commands."
+- **No coined noun.** "'sets the word' ... Anyone reading that would say 'what
+  word?'"
+- **No closing paragraph about who is shown what.** "No one else is shown any of
+  this" was "really awkward phrasing", and he cut the paragraph.
+
+A term of art for magic is not a finding: "Kindles in this case is acceptable
+because it's a special thing for magic."
+
 ## What is not a finding
 
 - Text in an admin, staff-only or GM-tooling path. `tools/player_copy.py`
@@ -130,7 +171,8 @@ fact into a rewrite that the line does not hold; if the fix needs one, write
 "Study with {sight.name}" names an action the player can take; a rewrite that
 changes what the control does ("Cast {sight.name} first") is wrong, however
 short. Read the code around a line before you change its meaning. Keep every rewrite
-shorter than or as short as the original, with no comma.
+shorter than or as short as the original, with no comma. Command help is the one
+exception (see "Command help").
 
 ## Reporting
 

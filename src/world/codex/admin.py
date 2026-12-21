@@ -21,7 +21,6 @@ from world.codex.models import (
     TraditionCodexGrant,
 )
 from world.codex.services import grant_entry_to_species_holders, grant_to_current_holders
-from world.contributors.admin import CREDIT_FIELDSET
 
 
 class CodexSubjectInline(admin.TabularInline):
@@ -333,7 +332,6 @@ class CodexEntryAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
             },
         ),
         ("Display order", {"fields": ("display_order",), "classes": ["collapse"]}),
-        CREDIT_FIELDSET,
     )
 
     def get_queryset(self, request: HttpRequest):

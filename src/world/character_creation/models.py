@@ -78,7 +78,13 @@ from world.character_creation.types import (
 from world.character_sheets.types import EnemyDegree, EnemyPowerTier
 from world.classes.models import PathStage
 from world.contributors.models import CreditedContent
-from world.forms.constants import MarkingKind, StrikingQuality
+from world.forms.constants import (
+    COLOR_DESCRIPTION_MAX_LENGTH,
+    ColorPattern,
+    ColorShade,
+    MarkingKind,
+    StrikingQuality,
+)
 from world.help.services import follow_heading_rename, heading_rename_conflict
 from world.items.constants import BodyRegion
 from world.magic.constants import (
@@ -100,6 +106,7 @@ if TYPE_CHECKING:
     from world.forms.models import HeightBand
     from world.skills.models import SkillPointBudget
     from world.societies.houses.models import HouseTemplate
+    from world.species.models import Species
 
 logger = logging.getLogger(__name__)
 
@@ -302,6 +309,16 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         related_name="beginnings",
         help_text="Species available for this path. Parent species include all children.",
+    )
+    #: #5612: which species a layered pick may sit on. Empty = any unlayered species.
+    allowed_base_species = models.ManyToManyField(
+        _SPECIES_MODEL,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "Life Before Undeath choices for a layered species on this path (Peerage "
+            "of Ariwn: Human). Empty means any species that is not itself layered."
+        ),
     )
     starting_languages = models.ManyToManyField(
         "arxii.Language",
@@ -561,7 +578,25 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 result_ids.add(species.id)
         return Species.objects.filter(id__in=result_ids).order_by("sort_order", "name")
 
-    def get_starting_languages(self, species: models.Model) -> models.QuerySet:
+    def get_allowed_base_species(self) -> models.QuerySet:
+        """The Life Before Undeath choices for a layered species on this path (#5612).
+
+        ``allowed_base_species`` expanded the way ``allowed_species`` is: a parent
+        species stands for its children. Empty means every species a player could
+        be that is not itself layered.
+        """
+        from world.species.models import Species  # noqa: PLC0415
+
+        leaves = Species.objects.filter(is_layered=False, children__isnull=True)
+        chosen = list(self.allowed_base_species.all())
+        if chosen:
+            ids = {species.pk for species in chosen}
+            leaves = leaves.filter(models.Q(pk__in=ids) | models.Q(parent_id__in=ids))
+        return leaves.distinct().order_by("sort_order", "name")
+
+    def get_starting_languages(
+        self, species: Species, base_species: Species | None = None
+    ) -> models.QuerySet:
         """
         Get starting languages for a character with this Beginnings and species.
 
@@ -572,20 +607,25 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         nearest first, cycle-safe). ``grants_species_languages=False`` skips
         ALL species-derived languages, inherited or not.
 
+        A layered species with a base (#5612) folds both lineages: a Human Vampire
+        speaks Human's racial tongue as well as any the Vampire row carries.
+
         Args:
             species: The selected Species
+            base_species: Its Life Before Undeath when ``species`` is layered
 
         Returns:
             QuerySet of Language objects
         """
+        from world.species.layers import species_layers  # noqa: PLC0415
         from world.species.models import Language  # noqa: PLC0415
 
         language_ids = set(self.starting_languages.values_list("id", flat=True))
         if self.grants_species_languages:
             language_ids.update(
-                Language.objects.filter(native_species__in=species.lineage).values_list(
-                    "id", flat=True
-                )
+                Language.objects.filter(
+                    native_species__in=species_layers(species, base_species)
+                ).values_list("id", flat=True)
             )
         return Language.objects.filter(id__in=language_ids)
 
@@ -1515,6 +1555,15 @@ class CharacterDraft(SharedMemoryModel):
         related_name="drafts",
         help_text="Selected species",
     )
+    #: #5612: Life Before Undeath, the species under a layered species.
+    selected_base_species = models.ForeignKey(
+        _SPECIES_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Life Before Undeath: the species under a layered selected species.",
+    )
 
     selected_gender = models.ForeignKey(
         "arxii.Gender",
@@ -1645,6 +1694,16 @@ class CharacterDraft(SharedMemoryModel):
         blank=True,
         related_name="+",
         help_text="Species of the invented non-dominant parent when cross-species (#2815).",
+    )
+    #: #5612: the invented other parent's Life Before Undeath when their species is
+    #: layered; a vampire parent cannot be named without it.
+    second_parent_base_species = models.ForeignKey(
+        _SPECIES_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Life Before Undeath of the invented other parent when layered (#5612).",
     )
     # Note: orphan intent can be represented in draft_data to avoid extra boolean field.
 
@@ -2188,6 +2247,15 @@ class CharacterDraft(SharedMemoryModel):
         """
         return list(self.striking_features.select_related("trait", "marking"))
 
+    def coloring_rows(self) -> list[DraftColoring]:
+        """The draft's customized colors, one row per feature (#5611).
+
+        Read from the table on every call, as ``striking_feature_rows`` is: a list kept
+        on this identity-mapped draft would outlive a row the reconcile pass deleted.
+        One query, with the trait and both options each row names.
+        """
+        return list(self.colorings.select_related("trait", "option", "second_option"))
+
     def striking_feature_cost(self) -> int:
         """What the draft's striking features cost in CG points (#5283).
 
@@ -2245,19 +2313,24 @@ class CharacterDraft(SharedMemoryModel):
         """Add the total gift cost for the selected species."""
         if self.selected_species_id is None:
             return
+        from world.species.layers import layered_display_name  # noqa: PLC0415
         from world.species.services import total_species_gift_cost  # noqa: PLC0415
 
         # The species' own price (#4124, eternal youth) rides the same line as its
         # gift grants.
+        # A layered species pays for both layers (#5612): its own price and its base's.
+        base = self.layered_base_species
         species_cost = (
-            total_species_gift_cost(self.selected_species) + self.selected_species.cg_point_cost
+            total_species_gift_cost(self.selected_species, base)
+            + self.selected_species.cg_point_cost
+            + (base.cg_point_cost if base is not None else 0)
         )
         if not species_cost:
             return
         breakdown.append(
             {
                 "category": "species",
-                "item": self.selected_species.name,
+                "item": layered_display_name(self.selected_species, base),
                 "cost": species_cost,
             }
         )
@@ -2326,6 +2399,31 @@ class CharacterDraft(SharedMemoryModel):
         spent = self.calculate_cg_points_spent()
         return starting - spent
 
+    @property
+    def layered_base_species(self) -> Species | None:
+        """The Life Before Undeath this draft carries, or None (#5612).
+
+        Set only when the selected species is layered and a base is chosen; a stale
+        base left over from an earlier layered pick does not count. A species born
+        into its layer (a Dhampir, ``Species.base_from_parent``) is never asked: its
+        base is the claimed slot's dominant vampire parent's base species.
+        """
+        species = self.selected_species
+        if species is None or not species.is_layered:
+            return None
+        if not species.base_from_parent:
+            return self.selected_base_species
+        if self.claimed_kin_slot_id is None:
+            return None
+        from world.character_creation.validators import (  # noqa: PLC0415
+            get_draft_parent_lines,
+        )
+
+        dominant = next(
+            (line for line in get_draft_parent_lines(self) if line.is_dominant_role), None
+        )
+        return dominant.base_species if dominant is not None and dominant.is_layered else None
+
     def get_stat_bonuses_from_heritage(self) -> dict[str, int]:
         """
         Get stat bonuses from selected species.
@@ -2335,7 +2433,14 @@ class CharacterDraft(SharedMemoryModel):
         """
         if not self.selected_species:
             return {}
-        return self.selected_species.get_stat_bonuses_dict()
+        # A layered species carries its base's bonuses too (#5612): a Human Vampire
+        # has Human's and Vampire's, added together stat by stat.
+        totals: dict[str, int] = dict(self.selected_species.get_stat_bonuses_dict())
+        base = self.layered_base_species
+        if base is not None:
+            for stat, value in base.get_stat_bonuses_dict().items():
+                totals[stat] = totals.get(stat, 0) + value
+        return totals
 
     def calculate_final_stats(self) -> dict[str, int]:
         """Return allocated stats (stored units, 10-50). No bonuses applied on top."""
@@ -2611,6 +2716,101 @@ class DraftStrikingFeature(SharedMemoryModel):
         if self.trait_id is not None:
             return self.trait.display_name
         return ""
+
+
+class DraftColoring(SharedMemoryModel):
+    """How a draft customizes one color feature (#5611): shade, pattern, second color.
+
+    The pick itself stays where it was, the option id in ``draft_data["form_traits"]``.
+    This row adds what a named color cannot say: the exact shade of that pick, a second
+    color and where it sits, and the player's own words for a color the species does not
+    normally have. A feature never opened in Customize has no row. At finalize the row becomes
+    the form value's ``pattern`` and its ``forms.NaturalColor`` rows.
+
+    A table and not a key in ``draft_data`` (ADR-0007), like ``DraftStrikingFeature``.
+
+    ``option`` repeats the pick on purpose. It is the option the shade was worked out
+    for, so a pick that has since moved to another option is told apart from one that
+    has not: ``coloring.reconcile_colorings`` clears the shade of a row whose ``option``
+    is no longer the pick, and no reader uses a row that disagrees with the pick.
+
+    One row holds both colors because a pattern places exactly one second color. The
+    second color's columns are all blank when ``pattern`` is.
+
+    Play state: the rows go with the draft.
+    """
+
+    draft = models.ForeignKey(
+        CharacterDraft,
+        on_delete=models.CASCADE,
+        related_name="colorings",
+    )
+    trait = models.ForeignKey(
+        "arxii.FormTrait",
+        on_delete=models.CASCADE,
+        related_name="draft_colorings",
+        help_text="The color feature this customizes (hair color, eye color, skin tone).",
+    )
+    option = models.ForeignKey(
+        "arxii.FormTraitOption",
+        on_delete=models.CASCADE,
+        related_name="draft_colorings",
+        help_text="The picked option this shade was worked out for.",
+    )
+    color_hex = models.CharField(
+        max_length=7,
+        blank=True,
+        help_text="The exact color, as #rrggbb. Blank is the option's own color.",
+    )
+    shade = models.CharField(max_length=10, choices=ColorShade.choices, blank=True, default="")
+    description = models.CharField(max_length=COLOR_DESCRIPTION_MAX_LENGTH, blank=True)
+    pattern = models.CharField(
+        max_length=20,
+        choices=ColorPattern.choices,
+        blank=True,
+        default="",
+        help_text="Where the second color sits. Blank for a feature of one color.",
+    )
+    second_option = models.ForeignKey(
+        "arxii.FormTraitOption",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="draft_second_colorings",
+        help_text="The second color of a pattern.",
+    )
+    second_color_hex = models.CharField(max_length=7, blank=True)
+    second_shade = models.CharField(
+        max_length=10, choices=ColorShade.choices, blank=True, default=""
+    )
+    second_description = models.CharField(max_length=COLOR_DESCRIPTION_MAX_LENGTH, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "Draft coloring"
+        verbose_name_plural = "Draft colorings"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["draft", "trait"], name="draftcoloring_one_per_feature"
+            ),
+            models.CheckConstraint(
+                # A pattern has a second color, and only a pattern holds anything of one.
+                condition=(
+                    models.Q(
+                        pattern="",
+                        second_option__isnull=True,
+                        second_color_hex="",
+                        second_shade="",
+                        second_description="",
+                    )
+                    | (~models.Q(pattern="") & models.Q(second_option__isnull=False))
+                ),
+                name="draftcoloring_second_color_with_pattern",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.draft}: {self.trait.display_name} coloring"
 
 
 class DraftApplication(SharedMemoryModel):

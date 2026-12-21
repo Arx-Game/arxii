@@ -5,7 +5,6 @@ Django admin configuration for species app.
 from django.contrib import admin
 
 from world.admin_utils import OneRowPerFormSet
-from world.contributors.admin import CREDIT_FIELDSET
 from world.species.models import (
     Language,
     LanguageTrainingConfig,
@@ -72,10 +71,11 @@ class SpeciesAdmin(admin.ModelAdmin):
 
     fieldsets = [
         (None, {"fields": ["name", "parent", "sort_order"]}),
+        # #5612: Vampire and Dhampir sit on top of the species a character was.
+        ("Layered species (#5612)", {"fields": ["is_layered", "base_from_parent"]}),
         ("Description", {"fields": ["description", "codex_entry"]}),
         ("Languages", {"fields": ["starting_languages"]}),
         ("Aging (#2756)", {"fields": ["eternal_youth", "decline_start_age", "cg_point_cost"]}),
-        CREDIT_FIELDSET,
     ]
     raw_id_fields = ["codex_entry"]
 

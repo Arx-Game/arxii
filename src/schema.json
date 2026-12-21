@@ -5453,6 +5453,51 @@ paths:
                 items:
                   $ref: '#/components/schemas/CGExplanationVersion'
           description: ''
+  /api/character-creation/draft-colorings/:
+    get:
+      operationId: character_creation_draft_colorings_list
+      description: |-
+        The requester's own draft's customized colors (#5611).
+
+        A row is one color feature's exact shade, pattern and second color. A POST names the
+        feature and sends its whole coloring, and replaces what the feature held; there is
+        no PATCH and no delete, because a feature whose pick is cleared loses its row when
+        the draft is saved. Rows are scoped to the requesting account's draft and ``draft``
+        is never client-supplied, as with ``DraftStrikingFeatureViewSet``.
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DraftColoring'
+          description: ''
+    post:
+      operationId: character_creation_draft_colorings_create
+      description: Refuse a row when the account has no draft, before the serializer
+        reads one.
+      tags:
+      - character-creation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftColoringRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftColoring'
+          description: ''
   /api/character-creation/draft-markings/:
     get:
       operationId: character_creation_draft_markings_list
@@ -22612,6 +22657,12 @@ paths:
         A refusal (nothing changes, an unheld or wrong-affinity pick, too little resonance or
         action points) is a 400 ``{detail}`` and spends nothing. A failed roll is a 200: the
         costs are spent and the picks are as they were, which the ``message`` says.
+      parameters:
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
       tags:
       - magic
       requestBody:
@@ -22629,6 +22680,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnimaRitualAttuned'
           description: ''
+  /api/magic/anima-ritual/define/:
+    post:
+      operationId: magic_anima_ritual_define_create
+      description: Create the character's first anima ritual from the player's picks,
+        for free.
+      parameters:
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimaRitualDefineRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimaRitualDefined'
+          description: ''
   /api/magic/anima-ritual/resonances/:
     get:
       operationId: magic_anima_ritual_resonances_retrieve
@@ -22637,13 +22716,19 @@ paths:
         (#5280).
 
         A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
-        ``create`` would let any player write a ritual. Here a player can only act as her own
-        character (``acting_persona``), and the one write goes through
-        ``set_up_anima_ritual_resonances``.
+        ``create`` would let any player write a ritual. Every route names the character the ritual
+        belongs to with ``?character_sheet=<id>`` (#5593), because the sheet page that creates one
+        may be about another of the player's characters than the one the tab plays.
+        ``PlaysCatalogSheet`` refuses one the requester may not play (404); staff may name any.
 
         GET  /api/magic/anima-ritual/resonances/
             The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-            carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+            carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+            are empty, so the create dialog can offer what she holds (#5210).
+        POST /api/magic/anima-ritual/define/  {name, description, stat_id, skill_id,
+            primal_resonance_id?, outward_resonance_id?}
+            Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+            Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``.
         POST /api/magic/anima-ritual/set-up/  {primal_resonance_id, outward_resonance_id}
             Writes both picks for free, once. A refusal is a 400 ``{detail}``.
         POST /api/magic/anima-ritual/attune/  {primal_resonance_id, outward_resonance_id}
@@ -22651,6 +22736,12 @@ paths:
             Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
 
         The ``GET`` returns one object, so ``pagination_class`` is ``None``.
+      parameters:
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
       tags:
       - magic
       security:
@@ -22670,13 +22761,19 @@ paths:
         (#5280).
 
         A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
-        ``create`` would let any player write a ritual. Here a player can only act as her own
-        character (``acting_persona``), and the one write goes through
-        ``set_up_anima_ritual_resonances``.
+        ``create`` would let any player write a ritual. Every route names the character the ritual
+        belongs to with ``?character_sheet=<id>`` (#5593), because the sheet page that creates one
+        may be about another of the player's characters than the one the tab plays.
+        ``PlaysCatalogSheet`` refuses one the requester may not play (404); staff may name any.
 
         GET  /api/magic/anima-ritual/resonances/
             The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
-            carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+            carries, whether they are locked, and what attuning costs. With no ritual yet the picks
+            are empty, so the create dialog can offer what she holds (#5210).
+        POST /api/magic/anima-ritual/define/  {name, description, stat_id, skill_id,
+            primal_resonance_id?, outward_resonance_id?}
+            Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
+            Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``.
         POST /api/magic/anima-ritual/set-up/  {primal_resonance_id, outward_resonance_id}
             Writes both picks for free, once. A refusal is a 400 ``{detail}``.
         POST /api/magic/anima-ritual/attune/  {primal_resonance_id, outward_resonance_id}
@@ -22684,6 +22781,12 @@ paths:
             Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
 
         The ``GET`` returns one object, so ``pagination_class`` is ``None``.
+      parameters:
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
       tags:
       - magic
       requestBody:
@@ -24511,6 +24614,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedManifestChoiceList'
+          description: ''
+  /api/magic/mood-choices/:
+    get:
+      operationId: magic_mood_choices_list
+      description: |-
+        The words of the pose composer's Feeling row for one character (#5614).
+
+        ``GET /api/magic/mood-choices/?character_sheet=<id>`` lists each active mood option with
+        its fatigue kind, what one level costs this character, the resonances in her aura it
+        kindles, the depth she carries and the cap. The owner reads their own characters', staff
+        anyone's, exactly as ``KindledResonanceViewSet``; another player's character is an empty
+        page. Nothing here writes: ``declare_mood`` does, through the feel command or a pose.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMoodChoiceList'
           description: ''
   /api/magic/motif-styles/:
     get:
@@ -49168,9 +49306,9 @@ components:
       description: |-
         Request shape for POST /api/magic/anima-ritual/attune/.
 
-        The ritual is the character the request acts as. Both picks are required, each a resonance
-        id or null (null clears that slot), because an attunement writes both. The service decides
-        whether they are held, of the right affinity and paid for.
+        ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Both picks are
+        required, each a resonance id or null (null clears that slot), because an attunement writes
+        both. The service decides whether they are held, of the right affinity and paid for.
       properties:
         primal_resonance_id:
           type: integer
@@ -49269,6 +49407,50 @@ components:
       - outward_pick
       - primal
       - primal_pick
+    AnimaRitualDefineRequest:
+      type: object
+      description: |-
+        Request shape for POST /api/magic/anima-ritual/define/ (#5210).
+
+        ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). ``stat_id`` and
+        ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
+        a statistic and a skill outside Magic, and whether the resonance picks are held.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        stat_id:
+          type: integer
+        skill_id:
+          type: integer
+        primal_resonance_id:
+          type: integer
+          nullable: true
+        outward_resonance_id:
+          type: integer
+          nullable: true
+      required:
+      - description
+      - name
+      - skill_id
+      - stat_id
+    AnimaRitualDefined:
+      type: object
+      description: 'Reply to POST /api/magic/anima-ritual/define/: the new ritual''s
+        id and name (#5210).'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     AnimaRitualEndorsement:
       type: object
       description: |-
@@ -49320,8 +49502,9 @@ components:
       description: |-
         Request shape for POST /api/magic/anima-ritual/set-up/.
 
-        The ritual is the character the request acts as. Each pick is a resonance id or null, and
-        the service decides whether the picks are held and of the right affinity.
+        ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Each pick is a
+        resonance id or null, and the service decides whether the picks are held and of the right
+        affinity.
       properties:
         primal_resonance_id:
           type: integer
@@ -51602,6 +51785,13 @@ components:
             their child subspecies. This ensures the frontend receives IDs that match
             the leaf species it fetches with has_parent=true.
           readOnly: true
+        allowed_base_species_ids:
+          type: array
+          items:
+            type: integer
+          description: Life Before Undeath choices for a layered species on this path
+            (#5612).
+          readOnly: true
         grants_species_languages:
           type: boolean
           description: If False, characters don't get species' racial language (Misbegotten)
@@ -51628,6 +51818,7 @@ components:
             cannot be finished.
           readOnly: true
       required:
+      - allowed_base_species_ids
       - allowed_species_ids
       - art_image
       - codex_entry_ids
@@ -55061,6 +55252,12 @@ components:
           allOf:
           - $ref: '#/components/schemas/Species'
           readOnly: true
+        selected_base_species:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: The base species the draft carries (#5612), or None.
+          readOnly: true
         selected_gender:
           allOf:
           - $ref: '#/components/schemas/Gender'
@@ -55117,6 +55314,9 @@ components:
         defer_parents:
           type: boolean
         second_parent_species:
+          type: integer
+          readOnly: true
+        second_parent_base_species:
           type: integer
           readOnly: true
         height_band:
@@ -55186,6 +55386,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StrikingQualityOption'
+          readOnly: true
+        colorings:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftColoring'
           readOnly: true
         stat_bonuses:
           type: object
@@ -55336,6 +55541,7 @@ components:
       - cg_points_spent
       - claimed_kin_pool
       - claimed_kin_slot
+      - colorings
       - crime_kinds
       - derived_anchors
       - enemy_degree_grants
@@ -55357,9 +55563,11 @@ components:
       - organization_choices
       - public_worship
       - resonance_creation_points
+      - second_parent_base_species
       - second_parent_species
       - secret_worship
       - selected_area
+      - selected_base_species
       - selected_beginnings
       - selected_combat_style
       - selected_gender
@@ -55419,6 +55627,10 @@ components:
           writeOnly: true
           nullable: true
         selected_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        selected_base_species_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -55482,6 +55694,10 @@ components:
         defer_parents:
           type: boolean
         second_parent_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        second_parent_base_species_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -57060,6 +57276,54 @@ components:
       - name
       - parent_name
       - path
+    ColorRequest:
+      type: object
+      description: |-
+        One color as the Customize panel asks for it (#5611).
+
+        A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+        wheel, which the server names and stores under the option it belongs to.
+      properties:
+        option:
+          type: integer
+          nullable: true
+        shade:
+          oneOf:
+          - $ref: '#/components/schemas/ShadeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color_hex:
+          oneOf:
+          - type: string
+            pattern: ^#[0-9a-fA-F]{6}$
+          - type: string
+            maxLength: 0
+        description:
+          type: string
+          maxLength: 60
+    ColorRequestRequest:
+      type: object
+      description: |-
+        One color as the Customize panel asks for it (#5611).
+
+        A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+        wheel, which the server names and stores under the option it belongs to.
+      properties:
+        option:
+          type: integer
+          nullable: true
+        shade:
+          oneOf:
+          - $ref: '#/components/schemas/ShadeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color_hex:
+          oneOf:
+          - type: string
+            pattern: ^#[0-9a-fA-F]{6}$
+          - type: string
+            maxLength: 0
+        description:
+          type: string
+          maxLength: 60
     ColumnEnum:
       enum:
       - win
@@ -57557,10 +57821,20 @@ components:
         condition_name:
           type: string
           readOnly: true
+        is_feeling:
+          type: boolean
+          readOnly: true
+        feeling_reason:
+          type: string
+          readOnly: true
+        can_calm:
+          type: boolean
+          readOnly: true
       required:
       - applied_at
       - awaiting_consent
       - can_break_free
+      - can_calm
       - category_name
       - color_hex
       - condition_name
@@ -57569,8 +57843,10 @@ components:
       - duration_type
       - effective_severity
       - expires_at
+      - feeling_reason
       - icon
       - id
+      - is_feeling
       - is_negative
       - is_suppressed
       - is_visible_to_others
@@ -60915,6 +61191,85 @@ components:
       - status
       - submission_notes
       - submitted_at
+    DraftColoring:
+      type: object
+      description: |-
+        How a draft customizes one color feature (#5611).
+
+        A write names the feature and sends the whole coloring: the base color, the pattern
+        and, with a pattern, the second color. It replaces what the feature held. The
+        answer is the coloring as stored, with each color's name and the words the feature
+        reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+        ``base_color.option`` is the pick the write left there.
+
+        A write needs ``context["draft"]``, the requester's draft: the view passes it.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        trait:
+          type: integer
+          description: The color feature this customizes (hair color, eye color, skin
+            tone).
+        trait_name:
+          type: string
+          readOnly: true
+        pattern:
+          oneOf:
+          - $ref: '#/components/schemas/PatternEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        base_color:
+          allOf:
+          - $ref: '#/components/schemas/ShownColor'
+          readOnly: true
+        second_color:
+          allOf:
+          - $ref: '#/components/schemas/ShownColor'
+          nullable: true
+          readOnly: true
+        words:
+          type: string
+          readOnly: true
+      required:
+      - base_color
+      - id
+      - second_color
+      - trait
+      - trait_name
+      - words
+    DraftColoringRequest:
+      type: object
+      description: |-
+        How a draft customizes one color feature (#5611).
+
+        A write names the feature and sends the whole coloring: the base color, the pattern
+        and, with a pattern, the second color. It replaces what the feature held. The
+        answer is the coloring as stored, with each color's name and the words the feature
+        reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+        ``base_color.option`` is the pick the write left there.
+
+        A write needs ``context["draft"]``, the requester's draft: the view passes it.
+      properties:
+        trait:
+          type: integer
+          description: The color feature this customizes (hair color, eye color, skin
+            tone).
+        pattern:
+          oneOf:
+          - $ref: '#/components/schemas/PatternEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        base:
+          allOf:
+          - $ref: '#/components/schemas/ColorRequestRequest'
+          writeOnly: true
+        second:
+          allOf:
+          - $ref: '#/components/schemas/ColorRequestRequest'
+          writeOnly: true
+          nullable: true
+      required:
+      - base
+      - trait
     DraftDistinctionCreateRequest:
       type: object
       description: |-
@@ -74750,6 +75105,43 @@ components:
       - codex_entry_id
       - id
       - name
+    MoodChoice:
+      type: object
+      description: |-
+        One word of the pose composer's Feeling row (#5614): a ``MoodChoice``.
+
+        ``level_cost`` is the fatigue one level costs this character in ``fatigue_category``,
+        ``resonance_names`` the resonances in her aura the word kindles, ``carried`` the depth she
+        carries now and ``cap`` the most the word can reach. A plain word has a blank category and
+        a cost and cap of 0.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        fatigue_category:
+          type: string
+        level_cost:
+          type: integer
+        description:
+          type: string
+        resonance_names:
+          type: array
+          items:
+            type: string
+        carried:
+          type: integer
+        cap:
+          type: integer
+      required:
+      - cap
+      - carried
+      - description
+      - fatigue_category
+      - id
+      - level_cost
+      - name
+      - resonance_names
     MoodOption:
       type: object
       description: 'A mood a look can be tagged with (#4151): what the picture shows,
@@ -81713,6 +82105,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Missive'
+    PaginatedMoodChoiceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoodChoice'
     PaginatedMoodOptionList:
       type: object
       required:
@@ -85605,6 +86020,10 @@ components:
           type: integer
           writeOnly: true
           nullable: true
+        selected_base_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
         selected_gender_id:
           type: integer
           writeOnly: true
@@ -85665,6 +86084,10 @@ components:
         defer_parents:
           type: boolean
         second_parent_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        second_parent_base_species_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -88918,6 +89341,24 @@ components:
       required:
       - id
       - name
+    PatternEnum:
+      enum:
+      - streaks
+      - tips
+      - roots
+      - two_tone
+      - each_eye
+      - ring
+      - flecks
+      type: string
+      description: |-
+        * `streaks` - Streaks
+        * `tips` - Tips
+        * `roots` - Roots
+        * `two_tone` - Two-tone
+        * `each_eye` - Heterochromatic Irises
+        * `ring` - Colored Pupil Rings
+        * `flecks` - Colored Flecks
     PayerOption:
       type: object
       description: One resonance that could pay for a pulled thread, with its cost
@@ -97260,6 +97701,33 @@ components:
         * `3` - Grave
         * `4` - Dire
         * `5` - Removal from play
+    ShadeEnum:
+      enum:
+      - pale
+      - light
+      - deep
+      - dark
+      type: string
+      description: |-
+        * `pale` - pale
+        * `light` - light
+        * `deep` - deep
+        * `dark` - dark
+    ShadeSwatch:
+      type: object
+      description: One of a color's five shades. A blank ``shade`` is the color as
+        it is.
+      properties:
+        shade:
+          type: string
+        label:
+          type: string
+        color_hex:
+          type: string
+      required:
+      - color_hex
+      - label
+      - shade
     ShiftFormRequestRequest:
       type: object
       description: POST body for the alternate-self shift endpoint.
@@ -97402,6 +97870,40 @@ components:
       - description
       - id
       - name
+    ShownColor:
+      type: object
+      description: A ``world.character_creation.coloring.ShownColor`` (#5611).
+      properties:
+        option:
+          type: integer
+        name:
+          type: string
+        shade:
+          type: string
+        color_hex:
+          type: string
+        description:
+          type: string
+        uncanny:
+          type: boolean
+        custom:
+          type: boolean
+        words:
+          type: string
+        shades:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShadeSwatch'
+      required:
+      - color_hex
+      - custom
+      - description
+      - name
+      - option
+      - shade
+      - shades
+      - uncanny
+      - words
     SideRoleEnum:
       enum:
       - attacker
@@ -98284,6 +98786,16 @@ components:
           description: 'Elves, vampires, and similar: apparent age locks in the early
             20s (CG caps the age input at 29), no Maturation Points are ever earned,
             and old-age decline never begins.'
+        is_layered:
+          type: boolean
+          description: Sits on top of another species, which the player picks as Life
+            Before Undeath (Vampire, Dhampir). The character carries both species'
+            traits and takes the colors of the species underneath.
+        base_from_parent:
+          type: boolean
+          description: 'Layered species only. Born into rather than made (Dhampir):
+            the base species is the dominant parent''s, never picked, and the child
+            of a dominant layered parent must be a species with this set.'
       required:
       - codex_entry_id
       - id
@@ -98311,6 +98823,16 @@ components:
           description: 'Elves, vampires, and similar: apparent age locks in the early
             20s (CG caps the age input at 29), no Maturation Points are ever earned,
             and old-age decline never begins.'
+        is_layered:
+          type: boolean
+          description: Sits on top of another species, which the player picks as Life
+            Before Undeath (Vampire, Dhampir). The character carries both species'
+            traits and takes the colors of the species underneath.
+        base_from_parent:
+          type: boolean
+          description: 'Layered species only. Born into rather than made (Dhampir):
+            the base species is the dominant parent''s, never picked, and the child
+            of a dominant layered parent must be a species with this set.'
       required:
       - name
     SpreadInputRequest:

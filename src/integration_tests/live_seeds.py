@@ -8094,3 +8094,314 @@ def _presence_concealed_template() -> None:
             "can_be_dispelled": True,
         },
     )
+
+
+@dataclass(frozen=True)
+class AnimaRitualCreateSeed:
+    """What `frontend/e2e/evidence/anima-ritual-create-5210.spec.ts` reads back."""
+
+    character_id: int
+
+
+#: The character and resonances the #5210 spec names on screen. Invented for the test.
+RITUAL_CREATE_SPEC_CHARACTER = "Wren Lanternkeeper"
+RITUAL_CREATE_SPEC_PRIMAL = "Hollow"
+RITUAL_CREATE_SPEC_OUTWARD = "Ruin"
+RITUAL_CREATE_SPEC_ROOM = "The Lantern Hall"
+
+
+def seed_anima_ritual_create_spec(*, username: str) -> AnimaRitualCreateSeed:
+    """A character of *username*'s with no anima ritual, holding Hollow (Primal) and Ruin (Abyssal).
+
+    The account plays her (an open tenure, its selected entry), so her sheet's Magic tab offers
+    "Create anima ritual" (#5210). A statistic and a skill outside Magic exist for the dialog's
+    lists. A second run takes away the ritual the spec made, so the spec can create it again.
+    """
+    _require_throwaway_database()
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        CharacterResonanceFactory,
+        ResonanceFactory,
+        ensure_conversion_pairs,
+    )
+    from world.magic.models import CharacterResonance, CharacterRitualKnowledge  # noqa: PLC0415
+    from world.magic.services.anima import character_scene_action_rituals  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.skills.factories import SkillFactory  # noqa: PLC0415
+    from world.traits.factories import StatTraitFactory  # noqa: PLC0415
+
+    account = AccountDB.objects.get(username=username)
+    player_data, _ = PlayerData.objects.get_or_create(account=account)
+    _celestial, primal, abyssal = ensure_conversion_pairs()
+    resonances = (
+        ResonanceFactory(name=RITUAL_CREATE_SPEC_PRIMAL, affinity=primal),
+        ResonanceFactory(name=RITUAL_CREATE_SPEC_OUTWARD, affinity=abyssal),
+    )
+    StatTraitFactory(name="willpower")
+    SkillFactory(name="Ritualism")
+
+    room = ObjectDB.objects.filter(db_key=RITUAL_CREATE_SPEC_ROOM).first() or create.create_object(
+        "typeclasses.rooms.Room", key=RITUAL_CREATE_SPEC_ROOM
+    )
+    tenure = _played_character(account, RITUAL_CREATE_SPEC_CHARACTER, room)
+    entry = tenure.roster_entry
+    sheet = entry.character_sheet
+    for resonance in resonances:
+        if not CharacterResonance.objects.filter(
+            character_sheet=sheet, resonance=resonance
+        ).exists():
+            CharacterResonanceFactory(character_sheet=sheet, resonance=resonance)
+    made = list(character_scene_action_rituals(sheet.pk))
+    CharacterRitualKnowledge.objects.filter(roster_entry=entry, ritual__in=made).delete()
+    for ritual in made:
+        ritual.delete()
+    set_selected_entry(player_data, entry)
+    return AnimaRitualCreateSeed(character_id=sheet.character_id)
+
+
+@dataclass(frozen=True)
+class ColorCustomizeSeed:
+    """What `frontend/e2e/evidence/color-customize-5611.spec.ts` reads back (#5611)."""
+
+    draft_id: int
+    uncanny_username: str
+    uncanny_draft_id: int
+    hair_trait_id: int
+    eye_trait_id: int
+    #: The finished character whose sheet shows a customized coloring.
+    veteran_sheet_id: int
+    veteran_entry_id: int
+    veteran_name: str
+
+
+COLOR_SPEC_UNCANNY_ACCOUNT = "e2e_color_uncanny"
+COLOR_SPEC_VETERAN = "Isolde Colorspec"
+COLOR_SPEC_ROOM = "The Dyer's Yard"
+# Each feature's listed colors, as the approved mock lists them. The last hair color,
+# Cobalt, is one this species does not list.
+COLOR_SPEC_TRAITS = (
+    (
+        "hair_color",
+        "Hair color",
+        (
+            ("black", "Black", "#1c1a1a"),
+            ("brown", "Brown", "#5a3d2b"),
+            ("auburn", "Auburn", "#7a3220"),
+            ("blonde", "Blonde", "#d9b96a"),
+            ("red", "Red", "#a8321e"),
+            ("silver", "Silver", "#c0c4c8"),
+            ("multihued", "Multihued", ""),
+            ("unnatural", "Uncanny", ""),
+            ("cobalt", "Cobalt", "#2f55a4"),
+        ),
+        ("black", "brown", "auburn", "blonde", "red", "silver", "multihued"),
+    ),
+    (
+        "eye_color",
+        "Eye color",
+        (
+            ("grey", "Grey", "#8a9299"),
+            ("blue", "Blue", "#4a6d8c"),
+            ("green", "Green", "#4f7a4a"),
+            ("brown", "Brown", "#5a3d2b"),
+            ("hazel", "Hazel", "#8a6a3a"),
+            ("amber", "Amber", "#b8862e"),
+            ("mismatched", "Mismatched", ""),
+        ),
+        ("grey", "blue", "green", "brown", "hazel", "amber", "mismatched"),
+    ),
+    (
+        "skin_tone",
+        "Skin tone",
+        (
+            ("fair", "Fair", "#f0d9c4"),
+            ("light", "Light", "#e0bf9f"),
+            ("olive", "Olive", "#b8926a"),
+            ("tan", "Tan", "#a6784f"),
+            ("brown", "Brown", "#7a5236"),
+            ("deep", "Deep", "#4a3020"),
+        ),
+        ("fair", "light", "olive", "tan", "brown", "deep"),
+    ),
+)
+
+
+def _color_spec_traits(species: object) -> dict[str, object]:
+    """Hair, eye and skin color as staff author them, linked to the draft's species.
+
+    Hair mixes as Multihued and eyes as Mismatched; hair also has the option that stands
+    for a color the species does not normally have, which no species lists.
+    """
+    from world.forms.models import (  # noqa: PLC0415
+        FormTrait,
+        FormTraitOption,
+        SpeciesFormTrait,
+        TraitType,
+    )
+
+    rows: dict[str, object] = {}
+    for sort, (trait_name, display, options, allowed) in enumerate(COLOR_SPEC_TRAITS):
+        trait, _ = FormTrait.objects.get_or_create(
+            name=trait_name,
+            defaults={
+                "display_name": display,
+                "trait_type": TraitType.COLOR,
+                "sort_order": 800 + sort,
+                "is_cosmetic": True,
+            },
+        )
+        rows[trait_name] = trait
+        for order, (name, option_display, color) in enumerate(options):
+            option, _ = FormTraitOption.objects.get_or_create(
+                trait=trait,
+                name=name,
+                defaults={"display_name": option_display, "sort_order": order, "color_hex": color},
+            )
+            rows[f"{trait_name}:{name}"] = option
+        link, _ = SpeciesFormTrait.objects.get_or_create(
+            species=species,
+            trait=trait,
+            defaults={"is_available_in_cg": True, "is_required": False},
+        )
+        link.set_allowed_options([rows[f"{trait_name}:{name}"] for name in allowed])
+    hair, eyes = rows["hair_color"], rows["eye_color"]
+    hair.composite_option = rows["hair_color:multihued"]
+    hair.unnatural_option = rows["hair_color:unnatural"]
+    hair.save()
+    eyes.composite_option = rows["eye_color:mismatched"]
+    eyes.save()
+    return rows
+
+
+def _color_spec_draft(account: AccountDB) -> CharacterDraft:
+    """The account's draft on the Appearance stage with no color chosen or customized."""
+    from world.character_creation.constants import Stage  # noqa: PLC0415
+    from world.character_creation.models import CharacterDraft  # noqa: PLC0415
+
+    draft = CharacterDraft.objects.get(pk=_strength_spec_draft(account))
+    draft.colorings.all().delete()
+    draft.striking_features.all().delete()
+    draft.current_stage = Stage.APPEARANCE
+    draft.draft_data = {
+        key: value
+        for key, value in draft.draft_data.items()
+        if key not in ("form_traits", "form_trait_descriptors")
+    }
+    draft.save()
+    return draft
+
+
+def _color_spec_veteran(account: AccountDB, rows: dict[str, object]) -> RosterTenure:
+    """Isolde Colorspec, a finished character with a customized natural coloring: deep
+    auburn hair with light blonde streaks, a green eye and a grey one, light olive skin.
+    Written by the writer finalize uses."""
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from world.character_creation.sheet_writers import set_true_form_values  # noqa: PLC0415
+    from world.forms.constants import ColorPattern, ColorShade  # noqa: PLC0415
+    from world.forms.services.coloring import resolve_listed_color  # noqa: PLC0415
+    from world.forms.types import TraitColoring  # noqa: PLC0415
+
+    room = ObjectDB.objects.filter(
+        db_key=COLOR_SPEC_ROOM, db_typeclass_path="typeclasses.rooms.Room"
+    ).first() or create.create_object("typeclasses.rooms.Room", key=COLOR_SPEC_ROOM)
+    tenure = _played_character(account, COLOR_SPEC_VETERAN, room)
+    sheet = tenure.roster_entry.character_sheet
+
+    def color(trait_name: str, option_name: str, shade: str = "") -> tuple[object, str]:
+        option = rows[f"{trait_name}:{option_name}"]
+        return resolve_listed_color(rows[trait_name], option, shade, {option.pk}), ""
+
+    hair, eyes, skin = rows["hair_color"], rows["eye_color"], rows["skin_tone"]
+    set_true_form_values(
+        sheet,
+        {
+            hair: rows["hair_color:auburn"],
+            eyes: rows["eye_color:green"],
+            skin: rows["skin_tone:olive"],
+        },
+        {
+            hair.pk: TraitColoring(
+                trait=hair,
+                colors=(
+                    color("hair_color", "auburn", ColorShade.DEEP),
+                    color("hair_color", "blonde", ColorShade.LIGHT),
+                ),
+                pattern=ColorPattern.STREAKS,
+            ),
+            eyes.pk: TraitColoring(
+                trait=eyes,
+                colors=(color("eye_color", "green"), color("eye_color", "grey")),
+                pattern=ColorPattern.EACH_EYE,
+            ),
+            skin.pk: TraitColoring(
+                trait=skin, colors=(color("skin_tone", "olive", ColorShade.LIGHT),)
+            ),
+        },
+    )
+    return tenure
+
+
+def seed_color_customize_spec(*, username: str) -> ColorCustomizeSeed:
+    """Two Appearance-stage drafts and one finished character, for the Customize panel
+    of a color (#5611).
+
+    *username*'s draft is of a species that lists six hair colors and Multihued, six eye
+    colors and Mismatched, and six skin tones; neither parent adds a color, so the draft
+    may not have a color the species does not normally have. A second account,
+    ``e2e_color_uncanny``, has the same draft with a father whose hair is recorded as
+    such a color, which is the one way a character is allowed it (#5605). *username*
+    also plays Isolde Colorspec, whose natural coloring is customized. Run again, it puts
+    both drafts back with no color chosen and leaves the character as she is.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.roster.factories import (  # noqa: PLC0415
+        KinspersonFactory,
+        KinspersonTraitValueFactory,
+        ParentageEdgeFactory,
+    )
+    from world.roster.models import Kinsperson  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+
+    seed_test_account(
+        username=COLOR_SPEC_UNCANNY_ACCOUNT,
+        email=f"{COLOR_SPEC_UNCANNY_ACCOUNT}@example.com",
+        password="TestPass123!",  # noqa: S106 - the e2e accounts' shared test password
+    )
+    account = AccountDB.objects.get(username=username)
+    uncanny_account = AccountDB.objects.get(username=COLOR_SPEC_UNCANNY_ACCOUNT)
+    with transaction.atomic():
+        draft = _color_spec_draft(account)
+        rows = _color_spec_traits(draft.selected_species)
+        uncanny_draft = _color_spec_draft(uncanny_account)
+        slot = Kinsperson.objects.filter(name="Colorspec Child").first()
+        if slot is None:
+            species = uncanny_draft.selected_species
+            mother = KinspersonFactory(name="Colorspec Mother", species=species)
+            father = KinspersonFactory(name="Colorspec Father", species=species)
+            KinspersonTraitValueFactory(
+                kinsperson=father, trait=rows["hair_color"], option=rows["hair_color:unnatural"]
+            )
+            slot = KinspersonFactory(name="Colorspec Child", is_appable=True)
+            ParentageEdgeFactory(child=slot, parent=mother)
+            ParentageEdgeFactory(child=slot, parent=father)
+        uncanny_draft.claimed_kin_slot = slot
+        uncanny_draft.save(update_fields=["claimed_kin_slot"])
+        veteran = _color_spec_veteran(account, rows)
+    return ColorCustomizeSeed(
+        draft_id=draft.pk,
+        uncanny_username=COLOR_SPEC_UNCANNY_ACCOUNT,
+        uncanny_draft_id=uncanny_draft.pk,
+        hair_trait_id=rows["hair_color"].pk,
+        eye_trait_id=rows["eye_color"].pk,
+        veteran_sheet_id=veteran.roster_entry.character_sheet_id,
+        veteran_entry_id=veteran.roster_entry_id,
+        veteran_name=COLOR_SPEC_VETERAN,
+    )

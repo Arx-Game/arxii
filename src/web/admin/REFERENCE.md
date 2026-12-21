@@ -137,7 +137,7 @@ services, the inline tickbox, the bulk action) is still refused.
 ### Combat roles panel on the front page (#4857, slice 1 of #4843)
 
 `ArxAdminSite.index` adds `combat_roles_links` (`web/admin/combat_roles.py`), and
-`templates/admin/index.html` draws it as the first app group, above Recent: Vow pages (a
+`templates/admin/index.html` draws it as the first app group, above Pinned: Vow pages (a
 `RowPicker` select of every vow and an Open button, GET to `admin_vow_builder_pick`,
 superusers only, #4880), Covenant roles,
 Vow perks, Thread perks, Vow added effects, Vow situational perks, Combat styles, Conditions and
@@ -153,6 +153,46 @@ character name, one query), shown to staff who can view `CharacterSheet`, note "
 character, read only". Every combat role authoring page belongs
 here, so staff never hunt for one (owner ruling 2026-11-01). Tests:
 `tests/test_combat_roles_panel.py` follows every link.
+
+### The page list shows the pages in use (#5600)
+
+Previously the front page and the sidebar listed every registered page, about 870. Now
+they list the pages in use, and every other page is one search or one link away.
+
+- **In use** - a pinned page (`AdminPinnedModel`, shared by all staff), or a page the
+  signed-in account added, changed or deleted a row on in the last 90 days
+  (`pages_in_use.RECENTLY_USED_DAYS`). The saves are read from Django's `LogEntry` with
+  one query per list build (`pages_in_use.recently_saved_on`). A row of an Evennia table is
+  saved as its typeclass, which has no page; that save counts for the table's page. An account with nothing
+  pinned and nothing saved on has every page in use.
+- **Marked** - `get_app_list` calls `pages_in_use.mark_pages_in_use`, which sets
+  `model["in_use"]` on every page before blocks are folded. `each_context` adds
+  `some_pages_hidden`.
+- **Front page** - `templates/admin/index.html` draws every page inside `#page-list`
+  and gives a row `page-in-use` when it is. `arx_admin.css` hides the other rows, and a
+  block or group with none left, while `#page-list` has the class `only-in-use`. The
+  link "All pages" is `?all=1`, which draws the list without that class, so it needs no
+  script; the link then reads "Pages I use".
+- **Front page search (#5623)** - the box "Find a page" (`#page-search`) is the first
+  thing on the page, above the Combat roles panel and every group. It searches every
+  page by name, in use or not. While it holds text, `arx_admin.js` lists the matches in
+  one block right under it (`#page-matches`, headed "Matches"): each match is a copy of
+  its row with its Add and Change links and the name of its block. A name that starts
+  with the text comes first, and a shorter name before a longer one. A pinned page is
+  listed once, under its own block. The groups below stay as they are, so a match shows
+  whether or not its group is folded. Nothing matching reads "No page has that in its
+  name."
+- **Sidebar** - `templates/admin/nav_sidebar.html` and `templates/admin/app_list.html`
+  are Django's own with the same marks. The page a person is on always shows
+  (`current-model`). While Django's filter box holds text, the script takes
+  `only-in-use` off the sidebar, so the filter searches every page. "All pages" under
+  the box opens the front page's full list.
+- **Not changed** - the app page (`/admin/arxii/`) lists everything. No page is
+  unregistered and no permission changes.
+- The pinned block is headed "Pinned" and the list page's button reads "Pin" or "Unpin";
+  they read "Recent" and "Pin to Recent" before, which would now be taken for the
+  recently used pages. The block's key is still `_recent`.
+- Tests: `tests/test_pages_in_use.py`.
 
 ### Front page groups and folded blocks
 
@@ -183,9 +223,39 @@ admin for an `arxii` model at ready(), beside the other registry-wide extras. Dj
 then swaps the change form's "Save and add another" for **"Save as new"**: the form is
 posted as it stands, inlines included, and a new row is made from it, so entering rows
 that differ by one field is "change the field, Save as new" (Arx I had it on). The add
-form keeps "Save and add another". An admin whose `has_add_permission` is False never
-shows the button; Evennia's and Django's own admins keep their defaults. Tests:
-`tests/test_save_as_new.py`.
+form keeps "Save and add another" (next section). An admin whose `has_add_permission`
+is False never shows the button; Evennia's and Django's own admins keep their defaults.
+Tests: `tests/test_save_as_new.py`.
+
+
+### Save and add another keeps the saved row's values (#5594)
+
+Previously "Save and add another" on an add form saved the row and opened an empty add
+form, so a run of similar rows that starts on the add form was typed out in full each
+time. Now it opens the add form again holding the saved row's values, with one filled-in
+row for each row the saved row's inlines hold, so the next row is "change the field,
+save".
+
+`web/admin/add_another.py:AddAnotherKeepsFieldsMixin`, which `ArxAdminSite.register`
+puts first in the MRO of every admin for an `arxii` model (the set "Save as new"
+covers) through `web.admin.with_mixin_first`, the one helper that also builds the
+refused-save restore and credit defaults admins:
+
+- `response_add` adds `?_copy_of=<pk of the saved row>` to the button's redirect.
+- `get_changeform_initial_data` fills the form from that row (`model_to_dict`), and
+  `get_formsets_with_inlines` gives each inline one extra form per row under it, on a
+  GET only. The post that follows is an ordinary add: no row is bound to an existing
+  one, so nothing saved before is touched.
+- A row the viewer may not view or change, and a `_copy_of` that names no row, open an
+  empty form. The "Add" links never carry the parameter.
+
+What is and is not carried: every editable model field on the form; a unique field
+comes back filled in and Django refuses the save until it is changed. Not carried:
+credit, which is on no form and is set for whoever saves the new row (#5596), a form
+field that is not a model field, a read-only field, and the rows of a generic inline (one tied to its
+parent by content type; no admin page uses one today). An inline row whose every
+value equals the model's defaults is not saved, which is Django's rule for any add
+form. Tests: `tests/test_add_another_keeps_fields.py`.
 
 
 ### Load Conflict Resolution (#3017)
@@ -417,8 +487,7 @@ to `_authoring/` (`admin_authoring`).
   `authoring_queue_fragment` (the worst-first queue itself, filterable by
   `?domain=`, `?model=` (a full `domain.Model` label), `?status=` -
   `web.admin.constants.BacklogStatusFilter`: `unwritten` "To write" /
-  `unreviewed` "To review" (written and not reviewed, the stock changelist's
-  `CreditStatusListFilter` "written" bucket) / `placeholder` / `all` - and
+  `unreviewed` "To review" (written and not reviewed) / `placeholder` / `all` - and
   `?q=` against the row's identity string, one Python-side scan over
   `build_backlog()`'s already-sorted rows, capped at 100 displayed rows with
   a "Showing 100 of N" note when truncated). **An absent `?status=` means
@@ -620,27 +689,134 @@ to `_authoring/` (`admin_authoring`).
 - Deliberate no-ADR: the decisions here were recorded in the approved #3019
   spec, the same precedent #3018 set above.
 
-### Stock-admin complement (#3020)
+### Credit on a stock admin page is automatic (#5596)
 
-The stock changelists carry the same credit story the workbench queue tells:
+Previously every add and change form for credited content showed a "Credit" block of
+four fields (written by, written on, reviewed by, reviewed on), every credited inline
+row repeated them as four columns, and every list page carried a credit status column
+and filter. Now none of those is on a stock admin page (owner ruling 2026-12-18), and
+`web/admin/automatic_credit.py` does the crediting:
 
-- **Credit-status filter + column, injected registry-wide** -
-  `world/contributors/admin.py` defines `CreditStatusListFilter`
-  (`?credit=unwritten|written|reviewed`, a three-way partition derived from
-  `written_by`/`reviewed_by` - never stored) and the `credit_status` cell,
-  which links each row into the workbench editor whenever the model has
-  prose fields. `web/admin/apps.py:_attach_credit_admin_extras` attaches
-  both to every `credited_content_models()` entry registered in
-  `admin.site` at ready() time (same window as `_patch_external_admins`);
-  no admin lists them by hand. Credited models without a registered admin
-  are skipped - the workbench is their surface.
-- **Fieldset coverage is enforced, not hoped for** - `web_admin.E001`
-  (`checks.py:check_credited_admin_fieldsets`) errors when a credited
-  model's admin declares explicit `fieldsets` without the four credit
-  fields (an explicit fieldsets otherwise silently hides them -
-  `ItemTemplateAdmin` shipped that way until #3020). Fix by appending
-  `CREDIT_FIELDSET`; nested side-by-side field tuples are flattened, so
-  that layout cannot evade the check.
+- **On no form, inline or list** - `AutomaticCreditMixin.get_exclude` and
+  `get_inline_instances` leave the four fields off the page's form and off each
+  credited inline's form, keeping any `exclude` the form itself declares.
+  `ArxAdminSite.register` applies the mixin to every admin whose model or declared
+  inline is credited content; no admin lists it.
+- **Set on save** - a new row is written and reviewed by the operator, dated today
+  (ruling 2026-12-08). The first change to a row with no writer credits it the same
+  way. A row that has a writer keeps its credit whoever edits it, and a save that
+  changes nothing credits nothing. Inline rows follow the same rule, each on its own.
+  An operator with no linked contributor is linked to one named after the account
+  (`paste_common.paste_contributor`, the table pastes' rule); where that name belongs
+  to another account's contributor, the row saves with no credit and the page says so.
+- **Shown on the History page** - `templates/admin/object_history.html` puts a
+  "Credit" table above Django's change list: who wrote and reviewed the row and when,
+  and the same for each row its credited inlines hold. Staff with change permission
+  see a "Change credit" link there.
+- **Changed by hand on the credit page** - `<pk>/credit/` (`admin:arxii_<model>_credit`,
+  `templates/admin/credit_form.html`) holds the four fields and nothing else, needs
+  change permission, writes a History entry, and returns to History. Its form
+  (`CreditForm`) is a plain form, so a refused post never writes a posted value onto
+  the shared row (#4626) and the row's own `clean()` is not run.
+- **Enforced** - `web_admin.E001` (`checks.py:check_credit_fields_off_admin`) fails
+  an admin or inline for credited content that names a credit field in `fieldsets`,
+  `fields`, `readonly_fields`, `list_display`, `list_filter`, `raw_id_fields`,
+  `autocomplete_fields` or its form's `Meta.fields`. Until #5596 the same id meant
+  the reverse (#3020, ADR-5596).
+- **Unchanged** - the database columns, the Authoring Workbench and its "Save and
+  credit me" and review stamps, the table pastes, the builders, the content-load
+  freeze on credited rows (ADR-0201), and the Help entry page's read-only "Written
+  by" line.
+- Tests: `tests/test_automatic_credit.py` (the Consequence page and its effects
+  inline, through the admin's views, plus a walk of every registered admin and
+  inline), and the E001 class in `tests/test_admin_checks.py`.
+
+### History lists what each save changed (#5599)
+
+Previously a row's History page said which fields a save changed ("Changed Label.") and
+never what they held. Now each entry made by a stock admin save lists every changed field
+with its value before and after, and a changed row under the parent is listed under its
+own name.
+
+- **Recorded** - `web/admin/change_values.py`. `RecordsChangedValuesMixin` overrides
+  `construct_change_message`; `ArxAdminSite.register` applies it to every first-party
+  admin. Each "changed" item of Django's change record (`LogEntry.change_message`, a
+  JSON list) gains `values`: the field's label, its value before (the form's `initial`)
+  and after (its `cleaned_data`), as the text a person reads. A choice reads as its
+  label, a related row as its name, a list of related rows as their names in order, a
+  tick box as Yes or No, a time in the current time zone, nothing as an empty string.
+  The text is stored untranslated, as Django stores the labels. Django's reader ignores the key,
+  so every sentence is unchanged. No table and no migration (ADR-5599).
+- **Shown** - `templates/admin/object_history.html` draws a Field, Before, After table
+  under the entry's sentence, through the filter `before_and_after`
+  (`templatetags/history_tags.py`). The template holds Django's own list markup, since
+  Django's template has no block inside the list.
+- **Not recorded** - a new row ("Added.") and a deleted row list no values. A password
+  box is named in the sentence and its value is never stored. An entry saved before
+  #5599 shows its sentence alone. Saves made on the Authoring Workbench, the builder
+  pages and the table pastes write no History entry, as before.
+- The Change credit page (#5596) records its values through the same `with_values`.
+- Tests: `tests/test_change_values.py`.
+
+### Rarely used boxes are folded away (#5622)
+
+The eleven most used change forms show fewer boxes: 42 are folded away and 16 are off
+the form or hidden. No column is deleted and no box is renamed. The helpers are in
+`world/admin_utils.py`, because admins never import other admins.
+
+- **A closed block** - `FoldedFieldsMixin` and `folded_fields` on an admin with no
+  `fieldsets`: the named boxes move to one block headed "Rarely changed"
+  (`RARELY_CHANGED`) at the foot of the form, drawn closed (`CLOSED`, Django's
+  `collapse` class). The other boxes keep the default order, so a new column still
+  appears. An admin with its own `fieldsets` adds the block itself (Distinctions,
+  Beginnings). Django draws a closed block open when a box in it has an error.
+- **Folded columns** - `FoldedColumnsMixin` and `folded_fields` on a table inline. The
+  table is drawn by `templates/admin/edit_inline/tabular_folded.html`, which wraps
+  Django's own table, hides the named columns with a style rule keyed on the table's
+  prefix, and adds the button "Show N more columns" (`templatetags/fold_tags.py`,
+  `arx_admin.js`). The cells stay in the form, so their values post. A table with an
+  error in a folded column loads with its columns shown.
+- **A table closed while empty** - `ClosedWhileEmptyMixin` on an inline: the table is
+  drawn closed while it holds no row. A saved row, a row "Save and add another" copied
+  in, and a row typed on a refused save each count, so nothing entered is hidden.
+- **Modifier targets** - twelve boxes each belong to some categories
+  (`world.mechanics.constants.MODIFIER_TARGET_LINK_CATEGORIES`). The category select
+  carries that map as `data-boxes-shown-for`, with category ids
+  (`world.mechanics.admin._boxes_by_category_attrs`), and `arx_admin.js` shows a box
+  when the picked category is one of its own, or the box holds a value or an error.
+  The link "Show the boxes other categories use" shows them all, because the category
+  is custom and not a rule for seven of the twelve. The server leaves no box out, so
+  with scripting off every box shows. The ten scope boxes sit in a block "Scope". It
+  is closed unless the target has a scope, the one closed block that opens for a value:
+  a maneuver effect target is its scope. A scope just posted or copied in counts.
+- **Off the form** - Beginnings' Beat mode and a gate's Gate role each hold one value,
+  which the column's default supplies. A check type's Owner sheet is a read-only line,
+  drawn only on a check that has an owner. An action template's Pipeline is set by the
+  save: gated when the template has a gate, single when it has none
+  (`actions.admin.ActionTemplateForm` and `ActionTemplateAdmin.save_related`). A
+  template takes one gate for each role and there is one role, so the gates table
+  offers one row and `OneGateFormSet` refuses a second with "A template takes one
+  gate." The hidden column can no longer make Django's duplicate check do that.
+
+| Page | Folded away | Off the form or hidden |
+|---|---|---|
+| Distinctions | Slug; seven effect columns (Modifier size and the six Amount columns); the Crashout conditions and Social fatigue presence rule tables while empty | |
+| Modifier targets | Display order, Spent at creation, Is styleable, Styleable adjective; the ten scope boxes | The twelve category boxes, by category |
+| Modifier categories | Display order | |
+| Check types | Display order | Owner sheet |
+| Beginnings | Art, Sort order, Starting room override; the enemy offers' Reach override column | Beat mode |
+| Skills | Is public, Display order; the specializations' Display order column | |
+| Social consent categories | Display order | |
+| Action templates | Difficulty tier modifier, Grants entry flourish, Settles allegiance | Pipeline; the gates' Gate role column |
+
+The audit also read the Aspects, Name cultures and Realms forms and proposed no fold
+or hide on them.
+
+- Tests: `tests/test_folded_forms.py`, which also walks the registry and fails for a
+  folded name its form does not draw.
+
+### Workbench links on the stock admin (#3020)
+
 - **Change-form deep link** - `templatetags/authoring_tags.py:workbench_url`
   + a superuser-only "Open in Authoring Workbench" object-tool `<li>` in
   `change_form.html`, beside the #3018 export button, for credited models
@@ -657,19 +833,7 @@ The stock changelists carry the same credit story the workbench queue tells:
   from `authoring.views._admin_change_url`) is the outward link the
   related-entries pane and the backlog queue both build - it returns `None`,
   never a dead link, for a credited model with no registered `ModelAdmin`.
-- Tests: `tests/test_credit_admin_extras.py`,
-  `tests/test_change_form_workbench_link.py`, `tests/test_authoring_links.py`,
-  plus the E001 class in `tests/test_admin_checks.py`.
-- **A new row starts credited to the operator** - `web/admin/credit_defaults.py`.
-  Previously every add form and every new inline row showed the four credit fields blank.
-  Now `CreditDefaultsMixin` gives them the operator's linked contributor (written by and
-  reviewed by) and today's date (written on and reviewed on) as their starting values, the
-  crediting the table pastes already do (owner ruling 2026-11-07, extended to review by the
-  owner 2026-12-08). The fields stay editable. A saved row keeps what it holds, and an
-  untouched blank inline row is still not saved, since its credit equals the starting
-  value. An operator with no linked contributor sees blank fields as before.
-  `ArxAdminSite.register` applies the mixin to every admin whose model or declared inline
-  is credited content. Tests: `tests/test_credit_defaults.py`.
+- Tests: `tests/test_change_form_workbench_link.py`, `tests/test_authoring_links.py`.
 
 ### Builders panel (#3675 Task 10)
 
@@ -1285,7 +1449,7 @@ perk points; its field cannot be 0 (`MinValueValidator(1)`).
   read-only Cost in perk points, worked out by `perk_cost` from the prefetched limits), What it does
   (Condition, a read-only list of the condition's recognised effects with an edit link, Intensity
   change, Cast line), Extras (Creation point cost, Discovery achievement, Codex entry, and a read-only
-  Held by count: held rows only, one query), and the credit fieldset.
+  Held by count: held rows only, one query).
 - **Inlines** - limits, damage profiles and applied conditions on a technique thread (the Thread perk
   page only), perk-only situational bonuses (`VowSituationalPerk` rows with no role, through its
   `focus_pick` foreign key to the proxy, each with a change link to its own page for situations and
@@ -2034,6 +2198,68 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
   Distinction Builder).
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   the Builder pages set above.
+
+## Lever rows page and the "Create card levers" action (#5581)
+
+**Purpose:** staff no longer type the modifier categories and targets the code finds by name.
+
+- **Page** - the Modifier target list has a superuser-only **"Create the missing lever
+  rows"** button (`templates/admin/mechanics/modifiertarget/change_list.html`). It opens
+  `create-lever-rows/` (`admin:arxii_modifiertarget_create_lever_rows`,
+  `world.mechanics.admin.ModifierTargetAdmin.create_lever_rows_view`, template
+  `admin/mechanics/modifiertarget/create_lever_rows.html`, which links `forms.css` itself).
+  A GET lists each `LEVER_TARGETS` pair the database lacks and writes nothing. A POST creates
+  them through `world.mechanics.lever_rows.create_missing_lever_rows`. A non-superuser gets
+  403.
+- **Action** - the Condition template list's **"Create card levers"** creates the build
+  rate, penalty and fade rate targets the selected conditions lack
+  (`create_condition_card_levers`); it is removed from a non-superuser's action list.
+- **Rules both keep** - create only: no row is changed or deleted, and a second press
+  creates nothing. Rows are credited to the operator (`paste_contributor`) and each press
+  writes `LogEntry` additions.
+- **Required content** - the `lever-rows` row (tuning tier) lists the missing pairs and
+  links to the page.
+- **Tests** - `tests/test_lever_rows.py`.
+
+## Default rows page (#5607, #5609)
+
+**Purpose:** staff no longer type the rows the code finds by name, key or tier (check outcomes,
+opponent tier templates, capability types, modifier tapers, award tables, kindling situations,
+risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`), and no longer do the
+by-name wiring the authoring guide asks for: the feelings and their conditions, the three magic
+skills, substances and their gifts, resonance feelings, Abyssal kindling, Path arenas and stats,
+Fury tiers, the Fury config row (made naming Berserk when absent, only filled when it exists),
+the Berserk and Dismay conditions, three damage types and six mission themes.
+
+- **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
+  (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,
+  which links `forms.css` itself). A GET lists each pending write under its group with a
+  "Change" column (`Create`, `Fill blank` or `Add link`) and writes nothing. A POST does them
+  through `world.seeds.default_rows.create_missing_default_rows`. A non-superuser gets 403.
+- **Three kinds of write, one spec each** - `RowSpec` creates a missing row, `FillSpec` fills one
+  column of a row that exists while it is null or blank, and `LinkSpec` adds one many-to-many link
+  the row lacks. A Path takes a stat link only while it holds fewer stats than its stage number,
+  as the Path admin form allows, and a link drops the caches the row keeps (`on_link`).
+- **Rule** - a row is found by its natural key, with the case of its text ignored ("Spectacular
+  success" is the tier the code reads). The press never changes a value that is filled in, never
+  removes a link and never deletes. A row staff deleted on purpose comes back, and so does a link.
+  The one write beside a created row is `is_styleable` on the bonus row a new skill makes
+  (`ensure_skill_target`), and only on a row the press itself created. A Gift is found by the
+  substance it holds, never by name, so a gift the owner renamed does not bring its old name back.
+  Required text is `PLACEHOLDER`, text that may be blank stays blank, and no prose is written.
+- **Blocked** - a write whose row or target is missing is listed with what it waits on and
+  skipped (a feeling's link to a condition not written yet, a Dismay fill with no Dismay). It is
+  not an error: the next press does it. A row the model's own validation refuses is reported and
+  skipped; a fill that is refused leaves the row as it was.
+- **After a press** - the page says how many rows it created, fields it filled and links it
+  added, by group. Each created row is a `LogEntry` addition; each filled column and added link
+  is a `LogEntry` change on the row. Created rows are credited to the operator where the model
+  carries a credit; a filled row keeps its own credit.
+- **Required content** - the `default-rows` row (tuning tier) lists the missing rows and links
+  to the page. A fill or link waiting on content staff have not written is left off it.
+- **Tests** - `tests/test_default_rows.py`: one scenario of what staff authored before the press,
+  one after a press; its safety test edits every created row, deletes some and checks that a
+  press changes nothing but a column that was blank.
 
 ## Game Tuning & Game Ops Dashboards (#1221)
 

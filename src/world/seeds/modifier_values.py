@@ -165,8 +165,8 @@ _LARGE_FRACTION_INVERSE = 2
 # The owner's light taper (#4551 decision 1): each extra at 7/8, never below 2/3. The
 # character's own standing (rollmod, effort, fatigue, strain, soulfray, capability) and
 # combat's own-magic tilts (affinity, pull) get no row.
-_TAPER_RATIO = Decimal("0.8750")
-_TAPER_FLOOR = Decimal("0.6667")
+TAPER_RATIO = Decimal("0.8750")
+TAPER_FLOOR = Decimal("0.6667")
 _TAPERED_KINDS: tuple[str, ...] = (
     ModifierSourceKind.CONDITION,
     ModifierSourceKind.SCENE,
@@ -376,17 +376,27 @@ def _seed_fractions(lane: str) -> None:
         )
 
 
+def taper_kinds_by_lane() -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Each lane with the source kinds that get a taper row: the check lane's kinds, then
+    the kinds a stat read gathers for every derived lane. The one place the rule lives;
+    ``seed_modifier_value_tables`` and the default rows page (#5607) both read it."""
+    return (
+        (ModifierLane.CHECK, _TAPERED_KINDS),
+        *((lane, _STAT_TAPERED_KINDS) for lane, _, _ in _LANE_SCALES),
+    )
+
+
 def _seed_taper(lane: str, kinds: tuple[str, ...]) -> None:
     for kind in kinds:
         ModifierTaper.objects.get_or_create(
             lane=lane,
             source_kind=kind,
-            defaults={"ratio": _TAPER_RATIO, "floor": _TAPER_FLOOR},
+            defaults={"ratio": TAPER_RATIO, "floor": TAPER_FLOOR},
         )
 
 
 def _seed_derived_lane(lane: str, start: int, large_values: tuple[tuple[int, int], ...]) -> None:
-    """Dense baselines (levels 1-30), size fractions and taper rows for one derived lane."""
+    """Dense baselines (levels 1-30) and size fractions for one derived lane."""
     widths = _level_widths(large_values)
     baseline = start
     for level in _LEVELS:
@@ -395,7 +405,6 @@ def _seed_derived_lane(lane: str, start: int, large_values: tuple[tuple[int, int
         )
         baseline += widths.get(level, 0)
     _seed_fractions(lane)
-    _seed_taper(lane, _STAT_TAPERED_KINDS)
 
 
 def seed_check_scale_config() -> None:
@@ -548,9 +557,10 @@ def seed_modifier_value_tables() -> None:
     seed_level_seam_tables()
     seed_value_rows()
     _seed_fractions(ModifierLane.CHECK)
-    _seed_taper(ModifierLane.CHECK, _TAPERED_KINDS)
     for lane, start, large_values in _LANE_SCALES:
         _seed_derived_lane(lane, start, large_values)
+    for lane, kinds in taper_kinds_by_lane():
+        _seed_taper(lane, kinds)
     for min_power, level in _CAST_POWER_LEVELS:
         CastPowerLevel.objects.get_or_create(min_power=min_power, defaults={"level": level})
     for success_level, shift in _CAST_OUTCOME_SHIFTS:

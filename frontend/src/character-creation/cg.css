@@ -44,6 +44,9 @@
    * the green above; a disadvantage wears this red, which has a lighter twin on the dark
    * ground below. */
   --cg-disadvantage: #a2342c;
+  /* The "Uncanny" tag (#5611): a color the species does not normally have. It has a
+   * lighter twin on the dark ground below. */
+  --cg-uncanny: #6b2a6e;
   --cg-btn-bg: hsl(var(--primary));
   --cg-btn-fg: hsl(var(--primary-foreground));
   --cg-btn-border: hsl(var(--primary));
@@ -68,6 +71,7 @@
   --popover: 220 12% 11%;
   --cg-accent-hover: color-mix(in oklab, hsl(var(--primary)) 85%, white);
   --cg-disadvantage: #e79b93;
+  --cg-uncanny: #d3a6d6;
   --cg-btn-bg: transparent;
   --cg-btn-fg: hsl(var(--primary));
   --cg-btn-border: hsl(var(--primary));
@@ -1669,32 +1673,39 @@
 }
 /* The life's cards are one across in a narrow life and widen with it (#5200). They were two
    across at any width under 46rem, so on a phone a card was some 150px wide: a name such as
-   "Unremarkable" ran past its own edge into the next card and the page scrolled sideways. */
-.interview .life .stances.grid {
+   "Unremarkable" ran past its own edge into the next card and the page scrolled sideways.
+   The personality grid of Final Touches takes the same steps from its own width (#5630). */
+.interview .life .stances.grid,
+.interview .personality-spread .stances.grid {
   grid-template-columns: minmax(0, 1fr);
 }
 @container (min-width: 30rem) {
-  .interview .life .stances.grid {
+  .interview .life .stances.grid,
+  .interview .personality-spread .stances.grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @container (min-width: 46rem) {
-  .interview .life .stances.grid {
+  .interview .life .stances.grid,
+  .interview .personality-spread .stances.grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @container (min-width: 64rem) {
-  .interview .life .stances.grid {
+  .interview .life .stances.grid,
+  .interview .personality-spread .stances.grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @container (min-width: 82rem) {
-  .interview .life .stances.grid {
+  .interview .life .stances.grid,
+  .interview .personality-spread .stances.grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 @container (min-width: 100rem) {
-  .interview .life .stances.grid {
+  .interview .life .stances.grid,
+  .interview .personality-spread .stances.grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
@@ -2011,15 +2022,23 @@
   color: var(--cg-text-soft);
 }
 /* The personality grid (#5381) sits right under its heading: its first group heading
-   brings its own space. It is three across, two on a narrow page and one on a phone,
-   where two would squeeze a card's name. */
+   brings its own space. */
 .interview .field.personality {
   margin-top: 0;
 }
-@media (max-width: 30rem) {
-  .interview .personality .stances.grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* Final Touches with cards to show takes the whole room, as the life page does (#5630):
+   three across in a 38rem reading column left a card some 12rem wide, and its
+   description wrapped to a strip. The grid's block is its own container, so the cards
+   follow the block's width (the steps are the life's, above). Every other part of the
+   page keeps the reading width it had, at the page's left edge as the life's prose is.
+   `:where` keeps this at one class of weight, so a part with a narrower cap of its own
+   keeps it. */
+.interview .personality-spread {
+  container-type: inline-size;
+  min-width: 0;
+}
+.interview :where(.chapter-main:has(> .personality-spread) > :not(.personality-spread)) {
+  max-width: 38rem;
 }
 /* The line under the personality grid that says what the two colors mean. */
 .interview p.legend {
@@ -2653,6 +2672,150 @@
 .interview .swatch[aria-pressed='true'] {
   outline: 2px solid var(--cg-accent);
   outline-offset: 2px;
+}
+
+/* The Customize panel of a color (#5611). An open feature sets its name at the top of
+   its line, beside the first row of swatches, since the panel runs on below. */
+.interview .trait.open {
+  align-items: start;
+}
+.interview .trait-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.9rem;
+}
+/* "Customize" and "Done": a quiet link at the end of the swatches. */
+.interview .customize-link {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cg-label);
+  background: transparent;
+  border: none;
+  border-bottom: 1px dotted var(--cg-hairline-strong);
+  padding: 0.15rem 0;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.interview .customize-link:hover {
+  color: var(--cg-accent);
+}
+.interview .customize-link:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+/* A color the species does not normally have. */
+.interview .uncanny-tag {
+  align-self: flex-start;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  color: var(--cg-uncanny);
+  border: 1px dashed var(--cg-uncanny);
+  border-radius: 3px;
+  padding: 0 0.4rem;
+}
+/* The mix as drawn, under the feature's words. */
+.interview .trait-drawn {
+  margin-top: 0.3rem;
+  line-height: 1;
+}
+.interview .color-panel {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.65rem 0 0.25rem;
+  padding: 0.1rem 0 0.25rem 0.9rem;
+  box-shadow: inset 2px 0 0 var(--cg-hairline);
+}
+.interview .color-second {
+  display: grid;
+  gap: 0.5rem;
+}
+/* The small labels inside the panel: Shade, Pattern, and the place of each color. */
+.interview .color-lab {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 0.6875rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--cg-label);
+}
+/* The second color's words, after its place, in the body face. */
+.interview .color-refused {
+  margin: 0.4rem 0 0;
+  font-style: italic;
+  color: var(--cg-disadvantage);
+}
+.interview .color-lab .color-words {
+  margin-left: 0.6rem;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-weight: 400;
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--cg-text);
+}
+.interview .shade-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+}
+.interview .swatch.small {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+/* The color wheel: a round rainbow over the browser's own color input. */
+.interview .color-wheel {
+  position: relative;
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--cg-hairline-strong);
+  border-radius: 50%;
+  background: conic-gradient(#c0392b, #d9b96a, #4f7a4a, #4a6d8c, #7a3d8c, #c0392b);
+  cursor: pointer;
+}
+.interview .color-wheel input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.interview .color-wheel.on,
+.interview .color-wheel:focus-within {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+.interview .color-describe,
+.interview .color-pattern {
+  display: grid;
+  gap: 0.1rem;
+  max-width: 18rem;
+}
+.interview .color-describe input {
+  width: 100%;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 1.05rem;
+  color: var(--cg-text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--cg-hairline-strong);
+  padding: 0.2rem 0;
+}
+.interview .color-describe input::placeholder {
+  color: var(--cg-muted);
+  font-style: italic;
 }
 
 /* A marking's name is the long one of its three fields. */

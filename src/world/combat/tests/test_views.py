@@ -39,7 +39,7 @@ from world.combat.models import (
     DuelChallenge,
 )
 from world.combat.scaling import compute_opponent_stat_block
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.covenants.constants import RoleArchetype
 from world.magic.factories import (
@@ -461,21 +461,8 @@ class GMLifecycleTest(CombatEncounterViewSetTestBase):
         write, so the encounter remains DECLARING after the 400 response.
         """
         # Encounter must be in DECLARING state with round_number set
-        declaring_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participant = CombatParticipantFactory(
-            encounter=declaring_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        # CharacterVitals required so the participant appears in resolution order
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 100, "max_health": 100},
-        )
+        fight = make_fight(pcs=[self.player_sheet], opponents=0, scene=self.scene)
+        declaring_encounter, participant = fight.encounter, fight.participant
         # Technique with no action_template — triggers TECHNIQUE_NOT_COMBAT_READY
         technique = TechniqueFactory(action_template=None)
         CombatRoundAction.objects.create(
@@ -762,20 +749,10 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         from world.combat.models import CombatRoundAction
 
         # Use a separate encounter in DECLARING status for the flee test
-        flee_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(
+            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
         )
-        flee_participant = CombatParticipantFactory(
-            encounter=flee_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
-        )
+        flee_encounter, flee_participant = fight.encounter, fight.participant
         client = APIClient()
         client.force_authenticate(user=self.player_account)
         response = client.post(
@@ -835,25 +812,17 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         from world.combat.constants import CombatManeuver
         from world.combat.models import CombatRoundAction
 
-        cover_encounter = CombatEncounterFactory(
+        fight = make_fight(
+            pcs=[self.player_sheet, CharacterSheetFactory()],
+            opponents=0,
             scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+            pc_health=50,
+            pc_max_health=100,
         )
-        cover_participant = CombatParticipantFactory(
-            encounter=cover_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        ally_sheet = CharacterSheetFactory()
-        ally_participant = CombatParticipantFactory(
-            encounter=cover_encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
+        cover_encounter, cover_participant, ally_participant = (
+            fight.encounter,
+            fight.participant,
+            fight.participants[1],
         )
         client = APIClient()
         client.force_authenticate(user=self.player_account)
@@ -904,20 +873,9 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
 
     def test_cover_rejects_foreign_ally(self) -> None:
         """POST /cover with an ally from a different encounter returns 404."""
-        cover_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        CombatParticipantFactory(
-            encounter=cover_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
-        )
+        cover_encounter = make_fight(
+            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
+        ).encounter
         # Create a participant in a different encounter
         other_encounter = CombatEncounterFactory(scene=self.scene)
         foreign_ally = CombatParticipantFactory(
@@ -937,20 +895,10 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         """POST /cover where ally_participant_id is the actor's own participant returns 400."""
         from world.combat.views import _ERR_DECLARE_FAILED
 
-        cover_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(
+            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
         )
-        self_participant = CombatParticipantFactory(
-            encounter=cover_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
-        )
+        cover_encounter, self_participant = fight.encounter, fight.participant
         client = APIClient()
         client.force_authenticate(user=self.player_account)
         response = client.post(
@@ -973,20 +921,10 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         from world.combat.constants import CombatManeuver
         from world.combat.models import CombatRoundAction
 
-        use_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+        fight = make_fight(
+            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
         )
-        use_participant = CombatParticipantFactory(
-            encounter=use_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
-        )
+        use_encounter, use_participant = fight.encounter, fight.participant
         item = self._held_item(self.player_character)
         client = APIClient()
         client.force_authenticate(user=self.player_account)
@@ -1004,25 +942,17 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
 
     def test_use_item_with_ally_target(self) -> None:
         """POST /use_item with target_participant_id sets focused_ally_target."""
-        use_encounter = CombatEncounterFactory(
+        fight = make_fight(
+            pcs=[self.player_sheet, CharacterSheetFactory()],
+            opponents=0,
             scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+            pc_health=50,
+            pc_max_health=100,
         )
-        use_participant = CombatParticipantFactory(
-            encounter=use_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        ally_sheet = CharacterSheetFactory()
-        ally_participant = CombatParticipantFactory(
-            encounter=use_encounter,
-            character_sheet=ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
+        use_encounter, use_participant, ally_participant = (
+            fight.encounter,
+            fight.participant,
+            fight.participants[1],
         )
         item = self._held_item(self.player_character)
         client = APIClient()
@@ -1043,20 +973,9 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         from world.combat.views import _ERR_DECLARE_FAILED
         from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 
-        use_encounter = CombatEncounterFactory(
-            scene=self.scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        CombatParticipantFactory(
-            encounter=use_encounter,
-            character_sheet=self.player_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
-        CharacterVitals.objects.get_or_create(
-            character_sheet=self.player_sheet,
-            defaults={"health": 50, "max_health": 100},
-        )
+        use_encounter = make_fight(
+            pcs=[self.player_sheet], opponents=0, scene=self.scene, pc_health=50, pc_max_health=100
+        ).encounter
         loose_item = ItemInstanceFactory(template=ItemTemplateFactory())  # no game_object
         client = APIClient()
         client.force_authenticate(user=self.player_account)

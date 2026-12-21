@@ -78,6 +78,8 @@ export interface Beginnings {
   no_glimpse_memory: boolean;
   art_image: string | null;
   allowed_species_ids: number[];
+  /** Life Before Undeath choices for a layered species on this beginning (#5612). */
+  allowed_base_species_ids: number[];
   grants_species_languages: boolean;
   cg_point_cost: number;
   codex_entry_ids: number[];
@@ -108,6 +110,10 @@ export interface Species {
   stat_bonuses: Record<string, number>;
   codex_entry_id: number | null;
   eternal_youth: boolean;
+  /** Sits on top of another species, the Life Before Undeath (Vampire, Dhampir; #5612). */
+  is_layered: boolean;
+  /** Layered and born into (Dhampir): the base comes from the vampire parent, never asked. */
+  base_from_parent: boolean;
 }
 
 export interface CGPointBudget {
@@ -434,6 +440,58 @@ export interface FormTraitOption {
    * that is not a colour or has no single colour; the page draws that one striped.
    */
   color_hex: string;
+  /** The five shades the Customize panel offers (#5611); none without a single color. */
+  shades?: ShadeSwatch[];
+  /** The option that stands for a color the species does not normally have. */
+  uncanny?: boolean;
+}
+
+/** One of a color's five shades. A blank `shade` is the color as it is. */
+export interface ShadeSwatch {
+  shade: string;
+  /** The shade's name on its button: "Pale", "Neutral (unshaded)". */
+  label: string;
+  color_hex: string;
+}
+
+/** A place a second color may sit, with the label of each color's row (#5611). */
+export interface ColorPatternOption {
+  value: string;
+  label: string;
+  base_place: string;
+  second_place: string;
+}
+
+/**
+ * One color of a draft's coloring as the server names it (#5611). `custom` says the
+ * color came off the wheel; `shades` are the five the panel offers next.
+ */
+export interface ShownColor {
+  option: number;
+  name: string;
+  shade: string;
+  color_hex: string;
+  description: string;
+  uncanny: boolean;
+  custom: boolean;
+  words: string;
+  shades: ShadeSwatch[];
+}
+
+/**
+ * How a draft customizes one color feature (#5611): the exact shade, the pattern and
+ * the second color. `trait_name` is the key `draft_data.form_traits` uses, and
+ * `base_color.option` is the pick the save left there. `words` is the whole feature
+ * as the sheet will read it.
+ */
+export interface DraftColoring {
+  id: number;
+  trait: number;
+  trait_name: string;
+  pattern: string;
+  base_color: ShownColor;
+  second_color: ShownColor | null;
+  words: string;
 }
 
 /**
@@ -460,19 +518,21 @@ export interface FormTrait {
   name: string;
   display_name: string;
   trait_type: 'color' | 'style' | 'feature';
+  /** Drawn as an eye, with a pupil (#5611). */
+  eye?: boolean;
+  /** The gray text the description box of an Uncanny color shows while it is empty. */
+  describe_hint?: string;
+  /** The most characters a color's description takes. */
+  describe_max_length?: number;
+  /** The name of the choice of no pattern, and the patterns this draft may take. */
+  plain_pattern?: string;
+  patterns?: ColorPatternOption[];
 }
 
 export interface FormTraitWithOptions {
   trait: FormTrait;
   is_required: boolean;
   options: FormTraitOption[];
-  /**
-   * Every option the trait carries, palette or not (#3739). Offered in place of
-   * `options` once the draft has made this feature distinctive; the server's
-   * Appearance validator is the gate that decides whether a pick from here is
-   * legal, so holding the list is never itself permission to use it.
-   */
-  all_options?: FormTraitOption[];
 }
 
 /** Cross-line options unlocked by a cross-species parent (#2815). */
@@ -526,6 +586,9 @@ export interface CharacterDraft {
   selected_area: StartingArea | null;
   selected_beginnings: Beginnings | null;
   selected_species: Species | null;
+  /** The Life Before Undeath the draft carries (#5612): picked for a vampire, read from
+   * the vampire parent for a dhampir. Null for a species that is not layered. */
+  selected_base_species: Species | null;
   selected_gender: { id: number; key: string; display_name: string } | null;
   age: number | null;
   birthday_month: number | null;
@@ -543,6 +606,8 @@ export interface CharacterDraft {
   defer_parents: boolean;
   /** Species id of the invented non-dominant parent when cross-species (#2815). */
   second_parent_species: number | null;
+  /** A vampire other parent's Life Before Undeath (#5612). */
+  second_parent_base_species: number | null;
   height_band: HeightBand | null;
   /** The bands this draft may pick: the selectable ones plus any a taller height band
    *  card opens (#5315). */
@@ -565,6 +630,8 @@ export interface CharacterDraft {
    */
   striking_features: DraftStrikingFeature[];
   striking_qualities: StrikingQualityOption[];
+  /** The color features the Customize panel has changed (#5611), one row each. */
+  colorings: DraftColoring[];
   stat_bonuses: Record<string, number>;
   draft_data: DraftData;
   stage_completion: Record<Stage, boolean>;
@@ -1313,6 +1380,7 @@ export interface CharacterDraftUpdate {
   selected_area_id?: number | null;
   selected_beginnings_id?: number | null;
   selected_species_id?: number | null;
+  selected_base_species_id?: number | null;
   selected_gender_id?: number | null;
   age?: number | null;
   birthday_month?: number | null;
@@ -1329,6 +1397,7 @@ export interface CharacterDraftUpdate {
   public_worship_id?: number | null;
   secret_worship_id?: number | null;
   second_parent_species_id?: number | null;
+  second_parent_base_species_id?: number | null;
   selected_vacancy_id?: number | null;
   served_house_id?: number | null;
   draft_data?: Partial<DraftData>;

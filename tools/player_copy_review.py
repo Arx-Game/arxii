@@ -32,10 +32,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from player_copy import PlayerString, extract, is_player_facing_path
+from player_copy import HELP_KIND_PREFIX, PlayerString, extract, is_player_facing_path
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -62,13 +63,38 @@ def _git(*args: str) -> str:
     ).stdout
 
 
+NETWORK_ATTEMPTS = 3
+NETWORK_WAIT_SECONDS = 5
+
+
+def _network(*argv: str) -> str:
+    """Run a command that talks to GitHub, and try again when it fails.
+
+    One failed fetch stopped the check on PR #5586, and the log held none of git's
+    own words (#5589). Each failed try prints the command's error text, and the
+    last one ends the script with it.
+    """
+    command = " ".join(argv)
+    error = ""
+    for attempt in range(1, NETWORK_ATTEMPTS + 1):
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            list(argv),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode == 0:
+            return done.stdout
+        error = done.stderr.strip()
+        print(f"`{command}` failed, try {attempt} of {NETWORK_ATTEMPTS}: {error}", file=sys.stderr)
+        if attempt < NETWORK_ATTEMPTS:
+            time.sleep(NETWORK_WAIT_SECONDS)
+    msg = f"`{command}` failed {NETWORK_ATTEMPTS} times: {error}"
+    raise SystemExit(msg)
+
+
 def _gh(*args: str) -> str:
-    return subprocess.run(  # noqa: S603 - fixed argv, no shell
-        ["gh", *args],  # noqa: S607 - gh on PATH
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    return _network("gh", *args)
 
 
 def added_lines(diff: str) -> dict[str, set[int]]:
@@ -106,7 +132,7 @@ def _ensure_commit(sha: str, pr: str | None) -> None:
     if probe.returncode == 0:
         return
     ref = f"pull/{pr}/head" if pr else sha
-    _git("fetch", "--no-tags", "--depth=1", "origin", ref)
+    _network("git", "fetch", "--no-tags", "--depth=1", "origin", ref)
 
 
 def pr_diff(pr: str) -> str:
@@ -165,6 +191,8 @@ def where_and_when(string: PlayerString) -> str:
     kind = string.kind
     if kind.startswith("prop:"):
         note = f"the {kind.removeprefix('prop:')} of a control"
+    elif kind.startswith(HELP_KIND_PREFIX):
+        note = f'the help a player reads for "{kind.removeprefix(HELP_KIND_PREFIX)}"'
     elif kind.startswith("narrate"):
         note = "narration"
     elif kind.startswith("broadcast"):

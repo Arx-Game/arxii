@@ -4,7 +4,6 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import (
     ActionCategory,
     ClashFlavor,
@@ -13,26 +12,26 @@ from world.combat.constants import (
 from world.combat.factories import (
     BreakClashFactory,
     ClashFactory,
-    CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     ComboDefinitionFactory,
     ComboSlotFactory,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import detect_available_combos
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
-from world.scenes.constants import RoundStatus
 
 
-class ClashComboPrereqTests(TestCase):
+class ClashComboPrereqTests(FightSetup, TestCase):
     """Tests for clash-state prerequisites in detect_available_combos.
 
     Covers both ``required_clash_flavor`` and ``required_clash_window_condition``
     gates on ``ComboDefinition``, and verifies the two-prefetch query bound.
     """
+
+    fight_options = {"pcs": 2, "opponents": 0}
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -45,16 +44,9 @@ class ClashComboPrereqTests(TestCase):
 
         Returns (encounter, participants, actions).
         """
-        encounter = CombatEncounterFactory(
-            status=RoundStatus.DECLARING,
-            round_number=1,
-        )
-        participants = []
+        encounter, participants = self.encounter, self.fight.participants
         actions = []
-        for i in range(2):
-            sheet = CharacterSheetFactory()
-            p = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
-            participants.append(p)
+        for i, p in enumerate(participants):
             effect = self.effect_attack if i % 2 == 0 else self.effect_defense
             technique = TechniqueFactory(gift=self.gift, effect_type=effect)
             action = CombatRoundAction.objects.create(

@@ -116,6 +116,13 @@ class CharacterFactory(ObjectDBFactory):
         return 1
 
 
+class RoomFactory(ObjectDBFactory):
+    """A room of the game's own Room typeclass, for tests."""
+
+    db_key = factory.Sequence(lambda n: f"Test Room {n}")
+    db_typeclass_path = "typeclasses.rooms.Room"
+
+
 class GMCharacterFactory(ObjectDBFactory):
     """
     Factory for creating GM Character objects for testing.

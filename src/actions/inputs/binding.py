@@ -705,6 +705,13 @@ def _numbered_list(shape: Shape, typed: str, matches: list[Any]) -> str:
     return "\n".join(lines)
 
 
+def _choices(shape: Shape, actor: ObjectDB, bound: dict[str, Any]) -> list[str]:
+    """The names a typed word could have been, for a shape that lists them, else nothing."""
+    if not shape.lists_choices:
+        return []
+    return [shape.label(row) for row in shape.offered(actor, bound) or []]
+
+
 def _pick(
     shape: Shape,
     actor: ObjectDB,
@@ -727,7 +734,7 @@ def _pick(
             listed = shape.named(actor, name, bound)
             if 1 <= number <= len(listed):
                 return listed[number - 1]
-        raise not_found(quoted)
+        raise not_found(quoted, _choices(shape, actor, bound))
     if len(matches) > 1:
         raise InputRefused(_numbered_list(shape, typed.strip(), matches))
     return matches[0]

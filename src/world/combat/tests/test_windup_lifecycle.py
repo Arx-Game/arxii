@@ -33,7 +33,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -60,22 +60,15 @@ def _only_text(mock_msg: mock.MagicMock) -> str:
     return texts[0]
 
 
-class WindupDeclarationTests(TestCase):
+class WindupDeclarationTests(FightSetup, TestCase):
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        pool = ThreatPoolFactory()
+        super().setUp()
         self.entry = ThreatPoolEntryFactory(
-            pool=pool,
+            pool=self.opponent.threat_pool,
             windup_rounds=1,
             weight=100,
             windup_telegraph="{opponent} winds up something huge!",
         )
-        self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
-        self.sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)
 
     def _telnet_listener(self) -> ObjectDB:
         """A character in the room with one bare telnet session."""
@@ -211,14 +204,13 @@ class WindupDeclarationTests(TestCase):
 class WindupCooldownBookkeepingTests(TestCase):
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_windup_declaration_puts_the_entry_on_cooldown(self, mock_broadcast) -> None:  # noqa: ARG002
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
         windup_entry = ThreatPoolEntryFactory(
             pool=pool, windup_rounds=1, cooldown_rounds=3, weight=100
         )
         filler_entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=0, weight=1)
-        opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)
-        CombatParticipantFactory(encounter=encounter)
+        fight = make_fight(opponent_fields={"threat_pool": pool})
+        encounter, opponent = fight.encounter, fight.opponent
 
         # `_create_pending_opponent_attack`'s entry pick is a weighted RNG roll
         # (`random.choices`, services.py). Weights of 100 vs 1 make the filler
@@ -255,26 +247,22 @@ class WindupCooldownBookkeepingTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class WindupMaturationTests(TestCase):
+class WindupMaturationTests(FightSetup, TestCase):
+    fight_options = {"round_number": 2, "pc_health": 1000, "pc_max_health": 1000}
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         seed_damage_levels()
 
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=2)
         pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=1)
         # Deliberately NOT wired to this pool — decouples the opponent's live
         # selection (the resolve_round auto-select fallback, #2637 design 8)
         # from the manually-created pending row under test, which references
         # this entry by FK regardless of the opponent's current threat_pool.
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
-        self.sheet = CharacterSheetFactory()
-        self.participant = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=self.sheet
-        )
-        CharacterVitals.objects.create(character_sheet=self.sheet, health=1000, max_health=1000)
+        super().setUp()
 
     def _full_blow(self) -> int:
         """The wound of the entry before the wind-up ladder scales it (#5424): the opponent's
@@ -358,14 +346,12 @@ class WindupMaturationTests(TestCase):
 # ---------------------------------------------------------------------------
 
 
-class WindupInterceptionRiderTests(TestCase):
+class WindupInterceptionRiderTests(FightSetup, TestCase):
+    fight_options = {"status": RoundStatus.RESOLVING}
+
     def setUp(self) -> None:
-        self.encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
-        self.opponent = CombatOpponentFactory(encounter=self.encounter)
-        attacker_sheet = CharacterSheetFactory()
-        self.attacker = CombatParticipantFactory(
-            encounter=self.encounter, character_sheet=attacker_sheet
-        )
+        super().setUp()
+        self.attacker = self.participant
 
     def _landed_outcome(self, *, damage_dealt: int) -> ActionOutcome:
         outcome = ActionOutcome(entity_type="pc", entity_label=str(self.attacker))
@@ -488,11 +474,10 @@ class WindupAutoCalloutTests(TestCase):
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_no_flagged_role_present_not_called_out(self, mock_broadcast) -> None:  # noqa: ARG002
-        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(pool=pool, windup_rounds=1, weight=100)
-        opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)
-        CombatParticipantFactory(encounter=encounter)
+        fight = make_fight(opponent_fields={"threat_pool": pool})
+        encounter, opponent = fight.encounter, fight.opponent
 
         select_npc_actions(encounter)
 

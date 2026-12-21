@@ -21,22 +21,20 @@ from evennia import create_object
 
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import place_in_position
-from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import (
     CombatAllegiance,
     CombatManeuver,
     OpponentStatus,
-    ParticipantStatus,
 )
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
-    CombatParticipantFactory,
     CombatRoundAction,
 )
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.redirect_content import ensure_redirect_content
 from world.combat.services import apply_damage_to_participant, declare_interpose
+from world.combat.test_helpers import FightSetup
 from world.magic.effect_palette_content import REFLECT_TECHNIQUE_NAME, ensure_reflect_content
 from world.magic.factories import CharacterAnimaFactory
 from world.magic.models import CharacterTechnique, Technique
@@ -44,17 +42,6 @@ from world.mechanics.models import ObjectProperty
 from world.scenes.constants import RoundStatus
 from world.scenes.models import PendingSuddenHarm, Persona
 from world.vitals.models import CharacterVitals
-
-
-def _make_vitals(participant, health: int = 100, max_health: int = 100) -> CharacterVitals:
-    vitals, _ = CharacterVitals.objects.get_or_create(
-        character_sheet=participant.character_sheet,
-        defaults={"health": health, "max_health": max_health},
-    )
-    vitals.health = health
-    vitals.max_health = max_health
-    vitals.save()
-    return vitals
 
 
 def _fake_perform_check(success_level: int):
@@ -66,8 +53,10 @@ def _fake_perform_check(success_level: int):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # gates on #2698
-class RedirectDeclarationTest(TestCase):
+class RedirectDeclarationTest(FightSetup, TestCase):
     """declare_interpose accepts a REDIRECT-flavor technique + validates destinations."""
+
+    fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -77,15 +66,10 @@ class RedirectDeclarationTest(TestCase):
         ensure_reflect_content()
         self.mirror_ward = Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
 
-        self.room = create_object("typeclasses.rooms.Room", key="RedirectDeclareRoom", nohome=True)
-        self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, room=self.room)
-
-        self.guardian_sheet = CharacterSheetFactory()
-        self.guardian_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        super().setUp()
+        self.room = self.encounter.room
+        self.guardian_participant = self.participant
+        self.guardian_sheet = self.sheet
         CharacterTechnique.objects.create(character=self.guardian_sheet, technique=self.mirror_ward)
 
     def test_redirect_technique_now_accepted(self) -> None:
@@ -129,8 +113,10 @@ class RedirectDeclarationTest(TestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # gates on #2698
-class _RedirectResolutionTestBase(TestCase):
+class _RedirectResolutionTestBase(FightSetup, TestCase):
     """Shared setup: a guardian knows Mirror Ward, wards a specific ally."""
+
+    fight_options = {"status": RoundStatus.RESOLVING, "pcs": 2, "opponents": 0}
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
@@ -141,27 +127,14 @@ class _RedirectResolutionTestBase(TestCase):
         ensure_reflect_content()
         self.mirror_ward = Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
 
-        self.room = create_object("typeclasses.rooms.Room", key="RedirectResolveRoom", nohome=True)
-        self.encounter = CombatEncounterFactory(
-            status=RoundStatus.RESOLVING, round_number=1, room=self.room
-        )
-
-        self.guardian_sheet = CharacterSheetFactory()
-        self.guardian_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.guardian_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
+        super().setUp()
+        self.room = self.encounter.room
+        self.guardian_participant, self.ally_participant = self.fight.participants
+        self.guardian_sheet, self.ally_sheet = self.fight.sheets
         self.guardian = self.guardian_sheet.character
         self.guardian.db_location = self.room
         self.guardian.save(update_fields=["db_location"])
 
-        self.ally_sheet = CharacterSheetFactory()
-        self.ally_participant = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.ally_sheet,
-            status=ParticipantStatus.ACTIVE,
-        )
         self.ally = self.ally_sheet.character
         self.ally.db_location = self.room
         self.ally.save(update_fields=["db_location"])
@@ -171,8 +144,7 @@ class _RedirectResolutionTestBase(TestCase):
         self.anima = CharacterAnimaFactory(
             character=self.guardian.sheet_data, current=self.starting_anima, maximum=10
         )
-        self.ally_vitals = _make_vitals(self.ally_participant, health=100, max_health=100)
-        _make_vitals(self.guardian_participant)
+        self.ally_vitals = self.ally_sheet.vitals
 
     def _declare(self, **redirect_kwargs) -> CombatRoundAction:
         return CombatRoundAction.objects.create(

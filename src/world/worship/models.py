@@ -530,7 +530,7 @@ class WorshipDeclaration(SharedMemoryModel):
             "genuinely believes the public declaration (True) or it is performative only "
             "(False). Set explicitly at conversion; defaults True for CG declarations, "
             "where public and inward faith are the same thing by construction. PRIVATE — "
-            "never leaves owner/staff surfaces, same leak-table pattern as current_mood "
+            "never leaves owner/staff surfaces, same leak-table pattern as the mood "
             "in world.character_sheets.serializers._build_identity."
         ),
     )

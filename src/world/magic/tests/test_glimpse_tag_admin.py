@@ -177,13 +177,13 @@ class GlimpseTagOfferSaveTest(GlimpseTagOfferTestCase):
         assert "An answer to Witness &amp; Secrecy gives no card." in resp.content.decode()
         assert not DistinctionOffer.objects.filter(glimpse_tag=witness).exists()
 
-    def test_posting_without_a_linked_contributor_still_saves_uncredited(self):
-        """No setup-guidance gate exists on a stock change form (unlike the Builder pages)."""
+    def test_posting_without_a_linked_contributor_credits_one_named_after_the_account(self):
+        """A stock admin page links the operator to a contributor on the spot (#5596)."""
         self.client.force_login(self.unlinked)
         resp = self.client.post(self._change_url(), self._post_data())
         assert resp.status_code == 302
         offer = DistinctionOffer.objects.get(distinction=self.distinction, glimpse_tag=self.tag)
-        assert offer.written_by is None
+        assert offer.written_by.name == self.unlinked.username
 
     def test_posting_the_same_distinction_twice_is_rejected(self):
         """#3675 review minor 2: one tag can't offer the same distinction twice."""

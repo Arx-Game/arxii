@@ -23,6 +23,10 @@ What counts as a player string:
   assignment (the class-level refusal on an exception), and a module constant
   that a delivery call sends or whose name ends in ``_MESSAGE``, ``_LINE``,
   ``_TEXT`` and the like (``PY_TEXT_CONSTANT``), recorded where it is written.
+  The help of a command (#5628): the docstring of a class in ``src/commands/``
+  that sets ``key``, which ``help <key>`` prints under the usage lines. It is one
+  string of kind ``help:<key>``; the review table lists it, and the commit hook's
+  short-line rules skip it, because help is prose.
 - TSX (``frontend/src``, scanned): JSX text between tags, string props a user
   sees (``label``, ``placeholder``, ``aria-label``, ``title``, ``description`` and
   their ``*Label``/``*Text``/``*Message`` cousins), the same keys in an object
@@ -221,6 +225,31 @@ def _module_strings(tree: ast.Module) -> dict[str, ast.expr]:
     return found
 
 
+COMMANDS_FOLDER = "src/commands/"
+HELP_KIND_PREFIX = "help:"
+
+
+def _command_key(node: ast.ClassDef) -> str | None:
+    """The word a player types for a command class: its class-level ``key = "..."``."""
+    for statement in node.body:
+        if isinstance(statement, ast.Assign):
+            targets: list[ast.expr] = statement.targets
+        elif isinstance(statement, ast.AnnAssign):
+            targets = [statement.target]
+        else:
+            continue
+        value = statement.value
+        named_key = any(isinstance(target, ast.Name) and target.id == "key" for target in targets)
+        if named_key and isinstance(value, ast.Constant) and isinstance(value.value, str):
+            return value.value
+    return None
+
+
+# A line break inside a paragraph of help: the next line is neither blank, indented
+# (an example) nor a list item. The help command wraps the paragraph itself.
+_WRAPPED_LINE = re.compile(r"(?<=\S)\n(?=[^\s*-])")
+
+
 class _PythonCollector(ast.NodeVisitor):
     def __init__(self, path: str, constants: dict[str, ast.expr]) -> None:
         self.path = path
@@ -265,7 +294,28 @@ class _PythonCollector(ast.NodeVisitor):
         self._scoped(node, node.name)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._add_help(node)
         self._scoped(node, node.name)
+
+    def _add_help(self, node: ast.ClassDef) -> None:
+        """Record a command's help: the docstring ``help <key>`` prints for a player."""
+        if not self.path.startswith(COMMANDS_FOLDER):
+            return
+        key = _command_key(node)
+        text = ast.get_docstring(node)
+        if key is None or not text or not is_prose(text):
+            return
+        written = node.body[0]
+        self.found.append(
+            PlayerString(
+                path=self.path,
+                line=written.lineno,
+                end_line=written.end_lineno or written.lineno,
+                function=node.name,
+                text=_WRAPPED_LINE.sub(" ", text),
+                kind=f"{HELP_KIND_PREFIX}{key}",
+            )
+        )
 
     def visit_Call(self, node: ast.Call) -> None:
         name = _call_name(node)

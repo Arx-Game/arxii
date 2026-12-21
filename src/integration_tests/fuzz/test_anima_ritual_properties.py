@@ -42,7 +42,9 @@ from world.fatigue.services import get_or_create_fatigue_pool
 from world.gm.factories import GMProfileFactory
 from world.magic.constants import AnimaRitualEndorsement, GainSource
 from world.magic.exceptions import (
+    AnimaCheckChangeError,
     AnimaRitualAnswerError,
+    AnimaRitualDefineError,
     AnimaRitualPickError,
     CharacterEngagedForRitual,
     ResonanceInsufficient,
@@ -71,7 +73,10 @@ from world.magic.models.kindling import AnimaRitualResonanceAward
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.serializers import AnimaRitualEndorsementSerializer
 from world.magic.services.anima import (
+    ALREADY_HAS_ANIMA_RITUAL,
     anima_ritual_open_in_scene,
+    character_scene_action_rituals,
+    define_anima_ritual,
     get_character_anima_ritual,
     provision_player_anima_ritual,
 )
@@ -106,7 +111,7 @@ from world.scenes.action_services import respond_to_action_request
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Persona, Scene, SceneParticipation
-from world.skills.factories import SkillFactory
+from world.skills.factories import MagicSkillFactory, SkillFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.factories import StatTraitFactory
 from world.traits.services import ensure_canonical_check_outcome
@@ -603,12 +608,11 @@ class SetUpRoute(_PicksWorld):
         """Maintainer: "only let them select what they have available from the aura ... not a
         free text field."
 
-        Given a ritual with no picks, another player naming her character in the
-        ``X-Character-ID`` header on the set-up route is refused and the picks stay unset;
-        the owner's request writes both picks and answers with the choices locked; the
-        choices route then reads the picks, the outward list and the attunement costs to
-        the owner and refuses the stranger; the owner's second request is refused and
-        changes nothing.
+        Given a ritual with no picks, another player naming her character on the set-up route is
+        refused and the picks stay unset; the owner's request writes both picks and answers with
+        the choices locked; the choices route then reads the picks, the outward list and the
+        attunement costs to the owner and refuses the stranger; the owner's second request is
+        refused and changes nothing.
         """
         sheet, ritual = self.unset_performer(RESONANCE_KEYS)
         owner = sheet.character.db_account
@@ -617,25 +621,23 @@ class SetUpRoute(_PicksWorld):
             "primal_resonance_id": self.resonances[primal_key].pk,
             "outward_resonance_id": self.resonances[outward_key].pk,
         }
-        url = "/api/magic/anima-ritual/set-up/"
+        url = f"/api/magic/anima-ritual/set-up/?character_sheet={sheet.pk}"
         client = APIClient()
-        # The tab names the character it plays; no saved selection is made for these players.
-        hers = {"HTTP_X_CHARACTER_ID": str(sheet.pk)}
 
         client.force_authenticate(stranger)
-        self.assertEqual(client.post(url, body, format="json", **hers).status_code, 403)
+        self.assertEqual(client.post(url, body, format="json").status_code, 404)
         self.assertEqual(stored_picks(ritual), (None, None))
 
         client.force_authenticate(owner)
-        done = client.post(url, body, format="json", **hers)
+        done = client.post(url, body, format="json")
         self.assertEqual(done.status_code, 200)
         self.assertTrue(done.data["locked"])
         self.assertEqual(
             stored_picks(ritual), (self.resonances[primal_key].pk, self.resonances[outward_key].pk)
         )
 
-        read_url = "/api/magic/anima-ritual/resonances/"
-        read = client.get(read_url, **hers)
+        read_url = f"/api/magic/anima-ritual/resonances/?character_sheet={sheet.pk}"
+        read = client.get(read_url)
         self.assertEqual(read.status_code, 200)
         self.assertEqual(read.data["primal_pick"]["id"], self.resonances[primal_key].pk)
         self.assertEqual(read.data["outward_pick"]["id"], self.resonances[outward_key].pk)
@@ -648,11 +650,11 @@ class SetUpRoute(_PicksWorld):
             {"anima_cost", "resonance_cost", "ap_cost", "check_type_name"},
         )
         client.force_authenticate(stranger)
-        self.assertEqual(client.get(read_url, **hers).status_code, 403)
+        self.assertEqual(client.get(read_url).status_code, 404)
         client.force_authenticate(owner)
 
         other = {**body, "primal_resonance_id": self.resonances["primal 2"].pk}
-        self.assertEqual(client.post(url, other, format="json", **hers).status_code, 400)
+        self.assertEqual(client.post(url, other, format="json").status_code, 400)
         self.assertEqual(
             stored_picks(ritual), (self.resonances[primal_key].pk, self.resonances[outward_key].pk)
         )
@@ -2001,3 +2003,79 @@ class AttunementThatFailsMidway(_AttunementWorld):
             self.assertEqual(balance_of(sheet, resonance), RICH_BALANCE)
             cached = CharacterResonance.objects.get(character_sheet=sheet, resonance=resonance)
             self.assertEqual(cached.balance, RICH_BALANCE)
+
+
+class OneFirstRitual(_AnimaRitualWorld, HypothesisTestCase):
+    """The sheet's create button makes a character's first anima ritual, once (#5210)."""
+
+    @settings(max_examples=20, deadline=None)
+    @given(
+        attempts=st.lists(
+            st.tuples(
+                st.one_of(st.none(), st.sampled_from(RESONANCE_KEYS)),
+                st.one_of(st.none(), st.sampled_from(RESONANCE_KEYS)),
+                st.booleans(),
+            ),
+            min_size=1,
+            max_size=5,
+        )
+    )
+    def test_a_character_never_holds_two_anima_rituals(
+        self, attempts: list[tuple[str | None, str | None, bool]]
+    ) -> None:
+        """TehomCD (#5210): "Animal ritual is something they need to have almost from the
+        start, so it should be costless." The approved spec on #5210 makes that free create a
+        one-time act: a second create is refused, and a later change is an edit or an
+        attunement.
+
+        Given any run of create attempts (each with any pick or none in each slot, and a skill
+        inside or outside Magic), the character ends with at most one anima ritual. The first
+        attempt whose picks fit and whose skill is not Magic creates it; every attempt after
+        that is refused with "This character already has an anima ritual. Edit it from the
+        sheet." and the first ritual's name is kept.
+        """
+        sheet = CharacterSheetFactory()
+        for key in RESONANCE_KEYS:
+            CharacterResonanceFactory(character_sheet=sheet, resonance=self.resonances[key])
+        account = self.play(sheet)
+        magic_skill = MagicSkillFactory()
+        created_name: str | None = None
+
+        for index, (primal_key, outward_key, magic) in enumerate(attempts):
+            name = f"Rite {sheet.pk}-{index}"
+            fits = (primal_key is None or primal_key in PRIMAL_KEYS) and (
+                outward_key is None or outward_key in OUTWARD_KEYS
+            )
+
+            def create(
+                name: str = name,
+                primal_key: str | None = primal_key,
+                outward_key: str | None = outward_key,
+                magic: bool = magic,
+            ) -> Ritual:
+                return define_anima_ritual(
+                    sheet,
+                    account,
+                    name=name,
+                    description="A candle and a confession.",
+                    stat=self.stat,
+                    skill=magic_skill if magic else self.skill,
+                    primal=self.resonances[primal_key] if primal_key else None,
+                    outward=self.resonances[outward_key] if outward_key else None,
+                )
+
+            if created_name is not None:
+                with self.assertRaises(AnimaRitualDefineError) as refused:
+                    create()
+                self.assertEqual(refused.exception.user_message, ALREADY_HAS_ANIMA_RITUAL)
+            elif magic:
+                with self.assertRaises(AnimaCheckChangeError):
+                    create()
+            elif not fits:
+                with self.assertRaises(AnimaRitualPickError):
+                    create()
+            else:
+                created_name = create().name
+
+        rituals = list(character_scene_action_rituals(sheet.pk).values_list("name", flat=True))
+        self.assertEqual(rituals, [created_name] if created_name else [])

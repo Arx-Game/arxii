@@ -1526,6 +1526,58 @@ def _probe_condition_percent_targets_linked() -> ProbeResult:
     )
 
 
+def _probe_lever_rows() -> ProbeResult:
+    """Every lever the code finds by name has its row (#5581).
+
+    Consumer: `world/mechanics/levers.py lever_target()` and the readers that call it. A
+    lever is a `ModifierTarget` found by its category's name and its own name
+    (`LEVER_TARGETS`). A missing one reads as 0: a card that gives a number on it cannot
+    be authored, and nothing else breaks. The page this links to creates the missing rows.
+    """
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.mechanics.lever_rows import missing_lever_rows  # noqa: PLC0415
+
+    missing = tuple(f"{row.category_name} / {row.target_name}" for row in missing_lever_rows())
+    if not missing:
+        return ProbeResult(present=True)
+    return ProbeResult(
+        present=False,
+        missing=missing,
+        detail=f"{len(missing)} lever row(s) are missing; each lever reads as 0.",
+        admin_url=reverse("admin:arxii_modifiertarget_create_lever_rows"),
+    )
+
+
+def _probe_default_rows() -> ProbeResult:
+    """Every default row the code reads has its row (#5607, #5609).
+
+    Consumer: each reader of the rows in `world/seeds/default_rows.py DEFAULT_ROWS`, a row
+    found by a name, key or tier the code names. A missing one makes its reader fall back,
+    read 0 or refuse. The page this links to creates the missing rows, fills blank columns
+    and adds missing links, and never changes a value that is filled in. A fill or link that
+    waits on content staff have not written (a condition not authored yet) is not listed:
+    the page names it, and the next press does it once the row exists.
+    """
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.seeds.default_rows import missing_default_rows  # noqa: PLC0415
+
+    missing = tuple(
+        f"{row.spec.group} / {row.spec.label}"
+        for row in missing_default_rows()
+        if not row.waits_on_content
+    )
+    if not missing:
+        return ProbeResult(present=True)
+    return ProbeResult(
+        present=False,
+        missing=missing,
+        detail=f"{len(missing)} default row(s) are missing.",
+        admin_url=reverse("admin_default_rows"),
+    )
+
+
 def _probe_fury_degree_shares() -> ProbeResult:
     """Every CheckOutcome tier that needs one must have a FuryDegreeShare row (#4738).
 
@@ -7200,6 +7252,31 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_condition_percent_targets_linked),
             admin_model="ModifierTarget",
+        ),
+        ContentDependency(
+            key="lever-rows",
+            label="Lever rows the code reads",
+            tier=DependencyTier.TUNING,
+            consumer="world/mechanics/levers.py lever_target()",
+            consequence=(
+                "A lever with no row reads as 0, and no card can be given a number on it. "
+                "The linked page creates the missing rows."
+            ),
+            probe=CustomProbe(fn=_probe_lever_rows),
+            admin_model="ModifierTarget",
+        ),
+        ContentDependency(
+            key="default-rows",
+            label="Default rows the code reads",
+            tier=DependencyTier.TUNING,
+            consumer="world/seeds/default_rows.py DEFAULT_ROWS",
+            consequence=(
+                "A row the code finds by name, key or tier is absent, so its reader falls back, "
+                "reads 0 or refuses. The linked page creates the missing rows and leaves every "
+                "row that exists as it is."
+            ),
+            probe=CustomProbe(fn=_probe_default_rows),
+            admin_model="CheckOutcome",
         ),
         ContentDependency(
             key="dismay-condition",

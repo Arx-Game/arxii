@@ -23,6 +23,7 @@ import type {
   CatalogResonance,
   RecordedAct,
   KindledReading,
+  MoodChoice,
   ManifestChoice,
   ReflectionOption,
   ThreadResonanceOptions,
@@ -1385,6 +1386,24 @@ export async function getRecordedActs(characterSheetId: number): Promise<Recorde
   const res = await apiFetch(`${RECORDED_ACTS_URL}?character_sheet=${characterSheetId}`);
   if (!res.ok) await readErrorDetail(res, 'Failed to load your acts');
   const page = (await res.json()) as { results: RecordedAct[] };
+  return page.results;
+}
+
+// ---------------------------------------------------------------------------
+// Feeling (#5614)
+// ---------------------------------------------------------------------------
+
+const MOOD_CHOICES_URL = '/api/magic/mood-choices/';
+
+/**
+ * GET /api/magic/mood-choices/?character_sheet=<id> (#5614): each word the Feeling row offers,
+ * with what one level costs her, the resonances it kindles, the depth she carries and the cap.
+ * One page holds every word. Owner or staff only.
+ */
+export async function getMoodChoices(characterSheetId: number): Promise<MoodChoice[]> {
+  const res = await apiFetch(`${MOOD_CHOICES_URL}?character_sheet=${characterSheetId}`);
+  if (!res.ok) await readErrorDetail(res, 'Failed to load feelings');
+  const page = (await res.json()) as { results: MoodChoice[] };
   return page.results;
 }
 
