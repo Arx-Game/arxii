@@ -3386,7 +3386,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     `ListFeelingsAction` (key `list_feelings`; `feel` alone) reads "No feeling declared.", or "You feel
     <words>." (joined with `iter_to_str`, Oxford comma) followed by one line for each feeling with depth,
     "<Word>: depth <n>/<cap>. <her reason>". `ClearMoodAction` (key `clear_mood`; `feel clear`) calls
-    `clear_free_feelings` and reads "Your feelings settle."; feelings with depth stay. The pose is the
+    `clear_free_feelings` and reads "Feelings with no depth have been removed."; feelings with depth stay. The pose is the
     other door: `mood_id`, `mood_reason` and `mood_depth` ride on `PoseAction` (the websocket pose) and
     on `POST /api/interactions/submit-pose/` (`MoodFieldsMixin`, `PoseSubmitSerializer`).
     `pending_mood_from(sheet, params)` checks the three before anything posts and `record_pending_mood`

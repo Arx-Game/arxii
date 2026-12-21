@@ -155,4 +155,4 @@ class ClearMoodAction(Action):
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         clear_free_feelings(actor.sheet_data)
-        return ActionResult(success=True, message="Your feelings settle.")
+        return ActionResult(success=True, message="Feelings with no depth have been removed.")

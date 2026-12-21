@@ -1403,7 +1403,7 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
     from the same `ConditionStruggleBand` rows, else the general `BreakFreeOutcomeAward` rows.
     `calmable_on(actor)` lists what it reaches: conditions on Calm's removal list that she is aware of,
     with a `break_free_mode` other than NONE and a check, deepest first. Its lines are "You are calm
-    again.", "You calm down a little.", "You do not calm down." and "You only feel it more."; with
+    again.", "You calm down a little.", "You do not calm down." and "Your feeling got deeper."; with
     nothing to calm, or a try spent, it reads the shared "That cannot be done now." (with the cooldown
     reason for a spent try).
   - Break Free does not offer a condition Calm reaches for a feeling: `can_break_free` is false and

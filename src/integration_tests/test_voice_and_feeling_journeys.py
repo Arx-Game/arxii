@@ -98,7 +98,9 @@ class FeelingAndSensing(JourneyCase):
         self.assertIn("You feel angry and weary.", self.telnet(self.ysmay, "feel"))
         self.assertEqual(self.mood_of(self.ysmay), ["Angry", "Weary"])
         # ``feel clear`` drops the feelings that have no depth.
-        self.assertIn("Your feelings settle.", self.telnet(self.ysmay, "feel clear"))
+        self.assertIn(
+            "Feelings with no depth have been removed.", self.telnet(self.ysmay, "feel clear")
+        )
         self.assertEqual(self.mood_of(self.ysmay), [])
         self.assertIn("No feeling declared.", self.telnet(self.ysmay, "feel"))
 
@@ -152,7 +154,7 @@ class FeelingAndSensing(JourneyCase):
         self.assertEqual(listed.detail.message, "You feel angry.")
         self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
         cleared = self.web(self.ysmay, "clear_mood")
-        self.assertEqual(cleared.detail.message, "Your feelings settle.")
+        self.assertEqual(cleared.detail.message, "Feelings with no depth have been removed.")
         self.assertEqual(self.mood_of(self.ysmay), [])
 
     def test_sensing_a_mood_needs_the_empathy_and_a_check_and_names_its_target(self) -> None:

@@ -1759,7 +1759,9 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         self.telnet(isaure, "feel Content")
         self.assertIn("You feel seething and content.", self.telnet(isaure, "feel"))
 
-        self.assertIn("Your feelings settle.", self.telnet(isaure, "feel clear"))
+        self.assertIn(
+            "Feelings with no depth have been removed.", self.telnet(isaure, "feel clear")
+        )
 
         listed = self.telnet(isaure, "feel")
         self.assertIn("You feel seething.", listed)

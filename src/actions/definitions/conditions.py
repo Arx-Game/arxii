@@ -418,7 +418,7 @@ _CALM_LINES: dict[str, str] = {
     BreakFreeOutcome.SHATTERED: "You are calm again.",
     BreakFreeOutcome.WEAKENED: "You calm down a little.",
     BreakFreeOutcome.HELD: "You do not calm down.",
-    BreakFreeOutcome.STRENGTHENED: "You only feel it more.",
+    BreakFreeOutcome.STRENGTHENED: "Your feeling got deeper.",
 }
 
 
