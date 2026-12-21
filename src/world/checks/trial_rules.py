@@ -7,7 +7,8 @@ surface refuses the same things. ``ConsequenceEffect.clean`` runs ``effect_trial
 (one effect against its consequence's tier). The inline effect formset and the Trial builder
 (slice 2) run ``consequence_trial_errors`` over the whole proposed effect set, because the
 cost rule needs the sibling effects and a form saves those after the consequence's own
-``clean``.
+``clean``. One trial rule is the builder's alone: a cosmetic Mage Scar only at Success or
+better. Other pools give one on a bad result (#5603), so the shared rules cannot refuse it.
 """
 
 from __future__ import annotations
@@ -68,13 +69,11 @@ def _grants_known_errors(effect: ConsequenceEffect, level: int | None) -> dict[s
     return errors
 
 
-def _cosmetic_scar_errors(effect: ConsequenceEffect, level: int | None) -> dict[str, str]:
-    if not effect.scar_is_cosmetic:
-        return {}
-    if effect.effect_type != EffectType.MAGICAL_SCARS:
+def _cosmetic_scar_errors(effect: ConsequenceEffect) -> dict[str, str]:
+    """A cosmetic Mage Scar may sit on any result (#5603). That a trial gives one only at
+    Success or better is the Trial builder's own rule (``trial_builder.proposal``)."""
+    if effect.scar_is_cosmetic and effect.effect_type != EffectType.MAGICAL_SCARS:
         return {"scar_is_cosmetic": "scar_is_cosmetic applies only to MAGICAL_SCARS effects."}
-    if level is not None and level < SUCCESS_TIER_MIN_LEVEL:
-        return {"scar_is_cosmetic": "A cosmetic Mage Scar is a reward for Success or better."}
     return {}
 
 
@@ -135,7 +134,7 @@ def effect_trial_errors(effect: ConsequenceEffect) -> dict[str, str]:
     level = _tier_level(effect)
     return {
         **_grants_known_errors(effect, level),
-        **_cosmetic_scar_errors(effect, level),
+        **_cosmetic_scar_errors(effect),
         **_training_errors(effect, level),
         **_primum_reveal_errors(effect),
         **_infection_errors(effect),

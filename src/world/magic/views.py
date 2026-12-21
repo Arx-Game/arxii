@@ -41,6 +41,7 @@ from actions.definitions.thread_perks import (
     RenameThreadPerkAction,
     ShowThreadPerkAction,
 )
+from actions.errors import InputRefused
 from web.api.mixins import CharacterContextMixin
 from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
@@ -2755,12 +2756,14 @@ class AnimaRitualSetupViewSet(GenericViewSet):
     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
-        are empty, so the create dialog can offer what she holds (#5210).
+        are empty, so the create dialog can offer what she holds (#5210). ``teacher`` names the
+        NPC and room she must go to for her first ritual, or is null (#5603).
     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
         skill_id, primal_resonance_id?, outward_resonance_id?}
-        Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
-        Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
-        not play is a 404.
+        Creates her first anima ritual for free, through ``create_first_ritual`` (#5210,
+        #5603). When an NPC teaches it she must stand in the NPC's room, and a roll follows.
+        Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``, and a character
+        she does not play is a 404.
     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
         outward_resonance_id}
         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -2795,6 +2798,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
     @action(detail=False, methods=["get"], url_path="resonances")
     def resonances(self, request: Request) -> Response:
         from world.magic.services.anima_ritual_picks import anima_ritual_choices  # noqa: PLC0415
+        from world.npc_services.anima_ritual_teaching import teacher_for  # noqa: PLC0415
 
         serializer = AnimaRitualChoicesQuerySerializer(
             data=request.query_params, context={"request": request}
@@ -2804,7 +2808,10 @@ class AnimaRitualSetupViewSet(GenericViewSet):
                 {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
             )
         sheet: CharacterSheet = serializer.validated_data["character_sheet_id"]
-        return Response(AnimaRitualChoicesSerializer(anima_ritual_choices(sheet)).data)
+        choices = dataclasses.replace(
+            anima_ritual_choices(sheet), teacher=teacher_for(sheet, request.user)
+        )
+        return Response(AnimaRitualChoicesSerializer(choices).data)
 
     @extend_schema(
         request=AnimaRitualDefineSerializer, responses={201: AnimaRitualDefinedSerializer}
@@ -2812,7 +2819,9 @@ class AnimaRitualSetupViewSet(GenericViewSet):
     @action(detail=False, methods=["post"], url_path="define")
     def define(self, request: Request) -> Response:
         """Create the character's first anima ritual from the player's picks, for free."""
-        from world.magic.services.anima import define_anima_ritual  # noqa: PLC0415
+        from world.npc_services.anima_ritual_teaching import (  # noqa: PLC0415
+            create_first_ritual,
+        )
 
         serializer = AnimaRitualDefineSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
@@ -2821,7 +2830,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
             )
         data = serializer.validated_data
         try:
-            ritual = define_anima_ritual(
+            first = create_first_ritual(
                 data["character_sheet_id"],
                 request.user,
                 name=data["name"].strip(),
@@ -2831,12 +2840,19 @@ class AnimaRitualSetupViewSet(GenericViewSet):
                 primal=data.get("primal_resonance_id"),
                 outward=data.get("outward_resonance_id"),
             )
-        except (AnimaRitualDefineError, AnimaCheckChangeError, AnimaRitualPickError) as exc:
+        except (
+            InputRefused,
+            AnimaRitualDefineError,
+            AnimaCheckChangeError,
+            AnimaRitualPickError,
+        ) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         except DjangoValidationError as exc:
             return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
-            AnimaRitualDefinedSerializer({"id": ritual.pk, "name": ritual.name}).data,
+            AnimaRitualDefinedSerializer(
+                {"id": first.ritual.pk, "name": first.ritual.name, "message": first.message}
+            ).data,
             status=status.HTTP_201_CREATED,
         )
 

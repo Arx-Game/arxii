@@ -159,13 +159,14 @@ class ExternalAct(models.TextChoices):
     """Non-mission acts that resolve an EXTERNAL_ACT option (#1035).
 
     TECHNIQUE_CAST is transient (never fast-forwards — a fresh cast is the
-    point); THREAD_WOVEN and COVENANT_SWORN are durable (auto-resolve on node
-    entry when already true).
+    point); THREAD_WOVEN, COVENANT_SWORN and ANIMA_RITUAL_LEARNED are durable (auto-resolve
+    on node entry when already true).
     """
 
     TECHNIQUE_CAST = "technique_cast", "Technique Cast"
     THREAD_WOVEN = "thread_woven", "Thread Woven"
     COVENANT_SWORN = "covenant_sworn", "Covenant Sworn"
+    ANIMA_RITUAL_LEARNED = "anima_ritual_learned", "Anima Ritual Learned"
 
 
 class OptionSource(models.TextChoices):

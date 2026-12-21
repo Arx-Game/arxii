@@ -1402,3 +1402,29 @@ def run_clue_reveal_offer(offer: NPCServiceOffer, persona: Persona) -> EffectRes
 
 
 OFFER_EFFECT_HANDLERS[OfferKind.CLUE_REVEAL.value] = run_clue_reveal_offer
+
+
+def run_anima_ritual_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
+    """ANIMA_RITUAL handler (#5603): the NPC is ready to teach. Changes nothing.
+
+    The player designs the ritual in the web form, which opens when this resolves. Its save
+    makes the ritual and rolls (``anima_ritual_teaching.create_first_ritual``). The message is
+    what a player without the form reads.
+    """
+    from world.npc_services.functionaries import functionaries_in_location  # noqa: PLC0415
+
+    location = persona.character_sheet.character.location
+    functionary = (
+        functionaries_in_location(location).filter(role=offer.role).first()
+        if location is not None
+        else None
+    )
+    name = functionary.display_name if functionary is not None else offer.role.name
+    return EffectResult(
+        kind=OfferKind.ANIMA_RITUAL.value,
+        message=f"{name} is ready to teach you. Talk to them on the web to write your ritual.",
+        payload={"offer_pk": offer.pk},
+    )
+
+
+OFFER_EFFECT_HANDLERS[OfferKind.ANIMA_RITUAL.value] = run_anima_ritual_offer

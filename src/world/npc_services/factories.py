@@ -8,6 +8,7 @@ from factory.django import DjangoModelFactory
 
 from world.npc_services.constants import DrawMode, NpcRegardEventReason, OfferKind, RegardTargetType
 from world.npc_services.models import (
+    AnimaRitualOfferDetails,
     ClueRevealOfferDetails,
     DistinctionRegardSeed,
     Functionary,
@@ -250,6 +251,16 @@ class ClueRevealOfferDetailsFactory(DjangoModelFactory):
 
     offer = factory.SubFactory(NPCServiceOfferFactory, kind=OfferKind.CLUE_REVEAL)
     clue = factory.SubFactory("world.clues.factories.ClueFactory")
+
+
+class AnimaRitualOfferDetailsFactory(DjangoModelFactory):
+    """An offer to teach a first anima ritual (#5603), with an empty pool."""
+
+    class Meta:
+        model = AnimaRitualOfferDetails
+
+    offer = factory.SubFactory(NPCServiceOfferFactory, kind=OfferKind.ANIMA_RITUAL)
+    consequence_pool = factory.SubFactory("actions.factories.ConsequencePoolFactory")
 
 
 class StaffingProfileFactory(DjangoModelFactory):

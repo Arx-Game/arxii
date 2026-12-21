@@ -81,7 +81,9 @@ NPC_SERVICE_OFFER_MODEL = "arxii.NPCServiceOffer"
 # only be authored on an entry node (fast_forward_external_acts only runs
 # from enter_node on the run's true entry; a mid-run node advance never
 # re-checks durable state, so a non-entry durable-act option can never fire).
-_DURABLE_EXTERNAL_ACTS = frozenset({ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN})
+_DURABLE_EXTERNAL_ACTS = frozenset(
+    {ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN, ExternalAct.ANIMA_RITUAL_LEARNED}
+)
 
 # Shared choices for a terminal beat outcome (#3568): MissionOptionRoute.beat_outcome
 # and MissionNode's two track_*_beat_outcome fields all record the same two values.
@@ -817,7 +819,7 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return errors
 
     def _durable_act_entry_node_error(self) -> str | None:
-        """EXTERNAL_ACT durable acts (THREAD_WOVEN/COVENANT_SWORN) require an entry node.
+        """EXTERNAL_ACT durable acts (``_DURABLE_EXTERNAL_ACTS``) require an entry node.
 
         ``fast_forward_external_acts`` only fires from ``enter_node`` on the
         run's true entry (#1035) — a mid-run node advance never re-checks
@@ -830,8 +832,8 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             and not self.node.is_entry
         ):
             return (
-                "Durable external acts (THREAD_WOVEN/COVENANT_SWORN) may only be "
-                "authored on entry nodes (#1035) — fast_forward_external_acts only "
+                "Durable external acts (THREAD_WOVEN/COVENANT_SWORN/ANIMA_RITUAL_LEARNED) "
+                "may only be authored on entry nodes (#1035) — fast_forward_external_acts only "
                 "fires from enter_node on the run's entry; a mid-run node advance "
                 "never re-checks durable state, so an option authored on a "
                 "non-entry node could never fast-forward."

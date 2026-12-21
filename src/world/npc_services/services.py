@@ -300,7 +300,24 @@ def _kind_gate_passes(
         return _asset_has_collectable_income(persona=persona)
     if offer.kind == OfferKind.CLUE_REVEAL.value:
         return _clue_reveal_not_yet_held(offer=offer, persona=persona)
+    if offer.kind == OfferKind.ANIMA_RITUAL.value:
+        return _anima_ritual_open(offer=offer, persona=persona)
     return True
+
+
+def _anima_ritual_open(*, offer: NPCServiceOffer, persona: Persona) -> bool:
+    """Whether the persona's character can still learn an anima ritual here (#5603).
+
+    False on an authoring error (missing details row), failing closed like the other gates.
+    """
+    from world.npc_services.anima_ritual_teaching import can_learn_anima_ritual  # noqa: PLC0415
+    from world.npc_services.models import AnimaRitualOfferDetails  # noqa: PLC0415
+
+    try:
+        _ = offer.anima_ritual_offer_details
+    except AnimaRitualOfferDetails.DoesNotExist:
+        return False
+    return can_learn_anima_ritual(persona.character_sheet)
 
 
 def _intel_pool_has_unheld_clues(*, offer: NPCServiceOffer, persona: Persona) -> bool:

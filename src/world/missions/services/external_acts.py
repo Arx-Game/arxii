@@ -38,7 +38,9 @@ from world.narrative.services import send_narrative_message
 
 logger = logging.getLogger(__name__)
 
-_DURABLE_ACTS = frozenset({ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN})
+_DURABLE_ACTS = frozenset(
+    {ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN, ExternalAct.ANIMA_RITUAL_LEARNED}
+)
 
 
 def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> bool:
@@ -46,6 +48,10 @@ def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> b
         return character_sheet.threads.filter(retired_at__isnull=True).exists()
     if act == ExternalAct.COVENANT_SWORN:
         return character_sheet.covenant_role_assignments.filter(left_at__isnull=True).exists()
+    if act == ExternalAct.ANIMA_RITUAL_LEARNED:
+        from world.magic.services.anima import get_character_anima_ritual  # noqa: PLC0415
+
+        return get_character_anima_ritual(character_sheet.character) is not None
     return False
 
 
@@ -132,11 +138,12 @@ def notify_external_act(character_sheet: CharacterSheet, act: str) -> None:
     """Cheap-guarded, failure-isolated entry point for host services (ADR-0112).
 
     The single seam ``weave_thread``/``create_covenant``/``induct_member_via_session``/
-    ``use_technique`` call after their own success. Checks ``has_waiting_external_act``
-    first (one indexed EXISTS, no savepoint) and returns immediately when nothing is
-    waiting — the common case on every combat declaration. Only when a waiting mission
-    exists does it open the savepoint and call ``satisfy_external_act``, isolated so a
-    DB error inside it can never poison the caller's own enclosing atomic block.
+    ``use_technique``/``define_anima_ritual`` call after their own success. Checks
+    ``has_waiting_external_act`` first (one indexed EXISTS, no savepoint) and returns
+    immediately when nothing is waiting — the common case on every combat declaration. Only
+    when a waiting mission exists does it open the savepoint and call
+    ``satisfy_external_act``, isolated so a DB error inside it can never poison the caller's
+    own enclosing atomic block.
     """
     try:
         if not has_waiting_external_act(character_sheet, act):
@@ -151,7 +158,7 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
     """Auto-resolve *node*'s durable ``EXTERNAL_ACT`` option, if any (#1035).
 
     Called at the end of ``enter_node``. When the contract-holder's sheet
-    already durably satisfies a THREAD_WOVEN/COVENANT_SWORN option on *node*
+    already durably satisfies a durable-act option on *node*
     (``_DURABLE_ACTS`` — TECHNIQUE_CAST is transient and NEVER fast-forwards;
     a fresh cast is the point), resolves it immediately via ``resolve_option``
     on the contract holder's behalf and sends the actor-only acknowledging

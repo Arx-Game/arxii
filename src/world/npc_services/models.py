@@ -615,7 +615,8 @@ class NPCServiceOffer(NaturalKeyMixin, SharedMemoryModel):
             "Action points charged to the resolving character before the effect "
             "dispatches (#930 — collection/improvement dispatches cost AP; the "
             "generic knob is available to every kind). 0 = free. Must stay 0 on "
-            "TRAIN and Skill Course offers; they charge their own AP."
+            "TRAIN and Skill Course offers; they charge their own AP. Must stay 0 on "
+            "Anima Ritual offers; the lesson is free."
         ),
     )
     check_type = models.ForeignKey(
@@ -635,7 +636,8 @@ class NPCServiceOffer(NaturalKeyMixin, SharedMemoryModel):
         default=0,
         help_text=(
             "Target difficulty passed to `perform_check` when `check_type` is set. "
-            "Meaningless when `check_type` is null. Authored as a level (0 = no "
+            "Meaningless when `check_type` is null, except on an Anima Ritual offer, which "
+            "rolls the new ritual's own check at this level. Authored as a level (0 = no "
             "difficulty): the roll meets that level's baseline."
         ),
     )
@@ -656,6 +658,18 @@ class NPCServiceOffer(NaturalKeyMixin, SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.role.name}: {self.label} [{self.kind}]"
+
+    def clean(self) -> None:
+        """An Anima Ritual offer is free and open to whoever the sheet sends to it (#5603)."""
+        from world.npc_services.anima_ritual_teaching import (  # noqa: PLC0415
+            anima_ritual_offer_problems,
+        )
+
+        super().clean()
+        if self.kind == OfferKind.ANIMA_RITUAL and self.role_id is not None:
+            problems = anima_ritual_offer_problems(self)
+            if problems:
+                raise ValidationError(problems)
 
 
 class OfferCooldown(SharedMemoryModel):
@@ -1960,6 +1974,62 @@ class ClueRevealOfferDetails(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"ClueRevealOfferDetails({self.clue_id} -> offer {self.offer_id})"
+
+
+class AnimaRitualOfferDetails(SharedMemoryModel):
+    """Per-kind details for kind=ANIMA_RITUAL (#5603): what learning the ritual can add.
+
+    The NPC teaches a character their first anima ritual, which the player designs. The
+    ritual is made whatever the roll; the roll only draws from ``consequence_pool`` by its
+    result. How hard the roll is sits on the offer (``check_difficulty_level``).
+    """
+
+    offer = models.OneToOneField(
+        NPCServiceOffer,
+        on_delete=models.CASCADE,
+        related_name="anima_ritual_offer_details",
+        help_text=_NPC_OFFER_DETAILS_HELP_TEXT,
+    )
+    consequence_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        on_delete=models.PROTECT,
+        related_name="anima_ritual_offers",
+        help_text=(
+            "What the roll can add, by result: side effects on a bad one and bonuses on a "
+            "critical one. The ritual itself never changes with the roll. No outcome here "
+            "may kill, and a Mage Scar must be cosmetic."
+        ),
+    )
+
+    class Meta:
+        verbose_name = "Anima Ritual Offer Details"
+        verbose_name_plural = "Anima Ritual Offer Details"
+
+    def __str__(self) -> str:
+        return f"AnimaRitualOfferDetails(offer {self.offer_id})"
+
+    def clean(self) -> None:
+        """The offer passes its own rules, and its pool holds nothing worse than a cosmetic
+        side effect."""
+        from world.npc_services.anima_ritual_teaching import (  # noqa: PLC0415
+            anima_ritual_offer_problems,
+            anima_ritual_pool_problems,
+        )
+
+        super().clean()
+        errors: dict[str, list[str]] = {}
+        if self.offer_id is not None:
+            problems = anima_ritual_offer_problems(self.offer)
+            if self.offer.kind != OfferKind.ANIMA_RITUAL:
+                problems.insert(0, "The offer's kind must be Anima Ritual.")
+            if problems:
+                errors["offer"] = problems
+        if self.consequence_pool_id is not None:
+            problems = anima_ritual_pool_problems(self.consequence_pool)
+            if problems:
+                errors["consequence_pool"] = problems
+        if errors:
+            raise ValidationError(errors)
 
 
 class RecordedProfile(SharedMemoryModel):
