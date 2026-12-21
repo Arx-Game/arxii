@@ -172,8 +172,16 @@ they list the pages in use, and every other page is one search or one link away.
   and gives a row `page-in-use` when it is. `arx_admin.css` hides the other rows, and a
   block or group with none left, while `#page-list` has the class `only-in-use`. The
   link "All pages" is `?all=1`, which draws the list without that class, so it needs no
-  script; the link then reads "Pages I use". The box "Find a page" (`#page-search`,
-  `arx_admin.js`) searches every page by name, in use or not.
+  script; the link then reads "Pages I use".
+- **Front page search (#5623)** - the box "Find a page" (`#page-search`) is the first
+  thing on the page, above the Combat roles panel and every group. It searches every
+  page by name, in use or not. While it holds text, `arx_admin.js` lists the matches in
+  one block right under it (`#page-matches`, headed "Matches"): each match is a copy of
+  its row with its Add and Change links and the name of its block. A name that starts
+  with the text comes first, and a shorter name before a longer one. A pinned page is
+  listed once, under its own block. The groups below stay as they are, so a match shows
+  whether or not its group is folded. Nothing matching reads "No page has that in its
+  name."
 - **Sidebar** - `templates/admin/nav_sidebar.html` and `templates/admin/app_list.html`
   are Django's own with the same marks. The page a person is on always shows
   (`current-model`). While Django's filter box holds text, the script takes

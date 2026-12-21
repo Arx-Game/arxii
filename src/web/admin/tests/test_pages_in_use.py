@@ -96,6 +96,13 @@ class PagesInUseTests(TestCase):
         self.assertContains(resp, '<a href="?all=1" id="page-list-toggle">All pages</a>')
         self.assertContains(resp, 'id="page-search"')
 
+    def test_the_search_box_is_drawn_above_every_group(self) -> None:
+        """The matches are listed right under the box, so it has to be first (#5623)."""
+        page = self._get(self.owner_pk, FRONT_PAGE).content.decode()
+
+        self.assertLess(page.index('id="page-search"'), page.index('class="app-group"'))
+        self.assertLess(page.index('id="page-search"'), page.index('id="page-list"'))
+
     def test_all_pages_draws_the_whole_list(self) -> None:
         resp = self._get(self.owner_pk, FRONT_PAGE, "?all=1")
 

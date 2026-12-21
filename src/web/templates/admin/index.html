@@ -3,6 +3,23 @@
 
 {% block content %}
 <div id="content-main">
+    {% if app_list and is_front_page %}
+        {% comment %}
+            First on the page (#5623): a search lists its matches right under this box,
+            above every group (arx_admin.js). "All pages" is a plain link, so it works
+            with scripting off.
+        {% endcomment %}
+        <div id="page-list-tools">
+            <input type="search" id="page-search" placeholder="Find a page" aria-label="Find a page">
+            {% if some_pages_hidden %}
+                {% if show_all_pages %}
+                <a href="{% url 'admin:index' %}" id="page-list-toggle">Pages I use</a>
+                {% else %}
+                <a href="?all=1" id="page-list-toggle">All pages</a>
+                {% endif %}
+            {% endif %}
+        </div>
+    {% endif %}
     {% if combat_roles_links %}
         {% comment %}
             Every page staff use to author a vow's combat kit, one click from the
@@ -46,21 +63,9 @@
     {% if app_list %}
         {% comment %}
             The short page list (#5600): every page is drawn and the ones not in use are
-            hidden by arx_admin.css, so the search box finds them. "All pages" draws the
-            list without that rule, as a plain link, so it works with scripting off.
+            hidden by arx_admin.css, so the search box at the top of the page finds them.
+            "All pages" draws the list without that rule.
         {% endcomment %}
-        {% if is_front_page %}
-        <div id="page-list-tools">
-            <input type="search" id="page-search" placeholder="Find a page" aria-label="Find a page">
-            {% if some_pages_hidden %}
-                {% if show_all_pages %}
-                <a href="{% url 'admin:index' %}" id="page-list-toggle">Pages I use</a>
-                {% else %}
-                <a href="?all=1" id="page-list-toggle">All pages</a>
-                {% endif %}
-            {% endif %}
-        </div>
-        {% endif %}
         <div id="page-list"{% if is_front_page and some_pages_hidden and not show_all_pages %} class="only-in-use"{% endif %}>
         {% comment %}
             Grouped by the group's key, not its heading: the key is one word, so it is
