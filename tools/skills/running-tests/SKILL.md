@@ -42,7 +42,7 @@ If the fix already exists, apply only the test to an isolated checkout of the un
 Production runs Postgres exclusively. Tests run in TWO tiers:
 
 1. **Fast tier — SQLite in-memory.** `just test-fast <app>` / `arx test --sqlite <app>`. Schema built from current model state with NO migration replay (`MIGRATION_MODULES = DisableMigrations()` in `server.conf.sqlite_test_settings`), and cached: `SqliteTestRunner` saves the built test DB to `src/.test_schema_cache/` keyed by a model-state fingerprint and restores it on later runs, so only the first run after a model change pays the schema build (~15s extra). Tests decorated with `@tag("postgres")` are auto-skipped. Inner-loop speed: ~6-10s of fixed per-invocation overhead (imports, discovery, cached-schema restore) plus the tests themselves. `ARX_SCHEMA_CACHE=0` bypasses the cache if you suspect it.
-2. **Parity tier — Postgres, run by CI** (not locally; see the local testing rule). `just test-parity <app>` / `arx test` (no flag — PG is the default). Uses the same schema-from-models build CI uses: the test DB is pre-built by `tools/build_schema.py` (via `just build-test-schema`) and reused across runs with `--keepdb`, not rebuilt from migration replay per run. Migration replay only happens at chain regeneration, in `just verify-regeneration` (ADR-0083, ADR-4250). Building the test DB once (`just build-test-schema`, or automatically on the first `just test-parity`/`just regression` run) takes seconds, not the 48 minutes a full migration replay cost on a dev box on 2026-09-05 (ADR-0276 regenerates the chain; a monthly job opens an issue once 100 incremental migrations pile up, ADR-4250) — parity runs are fast locally afterward. When this tier does run (CI, or the rare local repro), it goes through `just test-parity <app>` / `just regression` (or `build-test-schema --rebuild` after a model change), not bare `arx test`/`arx test --keepdb` — only the `just` recipes probe that the pre-built schema (partition, matviews, seeds) is actually complete before reusing it; a bare Django-created test DB is syncdb-only and missing all three. CI's 6-shard matrix (`.github/workflows/ci.yml`) runs every PR on this tier.
+2. **Parity tier — Postgres, run by CI** (not locally; see the local testing rule). `just test-parity <app>` / `arx test` (no flag — PG is the default). Uses the same schema-from-models build CI uses: the test DB is pre-built by `tools/build_schema.py` (via `just build-test-schema`) and reused across runs with `--keepdb`, not rebuilt from migration replay per run. Migration replay only happens at chain regeneration, in `just verify-regeneration` (ADR-0083, ADR-4250). Building the test DB once (`just build-test-schema`, or automatically on the first `just test-parity`/`just regression` run) takes seconds, not the 48 minutes a full migration replay cost on a dev box on 2026-09-05 (ADR-0276 regenerates the chain; a monthly job opens an issue once 100 incremental migrations pile up, ADR-4250) — parity runs are fast locally afterward. When this tier does run (CI, or the rare local repro), it goes through `just test-parity <app>` / `just regression` (or `build-test-schema --rebuild` after a model change), not bare `arx test`/`arx test --keepdb` — only the `just` recipes probe that the pre-built schema (partition, matviews, seeds) is actually complete before reusing it; a bare Django-created test DB is syncdb-only and missing all three. CI's shards (`.github/workflows/ci.yml`) run every PR on this tier. `tools/split_test_labels.py` puts every test module into one shard, balanced by `tools/test_module_seconds.tsv`, so a new app or module needs no CI edit.
 
 ### Local testing rule
 
@@ -124,10 +124,9 @@ Recurring stumbles, all avoidable:
   but the controller doesn't. Always invoke via `uv run arx test ...` or the
   `just` recipes, never bare `arx`.
 
-Five more specific failure signatures (DbHolder/`setUpTestData` copy errors,
-`EvenniaTest` login breakage, `pnpm test` watch-mode hangs, a stray
-`src/.venv` failing `shard-coverage`, parallel-session Postgres DB
-contention) are in
+Four more specific failure signatures (DbHolder/`setUpTestData` copy errors,
+`EvenniaTest` login breakage, `pnpm test` watch-mode hangs, parallel-session
+Postgres DB contention) are in
 [`references/known-test-failures.md`](references/known-test-failures.md) —
 look there when you actually hit one of those symptoms.
 
@@ -144,7 +143,7 @@ See `src/world/checks/tests/test_legend_award_handler.py:189-195` for the canoni
 
 ## CI is the full-regression gate
 
-**For PR work, run the module you added or changed** (`just test-fast <app>.tests.test_module`, see the local testing rule), then push and **monitor the PR**. CI runs the full Postgres parity suite on every PR (6 parallel shards, ~2,500 tests each); let it catch regressions and fix what it reports there. To understand a CI failure, read CI's log for that test first (the Checks API annotations if the log is long). A local Postgres run is the rare exception, for a failure CI's log cannot explain.
+**For PR work, run the module you added or changed** (`just test-fast <app>.tests.test_module`, see the local testing rule), then push and **monitor the PR**. CI runs the full Postgres parity suite on every PR, in parallel shards; let it catch regressions and fix what it reports there. To understand a CI failure, read CI's log for that test first (the Checks API annotations if the log is long). A local Postgres run is the rare exception, for a failure CI's log cannot explain.
 
 ## Background-run lifecycle (kills, hangs, branch switches)
 
