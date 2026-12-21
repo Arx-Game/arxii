@@ -79,16 +79,15 @@ def _pipeline_for(template: ActionTemplate) -> str:
 class ActionTemplateForm(forms.ModelForm):
     """The template's form without the Pipeline box (#5622).
 
+    ``ActionTemplateAdmin.exclude`` takes the box off; the admin builds this form's
+    ``Meta`` from it, so every other column stays and a new one appears by itself.
+
     The model refuses a single template that has gates and a gated one that has none, so
     the box only repeated what the gates table says. Before the model checks that rule,
     the form sets the pipeline from the gates the template has now, so a template whose
     stored pipeline and gates disagree can still be saved. ``save_related`` sets it again
     from the gates the save leaves.
     """
-
-    class Meta:
-        model = ActionTemplate
-        exclude = ("pipeline",)  # noqa: DJ006 - every other column stays on the form
 
     def clean(self) -> dict[str, Any] | None:
         cleaned = super().clean()
@@ -100,6 +99,7 @@ class ActionTemplateForm(forms.ModelForm):
 @admin.register(ActionTemplate)
 class ActionTemplateAdmin(FoldedFieldsMixin, admin.ModelAdmin):
     form = ActionTemplateForm
+    exclude = ("pipeline",)
     folded_fields = ["difficulty_tier_modifier", "grants_entry_flourish", "settles_allegiance"]
     list_display = (
         "name",
