@@ -101,6 +101,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet, Gender, Profile
     from world.distinctions.types import DraftDistinctionEntry
     from world.roster.models import Kinsperson
+    from world.roster.services.heredity import ParentLine
     from world.scenes.models import Persona
     from world.societies.houses.models import Domain
     from world.societies.models import Organization
@@ -1222,14 +1223,21 @@ def _bind_invented_parents(draft: CharacterDraft, child_node: Kinsperson) -> Non
             created_by=draft.account,
         )
         _mark_missing(other_parent, other_fate == ParentFate.MISSING)
-        if draft.second_parent_species is not None:
-            other_parent.species = draft.second_parent_species
-            # A vampire parent is named with their Life Before Undeath (#5612).
-            other_parent.base_species = (
-                draft.second_parent_base_species if draft.second_parent_species.is_layered else None
-            )
-            other_parent.save(update_fields=["species", "base_species"])
+        _set_other_parent_species(draft, other_parent)
         record_parentage(child=child_node, parent=other_parent, kind=kind)
+
+
+def _set_other_parent_species(draft: CharacterDraft, other_parent: Kinsperson) -> None:
+    """Record the species the player named for the other parent, when they named one.
+
+    A vampire parent is named with their Life Before Undeath (#5612).
+    """
+    species = draft.second_parent_species
+    if species is None:
+        return
+    other_parent.species = species
+    other_parent.base_species = draft.second_parent_base_species if species.is_layered else None
+    other_parent.save(update_fields=["species", "base_species"])
 
 
 def _stamp_layered_species(draft: CharacterDraft, node: Kinsperson) -> None:
@@ -1257,6 +1265,22 @@ def _mark_missing(person: Kinsperson, missing: bool) -> None:
         person.save(update_fields=["is_missing"])
 
 
+def _pin_dominant_parent_species(
+    lines: list[ParentLine], species: Species, base: Species | None
+) -> None:
+    """Give the dominant-line parent the child's species when nobody recorded one.
+
+    A vampire child's mother was alive at the birth: she is the base species (#5612).
+    A dhampir's dominant parent is always a declared vampire.
+    """
+    dominant = next((line for line in lines if line.is_dominant_role), None)
+    parent = dominant.kinsperson if dominant is not None else None
+    if parent is None or parent.species is not None:
+        return
+    parent.species = species if base is None or species.base_from_parent else base
+    parent.save(update_fields=["species"])
+
+
 def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) -> None:
     """Approval-time back-inference pinning (#2815).
 
@@ -1281,17 +1305,8 @@ def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) 
     if not lines:
         return
 
-    dominant = next((line for line in lines if line.is_dominant_role), None)
     base = draft.layered_base_species
-    if (
-        dominant is not None
-        and dominant.kinsperson is not None
-        and dominant.kinsperson.species is None
-    ):
-        # A vampire child's mother was alive at the birth: she is the base species
-        # (#5612). A dhampir's dominant parent is always a declared vampire.
-        dominant.kinsperson.species = species if base is None or species.base_from_parent else base
-        dominant.kinsperson.save(update_fields=["species"])
+    _pin_dominant_parent_species(lines, species, base)
 
     # A pick from an unrecorded parent's species list is recorded on that parent, so
     # later siblings match (ADR-0173). A pick of a color a parent already has
