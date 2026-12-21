@@ -342,27 +342,38 @@ class CovenantViewTests(CovenantsViewTestCase):
     @tag("regression")
     def test_the_list_holds_only_the_acting_characters_covenants(self) -> None:
         """Regression for #5288. The list held the covenants of every character the
-        account plays; it holds the acting character's only."""
+        account plays; it holds the acting character's only, until she leaves."""
         from rest_framework.request import Request
         from rest_framework.test import APIRequestFactory
 
         from world.character_sheets.factories import CharacterSheetFactory
         from world.covenants.factories import CharacterCovenantRoleFactory
+        from world.covenants.services import leave_covenant
         from world.covenants.views import CovenantViewSet
         from world.stories.tests.played_by import play_as
 
         other_sheet = CharacterSheetFactory()
         play_as(self.user, other_sheet, select=False)
-        CharacterCovenantRoleFactory(
+        membership = CharacterCovenantRoleFactory(
             character_sheet=other_sheet,
             covenant=self.cov_no_membership,
             covenant_role=CovenantRoleFactory(covenant_type=self.cov_no_membership.covenant_type),
         )
-        request = Request(APIRequestFactory().get("/api/covenants/covenants/"))
-        request.user = self.user
-        view = CovenantViewSet(request=request)
-        ids = set(view.get_queryset().values_list("pk", flat=True))
-        self.assertEqual(ids, {self.cov_active_member.pk})
+
+        def listed(headers: dict[str, str] | None = None) -> set[int]:
+            raw = APIRequestFactory().get("/api/covenants/covenants/", headers=headers)
+            request = Request(raw)
+            request.user = self.user
+            view = CovenantViewSet(request=request)
+            return set(view.get_queryset().values_list("pk", flat=True))
+
+        self.assertEqual(listed(), {self.cov_active_member.pk})
+
+        # A tab that plays the other character lists hers, and stops once she has left.
+        as_other = {"X-Character-ID": str(other_sheet.pk)}
+        self.assertEqual(listed(as_other), {self.cov_no_membership.pk})
+        leave_covenant(membership=membership)
+        self.assertEqual(listed(as_other), set())
 
     @tag("postgres")  # serializes legend_total → PG materialized view (#758)
     def test_user_sees_only_active_member_covenant(self) -> None:
