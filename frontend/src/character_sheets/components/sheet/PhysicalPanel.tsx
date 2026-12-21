@@ -210,7 +210,7 @@ function conditionRows(
     },
     { label: 'Wounds', value: vitals.wound_description || 'None that show.' },
     { label: 'Fatigue', value: `${pools}.` },
-    { label: 'Mood', value: identity.current_mood?.name },
+    { label: 'Mood', value: identity.mood.join(', ') || null },
     { label: 'Age', value: ageParts.length > 0 ? `${ageParts.join(', ')}.` : null },
   ];
 }

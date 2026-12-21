@@ -168,7 +168,7 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
       path: null,
       worship: null,
       worship_sincere: null,
-      current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {

@@ -32,6 +32,25 @@ class KindledResonanceSerializer(serializers.Serializer):
         return self.context.get("trickle", {}).get(obj.resonance.pk, 0)
 
 
+class MoodChoiceSerializer(serializers.Serializer):
+    """One word of the pose composer's Feeling row (#5614): a ``MoodChoice``.
+
+    ``level_cost`` is the fatigue one level costs this character in ``fatigue_category``,
+    ``resonance_names`` the resonances in her aura the word kindles, ``carried`` the depth she
+    carries now and ``cap`` the most the word can reach. A plain word has a blank category and
+    a cost and cap of 0.
+    """
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    fatigue_category = serializers.CharField()
+    level_cost = serializers.IntegerField()
+    description = serializers.CharField(allow_blank=True)
+    resonance_names = serializers.ListField(child=serializers.CharField())
+    carried = serializers.IntegerField()
+    cap = serializers.IntegerField()
+
+
 class RecordedActSuggestionSerializer(serializers.Serializer):
     """One resonance a situation suggested for an act (#5327): its id, its name and the line the
     player reads beside the act. No strength or amount leaves the server."""

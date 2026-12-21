@@ -675,7 +675,7 @@ def _identity(plan: _Plan) -> IdentitySection:
         path=_ref(draft.selected_path),
         worship=_ref(draft.public_worship) if declared else None,
         worship_sincere=True if declared else None,
-        current_mood=None,
+        mood=[],
         vacancy=_vacancy_ref(draft.selected_vacancy),
     )
 

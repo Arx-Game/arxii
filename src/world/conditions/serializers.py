@@ -193,6 +193,11 @@ class ConditionTemplateDetailSerializer(ConditionTemplateSerializer):
 #: Serializer context flag: the viewer is the bearer, so a worn item's name may show as the
 #: condition's source (#5074).
 GEAR_SOURCE_CONTEXT_KEY = "show_gear_source"
+# Her own list only (#5614): instance id -> the ``FeelingFelt`` of a feeling she carries, and
+# the ids of the conditions she may calm herself of. A serializer built without them (every
+# list another viewer reads) says a condition is no feeling and cannot be calmed.
+OWN_FEELINGS_CONTEXT_KEY = "own_feelings"
+CALMABLE_CONTEXT_KEY = "calmable_ids"
 
 
 def condition_display_name(instance: ConditionInstance) -> str:
@@ -294,6 +299,11 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     # from it for a corruption condition).
     can_break_free = serializers.SerializerMethodField()
     condition_name = serializers.CharField(source="condition.name", read_only=True)
+    # #5614: a feeling she carries (a condition a mood word names), her reason for it, and
+    # whether Calm on herself would roll against the condition.
+    is_feeling = serializers.SerializerMethodField()
+    feeling_reason = serializers.SerializerMethodField()
+    can_calm = serializers.SerializerMethodField()
 
     class Meta:
         model = ConditionInstance
@@ -341,6 +351,10 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             # Break Free
             "can_break_free",
             "condition_name",
+            # Feelings and Calm
+            "is_feeling",
+            "feeling_reason",
+            "can_calm",
         ]
         read_only_fields = fields
 
@@ -358,6 +372,16 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
 
     def get_can_break_free(self, obj: ConditionInstance) -> bool:
         return can_break_free(obj)
+
+    def get_is_feeling(self, obj: ConditionInstance) -> bool:
+        return obj.pk in self.context.get(OWN_FEELINGS_CONTEXT_KEY, {})
+
+    def get_feeling_reason(self, obj: ConditionInstance) -> str:
+        felt = self.context.get(OWN_FEELINGS_CONTEXT_KEY, {}).get(obj.pk)
+        return "" if felt is None else felt.reason
+
+    def get_can_calm(self, obj: ConditionInstance) -> bool:
+        return obj.pk in self.context.get(CALMABLE_CONTEXT_KEY, ())
 
     def get_total_stages(self, obj: ConditionInstance) -> int | None:
         """How many stages the condition has, or None when it has none."""

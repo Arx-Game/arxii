@@ -15,6 +15,7 @@ from django.utils.functional import cached_property
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.testing import register_test_cache_flusher
+from evennia_extensions.cached_property import PrunedCachedProperty
 from world.contributors.models import CreditedContent
 from world.magic.constants import AFFINITY_ABYSSAL, AFFINITY_CELESTIAL, AFFINITY_PRIMAL
 from world.magic.exceptions import AffinityNotConfigured
@@ -347,6 +348,27 @@ class Resonance(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def cached_properties(self) -> list:
         """Fallback for when prefetch is not used. Prefer prefetch_related with to_attr."""
         return list(self.properties.all())
+
+    @PrunedCachedProperty
+    def cached_long_odds_rows(self) -> list:
+        """The active "roll at long odds" kindling rows that reach this resonance (#5614).
+
+        Rows that name it and rows that cover its affinity, in the rows' own order. A
+        ``KindlingSituation`` save or delete pops the list, so a roll reads it with no query
+        once it is warm.
+        """
+        from django.db.models import Q  # noqa: PLC0415
+
+        from world.covenants.perks.constants import Situation  # noqa: PLC0415
+        from world.magic.models.kindling import KindlingSituation  # noqa: PLC0415
+
+        return list(
+            KindlingSituation.objects.filter(
+                Q(resonance_id=self.pk) | Q(for_affinity_id=self.affinity_id),
+                situation=Situation.ROLL_AT_LONG_ODDS,
+                is_active=True,
+            )
+        )
 
     class NaturalKeyConfig:
         fields = ["name"]

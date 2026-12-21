@@ -3209,7 +3209,9 @@ class ConditionStruggleBand(SharedMemoryModel):
 
     A set of rows owned by one condition, one per roll outcome, like a Compulsion's resist
     bands. Break Free reads ``break_free_result`` (blank falls back: a place condition to its
-    own rule, every other condition to the general ``BreakFreeOutcomeAward`` rows). A cast's
+    own rule, every other condition to the general ``BreakFreeOutcomeAward`` rows). Calm reads
+    it too (#5614): another character's Calm does what the band says at its roll's outcome,
+    and with no band a successful Calm removes the condition whole. A cast's
     resist reads ``forced_burn_percent``: against a resonance Compulsion on this condition, or
     against this place condition at its second stage, the share of her burn reach the outcome
     forces into the cast. A place condition moves one level per event whatever the severity
@@ -3233,9 +3235,11 @@ class ConditionStruggleBand(SharedMemoryModel):
         choices=BreakFreeOutcome.choices,
         blank=True,
         help_text=(
-            "What Break Free at this outcome does to the condition. Blank uses the general "
-            "Break Free outcome rows, or for a place condition its own rule (one level toward "
-            "Fortified only on a Critical Success, a Critical Failure worsens)."
+            "What Break Free at this outcome does to the condition, and what Calm does when "
+            "the condition is one Calm lifts. Blank uses the general Break Free outcome rows, "
+            "or for a place condition its own rule (one level toward Fortified only on a "
+            "Critical Success, a Critical Failure worsens). For another character's Calm, "
+            "blank means a success removes the condition whole."
         ),
     )
     break_free_severity = models.PositiveSmallIntegerField(

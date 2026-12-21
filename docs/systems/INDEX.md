@@ -194,20 +194,35 @@
 
 - **Kindled resonances (#5124) [BUILT & WIRED]:** a resonance is kindled when one of its staff-authored
   `KindlingSituation` rows holds (`models/kindling.py`: set on a `resonance` or once on an `affinity`;
-  `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
-  RALLY/GM, ends with its fight or scene). Since #3771 the strongest of each kind of source
+  `strength` a rank; `reason_text`), or a Rally, a GM or, since #5614, a roll at long odds kindled it
+  (`Kindling`, `source` RALLY/GM/MOMENT, ends with its fight or scene). Since #3771 the strongest of each kind of source
   (`KindlingKind` plus RALLY and GM) counts and the kinds add, capped at the highest written tier
   (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
-  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
-  `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
+  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`, and since #5614 `mood_fatigue_cost`),
+  `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` (since #5614 also read by a roll at long odds)
+  on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since
-  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 37 since #5347 and #3771). The first six also
+  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 38 since #5347, #3771 and #5614). The first six also
   serve vow perks (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
-  `mission_theme` and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
+  `mission_theme` and `enemies_only`. #5614 adds one more, `ROLL_AT_LONG_ODDS` ("A roll at long odds": kindling
+  only, required `threshold_percent`, read as each roll lands rather than by an evaluator). Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
+  writes of a roll's moment (#5614, ADR-5614): `kindle_moments` (the one writer) and
+  `kindle_long_odds`, called by the `perform_check` hook `_kindle_long_odds`;
+  `Resonance.cached_long_odds_rows`; a declared mood (#5614, ADR-5614), which a reach or a mark never does:
+  `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
+  scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`
+  (`character_sheets`), `KindlingConfig.mood_fatigue_cost`, and in `services/moods.py` `declare_mood` (the one
+  writer), `feelings_felt` and `mood_words` (her mood: every feeling she carries, never stored), `clear_free_feelings`, `end_feelings_with_scene` (every feeling ends with the scene), the cached `character.feelings` (`CharacterFeelingHandler`, `handlers.py`), `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
+  steps), with types `MoodDeclared`, `PendingMood` and `MoodChoice` (`types/moods.py`). Doors: `SetMoodAction`
+  (inputs `mood`, `reason`, `depth`; telnet `feel <word> [depth <n>] because <reason>`) and a pose's
+  `mood_id`, `mood_reason` and `mood_depth` (`PoseAction`, `POST /api/interactions/submit-pose/`,
+  `MoodFieldsMixin`). Read: `GET /api/magic/mood-choices/?character_sheet=<id>` (`MoodChoiceViewSet`, rows
+  `{id, name, fatigue_category, level_cost, description, resonance_names, carried, cap}`). The panel's
+  feeling line is `_feeling_reasons` in `own_feeling_evidence`: her word and latest reason, else a GM's note;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
   strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
   `CombatPullThread.kindled_strength`),
@@ -3675,9 +3690,14 @@ Character identity, appearance, demographics, and guise system.
   the first of a heritage were born; `character_creation.services.age_bounds` caps CG
   age at the whole IC years since, floor 18 — Misbegotten 980 AS; `HeritageAdmin` sets
   it on production), `Gender`, `Pronouns`, `MoodOption`
-- **Mood (#2994):** `CharacterSheet.current_mood` — a sticky, nullable, INTERNAL declared
-  state (`feel <state>` telnet / `SetMoodAction`, key `set_mood`). Silent by design: no room
-  echo, no scene Interaction row, no look/appearance rendering, no mechanical effect. Owner/
+- **Mood (#2994, #5614):** a character's mood is every feeling she carries, worked out by
+  `mood_words(sheet)` (`magic/services/moods.py`) and never stored. `feel <mood>` declares one
+  (`SetMoodAction`, key `set_mood`), `feel` alone lists them (`ListFeelingsAction`, `list_feelings`)
+  and `feel clear` drops the free ones (`ClearMoodAction`, `clear_mood`). Silent by design: no room
+  echo, no scene Interaction row, no look/appearance rendering. A feeling needs a running scene and
+  ends with it. A word alone has no mechanical effect; a word declared with a reason lays a hidden
+  condition (`MoodOption.condition`, `fatigue_category`) that kindles a resonance, see `magic.md`'s
+  "A declared mood kindles". Owner/
   staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
   through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
   `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the

@@ -18,12 +18,14 @@ from world.magic.models import RecordedAct
 from world.magic.serializers_kindling import (
     ImpulseSerializer,
     KindledResonanceSerializer,
+    MoodChoiceSerializer,
     RecordedActSerializer,
 )
 from world.magic.services.gain import waiting_trickles
 from world.magic.services.impulses import impulses_now, safe_refresh_impulses_for_character
 from world.magic.services.kindling import kindled_resonances_now
 from world.magic.services.marking import pointable_acts_queryset
+from world.magic.services.moods import mood_choices_for
 from world.roster.models import RosterEntry
 from world.stories.pagination import StandardResultsSetPagination
 
@@ -124,6 +126,46 @@ class KindledResonanceViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             )
         response.data = {**dict(response.data), "impulses": impulses}
         return response
+
+
+class MoodChoicePagination(StandardResultsSetPagination):
+    """One page holds every word staff wrote; the composer reads page one."""
+
+    page_size = 100
+
+
+class MoodChoiceViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """The words of the pose composer's Feeling row for one character (#5614).
+
+    ``GET /api/magic/mood-choices/?character_sheet=<id>`` lists each active mood option with
+    its fatigue kind, what one level costs this character, the resonances in her aura it
+    kindles, the depth she carries and the cap. The owner reads their own characters', staff
+    anyone's, exactly as ``KindledResonanceViewSet``; another player's character is an empty
+    page. Nothing here writes: ``declare_mood`` does, through the feel command or a pose.
+    """
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = MoodChoicePagination
+    filter_backends = [filters.DjangoFilterBackend]
+    filterset_class = KindledResonanceFilter
+    serializer_class = MoodChoiceSerializer
+
+    def get_queryset(self):
+        qs = CharacterSheet.objects.all()
+        if self.request.user.is_staff:
+            return qs
+        own = RosterEntry.objects.playable_by(self.request.user).values_list(
+            "character_sheet_id", flat=True
+        )
+        return qs.filter(pk__in=list(own))
+
+    def list(self, request, *args, **kwargs):
+        sheet = self.filter_queryset(self.get_queryset()).first()
+        rows = mood_choices_for(sheet) if sheet is not None else []
+        page = self.paginate_queryset(rows)
+        if page is not None:
+            return self.get_paginated_response(MoodChoiceSerializer(page, many=True).data)
+        return Response({"results": MoodChoiceSerializer(rows, many=True).data})
 
 
 class RecordedActPagination(StandardResultsSetPagination):

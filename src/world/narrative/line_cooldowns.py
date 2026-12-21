@@ -26,6 +26,10 @@ the target another notice roll.
 A character's attempt at a challenge flagged "once per scene" is recorded the same way under
 :func:`challenge_attempt_key`, in the room the challenge stands in, and forgotten when the scene
 finishes. The limit is each character's own; the room's record never names a second character.
+
+A feeling a character's player declared with no reason (a free feeling, #5614) is kept the same
+way under :func:`free_feeling_key`, in the room she said it in, and forgotten when the scene
+finishes. It holds no text she wrote. :meth:`LineCooldowns.waiting` lists them.
 """
 
 from __future__ import annotations
@@ -67,6 +71,17 @@ def challenge_attempt_key(character_pk: int, instance_pk: int) -> tuple[str, int
     return (CHALLENGE_ATTEMPT, character_pk, instance_pk)
 
 
+#: The kind of key a free feeling waits under.
+FREE_FEELING = "free_feeling"
+#: How long a free feeling stays in a room when no scene ends it first.
+FREE_FEELING_MINUTES = STUDIED_FINDING_MINUTES
+
+
+def free_feeling_key(sheet_pk: int, mood_pk: int) -> tuple[str, int, int]:
+    """The key one character's free feeling (a mood word said with no reason) waits under."""
+    return (FREE_FEELING, sheet_pk, mood_pk)
+
+
 def scar_bearer_key(character_pk: int) -> tuple[str, int]:
     """The key a bearer's Mage Scar lines share in a room: one line per wait between them."""
     return ("scar_bearer", character_pk)
@@ -97,6 +112,18 @@ class LineCooldowns:
         self._ends = {other: ends for other, ends in self._ends.items() if ends > now}
         if minutes > 0:
             self._ends[key] = now + timedelta(minutes=minutes)
+
+    def waiting(self, kind: str, now: datetime) -> list[tuple]:
+        """The keys naming ``kind`` first that still wait at ``now``, in the order they began."""
+        return [
+            key
+            for key, ends in self._ends.items()
+            if isinstance(key, tuple) and key and key[0] == kind and ends > now
+        ]
+
+    def forget(self, key: Hashable) -> None:
+        """Forget one key's wait, whether or not it has ended."""
+        self._ends.pop(key, None)
 
     def forget_kind(self, kind: str) -> None:
         """Forget every wait whose key is a tuple naming ``kind`` first (a scene's end)."""

@@ -37,7 +37,9 @@ from world.conditions.models import (
     DamageType,
 )
 from world.conditions.serializers import (
+    CALMABLE_CONTEXT_KEY,
     GEAR_SOURCE_CONTEXT_KEY,
+    OWN_FEELINGS_CONTEXT_KEY,
     SCAR_LINES_CONTEXT_KEY,
     UNNAMED_SCARS_CONTEXT_KEY,
     CapabilityTypeSerializer,
@@ -334,6 +336,28 @@ def _aggregate_resistance_modifiers(lookups: EffectLookups) -> dict[str, int]:
     return {k: v for k, v in result.items() if v != 0}
 
 
+def _own_feeling_context(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character the view resolved
+) -> dict[str, Any]:
+    """What her own list knows about feelings and Calm (#5614): a few reads for the whole list.
+
+    The feelings she carries with her reason for each (``feelings_felt``), and the conditions
+    Calm on herself would roll against (``calmable_on``). Only her own list is given these.
+    """
+    from actions.definitions.conditions import calmable_on  # noqa: PLC0415 - actions sit above
+    from world.magic.services.moods import feelings_felt  # noqa: PLC0415 - magic sits above
+
+    sheet = character.character_sheet
+    felt = [] if sheet is None else feelings_felt(sheet)
+    return {
+        # A free feeling has no condition, so it has no row in this list.
+        OWN_FEELINGS_CONTEXT_KEY: {
+            feeling.instance_id: feeling for feeling in felt if feeling.instance_id is not None
+        },
+        CALMABLE_CONTEXT_KEY: set(calmable_on(character).values_list("pk", flat=True)),
+    }
+
+
 class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
     """
     ViewSet for managing a character's active conditions.
@@ -382,7 +406,9 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
 
         return Response(
             ConditionInstanceSerializer(
-                conditions, many=True, context={GEAR_SOURCE_CONTEXT_KEY: True}
+                conditions,
+                many=True,
+                context={GEAR_SOURCE_CONTEXT_KEY: True, **_own_feeling_context(character)},
             ).data
         )
 

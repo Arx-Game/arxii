@@ -121,4 +121,34 @@ describe('OwnConditionsPanel', () => {
       expect(screen.getByTestId('condition-modal-stage')).toHaveTextContent('Stage: Shaken')
     );
   });
+  // #5614: a feeling she carries shows its depth and her reason, and Calm rolls on herself.
+  it('shows a feeling with its depth and her reason and offers Calm', async () => {
+    const feeling = {
+      ...held,
+      id: 4,
+      name: 'Seething',
+      condition_name: 'Seething',
+      stage_name: null,
+      severity: 2,
+      max_stacks: 3,
+      is_feeling: true,
+      feeling_reason: 'The laugh again.',
+      can_calm: true,
+    } as ConditionInstance;
+    vi.mocked(fetchOwnConditions).mockReset().mockResolvedValue([feeling]);
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={new QueryClient()}>
+          <OwnConditionsPanel characterId={7} />
+        </QueryClientProvider>
+      </Provider>
+    );
+
+    expect(await screen.findByTestId('condition-detail-4')).toHaveTextContent(
+      'Seething · Depth 2/3'
+    );
+    expect(screen.getByTestId('feeling-reason-4')).toHaveTextContent('The laugh again.');
+    expect(screen.getByTestId('calm-4')).toHaveTextContent('Calm');
+    expect(screen.queryByTestId('break-free-4')).not.toBeInTheDocument();
+  });
 });

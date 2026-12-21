@@ -82,7 +82,7 @@ def convert_public_worship(
     ``is_sincere`` is the private heart-vs-lip-service choice (Ratified
     amendment #2): True means the character converts inwardly too, False means
     the public act is performative only. Stored on the declaration itself;
-    never exposed to a non-owner/non-staff viewer (see the ``current_mood``
+    never exposed to a non-owner/non-staff viewer (see the ``mood``
     leak-table pattern in ``world.character_sheets.serializers._build_identity``).
     """
     declaration, _ = WorshipDeclaration.objects.get_or_create(character_sheet=character_sheet)

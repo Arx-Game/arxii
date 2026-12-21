@@ -35,6 +35,7 @@ from world.battles.models import (
     TerrainPropertyEffect,
     WeatherTypePropertyEffect,
 )
+from world.character_sheets.models import MoodOption
 from world.checks.constants import EffectType
 from world.checks.models import ConsequenceEffect
 from world.combat.models import (
@@ -395,6 +396,13 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         ThreadPerk,
         "condition_template",
         _fixed("on the holder while the perk is active"),
+        label=_named(),
+    ),
+    SetterSource(
+        "mood",
+        MoodOption,
+        "condition",
+        _fixed("on a character whose player declares the mood with a reason"),
         label=_named(),
     ),
     SetterSource(

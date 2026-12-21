@@ -68,7 +68,7 @@ is described "Calmed down and no longer aggressive." (the owner's wording, #5381
 never rewrites a row that exists, so on a database that already holds Calm staff change the
 description in the admin. The Calm condition is not the Calm action: the action
 (`RestoreSenseAction`, key `restore_sense`, typed `calm <character>`) talks a Berserk
-character down and applies no condition.
+character down and applies no condition; see "Calm" below.
 `alters_behavior` is the PC-consent gate (ADR-0024's PC consent gate does not apply to an NPC
 target, since charm on an NPC alters a non-player's behavior). See ADR-0058 for the two-tier
 NPC disposition model.
@@ -1358,7 +1358,8 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
 (combat docs, Steadying).
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
 
-- **Break Free.** `attempt_break_free` refuses a second try with the shared "That cannot be done now." and a reason
+- **Break Free.** `attempt_break_free` (which takes the name the refusal reason prints, `action_name`,
+  "Break Free" unless Calm calls it) refuses a second try with the shared "That cannot be done now." and a reason
   (`attempt_refusal`): "Break Free is still on cooldown for <N> seconds." outside turns, "Break Free has
   already been tried this turn." inside a fight or scene round, which has no clock). The limit is one try a turn inside a fight or scene round, else one every
   `FREEFORM_RESIST_COOLDOWN_SECONDS` (`resist_attempt_spent`, `stamp_resist_attempt`,
@@ -1386,7 +1387,30 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
 - **Shaken off for the scene (#5347).** Breaking free of a Compulsion (Break Free, or a Rally that frees
   her) writes a Fortified `SceneConditionStage` row (`remember_shaken_off`), the same record a place
   condition's Fortified uses; corruption does not lay that Compulsion again while the scene runs.
-- **Web.** `ConditionInstanceSerializer` carries `can_break_free` and `condition_name`;
+- **Calm (#5614).** Calm lowers a condition someone wants to come down from: a berserk rage, a taunt,
+  a declared feeling. Which conditions it reaches is authored: a `RemoveConditionOnCheckConfig` row on
+  the `ActionEnhancement` whose `base_action_key` is `CALM_ACTION_KEY` (`restore_sense`).
+  - *Another character calms her* (`RestoreSenseAction`, `calm <name>`, consent first).
+    `handle_remove_condition_on_check` rolls the row's check and then asks `ease_by_band(instance,
+    outcome, success_level)`: when the condition owns a `ConditionStruggleBand` row for that outcome,
+    the row decides (Eases with a severity, Free, Fails, Worsens), so staff say how many levels each
+    result takes off. With no band for the outcome a success removes the whole condition, as before
+    (Berserk is unchanged).
+  - *She calms herself* (`CalmSelfAction`, key `calm_self`, name "Calm"; telnet `calm` with no name;
+    the Calm button on her conditions panel). It is a `BreakFreeAction` subclass and reuses
+    `attempt_break_free(..., action_name="Calm")`: she rolls the condition's own
+    `break_free_check_type` (Composure for a feeling), one try a minute or a turn, and the result comes
+    from the same `ConditionStruggleBand` rows, else the general `BreakFreeOutcomeAward` rows.
+    `calmable_on(actor)` lists what it reaches: conditions on Calm's removal list that she is aware of,
+    with a `break_free_mode` other than NONE and a check, deepest first. Its lines are "You are calm
+    again.", "You calm down a little.", "You do not calm down." and "Your feeling got deeper."; with
+    nothing to calm, or a try spent, it reads the shared "That cannot be done now." (with the cooldown
+    reason for a spent try).
+  - Break Free does not offer a condition Calm reaches for a feeling: `can_break_free` is false and
+    `can_calm` true on that row, so her panel shows one button.
+- **Web.** `ConditionInstanceSerializer` carries `can_break_free`, `can_calm`, `is_feeling`,
+  `feeling_reason` (her own list only: a feeling's row reads "Depth <n> of <cap>" and her reason) and
+  `condition_name`;
   `OwnConditionsPanel` ("Your conditions") and the combat turn show a Break Free button through
   `ConditionRow`, and `RallyDialog` opens from the persona menu (the out-of-fight Rally). A compelled
   fighter's Compulsion card names the check and carries no button of its own, so she sees one Break Free

@@ -1165,7 +1165,7 @@ def _dig_deep_message(result: DigDeepResult) -> str:
     if result.used_free_dig_deep:
         cost = "a free dig deep"
     else:
-        cost = f"{result.fatigue_category} fatigue {result.fatigue_spent}"
+        cost = f"{result.fatigue_spent} {result.fatigue_category} fatigue"
     drew = (
         f" Your {result.kindled_resonance} is kindled, so the surge is larger."
         if result.kindled_resonance

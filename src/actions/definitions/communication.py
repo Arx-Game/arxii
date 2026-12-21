@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     from world.gm.models import GMPrompt
     from world.magic.types.kindling import PendingReach
     from world.magic.types.marking import PendingMark
+    from world.magic.types.moods import PendingMood
     from world.magic.types.reflection import PendingReflection
     from world.magic.types.soul_tether import PendingSineating
     from world.scenes.models import Interaction, Persona, Scene
@@ -837,6 +838,13 @@ class PoseAction(Action):
     The poser reads one private line; a mark that cannot pay leaves the pose standing and says
     why. In an ephemeral scene a mark pays nothing and the act stays pointable.
 
+    A declared mood (#5614) is ``mood_id`` (an active mood option), ``mood_reason`` and
+    ``mood_depth`` (levels, 1 by default, above 1 only with a reason). It is checked before the
+    pose posts and carried out by ``declare_mood`` once it has. The three fields are never
+    stored on the ``Interaction`` and never in a broadcast: the room sees only the pose. A
+    declaration that cannot land after the pose posted leaves the pose standing and the poser
+    reads the shared refusal line.
+
     An optional reflection (#5124) rides with the pose: ``reflect_choice`` (``EMBRACE`` or
     ``DISOWN``, or ``ABSOLVE``, ``CONDEMN`` or ``SUCCUMB`` for a burden) with one of
     ``reflect_grant_id`` (a kindled or succumbed-to-the-Mire deed), ``reflect_resonance_id``
@@ -892,7 +900,9 @@ class PoseAction(Action):
             return place_error
         if not text:
             return ActionResult(success=False, message="Pose what?")
-        pending, sineating, reach, mark, attachment_error = _pending_pose_attachment(actor, kwargs)
+        pending, sineating, reach, mark, mood, attachment_error = _pending_pose_attachment(
+            actor, kwargs
+        )
         if attachment_error is not None:
             return attachment_error
         sdm = context.scene_data if context else SceneDataManager()
@@ -902,6 +912,7 @@ class PoseAction(Action):
         told: list[tuple[str, bool]] = []
         sineated: list[tuple[str, bool]] = []
         marked: list[tuple[str, bool]] = []
+        mood_refusals: list[str] = []
 
         first_pose: list[bool] = []
 
@@ -911,6 +922,7 @@ class PoseAction(Action):
             _carry_attachments(actor, pending, sineating, interaction, told, sineated)
             _record_pose_reach(interaction, reach)
             _carry_pose_mark(actor, mark, interaction, marked)
+            _carry_pose_mood(actor, mood, mood_refusals)
             first_pose.append(True)
 
         client_request_id = kwargs.get("client_request_id")
@@ -948,13 +960,14 @@ class PoseAction(Action):
             )
 
             safe_refresh_impulses_for_character(actor)
-        return _pose_result(told, sineated, marked)
+        return _pose_result(told, sineated, marked, mood_refusals)
 
 
 def _pose_result(
     told: list[tuple[str, bool]],
     sineated: list[tuple[str, bool]] | None = None,
     marked: list[tuple[str, bool]] | None = None,
+    mood_refusals: list[str] | None = None,
 ) -> ActionResult:
     """The pose's result: bare when it carried no reflection, Sineating or mark, else the lines
     the poser reads.
@@ -981,6 +994,11 @@ def _pose_result(
         data["mark_line"] = line
     elif lines:
         data["mark_line"] = ""
+    if mood_refusals:
+        # The pose posted and the declared mood could not land: say why, on the poser's own line.
+        lines.append(mood_refusals[0])
+        data["mood_recorded"] = False
+        data["mood_line"] = mood_refusals[0]
     if not lines:
         return ActionResult(success=True)
     return ActionResult(success=True, message="\n".join(lines), data=data)
@@ -1046,23 +1064,27 @@ def _pending_pose_attachment(
     PendingSineating | None,
     PendingReach | None,
     PendingMark | None,
+    PendingMood | None,
     ActionResult | None,
 ]:
-    """The checked reflection or Sineating, the reach (#5308) and the mark (#5327), a pose
-    carries, or the refusal that stops the pose."""
+    """The checked reflection or Sineating, the reach (#5308), the mark (#5327) and the declared
+    mood (#5614) a pose carries, or the refusal that stops the pose."""
     reflection, refusal = _pending_pose_reflection(actor, kwargs)
     if refusal is not None:
-        return None, None, None, None, refusal
+        return None, None, None, None, None, refusal
     sineating, refusal = _pending_pose_sineating(actor, kwargs, reflection)
     if refusal is not None:
-        return None, None, None, None, refusal
+        return None, None, None, None, None, refusal
     reach, refusal = _pending_pose_reach(actor, kwargs)
     if refusal is not None:
-        return None, None, None, None, refusal
+        return None, None, None, None, None, refusal
     mark, refusal = _pending_pose_mark(actor, kwargs)
     if refusal is not None:
-        return None, None, None, None, refusal
-    return reflection, sineating, reach, mark, None
+        return None, None, None, None, None, refusal
+    mood, refusal = _pending_pose_mood(actor, kwargs)
+    if refusal is not None:
+        return None, None, None, None, None, refusal
+    return reflection, sineating, reach, mark, mood, None
 
 
 def _record_pose_reach(interaction: Interaction | None, reach: PendingReach | None) -> None:
@@ -1098,6 +1120,49 @@ def _pending_pose_reach(
         return pending_reach_from(kwargs), None
     except ReachError as exc:
         return None, ActionResult(success=False, message=exc.user_message)
+
+
+_MOOD_KEYS = ("mood_id", "mood_reason", "mood_depth")
+
+
+def _pending_pose_mood(
+    actor: ObjectDB, kwargs: dict[str, Any]
+) -> tuple[PendingMood | None, ActionResult | None]:
+    """The checked mood a pose asked for, or the refusal that stops the pose (#5614).
+
+    A replayed ``client_request_id`` asks for no check: what the first send did stands.
+    """
+    from actions.errors import InputRefused  # noqa: PLC0415
+    from world.magic.services.moods import pending_mood_from  # noqa: PLC0415
+    from world.scenes.interaction_services import pose_already_submitted  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    asked = any(kwargs.get(key) not in (None, "") for key in _MOOD_KEYS)
+    if sheet is None or not asked:
+        return None, None
+    request_id = kwargs.get("client_request_id")
+    if request_id is not None:
+        persona = active_persona_for_sheet(sheet)
+        if persona is not None and pose_already_submitted(persona, request_id):
+            return None, None
+    try:
+        return pending_mood_from(sheet, kwargs), None
+    except InputRefused as refusal:
+        return None, ActionResult(success=False, message=refusal.user_message)
+
+
+def _carry_pose_mood(actor: ObjectDB, mood: PendingMood | None, refusals: list[str]) -> None:
+    """Declare the mood a posted pose carried, collecting the line when it cannot land."""
+    from actions.errors import InputRefused  # noqa: PLC0415
+    from world.magic.services.moods import record_pending_mood  # noqa: PLC0415
+
+    if mood is None:
+        return
+    try:
+        record_pending_mood(actor.character_sheet, mood)
+    except InputRefused as refusal:
+        refusals.append(refusal.user_message)
 
 
 def _carry_pose_mark(

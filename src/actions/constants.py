@@ -192,6 +192,12 @@ class ActionBackend(models.TextChoices):
     WORLD_INTERACTION = "world_interaction", "World interaction"
 
 
+# The registry key of Calm, the social action that talks someone down. Its removal rows
+# (``RemoveConditionOnCheckConfig`` on the enhancement of this key) say which conditions it
+# lifts, and calming herself reads the same list (#5614).
+CALM_ACTION_KEY = "restore_sense"
+
+
 class ActionCategory(models.TextChoices):
     """Physical/social/mental arena for any action (magical or not).
 

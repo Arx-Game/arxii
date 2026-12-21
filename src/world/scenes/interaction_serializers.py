@@ -9,6 +9,7 @@ from rest_framework import serializers
 from world.checks.serializers import CheckLineSerializer, roller_personas
 from world.conditions.thumbnail_services import persona_face_url
 from world.magic.serializers_reflection import (
+    MoodFieldsMixin,
     ReachFieldsMixin,
     ReflectionFieldsMixin,
     SineatingFieldsMixin,
@@ -1328,7 +1329,9 @@ class ReplyTargetSerializer(serializers.Serializer):
         return attrs
 
 
-class PoseSubmitSerializer(ReflectionFieldsMixin, SineatingFieldsMixin, ReachFieldsMixin):
+class PoseSubmitSerializer(
+    ReflectionFieldsMixin, SineatingFieldsMixin, ReachFieldsMixin, MoodFieldsMixin
+):
     """Write serializer for submitting a POSE-mode Interaction from the web frontend.
 
     Validates persona ownership and action_link_ids integrity before the view

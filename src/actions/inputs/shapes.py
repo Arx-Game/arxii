@@ -158,6 +158,10 @@ class Shape(ABC):
     web_suffixes: ClassVar[tuple[str, ...]] = ("id",)
     # Whether the shape reads the actor's room, so an actor in none is refused.
     needs_room: ClassVar[bool] = False
+    # Whether a typed name that finds nothing is answered with the names it could have been
+    # (owner ruling 2026-12-21, #5614). Only for a short list every player may read: the line
+    # prints what ``offered`` returns. A shape opts in; the default prints nothing.
+    lists_choices: bool = False
 
     @property
     def reads(self) -> tuple[str, ...]:
@@ -1028,6 +1032,7 @@ class NamedRow(Shape):
     model: type[Any]
     scope: Callable[[ObjectDB], Any]
     name_field: str = "name"
+    lists_choices: bool = False
 
     def _names(self, row: Any) -> list[str]:
         """The row's name: ``name_field`` may walk a relation (``facet.name``)."""

@@ -62,9 +62,26 @@ def _clause_text(form: Form) -> str:
     return text
 
 
-def _option_text(form: Form) -> str:
+def _shown_options(command: type[ArxCommand], form: Form) -> tuple[str, ...]:
+    """The options the form's line prints: those no longer spelling of the same line words.
+
+    ``feel <mood> depth <depth> because <reason>`` is the longer spelling of
+    ``feel <mood> because <reason>``: the same action under the same verb, with every input the
+    shorter line places and ``depth`` as a word. The shorter line does not print
+    ``[depth=<number>]`` again. The parser still reads it.
+    """
+    worded: set[str] = set()
+    for other in command.forms:
+        if (other.action, other.verb, other.sub_verb) != (form.action, form.verb, form.sub_verb):
+            continue
+        if set(form.placed) <= set(other.placed):
+            worded.update(other.placed)
+    return tuple(name for name in form.options if name not in worded)
+
+
+def _option_text(form: Form, names: tuple[str, ...]) -> str:
     text = ""
-    for name in form.options:
+    for name in names:
         kind = form.action.inputs[name]
         value = _placeholder(form, name) if isinstance(kind, Choice) else "<number>"
         shown = f"{name}={value}"
@@ -79,14 +96,15 @@ def usage_line(command: type[ArxCommand], form: Form) -> str:
     if form.sub_verb:
         line += f" {form.sub_verb}"
     head = _head_text(form)
+    options = _option_text(form, _shown_options(command, form))
     if form.head_ends_in_text:
         # The parser reads options only before the words of a head text, so the line prints
         # them where they are read.
-        line += _option_text(form)
+        line += options
         return (f"{line} {head}" if head else line) + _clause_text(form)
     if head:
         line += f" {head}"
-    return line + _clause_text(form) + _option_text(form)
+    return line + _clause_text(form) + options
 
 
 def usage_lines(command: type[ArxCommand], forms: Sequence[Form] | None = None) -> list[str]:

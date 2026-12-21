@@ -123,6 +123,7 @@ from world.magic.models import (
     MagicProgressionMilestone,
     MireHolding,
     MishapPoolTier,
+    MoodDeclaration,
     Motif,
     MotifResonance,
     MotifResonanceAssociation,
@@ -4082,18 +4083,22 @@ class KindledStrengthTierInline(ConfigRowsInline):
 
 
 class RallyKindlingStrengthInline(StrengthByNameMixin, ConfigRowsInline):
-    """The strength a Rally kindles at per roll result (screen 8)."""
+    """The strength a roll's result kindles at: Rally and moment readers (screen 8, #5614)."""
 
     model = RallyKindlingStrength
     extra = 1
-    verbose_name_plural = "Rally kindles at"
+    verbose_name_plural = "A roll's result kindles at"
     fields = ["outcome_tier", "strength"]
-    note = "A failed Rally kindles nothing: a result with no row kindles nothing."
+    note = (
+        "Read by a Rally, by a pose that points at a roll, and by a roll at long odds. A failed "
+        "Rally kindles nothing. A pose or a long-odds roll with no row for its result kindles "
+        "at the lowest strength."
+    )
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         field = super().formfield_for_dbfield(db_field, request, **kwargs)
         if db_field.name == "outcome_tier":  # noqa: STRING_LITERAL - a model field name
-            field.label = "Rally's result"
+            field.label = "The roll's result"
         return field
 
 
@@ -4210,7 +4215,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
     """
 
     change_form_template = "admin/magic/kindlingconfig/change_form.html"
-    fields = ["harm_property", "recorded_act_days"]
+    fields = ["harm_property", "recorded_act_days", "mood_fatigue_cost"]
     autocomplete_fields = ["harm_property"]
     inlines = [
         KindledStrengthTierInline,
@@ -4539,6 +4544,18 @@ class KindlingAdmin(PlayRowAdmin):
     list_filter = ["source", "strength", "resonance"]
     list_select_related = ["character_sheet", "resonance", "encounter", "scene", "kindled_by"]
     raw_id_fields = ["character_sheet", "kindled_by", "scene", "encounter"]
+    date_hierarchy = "created_at"
+
+
+@admin.register(MoodDeclaration)
+class MoodDeclarationAdmin(PlayRowAdmin):
+    """A mood a player declared and the reason she wrote, kept after the scene (#5614)."""
+
+    list_display = ["id", "character_sheet", "mood", "depth_added", "scene", "created_at"]
+    list_filter = ["mood"]
+    list_select_related = ["character_sheet", "mood", "scene"]
+    search_fields = ["reason"]
+    raw_id_fields = ["character_sheet", "scene"]
     date_hierarchy = "created_at"
 
 

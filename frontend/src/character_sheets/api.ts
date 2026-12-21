@@ -362,9 +362,10 @@ export interface CharacterSheetVacancy {
 /**
  * Mirrors `world.character_sheets.types.IdentitySection`.
  *
- * The age axes, `worship_sincere` and `current_mood` are owner/staff only and arrive
- * null for every other viewer (the leak table) — render them only where the sheet is
- * already showing owner-gated material, and never infer "no mood" from a null.
+ * The age axes, `worship_sincere` and `mood` are owner/staff only and arrive null (the
+ * mood: empty) for every other viewer (the leak table) — render them only where the sheet
+ * is already showing owner-gated material, and never infer "no mood" from an empty list.
+ * `mood` is the word of every feeling the character carries, deepest first (#5614).
  */
 export interface CharacterSheetIdentity {
   name: string;
@@ -392,7 +393,7 @@ export interface CharacterSheetIdentity {
   path: IdNameRef | null;
   worship: IdNameRef | null;
   worship_sincere: boolean | null;
-  current_mood: IdNameRef | null;
+  mood: string[];
   vacancy: CharacterSheetVacancy | null;
 }
 

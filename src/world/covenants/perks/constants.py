@@ -217,6 +217,9 @@ class Situation(models.TextChoices):
       ``affinity`` (#5347).
     - ``PLACE_CHARGED`` - the place the holder stands in is charged with the row's affinity
       (#3771).
+    - ``ROLL_AT_LONG_ODDS`` - a roll the holder made had a chance of success at or under the
+      row's ``threshold_percent`` (#5614). Kindling only, and read as the roll lands
+      (``kindle_long_odds``), never by an evaluator, so it holds nowhere else.
     """
 
     AT_RANGE = "at_range", "At Range"
@@ -271,6 +274,7 @@ class Situation(models.TextChoices):
     TARGET_AFFINITY = "target_affinity", "The target's affinity is"
     WOUND_SOURCE_AFFINITY = "wound_source_affinity", "The wound's source affinity is"
     PLACE_CHARGED = "place_charged", "A place charged with it"
+    ROLL_AT_LONG_ODDS = "roll_at_long_odds", "A roll at long odds"
 
 
 class PerkEffectKind(models.TextChoices):
@@ -429,13 +433,21 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
     ),
     # The affinity comes from the resonance being kindled, so no row authors one (#3771).
     Situation.PLACE_CHARGED: SituationParamSpec(allowed=frozenset()),
+    # The chance of success at or under which a roll counts (#5614).
+    Situation.ROLL_AT_LONG_ODDS: SituationParamSpec(
+        allowed=frozenset({"threshold_percent"}),
+        required=frozenset({"threshold_percent"}),
+    ),
 }
 
 
 #: Situations only a kindling row can use (#3771). ``PLACE_CHARGED`` takes its affinity from
 #: the resonance being kindled, so on a vow perk, rung or added effect it never holds, and
-#: those admin forms do not offer it.
-KINDLING_ONLY_SITUATIONS: frozenset[str] = frozenset({Situation.PLACE_CHARGED})
+#: those admin forms do not offer it. ``ROLL_AT_LONG_ODDS`` (#5614) is read as a roll lands,
+#: so it holds nowhere else.
+KINDLING_ONLY_SITUATIONS: frozenset[str] = frozenset(
+    {Situation.PLACE_CHARGED, Situation.ROLL_AT_LONG_ODDS}
+)
 
 
 #: Which ``TechniqueFunction`` casts can CREATE each DB-state ``Situation`` (#2640,

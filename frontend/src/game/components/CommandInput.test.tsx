@@ -239,6 +239,8 @@ const getSineatingOptionsMock = vi.fn((): Promise<unknown[]> => Promise.resolve(
 // #5327 — the acts the character can point at; the "Reaching for" row reads them. Shaped like
 // the recorded-acts endpoint's rows.
 const getRecordedActsMock = vi.fn((): Promise<unknown[]> => Promise.resolve([]));
+// #5614 — the Feeling row's words; a character with none shows no row.
+const getMoodChoicesMock = vi.fn((): Promise<unknown[]> => Promise.resolve([]));
 vi.mock('@/magic/api', () => ({
   getResonanceCatalog: () =>
     Promise.resolve([
@@ -253,6 +255,7 @@ vi.mock('@/magic/api', () => ({
   getReflectionOptions: () => getReflectionOptionsMock(),
   getSineatingOptions: () => getSineatingOptionsMock(),
   getRecordedActs: () => getRecordedActsMock(),
+  getMoodChoices: () => getMoodChoicesMock(),
   // Read by the set-up of an attached action on someone, for its thread pull (#5381).
   getCharacterResonances: () => Promise.resolve([]),
 }));
@@ -3015,6 +3018,139 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     await openContext();
     await screen.findByTestId('reach-toggle');
     expect(screen.queryByTestId('claim-row')).toBeNull();
+  });
+});
+
+describe('the Feeling row on a pose (#5614)', () => {
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const seething = {
+    id: 41,
+    name: 'Seething',
+    fatigue_category: 'mental',
+    level_cost: 3,
+    description: '',
+    resonance_names: ['Fury'],
+    carried: 0,
+    cap: 3,
+  };
+  const SHARED_LINE = 'That cannot be done now.';
+
+  beforeEach(() => {
+    submitPoseMock.mockClear();
+    executeActionMock.mockClear();
+    dispatchMock.mockClear();
+    toastErrorMock.mockClear();
+    getSineatingOptionsMock.mockResolvedValue([]);
+    getRecordedActsMock.mockResolvedValue([]);
+    getMoodChoicesMock.mockResolvedValue([seething]);
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    queryClient.clear();
+    sessionStorage.clear();
+  });
+
+  function renderComposer(inScene = true) {
+    return render(
+      inScene ? (
+        <CommandInput
+          character="Alice"
+          characterSheetId={7}
+          composerMode={pose}
+          sceneId="5"
+          personaId={9}
+        />
+      ) : (
+        <CommandInput character="Alice" characterSheetId={7} composerMode={pose} />
+      )
+    );
+  }
+
+  // The row sits in the composer's Context, which opens on a press.
+  async function feelSeething(reason: string, depth: number) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Context' }));
+    fireEvent.click(await screen.findByTestId('feeling-toggle'));
+    fireEvent.change(await screen.findByTestId('feeling-select'), { target: { value: '41' } });
+    fireEvent.change(await screen.findByTestId('feeling-why'), { target: { value: reason } });
+    fireEvent.change(screen.getByTestId('feeling-add'), { target: { value: String(depth) } });
+  }
+
+  // The open row has text inputs of its own ("Why"), so the composer is found by its tag.
+  function composer(): HTMLElement {
+    const field = screen.getAllByRole('textbox').find((el) => el.tagName === 'TEXTAREA');
+    if (!field) throw new Error('the composer has no textarea');
+    return field;
+  }
+
+  async function poseLandsHere(): Promise<void> {
+    await waitFor(() => expect(composer()).toHaveValue(''));
+  }
+
+  function write(text: string) {
+    fireEvent.change(composer(), { target: { value: text } });
+    fireEvent.keyDown(composer(), { key: 'Enter' });
+  }
+
+  it('sends the word, the reason and the depth on a scene pose, and clears when it lands', async () => {
+    submitPoseMock.mockImplementation(() => Promise.resolve({ id: 1 }));
+    renderComposer();
+    await feelSeething('Hale lied to her again.', 2);
+    expect(await screen.findByTestId('feeling-kindles')).toHaveTextContent('Kindles Fury');
+    write('Mara goes very still.');
+
+    expect(submitPoseMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mood_id: 41,
+        mood_reason: 'Hale lied to her again.',
+        mood_depth: 2,
+      })
+    );
+    await poseLandsHere();
+    await waitFor(() =>
+      expect(screen.getByTestId('feeling-toggle')).toHaveAttribute('aria-pressed', 'false')
+    );
+    expect(toastErrorMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the line when the pose posted and the feeling did not land', async () => {
+    submitPoseMock.mockImplementation(() =>
+      Promise.resolve({ id: 1, mood_recorded: false, mood_line: SHARED_LINE })
+    );
+    renderComposer();
+    await feelSeething('Hale lied to her again.', 1);
+    write('Mara goes very still.');
+
+    await poseLandsHere();
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(SHARED_LINE));
+    await waitFor(() =>
+      expect(screen.getByTestId('feeling-toggle')).toHaveAttribute('aria-pressed', 'false')
+    );
+  });
+
+  it('sends the same fields through the pose action outside a scene and shows its line', async () => {
+    renderComposer(false);
+    await feelSeething('Hale lied to her again.', 2);
+    write('Mara goes very still.');
+
+    expect(executeActionMock).toHaveBeenCalledWith(
+      'Alice',
+      'pose',
+      expect.objectContaining({
+        mood_id: 41,
+        mood_reason: 'Hale lied to her again.',
+        mood_depth: 2,
+      })
+    );
+    act(() => {
+      emitActionResult({
+        success: true,
+        message: 'Mara goes very still.',
+        data: { mood_recorded: false, mood_line: SHARED_LINE },
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(SHARED_LINE));
+    await waitFor(() =>
+      expect(screen.getByTestId('feeling-toggle')).toHaveAttribute('aria-pressed', 'false')
+    );
   });
 });
 

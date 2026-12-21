@@ -24637,6 +24637,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedManifestChoiceList'
           description: ''
+  /api/magic/mood-choices/:
+    get:
+      operationId: magic_mood_choices_list
+      description: |-
+        The words of the pose composer's Feeling row for one character (#5614).
+
+        ``GET /api/magic/mood-choices/?character_sheet=<id>`` lists each active mood option with
+        its fatigue kind, what one level costs this character, the resonances in her aura it
+        kindles, the depth she carries and the cap. The owner reads their own characters', staff
+        anyone's, exactly as ``KindledResonanceViewSet``; another player's character is an empty
+        page. Nothing here writes: ``declare_mood`` does, through the feel command or a pose.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMoodChoiceList'
+          description: ''
   /api/magic/motif-styles/:
     get:
       operationId: magic_motif_styles_retrieve
@@ -57881,10 +57916,20 @@ components:
         condition_name:
           type: string
           readOnly: true
+        is_feeling:
+          type: boolean
+          readOnly: true
+        feeling_reason:
+          type: string
+          readOnly: true
+        can_calm:
+          type: boolean
+          readOnly: true
       required:
       - applied_at
       - awaiting_consent
       - can_break_free
+      - can_calm
       - category_name
       - color_hex
       - condition_name
@@ -57893,8 +57938,10 @@ components:
       - duration_type
       - effective_severity
       - expires_at
+      - feeling_reason
       - icon
       - id
+      - is_feeling
       - is_negative
       - is_suppressed
       - is_visible_to_others
@@ -75192,6 +75239,43 @@ components:
       - codex_entry_id
       - id
       - name
+    MoodChoice:
+      type: object
+      description: |-
+        One word of the pose composer's Feeling row (#5614): a ``MoodChoice``.
+
+        ``level_cost`` is the fatigue one level costs this character in ``fatigue_category``,
+        ``resonance_names`` the resonances in her aura the word kindles, ``carried`` the depth she
+        carries now and ``cap`` the most the word can reach. A plain word has a blank category and
+        a cost and cap of 0.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        fatigue_category:
+          type: string
+        level_cost:
+          type: integer
+        description:
+          type: string
+        resonance_names:
+          type: array
+          items:
+            type: string
+        carried:
+          type: integer
+        cap:
+          type: integer
+      required:
+      - cap
+      - carried
+      - description
+      - fatigue_category
+      - id
+      - level_cost
+      - name
+      - resonance_names
     MoodOption:
       type: object
       description: 'A mood a look can be tagged with (#4151): what the picture shows,
@@ -82155,6 +82239,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Missive'
+    PaginatedMoodChoiceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoodChoice'
     PaginatedMoodOptionList:
       type: object
       required:
