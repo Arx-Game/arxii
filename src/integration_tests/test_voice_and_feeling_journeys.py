@@ -365,6 +365,13 @@ class SensingHowDeeplySheFeels(JourneyCase):
         self.telnet(self.ysmay, f"feel Seething because {self.WHY}")
         self.assertIn("Seething: depth 3/3.", self.aura_read_by(self.wren, outcome="Failure"))
 
+    def test_a_failed_roll_reads_neither_her_aura_nor_what_she_feels(self) -> None:
+        self.feels()
+        self.sight_up(self.wren)
+        self.assertEqual(self.aura_read_by(self.wren, outcome="Failure"), "")
+        # The scene's one roll stands, so looking again reads no more.
+        self.assertEqual(self.aura_read_by(self.wren), "")
+
     def test_a_veil_hides_what_she_feels_with_the_rest_of_her_aura(self) -> None:
         self.feels()
         self.sight_up(self.wren)
