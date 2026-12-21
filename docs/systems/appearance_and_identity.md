@@ -602,7 +602,7 @@ it.
 | `LookResult` | `world/forms/models.py` | The one roll: `viewer`, `persona` (nullable) or `item_instance` (nullable; exactly one, `look_result_face_or_item`), `disguise_form`, `scene` or `day`, `success_level`. No `kind` since #5423. |
 | "Already studied" | `Room.line_cooldowns` (`world/narrative/line_cooldowns.py`) | In memory, not a table (owner ruling on PR #5508): `studied_finding_key(look_result_pk, finding_key)` waits in the viewer's room for a day, and a finished scene forgets every one in its room (`LineCooldowns.forget_kind`). So a target's notice roll and a botch's wrong answer happen once per found thing per scene. A restart forgets them: a repeat study may give the target another notice roll, and a botch may give a different wrong answer. |
 | `StudyKind` | `world/forms/constants.py` | The purposes and finding kinds: `identity`, `mood`, `threat`, `credits`, `enchantment`, `hidden_condition`. |
-| `read_look(viewer_sheet, face) -> SightRead` | `world/forms/services/study.py` | What a look the player chose shows and what her senses read: the details true sight raises, the aura (less the target's veil), scar detail, perks, and the category line of each hidden thing a sense finds (`findings`). Rolls only when there is something to read, and the target may notice only when the look read something. |
+| `read_look(viewer_sheet, face) -> SightRead` | `world/forms/services/study.py` | What a look the player chose shows and what her senses read: the details true sight raises, the aura and in it what she feels and how deeply (`_aura_reading`, #5617; less the target's veil; left out of a look at oneself, since `feel` lists it), scar detail, perks, and the category line of each hidden thing a sense finds (`findings`). Rolls only when there is something to read, and the target may notice only when the look read something. |
 | `study_person(viewer_sheet, target_sheet, *, purpose, guess, discreet, tell)` | same | A general study (blank purpose) lists the lines found, numbered; a handle, a number or a worn piece's name studies one finding, answered by its sight text alone (its name when it has none); `identity`, `mood` and `threat` ask a named question. |
 | Threat (`_study_threat`) | same | How dangerous a person is next to the viewer, on anyone present (owner ruling on PR #5508). On an opponent the viewer fights it is `consider_opponent`'s reading. Anywhere else it reads the look's one roll through consider's own bands (`world.combat.consider.read_band`): the level gap between the two characters, and a failed roll reports a confidently wrong band, seeded by the stored roll so it reads the same each time. "{name} is {band}." names the face shown; fine bands need an assessing covenant role and a face the viewer is cleared to see under (`sees_real_face`), and a mask she has not seen through reads in the coarse bands. Benign: never noticed. |
 | `study_after_cast(participant, action)` | same | Round resolution calls it right after a caster's main action (`pc_action.resolve_pc_action`): a study made with a sight in a fight ("Cast {sight}") is held in the room's memory (`Room.studies_after_cast`, `world/forms/studies_after_cast.py`) and read in the round that resolves its cast, so cast and study are one round in or out of a fight. A restart before the round resolves forgets the study; the cast still goes off. |
@@ -623,8 +623,10 @@ behaviour-altering hold aware of it (`is_aware`); the studier reads "You tell {n
 see." and the bearer gets no line. No study puts a line in the room.
 
 **Mood.** A mood study needs the Empathy specialization, and reads on the one roll raised by
-`sight_levels` of the Empathy value. The "Sense Mood" check type is no longer read. With no
-mood set it reads "You sense nothing special.".
+`sight_levels` of the Empathy value. The "Sense Mood" check type is no longer read. It reads every
+word she feels and the depth of each feeling that has one, never her reason (`sensed_feeling_lines`,
+`world/magic/services/moods.py`, which a look with aura sight shows too, #5617). With no mood set it
+reads "You sense nothing special.".
 
 **Credits.** An item's credits ("Made by X for Y. Designed by Z.") are shown only to the people
 they name, and staff (`world.items.services.crafted_display.is_credited`); anyone else reads

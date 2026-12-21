@@ -32,6 +32,7 @@ export interface CharacterLook {
   wearing: string;
   markings: LookOddity[];
   extras: string[];
+  /** What aura sight reads, one line each: the affinities, then what they feel and how deeply. */
   aura: string;
   scars: { eye_line: string; sight_line: string }[];
   perks: { name: string; line: string }[];

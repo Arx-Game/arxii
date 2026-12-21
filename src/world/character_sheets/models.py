@@ -131,9 +131,9 @@ class MoodOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     Mood is INTERNAL and silent by design (ratified amendment 2026-08-15, superseding
     the issue's original outward-facing "Demeanor" draft): setting one never echoes to
-    the room and is never rendered into look/appearance text. Others learn a character's
-    mood only through the earned ``sense_mood`` action (Empathy specialization gate +
-    ``perform_check``), never ambiently.
+    the room and is never rendered into an ordinary look. Others learn a character's mood
+    only by earning it on the scene's one look roll (#5423): a study for mood, which needs
+    the Empathy specialization, or a look with aura sight up that beats her aura veil (#5617).
 
     Content-authored (see ``core_management/content_export.py``'s ``CONTENT_MODELS`` —
     registered as ``character_sheets.moodoption``) — the option list ships EMPTY in code;

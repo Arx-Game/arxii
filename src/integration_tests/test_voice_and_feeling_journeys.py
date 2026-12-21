@@ -1,6 +1,7 @@
 """Journeys through feeling, speaking out of character and speaking a tongue (#3657, tranche 23).
 
-Ysmay declares a mood nobody sees and Wren reads it with an earned empathy; Ysmay
+Ysmay declares a mood nobody sees and Wren reads it with an earned empathy or with aura
+sight; Ysmay
 steps out of character with ``ooc``; Ysmay speaks a tongue Hobb has and Bram has
 not. Each journey types what a player types through the command handler (or sends
 the web's own dispatch) and asserts what each of them was told and what the rows
@@ -9,6 +10,13 @@ hold.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
+from evennia.objects.models import ObjectDB
+from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
+
+from actions.constants import ActionCategory
 from actions.definitions.communication import OOC_EMPTY
 from actions.errors import TARGET_INVALID_MESSAGE
 from evennia_extensions.factories import CharacterFactory
@@ -17,15 +25,25 @@ from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory, MoodOptionFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
-from world.checks.test_helpers import force_check_outcome
-from world.conditions.constants import DurationType
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.conditions.constants import (
+    SIGHT_CAPABILITY_NAMES,
+    DurationType,
+    SightCapability,
+    StackBehavior,
+)
 from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
     ConditionInstanceFactory,
     ConditionModifierEffectFactory,
     ConditionTemplateFactory,
     UnconsciousConditionFactory,
 )
-from world.conditions.services import expire_scene_scoped_conditions
+from world.conditions.models import CapabilityType, ConditionTemplate
+from world.conditions.services import apply_condition, expire_scene_scoped_conditions
+from world.forms.models import LookResult
+from world.magic.factories import CharacterAuraFactory, KindlingConfigFactory
 from world.magic.services.moods import mood_words
 from world.mechanics.models import ModifierTarget
 from world.progression.factories import DevelopmentPointsFactory
@@ -51,6 +69,7 @@ from world.species.factories import (
 )
 from world.species.language_progression import get_language_training_config
 from world.species.models import LanguageTrainingConfig
+from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait, TraitCategory, TraitType
 
 NO_SUCH_MOOD = "'{}' not found."
@@ -229,6 +248,159 @@ class FeelingAndSensing(JourneyCase):
             ).detail.message,
             "You lack the empathy to read others.",
         )
+
+
+class SensingHowDeeplySheFeels(JourneyCase):
+    """What another character reads of a feeling and its depth (#5617).
+
+    Ysmay is seething to a depth of 2 out of 3, with a reason, and weary, with none. Wren can
+    put aura sight up and Hobb has Empathy. All three stand in The Lantern while a scene runs.
+    Built once; each test changes one piece, and the class holds only primary keys.
+    """
+
+    WHY = "He struck her in front of the whole room."
+    SPLIT = "Primal (most), Abyssal (a fifth)."
+    FELT = "You sense that Ysmay feels seething and weary."
+    DEPTH = "Seething: depth 2/3."
+
+    ysmay_pk: int
+    wren_pk: int
+    hobb_pk: int
+    sight_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        CheckSystemSetupFactory.create()
+        ensure_level_ladder()
+        for name in SIGHT_CAPABILITY_NAMES:
+            CapabilityTypeFactory(name=name, innate_level_tenths=0)
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
+        KindlingConfigFactory(mood_fatigue_cost=1)
+        MoodOptionFactory(
+            name="Seething",
+            sort_order=1,
+            condition=ConditionTemplateFactory(
+                name="<seething>",
+                default_duration_type=DurationType.SCENE,
+                max_stacks=3,
+                stack_behavior=StackBehavior.INTENSITY,
+                is_visible_to_others=False,
+            ),
+            fatigue_category=ActionCategory.MENTAL,
+        )
+        MoodOptionFactory(name="Weary", sort_order=2)
+        sight = ConditionTemplateFactory(
+            name="<aura sight>", default_duration_type=DurationType.SCENE, sight_reads_aura=True
+        )
+
+        room = cls.make_room("The Lantern")
+        SceneFactory(room=room, name="Supper at the Lantern")
+        ysmay = cls.make_player("Ysmay", room=room)
+        wren = cls.make_player("Wren", room=room)
+        hobb = cls.make_player("Hobb", room=room)
+        CharacterAuraFactory(
+            character=ysmay.sheet_data,
+            celestial=Decimal(0),
+            primal=Decimal("75.00"),
+            abyssal=Decimal("25.00"),
+        )
+        CharacterSpecializationValueFactory(
+            character=hobb.sheet_data,
+            specialization=SpecializationFactory(name="Empathy"),
+            value=10,
+        )
+        cls.ysmay_pk, cls.wren_pk, cls.hobb_pk = ysmay.pk, wren.pk, hobb.pk
+        cls.sight_pk = sight.pk
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        invalidate_active_scene_cache(self.ysmay.location)
+        self.success = CheckOutcome.objects.get(name="Success")
+
+    @property
+    def ysmay(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.ysmay_pk)
+
+    @property
+    def wren(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.wren_pk)
+
+    @property
+    def hobb(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.hobb_pk)
+
+    def feels(self) -> None:
+        self.telnet(self.ysmay, f"feel Seething depth 2 because {self.WHY}")
+        self.telnet(self.ysmay, "feel Weary")
+
+    def sight_up(self, character: ObjectDB) -> None:
+        apply_condition(character, ConditionTemplate.objects.get(pk=self.sight_pk))
+
+    def told(self, character: ObjectDB, line: str) -> str:
+        with force_every_check_outcome(self.success):
+            return strip_ansi(self.telnet(character, line))
+
+    def aura_read_by(self, viewer: ObjectDB) -> str:
+        """The Aura part of a web look at Ysmay."""
+        persona = self.ysmay.sheet_data.primary_persona
+        with force_every_check_outcome(self.success):
+            seen = self.web(viewer, "look", target_persona_id=persona.pk).detail
+        self.assertTrue(seen.success, seen.message)
+        self.assertNotIn(self.WHY, str(seen))
+        return seen.data["character_look"]["aura"]
+
+    def test_a_look_with_aura_sight_reads_what_she_feels_and_how_deeply(self) -> None:
+        self.feels()
+        self.assertEqual(self.aura_read_by(self.wren), "")
+
+        self.sight_up(self.wren)
+        whole = f"{self.SPLIT}\n{self.FELT}\n{self.DEPTH}"
+        self.assertEqual(self.aura_read_by(self.wren), whole)
+        told = self.told(self.wren, "look Ysmay")
+        self.assertIn(whole, told)
+        self.assertNotIn(self.WHY, told)
+
+        # What she feels since reads on the same roll.
+        self.telnet(self.ysmay, f"feel Seething because {self.WHY}")
+        self.assertIn("Seething: depth 3/3.", self.aura_read_by(self.wren))
+        self.assertEqual(LookResult.objects.filter(viewer_id=self.wren_pk).count(), 1)
+
+    def test_an_aura_with_no_feeling_in_it_reads_as_it_did(self) -> None:
+        self.sight_up(self.wren)
+        self.assertEqual(self.aura_read_by(self.wren), self.SPLIT)
+
+    def test_a_veil_hides_what_she_feels_with_the_rest_of_her_aura(self) -> None:
+        self.feels()
+        veil = ConditionTemplateFactory(name="<veil>", is_visible_to_others=False)
+        ConditionCapabilityEffectFactory(
+            condition=veil,
+            capability=CapabilityType.objects.get(name=SightCapability.AURA_VEIL),
+            level_tenths=50,
+        )
+        apply_condition(self.ysmay, veil)
+        self.sight_up(self.wren)
+        self.assertEqual(self.aura_read_by(self.wren), "")
+        self.assertNotIn("seething", self.told(self.wren, "look Ysmay").lower())
+
+    def test_her_own_look_leaves_out_what_feel_already_lists(self) -> None:
+        self.feels()
+        self.sight_up(self.ysmay)
+        self.assertEqual(self.aura_read_by(self.ysmay), self.SPLIT)
+        self.assertIn(f"{self.DEPTH} {self.WHY}", self.told(self.ysmay, "feel"))
+
+    def test_empathy_reads_the_depth_and_never_the_reason(self) -> None:
+        self.feels()
+        self.watch(self.ysmay)
+        whole = f"{self.FELT}\n{self.DEPTH}"
+        told = self.told(self.hobb, "sense Ysmay")
+        self.assertIn(whole, told)
+        self.assertNotIn(self.WHY, told)
+        persona = self.ysmay.sheet_data.primary_persona
+        studied = self.web(self.hobb, "study", target_persona_id=persona.pk, purpose="mood")
+        self.assertEqual(studied.detail.message, whole)
+        self.assertNotTold(self.ysmay, "Hobb")
 
 
 class SpeakingOutOfCharacter(JourneyCase):
