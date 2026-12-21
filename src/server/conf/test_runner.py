@@ -27,6 +27,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from types import SimpleNamespace
 import unittest
 
 from django.test.runner import ParallelTestSuite, RemoteTestRunner
@@ -65,6 +66,22 @@ def _arx_init_worker(*args, **kwargs) -> None:
         evennia._init()
     _install_dbholder_deepcopy_shim()
     _install_test_memory_ceiling()
+    _skip_gc_in_idmapper_flush()
+
+
+def _skip_gc_in_idmapper_flush() -> None:
+    """Make Evennia's ``flush_cache`` clear the identity map without ``gc.collect()``.
+
+    ``flush_cache`` ends in a full collection of a heap holding every model and
+    typeclass. Tests call it between scenarios and between Hypothesis examples,
+    and in the wound-share properties that collection was 78% of the run time.
+    No test needs it: clearing the map is what isolates them, and Python still
+    collects cycles on its own schedule. Test-run only; the installed package
+    is not edited.
+    """
+    from evennia.utils.idmapper import models as idmapper_models
+
+    idmapper_models.gc = SimpleNamespace(collect=lambda *_args: 0)
 
 
 def _install_test_memory_ceiling() -> None:
@@ -175,33 +192,12 @@ class TimedEvenniaTestRunner(EvenniaTestSuiteRunner):
         super().__init__(*args, **kwargs)
         self.test_timings = []
 
-    def setup_databases(self, **kwargs):
-        """Create test databases without Evennia's per-app ``gc.collect()`` storm.
-
-        Evennia connects ``idmapper.flush_cache`` (which ends in a full
-        ``gc.collect()``) to ``post_migrate``, and Django emits that signal
-        once per installed app during test-DB creation — 90+ apps here, at
-        ~0.4s per collect, so the signal handler alone adds ~30s to every
-        test invocation. A brand-new test DB has no stale idmapper state to
-        flush per-app, so disconnect the handler for the duration and run a
-        single flush at the end to preserve the post-migrate semantics.
-        """
-        from django.db.models.signals import post_migrate
-        from evennia.utils.idmapper.models import flush_cache
-
-        was_connected = post_migrate.disconnect(flush_cache)
-        try:
-            return super().setup_databases(**kwargs)
-        finally:
-            if was_connected:
-                post_migrate.connect(flush_cache)
-            flush_cache()
-
     def setup_test_environment(self, **kwargs):
         """Set up test environment with timing notification + the DbHolder shim (#1825)."""
         super().setup_test_environment(**kwargs)
         _install_dbholder_deepcopy_shim()
         _install_test_memory_ceiling()
+        _skip_gc_in_idmapper_flush()
         if os.environ.get("ARX_TEST_TIMING") and self.verbosity >= 2:
             print("Running tests with timing information...")
             sys.stdout.flush()
