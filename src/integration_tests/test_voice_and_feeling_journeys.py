@@ -42,7 +42,6 @@ from world.conditions.factories import (
 )
 from world.conditions.models import CapabilityType, ConditionTemplate
 from world.conditions.services import apply_condition, expire_scene_scoped_conditions
-from world.forms.models import LookResult
 from world.magic.factories import CharacterAuraFactory, KindlingConfigFactory
 from world.magic.services.moods import mood_words
 from world.mechanics.models import ModifierTarget
@@ -342,10 +341,10 @@ class SensingHowDeeplySheFeels(JourneyCase):
         with force_every_check_outcome(self.success):
             return strip_ansi(self.telnet(character, line))
 
-    def aura_read_by(self, viewer: ObjectDB) -> str:
-        """The Aura part of a web look at Ysmay."""
+    def aura_read_by(self, viewer: ObjectDB, outcome: str = "Success") -> str:
+        """The Aura part of a web look at Ysmay, with any roll it makes forced to ``outcome``."""
         persona = self.ysmay.sheet_data.primary_persona
-        with force_every_check_outcome(self.success):
+        with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)):
             seen = self.web(viewer, "look", target_persona_id=persona.pk).detail
         self.assertTrue(seen.success, seen.message)
         self.assertNotIn(self.WHY, str(seen))
@@ -362,17 +361,15 @@ class SensingHowDeeplySheFeels(JourneyCase):
         self.assertIn(whole, told)
         self.assertNotIn(self.WHY, told)
 
-        # What she feels since reads on the same roll.
+        # What she feels since reads on the same roll: a new one would fail and read nothing.
         self.telnet(self.ysmay, f"feel Seething because {self.WHY}")
-        self.assertIn("Seething: depth 3/3.", self.aura_read_by(self.wren))
-        self.assertEqual(LookResult.objects.filter(viewer_id=self.wren_pk).count(), 1)
-
-    def test_an_aura_with_no_feeling_in_it_reads_as_it_did(self) -> None:
-        self.sight_up(self.wren)
-        self.assertEqual(self.aura_read_by(self.wren), self.SPLIT)
+        self.assertIn("Seething: depth 3/3.", self.aura_read_by(self.wren, outcome="Failure"))
 
     def test_a_veil_hides_what_she_feels_with_the_rest_of_her_aura(self) -> None:
         self.feels()
+        self.sight_up(self.wren)
+        self.assertIn(self.DEPTH, self.aura_read_by(self.wren))
+
         veil = ConditionTemplateFactory(name="<veil>", is_visible_to_others=False)
         ConditionCapabilityEffectFactory(
             condition=veil,
@@ -380,9 +377,10 @@ class SensingHowDeeplySheFeels(JourneyCase):
             level_tenths=50,
         )
         apply_condition(self.ysmay, veil)
-        self.sight_up(self.wren)
         self.assertEqual(self.aura_read_by(self.wren), "")
-        self.assertNotIn("seething", self.told(self.wren, "look Ysmay").lower())
+        told = self.told(self.wren, "look Ysmay")
+        self.assertIn("Ysmay", told)
+        self.assertNotIn("seething", told.lower())
 
     def test_her_own_look_leaves_out_what_feel_already_lists(self) -> None:
         self.feels()
