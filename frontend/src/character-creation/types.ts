@@ -443,7 +443,7 @@ export interface FormTraitOption {
 /** One of a color's five shades. A blank `shade` is the color as it is. */
 export interface ShadeSwatch {
   shade: string;
-  /** The shade's name on its button: "Pale", "As chosen". */
+  /** The shade's name on its button: "Pale", "Neutral (unshaded)". */
   label: string;
   color_hex: string;
 }
@@ -514,7 +514,7 @@ export interface FormTrait {
   trait_type: 'color' | 'style' | 'feature';
   /** Drawn as an eye, with a pupil (#5611). */
   eye?: boolean;
-  /** The example the "Describe it" box shows while it is empty. */
+  /** The gray text the description box of an Uncanny color shows while it is empty. */
   describe_hint?: string;
   /** The most characters a color's description takes. */
   describe_max_length?: number;

@@ -336,6 +336,9 @@ export interface DraftColoringWrite {
   second?: ColorWrite | null;
 }
 
+/** What the page prints when a coloring's save fails with no refusal from the server. */
+export const SAVE_FAILED = 'Error: Save failed on color, please try again.';
+
 /**
  * Save a feature's coloring. The server names each color and answers with the words;
  * it refuses a color the character may not have, and the error then carries its words.
@@ -349,7 +352,7 @@ export async function saveDraftColoring(data: DraftColoringWrite): Promise<Draft
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
     const refused = (body as { color?: string[] } | null)?.color?.[0];
-    throw new Error(refused ?? 'That color did not save.');
+    throw new Error(refused ?? SAVE_FAILED);
   }
   return res.json();
 }

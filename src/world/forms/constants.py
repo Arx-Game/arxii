@@ -58,9 +58,9 @@ class ColorPattern(models.TextChoices):
     TIPS = "tips", "Tips"
     ROOTS = "roots", "Roots"
     TWO_TONE = "two_tone", "Two-tone"
-    EACH_EYE = "each_eye", "Each eye its own color"
-    RING = "ring", "A ring around the pupil"
-    FLECKS = "flecks", "Flecks"
+    EACH_EYE = "each_eye", "Heterochromatic Irises"
+    RING = "ring", "Colored Pupil Rings"
+    FLECKS = "flecks", "Colored Flecks"
 
 
 # The patterns each feature offers (#5611), by ``FormTrait.name``, and the name of the
@@ -69,7 +69,7 @@ class ColorPattern(models.TextChoices):
 # above each row of swatches. Skin tone has no pattern: freckles and the like are markings.
 COLOR_PATTERNS_BY_TRAIT: dict[str, tuple[str, tuple[tuple[ColorPattern, str, str], ...]]] = {
     "hair_color": (
-        "One color",
+        "Single Colored",
         (
             (ColorPattern.STREAKS, "Hair", "Streaks"),
             (ColorPattern.TIPS, "Hair", "Tips"),
@@ -78,7 +78,7 @@ COLOR_PATTERNS_BY_TRAIT: dict[str, tuple[str, tuple[tuple[ColorPattern, str, str
         ),
     ),
     "eye_color": (
-        "Both eyes alike",
+        "Standard Eyes",
         (
             (ColorPattern.EACH_EYE, "Left eye", "Right eye"),
             (ColorPattern.RING, "Eye", "Ring"),
@@ -91,14 +91,15 @@ COLOR_PATTERNS_BY_TRAIT: dict[str, tuple[str, tuple[tuple[ColorPattern, str, str
 # ``FormTrait.name``.
 EYE_TRAIT_NAMES: frozenset[str] = frozenset({"eye_color"})
 
-# The example the "Describe it" box shows while it is empty (#5611), by
+# The gray text the description box of an Uncanny color shows while it is empty
+# (#5611, owner wording 2026-12-21), by
 # ``FormTrait.name``, and the one any other color feature shows.
 COLOR_DESCRIBE_HINTS: dict[str, str] = {
-    "hair_color": "In a few words: sea-glass, storm cloud",
-    "eye_color": "In a few words: molten gold, frost",
-    "skin_tone": "In a few words: moonlit, ashen",
+    "hair_color": "Hair color:",
+    "eye_color": "Eye Color:",
+    "skin_tone": "Skin Tone:",
 }
-COLOR_DESCRIBE_HINT_DEFAULT = "In a few words"
+COLOR_DESCRIBE_HINT_DEFAULT = "Coloring:"
 
 # The longest description a player may give one color ("sea-glass").
 COLOR_DESCRIPTION_MAX_LENGTH = 60
@@ -107,7 +108,8 @@ COLOR_DESCRIPTION_MAX_LENGTH = 60
 HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
 
 # The name of a color's own shade among its five, on the Customize panel's buttons.
-COLOR_AS_CHOSEN_LABEL = "As chosen"
+# Pressing it prints the color with no shade word: "Auburn".
+COLOR_UNSHADED_LABEL = "Neutral (unshaded)"
 
 
 class ColorBand(models.TextChoices):

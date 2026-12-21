@@ -1637,7 +1637,7 @@ class FormOptionsView(APIView):
             "trait_type": trait.trait_type,
             # Drawn as an eye, with a pupil.
             "eye": trait.name in EYE_TRAIT_NAMES,
-            # The example the "Describe it" box shows while it is empty.
+            # The gray text the description box shows while it is empty.
             "describe_hint": COLOR_DESCRIBE_HINTS.get(trait.name, COLOR_DESCRIBE_HINT_DEFAULT),
             "describe_max_length": COLOR_DESCRIPTION_MAX_LENGTH,
             "plain_pattern": plain,

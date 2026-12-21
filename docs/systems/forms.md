@@ -686,20 +686,23 @@ database). A listed color has five shades: pale, light, as listed, deep, dark
   color, with the shade word for how it differs (`near_shade`). The nearest allowed
   color wins.
 - Close only to listed colors the character is not allowed, it is refused
-  (`ColorNotAllowedError`, "Your character cannot have that color."): it is another
+  (`ColorNotAllowedError`, "Invalid color for current heritage."): it is another
   line's color.
 - Close to no listed color, it is stored on the trait's `unnatural_option` when the
   character is allowed that option, and refused otherwise. Such a color is named by one
-  of sixteen **color bands** (`ColorBand`: Red, Orange, Gold, Yellow, Green, Teal, Blue,
-  Indigo, Violet, Magenta, Pink, Brown, Black, Gray, Silver, White; `band_of`), so the
+  of sixteen **color bands** (`ColorBand`: Black, Gray, White, Red, Auburn, Pink, Brown,
+  Copper, Blonde, Hazel, Amber, Green, Teal, Blue, Violet, Magenta; `band_of`), so the
   name always matches the color, and it alone keeps a player's description.
 
 The shade word is stored on the row, never worked out again from the color, so a
 reworded band or a retuned listed color changes no character's words.
 
-**Patterns.** `ColorPattern` has Streaks, Tips, Roots and Two-tone for hair, and Each eye
-its own color, A ring around the pupil and Flecks for eyes; `COLOR_PATTERNS_BY_TRAIT` maps
-them by `FormTrait.name` (`hair_color`, `eye_color`) with the place each color takes.
+**Patterns.** `ColorPattern` has Streaks, Tips, Roots and Two-tone for hair, and
+Heterochromatic Irises (an eye of each color), Colored Pupil Rings and Colored Flecks for
+eyes; `COLOR_PATTERNS_BY_TRAIT` maps them by `FormTrait.name` (`hair_color`, `eye_color`)
+with the place each color takes and the name of the choice that is no pattern ("Single
+Colored", "Standard Eyes"). The wording a player reads in the Customize panel is the
+owner's (2026-12-21).
 Skin tone has none: freckles and the like are markings. A pattern is offered only to a
 character allowed the trait's composite option (`offered_patterns`). Each color of a
 pattern is a single color: a listed one, or an Uncanny one with its exact color, never

@@ -419,8 +419,9 @@ place its base and second color take. The draft API carries `colorings`.
 `coloring.reconcile_colorings(draft)` runs on every draft save beside the cleanup of
 colors the draft is no longer allowed: it clears a shade worked out for another pick, a
 second color or pattern the draft may no longer have, and a row whose feature has no
-pick. The Appearance validator (`coloring.coloring_errors`) names a second color or
-pattern the draft may not have, and asks for the feature again ("Pick a hair color")
+pick. The Appearance validator (`coloring.coloring_errors`) says when the draft
+holds a second color or pattern it may not have (one line, `SECOND_COLOR_GONE_LINE`, which
+names no feature), and asks for the feature again ("Pick hair color:")
 when the pick is the Uncanny option with no exact color: that option stands for no color,
 so the page draws no swatch for it and reaches it only through the color wheel. At finalize `coloring.trait_colorings(draft)` turns the rows into
 `forms.types.TraitColoring` and `sheet_writers.set_true_form_values` writes them as the

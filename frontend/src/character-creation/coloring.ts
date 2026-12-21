@@ -11,8 +11,12 @@ export const WHEEL_SWATCH = -1;
 /** A color goes into a style and into the color input, so the page checks it too. */
 export const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** The name of the swatch that shows a color off the wheel: "Teal (exact shade)". */
-export const wheelSwatchLabel = (color: ShownColor) => `${color.name} (exact shade)`;
+/**
+ * The name of the swatch that shows a color off the wheel: "Teal". A wheel color close
+ * to a listed color carries that color's name, so the row then holds two swatches of one
+ * name (owner wording 2026-12-21).
+ */
+export const wheelSwatchLabel = (color: ShownColor) => color.name;
 
 /** A stored color as a save sends it back, unchanged. */
 export function colorWrite(color: ShownColor): ColorWrite {

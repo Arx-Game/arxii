@@ -28,7 +28,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
-import { saveDraftColoring } from './api';
+import { SAVE_FAILED, saveDraftColoring } from './api';
 import type { DraftColoringWrite } from './api';
 import { DRAFT_UPDATE_MUTATION_KEY, characterCreationKeys } from './queries';
 import type { CharacterDraft, DraftColoring } from './types';
@@ -83,7 +83,7 @@ async function send(queryClient: QueryClient, write: DraftColoringWrite): Promis
   } catch (error) {
     return {
       row: null,
-      refusal: error instanceof Error ? error.message : 'That color did not save.',
+      refusal: error instanceof Error ? error.message : SAVE_FAILED,
     };
   }
 }

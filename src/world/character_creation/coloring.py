@@ -19,8 +19,8 @@ from django.db import transaction
 from world.character_creation.models import CharacterDraft, DraftColoring
 from world.forms.colors import SHADE_ORDER, band_of, coloring_words, is_hex, shade_of
 from world.forms.constants import (
-    COLOR_AS_CHOSEN_LABEL,
     COLOR_DESCRIPTION_MAX_LENGTH,
+    COLOR_UNSHADED_LABEL,
     ColorShade,
 )
 from world.forms.models import TraitType
@@ -93,7 +93,7 @@ def shade_swatches(color_hex: str) -> list[ShadeSwatch]:
     return [
         ShadeSwatch(
             shade=shade,
-            label=str(ColorShade(shade).label).capitalize() if shade else COLOR_AS_CHOSEN_LABEL,
+            label=str(ColorShade(shade).label).capitalize() if shade else COLOR_UNSHADED_LABEL,
             color_hex=shade_of(color_hex, shade),
         )
         for shade in SHADE_ORDER
@@ -307,10 +307,13 @@ def reconcile_colorings(draft: CharacterDraft) -> None:
             row.save()
 
 
+# The to-do line of a draft whose second color its species or parents no longer give.
+SECOND_COLOR_GONE_LINE = "Invalid color: Heritage may have changed to remove that color choice."
+
+
 def _pick_line(feature: str) -> str:
-    """The to-do line that asks for a feature: "Pick a hair color", "Pick an eye color"."""
-    article = "an" if feature[:1] in "aeiou" else "a"  # noqa: STRING_LITERAL - the vowels
-    return f"Pick {article} {feature}"
+    """The to-do line that asks for a feature: "Pick hair color:", "Pick eye color:"."""
+    return f"Pick {feature}:"
 
 
 def coloring_errors(
@@ -336,12 +339,9 @@ def coloring_errors(
         and picks.get(name) == trait.unnatural_option_id
         and trait.pk not in colored
     ]
-    errors.extend(
-        f"{row.trait.display_name} has a second color that is not available to "
-        "your species or lineage"
-        for row in rows
-        if row.pattern and not _mix_allowed(row, legal.get(row.trait_id, set()))
-    )
+    # One line however many features lost a second color: the line names no feature.
+    if any(row.pattern and not _mix_allowed(row, legal.get(row.trait_id, set())) for row in rows):
+        errors.append(SECOND_COLOR_GONE_LINE)
     return errors
 
 

@@ -230,7 +230,7 @@ character-creation/
     │   │                    #   feature draws its mix (`@/components/ColoringSwatch`),
     │   │                    #   and an uncanny color carries a dashed "Uncanny" tag
     │   ├── ColorCustomize.tsx # The Customize panel of a color (#5611): five shades and
-    │   │                    #   the color wheel, a "Describe it" box for an uncanny
+    │   │                    #   the color wheel, a description box for an uncanny
     │   │                    #   color, the Pattern dropdown and the second color's own
     │   │                    #   swatches, shades and wheel. It does no color work: each
     │   │                    #   control sends the feature's whole coloring through

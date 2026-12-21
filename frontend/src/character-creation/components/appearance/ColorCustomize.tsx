@@ -97,13 +97,13 @@ function ColorControls({
               />
             );
           })}
-          <label className={onWheel ? 'color-wheel on' : 'color-wheel'} title="Any color">
+          <label className={onWheel ? 'color-wheel on' : 'color-wheel'} title="Color">
             {/* The input shows the color asked for, then the stored one: a refused color
                 does not stay on it. A color input cannot say it is pressed, so its name
                 says when the color came off it. */}
             <input
               type="color"
-              aria-label={`${name}: any color${onWheel ? ', chosen' : ''}`}
+              aria-label={`${name}: Color`}
               value={HEX.test(shown) ? shown : '#888888'}
               onChange={(e) => onChange({ color_hex: e.target.value, description })}
             />
@@ -113,11 +113,11 @@ function ColorControls({
       {color?.uncanny && (
         <label className="color-describe">
           <span className="color-lab">
-            <HelpWord>Describe it</HelpWord>
+            <HelpWord>Enter Uncanny color description</HelpWord>
           </span>
           <input
             type="text"
-            aria-label={`${name}: describe it`}
+            aria-label={`${name}: Enter Uncanny color description`}
             maxLength={describeMax}
             value={description}
             placeholder={describeHint}
@@ -199,7 +199,7 @@ export function ColorCustomize({
       {patterns.length > 0 && (
         <label className="color-pattern">
           <span className="color-lab">
-            <HelpWord>Pattern</HelpWord>
+            <HelpWord>Pattern:</HelpWord>
           </span>
           <select
             aria-label={`${trait.display_name}: pattern`}

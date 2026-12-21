@@ -337,7 +337,7 @@ class WheelColorsFollowTheAllowedColors(JourneyCase):
         for color in (NEAR_GREEN, TEAL):
             refused = self._set(trait=rows["hair"].id, base={"color_hex": color})
             self.assertEqual(refused.status_code, 400, refused.data)
-            self.assertEqual(refused.data["color"], ["Your character cannot have that color."])
+            self.assertEqual(refused.data["color"], ["Invalid color for current heritage."])
         # The same green as a listed option is refused as well.
         listed = self._set(trait=rows["hair"].id, base={"option": rows["hair_green"].id})
         self.assertEqual(listed.status_code, 400, listed.data)
@@ -357,13 +357,13 @@ class WheelColorsFollowTheAllowedColors(JourneyCase):
         )
         self.assertEqual(bare.status_code, 200, bare.content)
         asked = [line for lines in bare.json()["stage_errors"].values() for line in lines]
-        self.assertIn("Pick a hair color", asked)
+        self.assertIn("Pick hair color:", asked)
 
         teal = self._set(trait=rows["hair"].id, base={"color_hex": TEAL})
         self.assertEqual(teal.status_code, 201, teal.data)
         self.assertEqual(teal.data["words"], "Teal")
         asked = [line for lines in self._saved()["stage_errors"].values() for line in lines]
-        self.assertNotIn("Pick a hair color", asked)
+        self.assertNotIn("Pick hair color:", asked)
         self.assertTrue(teal.data["base_color"]["uncanny"])
 
         described = self._set(
@@ -426,7 +426,7 @@ class WheelColorsFollowTheAllowedColors(JourneyCase):
         ):
             mixed = self._set(trait=rows["hair"].id, base=base, pattern="streaks", second=second)
             self.assertEqual(mixed.status_code, 400, mixed.data)
-            self.assertEqual(mixed.data, {"color": ["Your character cannot have that color."]})
+            self.assertEqual(mixed.data, {"color": ["Invalid color for current heritage."]})
         kept = self.client.get(self.url).json()["colorings"]
         self.assertEqual([row["words"] for row in kept], ["Blonde over blonde"])
 

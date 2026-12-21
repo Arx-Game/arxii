@@ -50,7 +50,7 @@ class ColorNotAllowedError(ValueError):
     a second color on a feature that takes one color. Carries a fixed ``user_message``.
     """
 
-    user_message = "Your character cannot have that color."
+    user_message = "Invalid color for current heritage."
 
 
 def listed_colors(trait: FormTrait) -> list[FormTraitOption]:

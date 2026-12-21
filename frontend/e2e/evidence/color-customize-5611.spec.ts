@@ -23,7 +23,7 @@ import { test, expect, type Locator, type Page, type TestInfo } from '@playwrigh
 
 const PASSWORD = 'TestPass123!';
 const ACCOUNT = 'e2e_test_account';
-const REFUSAL = 'Your character cannot have that color.';
+const REFUSAL = 'Invalid color for current heritage.';
 
 interface Seed {
   draft_id: number;
@@ -108,12 +108,12 @@ test('a player sets a shade, streaks, an eye each, and a refused color stays out
   await shot(info, '04-streaks.png', features);
 
   // A teal off the wheel: this character has no parent with such a color.
-  await hair.getByLabel('Hair: any color').fill('#3f9c8c');
+  await hair.getByLabel('Hair: Color', { exact: true }).fill('#3f9c8c');
   await expect(hair.getByRole('alert')).toHaveText(REFUSAL);
   await expect(words(hair)).toHaveText('Auburn, deep, with light blonde streaks');
   await shot(info, '05-refused.png', features);
   // And a color close to another line's listed color.
-  await hair.getByLabel('Hair: any color').fill('#3358a8');
+  await hair.getByLabel('Hair: Color', { exact: true }).fill('#3358a8');
   await expect(hair.getByRole('alert')).toHaveText(REFUSAL);
   // The API refuses the same two, whatever the page does.
   const token =
@@ -128,7 +128,7 @@ test('a player sets a shade, streaks, an eye each, and a refused color stays out
   }
 
   // A color off the wheel that lands near Auburn is named Auburn, by where it falls.
-  await hair.getByLabel('Hair: any color').fill('#8a4433');
+  await hair.getByLabel('Hair: Color', { exact: true }).fill('#8a4433');
   await expect(words(hair)).toHaveText('Auburn, light, with light blonde streaks');
   await expect(hair.getByRole('alert')).toHaveCount(0);
   await hair.getByRole('button', { name: 'Done' }).click();
@@ -142,7 +142,7 @@ test('a player sets a shade, streaks, an eye each, and a refused color stays out
   await swatch(eyes, /Right eye/, 'Grey').click();
   await expect(words(eyes)).toHaveText('Green (left), grey (right)');
   await shot(info, '07-an-eye-each.png', features);
-  // A ring around the pupil, in the same two colors.
+  // Colored Pupil Rings, in the same two colors.
   await eyes.getByRole('combobox').selectOption('ring');
   await expect(words(eyes)).toHaveText('Green, with a grey ring');
   await eyes.getByRole('combobox').selectOption('each_eye');
@@ -236,26 +236,26 @@ test('a character with an uncanny parent names, describes and moves such a color
   await hair.getByRole('button', { name: 'Customize' }).click();
 
   // The same teal the other character was refused is named by its band and tagged.
-  await hair.getByLabel('Hair color: any color').fill('#3f9c8c');
+  await hair.getByLabel('Hair color: Color', { exact: true }).fill('#3f9c8c');
   await expect(words(hair)).toHaveText('Teal');
   await expect(hair.getByText('Uncanny', { exact: true })).toBeVisible();
-  await expect(hair.getByRole('button', { name: 'Teal (exact shade)' })).toBeVisible();
+  await expect(hair.getByRole('button', { name: 'Teal', exact: true })).toBeVisible();
 
   // The player's own words follow the name in brackets.
-  const describe = hair.getByLabel('Hair color: describe it');
-  await expect(describe).toHaveAttribute('placeholder', 'In a few words: sea-glass, storm cloud');
+  const describe = hair.getByLabel('Hair color: Enter Uncanny color description');
+  await expect(describe).toHaveAttribute('placeholder', 'Hair color:');
   await describe.fill('sea-glass');
   await expect(words(hair)).toHaveText('Teal (sea-glass)');
   await shot(info, '11-uncanny-described.png', features);
 
   // A small move inside the band keeps the description.
-  await hair.getByLabel('Hair color: any color').fill('#35938a');
+  await hair.getByLabel('Hair color: Color', { exact: true }).fill('#35938a');
   await expect(describe).toHaveValue('sea-glass');
   await describe.blur();
   await expect(words(hair)).toHaveText('Teal (sea-glass)');
 
   // A move to another band clears it: the words were written for the teal.
-  await hair.getByLabel('Hair color: any color').fill('#7d3fb0');
+  await hair.getByLabel('Hair color: Color', { exact: true }).fill('#7d3fb0');
   await expect(words(hair)).toHaveText('Violet');
   await expect(describe).toHaveValue('');
   await shot(info, '12-uncanny-moved.png', features);

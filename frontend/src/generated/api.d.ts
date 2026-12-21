@@ -50440,9 +50440,9 @@ export interface components {
      *     * `tips` - Tips
      *     * `roots` - Roots
      *     * `two_tone` - Two-tone
-     *     * `each_eye` - Each eye its own color
-     *     * `ring` - A ring around the pupil
-     *     * `flecks` - Flecks
+     *     * `each_eye` - Heterochromatic Irises
+     *     * `ring` - Colored Pupil Rings
+     *     * `flecks` - Colored Flecks
      * @enum {string}
      */
     PatternEnum: 'streaks' | 'tips' | 'roots' | 'two_tone' | 'each_eye' | 'ring' | 'flecks';
