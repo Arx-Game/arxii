@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { BEGINNING, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
+import { BEGINNING, COPY, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
 
 /**
  * Review evidence for #5630, on the production bundle with every `/api/**` call answered
@@ -108,6 +108,12 @@ const DRAFT_DATA = {
   ],
 };
 
+/** A made-up intro long enough to fill a line at any width. */
+const INTRO =
+  'A made-up intro for the picture: who the character is when nobody is asking them for ' +
+  'anything, what they reach for and what they cannot stand, in enough words that the ' +
+  'paragraph runs past one line at the reading width and would run right across a wide page.';
+
 /** Opens creation on Final Touches, with the cards above or with none. */
 async function openFinalTouches(page: Page, cards: unknown[]): Promise<void> {
   await page.addInitScript(() => window.localStorage.setItem('theme', 'light'));
@@ -125,7 +131,10 @@ async function openFinalTouches(page: Page, cards: unknown[]): Promise<void> {
     const url = new URL(route.request().url());
     const p = url.pathname;
     const method = route.request().method();
-    if (p === `/api/character-creation/drafts/${DRAFT_ID}/offers/`) {
+    if (p === '/api/character-creation/explanations/') {
+      // The page's copy with an intro, so the intro's box can be measured.
+      await route.fulfill({ json: { ...COPY, finaltouches_intro: INTRO } });
+    } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/offers/`) {
       const chapter = url.searchParams.get('chapter') ?? '';
       await route.fulfill({
         json: { offers: chapter === 'personality' ? cards : [], terms: [], glimpse_cards: [] },
@@ -173,7 +182,118 @@ async function measure(page: Page): Promise<Measured> {
   }, REM);
 }
 
+interface Part {
+  /** What the part is: a heading's words, else its tag and class. */
+  name: string;
+  /** Its width, in rem. */
+  width: number;
+  /** How far its left edge is from the leaf's left edge, in px. */
+  left: number;
+}
+
+/** Every direct child of the leaf but the grid's block, with its box. */
+async function parts(page: Page): Promise<Part[]> {
+  return page.evaluate((rem) => {
+    const main = document.querySelector('.interview .chapter > .chapter-main') as HTMLElement;
+    const edge = main.getBoundingClientRect().left;
+    return (
+      Array.from(main.children)
+        .filter((el) => !el.classList.contains('personality-spread'))
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        // The screen-reader line and an empty slot have no box to measure.
+        .filter(({ box }) => box.width > 1 && box.height > 1)
+        .map(({ el, box }) => ({
+          name: /^H[12]$/.test(el.tagName)
+            ? (el.textContent ?? '').trim().slice(0, 24)
+            : `${el.tagName.toLowerCase()}.${el.className}`.slice(0, 40),
+          width: Math.round((box.width / rem) * 100) / 100,
+          left: Math.round(box.left - edge),
+        }))
+    );
+  }, REM);
+}
+
 test.describe('Final Touches: the personality cards use the page (#5630)', () => {
+  for (const width of [1366, 1920]) {
+    test(`at ${width}px every part but the grid keeps its reading width at the left edge`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await openFinalTouches(page, CARDS);
+      await expect(page.locator('.interview .personality .stance')).toHaveCount(CARDS.length, {
+        timeout: 15000,
+      });
+      await expect(page.getByText(INTRO)).toBeVisible();
+      const measured = await parts(page);
+      for (const part of measured) console.log(`PART ${width}px ${JSON.stringify(part)}`);
+
+      // The intro, the sections under the grid and the background are all there.
+      const names = measured.map((part) => part.name);
+      expect(names).toContain('div.leaf-body');
+      for (const heading of ['Likes', 'Struggles', 'Goals', 'Background']) {
+        expect(names.some((name) => name.startsWith(heading))).toBe(true);
+      }
+      for (const part of measured) {
+        expect(part.width, part.name).toBeLessThanOrEqual(MEASURE_REM + 0.1);
+        expect(part.left, part.name).toBe(0);
+      }
+      // The grid's block is the one part that takes the room.
+      const spread = await page
+        .locator('.interview .personality-spread')
+        .evaluate((el) => el.getBoundingClientRect().width);
+      expect(spread / REM).toBeGreaterThan(MEASURE_REM);
+    });
+  }
+
+  test('without the reading-width rule the page still renders and does not scroll sideways', async ({
+    page,
+  }) => {
+    // The rule is written with `:has()`. A browser that lacks it drops the rule, so
+    // this removes the rule from the loaded sheets and reads what is left.
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openFinalTouches(page, CARDS);
+    await expect(page.locator('.interview .personality .stance')).toHaveCount(CARDS.length, {
+      timeout: 15000,
+    });
+    const removed = await page.evaluate(() => {
+      let count = 0;
+      const strip = (rules: CSSRuleList, owner: CSSStyleSheet | CSSGroupingRule) => {
+        for (let i = rules.length - 1; i >= 0; i -= 1) {
+          const rule = rules[i];
+          if (
+            rule instanceof CSSStyleRule &&
+            rule.selectorText.includes(':has(> .personality-spread)')
+          ) {
+            owner.deleteRule(i);
+            count += 1;
+          } else if (rule instanceof CSSGroupingRule) {
+            strip(rule.cssRules, rule);
+          }
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          strip(sheet.cssRules, sheet);
+        } catch {
+          // A sheet from another origin (the web fonts) cannot be read, and holds no rule of ours.
+        }
+      }
+      return count;
+    });
+    expect(removed).toBe(1);
+    const m = await measure(page);
+    console.log(`WITHOUT THE RULE 1920px ${JSON.stringify(m)}`);
+    await expect(page.locator('.interview .personality .stance')).toHaveCount(CARDS.length);
+    await expect(page.getByRole('heading', { name: 'Likes', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add like' })).toBeVisible();
+    // The cards are as wide as with the rule, the parts under them take the room, and
+    // nothing runs off the side.
+    expect(m.narrowest).toBeGreaterThanOrEqual(CARD_MIN_REM);
+    expect(m.likes).toBeGreaterThan(MEASURE_REM);
+    expect(m.overflow).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: shot('without-the-rule-1920.png'), fullPage: true });
+  });
+
   const seen: Record<number, Measured> = {};
 
   for (const at of [
