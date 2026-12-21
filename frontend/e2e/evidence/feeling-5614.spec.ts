@@ -22,7 +22,16 @@ import { test, expect, type Browser, type Page, type TestInfo } from '@playwrigh
  *   5. a second word for the same feeling, two levels deeper, reads Blazing with the new reason;
  *   6. at the cap the Why and Add boxes are greyed and the line reads "Depth 3 of 3";
  *   7. another player in the room sees both poses and nothing of the feeling;
- *   8. `/feel` alone lets it go: Fury reads "Not kindled" again.
+ *   8. his own conditions list reads "Depth 3 of 3", his latest reason and a Calm button;
+ *   9. `/feel` alone lists what he feels and changes nothing: Fury still reads Blazing;
+ *  10. a word with no reason joins his mood, and his sheet's Mood row lists both words;
+ *  11. Calm rolls and answers with one of its four lines (the roll is not forced here; each
+ *      result is forced in the request-level check the PR reports);
+ *  12. the staff record keeps both reasons, and the word with no reason wrote no row.
+ *
+ * The coordinator also sets, on the hidden condition: a Break free mode, a Break free check
+ * (Composure), a Break Free row for a Success and a Critical Success, and a row on Calm's
+ * removal list.
  */
 
 const VIEWPORT = { width: 1440, height: 900 };
@@ -37,6 +46,7 @@ interface Seed {
   staff_password: string;
   witness_username: string;
   daven_sheet_id: number;
+  daven_entry_id: number;
   fury_id: number;
   hidden_condition: string;
   shown_condition: string;
@@ -250,7 +260,7 @@ test('3 another player in the room sees the poses and no feeling (#5614)', async
   expect(body).not.toContain('mood');
 });
 
-test('4 he lets it go (#5614)', async ({ browser }, testInfo) => {
+test('4 he reads what he feels and calms down (#5614)', async ({ browser }, testInfo) => {
   test.setTimeout(300_000);
   const seed = readSeed();
   const page = await signedInPage(browser, 'e2e_test_account', seed.player_password);
@@ -258,14 +268,53 @@ test('4 he lets it go (#5614)', async ({ browser }, testInfo) => {
   const furyState = page.getByTestId(`kindled-resonance-state-${seed.fury_id}`);
   await expect(furyState).toHaveText('Blazing', { timeout: 30000 });
 
+  // His own conditions list: the depth, his latest reason and a Calm button.
+  const feeling = page.locator('[data-testid^="condition-detail-"]', { hasText: 'Depth 3 of 3' });
+  await expect(feeling).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('[data-testid^="feeling-reason-"]').first()).toHaveText(SECOND_REASON);
+  const calm = page.locator('[data-testid^="calm-"]').first();
+  await expect(calm).toBeVisible();
+  await expect(page.locator('[data-testid^="break-free-"]')).toHaveCount(0);
+  await calm.scrollIntoViewIfNeeded();
+  await shot(testInfo, '10-his-conditions-show-depth-reason-and-calm.png', page);
+
+  // `/feel` alone lists what he feels and changes nothing.
   await poseBox(page).fill('/feel');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(furyState).toHaveText('Not kindled', { timeout: 45000 });
-  await shot(testInfo, '10-let-go-reads-not-kindled.png', page);
+  await expect(page.locator('body')).toContainText(`Quiet Fury: depth 3 of 3. ${SECOND_REASON}`, {
+    timeout: 30000,
+  });
+  await expect(furyState).toHaveText('Blazing');
+  await shot(testInfo, '11-feel-alone-lists-and-changes-nothing.png', page);
 
-  // The staff record keeps both reasons after the feeling is gone.
+  // A word with no reason is a free feeling: it joins his mood and costs nothing.
+  await poseBox(page).fill('/feel Content');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.locator('body')).toContainText('You feel content.', { timeout: 30000 });
+  const sheet = await page.request.get(`/api/character-sheets/${seed.daven_sheet_id}/`);
+  expect((await sheet.json()).identity.mood).toEqual(['Quiet Fury', 'Content']);
+  const sheetPage = await signedInPage(browser, 'e2e_test_account', seed.player_password);
+  await sheetPage.goto(`/characters/${seed.daven_entry_id}`);
+  await sheetPage.getByRole('button', { name: 'Physical', exact: true }).click();
+  const moodRow = sheetPage.getByText('Quiet Fury, Content');
+  await expect(moodRow).toBeVisible({ timeout: 30000 });
+  await moodRow.scrollIntoViewIfNeeded();
+  await shot(testInfo, '12-his-sheet-lists-his-mood.png', sheetPage);
+
+  // Calm rolls his Composure and answers with one of its four lines.
+  await calm.click();
+  await expect(
+    page.getByText(
+      /You are calm again\.|You calm down a little\.|You do not calm down\.|You only feel it more\./
+    )
+  ).toBeVisible({ timeout: 30000 });
+  // The roll changed the depth or left it, and the kindled panel follows the depth.
+  await page.waitForTimeout(1500);
+  await shot(testInfo, '13-calm-rolled.png', page);
+
+  // The staff record keeps both reasons, and the word with no reason wrote no row.
   const staff = await signedInPage(browser, seed.staff_username, seed.staff_password);
   await staff.goto('/admin/arxii/mooddeclaration/');
   await expect(staff.locator('#result_list tbody tr')).toHaveCount(2);
-  await shot(testInfo, '11-admin-declarations-kept.png', staff);
+  await shot(testInfo, '14-admin-declarations-kept.png', staff);
 });

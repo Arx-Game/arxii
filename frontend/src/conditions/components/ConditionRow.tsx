@@ -20,6 +20,7 @@ import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure, type DispatchResult } from '@/combat/types';
 import { extractErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
+import { useRefreshFeeling } from '@/magic/queries';
 import { refreshPlaceState } from '../queries';
 import type { ConditionInstance } from '../api';
 import { PlaceResultHeader } from './PlaceResultHeader';
@@ -45,6 +46,8 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
   const queryClient = useQueryClient();
   const { mutateAsync: dispatch, isPending } = useDispatchPlayerAction(characterId);
   const [detailOpen, setDetailOpen] = useState(false);
+  // A character's sheet shares her key, so this re-reads her words, kindled panel and Mood row.
+  const refreshFeeling = useRefreshFeeling(characterId);
   const detail = condition.is_feeling
     ? `Depth ${condition.severity} of ${condition.max_stacks}`
     : condition.stage_name;
@@ -66,6 +69,7 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
           show(result.message);
         }
         refreshPlaceState(queryClient);
+        if (condition.is_feeling) refreshFeeling();
         onAttempted?.();
       })
       .catch((err: unknown) => {
