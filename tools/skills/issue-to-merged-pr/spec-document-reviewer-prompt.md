@@ -30,6 +30,7 @@ You are a spec document reviewer. Verify this spec is complete and ready for pla
 | Clarity | Requirements ambiguous enough to cause someone to build the wrong thing |
 | Scope | Focused enough for a single plan — not covering multiple independent subsystems |
 | YAGNI | Unrequested features, over-engineering |
+| Reuse before new | For every control, picker, request field, model, column or service the spec adds, is there something built that already takes the same input or holds the same fact? Check this first. One hit is a blocking issue, whatever reason the spec gives for keeping the two apart. |
 | Contract completeness | For each named mechanism (script, algorithm, data structure, decision rule), can a planner implement it without inventing decisions the spec didn't make? Look for handwaving like "the agent decides," "picks up the right state," "appropriately handles" — these mark missing contracts. |
 | Implied-condition robustness | For any flow the spec describes (multi-step, multi-invocation, retry, error recovery), does each step's behavior hold under all the conditions implied by the rest of the spec? Look for: concurrent invocations, partial failures, state the spec assumes but doesn't enforce. |
 | Walkthrough coverage | For a player- or staff-facing spec (#3659): the spec links its demo page; every user story names a screen on it; every screen's controls map to a field in the schema or to an open fork listed in Decisions; the page shows how one example is authored in admin. A spec for a user-facing surface with no demo link is incomplete. |
@@ -38,6 +39,20 @@ You are a spec document reviewer. Verify this spec is complete and ready for pla
 | Plain evidence | Can a reader who does not know the code follow the Verification section and the spec's justifications? Text with the form of a justification and no substance is a gap. |
 
 ## How to apply the new categories
+
+- **Reuse before new:** The owner strongly prefers reusing what is built (ruling
+  2026-12-20, #5614). For each thing the spec adds, write down what the player or
+  staff member is saying with it, then search the code and the screen being
+  extended for a place where they already say that. Search by the gesture, never
+  by the new effect. #5614's first spec added a "Moment" resonance picker to rolls
+  and poses, a request field, two columns and a feed chip; the pose composer
+  already had a "Reaching for" row that names a resonance and can point at a roll,
+  and the final design only made that row do one more thing. A spec's own
+  "capability checked" paragraph is not evidence: read what it searched for. If it
+  searched for the new effect, redo the search on the input. Report a hit as
+  "extend X and drop the new Y". "Explain how they differ" is not an acceptable
+  resolution, and a reason to keep both is the owner's question, never a call the
+  spec makes for itself.
 
 - **Contract completeness:** For every script, function, algorithm, or rule the spec names, ask: "If I gave the spec to a planner and asked them to write the implementation, would they have to make a decision the spec didn't?" If yes, that's a contract gap. Pattern: prose looks complete, but the named mechanism is under-specified.
 - **Implied-condition robustness:** When the spec describes a flow, enumerate the conditions other parts of the spec imply must work (e.g., a multi-invocation skill implies concurrent invocations; an "exits when settled" loop implies a definition of "settled"; a retry rule implies bounded retries). For each condition, check whether the spec's mechanism handles it.

@@ -322,6 +322,13 @@ Every game output (Legend, XP, resonance, money, damage, conditions, check rolls
 owner seam listed in `tools/owned_outputs.py`; a new decider of an existing output is a
 defect (#4599), and the `owned-outputs` hook blocks a new bypass.
 
+**Search by what the player is saying, not by the new effect.** Before a design adds
+a control, picker or request field, find where a player already says the same thing
+and make that control do the new effect. A reviewer's overlap finding means reuse;
+keeping both is the owner's question, never an implementer's call (#5614: a new
+"Moment" picker was drafted beside the pose's "Reaching for" row; owner ruling
+2026-12-20).
+
 **Caller-count is not evidence.** "Nothing calls it" is a syntactic observation standing
 in for a semantic question, and on an open consumption surface — a model field, a
 `TextChoices` member, an authored config row, a public service function — the real

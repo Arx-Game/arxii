@@ -233,6 +233,18 @@ taste or priorities. Dispatch `intent-ambiguity-critic` and
 into the brief, and take any new question back to the stakeholder. #5280 is the
 worked example.
 
+**Reuse is the default, and an overlap flag is not yours to overrule** (owner
+ruling 2026-12-20, #5614: "I strongly prefer reusing what is already built to
+reinventing the wheel. Our critics should strongly encourage this on review").
+The two critics above are not optional, and neither is `design-prereview-reviewer`
+on the demo. When any of them, the spec reviewer or your own ledger finds
+something built that takes the same input as a thing the design adds, change the
+design to extend the built thing before the owner sees it. If you believe the two
+must stay apart, ask the owner with `AskUserQuestion` and name both; never list it
+as an implementer's call in the spec. On #5614 the pre-reviewer flagged that a new
+"Moment" picker overlapped the pose's "Reaching for" row, the spec kept both as a
+"call", and the owner had to ask before the row was reused.
+
 For player- or staff-facing or otherwise high-risk work, use the heavyweight lane
 when the discovery assessment says alternatives need to be made visible. Invoke
 `tools/skills/demoing-a-feature/SKILL.md` before technical approval. Create two or

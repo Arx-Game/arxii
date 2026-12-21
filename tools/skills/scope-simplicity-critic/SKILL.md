@@ -18,7 +18,21 @@ For each recommendation, report:
 - **Preserved outcome:** which user need and scenario still hold;
 - **Complexity removed:** code, data, authoring, review, or operational cost;
 - **Consequence:** what users, maintainers, or future work lose if omitted;
-- **Disposition:** cut now, defer as a follow-up, keep, or needs stakeholder ruling.
+- **Disposition:** reuse existing, cut now, defer as a follow-up, keep, or needs
+  stakeholder ruling.
+
+**Reuse comes first.** The owner strongly prefers reusing what is built to adding a
+second way of doing a thing (ruling 2026-12-20, #5614). Before anything else, list
+every new surface the direction adds (a control, a picker, a request field, a
+model, a column, a table, a service) and, for each, name the existing thing that
+already takes the same input or holds the same fact. Search by what the player or
+staff member is saying, never by the new effect: #5614 drafted a new "Moment"
+resonance picker for rolls and poses because the search asked "can a player kindle
+a resonance" (no) and never "where does a player already name a resonance" (the
+pose's "Reaching for" row, which can also point at a roll). When an existing
+surface fits, the recommendation is "extend it and drop the new one", with the
+disposition **reuse existing**. A reason the two should stay apart is not yours or
+the author's to accept: report it as needing a stakeholder ruling.
 
 Prefer deletion and reuse over new abstractions. Check existing code and reviewer
 contracts before proposing another surface. Do not make a product decision for the
