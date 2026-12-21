@@ -36,7 +36,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from player_copy import PlayerString, extract, is_player_facing_path
+from player_copy import HELP_KIND_PREFIX, PlayerString, extract, is_player_facing_path
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -191,6 +191,8 @@ def where_and_when(string: PlayerString) -> str:
     kind = string.kind
     if kind.startswith("prop:"):
         note = f"the {kind.removeprefix('prop:')} of a control"
+    elif kind.startswith(HELP_KIND_PREFIX):
+        note = f'the help a player reads for "{kind.removeprefix(HELP_KIND_PREFIX)}"'
     elif kind.startswith("narrate"):
         note = "narration"
     elif kind.startswith("broadcast"):

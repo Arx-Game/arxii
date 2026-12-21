@@ -66,6 +66,74 @@ def test_the_table_has_the_owners_columns_and_blank_answers():
     ) in table
 
 
+CALM = (
+    '"""Commands that ask another character."""\n'
+    "\n"
+    "\n"
+    "class _Base(ArxCommand):\n"
+    '    """Shared plumbing. A player never reads this."""\n'
+    "\n"
+    "\n"
+    "class CmdCalm(ArxCommand):\n"
+    '    """Calm another character, or calm yourself.\n'
+    "\n"
+    "    To calm yourself, type 'calm' by itself. You roll to lower the deepest\n"
+    "    rage or feeling you have.\n"
+    "\n"
+    "      calm Marek\n"
+    '    """\n'
+    "\n"
+    '    key = "calm"\n'
+)
+CALM_DIFF = """\
+diff --git a/src/commands/consent.py b/src/commands/consent.py
+--- a/src/commands/consent.py
++++ b/src/commands/consent.py
+@@ -11 +11 @@ class CmdCalm(ArxCommand):
++    To calm yourself, type 'calm' by itself.
+diff --git a/src/commands/gm_tools.py b/src/commands/gm_tools.py
+--- a/src/commands/gm_tools.py
++++ b/src/commands/gm_tools.py
+@@ -11 +11 @@ class CmdCalm(ArxCommand):
++    To calm yourself, type 'calm' by itself.
+"""
+
+
+def test_a_changed_line_of_command_help_lists_the_whole_help():
+    """Regression for #5628. The help of a command is player text, and it was not listed."""
+    sources = {"src/commands/consent.py": CALM, "src/commands/gm_tools.py": CALM}
+    strings = changed_strings(CALM_DIFF, sources.get)
+    assert [(s.path, s.line, s.end_line, s.kind, s.text) for s in strings] == [
+        (
+            "src/commands/consent.py",
+            9,
+            15,
+            "help:calm",
+            "Calm another character, or calm yourself.\n\n"
+            "To calm yourself, type 'calm' by itself. You roll to lower the deepest "
+            "rage or feeling you have.\n\n"
+            "  calm Marek",
+        )
+    ]
+
+
+def test_command_help_is_a_table_row_that_names_the_command():
+    """Regression for #5628. A wrapped paragraph is one paragraph; an example keeps its line."""
+    strings = changed_strings(CALM_DIFF, {"src/commands/consent.py": CALM}.get)
+    assert (
+        '| 1 | `src/commands/consent.py:9` `CmdCalm`: the help a player reads for "calm" '
+        "| Calm another character, or calm yourself.<br><br>"
+        "To calm yourself, type 'calm' by itself. You roll to lower the deepest "
+        "rage or feeling you have.<br><br>  calm Marek |  |  |"
+    ) in render("PR #1", strings)
+
+
+def test_a_docstring_outside_the_commands_folder_is_not_help():
+    """Regression for #5628. Only a command class has help a player reads."""
+    diff = CALM_DIFF.replace("src/commands/consent.py", "src/world/magic/services/moods.py")
+    assert changed_strings(diff, {"src/world/magic/services/moods.py": CALM}.get) == []
+
+
 def test_no_player_strings_renders_nothing():
     assert render("PR #1", []) == ""
 
