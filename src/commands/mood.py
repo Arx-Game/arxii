@@ -15,15 +15,16 @@ from commands.syntax.forms import Form
 class CmdFeel(ArxCommand):
     """Add something your character feels for the current scene.
 
-    A feeling can have magical significance if it has depth. A feeling with depth
-    kindles the resonances that respond to it, and each level of depth costs fatigue.
+    A feeling can have magical significance if it has depth. A feeling with
+    depth kindles the resonances that respond to it, and each level of depth
+    costs fatigue.
 
-    Give a reason to add the feeling at depth 1, or give a depth with the reason to
-    start deeper. Feeling it again with a reason adds to its depth. A deeper feeling
-    can kindle more strongly.
+    Give a reason to add the feeling at depth 1, or give a depth with the
+    reason to start deeper. Feeling it again with a reason adds to its depth.
+    A deeper feeling can kindle more strongly.
 
-    Feelings with no depth can be cleared with 'feel clear'. Lowering a feeling with
-    depth requires the 'calm' command.
+    Feelings with no depth can be cleared with 'feel clear'. Lowering a
+    feeling with depth requires the 'calm' command.
     """
 
     key = "feel"
