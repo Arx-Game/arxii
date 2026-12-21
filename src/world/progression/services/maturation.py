@@ -50,8 +50,9 @@ def next_milestone_year(matured_years: int) -> int | None:
 
 def _earns_maturation(sheet: "CharacterSheet") -> bool:
     """Eternal-youth species never earn points (Decision 6, #2756)."""
-    species = sheet.species
-    return not (species is not None and species.eternal_youth)
+    from world.species.layers import has_eternal_youth
+
+    return not has_eternal_youth(sheet.species, sheet.base_species)
 
 
 def available_points(sheet: "CharacterSheet") -> int:

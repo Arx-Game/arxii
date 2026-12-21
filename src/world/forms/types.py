@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from world.species.layers import layered_display_name
+
 if TYPE_CHECKING:
     from world.character_sheets.models import Gender
     from world.character_sheets.types import PronounsData
@@ -148,13 +150,23 @@ class ShownPronouns:
 
 @dataclass(frozen=True)
 class FaceClaims:
-    """The species, gender, age, height and pronouns one face presents. None is unfilled."""
+    """The species, gender, age, height and pronouns one face presents. None is unfilled.
+
+    ``base_species`` is the species under a layered one (#5612): Human for a Human Vampire.
+    It is None for a species a persona's box claims, since a box names one species.
+    """
 
     species: Species | None
     gender: Gender | None
     age: int | None
     height_band: HeightBand | None
     pronouns: ShownPronouns
+    base_species: Species | None = None
+
+    @property
+    def species_name(self) -> str:
+        """The species as a viewer reads it ("Human Vampire"), empty when unfilled."""
+        return layered_display_name(self.species, self.base_species)
 
 
 @dataclass(frozen=True)

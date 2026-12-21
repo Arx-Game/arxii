@@ -546,4 +546,53 @@ describe('HeritageStage', () => {
       }
     });
   });
+
+  describe('Life Before Undeath (#5612)', () => {
+    const vampire = {
+      ...mockSpeciesElf,
+      id: 90,
+      name: 'Vampire',
+      is_layered: true,
+      base_from_parent: false,
+    };
+    const dhampir = { ...vampire, id: 91, name: 'Dhampir', base_from_parent: true };
+    const peerage = {
+      ...mockBeginningsUnknownFamily,
+      allowed_species_ids: [vampire.id, dhampir.id],
+      allowed_base_species_ids: [mockSpeciesHuman.id],
+    };
+
+    function renderWith(species: typeof vampire) {
+      const queryClient = createTestQueryClient();
+      seedHeritageStageData(queryClient);
+      seedQueryData(queryClient, characterCreationKeys.species(), [
+        ...mockSpeciesList,
+        vampire,
+        dhampir,
+      ]);
+      seedQueryData(queryClient, characterCreationKeys.beginnings(mockStartingArea.id), [peerage]);
+      const draft = {
+        ...mockDraftWithHeritage,
+        selected_beginnings: peerage,
+        selected_species: species,
+      };
+      renderWithCharacterCreationProviders(
+        <HeritageStage draft={draft} onStageSelect={mockOnStageSelect} />,
+        { queryClient }
+      );
+    }
+
+    it('asks a vampire for the species they were, from the beginning list only', async () => {
+      renderWith(vampire);
+      const list = await screen.findByRole('list', { name: 'Life Before Undeath' });
+      expect(within(list).getByText('Human')).toBeInTheDocument();
+      expect(within(list).queryByText('Elf')).not.toBeInTheDocument();
+    });
+
+    it('does not ask a dhampir, whose vampire parent decides it', async () => {
+      renderWith(dhampir);
+      await screen.findByRole('list', { name: 'Species' });
+      expect(screen.queryByRole('list', { name: 'Life Before Undeath' })).not.toBeInTheDocument();
+    });
+  });
 });

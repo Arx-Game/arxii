@@ -128,7 +128,10 @@ def legal_color_ids(draft: CharacterDraft) -> dict[int, set[int]]:
     species = draft.selected_species
     if species is None:
         return {}
-    return allowed_trait_options(species, get_draft_parent_lines(draft)).legal_option_ids()
+    allowed = allowed_trait_options(
+        species, get_draft_parent_lines(draft), draft.layered_base_species
+    )
+    return allowed.legal_option_ids()
 
 
 def _resolve(

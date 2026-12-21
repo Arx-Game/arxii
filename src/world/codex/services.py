@@ -447,11 +447,15 @@ def species_holder_roster_entries(entry: CodexEntry) -> list:
     if not owners.exists():
         return []
     entries = []
+    from world.species.layers import species_layers  # noqa: PLC0415
+
     sheets = CharacterSheet.objects.filter(species__isnull=False).select_related(
-        "species", "roster_entry"
+        "species", "base_species", "roster_entry"
     )
     for sheet in sheets:
-        if entry in sheet.species.codex_entries:
+        # A vampire is owed its Life Before Undeath's entries too (#5612).
+        carried = species_layers(sheet.species, sheet.base_species)
+        if any(layer.codex_entry_id == entry.pk for layer in carried):
             roster_entry = sheet.roster_entry_or_none
             if roster_entry is not None:
                 entries.append(roster_entry)

@@ -74,6 +74,28 @@ class Species(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="species",
         help_text="Lore entry this species is bound to, if any.",
     )
+    #: #5612: a layered species sits on top of a base species, and a character of it
+    #: carries both. Vampire and Dhampir are layered: a Human Vampire has every Human
+    #: trait and colour and every Vampire trait. ``world.species.layers`` reads it.
+    is_layered = models.BooleanField(
+        default=False,
+        help_text=(
+            "Sits on top of another species, which the player picks as Life Before "
+            "Undeath (Vampire, Dhampir). The character carries both species' traits "
+            "and takes the colors of the species underneath."
+        ),
+    )
+    #: #5612: a layered species a character is born into (Dhampir). Its base species
+    #: is never asked: it is the dominant parent's base species, and a child whose
+    #: dominant parent is layered must be one of these.
+    base_from_parent = models.BooleanField(
+        default=False,
+        help_text=(
+            "Layered species only. Born into rather than made (Dhampir): the base "
+            "species is the dominant parent's, never picked, and the child of a "
+            "dominant layered parent must be a species with this set."
+        ),
+    )
     # Age axes (#2756)
     eternal_youth = models.BooleanField(
         default=False,
@@ -113,6 +135,13 @@ class Species(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     class Meta:
         verbose_name = "Species"
         verbose_name_plural = "Species"
+        constraints = [
+            # #5612: only a layered species can be born into its layer.
+            models.CheckConstraint(
+                condition=~models.Q(base_from_parent=True) | models.Q(is_layered=True),
+                name="species_born_into_layer_is_layered",
+            ),
+        ]
 
     def __str__(self):
         if self.parent:

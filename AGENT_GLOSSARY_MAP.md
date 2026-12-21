@@ -90,7 +90,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   Offer, Opener, Arrives as, Chapter, Tradition state, Standard lines, Schooling line,
   Closed by route, and (#3983) Believed Dead. Character Creation's own terms live in its
   glossary file, listed above.
-- [species](src/world/species/AGENT_GLOSSARY.md)
+- [species](src/world/species/AGENT_GLOSSARY.md) - also the #5612 layered species terms: layered species, base species ("Life Before Undeath"), born into the layer (ADR-5612)
 - [missions](src/world/missions/AGENT_GLOSSARY.md), incl. MissionTheme (#5124) and Mission level (#5405)
 - [journals](src/world/journals/AGENT_GLOSSARY.md)
 - [npc_services](src/world/npc_services/AGENT_GLOSSARY.md), incl. the #2827 tier-ladder terms

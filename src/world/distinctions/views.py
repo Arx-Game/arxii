@@ -334,7 +334,9 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
             return set()
         from world.species.services import species_innate_distinction_ids  # noqa: PLC0415
 
-        return set(species_innate_distinction_ids(draft.selected_species))
+        return set(
+            species_innate_distinction_ids(draft.selected_species, draft.layered_base_species)
+        )
 
     def _check_species_innate(
         self,

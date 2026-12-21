@@ -78,6 +78,8 @@ export interface Beginnings {
   no_glimpse_memory: boolean;
   art_image: string | null;
   allowed_species_ids: number[];
+  /** Life Before Undeath choices for a layered species on this beginning (#5612). */
+  allowed_base_species_ids: number[];
   grants_species_languages: boolean;
   cg_point_cost: number;
   codex_entry_ids: number[];
@@ -108,6 +110,10 @@ export interface Species {
   stat_bonuses: Record<string, number>;
   codex_entry_id: number | null;
   eternal_youth: boolean;
+  /** Sits on top of another species, the Life Before Undeath (Vampire, Dhampir; #5612). */
+  is_layered: boolean;
+  /** Layered and born into (Dhampir): the base comes from the vampire parent, never asked. */
+  base_from_parent: boolean;
 }
 
 export interface CGPointBudget {
@@ -580,6 +586,9 @@ export interface CharacterDraft {
   selected_area: StartingArea | null;
   selected_beginnings: Beginnings | null;
   selected_species: Species | null;
+  /** The Life Before Undeath the draft carries (#5612): picked for a vampire, read from
+   * the vampire parent for a dhampir. Null for a species that is not layered. */
+  selected_base_species: Species | null;
   selected_gender: { id: number; key: string; display_name: string } | null;
   age: number | null;
   birthday_month: number | null;
@@ -597,6 +606,8 @@ export interface CharacterDraft {
   defer_parents: boolean;
   /** Species id of the invented non-dominant parent when cross-species (#2815). */
   second_parent_species: number | null;
+  /** A vampire other parent's Life Before Undeath (#5612). */
+  second_parent_base_species: number | null;
   height_band: HeightBand | null;
   /** The bands this draft may pick: the selectable ones plus any a taller height band
    *  card opens (#5315). */
@@ -1369,6 +1380,7 @@ export interface CharacterDraftUpdate {
   selected_area_id?: number | null;
   selected_beginnings_id?: number | null;
   selected_species_id?: number | null;
+  selected_base_species_id?: number | null;
   selected_gender_id?: number | null;
   age?: number | null;
   birthday_month?: number | null;
@@ -1385,6 +1397,7 @@ export interface CharacterDraftUpdate {
   public_worship_id?: number | null;
   secret_worship_id?: number | null;
   second_parent_species_id?: number | null;
+  second_parent_base_species_id?: number | null;
   selected_vacancy_id?: number | null;
   served_house_id?: number | null;
   draft_data?: Partial<DraftData>;

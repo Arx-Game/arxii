@@ -18,7 +18,7 @@ import {
   type CharacterDraft,
   type SkillPointBudget,
 } from './types';
-import { capitalize, countNoun, draftFullName, formatHeight } from './utils';
+import { capitalize, countNoun, draftFullName, draftSpeciesName, formatHeight } from './utils';
 
 /** One answer: its label and value, `undefined` while the stage has not been answered. */
 export interface ReviewRow {
@@ -184,7 +184,7 @@ export function reviewGroups(
       stage: Stage.HERITAGE,
       rows: [
         { label: 'Beginning', value: draft.selected_beginnings?.name },
-        { label: 'Species', value: draft.selected_species?.name },
+        { label: 'Species', value: draftSpeciesName(draft) },
         { label: 'Gender', value: draft.selected_gender?.display_name },
       ],
       prose: [],

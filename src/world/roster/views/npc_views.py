@@ -346,7 +346,7 @@ class StoryNPCViewSet(
         path_id, tradition_id, gift_id = (picks.get(name) for name in query.fields)
         options = magic_options(
             path=Path.objects.filter(pk=path_id).first() if path_id else None,
-            species=None,
+            species=(None, None),
             tradition_id=str(tradition_id) if tradition_id else None,
             gift_id=str(gift_id) if gift_id else None,
             technique_limit=BASE_TECHNIQUE_PICKS,

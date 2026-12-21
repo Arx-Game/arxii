@@ -169,7 +169,7 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     ]
     search_fields = ["name", "description", "frame", "station"]
     ordering = ["starting_area__name", "sort_order", "name"]
-    filter_horizontal = ["allowed_species", "starting_languages"]
+    filter_horizontal = ["allowed_species", "allowed_base_species", "starting_languages"]
     inlines = [
         BeginningTraditionInline,
         BeginningsCodexGrantInline,
@@ -189,7 +189,7 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
             {
                 # beat_mode is off the form (#5622): it has one value, and the column
                 # stays for the next mode a beginning may need.
-                "fields": ["allowed_species", "cg_point_cost"],
+                "fields": ["allowed_species", "allowed_base_species", "cg_point_cost"],
                 "description": "Select species (parent species include all subtypes)",
             },
         ),

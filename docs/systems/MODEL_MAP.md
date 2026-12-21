@@ -1507,6 +1507,7 @@
   - property_grant_profile -> buildings.PropertyGrantProfile [FK] (nullable)
   - prelude_mission -> missions.MissionTemplate [FK] (nullable)
   - allowed_species -> species.Species [M2M]
+  - allowed_base_species -> species.Species [M2M]
   - starting_languages -> species.Language [M2M]
   - societies -> societies.Society [M2M]
   - traditions -> magic.Tradition [M2M]
@@ -1543,6 +1544,7 @@
   - selected_area -> character_creation.StartingArea [FK] (nullable)
   - selected_beginnings -> character_creation.Beginnings [FK] (nullable)
   - selected_species -> species.Species [FK] (nullable)
+  - selected_base_species -> species.Species [FK] (nullable)
   - selected_gender -> character_sheets.Gender [FK] (nullable)
   - public_worship -> worship.WorshippedBeing [FK] (nullable)
   - secret_worship -> worship.WorshippedBeing [FK] (nullable)
@@ -1553,6 +1555,7 @@
   - selected_vacancy -> societies.Vacancy [FK] (nullable)
   - served_house -> societies.Organization [FK] (nullable)
   - second_parent_species -> species.Species [FK] (nullable)
+  - second_parent_base_species -> species.Species [FK] (nullable)
   - selected_path -> classes.Path [FK] (nullable)
   - selected_tradition -> magic.Tradition [FK] (nullable)
   - selected_combat_style -> covenants.CombatStyle [FK] (nullable)
@@ -1725,7 +1728,7 @@
 
 ### Service Functions
 - `add_application_comment(application: 'DraftApplication', *, author: 'AbstractBaseUser | AnonymousUser', text: 'str') -> 'DraftApplicationComment' - Add a message comment to an application.`
-- `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None') -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
+- `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None', base_species: 'Species | None' = None) -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
 - `approve_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str' = '') -> 'None' - Approve an application and finalize the character.`
 - `asked_glimpse_tags(draft: 'CharacterDraft') -> 'list[GlimpseTag]' - The draft's Glimpse answers that count: asked in its memory state, one for each part.`
 - `assemble_origin_prose(sheet: 'CharacterSheet') -> 'str' - Compose the frame narrative + slot answers into prose.`
@@ -1789,6 +1792,7 @@
   - gender -> character_sheets.Gender [FK] (nullable)
   - pronouns -> character_sheets.Pronouns [FK] (nullable)
   - species -> species.Species [FK] (nullable)
+  - base_species -> species.Species [FK] (nullable)
   - current_language -> species.Language [FK] (nullable)
   - combat_style -> covenants.CombatStyle [FK] (nullable)
   - current_residence -> evennia_extensions.RoomProfile [FK] (nullable)
@@ -4953,7 +4957,7 @@
 - `get_apparent_form(character: 'Any') -> 'dict[FormTrait, FormTraitOption]' - The body as it is now: the active form plus temporary changes, trait to option.`
 - `get_apparent_height(character: 'Any') -> 'tuple[int, HeightBand | None]' - Get the apparent height for a character including trait modifiers.`
 - `get_cg_builds() -> 'QuerySet[Build]' - Get builds available in character creation.`
-- `get_cg_form_options(species: 'Species') -> 'dict[FormTrait, list[FormTraitOption]]' - Get available form trait options for character creation.`
+- `get_cg_form_options(species: 'Species', base_species: 'Species | None' = None) -> 'dict[FormTrait, list[FormTraitOption]]' - Get available form trait options for character creation.`
 - `get_cg_height_bands(extra_bands: 'int' = 0) -> 'QuerySet[HeightBand]' - Get height bands available in character creation.`
 - `get_height_band(height_inches: 'int') -> 'HeightBand | None' - Get the HeightBand for a given height in inches.`
 - `get_presented_appearance(character: 'Any', *, pierced: 'bool' = False) -> 'list[PresentedTrait]' - The form traits a viewer reads, for telnet and web.`
@@ -4968,7 +4972,6 @@
 - `revert_audere_alternate_selves(sheet_ids: 'list[int]') -> 'None' - Revert every Audere-assumed AUTOMATIC self worn among ``sheet_ids``, in one query.`
 - `revert_to_true_form(character: 'Any') -> 'None' - Revert a character to their true form.`
 - `switch_form(character: 'Any', target_form: 'CharacterForm') -> 'None' - Switch a character to a different form.`
-- `walk_species_chain(species: 'Species') -> 'list[Species]' - Return [species, parent, grandparent, ...] walking the parent chain.`
 
 
 ## world.game_clock
@@ -10223,6 +10226,7 @@
   - functionary -> npc_services.Functionary [FK] (nullable)
   - family -> roster.Family [FK] (nullable)
   - species -> species.Species [FK] (nullable)
+  - base_species -> species.Species [FK] (nullable)
   - deferred_definer -> character_sheets.CharacterSheet [FK] (nullable)
   - created_by -> evennia.AccountDB [FK] (nullable)
   - allowed_genders -> character_sheets.Gender [M2M]
@@ -12211,10 +12215,10 @@
 - `reconcile_sunlight_exposure(character, room) -> 'None' - Reconcile the Sunlight Exposure condition to the character's felt sun exposure`
 - `remove_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, remove_all_stacks: bool = True, include_suppressed: bool = False) -> bool - Remove a condition from a target.`
 - `run_reconcile_safely(character, reconcile, label: 'str') -> 'None' - Best-effort celestial reconcile for hook/cron call sites (#2846/#2845).`
-- `species_gift_grants(species: 'Species | None') -> 'list[SpeciesGiftGrant]' - The gift grants a character of ``species`` is given at creation (#1580, #5206).`
-- `species_innate_distinction_ids(species) -> 'set[int]' - Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).`
-- `starting_languages(species: 'Species | None', beginnings: 'Beginnings | None') -> 'list[Language]' - The languages a new character starts fluent in (#2993, #5206).`
-- `total_species_gift_cost(species) -> 'int' - Total CG-point cost of a species' gift grants, summed over it and its ancestors.`
+- `species_gift_grants(species: 'Species | None', base_species: 'Species | None' = None) -> 'list[SpeciesGiftGrant]' - The gift grants a character of ``species`` is given at creation (#1580, #5206).`
+- `species_innate_distinction_ids(species, base_species=None) -> 'set[int]' - Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).`
+- `starting_languages(species: 'Species | None', beginnings: 'Beginnings | None', base_species: 'Species | None' = None) -> 'list[Language]' - The languages a new character starts fluent in (#2993, #5206).`
+- `total_species_gift_cost(species, base_species=None) -> 'int' - Total CG-point cost of a species' gift grants, summed over it and its ancestors.`
 
 
 ## world.staff_inbox

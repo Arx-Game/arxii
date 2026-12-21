@@ -605,6 +605,15 @@ class CharacterSheet(SharedMemoryModel):
         related_name="character_sheets",
         help_text="Character's species (may have parent for subspecies)",
     )
+    #: #5612: the species under a layered species (a Human Vampire's Human).
+    base_species = models.ForeignKey(
+        "arxii.Species",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Life Before Undeath: the species under a layered species, else empty.",
+    )
     current_language = models.ForeignKey(
         "arxii.Language",
         null=True,

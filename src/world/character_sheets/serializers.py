@@ -262,6 +262,19 @@ def _id_name_or_null(obj: Model | None, name_field: str = "name") -> IdNameRef |
     return _id_name(obj, name_field)
 
 
+def _species_ref(sheet: CharacterSheet) -> IdNameRef | None:
+    """The sheet's species as ``{id, name}``, a vampire named with both layers (#5612).
+
+    The id stays the species' own; the name reads "Human Vampire".
+    """
+    from world.species.layers import layered_display_name  # noqa: PLC0415
+
+    ref = _id_name_or_null(sheet.species)
+    if ref is not None:
+        ref["name"] = layered_display_name(sheet.species, sheet.base_species)
+    return ref
+
+
 # --- Shared prefetch constants (used by multiple builders) ---
 
 _SHARED_PATH_HISTORY_PREFETCH = Prefetch(
@@ -289,6 +302,7 @@ _CAN_EDIT_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 _IDENTITY_SELECT_RELATED: tuple[str, ...] = (
     "gender",
     "species",
+    "base_species",
     # #1270 — concept/quote + lineage (heritage/family/tarot/origin) now read through the
     # presented face's profile; the revealed case reads them off true_profile.
     "true_profile",
@@ -504,7 +518,7 @@ def _build_identity(  # noqa: PLR0913 - what the page resolved for this viewer
         withered_years=sheet.withered_years if privileged else None,
         gender=_id_name_or_null(sheet.gender, name_field="display_name"),
         pronouns=pronouns,
-        species=_id_name_or_null(sheet.species),
+        species=_species_ref(sheet),
         heritage=lineage["heritage"],
         beginnings=lineage["beginnings"],
         family=_id_name_or_null(family),
@@ -529,7 +543,10 @@ def _with_face_claims(identity: IdentitySection, claims: FaceClaims) -> Identity
     identity["age"] = claims.age
     identity["birthday"] = None
     identity["gender"] = _id_name_or_null(claims.gender, name_field="display_name")
-    identity["species"] = _id_name_or_null(claims.species)
+    species = _id_name_or_null(claims.species)
+    if species is not None:
+        species["name"] = claims.species_name
+    identity["species"] = species
     identity["pronouns"] = PronounsData(
         subject=claims.pronouns.subject,
         object=claims.pronouns.object,

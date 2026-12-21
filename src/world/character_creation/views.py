@@ -801,7 +801,9 @@ class CGTechniqueOptionViewSet(viewsets.ReadOnlyModelViewSet):
                     options = TechniqueOptions(
                         pool=base_options.pool,
                         tradition=base_options.tradition,
-                        species=get_species_technique_options(draft.selected_species),
+                        species=get_species_technique_options(
+                            draft.selected_species, draft.layered_base_species
+                        ),
                     )
 
         return options
@@ -1713,12 +1715,15 @@ class FormOptionsView(APIView):
         # The species list, plus what the draft's parents add (#5605). Without a draft
         # there are no parents, so only the species list.
         lines = get_draft_parent_lines(draft) if draft is not None else []
-        allowed = allowed_trait_options(species, lines)
+        base = draft.layered_base_species if draft is not None else None
+        allowed = allowed_trait_options(species, lines, base)
         legal = allowed.legal_option_ids()
         form_options = allowed.own
         required_trait_ids = set(
             SpeciesFormTrait.objects.filter(
-                species=species, is_available_in_cg=True, is_required=True
+                species_id__in=[layer.pk for layer in (species, base) if layer is not None],
+                is_available_in_cg=True,
+                is_required=True,
             ).values_list("trait_id", flat=True)
         )
 

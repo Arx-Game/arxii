@@ -239,7 +239,12 @@ def draft_max_age(draft: CharacterDraft) -> int:
     from world.character_creation.services import age_bounds  # noqa: PLC0415
     from world.game_clock.services import get_ic_now  # noqa: PLC0415
 
-    return age_bounds(draft.selected_species, draft.selected_beginnings, get_ic_now()).maximum
+    return age_bounds(
+        draft.selected_species,
+        draft.selected_beginnings,
+        get_ic_now(),
+        draft.layered_base_species,
+    ).maximum
 
 
 def career_points_spent(draft: CharacterDraft) -> int:
@@ -833,7 +838,7 @@ def _innate_ids(draft: CharacterDraft) -> set[int]:
         return set()
     from world.species.services import species_innate_distinction_ids  # noqa: PLC0415
 
-    return set(species_innate_distinction_ids(draft.selected_species))
+    return set(species_innate_distinction_ids(draft.selected_species, draft.layered_base_species))
 
 
 def visible_offers(draft: CharacterDraft) -> dict[int, DistinctionOffer]:
@@ -1432,7 +1437,9 @@ def drop_unavailable_form_picks(draft: CharacterDraft) -> None:
     species = draft.selected_species
     if not picks or species is None:
         return
-    allowed = allowed_trait_options(species, get_draft_parent_lines(draft))
+    allowed = allowed_trait_options(
+        species, get_draft_parent_lines(draft), draft.layered_base_species
+    )
     legal = allowed.legal_option_ids()
     trait_ids = {trait.name: trait.pk for trait in allowed.own}
     trait_ids.update((entry.trait.name, entry.trait.pk) for entry in allowed.inherited)
@@ -1461,7 +1468,11 @@ def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     if not trait_ids:
         return
     species = draft.selected_species
-    offered = {trait.pk for trait in get_cg_form_options(species)} if species else set()
+    offered = (
+        {trait.pk for trait in get_cg_form_options(species, draft.layered_base_species)}
+        if species
+        else set()
+    )
     stale = trait_ids - offered
     if stale:
         draft.striking_features.filter(trait_id__in=stale).delete()

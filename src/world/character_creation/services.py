@@ -102,6 +102,7 @@ if TYPE_CHECKING:
     from world.distinctions.types import DraftDistinctionEntry
     from world.forms.types import TraitColoring
     from world.roster.models import Kinsperson
+    from world.roster.services.heredity import ParentLine
     from world.scenes.models import Persona
     from world.societies.houses.models import Domain
     from world.societies.models import Organization
@@ -126,7 +127,10 @@ class AgeBounds:
 
 
 def age_bounds(
-    species: Species | None, beginnings: Beginnings | None, ic_now: datetime | None
+    species: Species | None,
+    beginnings: Beginnings | None,
+    ic_now: datetime | None,
+    base_species: Species | None = None,
 ) -> AgeBounds:
     """The one place the CG age rule lives (#3663).
 
@@ -138,8 +142,10 @@ def age_bounds(
     row; callers pass ``get_ic_now()``, and an environment with no clock (dev,
     tests) applies no heritage ceiling.
     """
+    from world.species.layers import has_eternal_youth  # noqa: PLC0415
+
     maximum = AGE_MAX
-    if species is not None and species.eternal_youth:
+    if has_eternal_youth(species, base_species):
         maximum = min(maximum, AGE_MAX_ETERNAL_YOUTH)
     heritage = beginnings.heritage if beginnings is not None else None
     first_appeared = heritage.first_appeared_ic if heritage is not None else None
@@ -1103,12 +1109,14 @@ def _bind_kinship_node(draft: CharacterDraft, sheet: CharacterSheet) -> None:
     try:
         if draft.claimed_kin_slot is not None:
             node = claim_appable_node(node=draft.claimed_kin_slot, sheet=sheet)
+            _stamp_layered_species(draft, node)
             _mark_adoption(draft, node)
             _pin_heredity_back_inference(draft, node)
             return
         if draft.claimed_kin_pool is not None:
             node = mint_from_pool(draft.claimed_kin_pool, created_by=draft.account)
             claim_appable_node(node=node, sheet=sheet)
+            _stamp_layered_species(draft, node)
             _mark_adoption(draft, node)
             _pin_heredity_back_inference(draft, node)
             return
@@ -1118,6 +1126,7 @@ def _bind_kinship_node(draft: CharacterDraft, sheet: CharacterSheet) -> None:
             draft.pk,
         )
     node = ensure_node_for_sheet(sheet, family=draft.family)
+    _stamp_layered_species(draft, node)
     _bind_invented_parents(draft, node)
     _mark_adoption(draft, node)
     _pin_heredity_back_inference(draft, node)
@@ -1215,10 +1224,39 @@ def _bind_invented_parents(draft: CharacterDraft, child_node: Kinsperson) -> Non
             created_by=draft.account,
         )
         _mark_missing(other_parent, other_fate == ParentFate.MISSING)
-        if draft.second_parent_species is not None:
-            other_parent.species = draft.second_parent_species
-            other_parent.save(update_fields=["species"])
+        _set_other_parent_species(draft, other_parent)
         record_parentage(child=child_node, parent=other_parent, kind=kind)
+
+
+def _set_other_parent_species(draft: CharacterDraft, other_parent: Kinsperson) -> None:
+    """Record the species the player named for the other parent, when they named one.
+
+    A vampire parent is named with their Life Before Undeath (#5612).
+    """
+    species = draft.second_parent_species
+    if species is None:
+        return
+    other_parent.species = species
+    other_parent.base_species = draft.second_parent_base_species if species.is_layered else None
+    other_parent.save(update_fields=["species", "base_species"])
+
+
+def _stamp_layered_species(draft: CharacterDraft, node: Kinsperson) -> None:
+    """Record a vampire or dhampir's two species on their family-tree node (#5612).
+
+    Their own children read the node: a dominant vampire parent's child is a
+    dhampir of the node's base species. A node staff gave another species is left
+    alone.
+    """
+    base = draft.layered_base_species
+    species = draft.selected_species
+    if base is None or species is None:
+        return
+    if node.species_id not in (None, species.pk):
+        return
+    node.species = species
+    node.base_species = base
+    node.save(update_fields=["species", "base_species"])
 
 
 def _mark_missing(person: Kinsperson, missing: bool) -> None:
@@ -1226,6 +1264,22 @@ def _mark_missing(person: Kinsperson, missing: bool) -> None:
     if missing:
         person.is_missing = True
         person.save(update_fields=["is_missing"])
+
+
+def _pin_dominant_parent_species(
+    lines: list[ParentLine], species: Species, base: Species | None
+) -> None:
+    """Give the dominant-line parent the child's species when nobody recorded one.
+
+    A vampire child's mother was alive at the birth: she is the base species (#5612).
+    A dhampir's dominant parent is always a declared vampire.
+    """
+    dominant = next((line for line in lines if line.is_dominant_role), None)
+    parent = dominant.kinsperson if dominant is not None else None
+    if parent is None or parent.species is not None:
+        return
+    parent.species = species if base is None or species.base_from_parent else base
+    parent.save(update_fields=["species"])
 
 
 def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) -> None:
@@ -1252,14 +1306,8 @@ def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) 
     if not lines:
         return
 
-    dominant = next((line for line in lines if line.is_dominant_role), None)
-    if (
-        dominant is not None
-        and dominant.kinsperson is not None
-        and dominant.kinsperson.species is None
-    ):
-        dominant.kinsperson.species = species
-        dominant.kinsperson.save(update_fields=["species"])
+    base = draft.layered_base_species
+    _pin_dominant_parent_species(lines, species, base)
 
     # A pick from an unrecorded parent's species list is recorded on that parent, so
     # later siblings match (ADR-0173). A pick of a color a parent already has
@@ -1269,7 +1317,7 @@ def _pin_heredity_back_inference(draft: CharacterDraft, child_node: Kinsperson) 
         for option_id in (draft.draft_data.get("form_traits") or {}).values()
         if isinstance(option_id, int)
     }
-    for entry in allowed_trait_options(species, lines).inherited:
+    for entry in allowed_trait_options(species, lines, base).inherited:
         if entry.recorded or entry.parent is None:
             continue
         for option in entry.options:
@@ -1480,6 +1528,8 @@ def _set_demographics(sheet: CharacterSheet, draft: CharacterDraft) -> None:
         sheet.birthday_day = draft.birthday_day
     if draft.selected_species:
         sheet.species = draft.selected_species
+        # Life Before Undeath (#5612); None for a species that is not layered.
+        sheet.base_species = draft.layered_base_species
     if draft.family:
         sheet.family = draft.family
 
@@ -2810,6 +2860,7 @@ def _finalize_gift_and_techniques(draft: CharacterDraft, sheet: CharacterSheet) 
             account=draft.account,
             origin=AcquisitionOrigin.CHARACTER_CREATION,
             species=draft.selected_species,
+            base_species=draft.layered_base_species,
         ),
     )
 
@@ -2959,6 +3010,7 @@ def finalize_magic_data(draft: CharacterDraft, sheet: CharacterSheet) -> None:
         account=draft.account,
         origin=AcquisitionOrigin.CHARACTER_CREATION,
         species=draft.selected_species,
+        base_species=draft.layered_base_species,
         beginnings=draft.selected_beginnings,
         # Only what the draft's memory state asks is written (#5292): answers and a
         # story kept in the draft from before a change of mind stay there.

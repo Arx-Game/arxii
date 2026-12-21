@@ -61,6 +61,7 @@ from world.forms.types import (
     trait_detail_key,
 )
 from world.scenes.constants import PersonaType
+from world.species.layers import species_layers
 from world.species.models import Species
 
 if TYPE_CHECKING:
@@ -420,6 +421,7 @@ def _column_claims(sheet: CharacterSheet, height_band: HeightBand | None = None)
         pronouns=ShownPronouns(
             sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive
         ),
+        base_species=sheet.base_species,
     )
 
 
@@ -469,6 +471,7 @@ def _over(claims: FaceClaims, box: DetailsBox) -> FaceClaims:
             if pronouns is not None
             else claims.pronouns
         ),
+        base_species=claims.base_species if box.shown_species is None else None,
     )
 
 
@@ -493,7 +496,7 @@ def _claims(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> F
 
 def _field_texts(claims: FaceClaims) -> dict[str, str]:
     return {
-        BoxField.SPECIES: claims.species.name if claims.species is not None else "",
+        BoxField.SPECIES: claims.species_name,
         BoxField.GENDER: claims.gender.display_name if claims.gender is not None else "",
         BoxField.AGE: str(claims.age) if claims.age is not None else "",
         BoxField.HEIGHT: (
@@ -502,17 +505,18 @@ def _field_texts(claims: FaceClaims) -> dict[str, str]:
     }
 
 
-def _species_parts(species: Species | None, traits: list[FormTrait]) -> dict[int, int]:
-    """For each of ``traits`` the species has: how many ways it can look.
+def _species_parts(claims: FaceClaims, traits: list[FormTrait]) -> dict[int, int]:
+    """For each of ``traits`` the claimed species has: how many ways it can look.
 
     A species has a part when character creation offers it to the species or an ancestor
-    (#5403, call 78). A trait missing from the result is one the species lacks.
+    (#5403, call 78). A vampire has the parts of the species it was before too (#5612).
+    A trait missing from the result is one the species lacks.
     """
-    if species is None or not traits:
+    if claims.species is None or not traits:
         return {}
     wanted = {trait.pk: trait for trait in traits}
     # The authored catalogs, kept whole in the identity map: a repeat read costs nothing.
-    chain = {s.pk for s in walk_species_chain(species)}
+    chain = {s.pk for s in species_layers(claims.species, claims.base_species)}
     allowed: dict[int, set[int]] = {}
     for link in SpeciesFormTrait.objects.cached_all():
         if link.species_id in chain and link.trait_id in wanted and link.is_available_in_cg:
@@ -743,7 +747,7 @@ class FaceRead:
                 ordered=ordered,
                 covered=_covered_traits(self.sheet, ordered),
                 box_traits=box_traits,
-                parts=_species_parts(self.claims.species, [*ordered, *box_traits]),
+                parts=_species_parts(self.claims, [*ordered, *box_traits]),
             )
         return layout
 
@@ -916,7 +920,7 @@ def unknown_box_lines(reading: FaceReading) -> list[BoxLine]:
     )
     lines = [
         *_field_lines(reading.claims, None, None),
-        *_box_trait_lines(box_traits, _species_parts(reading.claims.species, box_traits), box),
+        *_box_trait_lines(box_traits, _species_parts(reading.claims, box_traits), box),
     ]
     return [line for line in lines if line.value == UNKNOWN_VALUE]
 

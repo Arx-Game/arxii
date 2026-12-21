@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Prefetch, QuerySet
 
 from world.magic.constants import GiftKind
 from world.magic.models.grants import PathGiftGrant, TraditionGiftGrant
@@ -184,7 +184,10 @@ def get_technique_options(
 
 
 def get_species_technique_options(
-    species: Species | None, *, include_unready: bool = False
+    species: Species | None,
+    base_species: Species | None = None,
+    *,
+    include_unready: bool = False,
 ) -> list[Technique]:
     """Return techniques belonging to the gifts granted by a species.
 
@@ -196,12 +199,11 @@ def get_species_technique_options(
     if species is None:
         return []
 
-    lineage = species.lineage
-    own_species = lineage[0]
-    ancestor_species = lineage[1:]
-    grant_filter = Q(species_id=own_species.id) | Q(
-        species_id__in=[ancestor.id for ancestor in ancestor_species], inheritable=True
-    )
+    # The same grant rule ``species_gift_grants`` uses, both layers of a layered
+    # species included (#5612).
+    from world.species.services import _inheritable_grant_filter  # noqa: PLC0415
+
+    grant_filter = _inheritable_grant_filter(species, base_species)
     gift_ids = SpeciesGiftGrant.objects.filter(grant_filter).values_list("gift_id", flat=True)
     technique_qs = cg_technique_queryset(include_unready=include_unready)
     return list(technique_qs.filter(gift_id__in=gift_ids).order_by("name", "id"))

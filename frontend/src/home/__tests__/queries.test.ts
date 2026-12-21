@@ -76,6 +76,7 @@ const mockBeginnings: Beginnings = {
   struck_stages_text: '',
   no_glimpse_memory: false,
   art_image: null,
+  allowed_base_species_ids: [],
   allowed_species_ids: [],
   grants_species_languages: true,
   cg_point_cost: 0,
