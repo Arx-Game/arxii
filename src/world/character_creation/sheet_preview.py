@@ -1705,7 +1705,7 @@ def _languages(plan: _Plan) -> list[StartingLanguageEntry]:
         for lang in starting_languages(
             plan.draft.selected_species,
             plan.draft.selected_beginnings,
-            plan.draft.selected_base_species,
+            plan.draft.layered_base_species,
         )
         if lang.trait_id is not None
     ]

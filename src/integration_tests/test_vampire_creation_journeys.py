@@ -28,7 +28,11 @@ from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import SpeciesFormTrait, TraitType
 from world.magic.models import CharacterGift
 from world.roster.factories import KinspersonFactory, ParentageEdgeFactory
-from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
+from world.species.factories import (
+    SpeciesFactory,
+    SpeciesGiftGrantFactory,
+    make_language_with_target,
+)
 
 
 class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
@@ -189,6 +193,13 @@ class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
         self.assertEqual(
             self._options(draft, self.dhampir)["vj_hair_color"], ["vj_black", "vj_copper"]
         )
+
+        # The Review page lists the mother's Human tongue, as the finished sheet will.
+        tongue, _ = make_language_with_target("Vj Human Tongue")
+        self.human.starting_languages.add(tongue)
+        review = self.client.get(f"{self._url(draft)}review/")
+        self.assertEqual(review.status_code, 200, review.content)
+        self.assertIn("Vj Human Tongue", [row["name"] for row in review.json()["languages"]])
 
         draft.refresh_from_db()
         character = finalize_character(draft, add_to_roster=True)
