@@ -434,6 +434,58 @@ export interface FormTraitOption {
    * that is not a colour or has no single colour; the page draws that one striped.
    */
   color_hex: string;
+  /** The five shades the Customize panel offers (#5611); none without a single color. */
+  shades?: ShadeSwatch[];
+  /** The option that stands for a color the species does not normally have. */
+  uncanny?: boolean;
+}
+
+/** One of a color's five shades. A blank `shade` is the color as it is. */
+export interface ShadeSwatch {
+  shade: string;
+  /** The shade's name on its button: "Pale", "Neutral (unshaded)". */
+  label: string;
+  color_hex: string;
+}
+
+/** A place a second color may sit, with the label of each color's row (#5611). */
+export interface ColorPatternOption {
+  value: string;
+  label: string;
+  base_place: string;
+  second_place: string;
+}
+
+/**
+ * One color of a draft's coloring as the server names it (#5611). `custom` says the
+ * color came off the wheel; `shades` are the five the panel offers next.
+ */
+export interface ShownColor {
+  option: number;
+  name: string;
+  shade: string;
+  color_hex: string;
+  description: string;
+  uncanny: boolean;
+  custom: boolean;
+  words: string;
+  shades: ShadeSwatch[];
+}
+
+/**
+ * How a draft customizes one color feature (#5611): the exact shade, the pattern and
+ * the second color. `trait_name` is the key `draft_data.form_traits` uses, and
+ * `base_color.option` is the pick the save left there. `words` is the whole feature
+ * as the sheet will read it.
+ */
+export interface DraftColoring {
+  id: number;
+  trait: number;
+  trait_name: string;
+  pattern: string;
+  base_color: ShownColor;
+  second_color: ShownColor | null;
+  words: string;
 }
 
 /**
@@ -460,6 +512,15 @@ export interface FormTrait {
   name: string;
   display_name: string;
   trait_type: 'color' | 'style' | 'feature';
+  /** Drawn as an eye, with a pupil (#5611). */
+  eye?: boolean;
+  /** The gray text the description box of an Uncanny color shows while it is empty. */
+  describe_hint?: string;
+  /** The most characters a color's description takes. */
+  describe_max_length?: number;
+  /** The name of the choice of no pattern, and the patterns this draft may take. */
+  plain_pattern?: string;
+  patterns?: ColorPatternOption[];
 }
 
 export interface FormTraitWithOptions {
@@ -558,6 +619,8 @@ export interface CharacterDraft {
    */
   striking_features: DraftStrikingFeature[];
   striking_qualities: StrikingQualityOption[];
+  /** The color features the Customize panel has changed (#5611), one row each. */
+  colorings: DraftColoring[];
   stat_bonuses: Record<string, number>;
   draft_data: DraftData;
   stage_completion: Record<Stage, boolean>;

@@ -380,7 +380,7 @@ describe('AppearanceStage (folio)', () => {
   it('keeps the palette narrow on a trait with no striking feature', () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     expect(screen.queryByRole('button', { name: 'Blue' })).toBeNull();
-    expect(screen.queryByLabelText('Describe it')).toBeNull();
+    expect(screen.queryByLabelText('Enter Uncanny color description')).toBeNull();
   });
 
   it('keeps the palette narrow on a trait that holds a striking feature (#5605)', () => {

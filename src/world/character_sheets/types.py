@@ -88,10 +88,19 @@ class IdentitySection(TypedDict):
 
 
 class FormTraitEntry(TypedDict):
-    """A single form trait (e.g. hair color, eye color) from the TRUE form."""
+    """A single form trait (e.g. hair color, eye color) from the TRUE form.
+
+    ``colors`` and ``pattern`` (#5611) are the feature's natural colors as ``#rrggbb``
+    and where the second one sits, for the swatch the sheet draws beside the words.
+    ``colors`` is empty for a feature with a plain pick and for one whose natural
+    coloring is not what shows. ``eye`` says the swatch is drawn as an eye.
+    """
 
     trait: str
     value: str
+    pattern: str
+    colors: list[str]
+    eye: bool
 
 
 class UnknownLineEntry(TypedDict):

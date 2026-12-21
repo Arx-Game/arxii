@@ -43,6 +43,7 @@ from world.forms.models import (
     SpeciesFormTrait,
     TraitType,
 )
+from world.forms.services.coloring import load_natural_colors, value_look
 from world.forms.types import (
     NOTHING_REVEALED,
     Appearance,
@@ -55,6 +56,7 @@ from world.forms.types import (
     OddityLine,
     PresentedTrait,
     ShownPronouns,
+    ValueLook,
     described_value,
     trait_detail_key,
 )
@@ -72,12 +74,23 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class BodyValue:
-    """One trait of the body as it is now. ``changed`` means it differs from the true form."""
+    """One trait of the body as it is now. ``changed`` means it differs from the true form.
+
+    ``label`` is what the value reads as with no words of the player's in it. ``look``
+    (#5611) adds the reading that carries the player's own words for a color, and the
+    natural colors the sheet draws; a value with neither has the label for both.
+    """
 
     trait: FormTrait
     option: FormTraitOption
     label: str
     changed: bool
+    look: ValueLook | None = None
+
+    @property
+    def described(self) -> str:
+        """The label with the player's own words for a color in it, when there are any."""
+        return self.look.described if self.look is not None else self.label
 
 
 @dataclass(frozen=True)
@@ -87,6 +100,7 @@ class _Shown:
     trait: FormTrait
     value: str
     words: str
+    look: ValueLook | None = None
 
     def presented(self) -> PresentedTrait:
         return PresentedTrait(
@@ -95,6 +109,9 @@ class _Shown:
             normalized=self.value,
             descriptor=self.words,
             display=described_value(self.value, self.words) if self.value else self.words,
+            pattern=self.look.pattern if self.look is not None else "",
+            colors=self.look.colors if self.look is not None else (),
+            eye=self.look.eye if self.look is not None else False,
         )
 
 
@@ -157,21 +174,20 @@ def true_form(sheet: CharacterSheet) -> CharacterForm | None:
     return next((form for form in sheet.cached_forms if form.form_type == FormType.TRUE), None)
 
 
-def _labels(values: list[CharacterFormValue]) -> dict[int, str]:
-    """Each value's label by trait id, a blend reading as its components (#2632).
+def _looks(values: list[CharacterFormValue]) -> dict[int, ValueLook]:
+    """How each value reads, by trait id (#2632, #5611).
 
-    Only a value holding its trait's composite option has components, each read once from
-    the value's cached list.
+    A blend made in play reads as its components, and a natural coloring as its colors
+    and pattern (``world.forms.services.coloring.value_look``). Only a value holding its
+    trait's composite option has components, each read once from the value's cached
+    list. The natural colors of every value are read in one query the first time.
     """
-    labels = {}
-    for v in values:
-        parts = (
-            [row.option.display_name for row in v.cached_components]
-            if v.option_id == v.trait.composite_option_id
-            else []
-        )
-        labels[v.trait_id] = "-".join(parts) if parts else v.option.display_name
-    return labels
+    load_natural_colors(values)
+    return {v.trait_id: value_look(v) for v in values}
+
+
+def _body_value(value: CharacterFormValue, look: ValueLook, *, changed: bool) -> BodyValue:
+    return BodyValue(value.trait, value.option, look.plain, changed=changed, look=look)
 
 
 def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
@@ -198,13 +214,10 @@ def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
 
     true_options = {v.trait_id: v.option_id for v in true_values}
 
-    labels = _labels(list(values.values()))
+    looks = _looks(list(values.values()))
     body = {
-        v.trait_id: BodyValue(
-            trait=v.trait,
-            option=v.option,
-            label=labels[v.trait_id],
-            changed=true_options.get(v.trait_id) != v.option_id,
+        v.trait_id: _body_value(
+            v, looks[v.trait_id], changed=true_options.get(v.trait_id) != v.option_id
         )
         for v in values.values()
     }
@@ -284,11 +297,8 @@ def _face(
         rows = list(persona.cached_trait_descriptors)
     persona_box = None if primary or persona is None else _box(persona)
     kit_values = _form_values(overlay)
-    kit_labels = _labels(kit_values)
-    kit = {
-        v.trait_id: BodyValue(v.trait, v.option, kit_labels[v.trait_id], changed=True)
-        for v in kit_values
-    }
+    kit_looks = _looks(kit_values)
+    kit = {v.trait_id: _body_value(v, kit_looks[v.trait_id], changed=True) for v in kit_values}
 
     persona_hidden: set[int] = set()
     if persona_box is not None and read_hidden is not None:
@@ -321,13 +331,17 @@ def _fill(face: _Face, trait_id: int, body: BodyValue | None) -> _Shown | None:
         return _Shown(kit.trait, kit.label, "")
     row = face.rows.get(trait_id)
     words = row.text.strip() if row is not None else ""
-    if face.overlay is not None and face.concealment == ConcealmentLevel.DESCRIPTOR:
+    concealed = face.overlay is not None and face.concealment == ConcealmentLevel.DESCRIPTOR
+    if concealed:
         words = ""
     if face.primary:
         if body is None:
             return None
+        # A disguise that hides descriptions hides the player's words for a color too
+        # (#5611). The exact shade and the pattern are what a witness sees, so they stay.
+        value = body.label if concealed else body.described
         # The words describe the true body, not a changed one.
-        return _Shown(body.trait, body.label, "" if body.changed else words)
+        return _Shown(body.trait, value, "" if body.changed else words, look=body.look)
     return _fill_other(row, words, body)
 
 
@@ -934,10 +948,8 @@ def shown_reading(sheet: CharacterSheet, *, persona: Persona | None = None) -> F
 def _true_body(sheet: CharacterSheet) -> dict[int, BodyValue]:
     """The body's own values: no shapeshift and no temporary change."""
     values = _form_values(true_form(sheet))
-    labels = _labels(values)
-    return {
-        v.trait_id: BodyValue(v.trait, v.option, labels[v.trait_id], changed=False) for v in values
-    }
+    looks = _looks(values)
+    return {v.trait_id: _body_value(v, looks[v.trait_id], changed=False) for v in values}
 
 
 def page_reading(sheet: CharacterSheet, persona: Persona | None) -> FaceReading:

@@ -21,6 +21,7 @@ from world.character_creation.models import (
     DistinctionOffer,
     DraftApplication,
     DraftApplicationComment,
+    DraftColoring,
     DraftMarking,
     DraftStageVisit,
     DraftStrikingFeature,
@@ -431,6 +432,32 @@ class DraftMarkingInline(admin.TabularInline):
     extra = 0
 
 
+class DraftColoringInline(admin.TabularInline):
+    """The draft's customized colors (#5611): written by the page, read here.
+
+    Read-only apart from removal, as the striking features are: the page works each
+    color out from the colors the draft is allowed, and staff do not add one here.
+    """
+
+    model = DraftColoring
+    formset = OneRowPerFormSet
+    extra = 0
+    fields = [
+        "trait",
+        "option",
+        "color_hex",
+        "shade",
+        "description",
+        "pattern",
+        "second_option",
+        "second_color_hex",
+        "second_shade",
+        "second_description",
+    ]
+    readonly_fields = fields
+    max_num = 0
+
+
 class DraftStrikingFeatureInline(admin.TabularInline):
     """The draft's striking features (#5283): written by the page, read here.
 
@@ -459,7 +486,12 @@ class DraftStageVisitInline(admin.TabularInline):
 @admin.register(CharacterDraft)
 class CharacterDraftAdmin(admin.ModelAdmin):
     autocomplete_fields = ["account"]
-    inlines = [DraftMarkingInline, DraftStrikingFeatureInline, DraftStageVisitInline]
+    inlines = [
+        DraftMarkingInline,
+        DraftStrikingFeatureInline,
+        DraftColoringInline,
+        DraftStageVisitInline,
+    ]
     list_display = [
         "__str__",
         "account",

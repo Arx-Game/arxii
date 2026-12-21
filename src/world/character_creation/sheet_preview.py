@@ -129,10 +129,15 @@ if TYPE_CHECKING:
 
     from evennia_extensions.models import RoomProfile
     from world.character_creation.magic_writer import MagicPicks
-    from world.character_creation.models import CharacterDraft, DraftApplication
+    from world.character_creation.models import (
+        CharacterDraft,
+        DraftApplication,
+        DraftStrikingFeature,
+    )
     from world.character_creation.offers import BeatMarks
     from world.checks.modifier_values import ValueTable
     from world.distinctions.models import Distinction
+    from world.forms.models import FormTrait, FormTraitOption
     from world.magic.models import Gift, GlimpseTag, Resonance, Technique
     from world.magic.types.technique_effects import TechniquePerkPayload
     from world.mechanics.models import ModifierTarget
@@ -746,6 +751,92 @@ def _ref(obj: Any) -> IdNameRef | None:
     return IdNameRef(id=obj.pk, name=obj.name) if obj is not None else None
 
 
+def _shown_descriptors(plan: _Plan, striking_rows: list[DraftStrikingFeature]) -> dict[str, str]:
+    """The descriptors the owner's sheet prints: those of a trait holding a striking
+    feature, and none while a second face is worn (``_apply_form_trait_descriptors``)."""
+    raw = plan.draft.draft_data.get("form_trait_descriptors") or {}
+    if not isinstance(raw, dict) or plan.worn_face:
+        return {}
+    opened = {row.trait.name for row in striking_rows if row.trait_id is not None}
+    return {
+        name: text.strip()
+        for name, text in raw.items()
+        if name in opened and isinstance(text, str) and text.strip()
+    }
+
+
+def _form_trait_entries(
+    plan: _Plan,
+    selections: dict[FormTrait, FormTraitOption],
+    striking_rows: list[DraftStrikingFeature],
+) -> list[FormTraitEntry]:
+    """The true form's traits in their own order, as the in-game sheet lists them."""
+    from world.character_creation.coloring import (  # noqa: PLC0415
+        coloring_look,
+        trait_colorings,
+    )
+    from world.forms.types import described_value  # noqa: PLC0415
+
+    descriptors = _shown_descriptors(plan, striking_rows)
+    # A customized color reads as finalize will write it (#5611). The owner reads the
+    # real body, so the player's own words for a color show whatever face is worn.
+    looks = {
+        trait_id: coloring_look(coloring)
+        for trait_id, coloring in trait_colorings(plan.draft).items()
+    }
+    entries: list[FormTraitEntry] = []
+    for trait, option in sorted(selections.items(), key=lambda pair: pair[0].sort_order):
+        descriptor = descriptors.get(trait.name, "")
+        look = looks.get(trait.pk)
+        if look is None:
+            entries.append(
+                FormTraitEntry(
+                    trait=trait.display_name,
+                    value=described_value(option.display_name, descriptor),
+                    pattern="",
+                    colors=[],
+                    eye=False,
+                )
+            )
+            continue
+        entries.append(
+            FormTraitEntry(
+                trait=trait.display_name,
+                value=described_value(look.described, descriptor),
+                pattern=look.pattern,
+                colors=list(look.colors),
+                eye=look.eye,
+            )
+        )
+    return entries
+
+
+def _striking_entries(striking_rows: list[DraftStrikingFeature]) -> list[StrikingFeatureEntry]:
+    """The striking features finalize turns into modifiers (``_create_striking_features``)."""
+    from world.forms.services.striking import (  # noqa: PLC0415
+        marking_feature_label,
+        quality_targets,
+        striking_feature_lines,
+    )
+
+    offered = quality_targets()
+    named = []
+    for row in striking_rows:
+        if row.quality not in offered:
+            continue
+        # A marking is named with its place, as the in-game sheet names it.
+        name = (
+            marking_feature_label(row.marking.name, row.marking.get_body_region_display())
+            if row.marking_id is not None
+            else row.feature_name
+        )
+        named.append((name, row.quality))
+    return [
+        StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
+        for line in striking_feature_lines(named)
+    ]
+
+
 def _appearance(plan: _Plan) -> AppearanceSection:
     """Mirrors ``_build_appearance`` for the owner: the true form's traits, each followed
     by the primary face's descriptor in brackets (``_apply_form_trait_descriptors``), and
@@ -755,32 +846,16 @@ def _appearance(plan: _Plan) -> AppearanceSection:
     )
     from world.forms.models import FormTrait, FormTraitOption  # noqa: PLC0415
     from world.forms.services import get_height_band  # noqa: PLC0415
-    from world.forms.services.striking import (  # noqa: PLC0415
-        marking_feature_label,
-        quality_targets,
-        striking_feature_lines,
-    )
-    from world.forms.types import described_value  # noqa: PLC0415
 
     draft = plan.draft
     data = draft.draft_data
     striking_rows = draft.striking_feature_rows()
-    offered = quality_targets()
     form_traits = data.get("form_traits") or {}
     selections = (
         _resolve_form_trait_selections(form_traits, FormTrait, FormTraitOption)
         if isinstance(form_traits, dict) and form_traits
         else {}
     )
-    descriptors: dict[str, str] = {}
-    raw = data.get("form_trait_descriptors") or {}
-    if isinstance(raw, dict) and not plan.worn_face:
-        opened = {row.trait.name for row in striking_rows if row.trait_id is not None}
-        descriptors = {
-            name: text.strip()
-            for name, text in raw.items()
-            if name in opened and isinstance(text, str) and text.strip()
-        }
     # A chosen trait may add height, as the in-game sheet counts it (#5403).
     added = sum(option.height_modifier_inches or 0 for option in selections.values())
     band = get_height_band(draft.height_inches + added) if draft.height_inches else None
@@ -793,32 +868,8 @@ def _appearance(plan: _Plan) -> AppearanceSection:
             else None
         ),
         description=str(data.get("description") or ""),
-        form_traits=[
-            FormTraitEntry(
-                trait=trait.display_name,
-                value=described_value(option.display_name, descriptors.get(trait.name, "")),
-            )
-            # The in-game sheet lists traits in their own order.
-            for trait, option in sorted(selections.items(), key=lambda pair: pair[0].sort_order)
-        ],
-        striking_features=[
-            StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
-            for line in striking_feature_lines(
-                [
-                    (
-                        # A marking is named with its place, as the in-game sheet names it.
-                        marking_feature_label(
-                            row.marking.name, row.marking.get_body_region_display()
-                        )
-                        if row.marking_id is not None
-                        else row.feature_name,
-                        row.quality,
-                    )
-                    for row in striking_rows
-                    if row.quality in offered
-                ]
-            )
-        ],
+        form_traits=_form_trait_entries(plan, selections, striking_rows),
+        striking_features=_striking_entries(striking_rows),
         # A preview of an unfinished draft: no line is read as unknown.
         unknown_lines=[],
     )

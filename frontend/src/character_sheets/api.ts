@@ -397,10 +397,19 @@ export interface CharacterSheetIdentity {
   vacancy: CharacterSheetVacancy | null;
 }
 
-/** Mirrors `world.character_sheets.types.FormTraitEntry` — one hair/eye/skin row. */
+/**
+ * Mirrors `world.character_sheets.types.FormTraitEntry` — one hair/eye/skin row.
+ *
+ * `colors` and `pattern` are the feature's natural colors as `#rrggbb` and where the
+ * second one sits (#5611), for the swatch drawn beside the words; `eye` says it is
+ * drawn as an eye. `colors` is empty for a plain pick and under a dye.
+ */
 export interface CharacterSheetFormTrait {
   trait: string;
   value: string;
+  pattern: string;
+  colors: string[];
+  eye: boolean;
 }
 
 /**

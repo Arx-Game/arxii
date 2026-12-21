@@ -5,7 +5,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0215_kindlingconfig_mood_fatigue_cost_and_more"),
+        ("arxii", "0216_kindlingconfig_mood_fatigue_cost_and_more"),
     ]
 
     operations = [
