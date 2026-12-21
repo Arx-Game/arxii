@@ -780,6 +780,7 @@ export const mockEmptyDraft: CharacterDraft = {
   cg_points_spent: 0,
   cg_points_remaining: 100,
   striking_features: [],
+  colorings: [],
   striking_qualities: [
     { value: 'allure', label: 'Alluring' },
     { value: 'menace', label: 'Menacing' },

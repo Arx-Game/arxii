@@ -61,7 +61,9 @@ class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
         self.beginnings.allowed_species.set([self.vampire, self.dhampir])
         self.beginnings.allowed_base_species.set([self.human])
 
-        self.hair = FormTraitFactory(name="vj_hair_color", display_name="Hair color")
+        self.hair = FormTraitFactory(
+            name="vj_hair_color", display_name="Hair color", trait_type=TraitType.COLOR
+        )
         self.black = FormTraitOptionFactory(trait=self.hair, name="vj_black")
         self.copper = FormTraitOptionFactory(trait=self.hair, name="vj_copper")
         self.ash = FormTraitOptionFactory(trait=self.hair, name="vj_ash")
@@ -134,6 +136,19 @@ class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
             self._options(draft, self.vampire),
             {"vj_hair_color": ["vj_black", "vj_copper"], "vj_fangs": ["vj_long"]},
         )
+        # Customizing a color (#5611) holds to the same Human colors.
+        cinderi_hair = self.client.post(
+            "/api/character-creation/draft-colorings/",
+            {"trait": self.hair.pk, "base": {"option": self.ash.pk}},
+            format="json",
+        )
+        self.assertEqual(cinderi_hair.status_code, 400, cinderi_hair.content)
+        human_hair = self.client.post(
+            "/api/character-creation/draft-colorings/",
+            {"trait": self.hair.pk, "base": {"option": self.black.pk}},
+            format="json",
+        )
+        self.assertEqual(human_hair.status_code, 201, human_hair.content)
 
         draft.refresh_from_db()
         character = finalize_character(draft, add_to_roster=True)

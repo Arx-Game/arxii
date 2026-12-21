@@ -26,6 +26,7 @@ from world.conditions.factories import (
     UnconsciousConditionFactory,
 )
 from world.conditions.services import expire_scene_scoped_conditions
+from world.magic.services.moods import mood_words
 from world.mechanics.models import ModifierTarget
 from world.progression.factories import DevelopmentPointsFactory
 from world.progression.models import TraitRatingUnlock
@@ -36,9 +37,11 @@ from world.progression.models.rewards import (
 from world.progression.services.dev_cost import cumulative_dp_for_level
 from world.progression.types import DevelopmentSource
 from world.scenes.constants import InteractionMode
-from world.scenes.factories import PersonaFactory
+from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction, Mute
 from world.scenes.mute_services import set_mute
+from world.scenes.scene_admin_services import finish_scene_full
 from world.seeds.checks import seed_check_resolution_tables
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.species.factories import (
@@ -63,12 +66,16 @@ class FeelingAndSensing(JourneyCase):
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
         self.wren = self.make_player("Wren", room=self.lantern)
         self.hobb = self.make_player("Hobb", room=self.lantern)
-        self.angry = MoodOptionFactory(name="Angry")
+        # A feeling needs a scene (#5614): one runs in The Lantern.
+        self.supper = SceneFactory(room=self.lantern, name="Supper at the Lantern")
+        invalidate_active_scene_cache(self.lantern)
+        self.angry = MoodOptionFactory(name="Angry", sort_order=1)
+        self.weary = MoodOptionFactory(name="Weary", sort_order=2)
         MoodOptionFactory(name="Retired", is_active=False)
 
-    def mood_of(self, character) -> int | None:
-        character.sheet_data.refresh_from_db()
-        return character.sheet_data.current_mood_id
+    def mood_of(self, character) -> list[str]:
+        """Her mood: the word of every feeling she carries. Nothing stores it."""
+        return mood_words(character.sheet_data)
 
     def give_empathy(self, character) -> None:
         CharacterSpecializationValueFactory(
@@ -77,45 +84,78 @@ class FeelingAndSensing(JourneyCase):
             value=10,
         )
 
-    def test_a_mood_is_declared_changed_and_cleared_in_silence(self) -> None:
+    def test_a_feeling_is_declared_listed_and_cleared_in_silence(self) -> None:
         self.watch(self.hobb)
         Interaction.objects.all().delete()
 
         self.assertIn("You feel angry.", self.telnet(self.ysmay, "feel Angry"))
-        self.assertEqual(self.mood_of(self.ysmay), self.angry.pk)
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
         self.assertIn("You feel angry.", self.telnet(self.ysmay, "feel ANGRY"))
-        self.assertIn("Your feelings settle.", self.telnet(self.ysmay, "feel"))
-        self.assertIsNone(self.mood_of(self.ysmay))
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
+        # A second feeling replaces nothing, and ``feel`` alone lists what she feels and
+        # changes nothing (#5614, owner rulings 2026-12-21).
+        self.assertIn("You feel weary.", self.telnet(self.ysmay, "feel Weary"))
+        self.assertIn("You feel angry and weary.", self.telnet(self.ysmay, "feel"))
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry", "Weary"])
+        # ``feel clear`` drops the feelings that have no depth.
+        self.assertIn(
+            "Feelings with no depth have been removed.", self.telnet(self.ysmay, "feel clear")
+        )
+        self.assertEqual(self.mood_of(self.ysmay), [])
+        self.assertIn("No feeling declared.", self.telnet(self.ysmay, "feel"))
 
         # Nothing is said to the room and no scene row is written, in every outcome.
         self.assertEqual(self.said(self.hobb), "")
         self.assertFalse(Interaction.objects.exists())
 
-    def test_a_mood_that_is_not_there_is_named_back(self) -> None:
+    def test_a_feeling_needs_a_scene_and_ends_with_it(self) -> None:
+        self.telnet(self.ysmay, "feel Angry")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            finish_scene_full(self.supper)
+
+        # The scene took the feeling with it, and with no scene running none can be declared.
+        self.assertEqual(self.mood_of(self.ysmay), [])
+        refused = self.telnet(self.ysmay, "feel Angry")
+        self.assertIn("That cannot be done now. No scene is running here.", refused)
+        self.assertEqual(self.mood_of(self.ysmay), [])
+        # ``feel`` alone still answers.
+        self.assertIn("No feeling declared.", self.telnet(self.ysmay, "feel"))
+
+    def test_a_mood_that_is_not_there_is_named_back_with_the_words_that_are(self) -> None:
+        # Feeling words come from the staff list only, so the refusal lists them (owner
+        # rulings 2026-12-21, #5614). A retired word is neither accepted nor listed.
         self.assertIn(
-            NO_SUCH_MOOD.format("nonexistentia"), self.telnet(self.ysmay, "feel nonexistentia")
+            NO_SUCH_MOOD.format("nonexistentia") + " Choices: Angry and Weary.",
+            self.telnet(self.ysmay, "feel nonexistentia"),
         )
         # A retired mood is no mood at all, and the declared one is kept.
         self.telnet(self.ysmay, "feel Angry")
-        self.assertIn(NO_SUCH_MOOD.format("Retired"), self.telnet(self.ysmay, "feel Retired"))
-        self.assertEqual(self.mood_of(self.ysmay), self.angry.pk)
+        self.assertIn(
+            NO_SUCH_MOOD.format("Retired") + " Choices: Angry and Weary.",
+            self.telnet(self.ysmay, "feel Retired"),
+        )
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
 
-    def test_the_web_sets_a_mood_by_id_and_refuses_one_that_is_gone(self) -> None:
+    def test_the_web_declares_a_feeling_by_id_and_refuses_one_that_is_gone(self) -> None:
         result = self.web(self.ysmay, "set_mood", mood_id=self.angry.pk)
         self.assertTrue(result.detail.success)
         self.assertEqual(result.detail.message, "You feel angry.")
-        self.assertEqual(self.mood_of(self.ysmay), self.angry.pk)
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
 
         retired = MoodOptionFactory(name="Gone", is_active=False)
         for mood_id in (retired.pk, 999999):
             refused = self.web(self.ysmay, "set_mood", mood_id=mood_id)
             self.assertFalse(refused.detail.success)
             self.assertEqual(refused.detail.message, f"'{mood_id}' not found.")
-        self.assertEqual(self.mood_of(self.ysmay), self.angry.pk)
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
 
-        cleared = self.web(self.ysmay, "set_mood")
-        self.assertEqual(cleared.detail.message, "Your feelings settle.")
-        self.assertIsNone(self.mood_of(self.ysmay))
+        listed = self.web(self.ysmay, "list_feelings")
+        self.assertEqual(listed.detail.message, "You feel angry.")
+        self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
+        cleared = self.web(self.ysmay, "clear_mood")
+        self.assertEqual(cleared.detail.message, "Feelings with no depth have been removed.")
+        self.assertEqual(self.mood_of(self.ysmay), [])
 
     def test_sensing_a_mood_needs_the_empathy_and_a_check_and_names_its_target(self) -> None:
         self.assertIn("sense[/discreet][/tell] <target>", self.telnet(self.wren, "sense"))
@@ -149,6 +189,12 @@ class FeelingAndSensing(JourneyCase):
         with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
             told = self.telnet(self.wren, "study Ysmay for mood")
         self.assertIn("You sense that Ysmay feels angry.", told)
+
+        # Her mood is every feeling she carries: a second one is read beside the first.
+        self.telnet(self.ysmay, "feel Weary")
+        with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
+            told = self.telnet(self.wren, "study Ysmay for mood")
+        self.assertIn("You sense that Ysmay feels angry and weary.", told)
 
         # Hobb's Empathy is slight, and his roll fails.
         CharacterSpecializationValueFactory(
@@ -339,10 +385,10 @@ class SpeakingATongue(JourneyCase):
         self.assertEqual(self.spoken().language_id, self.khatic.pk)
 
     def test_a_tongue_the_speaker_lacks_or_that_is_not_one_is_refused(self) -> None:
-        self.assertIn(
-            "'Nonexistentia' not found.",
-            self.telnet(self.ysmay, "say (Nonexistentia) hello there"),
-        )
+        told = self.telnet(self.ysmay, "say (Nonexistentia) hello there")
+        self.assertIn("'Nonexistentia' not found.", told)
+        # Only an input that lists its choices names them; a tongue does not (#5614).
+        self.assertNotIn("Choices:", told)
         told = self.telnet(self.bram, f"say (Khatic) {self.TEXT}")
         self.assertIn(UNKNOWN_TONGUE, told)
         self.assertFalse(Interaction.objects.filter(content=self.TEXT).exists())

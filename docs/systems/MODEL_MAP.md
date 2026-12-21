@@ -1566,6 +1566,7 @@
   - stage_visits <- character_creation.DraftStageVisit
   - markings <- character_creation.DraftMarking
   - striking_features <- character_creation.DraftStrikingFeature
+  - colorings <- character_creation.DraftColoring
   - application <- character_creation.DraftApplication
   - house_claim <- societies.HouseClaim
 
@@ -1608,6 +1609,13 @@
 **Foreign Keys:**
   - application -> character_creation.DraftApplication [FK]
   - author -> evennia.AccountDB [FK] (nullable)
+
+### DraftColoring
+**Foreign Keys:**
+  - draft -> character_creation.CharacterDraft [FK]
+  - trait -> forms.FormTrait [FK]
+  - option -> forms.FormTraitOption [FK]
+  - second_option -> forms.FormTraitOption [FK] (nullable)
 
 ### DraftMarking
 **Foreign Keys:**
@@ -1786,7 +1794,6 @@
   - species -> species.Species [FK] (nullable)
   - base_species -> species.Species [FK] (nullable)
   - current_language -> species.Language [FK] (nullable)
-  - current_mood -> character_sheets.MoodOption [FK] (nullable)
   - combat_style -> covenants.CombatStyle [FK] (nullable)
   - current_residence -> evennia_extensions.RoomProfile [FK] (nullable)
   - true_profile -> character_sheets.Profile [OneToOne] (nullable)
@@ -1886,6 +1893,7 @@
   - mentor_bonds_as_sidekick <- covenants.MentorBond
   - court_pacts <- covenants.CourtPact
   - kindlings <- magic.Kindling
+  - mood_declarations <- magic.MoodDeclaration
   - manifestations <- magic.CharacterManifestation
   - motif <- magic.Motif
   - scene_condition_stages <- magic.SceneConditionStage
@@ -2056,8 +2064,10 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - condition -> conditions.ConditionTemplate [FK] (nullable)
 **Pointed to by:**
   - tagged_media <- roster.TenureMedia
+  - declarations <- magic.MoodDeclaration
 
 ### Profile
 **Foreign Keys:**
@@ -3518,6 +3528,7 @@
   - control_loss_triggers <- conditions.ControlLossTrigger
   - opponent_modifier_targets <- mechanics.ModifierTarget
   - percent_modifier_targets <- mechanics.ModifierTarget
+  - mood_options <- character_sheets.MoodOption
   - inflicting_prices <- magic.Restriction
   - techniques_applying <- magic.Technique
   - techniqueappliedcondition_applied <- magic.TechniqueAppliedCondition
@@ -3648,7 +3659,7 @@
 - `apply_condition_by_name(*, payload: object, condition_name: str) -> None - Apply a named condition to the character carried by the event payload.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
-- `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None) -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
+- `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None, action_name: str = 'Break Free') -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
 - `attempt_refusal(name: str, waits: 'Sequence[float | None]') -> 'InputRefused' - The shared refusal for a try that is held back, naming the act.`
 - `available_rally_holds(holds, context) - Lock in a stable order and recheck before rolling or spending an attempt.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
@@ -3684,6 +3695,7 @@
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
 - `draws_aggro_target_ids(targets: collections.abc.Iterable['ObjectDB']) -> set[int] - ObjectDB pks among ``targets`` carrying an active draws_aggro condition (#4572).`
+- `ease_by_band(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> world.conditions.types.BreakFreeResult | None - What another character's roll does to a condition that owns a band for the outcome.`
 - `emit_event(event_name: str, payload: Any, location: Any, *, parent_stack: flows.flow_stack.FlowStack | None = None) -> flows.flow_stack.FlowStack - Dispatch ``event_name`` to every handler in ``location`` + contents.`
 - `ensure_conditions_content() -> None - Idempotently seed all core conditions content.`
 - `ensure_poison_content() -> None - Idempotently seed poison content (#1050).`
@@ -4796,6 +4808,7 @@
   - natural_option -> forms.FormTraitOption [FK] (nullable)
 **Pointed to by:**
   - components <- forms.FormValueComponent
+  - natural_colors <- forms.NaturalColor
 
 ### CharacterKnownStyle
 **Foreign Keys:**
@@ -4842,6 +4855,7 @@
   - kinsperson_values <- roster.KinspersonTraitValue
   - modifier_sources <- mechanics.ModifierSource
   - draft_striking_features <- character_creation.DraftStrikingFeature
+  - draft_colorings <- character_creation.DraftColoring
   - options <- forms.FormTraitOption
   - species_links <- forms.SpeciesFormTrait
   - character_values <- forms.CharacterFormValue
@@ -4857,6 +4871,8 @@
   - trait -> forms.FormTrait [FK]
 **Pointed to by:**
   - kinsperson_values <- roster.KinspersonTraitValue
+  - draft_colorings <- character_creation.DraftColoring
+  - draft_second_colorings <- character_creation.DraftColoring
   - composite_for_traits <- forms.FormTrait
   - unnatural_for_traits <- forms.FormTrait
   - species_restrictions <- forms.SpeciesFormTrait
@@ -4865,6 +4881,7 @@
   - temporary_changes <- forms.TemporaryFormChange
   - persona_descriptors <- forms.PersonaTraitDescriptor
   - component_of_values <- forms.FormValueComponent
+  - natural_colors <- forms.NaturalColor
   - knowers <- forms.CharacterKnownStyle
   - item_template_effects <- items.ItemTemplateAppearanceEffect
   - styling_offers <- npc_services.StylingOfferDetails
@@ -4901,6 +4918,11 @@
   - item_instance -> items.ItemInstance [FK] (nullable)
   - disguise_form -> forms.CharacterForm [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
+
+### NaturalColor
+**Foreign Keys:**
+  - value -> forms.CharacterFormValue [FK]
+  - option -> forms.FormTraitOption [FK]
 
 ### PersonaTraitDescriptor
 **Foreign Keys:**
@@ -4944,7 +4966,7 @@
 - `presented_traits(sheet: 'CharacterSheet', *, persona: 'Persona | None' = None) -> 'list[PresentedTrait]' - The form traits the face visibly shows: ``resolve_appearance(...).traits`` alone.`
 - `real_traits(sheet: 'CharacterSheet', *, through_clothing: 'bool' = True) -> 'list[PresentedTrait]' - The body as it is now with the real face's words.`
 - `remove_disguise(character: 'Any') -> 'None' - Drop the active fake overlay — the real form presents again (#1110). Idempotent.`
-- `reset_trait_to_natural(character: 'Any', trait: 'FormTrait', *, persona: 'Persona', actor_persona: 'Persona | None' = None, note: 'str' = '') -> 'CharacterFormValue' - Restore one trait to its natural (origin) value — "wash out the dye.`
+- `reset_trait_to_natural(character: 'Any', trait: 'FormTrait', *, persona: 'Persona', actor_persona: 'Persona | None' = None, note: 'str' = '') -> 'CharacterFormValue' - Restore one trait to its natural (origin) value — "wash out the dye."`
 - `revert_alternate_self(sheet: 'CharacterSheet') -> 'None' - Revert the active alternate self — restore return anchors, delete the`
 - `revert_audere_alternate_self(sheet: 'CharacterSheet') -> 'bool' - Revert the self she took on through the Audere reveal, when Audere ends (#4731).`
 - `revert_audere_alternate_selves(sheet_ids: 'list[int]') -> 'None' - Revert every Audere-assumed AUTOMATIC self worn among ``sheet_ids``, in one query.`
@@ -6996,6 +7018,12 @@
 ### MishapPoolTier
 **Foreign Keys:**
   - consequence_pool -> actions.ConsequencePool [FK]
+
+### MoodDeclaration
+**Foreign Keys:**
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - mood -> character_sheets.MoodOption [FK]
+  - scene -> scenes.Scene [FK] (nullable)
 
 ### Motif
 **Foreign Keys:**
@@ -10806,6 +10834,7 @@
   - impulses_shown <- magic.ImpulseShown
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
+  - mood_declarations <- magic.MoodDeclaration
   - condition_stages <- magic.SceneConditionStage
   - primum_conjurings <- magic.PrimumConjuring
   - ritual_sessions <- magic.RitualSession

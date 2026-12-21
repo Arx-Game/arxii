@@ -71,6 +71,8 @@ class MoodOptionFactory(factory_django.DjangoModelFactory):
     description = factory.Faker("sentence")
     sort_order = 0
     is_active = True
+    condition = None
+    fatigue_category = ""
 
 
 class CharacterSheetFactory(factory_django.DjangoModelFactory):

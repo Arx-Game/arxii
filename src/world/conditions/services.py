@@ -5555,6 +5555,25 @@ def _resolve_break_free_outcome(
     )
 
 
+def ease_by_band(
+    instance: ConditionInstance, outcome: "CheckOutcome | None", success_level: int
+) -> BreakFreeResult | None:
+    """What another character's roll does to a condition that owns a band for the outcome.
+
+    Calm reads it (#5614): when staff wrote a ``ConditionStruggleBand`` for this condition and
+    this outcome and the band names a result, the condition ends, eases by the band's levels,
+    holds or worsens, exactly as the bearer's own Break Free at that outcome would
+    (``_resolve_break_free_outcome`` is the one function that moves the severity). None when
+    the condition owns no such band, and the caller keeps its own rule.
+    """
+    from world.conditions.struggle_outcomes import condition_band_for  # noqa: PLC0415
+
+    band = condition_band_for(instance.condition_id, outcome)
+    if band is None or not band.break_free_result:
+        return None
+    return _resolve_break_free_outcome(instance, outcome, success_level)
+
+
 def _break_free_blocked(
     template: ConditionTemplate, instance: ConditionInstance, *, in_combat_tick: bool
 ) -> BreakFreeResult | None:
@@ -5846,13 +5865,14 @@ def rally_bonus_contributions(bonus: int) -> list[ModifierContribution]:
 
 
 @transaction.atomic
-def attempt_break_free(
+def attempt_break_free(  # noqa: PLR0913 - one keyword per thing a caller may bring to the roll
     instance: ConditionInstance,
     *,
     extra_modifiers: int = 0,
     helper_bonus: int = 0,
     in_combat_tick: bool = False,
     level_override: int | None = None,
+    action_name: str = _BREAK_FREE_HEADING,
 ) -> BreakFreeResult:
     """Resolve a single break-free attempt against an applied condition.
 
@@ -5869,6 +5889,8 @@ def attempt_break_free(
             When False (player command or periodic tick), checks and stamps.
         level_override: When set, substitutes for the target's resolved level
             in perform_check (for ephemeral CombatOpponent NPCs).
+        action_name: The name the once-a-turn refusal gives the attempt. Calming herself is
+            this same roll under the name Calm (#5614).
 
     Returns:
         BreakFreeResult with outcome label and severity delta.
@@ -5908,7 +5930,7 @@ def attempt_break_free(
                 attempted=False,
                 broke_free=False,
                 message=attempt_refusal(
-                    "Break Free", [resist_attempt_wait(instance, _bearer_round_context(instance))]
+                    action_name, [resist_attempt_wait(instance, _bearer_round_context(instance))]
                 ).user_message,
             )
         stamp_resist_attempt(instance)

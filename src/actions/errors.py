@@ -1,5 +1,8 @@
+from collections.abc import Sequence
 from enum import StrEnum
 import math
+
+from evennia.utils.utils import iter_to_str
 
 from world.magic.exceptions import (
     ResonanceBurnInvalid,
@@ -58,6 +61,7 @@ class RefusalReason(StrEnum):
     NO_PLACE = "no_place"
     NO_OPEN_GAME = "no_open_game"
     NO_AREA = "no_area"
+    CHOICES = "choices"
     NO_STANDOFF = "no_standoff"
     NO_STORY_ROOM = "no_story_room"
     NO_SANCTUM = "no_sanctum"
@@ -104,6 +108,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_PLACE: "You are not at a place.",
     RefusalReason.NO_OPEN_GAME: "No game is open here.",
     RefusalReason.NO_AREA: "This ground belongs to no neighborhood.",
+    RefusalReason.CHOICES: "Choices: {choices}.",
     RefusalReason.NO_STANDOFF: "You are not in a standoff.",
     RefusalReason.NO_STORY_ROOM: "You are not in a story room.",
     RefusalReason.NO_SANCTUM: "There is no Sanctum in this room.",
@@ -149,9 +154,18 @@ class InputRefused(Exception):
         return f"{self.line} {REASON_TEMPLATES[self.reason].format(**self.values)}"
 
 
-def not_found(typed: str) -> InputRefused:
-    """The not-found refusal. It quotes only what was typed and never carries a reason."""
-    return InputRefused(NOT_FOUND_TEMPLATE.format(typed=typed))
+def not_found(typed: str, choices: Sequence[str] = ()) -> InputRefused:
+    """The not-found refusal. It quotes only what was typed.
+
+    ``choices`` are the names the input could have been, for an input that lists them
+    (``Shape.lists_choices``, #5614): the line then ends "Choices: A, B, and C." Every other
+    not-found line carries no reason, so it never says what else is there.
+    """
+    line = NOT_FOUND_TEMPLATE.format(typed=typed)
+    if not choices:
+        return InputRefused(line)
+    listed = iter_to_str(list(choices), endsep=", and")
+    return InputRefused(line, RefusalReason.CHOICES, {"choices": listed})
 
 
 def not_found_by_id(sent: object | None) -> InputRefused:

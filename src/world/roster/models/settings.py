@@ -125,7 +125,7 @@ class TenureMedia(SharedMemoryModel):
     # of the image, not the file: the same commissioned piece may be one character's
     # "guarded" and appear untagged in another's gallery.
     #
-    # Shares MoodOption with CharacterSheet.current_mood deliberately — one vocabulary
+    # Shares MoodOption with what a character feels (``declare_mood``) deliberately — one vocabulary
     # for "which mood", so a declared mood can name an image without a second enum to
     # keep in step. Tagging an image does NOT leak the character's declared mood
     # (#2994 keeps that internal): this says what the picture shows, not what they feel.

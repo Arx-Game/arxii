@@ -173,9 +173,11 @@ class PronounsAdmin(admin.ModelAdmin):
 class MoodOptionAdmin(admin.ModelAdmin):
     """Admin for Mood options (#2994) — the curated ``feel <state>`` vocabulary."""
 
-    list_display = ["name", "sort_order", "is_active"]
-    list_filter = ["is_active"]
+    list_display = ["name", "condition", "fatigue_category", "sort_order", "is_active"]
+    list_filter = ["is_active", "fatigue_category"]
+    list_select_related = ["condition"]
     search_fields = ["name", "description"]
+    autocomplete_fields = ["condition"]
     ordering = ["sort_order", "name"]
 
 

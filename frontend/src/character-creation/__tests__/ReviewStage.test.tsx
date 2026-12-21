@@ -117,7 +117,7 @@ const emptySheet: ReviewSheet = {
     path: null,
     worship: null,
     worship_sincere: null,
-    current_mood: null,
+    mood: [],
     vacancy: null,
   },
   appearance: {
@@ -470,7 +470,7 @@ describe('ReviewStage', () => {
       },
       appearance: {
         ...emptySheet.appearance,
-        form_traits: [{ trait: 'Eye Color', value: 'Amber' }],
+        form_traits: [{ trait: 'Eye Color', value: 'Amber', pattern: '', colors: [], eye: false }],
         striking_features: [{ feature: 'Eye Color', qualities: ['Alluring'] }],
       },
       beats: [

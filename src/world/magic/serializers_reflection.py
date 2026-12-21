@@ -53,6 +53,20 @@ class ReachFieldsMixin(serializers.Serializer):
     reach_act_id = serializers.IntegerField(required=False, allow_null=True)
 
 
+class MoodFieldsMixin(serializers.Serializer):
+    """The optional declared mood a pose carries (#5614).
+
+    ``mood_id`` is an active mood option, ``mood_reason`` why she feels it and ``mood_depth`` the
+    levels of the feeling to lay (1 by default; above 1 only with a reason). Omitted or null
+    means no mood. Whether the word exists, is active and has room under its cap is checked by
+    the service before the pose posts. The three are never stored on the pose or broadcast.
+    """
+
+    mood_id = serializers.IntegerField(required=False, allow_null=True)
+    mood_reason = serializers.CharField(required=False, allow_blank=True)
+    mood_depth = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+
+
 class ReflectionOptionSerializer(serializers.Serializer):
     """One entry of the "Reflecting on" row."""
 

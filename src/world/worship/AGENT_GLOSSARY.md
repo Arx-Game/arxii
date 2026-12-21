@@ -212,7 +212,7 @@
 - **Heart vs lip service** — `WorshipDeclaration.public_is_sincere` (#2361): whether a
   character genuinely believes their PUBLIC declaration (True) or it is performative
   only (False). A player choice made explicitly at conversion; PRIVATE — never leaves
-  owner/staff surfaces (same leak-table pattern as `current_mood`). Defaults True for
+  owner/staff surfaces (same leak-table pattern as the sheet's mood). Defaults True for
   CG declarations, where public and inward faith are the same thing by construction.
   _Avoid_: confusing this with `secret_being` — that's a wholly separate, second faith
   kept hidden; sincerity is about whether the PUBLIC faith is real.

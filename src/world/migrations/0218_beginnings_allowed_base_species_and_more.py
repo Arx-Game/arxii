@@ -5,9 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0214_held_breath_breathed_with"),
-    ]
+    dependencies = [("arxii", "0217_remove_charactersheet_current_mood")]
 
     operations = [
         migrations.AddField(

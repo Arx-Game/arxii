@@ -78,7 +78,13 @@ from world.character_creation.types import (
 from world.character_sheets.types import EnemyDegree, EnemyPowerTier
 from world.classes.models import PathStage
 from world.contributors.models import CreditedContent
-from world.forms.constants import MarkingKind, StrikingQuality
+from world.forms.constants import (
+    COLOR_DESCRIPTION_MAX_LENGTH,
+    ColorPattern,
+    ColorShade,
+    MarkingKind,
+    StrikingQuality,
+)
 from world.help.services import follow_heading_rename, heading_rename_conflict
 from world.items.constants import BodyRegion
 from world.magic.constants import (
@@ -2241,6 +2247,15 @@ class CharacterDraft(SharedMemoryModel):
         """
         return list(self.striking_features.select_related("trait", "marking"))
 
+    def coloring_rows(self) -> list[DraftColoring]:
+        """The draft's customized colors, one row per feature (#5611).
+
+        Read from the table on every call, as ``striking_feature_rows`` is: a list kept
+        on this identity-mapped draft would outlive a row the reconcile pass deleted.
+        One query, with the trait and both options each row names.
+        """
+        return list(self.colorings.select_related("trait", "option", "second_option"))
+
     def striking_feature_cost(self) -> int:
         """What the draft's striking features cost in CG points (#5283).
 
@@ -2701,6 +2716,101 @@ class DraftStrikingFeature(SharedMemoryModel):
         if self.trait_id is not None:
             return self.trait.display_name
         return ""
+
+
+class DraftColoring(SharedMemoryModel):
+    """How a draft customizes one color feature (#5611): shade, pattern, second color.
+
+    The pick itself stays where it was, the option id in ``draft_data["form_traits"]``.
+    This row adds what a named color cannot say: the exact shade of that pick, a second
+    color and where it sits, and the player's own words for a color the species does not
+    normally have. A feature never opened in Customize has no row. At finalize the row becomes
+    the form value's ``pattern`` and its ``forms.NaturalColor`` rows.
+
+    A table and not a key in ``draft_data`` (ADR-0007), like ``DraftStrikingFeature``.
+
+    ``option`` repeats the pick on purpose. It is the option the shade was worked out
+    for, so a pick that has since moved to another option is told apart from one that
+    has not: ``coloring.reconcile_colorings`` clears the shade of a row whose ``option``
+    is no longer the pick, and no reader uses a row that disagrees with the pick.
+
+    One row holds both colors because a pattern places exactly one second color. The
+    second color's columns are all blank when ``pattern`` is.
+
+    Play state: the rows go with the draft.
+    """
+
+    draft = models.ForeignKey(
+        CharacterDraft,
+        on_delete=models.CASCADE,
+        related_name="colorings",
+    )
+    trait = models.ForeignKey(
+        "arxii.FormTrait",
+        on_delete=models.CASCADE,
+        related_name="draft_colorings",
+        help_text="The color feature this customizes (hair color, eye color, skin tone).",
+    )
+    option = models.ForeignKey(
+        "arxii.FormTraitOption",
+        on_delete=models.CASCADE,
+        related_name="draft_colorings",
+        help_text="The picked option this shade was worked out for.",
+    )
+    color_hex = models.CharField(
+        max_length=7,
+        blank=True,
+        help_text="The exact color, as #rrggbb. Blank is the option's own color.",
+    )
+    shade = models.CharField(max_length=10, choices=ColorShade.choices, blank=True, default="")
+    description = models.CharField(max_length=COLOR_DESCRIPTION_MAX_LENGTH, blank=True)
+    pattern = models.CharField(
+        max_length=20,
+        choices=ColorPattern.choices,
+        blank=True,
+        default="",
+        help_text="Where the second color sits. Blank for a feature of one color.",
+    )
+    second_option = models.ForeignKey(
+        "arxii.FormTraitOption",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="draft_second_colorings",
+        help_text="The second color of a pattern.",
+    )
+    second_color_hex = models.CharField(max_length=7, blank=True)
+    second_shade = models.CharField(
+        max_length=10, choices=ColorShade.choices, blank=True, default=""
+    )
+    second_description = models.CharField(max_length=COLOR_DESCRIPTION_MAX_LENGTH, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "Draft coloring"
+        verbose_name_plural = "Draft colorings"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["draft", "trait"], name="draftcoloring_one_per_feature"
+            ),
+            models.CheckConstraint(
+                # A pattern has a second color, and only a pattern holds anything of one.
+                condition=(
+                    models.Q(
+                        pattern="",
+                        second_option__isnull=True,
+                        second_color_hex="",
+                        second_shade="",
+                        second_description="",
+                    )
+                    | (~models.Q(pattern="") & models.Q(second_option__isnull=False))
+                ),
+                name="draftcoloring_second_color_with_pattern",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.draft}: {self.trait.display_name} coloring"
 
 
 class DraftApplication(SharedMemoryModel):

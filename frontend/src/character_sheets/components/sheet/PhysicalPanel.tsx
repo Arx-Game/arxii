@@ -14,6 +14,7 @@
  * carries is under Estate.
  */
 
+import { ColoringSwatch } from '@/components/ColoringSwatch';
 import type { CharacterVitalsData } from '@/vitals/vitalsQueries';
 import type { CharacterSheetPayload } from '@/character_sheets/api';
 import { NaturalWeapons } from './NaturalWeapons';
@@ -84,14 +85,26 @@ export function PhysicalPanel({
     { label: 'Height', value: heightValue },
     { label: 'Build', value: appearance.build?.name },
     ...unknownTraits.map((line) => ({ label: line.label, value: line.value })),
-    // Hair, eyes, skin and any other form trait, as the words themselves. No colour
-    // swatch: `FormTraitOption` carries no colour value (only name/display_name), and
-    // inventing a hex per option here would be a second, drifting vocabulary for
-    // something authored content owns. A swatch belongs with a real colour on the
-    // option, which is authoring work of its own.
+    // Hair, eyes, skin and any other form trait, as the words themselves. A feature
+    // whose natural coloring was customized in character creation (#5611) has its mix
+    // drawn after the words, from the exact colors the server sends. A plain pick
+    // sends none and stays words alone.
     ...appearance.form_traits.map((trait) => ({
       label: trait.trait,
-      value: trait.value,
+      value:
+        trait.colors.length > 0 ? (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {trait.value}
+            <ColoringSwatch
+              pattern={trait.pattern}
+              colors={trait.colors}
+              eye={trait.eye}
+              size="1.5rem"
+            />
+          </span>
+        ) : (
+          trait.value
+        ),
     })),
   ];
 
@@ -197,7 +210,7 @@ function conditionRows(
     },
     { label: 'Wounds', value: vitals.wound_description || 'None that show.' },
     { label: 'Fatigue', value: `${pools}.` },
-    { label: 'Mood', value: identity.current_mood?.name },
+    { label: 'Mood', value: identity.mood.join(', ') || null },
     { label: 'Age', value: ageParts.length > 0 ? `${ageParts.join(', ')}.` : null },
   ];
 }

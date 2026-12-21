@@ -45,6 +45,7 @@ from world.character_sheets.serializers import (
 from world.character_sheets.types import SheetVisibility
 from world.classes.factories import PathFactory
 from world.classes.models import PathStage
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -363,7 +364,7 @@ class TestIdentitySection(TestCase):
             "path",
             "worship",
             "worship_sincere",
-            "current_mood",
+            "mood",
             "vacancy",
         }
         assert set(identity.keys()) == expected_keys
@@ -3143,7 +3144,10 @@ class TestCharacterSheetQueryCount(TestCase):
         # +2 (#5403): the appearance resolver reads the body from ``cached_forms`` and the
         # primary face from ``primary_persona``, each one query the first time a process
         # reads this sheet and none after, so a repeat look reads nothing.
-        with self.assertNumQueries(69):
+        # +1 (#5614): the owner's mood is every feeling she carries, read from her cached
+        # condition handler (``character.conditions``): one query the first time a process
+        # reads her conditions and none after. The stored mood word it replaces is gone.
+        with self.assertNumQueries(70):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3494,17 +3498,20 @@ class TestCurrentResidenceField(TestCase):
         )
 
 
-class TestCurrentMoodPrivacy(TestCase):
-    """Owner/staff-only visibility for the declared mood (#2994 — INTERNAL, never
-    rendered to observers; mirrors ``TestDistinctionsPrivacy``'s owner-vs-foreign shape).
+class TestMoodPrivacy(TestCase):
+    """Owner/staff-only visibility for the mood (#2994, #5614 — INTERNAL, never rendered to
+    observers; mirrors ``TestDistinctionsPrivacy``'s owner-vs-foreign shape). The mood is the
+    word of every feeling she carries; here one feeling with depth.
     """
 
     @classmethod
     def setUpTestData(cls) -> None:
         cls.player = PlayerDataFactory()
         cls.character = CharacterFactory(db_key="MoodPrivacyChar")
-        cls.mood = MoodOptionFactory(name="Guarded")
-        cls.sheet = CharacterSheetFactory(character=cls.character, current_mood=cls.mood)
+        wariness = ConditionTemplateFactory(name="Wary Heart", is_visible_to_others=False)
+        cls.mood = MoodOptionFactory(name="Guarded", condition=wariness, fatigue_category="mental")
+        cls.sheet = CharacterSheetFactory(character=cls.character)
+        ConditionInstanceFactory(target=cls.character, condition=wariness)
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
         RosterTenureFactory(
             player_data=cls.player,
@@ -3523,20 +3530,20 @@ class TestCurrentMoodPrivacy(TestCase):
         assert response.status_code == 200
         return response.data["identity"]
 
-    def test_owner_sees_current_mood(self) -> None:
+    def test_owner_sees_the_mood(self) -> None:
         identity = self._get_identity(self.player.account)
-        assert identity["current_mood"] == {"id": self.mood.pk, "name": "Guarded"}
+        assert identity["mood"] == ["Guarded"]
 
-    def test_staff_sees_current_mood(self) -> None:
+    def test_staff_sees_the_mood(self) -> None:
         staff_player = PlayerDataFactory()
         staff_player.account.is_staff = True
         staff_player.account.save(update_fields=["is_staff"])
         identity = self._get_identity(staff_player.account)
-        assert identity["current_mood"] == {"id": self.mood.pk, "name": "Guarded"}
+        assert identity["mood"] == ["Guarded"]
 
-    def test_foreign_viewer_never_sees_current_mood(self) -> None:
+    def test_foreign_viewer_never_sees_the_mood(self) -> None:
         identity = self._get_identity(self.foreign_player.account)
-        assert identity["current_mood"] is None
+        assert identity["mood"] == []
 
 
 class TestWorshipSincerePrivacy(TestCase):

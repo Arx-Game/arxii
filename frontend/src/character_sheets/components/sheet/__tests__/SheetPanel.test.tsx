@@ -34,7 +34,7 @@ function payload(overrides: { family: { id: number; name: string } | null }) {
       path: null,
       worship: null,
       worship_sincere: null,
-      current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {

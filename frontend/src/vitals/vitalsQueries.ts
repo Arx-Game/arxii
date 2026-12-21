@@ -22,9 +22,13 @@ export async function fetchCharacterVitals(
   return res.json();
 }
 
+/** The query key of one character's vitals panel, for a writer that must refresh it. */
+export const characterVitalsKey = (characterId: number) =>
+  ['character-vitals', characterId] as const;
+
 export function useCharacterVitalsQuery(characterId: number) {
   return useQuery<CharacterVitalsData | null>({
-    queryKey: ['character-vitals', characterId],
+    queryKey: characterVitalsKey(characterId),
     queryFn: () => fetchCharacterVitals(characterId),
     enabled: characterId > 0,
     staleTime: 10_000,

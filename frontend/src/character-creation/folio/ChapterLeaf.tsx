@@ -23,6 +23,12 @@ interface ChapterLeafProps {
    * other stage; #5148).
    */
   railSlot?: boolean;
+  /**
+   * The leaf holds a grid of cards and takes the whole room, with no slot in the panel
+   * (#5630, the personality grid of Final Touches). The stage keeps its single-column
+   * parts at reading width itself.
+   */
+  grids?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -35,11 +41,12 @@ export function ChapterLeaf({
   introKey,
   aside,
   railSlot,
+  grids,
   className,
   children,
 }: ChapterLeafProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const kind = railSlot ? 'chapter-grids' : '';
+  const kind = railSlot || grids ? 'chapter-grids' : '';
   return (
     <div className={['chapter', kind, className ?? ''].filter(Boolean).join(' ')}>
       <div className="chapter-main">

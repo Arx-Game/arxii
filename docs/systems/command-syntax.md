@@ -177,7 +177,13 @@ person (a character sheet, a fight's participant) is labelled by the face worn, 
 and the Sineater's `SinnerWaiting` say so in their own `label`.
 
 **Usage lines** are generated: the key with its flags as switches, the sub-verb, the head, the
-clauses, then the options. An input the line must give is not in brackets. A command's help text
+clauses, then the options. An input the line must give is not in brackets. An option is left off a
+form's line when a longer form of the same action, verb and sub-verb places every input this form
+places and writes that option as a word (`feel <mood> because <reason>` prints no `[depth=<depth>]`,
+because `feel <mood> depth <depth> because <reason>` words it; `_shown_options` in
+`commands/syntax/usage.py`, #5614). A command that sets a state shows that state when typed with no
+argument, and its docstring says what the command does in a player's words without spelling out the
+typed lines, which the usage lines already give (owner rulings, 2026-12-21). A command's help text
 is its docstring word for word with its `Usage:` block removed. Evennia reads `|m` and `|h` in any
 text it sends as colour codes, so a usage line (`<very_low|low|medium>`) and a refusal the parser
 raises go to the player with each `|` doubled (`on_screen`, `CommandError(plain=True)`); the
@@ -218,6 +224,20 @@ Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in
   awareness."
 
 A new reason is a new member and its template, never a line at the raise site.
+
+**A not-found line may list the choices (#5614, owner ruling 2026-12-21).** A shape that sets
+`lists_choices` (a field on `NamedRow`, False on every other shape) answers a typed name that
+finds nothing with the shared line and the `CHOICES` reason: "'adhfskhfa' not found. Choices:
+Angry, Content, and Seething." The names are the labels of what the shape's `offered` returns,
+in its order. `InputRefused.line` is still the bare not-found line, so the rule that picks a
+form reads it as before. Today only the feel command's mood sets it. Turn it on only for a
+short list every player may read: the line prints the whole list, so a shape whose rows depend
+on what the actor knows, or one with hundreds of rows, stays off until a rule for long lists
+is ruled. A thing named by id (the web) never gets the list.
+
+When a command has forms `<name>` and `<name> because <text>`, the refusal for an unknown name
+comes from the last form whose words matched. Order such forms shortest first, so that form is
+the one that split the name from the rest and the line quotes the name alone (`CmdFeel`).
 
 An `InputRefused(line, reason, values)` has a `user_message` of the line followed by the
 reason's template filled from `values`, which hold only what the actor can see. An action that

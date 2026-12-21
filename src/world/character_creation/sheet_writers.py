@@ -27,7 +27,8 @@ if TYPE_CHECKING:
     )
     from world.classes.models import Path
     from world.distinctions.models import Distinction
-    from world.forms.models import FormTrait, FormTraitOption
+    from world.forms.models import CharacterFormValue, FormTrait, FormTraitOption
+    from world.forms.types import TraitColoring
     from world.realms.models import Realm
     from world.roster.models import RosterEntry
     from world.scenes.models import Persona
@@ -159,32 +160,74 @@ def set_skill_values(
 
 
 def set_true_form_values(
-    sheet: CharacterSheet, selections: Mapping[FormTrait, FormTraitOption]
+    sheet: CharacterSheet,
+    selections: Mapping[FormTrait, FormTraitOption],
+    colorings: Mapping[int, TraitColoring] | None = None,
 ) -> None:
     """Set the TRUE form's trait options, creating the form if the sheet has none.
 
     An option must belong to its trait and, when the sheet has a species, be one
     the species allows. A changed option moves the natural baseline with it: this
     is the character as made, not a disguise.
+
+    ``colorings`` (#5611) is the natural coloring of each customized color feature, by
+    trait id: its exact shade, its second color and where that sits. A feature with a
+    pattern is stored on its trait's composite option, whatever ``selections`` names
+    for it, with its two colors as natural color rows. A feature whose option changes
+    with no coloring given loses the natural colors written for the old option.
     """
     from world.forms.models import CharacterForm, CharacterFormValue, FormType  # noqa: PLC0415
     from world.forms.services import create_true_form  # noqa: PLC0415
 
+    colorings = colorings or {}
+    chosen = _stored_options(selections, colorings)
+    with transaction.atomic():
+        form = CharacterForm.objects.filter(character=sheet, form_type=FormType.TRUE).first()
+        written: dict[int, CharacterFormValue] = {}
+        if form is None:
+            form = create_true_form(sheet.character, chosen)
+            before: dict[int, int] = {}
+        else:
+            before = dict(form.values.values_list("trait_id", "option_id"))
+            for trait, option in chosen.items():
+                written[trait.pk], _made = CharacterFormValue.objects.update_or_create(
+                    form=form,
+                    trait=trait,
+                    defaults={"option": option, "natural_option": option},
+                )
+        for trait, option in chosen.items():
+            coloring = colorings.get(trait.pk)
+            moved = trait.pk in before and before[trait.pk] != option.pk
+            if coloring is None and not moved:
+                continue
+            value = written.get(trait.pk) or CharacterFormValue.objects.get(form=form, trait=trait)
+            _write_natural_colors(value, coloring)
+
+
+def _stored_options(
+    selections: Mapping[FormTrait, FormTraitOption],
+    colorings: Mapping[int, TraitColoring],
+) -> dict[FormTrait, FormTraitOption]:
+    """The option each trait is stored on: the pick, or the composite one for a pattern."""
+    chosen = dict(selections)
     for trait, option in selections.items():
         if option.trait_id != trait.pk:
             msg = f"{option} is not an option of {trait.name}."
             raise SheetWriteError(msg)
-    form = CharacterForm.objects.filter(character=sheet, form_type=FormType.TRUE).first()
-    if form is None:
-        create_true_form(sheet.character, dict(selections))
-        return
-    with transaction.atomic():
-        for trait, option in selections.items():
-            CharacterFormValue.objects.update_or_create(
-                form=form,
-                trait=trait,
-                defaults={"option": option, "natural_option": option},
-            )
+        coloring = colorings.get(trait.pk)
+        if coloring is not None and coloring.pattern and trait.composite_option is not None:
+            chosen[trait] = trait.composite_option
+    return chosen
+
+
+def _write_natural_colors(value: CharacterFormValue, coloring: TraitColoring | None) -> None:
+    """The value's natural color rows: the coloring's, or none when it has no coloring."""
+    from world.forms.services.coloring import set_natural_coloring  # noqa: PLC0415
+
+    if coloring is None:
+        set_natural_coloring(value, [])
+    else:
+        set_natural_coloring(value, coloring.colors, coloring.pattern)
 
 
 def set_trait_descriptors(persona: Persona, descriptors: Mapping[FormTrait, str]) -> None:

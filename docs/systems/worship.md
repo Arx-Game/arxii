@@ -177,7 +177,7 @@ issue bodies; the model decision is ADR-0132.
   whether the character genuinely believes the public declaration or it's
   performative only. PRIVATE — the sheet identity serializer only shows it to
   the owner/staff (`worship_sincere` in `IdentitySection`, same leak-table
-  pattern as `current_mood`); the public record (`worship`) shows the being to
+  pattern as the sheet's mood); the public record (`worship`) shows the being to
   everyone regardless.
 - `ChosenFavorConfig` — singleton (pk=1, lazy-created via
   `get_chosen_favor_config()`). Staff-tunable favor thresholds for Chosen

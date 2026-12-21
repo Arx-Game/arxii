@@ -30,15 +30,19 @@ import { useRefreshPendingUnlinkedActions } from '@/scenes/hooks/usePendingUnlin
 import type { TargetCandidate } from '@/scenes/components/TargetPicker';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { addFeedNote } from '@/store/gameSlice';
+import { FeelingRow } from '@/magic/components/FeelingRow';
 import { ReachRow } from '@/magic/components/ReachRow';
 import { ReflectingOnRow } from '@/magic/components/ReflectingOnRow';
 import { SineatingRow } from '@/magic/components/SineatingRow';
 import {
+  useMoodChoices,
+  useRefreshFeeling,
   useRefreshRecordedActs,
   useRefreshReflectionOptions,
   useRefreshSineating,
   useResonanceCatalog,
 } from '@/magic/queries';
+import { feelingFields, NO_FEELING, type FeelingDraft } from '@/magic/feeling';
 import { NO_REACH, reachFields, type ReachDraft } from '@/magic/reach';
 import { SettleAuraDialog } from '@/magic/components/SettleAuraDialog';
 import { useSettleAuraRequests } from '@/magic/settleAuraRequest';
@@ -350,6 +354,16 @@ function markLineOf(payload: ActionResultPayload): string {
   return typeof line === 'string' ? line : '';
 }
 
+/**
+ * The refusal line of a declared feeling in a pose action's result (#5614): empty unless the pose
+ * posted and the feeling was not recorded (`data.mood_recorded` is false).
+ */
+function moodLineOf(payload: ActionResultPayload): string {
+  if (payload.data?.mood_recorded !== false) return '';
+  const line = payload.data?.mood_line;
+  return typeof line === 'string' ? line : '';
+}
+
 export function CommandInput({
   character,
   characterSheetId = null,
@@ -403,6 +417,11 @@ export function CommandInput({
   // makes it a mark). Cleared once the pose lands.
   const [reach, setReach] = useState<ReachDraft>(NO_REACH);
   const refreshRecordedActs = useRefreshRecordedActs(characterSheetId ?? null);
+  // #5614 — the feeling this pose declares, if any: a word, and with a reason the levels it adds.
+  // Cleared once the pose lands.
+  const [feeling, setFeeling] = useState<FeelingDraft>(NO_FEELING);
+  const refreshFeeling = useRefreshFeeling(characterSheetId ?? null);
+  const hasFeelings = (useMoodChoices(characterSheetId ?? null).data?.length ?? 0) > 0;
   // #5381 — the goal and the like or struggle this pose is about and, with an action attached,
   // the reverie spent on its roll. Cleared once the pose lands.
   const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
@@ -483,6 +502,8 @@ export function CommandInput({
   );
   // The `client_request_id` of a socket-sent pose that carries a reach or a mark, until its ack.
   const reachedSendRef = useRef<string | null>(null);
+  // The `client_request_id` of a socket-sent pose that declares a feeling, until its ack.
+  const feltSendRef = useRef<string | null>(null);
   const submittingRef = useRef(false);
   const { send, sendConsole, executeAction } = useGameSocket();
   const isCommandsMode = composerMode?.command === COMMANDS_MODE;
@@ -711,13 +732,14 @@ export function CommandInput({
       }
       // A mark's line rides in the same message as a reflection's line; they are told apart.
       const markLine = markLineOf(payload);
+      const moodLine = moodLineOf(payload);
       if (reflectedSendRef.current === pending.clientRequestId) {
         reflectedSendRef.current = null;
         setReflection(NO_REFLECTION);
         refreshReflectionOptions();
         const reflectionLine = (payload.message ?? '')
           .split('\n')
-          .filter((line) => line !== markLine)
+          .filter((line) => line !== markLine && line !== moodLine)
           .join('\n');
         if (reflectionLine) {
           showReflectionLine(reflectionLine, payload.data?.reflection_recorded !== false);
@@ -728,6 +750,12 @@ export function CommandInput({
         setReach(NO_REACH);
         if (markLine) showMarkLine(markLine, payload.data?.mark_recorded !== false);
         refreshRecordedActs();
+      }
+      if (feltSendRef.current === pending.clientRequestId) {
+        feltSendRef.current = null;
+        setFeeling(NO_FEELING);
+        if (moodLine) showMarkLine(moodLine, false);
+        refreshFeeling();
       }
       acknowledge(pending.clientRequestId);
       // Recorded unconditionally: this text demonstrably went out, so
@@ -742,6 +770,7 @@ export function CommandInput({
       acknowledge,
       rejectDraft,
       refreshReflectionOptions,
+      refreshFeeling,
       showReflectionLine,
       showMarkLine,
       refreshRecordedActs,
@@ -1206,6 +1235,7 @@ export function CommandInput({
       const clientRequestId = beginSend(liveSpeechMode);
       pendingSpeechRef.current = { clientRequestId, text: trimmed };
       const reachRequest = reachFields(reach);
+      const feelingRequest = feelingFields(feeling);
       // The Context (#5381). With an action attached it belongs to that action's roll and
       // goes with the action, so the roll is recorded once; with none, the goal and the like
       // or struggle go with the pose itself.
@@ -1230,6 +1260,14 @@ export function CommandInput({
           showMarkLine(response.mark_line, response.mark_recorded !== false);
         }
         refreshRecordedActs();
+      }
+      function settleFeeling(response: SubmitPoseResult | undefined) {
+        if (feelingRequest.mood_id === undefined) return;
+        setFeeling(NO_FEELING);
+        if (response?.mood_recorded === false && response.mood_line) {
+          showMarkLine(response.mood_line, false);
+        }
+        refreshFeeling();
       }
       function settleSineating(response: SubmitPoseResult | undefined) {
         if (!isSineating(sineating)) return;
@@ -1289,11 +1327,13 @@ export function CommandInput({
         ...reflectionFields(reflection),
         ...sineatingFields(sineating),
         ...reachRequest,
+        ...feelingRequest,
         ...poseTags,
       })
         .then((response) => {
           refreshPendingActions();
           settleReach(response);
+          settleFeeling(response);
           settleSineating(response);
           settleReflection(response);
           settleContext(response);
@@ -1343,12 +1383,14 @@ export function CommandInput({
       // on something (#5124) or reaches for a resonance rides the same send, and its picks
       // clear with the ack.
       const reachRequest = reachFields(reach);
+      const feelingRequest = feelingFields(feeling);
       if (isPose) {
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
         holdAttachedAction(clientRequestId);
         if (isReflecting(reflection)) reflectedSendRef.current = clientRequestId;
         if (reachRequest.reach_resonance_id !== undefined) reachedSendRef.current = clientRequestId;
+        if (feelingRequest.mood_id !== undefined) feltSendRef.current = clientRequestId;
         // The typed "@Name" targets travel by name, as on the scene pose, and stay in the text.
         const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
         executeAction(character, 'pose', {
@@ -1357,6 +1399,7 @@ export function CommandInput({
           ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
           ...reflectionFields(reflection),
           ...reachRequest,
+          ...feelingRequest,
         });
         submittingRef.current = false;
         return true;
@@ -1437,6 +1480,8 @@ export function CommandInput({
     reach,
     showMarkLine,
     refreshRecordedActs,
+    feeling,
+    refreshFeeling,
     refreshPendingActions,
     checkContext,
   ]);
@@ -1595,6 +1640,14 @@ export function CommandInput({
             value={reach}
             onChange={setReach}
             ephemeral={sceneDetail?.is_ephemeral === true}
+            className="border-0 p-0"
+          />
+        )}
+        {withReach && hasFeelings && (
+          <FeelingRow
+            characterSheetId={characterSheetId ?? null}
+            value={feeling}
+            onChange={setFeeling}
             className="border-0 p-0"
           />
         )}

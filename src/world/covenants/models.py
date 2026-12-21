@@ -2360,7 +2360,10 @@ class SituationRequirementMixin(models.Model):
         null=True,
         blank=True,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
-        help_text="Percent-shaped floor (1-100): aura-axis floor, ally-health fraction.",
+        help_text=(
+            "A percent (1-100). A floor for the aura and health situations. For a roll at long "
+            "odds, the chance of success at or under which the roll counts."
+        ),
     )
     count_threshold = models.PositiveSmallIntegerField(
         null=True,

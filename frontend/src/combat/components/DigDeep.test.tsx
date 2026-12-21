@@ -14,7 +14,7 @@ const paid = {
 
 describe('digDeepCostLabel', () => {
   it('names the fatigue pool and amount', () => {
-    expect(digDeepCostLabel(paid)).toBe('Costs mental fatigue 3');
+    expect(digDeepCostLabel(paid)).toBe('Cost: 3 mental fatigue');
   });
 
   it('says free while a free dig deep is held', () => {

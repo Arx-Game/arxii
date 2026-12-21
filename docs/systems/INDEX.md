@@ -194,20 +194,35 @@
 
 - **Kindled resonances (#5124) [BUILT & WIRED]:** a resonance is kindled when one of its staff-authored
   `KindlingSituation` rows holds (`models/kindling.py`: set on a `resonance` or once on an `affinity`;
-  `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
-  RALLY/GM, ends with its fight or scene). Since #3771 the strongest of each kind of source
+  `strength` a rank; `reason_text`), or a Rally, a GM or, since #5614, a roll at long odds kindled it
+  (`Kindling`, `source` RALLY/GM/MOMENT, ends with its fight or scene). Since #3771 the strongest of each kind of source
   (`KindlingKind` plus RALLY and GM) counts and the kinds add, capped at the highest written tier
   (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
-  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
-  `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
+  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`, and since #5614 `mood_fatigue_cost`),
+  `KindledDeedAward`, `AnimaRitualResonanceAward`, `RallyKindlingStrength` (since #5614 also read by a roll at long odds)
+  on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since
-  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 37 since #5347 and #3771). The first six also
+  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 38 since #5347, #3771 and #5614). The first six also
   serve vow perks (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
-  `mission_theme` and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
+  `mission_theme` and `enemies_only`. #5614 adds one more, `ROLL_AT_LONG_ODDS` ("A roll at long odds": kindling
+  only, required `threshold_percent`, read as each roll lands rather than by an evaluator). Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
+  writes of a roll's moment (#5614, ADR-5614): `kindle_moments` (the one writer) and
+  `kindle_long_odds`, called by the `perform_check` hook `_kindle_long_odds`;
+  `Resonance.cached_long_odds_rows`; a declared mood (#5614, ADR-5614), which a reach or a mark never does:
+  `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
+  scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`
+  (`character_sheets`), `KindlingConfig.mood_fatigue_cost`, and in `services/moods.py` `declare_mood` (the one
+  writer), `feelings_felt` and `mood_words` (her mood: every feeling she carries, never stored), `clear_free_feelings`, `end_feelings_with_scene` (every feeling ends with the scene), the cached `character.feelings` (`CharacterFeelingHandler`, `handlers.py`), `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
+  steps), with types `MoodDeclared`, `PendingMood` and `MoodChoice` (`types/moods.py`). Doors: `SetMoodAction`
+  (inputs `mood`, `reason`, `depth`; telnet `feel <word> [depth <n>] because <reason>`) and a pose's
+  `mood_id`, `mood_reason` and `mood_depth` (`PoseAction`, `POST /api/interactions/submit-pose/`,
+  `MoodFieldsMixin`). Read: `GET /api/magic/mood-choices/?character_sheet=<id>` (`MoodChoiceViewSet`, rows
+  `{id, name, fatigue_category, level_cost, description, resonance_names, carried, cap}`). The panel's
+  feeling line is `_feeling_reasons` in `own_feeling_evidence`: her word and latest reason, else a GM's note;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
   strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
   `CombatPullThread.kindled_strength`),
@@ -1990,10 +2005,14 @@ shapeshift lifecycle.
   `AlternateSelf`, `ActiveAlternateSelf`, `FormMarking` (#2985 — tattoo/scar/brand/
   birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state),
   `PersonaTraitDescriptor`, `DetailsBox`, `HiddenFeature`, `LookResult`, `LookOutcomeAward`
-  (#5403: what a persona or kit claims and hides, and the stored rolls against it)
+  (#5403: what a persona or kit claims and hides, and the stored rolls against it),
+  `NaturalColor` (#5611, ADR-5611: the exact shade, second color with its `pattern`
+  and description of the coloring a character was born with, which no dye touches)
 - **Enums:** `TraitType` (color/style/feature — FEATURE = structural species markers:
   horns, wings, fangs, #2815), `FormType` (TRUE/ALTERNATE/DISGUISE), `DurationType`,
-  `MarkingKind` / `MarkingSource` (#2985, `constants.py`)
+  `MarkingKind` / `MarkingSource` (#2985, `constants.py`), `ColorShade` / `ColorPattern` /
+  `ColorBand` (#5611, `constants.py`: the shade word, where a second color sits, and the
+  sixteen bands that name an Uncanny color)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
   `switch_form(character, target_form)`, `revert_to_true_form(character)`,
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
@@ -2020,8 +2039,13 @@ shapeshift lifecycle.
   whose `ModifierSource` names the feature; `StrikingQuality` and
   `STRIKING_FEATURE_VALUE` in `world/forms/constants.py`); `described_value(value,
   description)` (`world/forms/types.py`, #5283 — "Grey (grey as a winter sea)", the one
-  composition of a trait's value and its description)
-- **Key Exceptions:** `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
+  composition of a trait's value and its description); `value_look(value)` /
+  `natural_colors_showing(value)` / `resolve_listed_color` / `resolve_exact_color` /
+  `offered_patterns` / `set_natural_coloring` (`world/forms/services/coloring.py`, #5611:
+  the one reader of what a color value reads as, and the rule that names an exact color
+  or refuses it), over the pure color functions in `world/forms/colors.py` (`shade_of`,
+  `distance`, `band_of`, `coloring_words`)
+- **Key Exceptions:** `ColorNotAllowedError` (#5611), `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
   `StrikingFeatureError` and its three kinds (#5283),
   `TraitNotBlendableError`, `StyleNotKnownError` (#2632; items-side wrappers
   `BlendNotSupported` / `StyleNotKnown` / `StyleChoiceRequired` on `use_item`)
@@ -3671,9 +3695,14 @@ Character identity, appearance, demographics, and guise system.
   the first of a heritage were born; `character_creation.services.age_bounds` caps CG
   age at the whole IC years since, floor 18 — Misbegotten 980 AS; `HeritageAdmin` sets
   it on production), `Gender`, `Pronouns`, `MoodOption`
-- **Mood (#2994):** `CharacterSheet.current_mood` — a sticky, nullable, INTERNAL declared
-  state (`feel <state>` telnet / `SetMoodAction`, key `set_mood`). Silent by design: no room
-  echo, no scene Interaction row, no look/appearance rendering, no mechanical effect. Owner/
+- **Mood (#2994, #5614):** a character's mood is every feeling she carries, worked out by
+  `mood_words(sheet)` (`magic/services/moods.py`) and never stored. `feel <mood>` declares one
+  (`SetMoodAction`, key `set_mood`), `feel` alone lists them (`ListFeelingsAction`, `list_feelings`)
+  and `feel clear` drops the free ones (`ClearMoodAction`, `clear_mood`). Silent by design: no room
+  echo, no scene Interaction row, no look/appearance rendering. A feeling needs a running scene and
+  ends with it. A word alone has no mechanical effect; a word declared with a reason lays a hidden
+  condition (`MoodOption.condition`, `fatigue_category`) that kindles a resonance, see `magic.md`'s
+  "A declared mood kindles". Owner/
   staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
   through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
   `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the
@@ -3789,6 +3818,14 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
+  (one row per draft and color feature: the pick's exact shade, a pattern and the second
+  color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
+  by `coloring.set_draft_coloring`, kept in line with the picks by
+  `coloring.reconcile_colorings`, and turned into the character's natural coloring at
+  finalize (`coloring.trait_colorings`, `sheet_writers.set_true_form_values`). The server
+  names every color; see [character_creation.md](character_creation.md) and the Forms
+  entry above.
 - **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
   finalize writes no anima ritual (the character creates it from her sheet, #5210). The Path card
   names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
@@ -12533,11 +12570,19 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   resolution) across #3017-#3020.
 - **Permissions:** every view superuser-only (`web.admin.tuning.views.superuser_required`,
   mirroring `game_setup_views.py`'s gate).
+- **Folded forms (#5622):** the eleven most used change forms fold rarely used boxes
+  into a closed block "Rarely changed", fold rarely used table columns behind a button,
+  and draw an empty table closed (`world/admin_utils.py`: `FoldedFieldsMixin`,
+  `FoldedColumnsMixin`, `ClosedWhileEmptyMixin`). A modifier target's form shows the
+  boxes its category uses (`world.mechanics.constants.MODIFIER_TARGET_LINK_CATEGORIES`).
+  See "Rarely used boxes are folded away" in `src/web/admin/REFERENCE.md`.
 - **Page list (#5600):** the admin's front page and sidebar list the pages in use:
   pinned (`AdminPinnedModel`) or saved on by the signed-in account in the last 90 days
   (`web/admin/pages_in_use.py`, read from Django's `LogEntry`). `ArxAdminSite.get_app_list`
-  marks each page; "All pages" (`?all=1`) and the search boxes reach the rest. See "The
-  page list shows the pages in use" in `src/web/admin/REFERENCE.md`.
+  marks each page; "All pages" (`?all=1`) and the search boxes reach the rest. The front
+  page's search box is first on the page and lists its matches right under it, above
+  every group (#5623). See "The page list shows the pages in use" in
+  `src/web/admin/REFERENCE.md`.
 - **Scaling settings panel (#5093):** `_tuning/scaling/` (`admin_tuning_scaling`), `web/admin/tuning/scaling_settings.py` `build_scaling_settings_panel()` returns frozen dataclasses (strength table at the path-change levels, worked example, settings, development cost, pools and caps, buff sizes); read-only, one load per table.
 - **Source:** `src/web/admin/tuning/`, `src/web/admin/content_load_views.py`,
   `src/core_management/grid_export.py`, `src/core_management/grid_import.py`,

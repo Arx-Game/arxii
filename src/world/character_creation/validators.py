@@ -630,6 +630,10 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
             errors.append(
                 f"{trait.display_name} selection is not available to your species or lineage"
             )
+    # A second color and its pattern are checked against the same rule (#5611).
+    from world.character_creation.coloring import coloring_errors  # noqa: PLC0415
+
+    errors.extend(coloring_errors(draft, legal_by_trait, traits))
     return errors
 
 

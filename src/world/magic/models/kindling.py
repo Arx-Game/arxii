@@ -2,8 +2,9 @@
 
 A resonance is *kindled* while a situation authored on it (or on its affinity) holds for the
 character. Kindling is worked out on demand from the scene, the fight and the character, the
-way vow perk situations are, so nothing is stored for it except the two cases the scene cannot
-supply: a Rally's naming of an ally's resonance, and a GM's hand (``Kindling``).
+way vow perk situations are, so nothing is stored for it except the cases the scene cannot
+supply: a Rally's naming of an ally's resonance, a GM's hand, and a roll at long odds read as
+a moment (#5614) (``Kindling``).
 
 Strength is a rank (1, 2, 3). Code knows only the rank; ``KindledStrengthTier`` carries the word
 players read and what each rank gives (a higher thread level on a pull, how deep Fury may go,
@@ -20,6 +21,7 @@ from django.db.models import Q
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import pop_cached_rows
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.covenants.models import SituationRequirementMixin
@@ -144,6 +146,41 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
                 }
             )
 
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._long_odds_scope = self._current_long_odds_scope()
+
+    def _current_long_odds_scope(self) -> tuple[int | None, int | None]:
+        return (self.resonance_id, self.for_affinity_id)
+
+    def _pop_long_odds_rows(self, scope: tuple[int | None, int | None]) -> None:
+        """Clear the long-odds list (#5614) of the resonance, or of every resonance of the
+        affinity, a row of this scope reaches."""
+        from world.magic.models.affinity import Resonance  # noqa: PLC0415
+
+        resonance_id, affinity_id = scope
+        if resonance_id is not None:
+            pop_cached_rows(Resonance, resonance_id, "cached_long_odds_rows")
+        if affinity_id is not None:
+            for pk in Resonance.objects.filter(affinity_id=affinity_id).values_list(
+                "pk", flat=True
+            ):
+                pop_cached_rows(Resonance, pk, "cached_long_odds_rows")
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        super().save(*args, **kwargs)
+        before, now = self._long_odds_scope, self._current_long_odds_scope()
+        self._pop_long_odds_rows(now)
+        if before != now:
+            self._pop_long_odds_rows(before)
+        self._long_odds_scope = now
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        scope = self._current_long_odds_scope()
+        result = super().delete(*args, **kwargs)
+        self._pop_long_odds_rows(scope)
+        return result
+
     def __str__(self) -> str:
         return self.get_situation_display()
 
@@ -225,7 +262,9 @@ class KindledStrengthTier(NaturalKeyMixin, SharedMemoryModel):
 
 
 class KindlingConfig(SharedMemoryModel):
-    """Singleton (pk=1) tuning for kindling (#5124): the harm property."""
+    """Singleton (pk=1) tuning for kindling: the harm property (#5124), how many days an
+    unmarked act stays pointable (``recorded_act_days``, #5327) and the base fatigue one level
+    of a declared mood costs (``mood_fatigue_cost``, #5614)."""
 
     objects = ArxSharedMemoryManager()
 
@@ -247,6 +286,15 @@ class KindlingConfig(SharedMemoryModel):
         help_text=(
             "How many days an act she took stays on her list to point at. After that it is "
             "removed, and a journal entry can no longer point at it."
+        ),
+    )
+
+    mood_fatigue_cost = models.PositiveSmallIntegerField(
+        default=1,
+        db_default=1,
+        help_text=(
+            "Base fatigue one level of a declared mood costs. The fatigue pool's own "
+            "reductions apply to it."
         ),
     )
 
@@ -294,14 +342,16 @@ class AnimaRitualResonanceAward(OutcomeTierAward):
 
 
 class RallyKindlingStrength(OutcomeTierAward):
-    """How strongly a Rally kindles an ally's resonance at one roll result.
+    """The strength a roll's result kindles at.
 
-    A tier with no row kindles nothing.
+    A Rally reads it for the ally it encourages, and a roll at long odds reads it for her own
+    resonance (#5614). A Rally result with no row kindles nothing; a moment with no row kindles
+    at the lowest strength.
     """
 
     strength = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1)],
-        help_text="The strength rank a Rally kindles at this roll result.",
+        help_text="The strength rank a roll kindles at for this result.",
     )
 
     class Meta(OutcomeTierAward.Meta):
@@ -313,7 +363,7 @@ class RallyKindlingStrength(OutcomeTierAward):
 
 
 class Kindling(SharedMemoryModel):
-    """A kindling the scene cannot supply: a Rally or a GM named a resonance (#5124).
+    """A kindling the scene cannot supply (#5124): a Rally, a GM or a roll at long odds (#5614).
 
     Ends with its fight or scene (CASCADE).
     """
@@ -369,3 +419,44 @@ class Kindling(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"Kindling(sheet={self.character_sheet_id}, resonance={self.resonance_id})"
+
+
+class MoodDeclaration(SharedMemoryModel):
+    """One feeling a character's player declared with a reason, and that reason (#5614).
+
+    The condition a declaration lays ends with the scene and its row is deleted, so the
+    reason is kept here. Rows are written by ``declare_mood`` and never deleted by game code.
+    A feeling with no reason writes no row: it is kept in the room's memory for the scene.
+    """
+
+    character_sheet = models.ForeignKey(
+        "arxii.CharacterSheet",
+        on_delete=models.CASCADE,
+        related_name="mood_declarations",
+    )
+    mood = models.ForeignKey(
+        "arxii.MoodOption",
+        on_delete=models.PROTECT,
+        related_name="declarations",
+    )
+    reason = models.TextField(help_text="What her player wrote as the reason.")
+    depth_added = models.PositiveSmallIntegerField(
+        help_text="The levels of the mood this declaration added.",
+    )
+    scene = models.ForeignKey(
+        "arxii.Scene",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mood_declarations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["character_sheet", "created_at"], name="mooddecl_sheet_created"),
+        ]
+
+    def __str__(self) -> str:
+        return f"MoodDeclaration(sheet={self.character_sheet_id}, mood={self.mood_id})"

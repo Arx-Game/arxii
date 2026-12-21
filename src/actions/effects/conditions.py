@@ -6,7 +6,13 @@ from typing import TYPE_CHECKING
 
 from actions.effects.base import apply_immunity_on_fail, resolve_target_difficulty
 from world.checks.services import perform_check
-from world.conditions.services import apply_condition, has_condition, remove_condition
+from world.conditions.services import (
+    apply_condition,
+    ease_by_band,
+    get_condition_instance,
+    has_condition,
+    remove_condition,
+)
 from world.magic.services.magic_skills import technique_skill_term
 
 if TYPE_CHECKING:
@@ -93,9 +99,14 @@ def handle_remove_condition_on_check(
        the target carries (#5328)
     2. Resolve target difficulty from resistance_check_type or fixed value
     3. Roll attacker's check_type vs resolved difficulty
-    4. On success: remove condition
+    4. A condition that owns a struggle band for the outcome does what the band says: it
+       ends, eases by the band's levels, holds or worsens (``ease_by_band``, #5614). Any
+       other condition is removed on a success.
     """
-    if context.target is None or not has_condition(context.target, config.condition):
+    if context.target is None:
+        return
+    instance = get_condition_instance(context.target, config.condition)
+    if instance is None:
         return
 
     # Resolve difficulty
@@ -113,5 +124,7 @@ def handle_remove_condition_on_check(
         extra_traits=_technique_skill_terms(context, config),
     )
 
+    if ease_by_band(instance, result.outcome, result.success_level) is not None:
+        return
     if result.success_level > 0:
         remove_condition(context.target, config.condition)

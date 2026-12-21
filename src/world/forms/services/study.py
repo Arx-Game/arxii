@@ -38,6 +38,7 @@ import random
 from typing import TYPE_CHECKING
 
 from django.utils import timezone
+from evennia.utils.utils import iter_to_str
 
 from world.conditions.constants import SIGHT_CAPABILITY_NAMES
 from world.conditions.sight import is_up, sight_levels, sight_values
@@ -643,7 +644,7 @@ def can_read_mood(viewer_sheet: CharacterSheet) -> bool:
 def _study_mood(
     viewer_sheet: CharacterSheet, target_sheet: CharacterSheet, face: FaceRead
 ) -> StudyResult:
-    """The target's declared mood (#2994): benign, read on the one roll, raised by Empathy."""
+    """The target's mood (#2994): benign, read on the one roll, raised by Empathy."""
     empathy = _empathy_value(viewer_sheet)
     if empathy <= 0:
         return StudyResult(success=False, message=NO_EMPATHY_LINE)
@@ -658,11 +659,15 @@ def _study_mood(
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     persona = face.persona
     name = persona.name if persona is not None else target_sheet.character.key
-    mood = target_sheet.current_mood
-    if mood is None:
+    from world.magic.services.moods import mood_words  # noqa: PLC0415
+
+    # Her mood is every feeling she carries, deepest first (#5614).
+    words = [word.lower() for word in mood_words(target_sheet)]
+    if not words:
         return StudyResult(success=True, message=SETTLED_MOOD_LINE)
     return StudyResult(
-        success=True, message=SENSED_MOOD_LINE.format(name=name, mood=mood.name.lower())
+        success=True,
+        message=SENSED_MOOD_LINE.format(name=name, mood=iter_to_str(words, endsep=", and")),
     )
 
 

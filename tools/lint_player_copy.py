@@ -53,7 +53,7 @@ import re
 import subprocess
 import sys
 
-from player_copy import PlayerString, extract, is_player_facing_path
+from player_copy import HELP_KIND_PREFIX, PlayerString, extract, is_player_facing_path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_FILE = REPO_ROOT / "tools" / "player_copy_baseline.txt"
@@ -280,6 +280,10 @@ def check_source(source: str, path: str) -> Iterator[Hit]:
     """Yield every unsuppressed hit in one file. A reasonless noqa is its own hit."""
     lines = source.split("\n")
     for string in extract(source, path):
+        if string.kind.startswith(HELP_KIND_PREFIX):
+            # A command's help is prose. These rules were written for short lines and
+            # labels; the player-copy-reviewer agent reads help instead (#5628).
+            continue
         hits = list(check_string(string))
         if not hits:
             continue

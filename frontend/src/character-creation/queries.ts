@@ -286,7 +286,7 @@ export function useCreateDraft() {
 }
 
 /** Shared mutation key so concurrent draft PATCHes can detect each other. */
-const DRAFT_UPDATE_MUTATION_KEY = ['character-creation', 'update-draft'] as const;
+export const DRAFT_UPDATE_MUTATION_KEY = ['character-creation', 'update-draft'] as const;
 
 /**
  * The picks a PATCH writes under `<field>_id` and the draft reads back as the

@@ -44,7 +44,7 @@ worktree. `.demos/` is on the host bind mount, so the human finds it in the
 host checkout's `.demos/` folder; a worktree under `.claude/worktrees/` is a
 container volume the host cannot see. Deliver the file name and the
 checkout-relative path (`.demos/issue-<N>-<slug>.html`) in chat, say the demo is
-**local, not published**, and ask for it to be published through Claude Code. A local demo does not satisfy steps 5-6: do not
+**local, not published**, and ask for it to be published through Claude Code. A local demo does not satisfy steps 6-7: do not
 post the spec for approval with a local path; wait for the published link.
 
 ## The demo page is
@@ -97,10 +97,17 @@ recommendation first, and in the spec's Decisions section as pending.
 2. **Survey the code and the visual grammar** (read-only fan-out is fine): the
    models and serializers the screens read, the component tree of the page being
    extended, its CSS tokens, and the ADRs that constrain it.
-3. **Write the screens first, then the forks.** Drawing the screen surfaces the
+3. **Before drawing any new control, list what the screen already has.** Read
+   the component being extended and write down each control and what the player
+   says with it. A new picker, button or field is drawn only when no existing
+   control takes that input; otherwise the screen shows the existing control
+   doing one more thing. #5614's first demo drew a new "Moment" picker beside a
+   "Reaching for" row that already named a resonance (owner, 2026-12-20: "Are
+   you reinventing yet another wheel here?").
+4. **Write the screens first, then the forks.** Drawing the screen surfaces the
    forks; the forks do not surface the screen. Every control on a screen maps to a
    field in the schema delta or to a ruling.
-4. **Copy on the leaf is placeholder for shape.** Say so on the page. Run `deslop`
+5. **Copy on the leaf is placeholder for shape.** Say so on the page. Run `deslop`
    on it anyway; no em or en dashes anywhere on the page (grep for both before
    publishing). Never let placeholder names become content rows. Then dispatch the
    `plain-prose-reviewer` agent (Haiku) on the page's text and fix every finding
@@ -110,16 +117,16 @@ recommendation first, and in the spec's Decisions section as pending.
    addresses the player ("Yours", "Your name for it") when the player's character is the
    only one acting on that screen; it names the state or the thing ("Owned",
    "Custom name").
-5. **Publish** with no capabilities; the page is read-only.
-6. **Post the spec with the demo link at the top**, its working assumptions on
+6. **Publish** with no capabilities; the page is read-only.
+7. **Post the spec with the demo link at the top**, its working assumptions on
    open forks listed as pending in Decisions, and each user story naming a
    screen. Flip to `status:spec-review`; the demo travels inside that stage, no
    extra label.
-7. **Deliver the link in chat with the open forks**, one line each,
+8. **Deliver the link in chat with the open forks**, one line each,
    recommendation first. Expect the reviewer to answer in chat and to widen the
    scenarios; rebuild the page from the feedback and republish to the same URL,
    then fold the answers into the spec and wait for `spec:approved`.
-8. **A side-by-side of the built thing and the demo is welcome, and optional.**
+9. **A side-by-side of the built thing and the demo is welcome, and optional.**
    The evidence for the PR is that the built thing does what the spec says. The
    `demo-fidelity-reviewer` agent (`tools/agents/`) is a tool a builder may run
    for the comparison: it reads the approved reference, renders the built

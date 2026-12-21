@@ -19,6 +19,12 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 
 
+def _request_keys(command: type) -> list[str]:
+    """The action key each consent form of ``command`` asks its target about."""
+    actions = (form.action() for form in command.forms)
+    return [action.request_key for action in actions if hasattr(action, "request_key")]
+
+
 class AllSocialCommandsRegisteredTests(TestCase):
     """Every social action maps to the command that opens a request for it."""
 
@@ -45,14 +51,15 @@ class AllSocialCommandsRegisteredTests(TestCase):
         }
         for action_key, cls in expected.items():
             with self.subTest(action_key=action_key):
-                self.assertEqual(cls.forms[0].action().request_key, action_key)
+                self.assertIn(action_key, _request_keys(cls))
 
     def test_calm_is_the_word_typed_for_restore_sense(self) -> None:
         """The command word is the action's name, Calm; its registry key is unchanged."""
         from commands.consent import CmdRestoreSense
 
         self.assertEqual(CmdRestoreSense.key, "calm")
-        self.assertEqual(CmdRestoreSense.forms[0].action().request_key, "restore_sense")
+        # ``calm`` with no name is her own Calm (#5614); with a name it asks the other player.
+        self.assertEqual(_request_keys(CmdRestoreSense), ["restore_sense"])
 
     def test_ritual_command_has_no_perform_alias(self) -> None:
         from commands.ritual import CmdRitual

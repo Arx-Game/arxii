@@ -4,7 +4,9 @@
  * The personality cards open the page in one grid (`ChapterOffers
  * chapter="personality"`, the Lineage stage's card grid), grouped under advantages,
  * neutral cards and disadvantages by the sign of a card's price: an advantage costs its
- * points and reads green, a disadvantage gives them back and reads red. The grid leads
+ * points and reads green, a disadvantage gives them back and reads red. With cards to
+ * show, the page takes the whole room as the Lineage stage does and the grid goes from one
+ * card across to six with it; every other part keeps its reading width (#5630). The grid leads
  * into the likes, the struggles and the goals, which the player writes in their own
  * words (`finaltouches/PersonalEntries`); a card never writes one for them. Each entry
  * is Private or Public, a private one may be marked shareable, and a public one is a
@@ -843,13 +845,16 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
       intro={copy?.finaltouches_intro}
       introKey="finaltouches_intro"
       aside={rail}
+      // With cards to show, the page takes the whole room as the Lineage stage does
+      // (#5630): the grid widens with it and every other part keeps its reading width.
+      grids={hasPersonalityCards}
     >
       <span className="vh" role="status">
         {announce}
       </span>
 
       {hasPersonalityCards && (
-        <>
+        <div className="personality-spread">
           <h2 className="section-h">
             <HelpWord copyKey="finaltouches_personality_heading">
               {copy?.finaltouches_personality_heading ?? 'Personality'}
@@ -882,7 +887,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               text={copy?.finaltouches_personality_legend_disadvantage ?? LEGEND.disadvantage}
             />
           </p>
-        </>
+        </div>
       )}
 
       {QUIRK_SECTIONS.map((section) => (

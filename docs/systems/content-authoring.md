@@ -116,6 +116,15 @@ Two doors into the same backlog:
   writing, use the workbench queue above; the list pages no longer carry a
   credit status column or filter. Every change form still has an **Open in
   Authoring Workbench** button.
+- **Rarely used boxes are folded away** on the eleven most used forms (#5622).
+  A block headed **Rarely changed** at the foot of a form opens when you press
+  its heading. A table with **Show N more columns** above it has columns folded
+  away; the button shows them. An empty table is drawn closed. On a modifier
+  target the form shows the boxes the picked category uses, and **Show the
+  boxes other categories use** shows the rest. An action template has no
+  Pipeline box: saving it with a gate makes it gated, and without one single.
+  The list of boxes is under "Rarely used boxes are folded away" in
+  `src/web/admin/REFERENCE.md`.
 
 ## Editing, crediting, reviewing
 

@@ -10,6 +10,7 @@ import type {
   SceneScenarioPayload,
   SceneStakesSummary,
 } from './types';
+import type { FeelingFields } from '@/magic/feeling';
 import type { ReachFields } from '@/magic/reach';
 import type { EntryTagFields } from '@/quirks/types';
 import type { ReflectionFields } from '@/magic/reflection';
@@ -249,7 +250,7 @@ export async function fetchPendingUnlinkedActions(
 }
 
 export interface SubmitPoseBody
-  extends ReflectionFields, SineatingFields, ReachFields, EntryTagFields {
+  extends ReflectionFields, SineatingFields, ReachFields, FeelingFields, EntryTagFields {
   persona_id: number;
   scene_id?: number;
   content: string;
@@ -307,6 +308,10 @@ export interface SubmitPoseResult {
   mark_line?: string;
   /** False when the pose posted but its mark paid nothing; the line says why and what to do next. */
   mark_recorded?: boolean;
+  /** Told to the writer alone when the pose posted but its declared feeling was refused (#5614). */
+  mood_line?: string;
+  /** False when the pose posted but the feeling was not recorded; `mood_line` says why. */
+  mood_recorded?: boolean;
 }
 
 export async function submitPose(body: SubmitPoseBody): Promise<SubmitPoseResult> {

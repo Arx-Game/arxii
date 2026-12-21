@@ -6,7 +6,7 @@ from django import forms
 from django.contrib import admin
 from django.utils.html import format_html
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import CLOSED, RARELY_CHANGED, FoldedColumnsMixin, OneRowPerFormSet
 from world.character_creation.cg_copy import before_text_change
 from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import (
@@ -21,6 +21,7 @@ from world.character_creation.models import (
     DistinctionOffer,
     DraftApplication,
     DraftApplicationComment,
+    DraftColoring,
     DraftMarking,
     DraftStageVisit,
     DraftStrikingFeature,
@@ -83,7 +84,7 @@ class BeginningTraditionInline(admin.TabularInline):
     raw_id_fields = ["tradition"]
 
 
-class BeginningEnemyOfferInline(admin.TabularInline):
+class BeginningEnemyOfferInline(FoldedColumnsMixin, admin.TabularInline):
     """What the Beginning itself puts in the character's way (#3621)."""
 
     model = BeginningEnemyOffer
@@ -99,6 +100,7 @@ class BeginningEnemyOfferInline(admin.TabularInline):
         "why",
         "sort_order",
     ]
+    folded_fields = ["reach_override"]
 
 
 class BeatExclusionForBeginningInline(admin.TabularInline):
@@ -177,20 +179,17 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     ]
 
     fieldsets = [
-        (None, {"fields": ["name", "description", "frame", "station", "art", "starting_area"]}),
+        (None, {"fields": ["name", "description", "frame", "station", "starting_area"]}),
         (
             "Access Control",
-            {"fields": ["is_active", "sort_order"]},
+            {"fields": ["is_active"]},
         ),
         (
             "Species Selection",
             {
-                "fields": [
-                    "allowed_species",
-                    "allowed_base_species",
-                    "cg_point_cost",
-                    "beat_mode",
-                ],
+                # beat_mode is off the form (#5622): it has one value, and the column
+                # stays for the next mode a beginning may need.
+                "fields": ["allowed_species", "allowed_base_species", "cg_point_cost"],
                 "description": "Select species (parent species include all subtypes)",
             },
         ),
@@ -225,9 +224,13 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         (
             "Staff-Only",
             {
-                "fields": ["social_rank", "starting_room_override"],
-                "description": "Internal classification and room override",
+                "fields": ["social_rank"],
+                "description": "Internal classification",
             },
+        ),
+        (
+            RARELY_CHANGED,
+            {"fields": ["art", "sort_order", "starting_room_override"], "classes": [CLOSED]},
         ),
     ]
 
@@ -436,6 +439,32 @@ class DraftMarkingInline(admin.TabularInline):
     extra = 0
 
 
+class DraftColoringInline(admin.TabularInline):
+    """The draft's customized colors (#5611): written by the page, read here.
+
+    Read-only apart from removal, as the striking features are: the page works each
+    color out from the colors the draft is allowed, and staff do not add one here.
+    """
+
+    model = DraftColoring
+    formset = OneRowPerFormSet
+    extra = 0
+    fields = [
+        "trait",
+        "option",
+        "color_hex",
+        "shade",
+        "description",
+        "pattern",
+        "second_option",
+        "second_color_hex",
+        "second_shade",
+        "second_description",
+    ]
+    readonly_fields = fields
+    max_num = 0
+
+
 class DraftStrikingFeatureInline(admin.TabularInline):
     """The draft's striking features (#5283): written by the page, read here.
 
@@ -464,7 +493,12 @@ class DraftStageVisitInline(admin.TabularInline):
 @admin.register(CharacterDraft)
 class CharacterDraftAdmin(admin.ModelAdmin):
     autocomplete_fields = ["account"]
-    inlines = [DraftMarkingInline, DraftStrikingFeatureInline, DraftStageVisitInline]
+    inlines = [
+        DraftMarkingInline,
+        DraftStrikingFeatureInline,
+        DraftColoringInline,
+        DraftStageVisitInline,
+    ]
     list_display = [
         "__str__",
         "account",
