@@ -769,7 +769,8 @@ the form or hidden. No column is deleted and no box is renamed. The helpers are 
   `arx_admin.js`). The cells stay in the form, so their values post. A table with an
   error in a folded column loads with its columns shown.
 - **A table closed while empty** - `ClosedWhileEmptyMixin` on an inline: the table is
-  drawn closed while the open record has no row in it.
+  drawn closed while it holds no row. A saved row, a row "Save and add another" copied
+  in, and a row typed on a refused save each count, so nothing entered is hidden.
 - **Modifier targets** - twelve boxes each belong to some categories
   (`world.mechanics.constants.MODIFIER_TARGET_LINK_CATEGORIES`). The category select
   carries that map as `data-boxes-shown-for`, with category ids
@@ -779,12 +780,15 @@ the form or hidden. No column is deleted and no box is renamed. The helpers are 
   is custom and not a rule for seven of the twelve. The server leaves no box out, so
   with scripting off every box shows. The ten scope boxes sit in a block "Scope". It
   is closed unless the target has a scope, the one closed block that opens for a value:
-  a maneuver effect target is its scope.
+  a maneuver effect target is its scope. A scope just posted or copied in counts.
 - **Off the form** - Beginnings' Beat mode and a gate's Gate role each hold one value,
   which the column's default supplies. A check type's Owner sheet is a read-only line,
   drawn only on a check that has an owner. An action template's Pipeline is set by the
   save: gated when the template has a gate, single when it has none
-  (`actions.admin.ActionTemplateForm` and `ActionTemplateAdmin.save_related`).
+  (`actions.admin.ActionTemplateForm` and `ActionTemplateAdmin.save_related`). A
+  template takes one gate for each role and there is one role, so the gates table
+  offers one row and `OneGateFormSet` refuses a second with "A template takes one
+  gate." The hidden column can no longer make Django's duplicate check do that.
 
 | Page | Folded away | Off the form or hidden |
 |---|---|---|

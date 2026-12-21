@@ -290,6 +290,31 @@ class FoldedFormsTests(TestCase):
         self.assertTrue(empty.is_collapsible)
         self.assertFalse(filled.is_collapsible)
 
+    def test_an_empty_table_with_a_row_typed_into_it_is_drawn_open_when_refused(self) -> None:
+        url = _url("distinction", self.bare_distinction_pk)
+        first = self.client.get(url)
+        prefix = _table(first, DistinctionCrashoutCondition).formset.prefix
+        data = page_post_data(first)
+        data["name"] = ""
+        data[f"{prefix}-TOTAL_FORMS"] = "1"
+        data[f"{prefix}-0-condition"] = str(self.condition_pk)
+        data[f"{prefix}-0-amount"] = "1"
+
+        page = self.client.post(url, data)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(_table(page, DistinctionCrashoutCondition).is_collapsible)
+
+    def test_the_scope_block_is_drawn_open_for_a_scope_just_posted(self) -> None:
+        url = _url("modifiertarget")
+        data = page_post_data(self.client.get(url))
+        data["scope_all_checks"] = "on"
+
+        page = self.client.post(url, data)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(_blocks(page)["Scope"].is_collapsible)
+
     # --- Boxes off the form -----------------------------------------------------------
 
     def test_a_check_type_shows_its_owner_only_when_it_has_one_and_never_as_a_box(self) -> None:
@@ -325,6 +350,24 @@ class FoldedFormsTests(TestCase):
         self.assertNotIn("pipeline", page.context["adminform"].form.fields)
         gates = _table(page, ActionTemplateGate)
         self.assertNotIn("gate_role", gates.formset.form.base_fields)
+        # One role means one gate: the table offers no second row.
+        self.assertEqual(gates.formset.max_num, 1)
+
+    def test_a_second_gate_is_refused_with_a_reason(self) -> None:
+        url = _url("actiontemplate", self.gated_template_pk)
+        first = self.client.get(url)
+        prefix = _table(first, ActionTemplateGate).formset.prefix
+        data = page_post_data(first)
+        data[f"{prefix}-TOTAL_FORMS"] = "2"
+        data[f"{prefix}-1-action_template"] = str(self.gated_template_pk)
+        data[f"{prefix}-1-step_order"] = "1"
+        data[f"{prefix}-1-check_type"] = str(self.check_type_pk)
+
+        page = self.client.post(url, data)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "A template takes one gate.")
+        self.assertEqual(ActionTemplateGate.objects.count(), 1)
 
     def test_adding_a_gate_makes_the_template_gated(self) -> None:
         url = _url("actiontemplate", self.template_pk)

@@ -82,22 +82,32 @@ class FoldedColumnsMixin:
 
 
 class ClosedWhileEmptyMixin:
-    """For an inline: the table is drawn closed while the open record has no row in it (#5622).
+    """For an inline: the table is drawn closed while it holds no row (#5622).
 
-    Django builds a new inline object for every request and asks it for its formset before
-    it draws the table, so the closed class is set here, on that one object, from whether
-    the record has a row. Django draws a closed table open when it has an error.
+    Django builds a new inline object for every request, builds its formset, and only then
+    reads the inline's ``classes`` to draw the table. So the formset class returned here
+    sets the closed class on that one inline object as it is built, from what the table
+    is about to show: a saved row, a row "Save and add another" copied in, or a row the
+    staff member typed on a save that was refused. Django also draws a closed table open
+    when it has an error.
     """
 
     def get_formset(self, request: HttpRequest, obj: Model | None = None, **kwargs: Any) -> Any:
         formset = super().get_formset(request, obj, **kwargs)
-        has_rows = (
-            obj is not None
-            and obj.pk is not None
-            and self.get_queryset(request).filter(**{formset.fk.name: obj}).exists()
-        )
-        self.classes = None if has_rows else [CLOSED]
-        return formset
+        inline = self
+
+        def __init__(self: BaseInlineFormSet, *args: Any, **kwargs: Any) -> None:  # noqa: N807
+            formset.__init__(self, *args, **kwargs)
+            inline.classes = None if _holds_a_row(self) else [CLOSED]
+
+        return type(formset.__name__, (formset,), {"__init__": __init__})
+
+
+def _holds_a_row(formset: BaseInlineFormSet) -> bool:
+    """Whether the table has a saved row, a filled-in row, or a row typed into."""
+    if formset.initial_form_count() or formset.initial_extra:
+        return True
+    return formset.is_bound and any(form.has_changed() for form in formset.extra_forms)
 
 
 def describe_reverse_relations(obj: Model, *, exclude: frozenset[str] = frozenset()) -> str:

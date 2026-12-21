@@ -225,12 +225,19 @@ class ModifierTargetAdmin(admin.ModelAdmin):
 
         Built from ``get_fields``, so a column added to the model later still appears in
         the first block. The Scope block is drawn open for a target that has a scope,
-        because the scope is what such a target is.
+        because the scope is what such a target is: a saved one, one the page is being
+        filled in with ("Save and add another"), or one just posted.
         """
         fields = self.get_fields(request, obj)
         folded = {*self._rarely_changed, *self._scope}
         scope: dict[str, Any] = {"fields": [name for name in self._scope if name in fields]}
-        if obj is None or not any(getattr(obj, name) for name in scope["fields"]):
+        if request.method == "POST":
+            shown: Any = request.POST
+        elif obj is None:
+            shown = self.get_changeform_initial_data(request)
+        else:
+            shown = {name: obj.serializable_value(name) for name in scope["fields"]}
+        if not any(shown.get(name) for name in scope["fields"]):
             scope["classes"] = [CLOSED]
         return [
             (None, {"fields": [name for name in fields if name not in folded]}),

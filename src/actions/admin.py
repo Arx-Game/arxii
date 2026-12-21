@@ -4,6 +4,7 @@ from typing import Any
 
 from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest
 
 from actions.constants import Pipeline
@@ -36,13 +37,38 @@ class ConsequencePoolAdmin(admin.ModelAdmin):
     inlines = [ConsequencePoolEntryInline]
 
 
+class OneGateFormSet(OneRowPerFormSet):
+    """Refuses a second gate, which the hidden Gate role column can no longer do (#5622).
+
+    A template takes one gate for each role and there is one role. With the role off the
+    row, neither Django's duplicate check nor ``OneRowPerFormSet`` sees two rows that
+    share it, and the save would fail on the database's own rule.
+    """
+
+    def clean(self) -> None:
+        super().clean()
+        kept = [
+            form
+            for form in self.forms
+            if form.cleaned_data
+            and not form.cleaned_data.get("DELETE")  # noqa: STRING_LITERAL
+            and (form.instance.pk is not None or form.has_changed())
+        ]
+        if len(kept) > 1:
+            message = "A template takes one gate. Delete a row, or change the gate it has."
+            raise ValidationError(message)
+
+
 class ActionTemplateGateInline(admin.TabularInline):
     model = ActionTemplateGate
-    formset = OneRowPerFormSet
+    formset = OneGateFormSet
     extra = 0
     raw_id_fields = ("consequence_pool",)
     # The role has one value, activation, which the column's default supplies (#5622).
+    # One role means one gate, so the table offers one row. If a second role is added,
+    # put the column back on the row and drop ``max_num`` and ``OneGateFormSet``.
     exclude = ("gate_role",)
+    max_num = 1
 
 
 def _pipeline_for(template: ActionTemplate) -> str:
