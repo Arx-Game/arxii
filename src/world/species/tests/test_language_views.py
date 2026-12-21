@@ -6,11 +6,14 @@ band, and which one is the sticky ``current_language``. Self-scoped only: no
 empty list, never a 403/500 (mirrors the items app's visible-worn contract).
 """
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
+from evennia_extensions.models import PlayerData
 from world.conditions.factories import ConditionInstanceFactory
 from world.mechanics.models import ModifierTarget
 from world.roster.factories import (
@@ -18,7 +21,9 @@ from world.roster.factories import (
     RosterEntryFactory,
     RosterTenureFactory,
 )
+from world.roster.models import RosterEntry, RosterTenure
 from world.roster.services.selection import set_selected_entry
+from world.scenes.models import Persona
 from world.species.language_constants import FLUENT_GRANT_VALUE, Fluency, fluency_band
 from world.species.models import Language
 from world.species.tests.test_language_comprehension import (
@@ -185,13 +190,25 @@ class MyLanguagesViewTests(APITestCase):
     def test_query_count_fixed_for_one_language(self) -> None:
         self._query_count_fixture(1)
         self.client.force_authenticate(user=self.user)
-        with self.assertNumQueries(15):
+        with self.assertNumQueries(16):
             response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
 
     def test_query_count_fixed_for_three_languages(self) -> None:
         self._query_count_fixture(3)
         self.client.force_authenticate(user=self.user)
-        with self.assertNumQueries(15):
+        with self.assertNumQueries(16):
             response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
+
+    def test_a_repeat_request_finds_its_character_without_a_query(self) -> None:
+        """#5593, ruling 7: the acting persona comes from rows the account already holds."""
+        self.client.force_authenticate(user=self.user)
+        self.client.get(URL)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(URL)
+        assert response.status_code == status.HTTP_200_OK
+        asked = " ".join(query["sql"] for query in queries.captured_queries)
+        for model in (PlayerData, RosterEntry, RosterTenure, Persona):
+            with self.subTest(model=model.__name__):
+                self.assertNotIn(f'"{model._meta.db_table}"', asked)
