@@ -15,10 +15,10 @@ export function digDeepRequest(resonanceId?: number | null): DispatchActionReque
   };
 }
 
-/** "Free" while a free dig deep is held, else "Costs: 3 mental fatigue". */
+/** "Free" while a free dig deep is held, else "Cost: 3 mental fatigue". */
 export function digDeepCostLabel(offer: DigDeepOffer): string {
   if (offer.free_dig_deeps > 0) return 'Free';
-  return `Costs: ${offer.fatigue_cost} ${offer.fatigue_category} fatigue`;
+  return `Cost: ${offer.fatigue_cost} ${offer.fatigue_category} fatigue`;
 }
 
 /** "1 free dig deep from Bram's encouragement", or "2 free dig deeps" when no giver is known. */

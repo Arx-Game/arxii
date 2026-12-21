@@ -70,7 +70,7 @@ class DiggingDeep(_DigDeepField):
         told = self.dig_deep(self.success)
 
         self.assertIn("You dig deep.", told)
-        self.assertIn("Costs: 3 mental fatigue.", told)
+        self.assertIn("Cost: 3 mental fatigue.", told)
         self.assertEqual(self.intensity(self.mira), SUCCESS_DIG_DEEP)
         self.assertEqual(self.mental_fatigue(), FATIGUE_COST)
         # The head is "[Resolve]", or "[Resolve · <word> (<gap>)]" when the roll has a gap.
@@ -206,7 +206,7 @@ class BeingEncouraged(_DigDeepField):
         self.close_round()
         told = self.dig_deep(self.success)
 
-        self.assertIn("Costs: a free dig deep.", told)
+        self.assertIn("Cost: a free dig deep.", told)
         self.assertEqual(self.free_dig_deeps(self.mira), 0)
         self.assertEqual(self.mental_fatigue(), 0)
 

@@ -118,7 +118,7 @@ export function FeelingRow({ characterSheetId, value, onChange, className }: Pro
           {!atCap && (
             // What the levels in the Add box will cost, worded as Dig Deep's cost is.
             <span className="text-xs text-muted-foreground" data-testid="feeling-cost">
-              Costs: {chosen.level_cost * value.depth} {chosen.fatigue_category} fatigue
+              Cost: {chosen.level_cost * value.depth} {chosen.fatigue_category} fatigue
             </span>
           )}
         </div>

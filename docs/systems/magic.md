@@ -3379,7 +3379,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     reason="", depth=1) -> MoodDeclared` is the one writer. `SetMoodAction` (key `set_mood`, inputs
     `mood` (required), `reason`, `depth`; telnet `feel <mood> ...` and the web's action dispatch) calls
     it. Its lines: "You feel <word>." for a word that added no level; and, once at least one level was
-    added, "You feel <word>. Depth <carried>/<cap>. Costs: <cost> <kind> fatigue." (the cost worded as Dig
+    added, "You feel <word>. Depth <carried>/<cap>. Cost: <cost> <kind> fatigue." (the cost worded as Dig
     Deep's line is) where `<carried>` is the
     depth she now carries, `<cap>` the condition's `max_stacks`, `<cost>` the fatigue actually charged
     and `<kind>` mental or social (`MoodDeclared.carried`, `.cap`, `.fatigue_charged`, `.fatigue_kind`).

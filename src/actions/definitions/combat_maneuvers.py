@@ -1171,7 +1171,7 @@ def _dig_deep_message(result: DigDeepResult) -> str:
         if result.kindled_resonance
         else ""
     )
-    return f"You dig deep. {outcome}{gain}{drew} Costs: {cost}."
+    return f"You dig deep. {outcome}{gain}{drew} Cost: {cost}."
 
 
 @dataclass
