@@ -3,6 +3,9 @@
  * Break Free button where the server says one would roll (`can_break_free`). Used by the
  * "Your conditions" panel and the combat turn.
  *
+ * A feeling she carries (#5614, `is_feeling`) reads "<name> · Depth 2 of 3" and then her
+ * reason, and a condition she may calm herself of (`can_calm`) has a Calm button.
+ *
  * The chip opens the condition box (#5560): the condition's long description, its stage
  * and its meter. The row holds the dialog itself, because the combat rail's deep-link host
  * is not mounted outside a fight.
@@ -42,10 +45,14 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
   const queryClient = useQueryClient();
   const { mutateAsync: dispatch, isPending } = useDispatchPlayerAction(characterId);
   const [detailOpen, setDetailOpen] = useState(false);
+  const detail = condition.is_feeling
+    ? `Depth ${condition.severity} of ${condition.max_stacks}`
+    : condition.stage_name;
 
-  function breakFree() {
+  /** Roll against the condition: Break Free, or Calm on herself. */
+  function attempt(registryKey: 'break_free' | 'calm_self') {
     dispatch({
-      ref: { backend: 'registry', registry_key: 'break_free' },
+      ref: { backend: 'registry', registry_key: registryKey },
       kwargs: { condition_name: condition.condition_name },
     })
       .then((result) => {
@@ -81,8 +88,16 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
         data-testid={`condition-detail-${condition.id}`}
       >
         {condition.name}
-        {condition.stage_name ? ` · ${condition.stage_name}` : ''}
+        {detail ? ` · ${detail}` : ''}
       </button>
+      {condition.feeling_reason && (
+        <span
+          className="min-w-0 text-xs text-muted-foreground"
+          data-testid={`feeling-reason-${condition.id}`}
+        >
+          {condition.feeling_reason}
+        </span>
+      )}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
         <DialogContent className="max-w-md" data-testid={`condition-box-${condition.id}`}>
           {detailOpen && <ConditionDetailModal id={condition.id} />}
@@ -95,10 +110,23 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
           variant="outline"
           className="h-7 shrink-0 text-xs"
           disabled={disabled || isPending}
-          onClick={breakFree}
+          onClick={() => attempt('break_free')}
           data-testid={`break-free-${condition.id}`}
         >
           Break Free
+        </Button>
+      )}
+      {condition.can_calm && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 shrink-0 text-xs"
+          disabled={disabled || isPending}
+          onClick={() => attempt('calm_self')}
+          data-testid={`calm-${condition.id}`}
+        >
+          Calm
         </Button>
       )}
     </div>

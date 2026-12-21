@@ -26,6 +26,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.constants import ActionCategory
 from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused
+from evennia_extensions.factories import CharacterFactory, RoomFactory
 from world.character_sheets.factories import CharacterSheetFactory, MoodOptionFactory
 from world.character_sheets.models import CharacterSheet, MoodOption
 from world.conditions.constants import DurationType, StackBehavior
@@ -36,6 +37,7 @@ from world.fatigue.services import fatigue_cost_for, get_or_create_fatigue_pool
 from world.magic.factories import KindlingConfigFactory
 from world.magic.models import MoodDeclaration
 from world.magic.services.moods import declare_mood
+from world.scenes.factories import SceneFactory
 
 CAP = 4
 LEVEL_COST = 3
@@ -66,7 +68,10 @@ class DeclaredMoodAddsLevelsUpToTheCap(HypothesisTestCase):
             for name in WORDS
         ]
         cls.condition_id = condition.pk
-        cls.sheet_id = CharacterSheetFactory().pk
+        # A feeling needs a scene: she stands in a room where one is running.
+        room = RoomFactory(db_key="The Lantern")
+        SceneFactory(room=room, name="Supper at the Lantern")
+        cls.sheet_id = CharacterSheetFactory(character=CharacterFactory(location=room)).pk
         flush_cache()
 
     def _fatigue(self, sheet: CharacterSheet) -> int:

@@ -285,7 +285,10 @@ clears? Like we'll clearly need cooldown mechanics there".
 - **Keys.** `ambient_emote_line_key(line_pk)`: a room or area entry line waits per room, for its own
   `cooldown_minutes`, so an area line waits in each room apart. `scar_line_key(scar_pk)`: a Mage
   Scar's line waits per room. `scar_bearer_key(character_pk)`: a Mage Scar's bearer waits per
-  room. Another kind of line with a cooldown adds a key function there.
+  room. Another kind of line with a cooldown adds a key function there. `free_feeling_key(sheet_pk,
+  mood_pk)` (kind `FREE_FEELING`, #5614) is not a wait: it records a feeling a character declared with
+  no reason, for `FREE_FEELING_MINUTES`, and `Scene._forget_scene_memory` forgets the kind when the
+  scene finishes. `waiting(kind, now)` lists a kind's live keys and `forget(key)` drops one.
 - **Before.** An entry line's wait was `AmbientEmoteLine.last_fired_at`, one per row, so an area
   line waited in every room at once. It is gone (migration `0184_scar_entry_lines` drops it; play
   state, so nothing is carried). `AmbientEmit.last_fired_at` (room texture, below) is a separate

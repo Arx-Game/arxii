@@ -216,7 +216,7 @@
   `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
   scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`
   (`character_sheets`), `KindlingConfig.mood_fatigue_cost`, and in `services/moods.py` `declare_mood` (the one
-  writer), `clear_moods` (removes only a feeling she declared into, `declarations_into` in `services/kindling.py`), `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
+  writer), `feelings_felt` and `mood_words` (her mood: every feeling she carries, never stored), `clear_free_feelings`, `end_feelings_with_scene` (every feeling ends with the scene), the cached `character.feelings` (`CharacterFeelingHandler`, `handlers.py`), `mood_choices_for`, `pending_mood_from` and `record_pending_mood` (the pose's two
   steps), with types `MoodDeclared`, `PendingMood` and `MoodChoice` (`types/moods.py`). Doors: `SetMoodAction`
   (inputs `mood`, `reason`, `depth`; telnet `feel <word> [depth <n>] because <reason>`) and a pose's
   `mood_id`, `mood_reason` and `mood_depth` (`PoseAction`, `POST /api/interactions/submit-pose/`,
@@ -3681,11 +3681,14 @@ Character identity, appearance, demographics, and guise system.
   the first of a heritage were born; `character_creation.services.age_bounds` caps CG
   age at the whole IC years since, floor 18 — Misbegotten 980 AS; `HeritageAdmin` sets
   it on production), `Gender`, `Pronouns`, `MoodOption`
-- **Mood (#2994):** `CharacterSheet.current_mood` — a sticky, nullable, INTERNAL declared
-  state (`feel <state>` telnet / `SetMoodAction`, key `set_mood`). Silent by design: no room
-  echo, no scene Interaction row, no look/appearance rendering. The word alone has no mechanical
-  effect; since #5614 a word declared with a reason lays a hidden condition (`MoodOption.condition`,
-  `fatigue_category`) that kindles a resonance, see `magic.md`'s "A declared mood kindles". Owner/
+- **Mood (#2994, #5614):** a character's mood is every feeling she carries, worked out by
+  `mood_words(sheet)` (`magic/services/moods.py`) and never stored. `feel <mood>` declares one
+  (`SetMoodAction`, key `set_mood`), `feel` alone lists them (`ListFeelingsAction`, `list_feelings`)
+  and `feel clear` drops the free ones (`ClearMoodAction`, `clear_mood`). Silent by design: no room
+  echo, no scene Interaction row, no look/appearance rendering. A feeling needs a running scene and
+  ends with it. A word alone has no mechanical effect; a word declared with a reason lays a hidden
+  condition (`MoodOption.condition`, `fatigue_category`) that kindles a resonance, see `magic.md`'s
+  "A declared mood kindles". Owner/
   staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
   through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
   `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the

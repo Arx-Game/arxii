@@ -72,15 +72,15 @@ Domain-local vocabulary. Cross-cutting terms live in the root
 
 ## Mood (#2994)
 
-- **Mood** — a character's declared internal emotional state (`feel <state>`,
-  `SetMoodAction`, `CharacterSheet.current_mood → MoodOption`). INTERNAL and
-  SILENT by design: setting one never echoes to the room, is never rendered
-  into look/appearance text. The word alone carries no mechanical effect; a
+- **Mood** — everything a character feels, as her player declared it (`feel <mood>`,
+  `SetMoodAction`). It is never stored: `mood_words(sheet)` reads every feeling
+  she carries, deepest first (#5614). INTERNAL and
+  SILENT by design: declaring one never echoes to the room, is never rendered
+  into look/appearance text. A word alone is a free feeling with no mechanical effect; a
   **Declared mood** (a word with a reason, #5614; defined in
-  `src/world/magic/AGENT_GLOSSARY.md`) does. Sticky until
-  re-declared or cleared (`feel` with no argument) — mirrors
-  `current_language`'s sticky-nullable-FK shape exactly, but lives on
-  `CharacterSheet` (not `Persona`) since a mask doesn't change how the person
+  `src/world/magic/AGENT_GLOSSARY.md`) has depth. A feeling needs a running scene and
+  ends with it; `feel` with no argument lists what she feels. It belongs to the
+  character (not a `Persona`) since a mask doesn't change how the person
   underneath feels. Own mood is always visible to self and staff (owner/staff
   gate on `CharacterSheetSerializer`'s identity section); any other viewer
   learns it only through the earned `SenseMoodAction` (`sense_mood`, gated on

@@ -1,29 +1,41 @@
-"""A declared mood with a reason kindles a resonance (#5614).
+"""What a character feels (#5614).
 
-A player names what her character feels and why. The word is a ``MoodOption``; with a reason
-and a condition on the word, each level of depth lays one stack of that hidden, scene-long
-condition, and the condition is what the resonance's feeling reads (``own_feeling_evidence``).
-The reason is kept in a ``MoodDeclaration``, because the scene-end sweep deletes the condition's
-row. ``declare_mood`` is the one writer: the ``feel`` command, the REST pose and the websocket
-pose all call it. It decides neither a condition (``apply_condition`` does) nor fatigue
+A player says what her character feels with a word from the staff's list (a ``MoodOption``),
+on a pose or with ``feel``. Everything she says is a feeling, and a feeling needs a scene.
+
+- With a reason, and a condition on the word, each level of depth lays one stack of that
+  hidden, scene-long condition. The condition is what a resonance's feeling reads
+  (``own_feeling_evidence``), and the reason is kept in a ``MoodDeclaration`` because the
+  scene-end sweep deletes the condition's row.
+- With no reason, or a word with no condition, the feeling is free and has no depth. It is
+  kept in the memory of the room she said it in (``Room.line_cooldowns``,
+  ``free_feeling_key``) until the scene finishes, and nothing is written to the database.
+
+Her mood is never stored. It is every feeling she carries, deepest first (``feelings_felt``,
+``mood_words``): her ``feel`` list, her sheet and a study of her all read that.
+``declare_mood`` is the one writer: the ``feel`` command, the REST pose and the websocket pose
+all call it. It decides neither a condition (``apply_condition`` does) nor fatigue
 (``apply_fatigue`` does).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from actions.errors import (
     TARGET_UNAVAILABLE_MESSAGE,
     InputRefused,
+    RefusalReason,
     not_found_by_id,
 )
 from world.character_sheets.models import CharacterSheet, MoodOption
-from world.conditions.models import ConditionStage, ConditionTemplate
+from world.conditions.constants import DurationType
+from world.conditions.models import ConditionInstance, ConditionStage, ConditionTemplate
 from world.conditions.services import (
     apply_condition,
     get_active_conditions,
@@ -34,16 +46,36 @@ from world.covenants.perks.constants import Situation
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, fatigue_cost_for
 from world.magic.models import KindlingSituation, MoodDeclaration
-from world.magic.services.kindling import declarations_into, get_kindling_config
-from world.magic.types.moods import MoodChoice, MoodDeclared, PendingMood
+from world.magic.services.kindling import get_kindling_config
+from world.magic.types.moods import FeelingFelt, MoodChoice, MoodDeclared, PendingMood
+from world.narrative.line_cooldowns import (
+    FREE_FEELING,
+    FREE_FEELING_MINUTES,
+    LineCooldowns,
+    free_feeling_key,
+)
 
 if TYPE_CHECKING:
-    from world.conditions.models import ConditionInstance
+    from world.scenes.models import Scene
 
 
 def _refused() -> InputRefused:
     """The engine's shared line for an act that cannot be done now."""
     return InputRefused(TARGET_UNAVAILABLE_MESSAGE)
+
+
+def _scene_here(sheet: CharacterSheet) -> Scene:
+    """The scene running where she stands: a feeling needs one (owner ruling 2026-12-21).
+
+    Raises:
+        InputRefused: the shared "cannot be done now" line with the no-scene reason.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(sheet.character.location)
+    if scene is None:
+        raise InputRefused(TARGET_UNAVAILABLE_MESSAGE, RefusalReason.NO_SCENE)
+    return scene
 
 
 def _check_depth(reason: str, depth: int) -> None:
@@ -99,29 +131,30 @@ def _lay_levels(
 def declare_mood(
     sheet: CharacterSheet, mood: MoodOption, *, reason: str = "", depth: int = 1
 ) -> MoodDeclared:
-    """Declare ``mood`` for the character, and with a ``reason`` lay its feeling on her.
+    """Declare that the character feels ``mood``, and with a ``reason`` give it depth.
 
-    A blank reason, or a word with no condition, sets the word only: it is free, kindles
-    nothing and leaves a feeling she already carries as it is. Otherwise ``depth`` levels are
-    asked for, at most as many as fit under the condition's ``max_stacks`` beside the depth she
-    carries. Each level is one ``apply_condition`` call and is charged one
+    A blank reason, or a word with no condition, is a free feeling with no depth: it kindles
+    nothing, costs nothing and leaves a feeling she already carries as it is. Otherwise
+    ``depth`` levels are asked for, at most as many as fit under the condition's ``max_stacks``
+    beside the depth she carries. Each level is one ``apply_condition`` call and is charged one
     ``KindlingConfig.mood_fatigue_cost`` of the word's fatigue kind at medium effort (the level
     whose multiplier is 1), so the total is the levels that landed times what
     ``fatigue_cost_for`` gives one level. One ``MoodDeclaration`` records the reason. Nothing
     here refuses because she is tired.
 
     Raises:
-        InputRefused: the shared "cannot be done now" line: a depth below 1, a depth above 1
-            with no reason, no level fits under the cap, or none landed. Nothing is written or
-            charged, and the word is not changed.
+        InputRefused: the shared "cannot be done now" line: no scene is running where she
+            stands (with that reason), a depth below 1, a depth above 1 with no reason, no
+            level fits under the cap, or none landed. Nothing is written or charged.
     """
     reason = reason.strip()
     _check_depth(reason, depth)
+    scene = _scene_here(sheet)
     condition = mood.condition
     if not reason or condition is None:
         carried, cap = _levels_open(sheet, mood)
-        sheet.current_mood = mood
-        sheet.save(update_fields=["current_mood"])
+        if carried == 0:
+            _remember_free_feeling(sheet, mood)
         return MoodDeclared(
             mood=mood, added=0, carried=carried, cap=cap, fatigue_charged=0, fatigue_kind=""
         )
@@ -141,18 +174,11 @@ def declare_mood(
         apply_fatigue(sheet, mood.fatigue_category, base_cost, EffortLevel.MEDIUM)
         for _ in range(landed)
     )
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-
     MoodDeclaration.objects.create(
-        character_sheet=sheet,
-        mood=mood,
-        reason=reason,
-        depth_added=landed,
-        scene=get_active_scene(sheet.character.location),
+        character_sheet=sheet, mood=mood, reason=reason, depth_added=landed, scene=scene
     )
-    # The word is written last, so a failure above leaves the shared sheet as it was.
-    sheet.current_mood = mood
-    sheet.save(update_fields=["current_mood"])
+    # Her word and reason for this feeling changed: her cached feelings are worked out again.
+    sheet.character.feelings.invalidate()
     return MoodDeclared(
         mood=mood,
         added=landed,
@@ -163,29 +189,133 @@ def declare_mood(
     )
 
 
-def _declared_feelings(sheet: CharacterSheet) -> list[ConditionInstance]:
-    """The feeling conditions she carries that she declared into, for a word naming each."""
-    named = list(
-        get_active_conditions(sheet.character, include_suppressed=True)
-        .filter(condition__mood_options__isnull=False)
+def _room_memory(sheet: CharacterSheet) -> LineCooldowns | None:
+    """The in-memory record of the room she stands in, or None when she stands in no room."""
+    room = sheet.character.location
+    if room is None or not hasattr(room, "line_cooldowns"):
+        return None
+    return room.line_cooldowns
+
+
+def _remember_free_feeling(sheet: CharacterSheet, mood: MoodOption) -> None:
+    """Keep a free feeling in the room's memory until the scene finishes."""
+    memory = _room_memory(sheet)
+    if memory is not None:
+        memory.start(free_feeling_key(sheet.pk, mood.pk), timezone.now(), FREE_FEELING_MINUTES)
+
+
+def _free_feelings(sheet: CharacterSheet) -> list[MoodOption]:
+    """The words of her free feelings in the room she stands in, in the order she said them.
+
+    Read from the room's memory and the identity map, so it costs no query for a word already
+    loaded. A word staff deleted since is skipped.
+    """
+    memory = _room_memory(sheet)
+    if memory is None:
+        return []
+    words: list[MoodOption] = []
+    for _kind, sheet_pk, mood_pk in memory.waiting(FREE_FEELING, timezone.now()):
+        if sheet_pk != sheet.pk:
+            continue
+        word = (
+            MoodOption.get_cached_instance(mood_pk) or MoodOption.objects.filter(pk=mood_pk).first()
+        )
+        if word is not None:
+            words.append(word)
+    return words
+
+
+def feelings_felt(sheet: CharacterSheet) -> list[FeelingFelt]:
+    """Everything she feels now: her feelings with depth, deepest first, then the free ones.
+
+    A feeling with depth is a condition a mood word names: its depth is the condition's
+    severity, its cap the condition's ``max_stacks``, and when she declared into it it carries
+    her word and her latest reason (``declarations_into``). One a GM laid on her goes by the
+    first word that names the condition and has no reason. A free feeling has no depth, cap or
+    reason, and is left out once she carries its word's condition. Her ``feel`` list, her
+    conditions panel, her sheet and a study of her all read this.
+
+    The names and reasons come from her cached feeling handler (``character.feelings``) and
+    the rows from her cached condition handler, so once loaded this makes no query. It is
+    worked out again when she declares or when her conditions change.
+    """
+    character = sheet.character
+    names = character.feelings.named()
+    named = [row for row in character.conditions.current() if row.pk in names]
+    felt = sorted(
+        (
+            FeelingFelt(
+                instance_id=instance.pk,
+                name=names[instance.pk][0],
+                depth=instance.severity,
+                cap=instance.condition.max_stacks,
+                reason=names[instance.pk][1],
+            )
+            for instance in named
+        ),
+        key=lambda feeling: (-feeling.depth, feeling.name),
+    )
+    carried = {instance.condition_id for instance in named}
+    seen = {feeling.name for feeling in felt}
+    for word in _free_feelings(sheet):
+        if word.condition_id in carried or word.name in seen:
+            continue
+        seen.add(word.name)
+        felt.append(FeelingFelt(instance_id=None, name=word.name, depth=0, cap=0, reason=""))
+    return felt
+
+
+def mood_words(sheet: CharacterSheet) -> list[str]:
+    """Her mood: the word of every feeling she carries, deepest first. Never stored."""
+    return [feeling.name for feeling in feelings_felt(sheet)]
+
+
+def clear_free_feelings(sheet: CharacterSheet) -> None:
+    """Drop her free feelings. The feelings with depth stay.
+
+    A feeling with depth comes down only by calming: her own Calm roll, or another character's
+    Calm (owner ruling 2026-12-21).
+    """
+    memory = _room_memory(sheet)
+    if memory is None:
+        return
+    for key in memory.waiting(FREE_FEELING, timezone.now()):
+        if key[1] == sheet.pk:
+            memory.forget(key)
+
+
+def end_feelings_with_scene(scene: Scene, took_part: Iterable[CharacterSheet]) -> None:
+    """Every feeling ends with the scene (owner ruling 2026-12-21).
+
+    The scene forgets the free feelings kept in its room's memory when it finishes
+    (``Scene.finish_scene``). A feeling with depth is a scene-long condition, and the scene's
+    own sweep reaches only the characters who posed; ``feel`` is silent, so a character can
+    carry one here without posing. This reaches them, every character who declared a feeling
+    into the scene and every played character in its room, and ends the scene-long conditions
+    a mood word names. A feeling needs no calming to
+    end. Called by ``finish_scene_full``.
+    """
+    from world.roster.services.npc_lending import played_sheets_in_room  # noqa: PLC0415
+
+    sheet_ids = {sheet.pk for sheet in took_part}
+    sheet_ids.update(sheet.pk for sheet in played_sheets_in_room(scene.room))
+    sheet_ids.update(
+        MoodDeclaration.objects.filter(scene=scene).values_list("character_sheet_id", flat=True)
+    )
+    if not sheet_ids:
+        return
+    # A sheet shares its character's primary key, so the sheet ids are the targets.
+    feelings = (
+        ConditionInstance.objects.filter(
+            target_id__in=sheet_ids,
+            condition__mood_options__isnull=False,
+            condition__default_duration_type=DurationType.SCENE,
+        )
+        .select_related("condition", "target")
         .distinct()
     )
-    hers = declarations_into(sheet, named)
-    return [instance for instance in named if instance.pk in hers]
-
-
-@transaction.atomic
-def clear_moods(sheet: CharacterSheet) -> None:
-    """Let go of the feelings she declared, then clear the word.
-
-    Only a feeling she declared into goes (``declarations_into``): one a GM laid on her stays,
-    and so does a feeling she carries from an earlier scene's declaration she never made again.
-    Fatigue is not returned. The word is cleared last, so a failure leaves it as it was.
-    """
-    for instance in _declared_feelings(sheet):
-        remove_condition(sheet.character, instance.condition, include_suppressed=True)
-    sheet.current_mood = None
-    sheet.save(update_fields=["current_mood"])
+    for instance in feelings:
+        remove_condition(instance.target, instance.condition, include_suppressed=True)
 
 
 def pending_mood_from(sheet: CharacterSheet, params: Mapping[str, Any]) -> PendingMood | None:
@@ -196,8 +326,9 @@ def pending_mood_from(sheet: CharacterSheet, params: Mapping[str, Any]) -> Pendi
 
     Raises:
         InputRefused: the word is unknown or inactive (the shared not-found line), a reason or
-            depth came with no word, a depth above 1 came with no reason, or the word is
-            already at its cap (the shared "cannot be done now" line).
+            depth came with no word, a depth above 1 came with no reason, no scene is running
+            where she stands, or the word is already at its cap (the shared "cannot be done
+            now" line).
     """
     raw = params.get("mood_id")
     reason = str(params.get("mood_reason") or "").strip()
@@ -215,6 +346,7 @@ def pending_mood_from(sheet: CharacterSheet, params: Mapping[str, Any]) -> Pendi
     if mood is None:
         raise not_found_by_id(raw)
     _check_depth(reason, depth)
+    _scene_here(sheet)
     if reason and mood.condition is not None:
         carried, cap = _levels_open(sheet, mood)
         if cap - carried <= 0:
@@ -313,9 +445,12 @@ def mood_choices_for(sheet: CharacterSheet) -> list[MoodChoice]:
 
 
 __all__ = [
-    "clear_moods",
+    "clear_free_feelings",
     "declare_mood",
+    "end_feelings_with_scene",
+    "feelings_felt",
     "mood_choices_for",
+    "mood_words",
     "pending_mood_from",
     "record_pending_mood",
 ]

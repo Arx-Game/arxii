@@ -253,6 +253,13 @@ class Character(ObjectParent, DefaultCharacter):
         return CharacterThreadHandler(self)
 
     @cached_property
+    def feelings(self):
+        """Cached names and reasons of the feelings this character carries (#5614)."""
+        from world.magic.handlers import CharacterFeelingHandler
+
+        return CharacterFeelingHandler(self)
+
+    @cached_property
     def resonances(self):
         """Handler for this character's CharacterResonance rows (Spec A §3.7)."""
         from world.magic.handlers import CharacterResonanceHandler

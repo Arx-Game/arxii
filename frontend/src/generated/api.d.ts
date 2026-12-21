@@ -34105,6 +34105,9 @@ export interface components {
       readonly nudge_source_name: string | null;
       readonly can_break_free: boolean;
       readonly condition_name: string;
+      readonly is_feeling: boolean;
+      readonly feeling_reason: string;
+      readonly can_calm: boolean;
     };
     /** @description Serializer for condition stages. */
     ConditionStage: {

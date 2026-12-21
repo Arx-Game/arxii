@@ -6,13 +6,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import transaction
+from django.db.models import Q
 
 from actions.base import Action
-from actions.constants import ActionCategory, TargetKind
+from actions.constants import CALM_ACTION_KEY, ActionCategory, TargetKind
 from actions.definitions.fight_shapes import ActiveAlly
 from actions.definitions.magic_shapes import AnyResonance
 from actions.definitions.state_refusals import cannot_now
 from actions.errors import (
+    TARGET_UNAVAILABLE_MESSAGE,
     RefusalReason,
     not_found,
     spent_this_turn_refusal,
@@ -26,6 +28,7 @@ from actions.types import (
     PersonInput,
     TargetType,
 )
+from world.conditions.constants import BreakFreeMode, BreakFreeOutcome
 from world.conditions.models import ConditionInstance
 
 if TYPE_CHECKING:
@@ -35,6 +38,7 @@ if TYPE_CHECKING:
 
     from actions.round_context import RoundContext
     from world.combat.round_context import CombatRoundContext
+    from world.conditions.types import BreakFreeResult
 
 _NO_SCENE_MSG = "You are not in an active scene."
 _NO_IDENTITY_MSG = "You have no character identity."
@@ -328,6 +332,16 @@ class BreakFreeAction(Action):
     category: str = "condition"
     target_type: TargetType = TargetType.SELF
 
+    nothing_message: ClassVar[str] = "You have nothing you can fight off."
+
+    def _holds(self, actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+        """The conditions on her this action may roll against."""
+        return _breakable_on(actor)
+
+    def _told(self, result: BreakFreeResult) -> str:
+        """The line she reads for the roll."""
+        return result.message
+
     def execute(
         self,
         actor: ObjectDB,
@@ -337,7 +351,7 @@ class BreakFreeAction(Action):
         from world.conditions.services import attempt_break_free  # noqa: PLC0415
         from world.magic.constants import ResistResult  # noqa: PLC0415
 
-        instances = _breakable_on(actor)
+        instances = self._holds(actor)
         chosen = kwargs.get("condition")
         if chosen is not None:
             instances = instances.filter(pk=chosen.pk)
@@ -348,21 +362,18 @@ class BreakFreeAction(Action):
             instances = instances.filter(condition__name__iexact=clicked)
 
         if not instances.exists():
-            return ActionResult(
-                success=False,
-                message="You have nothing you can fight off.",
-            )
+            return ActionResult(success=False, message=self.nothing_message)
 
         instance = max(
             instances,
             key=lambda i: (i.severity, i.condition.break_free_difficulty_tenths),
         )
 
-        result = attempt_break_free(instance, in_combat_tick=False)
+        result = attempt_break_free(instance, in_combat_tick=False, action_name=self.name)
         if not result.place_result:
             return ActionResult(
                 success=result.broke_free or result.attempted,
-                message=result.message,
+                message=self._told(result),
             )
         # A Critical Failure against a place reads as a failure (#3771).
         return ActionResult(
@@ -377,6 +388,73 @@ class BreakFreeAction(Action):
 
 
 break_free = BreakFreeAction()
+
+
+def calmable_on(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
+    """The conditions on ``actor`` she may calm herself of (#5614).
+
+    A condition Calm lifts (it has a removal row on the Calm action) that also carries a roll
+    of her own: a Break free mode other than none and a break-free or resist check. Staff set
+    all three, so a condition with no such roll is calmed only by someone else.
+    """
+    from actions.models.effect_configs import RemoveConditionOnCheckConfig  # noqa: PLC0415
+
+    lifted = RemoveConditionOnCheckConfig.objects.filter(
+        enhancement__base_action_key=CALM_ACTION_KEY
+    ).values("condition_id")
+    return (
+        ConditionInstance.objects.select_related("condition", "condition__category")
+        .filter(target=actor, resolved_at__isnull=True, is_aware=True, condition_id__in=lifted)
+        .exclude(condition__break_free_mode=BreakFreeMode.NONE)
+        .filter(
+            Q(condition__break_free_check_type__isnull=False)
+            | Q(condition__resist_check_type__isnull=False)
+        )
+    )
+
+
+# What she reads when she calms herself, by what the roll did to the condition.
+_CALM_LINES: dict[str, str] = {
+    BreakFreeOutcome.SHATTERED: "You are calm again.",
+    BreakFreeOutcome.WEAKENED: "You calm down a little.",
+    BreakFreeOutcome.HELD: "You do not calm down.",
+    BreakFreeOutcome.STRENGTHENED: "You only feel it more.",
+}
+
+
+@dataclass
+class CalmSelfAction(BreakFreeAction):
+    """Calm herself: ``calm`` with no name (#5614).
+
+    The roll is Break Free's (``attempt_break_free``): the condition's own check, its
+    difficulty, its outcome rows and its one try a turn. Only the door, the name and the lines
+    differ, and the conditions it reaches are the ones Calm lifts (``calmable_on``).
+    """
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "condition": Record(
+            NamedRow(ConditionInstance, calmable_on, name_field="condition.name"), optional=True
+        )
+    }
+
+    key: str = "calm_self"
+    name: str = "Calm"
+    icon: str = "heart-pulse"
+
+    nothing_message: ClassVar[str] = TARGET_UNAVAILABLE_MESSAGE
+
+    def _holds(self, actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
+        return calmable_on(actor)
+
+    def _told(self, result: BreakFreeResult) -> str:
+        if not result.attempted:
+            return result.message
+        if result.broke_free:
+            return _CALM_LINES[BreakFreeOutcome.SHATTERED]
+        return _CALM_LINES[result.outcome]
+
+
+calm_self = CalmSelfAction()
 
 
 @dataclass

@@ -142,6 +142,7 @@ from world.magic.models import (
 from world.magic.models.aura import share_lead_key
 from world.magic.services.glimpse import player_can_finish_glimpse
 from world.magic.services.magic_skills import path_magic_skill
+from world.magic.services.moods import mood_words
 from world.magic.services.technique_effects import technique_payload_prefetches
 from world.magic.services.technique_forms import (
     available_technique_forms,
@@ -297,8 +298,6 @@ _IDENTITY_SELECT_RELATED: tuple[str, ...] = (
     "true_profile__origin_realm",
     # #2355 — public worship on the identity section (reverse OneToOne + its being).
     "worship_declaration__public_being",
-    # #2994 — owner/staff-only declared mood.
-    "current_mood",
 )
 _IDENTITY_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     _SHARED_PATH_HISTORY_PREFETCH,
@@ -387,7 +386,7 @@ def _resolve_worship(
 ) -> tuple[IdNameRef | None, bool | None]:
     # Public worship only (#2355) — the secret side never leaves owner surfaces.
     # The heart-vs-lip-service inward truth (#2361) is privileged-only, same
-    # leak-table pattern as current_mood below — the public record shows only
+    # leak-table pattern as the mood below — the public record shows only
     # the public act (Ratified amendment #2).
     worship_sincere: bool | None = None
     try:
@@ -514,8 +513,9 @@ def _build_identity(  # noqa: PLR0913 - what the page resolved for this viewer
         path=path_value,
         worship=worship,
         worship_sincere=worship_sincere,
-        # #2994 — INTERNAL; owner/staff only, mirrors the age-axes leak-table pattern.
-        current_mood=_id_name_or_null(sheet.current_mood) if privileged else None,
+        # INTERNAL; owner/staff only, mirrors the age-axes leak-table pattern. Her mood is
+        # never stored: it is every feeling she carries, deepest first (#5614).
+        mood=mood_words(sheet) if privileged else [],
         vacancy=_resolve_vacancy(sheet, privileged=privileged, face=face),
     )
 

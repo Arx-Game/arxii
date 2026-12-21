@@ -2,7 +2,7 @@
 
 ``MoodDeclared`` is what ``declare_mood`` did. ``PendingMood`` is a mood a pose asked for,
 checked and waiting for the pose to post. ``MoodChoice`` is one word of the composer's Feeling
-row.
+row. ``FeelingFelt`` is one feeling she carries now.
 """
 
 from __future__ import annotations
@@ -63,3 +63,20 @@ class MoodChoice:
     resonance_names: tuple[str, ...]
     carried: int
     cap: int
+
+
+@dataclass(frozen=True)
+class FeelingFelt:
+    """One feeling she carries now, as her ``feel`` list and her conditions panel show it.
+
+    ``name`` is the word she declared it with, or the first word that names the condition for
+    a feeling she did not declare. ``depth`` is the condition's severity and ``cap`` the most it
+    can reach. ``reason`` is her latest reason, blank when she declared none. A free feeling
+    has no condition: ``instance_id`` is None and its depth and cap are 0.
+    """
+
+    instance_id: int | None
+    name: str
+    depth: int
+    cap: int
+    reason: str

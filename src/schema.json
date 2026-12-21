@@ -57817,10 +57817,20 @@ components:
         condition_name:
           type: string
           readOnly: true
+        is_feeling:
+          type: boolean
+          readOnly: true
+        feeling_reason:
+          type: string
+          readOnly: true
+        can_calm:
+          type: boolean
+          readOnly: true
       required:
       - applied_at
       - awaiting_consent
       - can_break_free
+      - can_calm
       - category_name
       - color_hex
       - condition_name
@@ -57829,8 +57839,10 @@ components:
       - duration_type
       - effective_severity
       - expires_at
+      - feeling_reason
       - icon
       - id
+      - is_feeling
       - is_negative
       - is_suppressed
       - is_visible_to_others

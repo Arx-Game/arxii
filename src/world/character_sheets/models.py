@@ -55,7 +55,7 @@ from world.character_sheets.types import (
     RetortConsent,
     SheetVisibility,
 )
-from world.conditions.constants import StackBehavior
+from world.conditions.constants import DurationType, StackBehavior
 from world.contributors.models import CreditedContent
 
 # Max day per month for the celebrated birthday pair (#2756); 29 for February so
@@ -212,6 +212,10 @@ class MoodOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         if self.condition.is_visible_to_others:
             raise ValidationError(
                 {"condition": "This condition is visible to others. Pick a hidden one."}
+            )
+        if self.condition.default_duration_type != DurationType.SCENE:
+            raise ValidationError(
+                {"condition": "This condition does not end with the scene. Pick one that does."}
             )
         if self.condition.max_stacks > 1 and self.condition.stack_behavior not in (
             StackBehavior.INTENSITY,
@@ -609,19 +613,6 @@ class CharacterSheet(SharedMemoryModel):
         related_name="+",
         help_text="Sticky spoken language; null = the universal default.",
     )
-    current_mood = models.ForeignKey(
-        "arxii.MoodOption",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="+",
-        help_text=(
-            "Sticky declared mood (#2994); null = none declared. INTERNAL — never "
-            "rendered to observers. Others learn it only via the earned sense_mood "
-            "action (Empathy specialization + perform_check), never ambiently."
-        ),
-    )
-
     # How this character was taught to fight with magic (#4759). Sets their defense
     # style and armor share; null means no defense style (the vow's per-role defense
     # profile it replaced was retired in #4975).

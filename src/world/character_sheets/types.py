@@ -78,11 +78,11 @@ class IdentitySection(TypedDict):
     worship: IdNameRef | None
     # #2361 — the heart-vs-lip-service inward truth (WorshipDeclaration.public_is_sincere).
     # Owner/staff only, always None for other viewers — the public record shows only
-    # the public act (Ratified amendment #2); mirrors the current_mood leak-table pattern.
+    # the public act (Ratified amendment #2); mirrors the mood's leak-table pattern.
     worship_sincere: bool | None
-    # #2994 — internal declared mood; owner/staff only, always None for other
-    # viewers (never rendered to observers, per the spec's inward-only ruling).
-    current_mood: IdNameRef | None
+    # Her mood: the word of every feeling she carries, deepest first (#2994, #5614). Owner
+    # and staff only, always empty for other viewers (never rendered to observers).
+    mood: list[str]
     # #3648 - the character's held vacancy, if any active membership carries one.
     vacancy: VacancyRef | None
 

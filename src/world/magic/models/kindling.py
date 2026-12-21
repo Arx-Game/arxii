@@ -422,10 +422,11 @@ class Kindling(SharedMemoryModel):
 
 
 class MoodDeclaration(SharedMemoryModel):
-    """One declared mood and the reason its player wrote (#5614).
+    """One feeling a character's player declared with a reason, and that reason (#5614).
 
     The condition a declaration lays ends with the scene and its row is deleted, so the
     reason is kept here. Rows are written by ``declare_mood`` and never deleted by game code.
+    A feeling with no reason writes no row: it is kept in the room's memory for the scene.
     """
 
     character_sheet = models.ForeignKey(

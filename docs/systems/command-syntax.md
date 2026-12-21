@@ -177,7 +177,13 @@ person (a character sheet, a fight's participant) is labelled by the face worn, 
 and the Sineater's `SinnerWaiting` say so in their own `label`.
 
 **Usage lines** are generated: the key with its flags as switches, the sub-verb, the head, the
-clauses, then the options. An input the line must give is not in brackets. A command's help text
+clauses, then the options. An input the line must give is not in brackets. An option is left off a
+form's line when a longer form of the same action, verb and sub-verb places every input this form
+places and writes that option as a word (`feel <mood> because <reason>` prints no `[depth=<depth>]`,
+because `feel <mood> depth <depth> because <reason>` words it; `_shown_options` in
+`commands/syntax/usage.py`, #5614). A command that sets a state shows that state when typed with no
+argument, and its docstring says what the command does in a player's words without spelling out the
+typed lines, which the usage lines already give (owner rulings, 2026-12-21). A command's help text
 is its docstring word for word with its `Usage:` block removed. Evennia reads `|m` and `|h` in any
 text it sends as colour codes, so a usage line (`<very_low|low|medium>`) and a refusal the parser
 raises go to the player with each `|` doubled (`on_screen`, `CommandError(plain=True)`); the

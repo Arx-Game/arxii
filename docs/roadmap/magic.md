@@ -2019,27 +2019,37 @@ first design of this issue made a reach or a mark kindle; that was removed befor
   <reason>`, or the pose composer's Feeling row: a word, "Why", "Depth") lays the hidden scene-long
   condition the word names, one stack for each level, and costs fatigue of the word's kind for each level.
   The `OWN_FEELING` kindling row reads the condition, so the resonance is kindled at the strength its
-  severity reaches, and the panel line is `"<word>: <her latest reason>"`. Bare `feel` lets every feeling
-  go. The room sees the pose and nothing else.
+  severity reaches, and the panel line is `"<word>: <her latest reason>"`. The room sees the pose and
+  nothing else.
+- **Reading and ending a feeling (owner rulings 2026-12-21).** `feel` alone lists what she feels and
+  changes nothing. She can carry several feelings, and her mood is all of them, deepest first; nothing
+  stores a mood (`CharacterSheet.current_mood` is removed) and a study of her reads every word. A
+  feeling needs a running scene ("That cannot be done now. No scene is running here.") and every feeling
+  ends with the scene. A feeling with depth comes down by Calm: another character's `calm <name>`, or her
+  own `calm`, a Composure roll, and staff rows say how many levels each roll result takes off.
 - **Rules.** `declare_mood` (`services/moods.py`) is the one writer, called by `SetMoodAction` and by a
   pose's `mood_id`, `mood_reason`, `mood_depth` after it posts. The cap is the condition's `max_stacks`; a
   declaration past it adds the levels that fit, and at the cap it is refused with the engine's "That cannot
   be done now." and costs nothing. Each level charges `KindlingConfig.mood_fatigue_cost` at medium effort
   through the fatigue pool, and being tired never refuses a declaration. A word with no reason, or no
-  condition, sets the word only.
+  condition, is a free feeling: no depth, no cost, kept in the room's memory for the scene.
 - **Schema.** `MoodOption.condition` and `MoodOption.fatigue_category`; `KindlingConfig.mood_fatigue_cost`;
   one new table, `MoodDeclaration` (each reason, kept after the scene because the scene-end sweep deletes
-  the condition's row and the game never deletes text a player wrote). One schema migration.
+  the condition's row and the game never deletes text a player wrote). `CharacterSheet.current_mood` is
+  removed (play state, nothing carried). Schema migrations only.
 - **Endpoint.** `GET /api/magic/mood-choices/?character_sheet=<id>` fills the Feeling row: each word with its
   fatigue kind, what one level costs her, the resonances in her aura it kindles, the depth she carries and
   the cap.
 - **Staff must author.** The words (a hidden, scene-long condition carrying the resonance's `feeling`
   property, a fatigue kind, a `max_stacks`), a "Their own feeling" kindling row with Strength and Reason
   text left blank (a strength on the row would ignore the condition's severity, and its reason text would
-  replace her own), `KindledStrengthTier.min_severity` for each depth, and `mood_fatigue_cost`. All magic
-  content is placeholder, so nothing is seeded.
-- **Not built (by design).** No sight that reads the feeling (a study still reads the word and never the
+  replace her own), `KindledStrengthTier.min_severity` for each depth, and `mood_fatigue_cost`. For calming: on each
+  feeling's condition a Break free mode other than None, a Break free check (Composure) and a Break Free
+  row for each roll result (how many levels it eases), and one row for the condition on Calm's removal
+  list. All magic content is placeholder, so nothing is seeded.
+- **Not built (by design).** No sight that reads the feeling (a study still reads the words and never a
   reason), and no rows the game reads by itself beyond a roll at long odds. Each would be its own issue.
 - **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
-  (`ASetWordAndReasonKindleHerResonance`, `TheFeelCommandDeclaresAFeeling`, `TheFeelingRowReadsHerWords`);
+  (`ASetWordAndReasonKindleHerResonance`, `TheFeelCommandDeclaresAFeeling`, `TheFeelingRowReadsHerWords`,
+  `EveryFeelingEndsWithTheScene`, `CalmingAFeelingDown`);
   `src/integration_tests/fuzz/test_mood_declaration_properties.py`.

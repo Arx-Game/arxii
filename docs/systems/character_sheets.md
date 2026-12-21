@@ -269,7 +269,7 @@ rumor may draw from, and in whose words, needs a mechanically determined rumor s
 first (**#3903**). The plate's portrait needs rights on public-facing art and flags so
 viewers can filter by preference, with friends seeing whatever image someone is showing
 (**#3904**); a look still does NOT follow the character's declared mood, since
-`CharacterSheet.current_mood` is inward and owner-only (#2994) and driving a public
+a mood is inward and owner-only (#2994) and driving a public
 portrait from it would publish exactly what that ruling keeps private. And the Gift
 sentence names no tradition, because `GiftEntry` carries no tradition field and tradition
 membership lives on the character rather than the gift — provenance at acquisition is
@@ -540,28 +540,30 @@ When a caller has a specific persona (membership, event enrollment, etc.), call 
 
 ## Mood (#2994)
 
-`CharacterSheet.current_mood` (nullable FK → `MoodOption`, `SET_NULL`, `related_name="+"`) is a
-sticky declared internal state — mirrors `current_language`'s shape, but lives on the sheet (not
-`Persona`) because a mask doesn't change how the person underneath feels. **INTERNAL and SILENT
-by design**: `SetMoodAction` (telnet `feel <state>` / bare `feel` to clear, `actions/definitions/
-mood.py`) writes only `current_mood`, never calls `message_location` or `record_interaction` — no
-room echo, no scene Interaction row, no look/appearance rendering. The word alone carries no
-mechanical effect. Since #5614 a word declared with a reason (`feel <state> because <reason>`, or a
-pose's Feeling row) also lays the hidden condition its `MoodOption.condition` names, which kindles
-the resonance that feeling belongs to and costs fatigue of `MoodOption.fatigue_category` for each
-level; bare `feel` lets every such condition go. `SetMoodAction` calls `declare_mood` and
-`clear_moods`; the whole rule is in `magic.md`, "A declared mood kindles".
+A character's mood is every feeling she carries, deepest first. Nothing stores it (#5614, owner
+ruling 2026-12-21; `CharacterSheet.current_mood` was removed in migration 0216): `mood_words(sheet)`
+in `world/magic/services/moods.py` works it out from her cached feelings, and it belongs to the
+character, not a `Persona`, because a mask doesn't change how the person underneath feels.
+**INTERNAL and SILENT by design**: `feel <mood>` (`SetMoodAction`, `actions/definitions/mood.py`)
+never calls `message_location` or `record_interaction` — no room echo, no scene Interaction row, no
+look/appearance rendering. `feel` alone lists her feelings (`ListFeelingsAction`) and `feel clear`
+drops the free ones (`ClearMoodAction`). A feeling needs a running scene and ends with it. A word
+alone is a free feeling with no mechanical effect; a word declared with a reason (`feel <mood>
+because <reason>`, or a pose's Feeling row) lays the hidden condition its `MoodOption.condition`
+names, which kindles the resonance that feeling belongs to and costs fatigue of
+`MoodOption.fatigue_category` for each level. The whole rule is in `magic.md`, "A declared mood
+kindles".
 
 Detection is earned, not ambient: a study for mood (`study <name> for mood`, `sense <name>`, the
 Study menu's Mood; `StudyAction` with `purpose="mood"`, #5423) is the only way another character
 learns a mood. It needs a `skills.Specialization` named "Empathy" (value at least 1; "You lack
 the empathy to read others." otherwise) and reads the look's one roll per scene, raised by the
-Empathy value. A success privately tells the studier "You sense that {name} feels {mood}.", or
-"You sense nothing special." when no mood is set; the target is never notified (SILENT). It reads
-the word only, never the reason she gave (#5614).
+Empathy value. A success privately tells the studier "You sense that {name} feels {mood}.", with
+every word she feels joined into one list, or "You sense nothing special." when she feels nothing;
+the target is never notified (SILENT). It reads the words only, never a reason or a depth (#5614).
 
-`current_mood` is exposed on `CharacterSheetSerializer`'s `identity.current_mood` — owner/staff
-only, `None` for every other viewer (mirrors the age-axes leak-table pattern). `MoodOption` is a
+The mood is exposed on `CharacterSheetSerializer` as `identity.mood`, a list of words — owner/staff
+only, an empty list for every other viewer (mirrors the age-axes leak-table pattern). `MoodOption` is a
 curated, content-authored lookup (`character_sheets.moodoption` in `core_management
 .content_export.CONTENT_MODELS`) — it ships EMPTY in code; states (angry, upset, happy, sad, calm,
 flirty, PLACEHOLDER-extendable) arrive via the lore repo's content round trip.

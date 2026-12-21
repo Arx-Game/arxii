@@ -241,6 +241,14 @@ Rules that hold for every form:
   matches give the one numbered list.
 - Never write a refusal for a target that cannot be used: raise the shared line (`not_found`,
   "That is not a valid target.", "That cannot be done now." with a `RefusalReason`).
+- A command that usually sets a state shows that state when typed with no argument, and
+  changes nothing (`feel` lists what the character feels; `feel clear` clears it). Owner ruling
+  2026-12-21.
+- A docstring never spells the typed lines again (no ``feel <mood> because <reason>`` inside
+  the prose): help prints the generated usage lines above it. The prose says in plain words
+  what the command does, and names things as a player would ("your mood", never "the word").
+- A usage line does not print `[name=<number>]` for an input that a longer form of the same
+  line writes as a word (`usage._shown_options`).
 - A command that truly cannot fit carries `# noqa: COMMAND_FORMS - <reason>` on its class line.
   "No action" is not a reason (a listing gets a thin listing action); no acting character,
   Evennia's own builder grammar, and a family whose sub-verbs call services with no action yet are.

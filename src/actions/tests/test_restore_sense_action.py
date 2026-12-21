@@ -22,6 +22,8 @@ from actions.models import ActionEnhancement, RemoveConditionOnCheckConfig
 from actions.registry import get_action
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.conditions.factories import ConditionInstanceFactory
+from world.conditions.services import has_condition
 from world.magic.factories import (
     BerserkConditionTemplateFactory,
     RestoreToSenseActionTemplateFactory,
@@ -105,53 +107,55 @@ class RestoreSenseActionEffectTest(TestCase):
             result=ActionResult(success=True),
         )
 
+    def _berserk_target(self) -> object:
+        """A real character carrying Berserk: the handler reads her condition row (#5614)."""
+        target = CharacterSheetFactory().character
+        ConditionInstanceFactory(target=target, condition=self.berserk)
+        return target
+
+    def _rolled(self, success_level: int) -> MagicMock:
+        """A roll's result. Berserk owns no struggle band, so the outcome row is never read."""
+        rolled = MagicMock()
+        rolled.success_level = success_level
+        rolled.outcome = None
+        return rolled
+
     def test_successful_check_removes_berserk_from_target(self) -> None:
-        """Berserk target + successful check → remove_condition called."""
-        target = MagicMock()
+        """Berserk target + successful check: the whole condition is removed."""
+        target = self._berserk_target()
         context = self._make_context(target=target)
 
-        successful_check = MagicMock()
-        successful_check.success_level = 1
-
         with (
-            patch("actions.effects.conditions.has_condition", return_value=True),
             patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
-            patch("actions.effects.conditions.perform_check", return_value=successful_check),
-            patch("actions.effects.conditions.remove_condition", return_value=True) as mock_remove,
+            patch("actions.effects.conditions.perform_check", return_value=self._rolled(1)),
         ):
             enh = ActionEnhancement.objects.filter(base_action_key="restore_sense").first()
             self.assertIsNotNone(enh)
             apply_effects(enh, context)
 
-        mock_remove.assert_called_once_with(target, self.berserk)
+        self.assertFalse(has_condition(target, self.berserk))
 
     def test_failed_check_does_not_remove_berserk(self) -> None:
-        """Berserk target + failed check → remove_condition NOT called."""
-        target = MagicMock()
+        """Berserk target + failed check: the condition stays."""
+        target = self._berserk_target()
         context = self._make_context(target=target)
 
-        failed_check = MagicMock()
-        failed_check.success_level = -1
-
         with (
-            patch("actions.effects.conditions.has_condition", return_value=True),
             patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
-            patch("actions.effects.conditions.perform_check", return_value=failed_check),
-            patch("actions.effects.conditions.remove_condition") as mock_remove,
+            patch("actions.effects.conditions.perform_check", return_value=self._rolled(-1)),
         ):
             enh = ActionEnhancement.objects.filter(base_action_key="restore_sense").first()
             self.assertIsNotNone(enh)
             apply_effects(enh, context)
 
-        mock_remove.assert_not_called()
+        self.assertTrue(has_condition(target, self.berserk))
 
     def test_non_berserk_target_is_graceful_noop(self) -> None:
         """Non-Berserk target: no roll is spent and nothing is removed; no exception."""
-        target = MagicMock()
+        target = CharacterSheetFactory().character
         context = self._make_context(target=target)
 
         with (
-            patch("actions.effects.conditions.has_condition", return_value=False),
             patch("actions.effects.conditions.perform_check") as mock_roll,
             patch("actions.effects.conditions.remove_condition") as mock_remove,
         ):

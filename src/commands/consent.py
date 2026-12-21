@@ -18,6 +18,7 @@ from typing import Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 
+from actions.definitions.conditions import CalmSelfAction
 from actions.definitions.social import TauntAction
 from actions.definitions.social_requests import (
     DeceiveRequestAction,
@@ -141,7 +142,8 @@ class CmdEntrance(ArxCommand):
 class CmdRestoreSense(ArxCommand):
     """Calm a berserk ally: talk them down through force of personality and connection.
 
-    They must accept or deny.
+    They must accept or deny. With no name you calm yourself: you roll against the deepest
+    condition you carry that Calm can lift.
     """
 
     # The word a player types is the action's name, Calm (owner ruling 2026-12-06; it was
@@ -149,7 +151,10 @@ class CmdRestoreSense(ArxCommand):
     key = "calm"
     locks = "cmd:all()"
     action = RestoreSenseRequestAction()
-    forms = (Form(REQUEST_LINE, RestoreSenseRequestAction),)
+    forms = (
+        Form("", CalmSelfAction),
+        Form(REQUEST_LINE, RestoreSenseRequestAction),
+    )
 
 
 _NO_PENDING_MSG = "You have no pending action to respond to."

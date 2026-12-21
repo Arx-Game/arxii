@@ -1069,7 +1069,10 @@ class AUsageLineIsReadTheWayItIsPrinted(unittest.TestCase):
     """A player who follows a usage line is read as the line shows. Options a usage line prints
     before the words (``emit [prompt=<number>] <text>``) are read there; an option printed after
     a head text would be sent to the room as part of the text. Each input a line shows is read
-    where the line shows it, for every form of every command."""
+    where the line shows it, for every form of every command. A line leaves an option out only
+    when another form of the same action places it as a word (#5614: ``feel <mood> because
+    <reason>`` prints no ``depth=``, because ``feel <mood> depth <depth> because <reason>``
+    words it)."""
 
     def test_a_usage_line_is_read_the_way_it_is_printed(self) -> None:
         checked = 0
@@ -1081,7 +1084,17 @@ class AUsageLineIsReadTheWayItIsPrinted(unittest.TestCase):
                     self.assertIsNotNone(split, line)
                     _, text = split
                     options, text = _take_options(form, text)
-                    self.assertEqual(sorted(options), sorted(form.options), line)
+                    self.assertLessEqual(set(options), set(form.options), line)
+                    for left_out in set(form.options) - set(options):
+                        self.assertTrue(
+                            any(
+                                other is not form
+                                and other.action is form.action
+                                and left_out in other.placed
+                                for other in command.forms
+                            ),
+                            f"{line!r} prints no {left_out}=, and no other form words it",
+                        )
                     reads = list(_reads(form, text))
                     shown = {name: given[name] for name in form.placed if name in given}
                     self.assertTrue(

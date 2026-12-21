@@ -215,6 +215,7 @@ from actions.definitions.conditions import (
     ShowWoundsAction,
     answer_condition_consent,
     break_free,
+    calm_self,
     rally,
     take_breath,
     treat_condition,
@@ -597,7 +598,7 @@ from actions.definitions.missives import (
     ReplyMissiveAction,
     SendMissiveAction,
 )
-from actions.definitions.mood import SetMoodAction
+from actions.definitions.mood import ClearMoodAction, ListFeelingsAction, SetMoodAction
 from actions.definitions.motif_facet import BindMotifFacetAction, UnbindMotifFacetAction
 from actions.definitions.motif_style import (
     BindMotifStyleAction,
@@ -1348,6 +1349,8 @@ _ALL_ACTIONS: list[Action] = [
     TrainLanguageAction(),
     # #2994 — declared internal mood (read by a study for mood, #5423).
     SetMoodAction(),
+    ListFeelingsAction(),
+    ClearMoodAction(),
     ImbueAction(),
     WeaveThreadAction(),
     # #4458 - buy, refund and rename a thread perk; #5403 - show it on a persona.
@@ -1609,6 +1612,7 @@ _ALL_ACTIONS: list[Action] = [
     DrainRequestAction(),
     treat_condition,
     break_free,
+    calm_self,
     answer_condition_consent,
     AcceptNudgeAction(),
     DeclineNudgeAction(),

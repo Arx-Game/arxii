@@ -1,34 +1,38 @@
-"""Telnet face of the sticky declared-mood switch (#2994).
+"""Telnet face of what a character feels (#2994, #5614).
 
-A thin `ArxCommand` shell over `SetMoodAction` (`actions/definitions/mood.py`). `feel` is
+A thin `ArxCommand` shell over the actions in `actions/definitions/mood.py`. `feel` is
 INTERNAL and SILENT (see `SetMoodAction`'s docstring). Reading another's mood is a study:
 `sense <name>` is an alias of `study <name> for mood` (`commands/study.py`, #5423).
 """
 
 from __future__ import annotations
 
-from actions.definitions.mood import SetMoodAction
+from actions.definitions.mood import ClearMoodAction, ListFeelingsAction, SetMoodAction
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
 
 class CmdFeel(ArxCommand):
-    """Declare (or clear) your internal mood.
+    """Say what your character feels.
 
-    ``feel <mood>`` sets the word. ``feel <mood> because <reason>`` also lays the feeling on
-    you for the scene, which kindles the resonance that feeling belongs to, and costs fatigue.
-    ``feel <mood> depth <depth> because <reason>`` goes that many levels deep. ``feel`` alone
-    lets every feeling go.
+    A feeling with no reason is free. A feeling with a reason has depth: it kindles its
+    resonance and costs fatigue for each level. Depth is 1 unless you give a number, and saying
+    the feeling again adds to it. You can carry several feelings at once, and together they are
+    your mood.
 
-    Silent and internal -- nothing is shown to the room. Others learn your mood
-    only if they can read it via an earned empathy sense.
+    With no mood, the command lists what you feel. "clear" drops the feelings that have no
+    depth. The calm command lowers a feeling that has depth. A feeling needs a scene, and every
+    feeling ends when the scene ends.
+
+    Nothing is shown to the room. Another character learns your mood only by studying you.
     """
 
     key = "feel"
     locks = "cmd:all()"
     action = SetMoodAction()
     forms = (
-        Form("", SetMoodAction),
+        Form("", ListFeelingsAction),
+        Form("", ClearMoodAction, sub_verb="clear"),
         Form("<mood> depth <depth> because <reason>", SetMoodAction),
         Form("<mood> because <reason>", SetMoodAction),
         Form("<mood>", SetMoodAction),

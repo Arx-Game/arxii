@@ -342,7 +342,7 @@ def _feeling_instances(
 
 
 def declarations_into(
-    sheet: CharacterSheet, instances: list[ConditionInstance]
+    sheet_id: int, instances: list[ConditionInstance]
 ) -> dict[int, MoodDeclaration]:
     """Instance id -> her latest ``MoodDeclaration`` into that condition instance (#5614).
 
@@ -350,12 +350,13 @@ def declarations_into(
     condition, and it was written at or after the instance began (an older one belongs to a
     feeling that ended with an earlier scene). An instance she never declared into, such as one
     a GM laid, is left out. The declarations are read in one query. This is the one rule for
-    "this feeling is hers": the panel's reason line and letting go both read it.
+    "this feeling is hers"; her cached feeling handler (``character.feelings``) keeps the
+    answer, and the kindled panel's reason line reads it here.
     """
     from world.magic.models import MoodDeclaration  # noqa: PLC0415
 
     declared = MoodDeclaration.objects.filter(
-        character_sheet=sheet, mood__condition_id__in={i.condition_id for i in instances}
+        character_sheet_id=sheet_id, mood__condition_id__in={i.condition_id for i in instances}
     ).select_related("mood")
     # Newest first (the model's ordering), so the first one found for a condition is the latest.
     latest: dict[int, list[MoodDeclaration]] = {}
@@ -383,7 +384,7 @@ def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) 
     Else the condition's name and the note its giver wrote (``source_description``, a GM's). An
     instance with neither is left out.
     """
-    declared = declarations_into(sheet, instances)
+    declared = declarations_into(sheet.pk, instances)
     reasons: dict[int, str] = {}
     for instance in instances:
         written = declared.get(instance.pk)
