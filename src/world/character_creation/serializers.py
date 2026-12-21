@@ -10,6 +10,12 @@ from django.db.models import Q
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.character_creation.coloring import (
+    ColorRequest,
+    row_words,
+    set_draft_coloring,
+    shown_color,
+)
 from world.character_creation.constants import (
     AGE_MAX_ETERNAL_YOUTH,
     ALTER_EGO_KEY,
@@ -63,6 +69,7 @@ from world.character_creation.models import (
     DistinctionOffer,
     DraftApplication,
     DraftApplicationComment,
+    DraftColoring,
     DraftMarking,
     DraftStrikingFeature,
     OriginTemplate,
@@ -94,9 +101,16 @@ from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Prono
 from world.classes.models import Path, PathStage
 from world.covenants.models import CombatStyle
 from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
-from world.forms.models import Build, FormTrait, HeightBand
+from world.forms.constants import (
+    COLOR_DESCRIPTION_MAX_LENGTH,
+    HEX_COLOR_PATTERN,
+    ColorPattern,
+    ColorShade,
+)
+from world.forms.models import Build, FormTrait, FormTraitOption, HeightBand
 from world.forms.serializers import BuildSerializer, HeightBandSerializer
 from world.forms.services import get_cg_form_options
+from world.forms.services.coloring import ColorNotAllowedError
 from world.forms.services.striking import quality_targets
 from world.game_clock.constants import IC_MONTH_NAMES
 from world.game_clock.services import get_ic_now
@@ -1452,6 +1466,118 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
             )
 
 
+class ColorRequestSerializer(serializers.Serializer):
+    """One color as the Customize panel asks for it (#5611).
+
+    A listed ``option`` at one of its five shades, or an exact ``color_hex`` off the
+    wheel, which the server names and stores under the option it belongs to.
+    """
+
+    option = serializers.PrimaryKeyRelatedField(
+        queryset=FormTraitOption.objects.all(), required=False, allow_null=True
+    )
+    shade = serializers.ChoiceField(choices=ColorShade.choices, required=False, allow_blank=True)
+    color_hex = serializers.RegexField(HEX_COLOR_PATTERN, required=False, allow_blank=True)
+    description = serializers.CharField(
+        required=False, allow_blank=True, max_length=COLOR_DESCRIPTION_MAX_LENGTH
+    )
+
+
+class ShadeSwatchSerializer(serializers.Serializer):
+    """One of a color's five shades. A blank ``shade`` is the color as it is."""
+
+    shade = serializers.CharField(allow_blank=True)
+    label = serializers.CharField()
+    color_hex = serializers.CharField()
+
+
+class ShownColorSerializer(serializers.Serializer):
+    """A ``world.character_creation.coloring.ShownColor`` (#5611)."""
+
+    option = serializers.IntegerField()
+    name = serializers.CharField()
+    shade = serializers.CharField(allow_blank=True)
+    color_hex = serializers.CharField(allow_blank=True)
+    description = serializers.CharField(allow_blank=True)
+    uncanny = serializers.BooleanField()
+    custom = serializers.BooleanField()
+    words = serializers.CharField()
+    shades = ShadeSwatchSerializer(many=True)
+
+
+class DraftColoringSerializer(serializers.ModelSerializer):
+    """How a draft customizes one color feature (#5611).
+
+    A write names the feature and sends the whole coloring: the base color, the pattern
+    and, with a pattern, the second color. It replaces what the feature held. The
+    answer is the coloring as stored, with each color's name and the words the feature
+    reads as. ``trait_name`` is the key ``draft_data["form_traits"]`` uses, and
+    ``base_color.option`` is the pick the write left there.
+
+    A write needs ``context["draft"]``, the requester's draft: the view passes it.
+    """
+
+    trait_name = serializers.CharField(source="trait.name", read_only=True)
+    pattern = serializers.ChoiceField(
+        choices=ColorPattern.choices, required=False, allow_blank=True
+    )
+    base = ColorRequestSerializer(write_only=True)
+    second = ColorRequestSerializer(write_only=True, required=False, allow_null=True)
+    base_color = serializers.SerializerMethodField()
+    second_color = serializers.SerializerMethodField()
+    words = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DraftColoring
+        fields = [
+            "id",
+            "trait",
+            "trait_name",
+            "pattern",
+            "base",
+            "second",
+            "base_color",
+            "second_color",
+            "words",
+        ]
+
+    @extend_schema_field(ShownColorSerializer)
+    def get_base_color(self, obj: DraftColoring) -> dict[str, Any]:
+        shown = shown_color(obj.trait, obj.option, obj.color_hex, obj.shade, obj.description)
+        return ShownColorSerializer(shown).data
+
+    @extend_schema_field(ShownColorSerializer(allow_null=True))
+    def get_second_color(self, obj: DraftColoring) -> dict[str, Any] | None:
+        if not obj.pattern or obj.second_option is None:
+            return None
+        shown = shown_color(
+            obj.trait,
+            obj.second_option,
+            obj.second_color_hex,
+            obj.second_shade,
+            obj.second_description,
+        )
+        return ShownColorSerializer(shown).data
+
+    def get_words(self, obj: DraftColoring) -> str:
+        return row_words(obj)
+
+    def create(self, validated_data: dict[str, Any]) -> DraftColoring:
+        """Set the feature's coloring; a color the draft may not have is refused."""
+        draft: CharacterDraft = self.context["draft"]
+        second_data = validated_data.get("second")
+        try:
+            return set_draft_coloring(
+                draft,
+                validated_data["trait"],
+                base=ColorRequest(**validated_data["base"]),
+                pattern=validated_data.get("pattern", ""),
+                second=ColorRequest(**second_data) if second_data else None,
+            )
+        except ColorNotAllowedError as error:
+            raise serializers.ValidationError({"color": [error.user_message]}) from error
+
+
 class OfferEffectTermSerializer(serializers.Serializer):
     """A ``world.character_creation.types.OfferEffectTerm`` (#4872)."""
 
@@ -1726,6 +1852,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     # offer (one whose modifier target is missing is left out).
     striking_features = serializers.SerializerMethodField()
     striking_qualities = serializers.SerializerMethodField()
+    # The draft's customized colors (#5611), one row per feature opened in Customize.
+    colorings = serializers.SerializerMethodField()
     stat_bonuses = serializers.SerializerMethodField()
     stage_completion = serializers.SerializerMethodField()
     stage_errors = serializers.SerializerMethodField()
@@ -1833,6 +1961,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "cg_points_remaining",
             "striking_features",
             "striking_qualities",
+            "colorings",
             "stat_bonuses",
             "stage_completion",
             "stage_errors",
@@ -1881,6 +2010,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "cg_points_remaining",
             "striking_features",
             "striking_qualities",
+            "colorings",
             "stat_bonuses",
             "stage_completion",
             "stage_errors",
@@ -2011,6 +2141,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     def get_striking_features(self, obj: CharacterDraft) -> list[dict[str, Any]]:
         """The draft's striking features, oldest first (#5283)."""
         return DraftStrikingFeatureSerializer(obj.striking_feature_rows(), many=True).data
+
+    @extend_schema_field(DraftColoringSerializer(many=True))
+    def get_colorings(self, obj: CharacterDraft) -> list[dict[str, Any]]:
+        """The draft's customized colors (#5611)."""
+        return DraftColoringSerializer(obj.coloring_rows(), many=True).data
 
     @extend_schema_field(StrikingQualityOptionSerializer(many=True))
     def get_striking_qualities(self, _obj: CharacterDraft) -> list[dict[str, str]]:

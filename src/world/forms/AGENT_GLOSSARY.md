@@ -45,12 +45,36 @@ accent (that word belongs to items).
 **Audere alternate self**:
 An `AlternateSelf` the character took on by choosing one of its ultimates in the Audere reveal (`AlternateSelf.ultimate_techniques`); `ActiveAlternateSelf.assumed_at_audere` marks it. A character may have several to choose from. `revert_kind` is `AUTOMATIC` (drops when Audere ends) or `TALKED_DOWN` (stays, holding its `emergence_condition`, until she is talked or broken out of it). _Avoid_: Audere form, rage form.
 
-**Unnatural option** (#3739):
-`FormTrait.unnatural_option` — the umbrella `FormTraitOption` for a colour no species
-carries, the off-species sibling of `composite_option`. Never in a species' CG palette;
-a character takes it only from a parent who has it recorded (#5605, ADR-5605; a
-striking feature no longer opens it). Named "Unnatural", not "otherworldly".
-_Avoid_: custom colour, freeform value, magical colour.
+**Uncanny color** (#3739, #5611):
+A color the species does not normally have. Stored on `FormTrait.unnatural_option`, the
+umbrella `FormTraitOption` that is the off-species sibling of `composite_option`. Never
+in a species' CG palette; a character takes it only from a parent who has it recorded
+(#5605, ADR-5605; a striking feature no longer opens it). Players read "Uncanny" (owner
+ruling 2026-12-07: the colors chosen in character creation are the natural coloring, so
+"your unnatural natural color" was awkward). The code name `unnatural_option` stays. With
+an exact shade it is named by its color band ("Teal") and may carry the player's own
+description ("sea-glass").
+_Avoid_: Unnatural (in player text), custom color, freeform value, magical color,
+otherworldly.
+
+**Natural coloring** (#5611):
+The hair, eye and skin colors a character was born with, as chosen in character
+creation: `CharacterFormValue.natural_option` and its `NaturalColor` rows (exact
+shade, second color and where it sits, the player's description). A dye, wig or lens in play
+lays over it and never rewrites it.
+_Avoid_: base color (that is the first color of a pattern), true color.
+
+**Color band**:
+One of the sixteen fixed words (`world.forms.constants.ColorBand`: Teal, Violet, Pink and
+so on) that name an exact color which is close to no listed color. Worked out from the
+color; staff do not author it.
+_Avoid_: hue family, color family.
+
+**Pattern** (of a coloring, #5611):
+Where a feature's second natural color sits: streaks, tips, roots or two-tone for hair;
+an eye each, a ring or flecks for eyes (`ColorPattern`). A feature with a pattern is
+stored on its trait's `composite_option`.
+_Avoid_: blend (that is a dye mixed in play, `FormValueComponent`), mix style.
 
 **Marking**:
 A permanent skin feature of a specific body — tattoo, scar, brand, birthmark, or rune

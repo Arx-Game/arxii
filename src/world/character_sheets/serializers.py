@@ -752,7 +752,14 @@ def _build_appearance(
         ),
         description=sheet.additional_desc if true_character else mask_description(face),
         form_traits=[
-            FormTraitEntry(trait=t.trait_display, value=t.display) for t in reading.traits
+            FormTraitEntry(
+                trait=t.trait_display,
+                value=t.display,
+                pattern=t.pattern,
+                colors=list(t.colors),
+                eye=t.eye,
+            )
+            for t in reading.traits
         ],
         striking_features=_build_striking_features(
             sheet, reveal_identity=reveal_identity, privileged=privileged

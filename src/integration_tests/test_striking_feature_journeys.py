@@ -205,7 +205,15 @@ class StrikingFeatureJourney(FinalizationTestMixin, JourneyCase):
         appearance = response.data["appearance"]
         self.assertEqual(
             appearance["form_traits"],
-            [{"trait": "Eye Color", "value": "Grey (grey as a winter sea)"}],
+            [
+                {
+                    "trait": "Eye Color",
+                    "value": "Grey (grey as a winter sea)",
+                    "pattern": "",
+                    "colors": [],
+                    "eye": False,
+                }
+            ],
         )
         self.assertEqual(
             appearance["striking_features"],
