@@ -247,6 +247,15 @@ Rules that hold for every form:
 - A docstring never spells the typed lines again (no ``feel <mood> because <reason>`` inside
   the prose): help prints the generated usage lines above it. The prose says in plain words
   what the command does, and names things as a player would ("your mood", never "the word").
+- A docstring is the help a player reads on telnet, and the owner reads it as closely as any
+  other player line (rulings of 2026-12-21, on `feel` and `calm`). Its first sentence says what
+  the command does ("Add something your character feels for the current scene.", never "Say
+  what your character feels": nothing is said aloud). It never opens with a price or an
+  exception. It has no shorthand for a typed line ("with no name", "feel alone"): it says what
+  to type, with the command in single quotes ("To calm yourself, type 'calm' by itself."). It
+  has no sentence for the form with no argument when that form only lists, and no closing
+  paragraph about who is shown what. Send every new or changed docstring to the
+  `plain-prose-reviewer` agent before the owner sees it.
 - A usage line does not print `[name=<number>]` for an input that a longer form of the same
   line writes as a word (`usage._shown_options`).
 - A command that truly cannot fit carries `# noqa: COMMAND_FORMS - <reason>` on its class line.
