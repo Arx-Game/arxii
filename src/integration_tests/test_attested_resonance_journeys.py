@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import html
 import json
+from unittest.mock import MagicMock, patch
 import uuid
 
 from django.core.exceptions import ValidationError
@@ -1716,8 +1717,28 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         self.assertEqual(mood_words(self.isaure().sheet_data), ["Seething", "Delighted", "Content"])
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Strong")
 
+    def test_a_word_that_is_not_on_the_list_is_refused_with_the_list(self) -> None:
+        isaure = self.isaure()
+        words = list(
+            MoodOption.objects.filter(is_active=True)
+            .order_by("sort_order", "name")
+            .values_list("name", flat=True)
+        )
+        listed = ", ".join(words[:-1]) + f", and {words[-1]}"
+
+        told = self.telnet(isaure, f"feel adhfskhfa because {HE_STRUCK_HER}")
+
+        self.assertGreater(len(words), 2)
+        self.assertIn(f"'adhfskhfa' not found. Choices: {listed}.", told)
+        self.assertEqual(self.tired(isaure), 0)
+        self.assertEqual(self.declarations(), [])
+
     def test_the_help_lists_each_way_to_type_it(self) -> None:
-        told = self.telnet(self.isaure(), "help feel")
+        isaure = self.isaure()
+        session = MagicMock(protocol_key="telnet")
+        session.protocol_flags = {"SCREENWIDTH": {0: 78}, "SCREENHEIGHT": {0: 100}}
+        with patch.object(isaure.sessions, "get", return_value=[session]):
+            told = self.telnet(isaure, "help feel")
 
         for line in (
             "feel",
@@ -1869,6 +1890,7 @@ class CalmingAFeelingDown(_Feeling):
             enhancement=calm, condition=seething, check_type=CheckTypeFactory(name="Persuasion")
         )
         self.seething_pk = seething.pk
+        self.success = ensure_canonical_check_outcome("Success")
         self.failure = ensure_canonical_check_outcome("Failure")
         self.critical = ensure_canonical_check_outcome("Critical Success")
 

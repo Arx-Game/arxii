@@ -3407,8 +3407,12 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     the levels times what `fatigue_cost_for` gives for one level. The word names the kind (mental or
     social, `MoodOption.fatigue_category`). The game never refuses a declaration because she is tired,
     and fatigue is not returned when the feeling comes down or ends.
-  - **The refusal line is the engine's, reused.** A word that is unknown or inactive reads
-    `NOT_FOUND_TEMPLATE` ("'<typed>' not found."). A depth below 1, a depth above 1 with no reason, a
+  - **The refusal line is the engine's, reused.** A typed word that is unknown or inactive reads
+    `NOT_FOUND_TEMPLATE` ("'<typed>' not found.") followed by the active words ("Choices: Angry,
+    Content, and Seething."), since feeling words come from the staff list only and telnet has no
+    other way to read that list (owner rulings 2026-12-21; `DECLARABLE_MOOD` sets
+    `lists_choices`, see `docs/systems/command-syntax.md`). The command's forms run shortest
+    first so the line quotes the word alone when a reason follows it. A depth below 1, a depth above 1 with no reason, a
     reason or depth with no word, a word already at its cap and a declaration where no level landed all
     read `TARGET_UNAVAILABLE_MESSAGE` ("That cannot be done now."), as `InputRefused`; nothing is written
     or charged. On a pose these are checked first, so a refused one posts nothing (the REST pose answers

@@ -225,6 +225,20 @@ Each `RefusalReason` member has one template in `REASON_TEMPLATES`. They fall in
 
 A new reason is a new member and its template, never a line at the raise site.
 
+**A not-found line may list the choices (#5614, owner ruling 2026-12-21).** A shape that sets
+`lists_choices` (a field on `NamedRow`, False on every other shape) answers a typed name that
+finds nothing with the shared line and the `CHOICES` reason: "'adhfskhfa' not found. Choices:
+Angry, Content, and Seething." The names are the labels of what the shape's `offered` returns,
+in its order. `InputRefused.line` is still the bare not-found line, so the rule that picks a
+form reads it as before. Today only the feel command's mood sets it. Turn it on only for a
+short list every player may read: the line prints the whole list, so a shape whose rows depend
+on what the actor knows, or one with hundreds of rows, stays off until a rule for long lists
+is ruled. A thing named by id (the web) never gets the list.
+
+When a command has forms `<name>` and `<name> because <text>`, the refusal for an unknown name
+comes from the last form whose words matched. Order such forms shortest first, so that form is
+the one that split the name from the rest and the line quotes the name alone (`CmdFeel`).
+
 An `InputRefused(line, reason, values)` has a `user_message` of the line followed by the
 reason's template filled from `values`, which hold only what the actor can see. An action that
 refuses for a state returns `cannot_now(reason, **values)` from

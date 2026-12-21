@@ -120,13 +120,19 @@ class FeelingAndSensing(JourneyCase):
         # ``feel`` alone still answers.
         self.assertIn("No feeling declared.", self.telnet(self.ysmay, "feel"))
 
-    def test_a_mood_that_is_not_there_is_named_back(self) -> None:
+    def test_a_mood_that_is_not_there_is_named_back_with_the_words_that_are(self) -> None:
+        # Feeling words come from the staff list only, so the refusal lists them (owner
+        # rulings 2026-12-21, #5614). A retired word is neither accepted nor listed.
         self.assertIn(
-            NO_SUCH_MOOD.format("nonexistentia"), self.telnet(self.ysmay, "feel nonexistentia")
+            NO_SUCH_MOOD.format("nonexistentia") + " Choices: Angry and Weary.",
+            self.telnet(self.ysmay, "feel nonexistentia"),
         )
         # A retired mood is no mood at all, and the declared one is kept.
         self.telnet(self.ysmay, "feel Angry")
-        self.assertIn(NO_SUCH_MOOD.format("Retired"), self.telnet(self.ysmay, "feel Retired"))
+        self.assertIn(
+            NO_SUCH_MOOD.format("Retired") + " Choices: Angry and Weary.",
+            self.telnet(self.ysmay, "feel Retired"),
+        )
         self.assertEqual(self.mood_of(self.ysmay), ["Angry"])
 
     def test_the_web_declares_a_feeling_by_id_and_refuses_one_that_is_gone(self) -> None:
@@ -377,10 +383,10 @@ class SpeakingATongue(JourneyCase):
         self.assertEqual(self.spoken().language_id, self.khatic.pk)
 
     def test_a_tongue_the_speaker_lacks_or_that_is_not_one_is_refused(self) -> None:
-        self.assertIn(
-            "'Nonexistentia' not found.",
-            self.telnet(self.ysmay, "say (Nonexistentia) hello there"),
-        )
+        told = self.telnet(self.ysmay, "say (Nonexistentia) hello there")
+        self.assertIn("'Nonexistentia' not found.", told)
+        # Only an input that lists its choices names them; a tongue does not (#5614).
+        self.assertNotIn("Choices:", told)
         told = self.telnet(self.bram, f"say (Khatic) {self.TEXT}")
         self.assertIn(UNKNOWN_TONGUE, told)
         self.assertFalse(Interaction.objects.filter(content=self.TEXT).exists())

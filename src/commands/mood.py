@@ -33,7 +33,10 @@ class CmdFeel(ArxCommand):
     forms = (
         Form("", ListFeelingsAction),
         Form("", ClearMoodAction, sub_verb="clear"),
-        Form("<mood> depth <depth> because <reason>", SetMoodAction),
-        Form("<mood> because <reason>", SetMoodAction),
+        # Shortest first: when the word is not on the list, the refusal comes from the last
+        # form whose words matched, and that form is the one that split the word from the
+        # rest, so the line quotes the word alone.
         Form("<mood>", SetMoodAction),
+        Form("<mood> because <reason>", SetMoodAction),
+        Form("<mood> depth <depth> because <reason>", SetMoodAction),
     )

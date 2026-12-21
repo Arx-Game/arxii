@@ -40,7 +40,7 @@ def _active_moods(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting
 
 # A mood anyone may declare: an active option, by its name (any case, else the start of one) or
 # its number.
-DECLARABLE_MOOD = NamedRow(MoodOption, _active_moods)
+DECLARABLE_MOOD = NamedRow(MoodOption, _active_moods, lists_choices=True)
 
 
 @dataclass
