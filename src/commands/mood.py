@@ -13,18 +13,17 @@ from commands.syntax.forms import Form
 
 
 class CmdFeel(ArxCommand):
-    """Say what your character feels.
+    """Add something your character feels for the current scene.
 
-    A feeling with no reason is free. A feeling with a reason has depth: it kindles its
-    resonance and costs fatigue for each level. Depth is 1 unless you give a number, and saying
-    the feeling again adds to it. You can carry several feelings at once, and together they are
-    your mood.
+    A feeling can have magical significance if it has depth. A feeling with depth
+    kindles the resonances that respond to it, and each level of depth costs fatigue.
 
-    With no mood, the command lists what you feel. "clear" drops the feelings that have no
-    depth. The calm command lowers a feeling that has depth. A feeling needs a scene, and every
-    feeling ends when the scene ends.
+    Give a reason to add the feeling at depth 1, or give a depth with the reason to
+    start deeper. Feeling it again with a reason adds to its depth. A deeper feeling
+    can kindle more strongly.
 
-    Nothing is shown to the room. Another character learns your mood only by studying you.
+    Feelings with no depth can be cleared with 'feel clear'. Lowering a feeling with
+    depth requires the 'calm' command.
     """
 
     key = "feel"
