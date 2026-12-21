@@ -172,10 +172,48 @@ jobs:
       - run: uv run python tools/sonar_profile.py --check
 
   # Sharded test execution. Each shard runs a slice of apps in parallel.
+  # Splits the test modules into shards once, so every shard reads the same plan.
+  # Timings come from the newest successful merge-queue run's `class-times-*`
+  # artifacts (a PR run on a fork must not feed the split, and a cache saved on
+  # the queue's branch is invisible to PRs). With none to read, modules are
+  # weighted by their test count: the shards are then lopsided, never incomplete.
+  plan-shards:
+    needs: changes
+    if: >-
+      needs.changes.outputs.tested != 'true' &&
+      (needs.changes.outputs.backend == 'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the timings of the latest queue run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir times
+          for run in $(gh run list --workflow ci.yml --event merge_group --status success \
+              --limit 10 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" -p 'class-times-*' -D times; then
+              echo "Timings from run $run"
+              break
+            fi
+          done
+      - name: Split the test modules
+        run: python3 tools/split_test_labels.py --plan plan --of 12 --times times
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shard-plan
+          path: plan
+          retention-days: 7
+          if-no-files-found: error
+
   # The `backend` job below aggregates shard results so existing branch
   # protection rules requiring a check named "backend" continue to work.
   backend-shard:
-    needs: changes
+    needs: [changes, plan-shards]
     # On PRs, gate on changed paths; on merge_group/push:main always run.
     if: >-
       needs.changes.outputs.tested != 'true' &&
@@ -183,9 +221,9 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # One number per shard and nothing else to maintain: tools/split_test_labels.py
-      # puts every test module under src/ into exactly one of them, balanced by the
-      # seconds recorded in tools/test_module_seconds.tsv.
+      # The `plan-shards` job puts every test module under src/ into exactly one of
+      # these, and each shard reads its own list from that plan. The count here must
+      # equal --of in `plan-shards`; the "Check the plan" step fails a shard if not.
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     # NOTE: We use a manual `docker run` rather than the GitHub Actions `services:`
@@ -207,6 +245,12 @@ jobs:
       FACEBOOK_APP_SECRET: test-facebook-secret
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: shard-plan
+          path: plan
+      - name: Check the plan has as many shards as this matrix
+        run: test "$(cat plan/shard-count)" = "${{ strategy.job-total }}"
       - name: Mint a throwaway MFA_SECRETS_KEY for this job
         # settings.py requires the key (ADR-0267) and the startup check refuses the
         # all-zero placeholder, so each job mints its own instead of committing a literal.
@@ -270,16 +314,14 @@ jobs:
         # and Django would fail trying to import a module named `auto`.
         # --keepdb: reuse the pre-cloned test_arxii_test instead of rebuilding it.
         #
-        # `test -n` backstops an empty expansion, so a splitter failure can never
-        # quietly shrink the label list.
+        # `test -n` backstops an empty list, so a bad plan can never run no tests.
         # `-- --durations 25` passes Django's --durations through the typer
         # wrapper so every shard log ends with its 25 slowest tests.
         # Every shard runs --parallel. Never drop it for one shard to dodge
         # a broken test: Django's parallel runner only pickles a test's outcome
         # when it fails, so that error means a real failing test; fix that test.
         run: |
-          LABELS="$(uv run python tools/split_test_labels.py \
-            --part ${{ matrix.shard }} --of ${{ strategy.job-total }})"
+          LABELS="$(cat plan/shard-${{ matrix.shard }}.txt)"
           test -n "$LABELS"
           uv run arx test --keepdb --parallel $LABELS -- --durations 25
         env:
@@ -291,13 +333,13 @@ jobs:
           name: class-times-${{ matrix.shard }}
           path: class-times.tsv
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 30
 
   # Aggregator: succeeds iff every backend-shard matrix entry succeeded.
   # Lets branch protection require a single status check named "backend"
   # instead of having to enumerate each shard.
   backend:
-    needs: [changes, backend-shard]
+    needs: [changes, plan-shards, backend-shard]
     if: always() && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -306,6 +348,11 @@ jobs:
           # Guard: if change-detection itself broke, don't silently pass.
           if [[ "${{ needs.changes.result }}" != "success" ]]; then
             echo "changes job did not succeed (status: ${{ needs.changes.result }})"
+            exit 1
+          fi
+          # A broken plan skips every shard, which must not read as "no backend changes".
+          if [[ "${{ needs.plan-shards.result }}" == "failure" || "${{ needs.plan-shards.result }}" == "cancelled" ]]; then
+            echo "plan-shards did not succeed (status: ${{ needs.plan-shards.result }})"
             exit 1
           fi
           # No backend changes -> shard skipped -> this required check passes.
