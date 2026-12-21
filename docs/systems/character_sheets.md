@@ -541,7 +541,7 @@ When a caller has a specific persona (membership, event enrollment, etc.), call 
 ## Mood (#2994)
 
 A character's mood is every feeling she carries, deepest first. Nothing stores it (#5614, owner
-ruling 2026-12-21; `CharacterSheet.current_mood` was removed in migration 0216): `mood_words(sheet)`
+ruling 2026-12-21; `CharacterSheet.current_mood` was removed in migration 0217): `mood_words(sheet)`
 in `world/magic/services/moods.py` works it out from her cached feelings, and it belongs to the
 character, not a `Persona`, because a mask doesn't change how the person underneath feels.
 **INTERNAL and SILENT by design**: `feel <mood>` (`SetMoodAction`, `actions/definitions/mood.py`)

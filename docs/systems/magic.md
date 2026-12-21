@@ -3356,7 +3356,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     nothing. Nothing stores a mood: `feelings_felt(sheet) -> list[FeelingFelt]` gives every feeling she
     carries (those with depth first, deepest first, then the free ones in the order she said them) and
     `mood_words(sheet)` gives their words. Her `feel` list, her conditions panel, her sheet's Mood row
-    and a study of her all read those two. `CharacterSheet.current_mood` is gone (migration 0216; play
+    and a study of her all read those two. `CharacterSheet.current_mood` is gone (migration 0217; play
     state, nothing carried).
   - **A feeling needs a scene.** `declare_mood` and `pending_mood_from` call `_scene_here`, which
     refuses with `TARGET_UNAVAILABLE_MESSAGE` and `RefusalReason.NO_SCENE` ("That cannot be done now.
