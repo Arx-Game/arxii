@@ -401,6 +401,16 @@ jobs:
           # Django's parallel runner only pickles a test's outcome when it
           # fails, so that error means a real failing test; fix that test.
           uv run arx test --keepdb --parallel $LABELS -- --durations 25
+        env:
+          ARX_TEST_CLASS_TIMES: ${{ github.workspace }}/class-times.tsv
+      - name: Keep the per-class timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: class-times-${{ matrix.shard.name }}
+          path: class-times.tsv
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Aggregator: succeeds iff every backend-shard matrix entry succeeded.
   # Lets branch protection require a single status check named "backend"

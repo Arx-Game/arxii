@@ -24,11 +24,12 @@ This initializes `SESSION_HANDLER` so account creation in workers doesn't crash.
 """
 
 import os
+from pathlib import Path
 import sys
 import time
 import unittest
 
-from django.test.runner import ParallelTestSuite
+from django.test.runner import ParallelTestSuite, RemoteTestRunner
 from evennia.server.tests.testrunner import EvenniaTestSuiteRunner
 
 
@@ -124,6 +125,29 @@ def _install_dbholder_deepcopy_shim() -> None:
     copy._deepcopy_dispatch[DbHolder] = lambda x, _memo: x
 
 
+class ClassTimingRemoteTestRunner(RemoteTestRunner):
+    """Records how long each TestCase class takes in a parallel worker.
+
+    CI balances its shards from these figures (tools/split_test_labels.py).
+    Django's ``--durations`` cannot supply them: it leaves out ``setUpTestData``.
+    Nothing is written unless ``ARX_TEST_CLASS_TIMES`` names a file.
+    """
+
+    def run(self, test):
+        """Run one class's tests and append ``module, class, seconds``."""
+        target = os.environ.get("ARX_TEST_CLASS_TIMES")
+        first = next(iter(test), None)
+        if not target or first is None:
+            return super().run(test)
+        start = time.monotonic()
+        result = super().run(test)
+        seconds = time.monotonic() - start
+        kind = type(first)
+        with Path(target).open("a", encoding="utf-8") as handle:
+            handle.write(f"{kind.__module__}\t{kind.__qualname__}\t{seconds:.2f}\n")
+        return result
+
+
 class ArxParallelTestSuite(ParallelTestSuite):
     """
     ParallelTestSuite that initializes evennia in each spawn worker.
@@ -133,6 +157,7 @@ class ArxParallelTestSuite(ParallelTestSuite):
     """
 
     init_worker = _arx_init_worker  # type: ignore[assignment]
+    runner_class = ClassTimingRemoteTestRunner
 
 
 class TimedEvenniaTestRunner(EvenniaTestSuiteRunner):
