@@ -3379,12 +3379,13 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     reason="", depth=1) -> MoodDeclared` is the one writer. `SetMoodAction` (key `set_mood`, inputs
     `mood` (required), `reason`, `depth`; telnet `feel <mood> ...` and the web's action dispatch) calls
     it. Its lines: "You feel <word>." for a word that added no level; and, once at least one level was
-    added, "You feel <word>. Depth <carried> of <cap>. <cost> <kind> fatigue." where `<carried>` is the
+    added, "You feel <word>. Depth <carried>/<cap>. Cost: <kind> fatigue <cost>." (the cost worded as Dig
+    Deep's line is) where `<carried>` is the
     depth she now carries, `<cap>` the condition's `max_stacks`, `<cost>` the fatigue actually charged
     and `<kind>` mental or social (`MoodDeclared.carried`, `.cap`, `.fatigue_charged`, `.fatigue_kind`).
     `ListFeelingsAction` (key `list_feelings`; `feel` alone) reads "No feeling declared.", or "You feel
     <words>." (joined with `iter_to_str`, Oxford comma) followed by one line for each feeling with depth,
-    "<Word>: depth <n> of <cap>. <her reason>". `ClearMoodAction` (key `clear_mood`; `feel clear`) calls
+    "<Word>: depth <n>/<cap>. <her reason>". `ClearMoodAction` (key `clear_mood`; `feel clear`) calls
     `clear_free_feelings` and reads "Your feelings settle."; feelings with depth stay. The pose is the
     other door: `mood_id`, `mood_reason` and `mood_depth` ride on `PoseAction` (the websocket pose) and
     on `POST /api/interactions/submit-pose/` (`MoodFieldsMixin`, `PoseSubmitSerializer`).

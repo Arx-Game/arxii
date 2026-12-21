@@ -1628,9 +1628,10 @@ class ASetWordAndReasonKindleHerResonance(_Feeling):
             depth=1,
         )
         self.assertTrue(felt.detail.success, felt.detail.message)
-        # Seething laid her first level, so this second level is depth 2 of 3, one level paid.
+        # Seething laid her first level, so this second level is depth 2/3, one level paid.
         self.assertEqual(
-            felt.detail.message, f"You feel quiet fury. Depth 2 of 3. {ONE_LEVEL} mental fatigue."
+            felt.detail.message,
+            f"You feel quiet fury. Depth 2/3. Cost: mental fatigue {ONE_LEVEL}.",
         )
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Strong")
         self.assertEqual(self.tired(isaure), 2 * ONE_LEVEL)
@@ -1645,7 +1646,7 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         told = self.telnet(isaure, f"feel Seething because {HE_STRUCK_HER}")
 
         # One level of a cap of 3, and one level's cost in mental fatigue, from the scenario.
-        self.assertIn(f"You feel seething. Depth 1 of 3. {ONE_LEVEL} mental fatigue.", told)
+        self.assertIn(f"You feel seething. Depth 1/3. Cost: mental fatigue {ONE_LEVEL}.", told)
         fury = self.kindled(isaure)["Fury"]
         self.assertEqual(fury["strength_name"], "Faint")
         self.assertEqual(fury["reasons"], [f"Seething: {HE_STRUCK_HER}"])
@@ -1655,7 +1656,7 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         listed = self.telnet(isaure, "feel")
         # Her mood in one sentence, then each feeling that has depth.
         self.assertIn("You feel seething.", listed)
-        self.assertIn(f"Seething: depth 1 of 3. {HE_STRUCK_HER}", listed)
+        self.assertIn(f"Seething: depth 1/3. {HE_STRUCK_HER}", listed)
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Faint")
         self.assertEqual(self.tired(isaure), ONE_LEVEL)
         self.assertEqual(self.declarations(), [("Seething", 1, HE_STRUCK_HER)])
@@ -1680,8 +1681,8 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         listed = self.telnet(isaure, "feel")
 
         self.assertIn("You feel brooding and seething.", listed)
-        self.assertIn(f"Seething: depth 1 of 3. {HE_STRUCK_HER}", listed)
-        self.assertIn("Brooding: depth 1 of 1.", listed)
+        self.assertIn(f"Seething: depth 1/3. {HE_STRUCK_HER}", listed)
+        self.assertIn("Brooding: depth 1/1.", listed)
 
     def test_she_feels_several_things_at_once_and_each_is_listed(self) -> None:
         isaure = self.isaure()
@@ -1710,8 +1711,8 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
             [line for line in listed if line.strip()][-3:],
             [
                 "You feel seething, delighted, and content.",
-                f"Seething: depth 2 of 3. {HE_STRUCK_HER}",
-                f"Delighted: depth 1 of 3. {THE_TOAST_WAS_A_LIE}",
+                f"Seething: depth 2/3. {HE_STRUCK_HER}",
+                f"Delighted: depth 1/3. {THE_TOAST_WAS_A_LIE}",
             ],
         )
         self.assertEqual(mood_words(self.isaure().sheet_data), ["Seething", "Delighted", "Content"])
@@ -1763,7 +1764,7 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
         listed = self.telnet(isaure, "feel")
         self.assertIn("You feel seething.", listed)
         self.assertNotIn("content", listed)
-        self.assertIn(f"Seething: depth 1 of 3. {HE_STRUCK_HER}", listed)
+        self.assertIn(f"Seething: depth 1/3. {HE_STRUCK_HER}", listed)
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Faint")
 
     def test_a_feeling_is_refused_where_no_scene_runs(self) -> None:
@@ -1929,7 +1930,7 @@ class CalmingAFeelingDown(_Feeling):
         self.assertEqual([call.check_type.name for call in rolled.calls], ["Composure"])
         self.assertEqual(self.depth(), 2)
         self.assertEqual(self.kindled(isaure)["Fury"]["strength_name"], "Strong")
-        self.assertIn(f"Seething: depth 2 of 3. {HE_STRUCK_HER}", self.telnet(isaure, "feel"))
+        self.assertIn(f"Seething: depth 2/3. {HE_STRUCK_HER}", self.telnet(isaure, "feel"))
         # Calming gives no fatigue back, and Tamsin is told nothing.
         self.assertEqual(self.tired(isaure), 3 * ONE_LEVEL)
         self.assertNotTold(self.tamsin(), "calm down")
@@ -1970,7 +1971,7 @@ class CalmingAFeelingDown(_Feeling):
 
         told = self.telnet(isaure, f"feel Seething because {THE_TOAST_WAS_A_LIE}")
 
-        self.assertIn(f"You feel seething. Depth 3 of 3. {ONE_LEVEL} mental fatigue.", told)
+        self.assertIn(f"You feel seething. Depth 3/3. Cost: mental fatigue {ONE_LEVEL}.", told)
         self.assertEqual(self.depth(), 3)
         self.assertEqual(self.tired(isaure), 4 * ONE_LEVEL)
 

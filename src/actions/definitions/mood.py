@@ -92,8 +92,9 @@ class SetMoodAction(Action):
         line = f"You feel {mood.name.lower()}."
         if declared.added > 0:
             line += (
-                f" Depth {declared.carried} of {declared.cap}."
-                f" {declared.fatigue_charged} {declared.fatigue_kind.lower()} fatigue."
+                f" Depth {declared.carried}/{declared.cap}."
+                # What it cost her, worded as Dig Deep's cost line is.
+                f" Cost: {declared.fatigue_kind.lower()} fatigue {declared.fatigue_charged}."
             )
         return ActionResult(success=True, message=line)
 
@@ -128,7 +129,7 @@ class ListFeelingsAction(Action):
         for feeling in felt:
             if feeling.instance_id is None:
                 continue
-            line = f"{feeling.name}: depth {feeling.depth} of {feeling.cap}."
+            line = f"{feeling.name}: depth {feeling.depth}/{feeling.cap}."
             lines.append(f"{line} {feeling.reason}" if feeling.reason else line)
         return ActionResult(success=True, message="\n".join(lines))
 

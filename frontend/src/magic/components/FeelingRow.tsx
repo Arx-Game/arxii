@@ -113,10 +113,14 @@ export function FeelingRow({ characterSheetId, value, onChange, className }: Pro
             />
           </label>
           <span className="text-xs text-muted-foreground" data-testid="feeling-depth">
-            {atCap
-              ? `Depth ${chosen.cap} of ${chosen.cap}`
-              : `Depth ${chosen.carried} of ${chosen.cap} · ${chosen.level_cost * value.depth} ${chosen.fatigue_category} fatigue`}
+            Depth {atCap ? chosen.cap : chosen.carried}/{chosen.cap}
           </span>
+          {!atCap && (
+            // What the levels in the Add box will cost, worded as Dig Deep's cost is.
+            <span className="text-xs text-muted-foreground" data-testid="feeling-cost">
+              Costs {chosen.fatigue_category} fatigue {chosen.level_cost * value.depth}
+            </span>
+          )}
         </div>
       )}
     </div>

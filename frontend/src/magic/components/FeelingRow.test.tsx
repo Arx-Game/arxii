@@ -78,15 +78,13 @@ describe('FeelingRow', () => {
 
     expect(screen.getByTestId('feeling-kindles')).toHaveTextContent('Kindles Fury and Spite');
     expect(screen.getByTestId('feeling-help')).toHaveTextContent('Anger held in and kept hot.');
-    expect(screen.getByTestId('feeling-depth')).toHaveTextContent(
-      'Depth 1 of 3 · 3 mental fatigue'
-    );
+    expect(screen.getByTestId('feeling-depth')).toHaveTextContent('Depth 1/3');
+    expect(screen.getByTestId('feeling-cost')).toHaveTextContent('Costs mental fatigue 3');
 
     await user.clear(screen.getByLabelText('Add'));
     await user.type(screen.getByLabelText('Add'), '2');
-    expect(screen.getByTestId('feeling-depth')).toHaveTextContent(
-      'Depth 1 of 3 · 6 mental fatigue'
-    );
+    expect(screen.getByTestId('feeling-depth')).toHaveTextContent('Depth 1/3');
+    expect(screen.getByTestId('feeling-cost')).toHaveTextContent('Costs mental fatigue 6');
   });
 
   it('sends the word alone, and the reason and depth only with a reason', async () => {
@@ -120,8 +118,8 @@ describe('FeelingRow', () => {
 
     expect(screen.getByLabelText('Why')).toBeDisabled();
     expect(screen.getByLabelText('Add')).toBeDisabled();
-    expect(screen.getByTestId('feeling-depth')).toHaveTextContent('Depth 3 of 3');
-    expect(screen.getByTestId('feeling-depth')).not.toHaveTextContent('fatigue');
+    expect(screen.getByTestId('feeling-depth')).toHaveTextContent('Depth 3/3');
+    expect(screen.queryByTestId('feeling-cost')).toBeNull();
   });
 
   it('offers a plain word no reason and no depth', async () => {

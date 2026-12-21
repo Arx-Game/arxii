@@ -145,7 +145,7 @@ describe('OwnConditionsPanel', () => {
     );
 
     expect(await screen.findByTestId('condition-detail-4')).toHaveTextContent(
-      'Seething · Depth 2 of 3'
+      'Seething · Depth 2/3'
     );
     expect(screen.getByTestId('feeling-reason-4')).toHaveTextContent('The laugh again.');
     expect(screen.getByTestId('calm-4')).toHaveTextContent('Calm');

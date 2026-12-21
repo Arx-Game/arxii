@@ -3,7 +3,7 @@
  * Break Free button where the server says one would roll (`can_break_free`). Used by the
  * "Your conditions" panel and the combat turn.
  *
- * A feeling she carries (#5614, `is_feeling`) reads "<name> · Depth 2 of 3" and then her
+ * A feeling she carries (#5614, `is_feeling`) reads "<name> · Depth 2/3" and then her
  * reason, and a condition she may calm herself of (`can_calm`) has a Calm button.
  *
  * The chip opens the condition box (#5560): the condition's long description, its stage
@@ -49,7 +49,7 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
   // A character's sheet shares her key, so this re-reads her words, kindled panel and Mood row.
   const refreshFeeling = useRefreshFeeling(characterId);
   const detail = condition.is_feeling
-    ? `Depth ${condition.severity} of ${condition.max_stacks}`
+    ? `Depth ${condition.severity}/${condition.max_stacks}`
     : condition.stage_name;
 
   /** Roll against the condition: Break Free, or Calm on herself. */
