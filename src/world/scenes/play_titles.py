@@ -94,11 +94,7 @@ class ConversationNames:
         if kind == KIND_WHISPER:
             return self._whisper_title(key)
         if kind == KIND_PLACE:
-            name, room_id = self._places.get(int(key.removeprefix("place:")), ("", None))
-            room = self._rooms.get(room_id) if room_id is not None else None
-            if name and room:
-                return f"{name} in {room}"
-            return name or EARLIER_TALK_TITLE
+            return self._place_title(key)
         if kind == KIND_ROOM and key.startswith("scene:"):
             scene_id = int(key.removeprefix("scene:"))
             if scene_id not in self._scenes:
@@ -108,6 +104,13 @@ class ConversationNames:
             room = self._rooms.get(int(key.removeprefix("room:")))
             return f"{room} (no scene)" if room else EARLIER_TALK_TITLE
         return EARLIER_TALK_TITLE
+
+    def _place_title(self, key: str) -> str:
+        name, room_id = self._places.get(int(key.removeprefix("place:")), ("", None))
+        room = self._rooms.get(room_id) if room_id is not None else None
+        if name and room:
+            return f"{name} in {room}"
+        return name or EARLIER_TALK_TITLE
 
     def _whisper_title(self, key: str) -> str:
         ids = [int(value) for value in key.removeprefix("whisper:").split(",")]

@@ -82,6 +82,7 @@ if TYPE_CHECKING:
         CombatParticipant,
         CombatRoundAction,
     )
+    from world.conditions.models import ConditionInstance, ConditionTemplate
     from world.magic.models import Restriction, Technique
     from world.magic.types.magic_skills import CastCheck
     from world.scenes.models import Interaction
@@ -1534,18 +1535,14 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
         if entry.clash_resolution_pool is None:
             continue
 
-        threshold = _DEFAULT_THRESHOLD
-
         template = entry.conditions_applied.filter(is_clash_lock=True).first()
+        threshold = (
+            template.clash_lock_strength or _DEFAULT_THRESHOLD if template else _DEFAULT_THRESHOLD
+        )
         for participant in npc_action.targets.select_related("character_sheet").all():
-            grip = None
-            if template:
-                grip = clash_meters.landed_grip(
-                    participant.character_sheet.character, npc_action.opponent.objectdb, template
-                )
-                if not grip:
-                    continue
-                threshold = template.clash_lock_strength or _DEFAULT_THRESHOLD
+            grip = _escaping_clash_grip(participant, npc_action, template)
+            if template and not grip:
+                continue
             clash = Clash.objects.create(
                 encounter=encounter,
                 npc_opponent=npc_action.opponent,
@@ -1564,6 +1561,18 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
             created.append(clash)
 
     return created
+
+
+def _escaping_clash_grip(
+    participant: CombatParticipant,
+    npc_action: CombatOpponentAction,
+    template: ConditionTemplate | None,
+) -> ConditionInstance | None:
+    if template is None:
+        return None
+    return clash_meters.landed_grip(
+        participant.character_sheet.character, npc_action.opponent.objectdb, template
+    )
 
 
 def _rampart_covering_ward_target(npc_action: CombatOpponentAction) -> Rampart | None:

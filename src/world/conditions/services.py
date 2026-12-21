@@ -4299,13 +4299,8 @@ def _process_duration_and_progression(
         if instance.rounds_remaining is not None:
             instance.rounds_remaining -= 1
             if instance.rounds_remaining <= 0:
-                if instance.condition.is_clash_lock:
-                    effects = []
-                    severity_meters.move(instance, "expire", effects=effects)
-                    if meter_keys.RELEASE not in effects:
-                        instance.rounds_remaining = None
-                        instance.save(update_fields=["rounds_remaining"])
-                        continue
+                if _lock_stays_after_expiry(instance):
+                    continue
                 result.expired_conditions.append(instance)
                 expired_condition = instance.condition
                 instance.delete()
@@ -4324,6 +4319,18 @@ def _process_duration_and_progression(
     for instance in entered:
         _fire_stage_entry_triggers(instance)
         tell_stage_reached(instance)
+
+
+def _lock_stays_after_expiry(instance: ConditionInstance) -> bool:
+    if not instance.condition.is_clash_lock:
+        return False
+    effects = []
+    severity_meters.move(instance, "expire", effects=effects)
+    if meter_keys.RELEASE in effects:
+        return False
+    instance.rounds_remaining = None
+    instance.save(update_fields=["rounds_remaining"])
+    return True
 
 
 def _get_next_stage(instance: ConditionInstance) -> ConditionStage | None:

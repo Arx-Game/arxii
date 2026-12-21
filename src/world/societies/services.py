@@ -214,7 +214,7 @@ def create_solo_deed(  # noqa: PLR0913
 
 
 @transaction.atomic
-def create_legend_event(  # noqa: PLR0913, C901
+def create_legend_event(  # noqa: PLR0913
     title: str,
     source_type: LegendSourceType,
     base_value: int,
@@ -350,6 +350,11 @@ def create_legend_event(  # noqa: PLR0913, C901
             )
             _maybe_open_witness_window(interaction=interaction, entry=e, scene=scene)
     _react_to_named_organizations(entries, named_reactions, reach_by_entry, scene)
+    _credit_event_covenants(entries)
+    return event, entries
+
+
+def _credit_event_covenants(entries: list[LegendEntry]) -> None:
     all_credits: list[CovenantLegendCredit] = []
     for e in entries:
         all_credits.extend(credit_engaged_covenants(entry=e))
@@ -363,7 +368,6 @@ def create_legend_event(  # noqa: PLR0913, C901
         if credit.covenant_id not in seen_covenant_ids:
             seen_covenant_ids.add(credit.covenant_id)
             recompute_covenant_level(covenant=credit.covenant)
-    return event, entries
 
 
 def _store_named_organizations(
