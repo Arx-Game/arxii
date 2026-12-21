@@ -212,7 +212,8 @@ character-creation/
     │                        #   features, and the physical description last, since it
     │                        #   sums up the rest (owner rulings 2026-12-07). The side
     │                        #   panel lists every feature after Build ("not yet chosen"
-    │                        #   when empty), then Markings (names, or "None"), then a
+    │                        #   when empty; a customized color as its whole coloring,
+    │                        #   #5611), then Markings (names, or "None"), then a
     │                        #   "Striking features" row that names each row ("Alluring
     │                        #   eye color") or reads "None"
     ├── appearance/
@@ -222,7 +223,24 @@ character-creation/
     │   │                    #   under the trait's name) or a dropdown for anything
     │   │                    #   else. Options outside the ordinary
     │   │                    #   list (offered while the trait holds a striking feature)
-    │   │                    #   are a dashed swatch or a "Striking" group
+    │   │                    #   are a dashed swatch or a "Striking" group. A chosen
+    │   │                    #   color has a "Customize" link (#5611) that opens
+    │   │                    #   `ColorCustomize`; the words under the name are then the
+    │   │                    #   draft's coloring row (`draft.colorings`), a customized
+    │   │                    #   feature draws its mix (`@/components/ColoringSwatch`),
+    │   │                    #   and an uncanny color carries a dashed "Uncanny" tag
+    │   ├── ColorCustomize.tsx # The Customize panel of a color (#5611): five shades and
+    │   │                    #   the color wheel, a description box for an uncanny
+    │   │                    #   color, the Pattern dropdown and the second color's own
+    │   │                    #   swatches, shades and wheel. It does no color work: each
+    │   │                    #   control sends the feature's whole coloring through
+    │   │                    #   `useColoringSave` (`../../useColoringSave.ts`, one save
+    │   │                    #   at a time, the newest waiting change wins; it waits for
+    │   │                    #   a save of the pick, and the stage's pick save waits for
+    │   │                    #   it) to
+    │   │                    #   `draft-colorings/`, and draws the names the server
+    │   │                    #   answers. `../../coloring.ts` holds what a save is built
+    │   │                    #   from
     │   └── StrikingFeatures.tsx # The Striking features block (#5283); see its section below
     ├── MarkingsEditor.tsx   # Markings (#2985): the form is closed until "Add marking"
     │                        #   opens it, and its ✕ closes it unsaved; "Save marking" adds

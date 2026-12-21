@@ -2000,10 +2000,14 @@ shapeshift lifecycle.
   `AlternateSelf`, `ActiveAlternateSelf`, `FormMarking` (#2985 — tattoo/scar/brand/
   birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state),
   `PersonaTraitDescriptor`, `DetailsBox`, `HiddenFeature`, `LookResult`, `LookOutcomeAward`
-  (#5403: what a persona or kit claims and hides, and the stored rolls against it)
+  (#5403: what a persona or kit claims and hides, and the stored rolls against it),
+  `NaturalColor` (#5611, ADR-5611: the exact shade, second color with its `pattern`
+  and description of the coloring a character was born with, which no dye touches)
 - **Enums:** `TraitType` (color/style/feature — FEATURE = structural species markers:
   horns, wings, fangs, #2815), `FormType` (TRUE/ALTERNATE/DISGUISE), `DurationType`,
-  `MarkingKind` / `MarkingSource` (#2985, `constants.py`)
+  `MarkingKind` / `MarkingSource` (#2985, `constants.py`), `ColorShade` / `ColorPattern` /
+  `ColorBand` (#5611, `constants.py`: the shade word, where a second color sits, and the
+  sixteen bands that name an Uncanny color)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
   `switch_form(character, target_form)`, `revert_to_true_form(character)`,
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
@@ -2030,8 +2034,13 @@ shapeshift lifecycle.
   whose `ModifierSource` names the feature; `StrikingQuality` and
   `STRIKING_FEATURE_VALUE` in `world/forms/constants.py`); `described_value(value,
   description)` (`world/forms/types.py`, #5283 — "Grey (grey as a winter sea)", the one
-  composition of a trait's value and its description)
-- **Key Exceptions:** `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
+  composition of a trait's value and its description); `value_look(value)` /
+  `natural_colors_showing(value)` / `resolve_listed_color` / `resolve_exact_color` /
+  `offered_patterns` / `set_natural_coloring` (`world/forms/services/coloring.py`, #5611:
+  the one reader of what a color value reads as, and the rule that names an exact color
+  or refuses it), over the pure color functions in `world/forms/colors.py` (`shade_of`,
+  `distance`, `band_of`, `coloring_words`)
+- **Key Exceptions:** `ColorNotAllowedError` (#5611), `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
   `StrikingFeatureError` and its three kinds (#5283),
   `TraitNotBlendableError`, `StyleNotKnownError` (#2632; items-side wrappers
   `BlendNotSupported` / `StyleNotKnown` / `StyleChoiceRequired` on `use_item`)
@@ -3804,6 +3813,14 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
+  (one row per draft and color feature: the pick's exact shade, a pattern and the second
+  color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
+  by `coloring.set_draft_coloring`, kept in line with the picks by
+  `coloring.reconcile_colorings`, and turned into the character's natural coloring at
+  finalize (`coloring.trait_colorings`, `sheet_writers.set_true_form_values`). The server
+  names every color; see [character_creation.md](character_creation.md) and the Forms
+  entry above.
 - **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
   finalize writes no anima ritual (the character creates it from her sheet, #5210). The Path card
   names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The

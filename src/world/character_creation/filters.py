@@ -8,6 +8,7 @@ import django_filters
 
 from world.character_creation.models import (
     CGExplanation,
+    DraftColoring,
     DraftMarking,
     DraftStrikingFeature,
 )
@@ -207,6 +208,16 @@ class DraftStrikingFeatureFilter(django_filters.FilterSet):
         # No filter by draft: the list is already the requester's own draft's rows, and
         # a draft id would only tell a caller whether that draft exists.
         fields = ["quality"]
+
+
+class DraftColoringFilter(django_filters.FilterSet):
+    """Filters for the CG draft colorings endpoint (#5611)."""
+
+    class Meta:
+        model = DraftColoring
+        # No filter by draft, as with the striking features: the list is already the
+        # requester's own draft's rows.
+        fields = ["trait"]
 
 
 class CGCopyFilter(django_filters.FilterSet):

@@ -1563,6 +1563,7 @@
   - stage_visits <- character_creation.DraftStageVisit
   - markings <- character_creation.DraftMarking
   - striking_features <- character_creation.DraftStrikingFeature
+  - colorings <- character_creation.DraftColoring
   - application <- character_creation.DraftApplication
   - house_claim <- societies.HouseClaim
 
@@ -1605,6 +1606,13 @@
 **Foreign Keys:**
   - application -> character_creation.DraftApplication [FK]
   - author -> evennia.AccountDB [FK] (nullable)
+
+### DraftColoring
+**Foreign Keys:**
+  - draft -> character_creation.CharacterDraft [FK]
+  - trait -> forms.FormTrait [FK]
+  - option -> forms.FormTraitOption [FK]
+  - second_option -> forms.FormTraitOption [FK] (nullable)
 
 ### DraftMarking
 **Foreign Keys:**
@@ -4796,6 +4804,7 @@
   - natural_option -> forms.FormTraitOption [FK] (nullable)
 **Pointed to by:**
   - components <- forms.FormValueComponent
+  - natural_colors <- forms.NaturalColor
 
 ### CharacterKnownStyle
 **Foreign Keys:**
@@ -4842,6 +4851,7 @@
   - kinsperson_values <- roster.KinspersonTraitValue
   - modifier_sources <- mechanics.ModifierSource
   - draft_striking_features <- character_creation.DraftStrikingFeature
+  - draft_colorings <- character_creation.DraftColoring
   - options <- forms.FormTraitOption
   - species_links <- forms.SpeciesFormTrait
   - character_values <- forms.CharacterFormValue
@@ -4857,6 +4867,8 @@
   - trait -> forms.FormTrait [FK]
 **Pointed to by:**
   - kinsperson_values <- roster.KinspersonTraitValue
+  - draft_colorings <- character_creation.DraftColoring
+  - draft_second_colorings <- character_creation.DraftColoring
   - composite_for_traits <- forms.FormTrait
   - unnatural_for_traits <- forms.FormTrait
   - species_restrictions <- forms.SpeciesFormTrait
@@ -4865,6 +4877,7 @@
   - temporary_changes <- forms.TemporaryFormChange
   - persona_descriptors <- forms.PersonaTraitDescriptor
   - component_of_values <- forms.FormValueComponent
+  - natural_colors <- forms.NaturalColor
   - knowers <- forms.CharacterKnownStyle
   - item_template_effects <- items.ItemTemplateAppearanceEffect
   - styling_offers <- npc_services.StylingOfferDetails
@@ -4901,6 +4914,11 @@
   - item_instance -> items.ItemInstance [FK] (nullable)
   - disguise_form -> forms.CharacterForm [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
+
+### NaturalColor
+**Foreign Keys:**
+  - value -> forms.CharacterFormValue [FK]
+  - option -> forms.FormTraitOption [FK]
 
 ### PersonaTraitDescriptor
 **Foreign Keys:**
@@ -4944,7 +4962,7 @@
 - `presented_traits(sheet: 'CharacterSheet', *, persona: 'Persona | None' = None) -> 'list[PresentedTrait]' - The form traits the face visibly shows: ``resolve_appearance(...).traits`` alone.`
 - `real_traits(sheet: 'CharacterSheet', *, through_clothing: 'bool' = True) -> 'list[PresentedTrait]' - The body as it is now with the real face's words.`
 - `remove_disguise(character: 'Any') -> 'None' - Drop the active fake overlay — the real form presents again (#1110). Idempotent.`
-- `reset_trait_to_natural(character: 'Any', trait: 'FormTrait', *, persona: 'Persona', actor_persona: 'Persona | None' = None, note: 'str' = '') -> 'CharacterFormValue' - Restore one trait to its natural (origin) value — "wash out the dye.`
+- `reset_trait_to_natural(character: 'Any', trait: 'FormTrait', *, persona: 'Persona', actor_persona: 'Persona | None' = None, note: 'str' = '') -> 'CharacterFormValue' - Restore one trait to its natural (origin) value — "wash out the dye."`
 - `revert_alternate_self(sheet: 'CharacterSheet') -> 'None' - Revert the active alternate self — restore return anchors, delete the`
 - `revert_audere_alternate_self(sheet: 'CharacterSheet') -> 'bool' - Revert the self she took on through the Audere reveal, when Audere ends (#4731).`
 - `revert_audere_alternate_selves(sheet_ids: 'list[int]') -> 'None' - Revert every Audere-assumed AUTOMATIC self worn among ``sheet_ids``, in one query.`

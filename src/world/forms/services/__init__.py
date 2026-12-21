@@ -736,13 +736,25 @@ def _seed_base_component(value: CharacterFormValue) -> None:
     Creates a ``FormValueComponent`` with sort_order 0 pointing at the value's
     current option. No-op when components already exist (blend-in-progress).
 
+    A value showing a natural mix (#5611: two natural colors under a pattern, the value
+    on the composite option with no components) seeds one component per natural color
+    instead, so a dye blended over auburn hair with blonde streaks reads
+    "Auburn-Blonde-Blue" and not as the dye alone.
+
     Args:
         value: The ``CharacterFormValue`` being blended.
     """
     from world.forms.models import FormValueComponent  # noqa: PLC0415
+    from world.forms.services.coloring import natural_colors_showing  # noqa: PLC0415
 
-    if not value.components.exists():
-        FormValueComponent.objects.create(value=value, option=value.option, sort_order=0)
+    if value.components.exists():
+        return
+    # Only a mix can hold a natural pattern, so only a mix is asked for its colors.
+    mixed = value.option_id == value.trait.composite_option_id
+    natural = natural_colors_showing(value) if mixed else []
+    base_options = list(dict.fromkeys(row.option for row in natural)) or [value.option]
+    for order, option in enumerate(base_options):
+        FormValueComponent.objects.create(value=value, option=option, sort_order=order)
 
 
 def _append_blend_component(value: CharacterFormValue, new_option: FormTraitOption) -> None:
@@ -887,14 +899,27 @@ def reset_trait_to_natural(
     actor_persona: Persona | None = None,
     note: str = "",
 ) -> CharacterFormValue:
-    """Restore one trait to its natural (origin) value — "wash out the dye."""
+    """Restore one trait to its natural (origin) value — "wash out the dye."
+
+    The blend components go too (#5611). They are the dyed look, and a value whose
+    natural coloring is a mix sits on the composite option both before and after a dye
+    is blended over it, so the components are the only sign of that dye. The natural
+    colors (``NaturalColor``) are never touched, so the whole natural coloring shows
+    again.
+    """
     form = _true_form(character)
     value = CharacterFormValue.objects.get(form=form, trait=trait)
-    if value.natural_option_id is None or value.option_id == value.natural_option_id:
+    if value.natural_option_id is None:
+        return value
+    blended = value.components.exists()
+    if value.option_id == value.natural_option_id and not blended:
         return value
     from_option = value.option
-    value.option = value.natural_option
-    value.save(update_fields=["option"])
+    if blended:
+        value.components.all().delete()
+    if value.option_id != value.natural_option_id:
+        value.option = value.natural_option
+        value.save(update_fields=["option"])
     AppearanceChangeLog.objects.create(
         form=form,
         persona=persona,

@@ -470,7 +470,7 @@ describe('ReviewStage', () => {
       },
       appearance: {
         ...emptySheet.appearance,
-        form_traits: [{ trait: 'Eye Color', value: 'Amber' }],
+        form_traits: [{ trait: 'Eye Color', value: 'Amber', pattern: '', colors: [], eye: false }],
         striking_features: [{ feature: 'Eye Color', qualities: ['Alluring'] }],
       },
       beats: [

@@ -8,7 +8,7 @@ draft management and character finalization.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
@@ -100,6 +100,7 @@ if TYPE_CHECKING:
     )
     from world.character_sheets.models import CharacterSheet, Gender, Profile
     from world.distinctions.types import DraftDistinctionEntry
+    from world.forms.types import TraitColoring
     from world.roster.models import Kinsperson
     from world.scenes.models import Persona
     from world.societies.houses.models import Domain
@@ -2509,11 +2510,14 @@ def _create_form_and_features(
     true form keeps a description only on a trait that holds one, and each row becomes
     a modifier once the marking it may name exists.
     """
+    from world.character_creation.coloring import trait_colorings  # noqa: PLC0415
+
     striking_rows = draft.striking_feature_rows()
     _create_true_form(
         character,
         draft.draft_data,
         striking_traits={row.trait.name for row in striking_rows if row.trait_id is not None},
+        colorings=trait_colorings(draft),
     )
     # The returned map binds each draft marking to the row it became.
     markings = _materialize_draft_markings(sheet, draft)
@@ -2555,7 +2559,13 @@ def _create_striking_features(
             logger.warning("Striking feature %s names a quality with no target", row.pk)
 
 
-def _create_true_form(character: ObjectDB, draft_data: dict, *, striking_traits: set[str]) -> None:
+def _create_true_form(
+    character: ObjectDB,
+    draft_data: dict,
+    *,
+    striking_traits: set[str],
+    colorings: Mapping[int, TraitColoring] | None = None,
+) -> None:
     """
     Create a true form for the character from draft form_traits data.
 
@@ -2564,6 +2574,8 @@ def _create_true_form(character: ObjectDB, draft_data: dict, *, striking_traits:
         draft_data: The draft's JSON data blob
         striking_traits: The names of the traits the draft holds a striking feature on
             (#5283); only those keep their description.
+        colorings: The natural coloring of each customized color feature, by trait id
+            (#5611, ``coloring.trait_colorings``).
     """
     from world.character_creation.sheet_writers import set_true_form_values  # noqa: PLC0415
     from world.forms.models import FormTrait, FormTraitOption  # noqa: PLC0415
@@ -2575,7 +2587,7 @@ def _create_true_form(character: ObjectDB, draft_data: dict, *, striking_traits:
     selections = _resolve_form_trait_selections(form_traits, FormTrait, FormTraitOption)
 
     if selections:
-        set_true_form_values(character.sheet_data, selections)
+        set_true_form_values(character.sheet_data, selections, colorings)
 
     _apply_form_trait_descriptors(character, draft_data, selections, striking_traits)
 

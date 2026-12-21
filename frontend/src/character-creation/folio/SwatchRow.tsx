@@ -19,6 +19,11 @@ interface SwatchOption<T extends string | number> {
   hex: string;
   /** Outside the ordinary list (#3739): drawn with a dashed edge. Styling only. */
   beyond?: boolean;
+  /**
+   * A swatch that only shows what is chosen (#5611: the color picked off the wheel).
+   * It cannot be picked. Pressed, it clears like any other chosen swatch.
+   */
+  fixed?: boolean;
 }
 
 interface SwatchRowProps<T extends string | number> {
@@ -70,7 +75,7 @@ export function SwatchRow<T extends string | number>({
                 if (clearable) onChange(null);
                 return;
               }
-              onChange(opt.value);
+              if (!opt.fixed) onChange(opt.value);
             }}
           />
         );
