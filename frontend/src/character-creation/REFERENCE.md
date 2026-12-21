@@ -64,7 +64,8 @@ character-creation/
 │   ├── NightPlate.tsx       # Full-bleed night moment (arrival, submission)
 │   ├── ChapterLeaf.tsx      # Wraps a stage's old internals in the leaf frame; `aside` is
 │   │                        #   the right-hand panel; `railSlot` lets the leaf take the
-│   │                        #   whole room and keeps a slot at the foot of that panel
+│   │                        #   whole room and keeps a slot at the foot of that panel;
+│   │                        #   `grids` takes the room with no slot (#5630)
 │   │                        #   Help (#5346): the `<h1>` is a `HelpWord` (`titleKey`, `introKey`
 │   │                        #   name its `CGExplanation` rows), the panel opens at the top of the
 │   │                        #   side panel (`HelpPanelSlot`), and staff get `HelpEditSwitch`
@@ -694,8 +695,13 @@ two rails stand at the same two edges whatever the stage holds.
   portals its list into the element it returns (null where there is no slot, and the list
   then renders where it is written). The life page's choices do this.
 - A `railSlot` leaf (`.chapter-grids`) takes all the room; its grids widen by container
-  query and its prose keeps 68ch. Every other leaf keeps a 38rem reading column midway
-  between the rails. To let a stage use the width, give it a layout that does (columns of
+  query and its prose keeps 68ch. A leaf given `grids` takes the room the same way with
+  no slot in the panel: Final Touches passes it when it has personality cards to show
+  (#5630). Its grid block (`.personality-spread`) is a container and its cards take the
+  life's steps, and every other direct child of the leaf keeps 38rem at the left edge
+  (one `:where` rule keyed on the block, so a part with a narrower cap keeps its own).
+  With no card placed the stage is a reading leaf. Every other leaf keeps a 38rem reading
+  column midway between the rails. To let a stage use the width, give it a layout that does (columns of
   entries, statistics side by side) and lift its cap; do not stretch a single column,
   which puts a row's name a screen-width from its controls.
 - The life's cards follow the life's own width, not the window's (`.leafwrap > .life` is
