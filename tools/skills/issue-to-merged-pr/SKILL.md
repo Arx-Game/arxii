@@ -471,8 +471,8 @@ the spec says.
 #### Player text
 
 When the branch adds or changes text a player reads (a `msg` line, a refusal, an
-`ActionResult` message, narration, an Interaction, JSX text, a label or a
-toast), the owner reviews every such line before the PR is enqueued (owner,
+`ActionResult` message, narration, an Interaction, a command's help, JSX text, a
+label or a toast), the owner reviews every such line before the PR is enqueued (owner,
 2026-11-28; the rule was restated on 2026-12-12 after #5508's lines reached him
 unreviewed). Staff, admin and GM text is out of scope and never holds a PR. The
 flow:
@@ -489,8 +489,11 @@ flow:
 3. Build an editable Claude Doc for the owner from the result: one row per line,
    with the "Where and when" note rewritten as what the player is doing when it
    shows. The owner never sees a raw string list; a bare list without context
-   was rejected on 2026-11-29. Send him the link and keep building. Before
-   enqueueing, read the doc back and apply his wording verbatim.
+   was rejected on 2026-11-29. Leave out a row for text nobody sees on screen,
+   such as an `aria-label` that only a screen reader says: the reviewer in step 2
+   settles those ("if no one sees it why are you asking me about it", owner,
+   2026-12-21). Send him the link and keep building. Before enqueueing, read the
+   doc back and apply his wording verbatim.
 
 `.github/workflows/player-copy-review.yml` runs the same extraction and reviewer
 on every PR and posts its findings as one PR comment. It is advisory: it never
