@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from django.contrib import admin
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import FoldedFieldsMixin, OneRowPerFormSet
 from world.consent.models import (
     ConsentGroup,
     ConsentGroupMember,
@@ -42,8 +42,10 @@ class ConsentGroupAdmin(admin.ModelAdmin):
 
 
 @admin.register(SocialConsentCategory)
-class SocialConsentCategoryAdmin(admin.ModelAdmin):
+class SocialConsentCategoryAdmin(FoldedFieldsMixin, admin.ModelAdmin):
     """Admin interface for SocialConsentCategory."""
+
+    folded_fields = ["display_order"]
 
     list_display = ["key", "name", "parent", "default_mode", "display_order"]
     list_select_related: ClassVar[list[str]] = ["parent"]

@@ -12545,6 +12545,12 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
   resolution) across #3017-#3020.
 - **Permissions:** every view superuser-only (`web.admin.tuning.views.superuser_required`,
   mirroring `game_setup_views.py`'s gate).
+- **Folded forms (#5622):** the eleven most used change forms fold rarely used boxes
+  into a closed block "Rarely changed", fold rarely used table columns behind a button,
+  and draw an empty table closed (`world/admin_utils.py`: `FoldedFieldsMixin`,
+  `FoldedColumnsMixin`, `ClosedWhileEmptyMixin`). A modifier target's form shows the
+  boxes its category uses (`world.mechanics.constants.MODIFIER_TARGET_LINK_CATEGORIES`).
+  See "Rarely used boxes are folded away" in `src/web/admin/REFERENCE.md`.
 - **Page list (#5600):** the admin's front page and sidebar list the pages in use:
   pinned (`AdminPinnedModel`) or saved on by the signed-in account in the last 90 days
   (`web/admin/pages_in_use.py`, read from Django's `LogEntry`). `ArxAdminSite.get_app_list`

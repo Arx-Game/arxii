@@ -7,7 +7,13 @@ effects, and character distinction grants.
 
 from django.contrib import admin, messages
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import (
+    CLOSED,
+    RARELY_CHANGED,
+    ClosedWhileEmptyMixin,
+    FoldedColumnsMixin,
+    OneRowPerFormSet,
+)
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import DistinctionCodexGrant
 from world.distinctions.models import (
@@ -45,7 +51,7 @@ class DistinctionTagAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ("name",)}
 
 
-class DistinctionEffectInline(admin.TabularInline):
+class DistinctionEffectInline(FoldedColumnsMixin, admin.TabularInline):
     model = DistinctionEffect
     formset = OneRowPerFormSet
     extra = 1
@@ -62,6 +68,17 @@ class DistinctionEffectInline(admin.TabularInline):
         "amount_thread_facet",
         "description",
     ]
+    # The size that grows with level and the worked-out amount: few effects use them, so
+    # their columns sit behind the table's "more columns" button (#5622).
+    folded_fields = [
+        "modifier_size",
+        "amount_input",
+        "amount_per",
+        "amount_cap",
+        "amount_check_type",
+        "amount_thread_trait",
+        "amount_thread_facet",
+    ]
     autocomplete_fields = ["target"]
 
 
@@ -72,7 +89,7 @@ class DistinctionCodexGrantInline(admin.TabularInline):
     autocomplete_fields = ["entry"]
 
 
-class DistinctionCrashoutConditionInline(admin.TabularInline):
+class DistinctionCrashoutConditionInline(ClosedWhileEmptyMixin, admin.TabularInline):
     """The conditions this card builds on its holder on a crashout (#5381): a failed roll
     the player said was about a goal, a like or a struggle."""
 
@@ -83,7 +100,7 @@ class DistinctionCrashoutConditionInline(admin.TabularInline):
     autocomplete_fields = ["condition"]
 
 
-class SocialFatiguePresenceRuleInline(admin.TabularInline):
+class SocialFatiguePresenceRuleInline(ClosedWhileEmptyMixin, admin.TabularInline):
     """How this card changes what social fatigue costs its holder, by who else is present
     (#5381). At most one row for a card; every number is a signed percent on the cost."""
 
@@ -123,7 +140,7 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         form.instance.drop_cached_tags()
 
     fieldsets = (
-        (None, {"fields": ("name", "slug", "description", "category")}),
+        (None, {"fields": ("name", "description", "category")}),
         (
             "Cost & Ranks",
             {"fields": ("cost_per_rank", "max_rank")},
@@ -185,6 +202,8 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
                 "classes": ("collapse",),
             },
         ),
+        # Filled in from the name as it is typed, so nobody types it (#5622).
+        (RARELY_CHANGED, {"fields": ("slug",), "classes": (CLOSED,)}),
     )
 
     @admin.display(boolean=True, description="Has Variants")

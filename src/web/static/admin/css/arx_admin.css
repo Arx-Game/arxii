@@ -251,3 +251,32 @@
     margin: 0;
     padding: 4px 8px 8px;
 }
+
+/* Change forms (#5622): a table's folded columns, and boxes shown only for their
+   category. The rules that hide a folded column come with its table
+   (admin/edit_inline/tabular_folded.html). */
+.folded-columns .folded-columns-toggle {
+    display: block;
+    margin: 6px 10px;
+    padding: 2px 8px;
+    border: 1px solid var(--border-color, #ccc);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--link-fg, #417690);
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.folded-columns .folded-columns-toggle:hover,
+.folded-columns .folded-columns-toggle:focus-visible {
+    color: var(--link-hover-color, #036);
+    border-color: currentColor;
+}
+
+.form-row.box-not-for-category {
+    display: none;
+}
+
+.form-row.other-boxes {
+    font-size: 0.8125rem;
+}
