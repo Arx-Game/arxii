@@ -587,8 +587,10 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     errors: list[str] = []
     selections = draft.draft_data.get("form_traits") or {}
 
+    # A vampire must fill what its Life Before Undeath requires too (#5612).
+    layers = [layer.pk for layer in (species, draft.layered_base_species) if layer is not None]
     required_links = SpeciesFormTrait.objects.filter(
-        species=species, is_available_in_cg=True, is_required=True
+        species_id__in=layers, is_available_in_cg=True, is_required=True
     ).select_related("trait")
     errors.extend(
         f"Select a {link.trait.display_name}"

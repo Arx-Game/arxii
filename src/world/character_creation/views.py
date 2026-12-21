@@ -1639,7 +1639,9 @@ class FormOptionsView(APIView):
         form_options = allowed.own
         required_trait_ids = set(
             SpeciesFormTrait.objects.filter(
-                species=species, is_available_in_cg=True, is_required=True
+                species_id__in=[layer.pk for layer in (species, base) if layer is not None],
+                is_available_in_cg=True,
+                is_required=True,
             ).values_list("trait_id", flat=True)
         )
 

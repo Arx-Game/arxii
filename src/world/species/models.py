@@ -135,6 +135,13 @@ class Species(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     class Meta:
         verbose_name = "Species"
         verbose_name_plural = "Species"
+        constraints = [
+            # #5612: only a layered species can be born into its layer.
+            models.CheckConstraint(
+                condition=~models.Q(base_from_parent=True) | models.Q(is_layered=True),
+                name="species_born_into_layer_is_layered",
+            ),
+        ]
 
     def __str__(self):
         if self.parent:

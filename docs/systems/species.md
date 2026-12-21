@@ -328,7 +328,9 @@ has every Human trait and every Vampire trait, and picks from the Human colors.
   `has_species` predicate (true when either layer matches) all read both layers. The
   draft adds both species' stat bonuses and both prices.
 - **Display.** `layered_display_name` gives "Human Vampire"; the sheet's identity, the
-  draft list and the CG point line use it.
+  look box, the draft list and the CG point line use it. `FaceClaims.base_species` carries
+  the base to whoever looks, so the base's body parts read as ordinary and not under
+  Oddities. A species claimed by a persona's box has no base.
 - **Heredity.** `ParentLine.living_species` is a vampire parent's base species, so a
   vampire passes what a living parent of their base would. `derivable_species` matches
   on living species and sets `born_layered_base` when the dominant parent is a vampire.

@@ -1468,7 +1468,11 @@ def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     if not trait_ids:
         return
     species = draft.selected_species
-    offered = {trait.pk for trait in get_cg_form_options(species)} if species else set()
+    offered = (
+        {trait.pk for trait in get_cg_form_options(species, draft.layered_base_species)}
+        if species
+        else set()
+    )
     stale = trait_ids - offered
     if stale:
         draft.striking_features.filter(trait_id__in=stale).delete()

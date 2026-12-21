@@ -301,6 +301,7 @@ _CAN_EDIT_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 _IDENTITY_SELECT_RELATED: tuple[str, ...] = (
     "gender",
     "species",
+    "base_species",
     # #1270 — concept/quote + lineage (heritage/family/tarot/origin) now read through the
     # presented face's profile; the revealed case reads them off true_profile.
     "true_profile",
@@ -542,7 +543,10 @@ def _with_face_claims(identity: IdentitySection, claims: FaceClaims) -> Identity
     identity["age"] = claims.age
     identity["birthday"] = None
     identity["gender"] = _id_name_or_null(claims.gender, name_field="display_name")
-    identity["species"] = _id_name_or_null(claims.species)
+    species = _id_name_or_null(claims.species)
+    if species is not None:
+        species["name"] = claims.species_name
+    identity["species"] = species
     identity["pronouns"] = PronounsData(
         subject=claims.pronouns.subject,
         object=claims.pronouns.object,

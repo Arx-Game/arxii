@@ -195,7 +195,7 @@ reader of a body or a face goes through it. A face is composed in layers:
 
 A trait is hidden by a `HiddenFeature` row or by clothing over its `body_region`. A feature the
 shown species is not offered in character creation reads under **Oddities** (its `oddity_line`,
-else "trait: value"); an ordinary feature the body lacks in one direction is left out. A kit at
+else "trait: value"); a vampire has the parts of its base species too (#5612). An ordinary feature the body lacks in one direction is left out. A kit at
 the strongest concealment shows nothing and lists no features.
 
 **Corruption on the Status line.** A corruption condition (a `ConditionTemplate` with a

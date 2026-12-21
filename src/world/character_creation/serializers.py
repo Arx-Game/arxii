@@ -1450,7 +1450,9 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
     def _check_trait(draft: CharacterDraft, trait: FormTrait) -> None:
         """A trait the draft's species offers, with an option chosen for it."""
         species = draft.selected_species
-        offered = get_cg_form_options(species) if species is not None else {}
+        offered = (
+            get_cg_form_options(species, draft.layered_base_species) if species is not None else {}
+        )
         if trait not in offered:
             raise serializers.ValidationError(
                 {"trait": "Your character's species does not have that feature."}

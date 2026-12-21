@@ -17,13 +17,15 @@ maintainer's rulings on the issue, not from the code under test.
 
 from __future__ import annotations
 
+from evennia.utils.ansi import strip_ansi
+
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import Gender
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
-from world.forms.models import SpeciesFormTrait
+from world.forms.models import SpeciesFormTrait, TraitType
 from world.magic.models import CharacterGift
 from world.roster.factories import KinspersonFactory, ParentageEdgeFactory
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
@@ -123,6 +125,39 @@ class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
         self.assertEqual(self._sheet_species_name(sheet), "Vj Human Vj Vampire")
         gifts = set(CharacterGift.objects.filter(character=sheet).values_list("gift", flat=True))
         self.assertLessEqual({self.human_gift.pk, self.vampire_gift.pk}, gifts)
+
+    def test_a_stranger_sees_a_human_vampires_human_parts_as_ordinary(self) -> None:
+        ears = FormTraitFactory(
+            name="vj_ears", display_name="Ears", trait_type=TraitType.FEATURE, sort_order=90
+        )
+        round_ears = FormTraitOptionFactory(trait=ears, name="vj_round", display_name="Round")
+        FormTraitOptionFactory(trait=ears, name="vj_notched", display_name="Notched")
+        SpeciesFormTrait.objects.create(species=self.human, trait=ears, is_available_in_cg=True)
+
+        draft = self._create_base_draft(first_name="Ysolde", form_traits={"vj_ears": round_ears.pk})
+        draft.selected_species = self.vampire
+        draft.selected_base_species = self.human
+        draft.save(update_fields=["selected_species", "selected_base_species"])
+        ysolde = finalize_character(draft, add_to_roster=True)
+
+        room = self.make_room("The Lantern")
+        ysolde.location = room
+        wren = self.make_player("Wren", room=room)
+        told = strip_ansi(self.telnet(wren, "glance Ysolde"))
+        self.assertIn("Vj Human Vj Vampire", told)
+        self.assertIn("Ears", told)
+        self.assertNotIn("Oddities", told)
+
+        # The sheet page names both species to a stranger, as it does to the owner.
+        page = self.api(self.account_of(wren)).get(f"/api/character-sheets/{ysolde.sheet_data.pk}/")
+        self.assertEqual(page.status_code, 200, page.content)
+        self.assertEqual(page.data["identity"]["species"]["name"], "Vj Human Vj Vampire")
+        entry = self.api(self.account_of(wren)).get(
+            f"/api/roster/entries/{ysolde.sheet_data.roster_entry.pk}/"
+        )
+        self.assertEqual(entry.status_code, 200, entry.content)
+        race = entry.json()["character"]["race"]
+        self.assertEqual(race["species"]["name"], "Vj Human Vj Vampire")
 
     def _slot_with_mother(self, species, base=None):
         female, _ = Gender.objects.get_or_create(key="female", defaults={"display_name": "Female"})

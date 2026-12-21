@@ -12,6 +12,7 @@ This is the main data interface for characters, pulling from multiple sources:
 from typing import TYPE_CHECKING
 
 from evennia_extensions.data_handlers.base_data import BaseItemDataHandler
+from world.species.layers import layered_display_name
 
 if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
@@ -183,6 +184,12 @@ class CharacterItemDataHandler(BaseItemDataHandler):
         """Character's species from sheet data."""
         sheet = self._get_sheet()
         return sheet.species
+
+    @property
+    def species_name(self) -> str:
+        """The species as a page names it: "Human Vampire" for a layered one (#5612)."""
+        sheet = self._get_sheet()
+        return layered_display_name(sheet.species, sheet.base_species)
 
     @property
     def shown_species(self):
