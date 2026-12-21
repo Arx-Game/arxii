@@ -662,7 +662,7 @@ def _identity(plan: _Plan) -> IdentitySection:
         withered_years=0,
         gender=IdNameRef(id=gender.pk, name=gender.display_name) if gender is not None else None,
         pronouns=_pronouns(gender),
-        species=_ref(draft.selected_species),
+        species=_species_ref(draft),
         heritage=_heritage(draft),
         beginnings=[IdNameRef(id=beginnings.pk, name=beginnings.name)] if beginnings else [],
         family=plan.family_ref,
@@ -674,6 +674,16 @@ def _identity(plan: _Plan) -> IdentitySection:
         current_mood=None,
         vacancy=_vacancy_ref(draft.selected_vacancy),
     )
+
+
+def _species_ref(draft: CharacterDraft) -> IdNameRef | None:
+    """The species as the sheet names it: a vampire with both layers (#5612)."""
+    from world.species.layers import layered_display_name  # noqa: PLC0415
+
+    ref = _ref(draft.selected_species)
+    if ref is not None:
+        ref["name"] = layered_display_name(draft.selected_species, draft.layered_base_species)
+    return ref
 
 
 def _heritage(draft: CharacterDraft) -> IdNameRef:

@@ -51825,6 +51825,13 @@ components:
             their child subspecies. This ensures the frontend receives IDs that match
             the leaf species it fetches with has_parent=true.
           readOnly: true
+        allowed_base_species_ids:
+          type: array
+          items:
+            type: integer
+          description: Life Before Undeath choices for a layered species on this path
+            (#5612).
+          readOnly: true
         grants_species_languages:
           type: boolean
           description: If False, characters don't get species' racial language (Misbegotten)
@@ -51851,6 +51858,7 @@ components:
             cannot be finished.
           readOnly: true
       required:
+      - allowed_base_species_ids
       - allowed_species_ids
       - art_image
       - codex_entry_ids
@@ -55284,6 +55292,12 @@ components:
           allOf:
           - $ref: '#/components/schemas/Species'
           readOnly: true
+        selected_base_species:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: The base species the draft carries (#5612), or None.
+          readOnly: true
         selected_gender:
           allOf:
           - $ref: '#/components/schemas/Gender'
@@ -55340,6 +55354,9 @@ components:
         defer_parents:
           type: boolean
         second_parent_species:
+          type: integer
+          readOnly: true
+        second_parent_base_species:
           type: integer
           readOnly: true
         height_band:
@@ -55580,9 +55597,11 @@ components:
       - organization_choices
       - public_worship
       - resonance_creation_points
+      - second_parent_base_species
       - second_parent_species
       - secret_worship
       - selected_area
+      - selected_base_species
       - selected_beginnings
       - selected_combat_style
       - selected_gender
@@ -55642,6 +55661,10 @@ components:
           writeOnly: true
           nullable: true
         selected_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        selected_base_species_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -55705,6 +55728,10 @@ components:
         defer_parents:
           type: boolean
         second_parent_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        second_parent_base_species_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -85869,6 +85896,10 @@ components:
           type: integer
           writeOnly: true
           nullable: true
+        selected_base_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
         selected_gender_id:
           type: integer
           writeOnly: true
@@ -85929,6 +85960,10 @@ components:
         defer_parents:
           type: boolean
         second_parent_species_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        second_parent_base_species_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -98560,6 +98595,16 @@ components:
           description: 'Elves, vampires, and similar: apparent age locks in the early
             20s (CG caps the age input at 29), no Maturation Points are ever earned,
             and old-age decline never begins.'
+        is_layered:
+          type: boolean
+          description: Sits on top of another species, which the player picks as Life
+            Before Undeath (Vampire, Dhampir). The character carries both species'
+            traits and takes the colors of the species underneath.
+        base_from_parent:
+          type: boolean
+          description: 'Layered species only. Born into rather than made (Dhampir):
+            the base species is the dominant parent''s, never picked, and the child
+            of a dominant layered parent must be a species with this set.'
       required:
       - codex_entry_id
       - id
@@ -98587,6 +98632,16 @@ components:
           description: 'Elves, vampires, and similar: apparent age locks in the early
             20s (CG caps the age input at 29), no Maturation Points are ever earned,
             and old-age decline never begins.'
+        is_layered:
+          type: boolean
+          description: Sits on top of another species, which the player picks as Life
+            Before Undeath (Vampire, Dhampir). The character carries both species'
+            traits and takes the colors of the species underneath.
+        base_from_parent:
+          type: boolean
+          description: 'Layered species only. Born into rather than made (Dhampir):
+            the base species is the dominant parent''s, never picked, and the child
+            of a dominant layered parent must be a species with this set.'
       required:
       - name
     SpreadInputRequest:

@@ -31394,6 +31394,8 @@ export interface components {
        *     the leaf species it fetches with has_parent=true.
        */
       readonly allowed_species_ids: number[];
+      /** @description Life Before Undeath choices for a layered species on this path (#5612). */
+      readonly allowed_base_species_ids: number[];
       /** @description If False, characters don't get species' racial language (Misbegotten) */
       grants_species_languages?: boolean;
       /** @description CG point cost for this beginning; summed with species gift grant costs into the character-creation points budget. */
@@ -32981,6 +32983,10 @@ export interface components {
       readonly selected_area: components['schemas']['StartingArea'];
       readonly selected_beginnings: components['schemas']['Beginnings'];
       readonly selected_species: components['schemas']['Species'];
+      /** @description The base species the draft carries (#5612), or None. */
+      readonly selected_base_species: {
+        [key: string]: unknown;
+      } | null;
       readonly selected_gender: components['schemas']['Gender'];
       /** @description Character age in years (18-65) */
       age?: number | null;
@@ -33005,6 +33011,7 @@ export interface components {
       readonly served_house: number;
       defer_parents?: boolean;
       readonly second_parent_species: number;
+      readonly second_parent_base_species: number;
       readonly height_band: components['schemas']['HeightBand'];
       readonly height_bands: components['schemas']['HeightBand'][];
       height_inches?: number | null;
@@ -33117,6 +33124,7 @@ export interface components {
       selected_area_id?: number | null;
       selected_beginnings_id?: number | null;
       selected_species_id?: number | null;
+      selected_base_species_id?: number | null;
       selected_gender_id?: number | null;
       /** @description Character age in years (18-65) */
       age?: number | null;
@@ -33141,6 +33149,7 @@ export interface components {
       served_house_id?: number | null;
       defer_parents?: boolean;
       second_parent_species_id?: number | null;
+      second_parent_base_species_id?: number | null;
       height_band_id?: number | null;
       height_inches?: number | null;
       build_id?: number | null;
@@ -48386,6 +48395,7 @@ export interface components {
       selected_area_id?: number | null;
       selected_beginnings_id?: number | null;
       selected_species_id?: number | null;
+      selected_base_species_id?: number | null;
       selected_gender_id?: number | null;
       /** @description Character age in years (18-65) */
       age?: number | null;
@@ -48410,6 +48420,7 @@ export interface components {
       served_house_id?: number | null;
       defer_parents?: boolean;
       second_parent_species_id?: number | null;
+      second_parent_base_species_id?: number | null;
       height_band_id?: number | null;
       height_inches?: number | null;
       build_id?: number | null;
@@ -54710,6 +54721,10 @@ export interface components {
       readonly codex_entry_id: number | null;
       /** @description Elves, vampires, and similar: apparent age locks in the early 20s (CG caps the age input at 29), no Maturation Points are ever earned, and old-age decline never begins. */
       eternal_youth?: boolean;
+      /** @description Sits on top of another species, which the player picks as Life Before Undeath (Vampire, Dhampir). The character carries both species' traits and takes the colors of the species underneath. */
+      is_layered?: boolean;
+      /** @description Layered species only. Born into rather than made (Dhampir): the base species is the dominant parent's, never picked, and the child of a dominant layered parent must be a species with this set. */
+      base_from_parent?: boolean;
     };
     /** @description ModelSerializer for Species model. */
     SpeciesRequest: {
@@ -54721,6 +54736,10 @@ export interface components {
       parent?: number | null;
       /** @description Elves, vampires, and similar: apparent age locks in the early 20s (CG caps the age input at 29), no Maturation Points are ever earned, and old-age decline never begins. */
       eternal_youth?: boolean;
+      /** @description Sits on top of another species, which the player picks as Life Before Undeath (Vampire, Dhampir). The character carries both species' traits and takes the colors of the species underneath. */
+      is_layered?: boolean;
+      /** @description Layered species only. Born into rather than made (Dhampir): the base species is the dominant parent's, never picked, and the child of a dominant layered parent must be a species with this set. */
+      base_from_parent?: boolean;
     };
     /** @description POST body to spread a tale: which deed, in which scene, how told. */
     SpreadInputRequest: {

@@ -17,22 +17,35 @@ maintainer's rulings on the issue, not from the code under test.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.services import finalize_character
-from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
+from world.character_creation.tests.finalization_fixtures import (
+    DEFAULT_STATS,
+    FinalizationTestMixin,
+)
 from world.character_sheets.models import Gender
+from world.codex.factories import CodexEntryFactory
+from world.codex.models import CharacterCodexKnowledge
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import SpeciesFormTrait, TraitType
+from world.magic.factories import TechniqueFactory
 from world.magic.models import CharacterGift
+from world.magic.seeds_cast import get_standalone_cast_template
+from world.predicates.predicates import CharacterPredicateContext, evaluate
 from world.roster.factories import KinspersonFactory, ParentageEdgeFactory
 from world.species.factories import (
     SpeciesFactory,
     SpeciesGiftGrantFactory,
+    SpeciesStatBonusFactory,
     make_language_with_target,
 )
+from world.traits.models import CharacterTraitValue
+from world.vitals.aging import run_birthday_tick
 
 
 class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
@@ -129,6 +142,81 @@ class AVampireAndADhampirAreMadeInCreation(FinalizationTestMixin, JourneyCase):
         self.assertEqual(self._sheet_species_name(sheet), "Vj Human Vj Vampire")
         gifts = set(CharacterGift.objects.filter(character=sheet).values_list("gift", flat=True))
         self.assertLessEqual({self.human_gift.pk, self.vampire_gift.pk}, gifts)
+
+    def test_a_finished_human_vampire_carries_what_both_species_give(self) -> None:
+        """Each expected value is one authored below on the Human or the Vampire row."""
+        SpeciesStatBonusFactory(species=self.human, stat="strength", value=10)
+        SpeciesStatBonusFactory(species=self.vampire, stat="charm", value=10)
+        tongues = {}
+        entries = {}
+        arts = {}
+        for species, gift in (
+            (self.human, self.human_gift),
+            (self.vampire, self.vampire_gift),
+        ):
+            tongues[species], _ = make_language_with_target(f"{species.name} Tongue")
+            species.starting_languages.add(tongues[species])
+            entries[species] = CodexEntryFactory(name=f"{species.name} Lore")
+            species.codex_entry = entries[species]
+            species.eternal_youth = species == self.vampire
+            species.save(update_fields=["codex_entry", "eternal_youth"])
+            arts[species] = TechniqueFactory(
+                name=f"{species.name} Art",
+                gift=gift,
+                effect_type=self.effect_type,
+                action_template=get_standalone_cast_template(),
+            )
+
+        # Both species' bonuses are points to spend: 350, and 10 from each.
+        stats = {**DEFAULT_STATS, "strength": 40, "charm": 40}
+        draft = self._create_base_draft(first_name="Ysolde", stats=stats)
+        draft.selected_species = self.vampire
+        draft.selected_base_species = self.human
+        draft.save(update_fields=["selected_species", "selected_base_species"])
+
+        self.assertEqual(
+            self.client.get(self._url(draft)).json()["stat_bonuses"], {"strength": 10, "charm": 10}
+        )
+        too_old = self.client.patch(self._url(draft), {"age": 60}, format="json")
+        self.assertEqual(too_old.status_code, 400, too_old.content)
+        self.assertIn("eternal youth", str(too_old.json()))
+        offered = self.client.get(
+            "/api/character-creation/technique-options/",
+            {"draft_id": draft.pk, "gift_id": self.gift.pk},
+        )
+        self.assertEqual(offered.status_code, 200, offered.content)
+        for art in arts.values():
+            self.assertIn(art.name, offered.content.decode())
+        review = self.client.get(f"{self._url(draft)}review/")
+        self.assertEqual(review.status_code, 200, review.content)
+        self.assertEqual(review.json()["identity"]["species"]["name"], "Vj Human Vj Vampire")
+
+        draft.refresh_from_db()
+        sheet = finalize_character(draft, add_to_roster=True).sheet_data
+        spoken = set(
+            CharacterTraitValue.objects.filter(character=sheet).values_list("trait_id", flat=True)
+        )
+        self.assertLessEqual({tongue.trait_id for tongue in tongues.values()}, spoken)
+        known = set(
+            CharacterCodexKnowledge.objects.filter(roster_entry=sheet.roster_entry).values_list(
+                "entry_id", flat=True
+            )
+        )
+        self.assertLessEqual({entry.pk for entry in entries.values()}, known)
+
+        # Her 12 June birthday passes and a vampire does not grow older.
+        years = sheet.matured_years
+        run_birthday_tick(
+            ic_start=datetime(1000, 6, 1, tzinfo=UTC), ic_end=datetime(1000, 7, 1, tzinfo=UTC)
+        )
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.matured_years, years)
+
+        # Content gated on either species opens to her, and content gated on neither does not.
+        who = CharacterPredicateContext(sheet.character)
+        for species, opens in ((self.human, True), (self.vampire, True), (self.cinderi, False)):
+            rule = {"leaf": "has_species", "params": {"species_id": species.pk}}
+            self.assertEqual(evaluate(rule, who), opens, species.name)
 
     def test_a_stranger_sees_a_human_vampires_human_parts_as_ordinary(self) -> None:
         ears = FormTraitFactory(
