@@ -355,8 +355,14 @@ def declarations_into(
     """
     from world.magic.models import MoodDeclaration  # noqa: PLC0415
 
+    if not instances:
+        return {}
+    # Declarations are kept for good, so the read is bounded by when the oldest feeling she
+    # carries began: nothing older can belong to any of these instances.
     declared = MoodDeclaration.objects.filter(
-        character_sheet_id=sheet_id, mood__condition_id__in={i.condition_id for i in instances}
+        character_sheet_id=sheet_id,
+        mood__condition_id__in={i.condition_id for i in instances},
+        created_at__gte=min(i.applied_at for i in instances),
     ).select_related("mood")
     # Newest first (the model's ordering), so the first one found for a condition is the latest.
     latest: dict[int, list[MoodDeclaration]] = {}
