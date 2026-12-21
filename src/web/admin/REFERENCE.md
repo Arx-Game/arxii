@@ -750,6 +750,59 @@ own name.
 - The Change credit page (#5596) records its values through the same `with_values`.
 - Tests: `tests/test_change_values.py`.
 
+### Rarely used boxes are folded away (#5622)
+
+The eleven most used change forms show fewer boxes: 42 are folded away and 16 are off
+the form or hidden. No column is deleted and no box is renamed. The helpers are in
+`world/admin_utils.py`, because admins never import other admins.
+
+- **A closed block** - `FoldedFieldsMixin` and `folded_fields` on an admin with no
+  `fieldsets`: the named boxes move to one block headed "Rarely changed"
+  (`RARELY_CHANGED`) at the foot of the form, drawn closed (`CLOSED`, Django's
+  `collapse` class). The other boxes keep the default order, so a new column still
+  appears. An admin with its own `fieldsets` adds the block itself (Distinctions,
+  Beginnings). Django draws a closed block open when a box in it has an error.
+- **Folded columns** - `FoldedColumnsMixin` and `folded_fields` on a table inline. The
+  table is drawn by `templates/admin/edit_inline/tabular_folded.html`, which wraps
+  Django's own table, hides the named columns with a style rule keyed on the table's
+  prefix, and adds the button "Show N more columns" (`templatetags/fold_tags.py`,
+  `arx_admin.js`). The cells stay in the form, so their values post. A table with an
+  error in a folded column loads with its columns shown.
+- **A table closed while empty** - `ClosedWhileEmptyMixin` on an inline: the table is
+  drawn closed while the open record has no row in it.
+- **Modifier targets** - twelve boxes each belong to some categories
+  (`world.mechanics.constants.MODIFIER_TARGET_LINK_CATEGORIES`). The category select
+  carries that map as `data-boxes-shown-for`, with category ids
+  (`world.mechanics.admin._boxes_by_category_attrs`), and `arx_admin.js` shows a box
+  when the picked category is one of its own, or the box holds a value or an error.
+  The link "Show the boxes other categories use" shows them all, because the category
+  is custom and not a rule for seven of the twelve. The server leaves no box out, so
+  with scripting off every box shows. The ten scope boxes sit in a block "Scope". It
+  is closed unless the target has a scope, the one closed block that opens for a value:
+  a maneuver effect target is its scope.
+- **Off the form** - Beginnings' Beat mode and a gate's Gate role each hold one value,
+  which the column's default supplies. A check type's Owner sheet is a read-only line,
+  drawn only on a check that has an owner. An action template's Pipeline is set by the
+  save: gated when the template has a gate, single when it has none
+  (`actions.admin.ActionTemplateForm` and `ActionTemplateAdmin.save_related`).
+
+| Page | Folded away | Off the form or hidden |
+|---|---|---|
+| Distinctions | Slug; seven effect columns (Modifier size and the six Amount columns); the Crashout conditions and Social fatigue presence rule tables while empty | |
+| Modifier targets | Display order, Spent at creation, Is styleable, Styleable adjective; the ten scope boxes | The twelve category boxes, by category |
+| Modifier categories | Display order | |
+| Check types | Display order | Owner sheet |
+| Beginnings | Art, Sort order, Starting room override; the enemy offers' Reach override column | Beat mode |
+| Skills | Is public, Display order; the specializations' Display order column | |
+| Social consent categories | Display order | |
+| Action templates | Difficulty tier modifier, Grants entry flourish, Settles allegiance | Pipeline; the gates' Gate role column |
+
+The audit also read the Aspects, Name cultures and Realms forms and proposed no fold
+or hide on them.
+
+- Tests: `tests/test_folded_forms.py`, which also walks the registry and fails for a
+  folded name its form does not draw.
+
 ### Workbench links on the stock admin (#3020)
 
 - **Change-form deep link** - `templatetags/authoring_tags.py:workbench_url`

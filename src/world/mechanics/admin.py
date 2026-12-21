@@ -4,6 +4,7 @@ Mechanics System Admin
 Admin configuration for game mechanics models.
 """
 
+import json
 from typing import Any
 
 from django.contrib import admin, messages
@@ -17,7 +18,7 @@ from django.urls import URLPattern, path, reverse
 from django.utils.html import format_html_join
 
 from world.achievements.models import RewardDefinition
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import CLOSED, RARELY_CHANGED, FoldedFieldsMixin, OneRowPerFormSet
 from world.conditions.models import ConditionModifierEffect
 from world.covenants.models import CovenantLevelBonus, CovenantRoleBonus, VowStatScaling
 from world.distinctions.models import DistinctionEffect
@@ -27,6 +28,7 @@ from world.items.models import FashionStyleBonus
 from world.mechanics.constants import (
     EQUIPMENT_RELEVANT_CATEGORIES,
     MANEUVER_EFFECT_BASE_HELP,
+    MODIFIER_TARGET_LINK_CATEGORIES,
     EffectKind,
 )
 from world.mechanics.models import (
@@ -64,8 +66,9 @@ DESCRIPTION_TRUNCATE_LENGTH = 50
 
 
 @admin.register(ModifierCategory)
-class ModifierCategoryAdmin(admin.ModelAdmin):
+class ModifierCategoryAdmin(FoldedFieldsMixin, admin.ModelAdmin):
     list_display = ["name", "description_truncated", "display_order"]
+    folded_fields = ["display_order"]
     search_fields = ["name", "description"]
     ordering = ["display_order", "name"]
     list_editable = ["display_order"]
@@ -99,6 +102,27 @@ class BeingFavorRowsFilter(admin.SimpleListFilter):
         if self.value() == self.ONLY:
             return queryset.filter(target_being__isnull=False)
         return queryset
+
+
+def _boxes_by_category_attrs() -> dict[str, str]:
+    """What ``arx_admin.js`` reads off the category select of a modifier target (#5622).
+
+    ``data-boxes-shown-for`` maps each category-bound box to the ids of the categories it
+    goes with (``MODIFIER_TARGET_LINK_CATEGORIES``). The script shows a box when the picked
+    category is one of them, or the box holds a value or an error, and adds one link that
+    shows every box. With scripting off every box shows.
+    """
+    names = set().union(*MODIFIER_TARGET_LINK_CATEGORIES.values())
+    ids = dict(ModifierCategory.objects.filter(name__in=names).values_list("name", "pk"))
+    shown_for = {
+        box: sorted(str(ids[name]) for name in categories if name in ids)
+        for box, categories in MODIFIER_TARGET_LINK_CATEGORIES.items()
+    }
+    return {
+        "data-boxes-shown-for": json.dumps(shown_for),
+        "data-boxes-show": "Show the boxes other categories use",
+        "data-boxes-hide": "Hide the boxes other categories use",
+    }
 
 
 @admin.register(ModifierTarget)
@@ -180,6 +204,46 @@ class ModifierTargetAdmin(admin.ModelAdmin):
     # Riding") without leaving the page: every authored row that grants a modifier on it.
     readonly_fields = ["granted_by"]
 
+    # Rarely used boxes sit in closed blocks at the foot of the form (#5622).
+    _rarely_changed = ["display_order", "spent_at_creation", "is_styleable", "styleable_adjective"]
+    # The scopes belong to maneuver effect targets, and "all checks" to botch immunity.
+    _scope = [
+        "scope_maneuver_effect",
+        "scope_effect_kind",
+        "scope_technique",
+        "scope_gift",
+        "scope_technique_function",
+        "scope_damage_type",
+        "scope_resonance",
+        "scope_opponent_property",
+        "scope_opponent_condition",
+        "scope_all_checks",
+    ]
+
+    def get_fieldsets(self, request: HttpRequest, obj: ModifierTarget | None = None) -> Any:
+        """The default form, with the rarely used boxes and the scopes in closed blocks.
+
+        Built from ``get_fields``, so a column added to the model later still appears in
+        the first block. The Scope block is drawn open for a target that has a scope,
+        because the scope is what such a target is.
+        """
+        fields = self.get_fields(request, obj)
+        folded = {*self._rarely_changed, *self._scope}
+        scope: dict[str, Any] = {"fields": [name for name in self._scope if name in fields]}
+        if obj is None or not any(getattr(obj, name) for name in scope["fields"]):
+            scope["classes"] = [CLOSED]
+        return [
+            (None, {"fields": [name for name in fields if name not in folded]}),
+            (
+                RARELY_CHANGED,
+                {
+                    "fields": [name for name in self._rarely_changed if name in fields],
+                    "classes": [CLOSED],
+                },
+            ),
+            ("Scope", scope),
+        ]
+
     @admin.display(description="Granted by")
     def granted_by(self, obj: ModifierTarget) -> str:
         """The authored rows that grant a modifier on this target: distinction effects,
@@ -256,8 +320,11 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         ]
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        """Correct the trait help text for language traits (model text says stat only)."""
+        """Correct the trait help text for language traits (model text says stat only),
+        and tell the page which boxes go with which category (#5622)."""
         formfield = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "category" and formfield:  # noqa: STRING_LITERAL
+            formfield.widget.attrs.update(_boxes_by_category_attrs())
         if db_field.name == "target_trait" and formfield:  # noqa: STRING_LITERAL
             formfield.help_text = (
                 "The trait this target modifies. For the stat category pick the stat; "

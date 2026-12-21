@@ -273,3 +273,75 @@ document.addEventListener('DOMContentLoaded', function() {
         sync();
     }
 });
+
+// Change forms (#5622): table columns folded behind a button, and boxes that show
+// only for the category they belong to.
+document.addEventListener('DOMContentLoaded', function() {
+    'use strict';
+
+    // A table with folded columns (admin/edit_inline/tabular_folded.html). The style
+    // rules that hide the columns come with the table; this only opens and closes it.
+    document.querySelectorAll('.folded-columns').forEach(function(wrapper) {
+        const button = wrapper.querySelector('.folded-columns-toggle');
+        const table = wrapper.querySelector('table');
+        if (!button || !table) {
+            return;
+        }
+        table.before(button);
+        button.addEventListener('click', function() {
+            const open = wrapper.classList.toggle('columns-open');
+            button.textContent = open ? button.dataset.hide : button.dataset.show;
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    });
+
+    // A select that decides which boxes apply (the category on a modifier target). Its
+    // data-boxes-shown-for maps a box's name to the values of the select it belongs to.
+    // A box also shows while it holds a value or an error, and one link shows them all.
+    document.querySelectorAll('select[data-boxes-shown-for]').forEach(function(select) {
+        const shownFor = JSON.parse(select.dataset.boxesShownFor);
+        const boxes = Object.keys(shownFor).map(function(name) {
+            return { name: name, row: document.querySelector('.form-row.field-' + name) };
+        }).filter(function(box) { return box.row; });
+        if (!boxes.length) {
+            return;
+        }
+        const filled = function(row) {
+            return Array.from(row.querySelectorAll('input, select, textarea')).some(function(el) {
+                if (el.type === 'checkbox') {
+                    return el.checked;
+                }
+                return el.type !== 'hidden' && el.value !== '';
+            });
+        };
+        const link = document.createElement('a');
+        link.href = '#';
+        const holder = document.createElement('div');
+        holder.className = 'form-row other-boxes';
+        holder.append(link);
+        boxes[boxes.length - 1].row.after(holder);
+
+        let showAll = false;
+        const apply = function() {
+            let notForThis = 0;
+            boxes.forEach(function(box) {
+                const applies = shownFor[box.name].includes(select.value)
+                    || filled(box.row)
+                    || box.row.querySelector('.errorlist') !== null;
+                if (!applies) {
+                    notForThis += 1;
+                }
+                box.row.classList.toggle('box-not-for-category', !applies && !showAll);
+            });
+            holder.hidden = notForThis === 0;
+            link.textContent = showAll ? select.dataset.boxesHide : select.dataset.boxesShow;
+        };
+        link.addEventListener('click', function(event) {
+            event.preventDefault();
+            showAll = !showAll;
+            apply();
+        });
+        select.addEventListener('change', apply);
+        apply();
+    });
+});

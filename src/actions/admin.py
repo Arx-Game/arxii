@@ -1,7 +1,12 @@
 """Django admin registrations for actions app models."""
 
-from django.contrib import admin
+from typing import Any
 
+from django import forms
+from django.contrib import admin
+from django.http import HttpRequest
+
+from actions.constants import Pipeline
 from actions.models import (
     ActionEnhancement,
     ActionTemplate,
@@ -13,7 +18,7 @@ from actions.models import (
     ModifyKwargsConfig,
     RemoveConditionOnCheckConfig,
 )
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import FoldedFieldsMixin, OneRowPerFormSet
 
 
 class ConsequencePoolEntryInline(admin.TabularInline):
@@ -36,10 +41,40 @@ class ActionTemplateGateInline(admin.TabularInline):
     formset = OneRowPerFormSet
     extra = 0
     raw_id_fields = ("consequence_pool",)
+    # The role has one value, activation, which the column's default supplies (#5622).
+    exclude = ("gate_role",)
+
+
+def _pipeline_for(template: ActionTemplate) -> str:
+    """Gated when the template has a gate, single when it has none."""
+    return Pipeline.GATED if template.gates.exists() else Pipeline.SINGLE
+
+
+class ActionTemplateForm(forms.ModelForm):
+    """The template's form without the Pipeline box (#5622).
+
+    The model refuses a single template that has gates and a gated one that has none, so
+    the box only repeated what the gates table says. Before the model checks that rule,
+    the form sets the pipeline from the gates the template has now, so a template whose
+    stored pipeline and gates disagree can still be saved. ``save_related`` sets it again
+    from the gates the save leaves.
+    """
+
+    class Meta:
+        model = ActionTemplate
+        exclude = ("pipeline",)  # noqa: DJ006 - every other column stays on the form
+
+    def clean(self) -> dict[str, Any] | None:
+        cleaned = super().clean()
+        if self.instance.pk is not None:
+            self.instance.pipeline = _pipeline_for(self.instance)
+        return cleaned
 
 
 @admin.register(ActionTemplate)
-class ActionTemplateAdmin(admin.ModelAdmin):
+class ActionTemplateAdmin(FoldedFieldsMixin, admin.ModelAdmin):
+    form = ActionTemplateForm
+    folded_fields = ["difficulty_tier_modifier", "grants_entry_flourish", "settles_allegiance"]
     list_display = (
         "name",
         "key",
@@ -53,6 +88,15 @@ class ActionTemplateAdmin(admin.ModelAdmin):
     search_fields = ("name", "key")
     raw_id_fields = ("consequence_pool",)
     inlines = [ActionTemplateGateInline]
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: Any) -> None:
+        """Save the gates, then set the pipeline from whether the template has one."""
+        super().save_related(request, form, formsets, change)
+        template = form.instance
+        pipeline = _pipeline_for(template)
+        if template.pipeline != pipeline:
+            template.pipeline = pipeline
+            template.save(update_fields=["pipeline"])
 
 
 @admin.register(ActionEnhancement)

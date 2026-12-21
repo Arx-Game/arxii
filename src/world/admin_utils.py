@@ -11,7 +11,7 @@ introspection, so it stays correct as new consumers are added.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import admin
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -23,17 +23,81 @@ if TYPE_CHECKING:
     from django.forms import BaseForm
 
 
+#: The heading of the closed block that holds a form's rarely used boxes (#5622).
+RARELY_CHANGED = "Rarely changed"
+
+#: Django's class for a block or table that is drawn closed until staff open it.
+CLOSED = "collapse"
+
+
 def fieldsets_with_own_section(
-    fields: Sequence[str], title: str, own: Sequence[str]
+    fields: Sequence[str], title: str, own: Sequence[str], *, closed: bool = False
 ) -> list[tuple[str | None, dict[str, list[str]]]]:
     """The default form's ``fields``, with the ``own`` columns moved into a titled section.
 
     An admin's ``get_fieldsets`` hands this ``self.get_fields(request, obj)``, so a column added
     to the model later still appears on the page (in the first, untitled section) without the
-    admin being edited.
+    admin being edited. ``closed`` draws the section closed until staff open it; Django opens
+    it by itself when a box in it has an error.
     """
     rest = [name for name in fields if name not in own]
-    return [(None, {"fields": rest}), (title, {"fields": list(own)})]
+    section: dict[str, list[str]] = {"fields": list(own)}
+    if closed:
+        section["classes"] = [CLOSED]
+    return [(None, {"fields": rest}), (title, section)]
+
+
+class FoldedFieldsMixin:
+    """For a ``ModelAdmin`` with no layout of its own: rarely used boxes sit in a closed block.
+
+    The boxes named in ``folded_fields`` move to one block headed "Rarely changed" at the
+    foot of the form (#5622). Every other box keeps the default order, so a column added to
+    the model later still appears. An admin that sets ``fieldsets`` lays its own blocks out
+    and is left alone.
+    """
+
+    folded_fields: Sequence[str] = ()
+
+    def get_fieldsets(self, request: HttpRequest, obj: Model | None = None) -> Any:
+        if self.fieldsets:
+            return super().get_fieldsets(request, obj)
+        fields = self.get_fields(request, obj)
+        own = [name for name in self.folded_fields if name in fields]
+        if not own:
+            return [(None, {"fields": fields})]
+        return fieldsets_with_own_section(fields, RARELY_CHANGED, own, closed=True)
+
+
+class FoldedColumnsMixin:
+    """For a table inline: the columns in ``folded_fields`` are hidden until staff ask (#5622).
+
+    The table is drawn by ``admin/edit_inline/tabular_folded.html``, which hides those
+    columns and adds a button, "Show N more columns". The table loads with them shown when
+    one of them has an error. Hidden cells are still part of the form, so their values post
+    and save as before.
+    """
+
+    folded_fields: Sequence[str] = ()
+    template = "admin/edit_inline/tabular_folded.html"
+
+
+class ClosedWhileEmptyMixin:
+    """For an inline: the table is drawn closed while the open record has no row in it (#5622).
+
+    Django builds a new inline object for every request and asks it for its formset before
+    it draws the table, so the closed class is set here, on that one object, from whether
+    the record has a row. Django draws a closed table open when it has an error.
+    """
+
+    def get_formset(self, request: HttpRequest, obj: Model | None = None, **kwargs: Any) -> Any:
+        formset = super().get_formset(request, obj, **kwargs)
+        has_rows = (
+            obj is not None
+            and obj.pk is not None
+            and self.get_queryset(request).filter(**{formset.fk.name: obj}).exists()
+        )
+        self.classes = None if has_rows else [CLOSED]
+        return formset
 
 
 def describe_reverse_relations(obj: Model, *, exclude: frozenset[str] = frozenset()) -> str:

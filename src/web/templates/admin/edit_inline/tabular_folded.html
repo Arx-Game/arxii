@@ -1,0 +1,20 @@
+{% load fold_tags %}{% comment %}
+A table inline whose rarely used columns are hidden until staff ask for them (#5622).
+Django's own table is drawn unchanged inside the wrapper. The style rules below hide
+the folded columns while the wrapper is closed; the button (arx_admin.js) opens it.
+{% endcomment %}{% folded_columns inline_admin_formset as fold %}
+{% if fold.names %}
+<div class="folded-columns{% if fold.open %} columns-open{% endif %}" id="{{ inline_admin_formset.formset.prefix }}-folded">
+<style>
+{% for name in fold.names %}#{{ inline_admin_formset.formset.prefix }}-folded:not(.columns-open) .column-{{ name }},
+#{{ inline_admin_formset.formset.prefix }}-folded:not(.columns-open) td.field-{{ name }}{% if not forloop.last %},{% endif %}
+{% endfor %}{ display: none; }
+</style>
+{% include "admin/edit_inline/tabular.html" %}
+<button type="button" class="folded-columns-toggle" aria-expanded="{{ fold.open|yesno:'true,false' }}"
+        data-show="Show {{ fold.names|length }} more column{{ fold.names|length|pluralize }}"
+        data-hide="Hide {{ fold.names|length }} column{{ fold.names|length|pluralize }}">{% if fold.open %}Hide {{ fold.names|length }} column{{ fold.names|length|pluralize }}{% else %}Show {{ fold.names|length }} more column{{ fold.names|length|pluralize }}{% endif %}</button>
+</div>
+{% else %}
+{% include "admin/edit_inline/tabular.html" %}
+{% endif %}

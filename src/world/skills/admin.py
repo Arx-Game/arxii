@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import FoldedColumnsMixin, FoldedFieldsMixin, OneRowPerFormSet
 from world.skills.admin_shared import ensure_skill_target_or_warn
 from world.skills.models import (
     CharacterSpecializationValue,
@@ -11,19 +11,22 @@ from world.skills.models import (
 )
 
 
-class SpecializationInline(admin.TabularInline):
+class SpecializationInline(FoldedColumnsMixin, admin.TabularInline):
     """Inline admin for specializations under a skill."""
 
     model = Specialization
     formset = OneRowPerFormSet
     extra = 1
     fields = ["name", "tooltip", "display_order", "is_active"]
+    folded_fields = ["display_order"]
     ordering = ["display_order", "name"]
 
 
 @admin.register(Skill)
-class SkillAdmin(admin.ModelAdmin):
+class SkillAdmin(FoldedFieldsMixin, admin.ModelAdmin):
     """The skill authoring page: a skill is a Trait of type Skill (#5008, #5015)."""
+
+    folded_fields = ["is_public", "display_order"]
 
     list_display = ["name", "category", "is_active", "display_order"]
     list_filter = ["category", "is_active"]
