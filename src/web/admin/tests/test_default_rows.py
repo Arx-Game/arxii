@@ -103,6 +103,12 @@ from world.mechanics.models import (
     PropertyDurability,
 )
 from world.missions.models import MissionTheme
+from world.npc_services.models import (
+    AnimaRitualOfferDetails,
+    Functionary,
+    NPCRole,
+    NPCServiceOffer,
+)
 from world.quirks.models import QuirkConfig
 from world.seeds import default_rows
 from world.seeds.default_rows import (
@@ -123,7 +129,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The rows are the check outcomes, tiers and the rest, the
 #: new groups and the bonus rows of the three skills; the fills are the columns the scenario
 #: leaves blank; the links are the feelings on the conditions the scenario holds.
-ROWS_MADE = 167
+ROWS_MADE = 179
 COLUMNS_FILLED = 9
 LINKS_ADDED = 9
 #: What the scenario leaves waiting, each for a row staff have not written: conditions, three
@@ -680,6 +686,59 @@ class AfterThePress(AfterOnePress):
                 "Deception",
             },
         )
+
+    def test_the_anima_ritual_teacher_comes_with_its_lesson_and_no_npc_is_placed(self) -> None:
+        """#5603: "Critical Failure and Failure each get one outcome with a tier 1 cosmetic Mage
+        Scar. Critical Success gets one outcome with no effect... Every name reads PLACEHOLDER.
+        No NPC is placed, so players see nothing. The rows are matched by offer kind, so
+        renaming them never brings the placeholders back."
+        """
+        details = AnimaRitualOfferDetails.objects.get()
+        offer = details.offer
+        # What staff save in admin passes its own rules as the press left it.
+        offer.full_clean()
+        details.full_clean()
+        self.assertEqual(offer.kind, "anima_ritual")
+        outcomes = {
+            entry.consequence.outcome_tier.name: list(
+                entry.consequence.effects.values_list(
+                    "effect_type", "condition_severity", "scar_is_cosmetic"
+                )
+            )
+            for entry in details.consequence_pool.entries.all()
+        }
+        scar = [("magical_scars", 1, True)]
+        self.assertEqual(
+            outcomes, {"Critical Failure": scar, "Failure": scar, "Critical Success": []}
+        )
+        names = [offer.role.name, offer.label, details.consequence_pool.name]
+        names += details.consequence_pool.entries.values_list("consequence__label", flat=True)
+        for name in names:
+            self.assertTrue(name.startswith("PLACEHOLDER"), name)
+        self.assertFalse(Functionary.objects.exists())
+
+        for row, column in (
+            (offer.role, "name"),
+            (offer, "label"),
+            (details.consequence_pool, "name"),
+        ):
+            setattr(row, column, f"Staff {column}")
+            row.save()
+        self.press()
+
+        self.assertEqual(NPCRole.objects.get(offers__kind="anima_ritual").name, "Staff name")
+        self.assertEqual(NPCServiceOffer.objects.get(kind="anima_ritual").label, "Staff label")
+        self.assertFalse(NPCRole.objects.filter(name__startswith="PLACEHOLDER"))
+        self.assertFalse(ConsequencePool.objects.filter(name__startswith="PLACEHOLDER"))
+
+    def test_a_teacher_staff_deleted_comes_back_with_the_pool_that_was_left(self) -> None:
+        pool = ConsequencePool.objects.get(name__startswith="PLACEHOLDER")
+        NPCRole.objects.get(offers__kind="anima_ritual").delete()
+
+        self.press()
+
+        self.assertEqual(AnimaRitualOfferDetails.objects.get().consequence_pool_id, pool.pk)
+        self.assertEqual(ConsequencePool.objects.filter(name__startswith="PLACEHOLDER").count(), 1)
 
     def test_a_fill_or_link_waiting_on_a_missing_row_is_listed_blocked_and_skipped(self) -> None:
         page = self.client.get(reverse(PAGE))

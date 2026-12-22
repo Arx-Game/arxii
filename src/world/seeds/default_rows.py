@@ -17,8 +17,9 @@ filled columns stay as they are, whatever they hold. A link is added and never r
 module calls no ``update_or_create``, no ``update``, no ``delete`` and no helper that
 corrects a row: ``world.traits.services.ensure_canonical_check_outcome``, for example,
 moves a drifted tier back to its level, so it is not used here. The one ``save`` of a row
-that exists writes a blank column of it (``_fill``), and the one write beside a created row is
-``is_styleable`` on the bonus row a new skill makes (``_skill_bonus_target``). Production
+that exists writes a blank column of it (``_fill``). Two rows bring others with them: a new
+skill its bonus row (``_skill_bonus_target``), and a new anima ritual teacher the offer, pool
+and outcomes the lesson reads (``_anima_ritual_lesson``). Production
 holds rows staff have edited, and overwriting one is the worst thing this page could do. A
 row staff deleted on purpose comes back on the next press, and the page lists it first.
 
@@ -58,6 +59,7 @@ from django.db import DatabaseError, models, transaction
 from django.utils import timezone
 
 from actions.constants import ActionCategory
+from actions.models import ConsequencePool, ConsequencePoolEntry
 from core.identity_map import CacheGuard
 from evennia_extensions.cached_property import pop_cached_rows
 from world.achievements.models import StatDefinition
@@ -66,7 +68,8 @@ from world.areas.positioning.barrier_content import (
     DEFAULT_DURABILITY_SAMPLE_LEVEL,
     PHYSICAL_PROPERTY_CATEGORY_NAME,
 )
-from world.checks.constants import ModifierLane
+from world.checks.constants import EffectType, ModifierLane
+from world.checks.models import Consequence, ConsequenceEffect
 from world.checks.modifier_models import ModifierTaper
 from world.classes.models import Path
 from world.combat.constants import DEFAULT_TIER_TEMPLATES
@@ -120,6 +123,8 @@ from world.mechanics.models import (
 from world.mechanics.property_reader import forget_listed_properties
 from world.mechanics.services import ensure_skill_target
 from world.missions.models import MissionTheme
+from world.npc_services.constants import OfferKind
+from world.npc_services.models import AnimaRitualOfferDetails, NPCRole, NPCServiceOffer
 from world.quirks.models import QuirkConfig
 from world.seeds.modifier_values import TAPER_FLOOR, TAPER_RATIO, taper_kinds_by_lane
 from world.skills.models import Skill
@@ -1041,6 +1046,73 @@ def _mission_themes() -> list[DefaultSpec]:
     ]
 
 
+def _anima_ritual_lesson(
+    role: models.Model, credit: dict[str, object], guard: CacheGuard
+) -> list[models.Model]:
+    """The offer, outcome pool and outcomes a new anima ritual teacher needs (#5603).
+
+    A failed roll leaves a cosmetic Mage Scar of the lowest tier, which holds nothing back.
+    A critical success gets an outcome with no effect: the bonus is staff's to choose. A pool
+    left over from a teacher staff deleted is used again, whatever it holds now.
+    """
+    guard.watch_created(
+        NPCServiceOffer,
+        AnimaRitualOfferDetails,
+        ConsequencePool,
+        ConsequencePoolEntry,
+        Consequence,
+        ConsequenceEffect,
+    )
+    offer = NPCServiceOffer.objects.create(
+        role=role,
+        kind=OfferKind.ANIMA_RITUAL,
+        label=f"{PLACEHOLDER} learn an anima ritual",
+        check_difficulty_level=1,
+    )
+    made: list[models.Model] = [offer]
+    pool_name = f"{PLACEHOLDER} anima ritual lesson"
+    pool = _find(ConsequencePool, {"name": pool_name})
+    if pool is None:
+        pool = ConsequencePool.objects.create(name=pool_name, **credit)
+        made.append(pool)
+        for name in (_CRITICAL_FAILURE, _FAILURE, _CRITICAL):
+            tier = _find(CheckOutcome, {"name": name})
+            if tier is None:
+                continue
+            outcome = Consequence.objects.create(
+                outcome_tier=tier, label=f"{PLACEHOLDER} lesson: {name}", **credit
+            )
+            entry = ConsequencePoolEntry.objects.create(pool=pool, consequence=outcome)
+            made += [outcome, entry]
+            if name != _CRITICAL:
+                scar = ConsequenceEffect.objects.create(
+                    consequence=outcome,
+                    effect_type=EffectType.MAGICAL_SCARS,
+                    condition_severity=1,
+                    scar_is_cosmetic=True,
+                    **credit,
+                )
+                made.append(scar)
+    made.append(AnimaRitualOfferDetails.objects.create(offer=offer, consequence_pool=pool))
+    return made
+
+
+def _anima_ritual_teacher() -> list[DefaultSpec]:
+    """The role that teaches the first anima ritual, found by the kind of its offer, so one
+    staff renamed is still the teacher. No NPC is placed: that is what players would see."""
+    name = f"{PLACEHOLDER} anima ritual teacher"
+    return [
+        RowSpec(
+            group="Anima ritual teacher",
+            label="NPC role with its offer, outcome pool and outcomes",
+            model=NPCRole,
+            lookup={"offers__kind": OfferKind.ANIMA_RITUAL.value},
+            fields={"name": name},
+            after_create=_anima_ritual_lesson,
+        )
+    ]
+
+
 def _build_default_rows(abyssal_resonances: Sequence[str] = ()) -> tuple[DefaultSpec, ...]:
     """Every default write, in the order a press makes them: what a write needs comes first.
 
@@ -1148,6 +1220,7 @@ def _build_default_rows(abyssal_resonances: Sequence[str] = ()) -> tuple[Default
     rows += _path_wiring()
     rows += _fury_dismay_and_damage()
     rows += _mission_themes()
+    rows += _anima_ritual_teacher()
     return tuple(rows)
 
 
