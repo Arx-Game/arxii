@@ -2,8 +2,11 @@ import { Fragment, type ReactNode } from 'react';
 
 import { SectionHeading } from '@/components/DetailsBoxText';
 import { FormattedContent } from '@/components/FormattedContent';
+import { soulfrayLine } from '@/magic/auraPicture';
+import { AuraColorList } from '@/magic/components/AuraColorName';
+import { AuraPicture } from '@/magic/components/AuraPicture';
 
-import type { CharacterLook } from './lookData';
+import type { AuraReading, CharacterLook } from './lookData';
 
 const SIGHT_SECTION = 'mt-2 first:mt-0';
 const REAL = 'font-semibold text-amber-700 dark:text-amber-400';
@@ -29,16 +32,32 @@ function SightLine({ text }: { text: string }) {
   );
 }
 
+/** The aura: its picture, each resonance in it by name, and what is said of it in words. */
+function AuraSection({ aura: { words, picture, feelings } }: { aura: AuraReading }) {
+  const lines = [words, picture ? soulfrayLine(picture) : '', ...feelings].filter(Boolean);
+  return (
+    <section className={SIGHT_SECTION}>
+      <SectionHeading className="mb-1">Aura</SectionHeading>
+      {picture && (
+        <>
+          <div className="mb-2 flex justify-center rounded-lg bg-[#0e1116] p-1">
+            <AuraPicture picture={picture} className="max-w-60" />
+          </div>
+          <AuraColorList picture={picture} className="mb-2" />
+        </>
+      )}
+      {keyed(lines, (line) => [line]).map(({ key, item: line }) => (
+        <p key={key}>{line}</p>
+      ))}
+    </section>
+  );
+}
+
 /** What a magical sight added to this one look: aura, Mage Scars and perks. */
 function SightSections({ look }: { look: CharacterLook }) {
   return (
     <>
-      {look.aura && (
-        <section className={SIGHT_SECTION}>
-          <SectionHeading className="mb-1">Aura</SectionHeading>
-          <p className="whitespace-pre-line">{look.aura}</p>
-        </section>
-      )}
+      {look.aura && <AuraSection aura={look.aura} />}
       {look.scars.length > 0 && (
         <section className={SIGHT_SECTION}>
           <SectionHeading className="mb-1">Mage Scars</SectionHeading>

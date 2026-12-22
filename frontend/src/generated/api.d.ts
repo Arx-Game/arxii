@@ -30546,6 +30546,24 @@ export interface components {
      * @enum {string}
      */
     AudienceEnum: 'owner' | 'other_side' | 'third_party' | 'staff';
+    /** @description One resonance in the picture of an aura (``AuraColorData``). */
+    AuraColor: {
+      name: string;
+      affinity_name: string;
+      color_hex: string;
+      /** Format: double */
+      percent: number;
+      strength: number;
+      strength_name: string;
+    };
+    /** @description The picture of an aura (``AuraPictureData``), for the API schema. */
+    AuraPicture: {
+      colors: components['schemas']['AuraColor'][];
+      strengths: number;
+      soulfray_stage: number;
+      soulfray_stages: number;
+      soulfray_name: string;
+    };
     /** @description Staff authoring shape for Secret (#3266). Provenance is fixed server-side. */
     AuthoredSecret: {
       readonly id: number;
@@ -32906,6 +32924,7 @@ export interface components {
        *     The one embracing it ("You become more ...", ``accept_aura_change``) names.
        */
       readonly unsettled_affinity_name: string;
+      readonly picture: components['schemas']['AuraPicture'] | null;
       /**
        * @description Deferral/progress state of the Glimpse (#2427). Cache of prose+tag truth — maintained by world.magic.services.glimpse, never written directly.
        *
