@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from django.db.models import Q
 
 from world.combat import services as _svc
@@ -13,6 +15,9 @@ from world.combat.constants import (
 )
 from world.combat.models import CombatEncounter, CombatParticipant, PendingOpponentAttack
 from world.scenes.name_search import worn_name
+
+if TYPE_CHECKING:
+    from world.magic.services.cast_observation import CastAudience
 
 
 def _find_windup_caller(encounter: CombatEncounter) -> CombatParticipant | None:
@@ -73,10 +78,19 @@ def _broadcast_windup_telegraph(pending: PendingOpponentAttack, *, caller_name: 
     _svc._broadcast_commitment_line(pending.encounter, narration)  # noqa: SLF001 (test patch seam)
 
 
-def _broadcast_windup_wreck(pending: PendingOpponentAttack, attacker_name: str) -> None:
-    """Announce a PC hit staggering a winding-up opponent (#2637 design 4)."""
+def _broadcast_windup_wreck(
+    pending: PendingOpponentAttack, attacker_name: str, *, audience: CastAudience | None = None
+) -> None:
+    """Announce a PC hit staggering a winding-up opponent (#2637 design 4).
+
+    The line names the attacker, so after a hidden cast only ``audience.full`` read it (#5618).
+    """
+    from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
+
     narration = f"{attacker_name}'s strike staggers {pending.opponent.name}'s wind-up!"
-    _svc._broadcast_commitment_line(pending.encounter, narration)  # noqa: SLF001 (test patch seam)
+    _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
+        pending.encounter, narration, audience=attributed_only(audience)
+    )
 
 
 def _broadcast_windup_fizzled(pending: PendingOpponentAttack, *, reason: str = "") -> None:

@@ -470,7 +470,7 @@ def resolve_pc_technique(
     # winding-up opponent downgrades its telegraphed attack. No new button —
     # rides the existing damage-landed moment.
     if target is not None:
-        _apply_windup_interception_rider(target, outcome, participant)
+        _apply_windup_interception_rider(target, outcome, participant, audience=audience)
 
     # Apply fatigue after action resolves
     apply_fatigue(

@@ -27,6 +27,7 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
     CreatureTemplateFactory,
+    PendingOpponentAttackFactory,
 )
 from world.combat.interaction_services import (
     broadcast_action_outcome,
@@ -317,10 +318,18 @@ class HiddenFindAnnouncementTests(TestCase):
     def setUpTestData(cls) -> None:
         seed_damage_levels()
 
-    def _cast_unseen(self, *, hidden: bool = True, privacy_mode: str = "", **role_flags):
+    def _cast_unseen(
+        self,
+        *,
+        hidden: bool = True,
+        privacy_mode: str = "",
+        wind_up: bool = False,
+        **role_flags,
+    ):
         """Resolve a reading cast under a vow with ``role_flags``; what each tier read.
 
-        ``hidden`` False makes it an overt cast; ``privacy_mode`` sets the scene's.
+        ``hidden`` False makes it an overt cast; ``privacy_mode`` sets the scene's; ``wind_up``
+        has the boss winding up an attack for the cast to stagger.
         """
         room = ObjectDBFactory(db_key="The Pit", db_typeclass_path="typeclasses.rooms.Room")
         template = CreatureTemplateFactory(tier=OpponentTier.BOSS)
@@ -347,6 +356,13 @@ class HiddenFindAnnouncementTests(TestCase):
             covenant_role=CovenantRoleFactory(**role_flags),
             engaged=True,
         )
+        if wind_up:
+            PendingOpponentAttackFactory(
+                encounter=fight.encounter,
+                opponent=fight.opponent,
+                declared_round=1,
+                resolves_round=2,
+            )
         technique = TechniqueFactory(
             effect_type=EffectTypeFactory(name="Attack", base_power=20),
             action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
@@ -460,6 +476,32 @@ class HiddenFindAnnouncementTests(TestCase):
 
         for tier in ("full", "vague", "effect_only", "caster"):
             self.assertIn(f"{name} reveals bandit's weakness", picked[tier], tier)
+
+    @tag("regression")
+    def test_a_wind_up_staggered_by_a_hidden_cast_names_nobody_to_those_who_missed_the_caster(
+        self,
+    ) -> None:
+        """Regression for #5618.
+
+        The stagger line names the caster, so it may reach only those who saw who cast.
+        """
+        name, read = self._cast_unseen(wind_up=True)
+
+        line = f"{name}'s strike staggers bandit's wind-up!"
+        for tier in ("full", "caster"):
+            self.assertIn(line, read[tier], tier)
+        for tier in ("vague", "effect_only"):
+            self.assertIn("bandit", read[tier], tier)
+            self.assertNotIn(name, read[tier], tier)
+            refetched = self._feed(tier)
+            self.assertIn("bandit", refetched, tier)
+            self.assertNotIn(name, refetched, tier)
+
+    def test_a_wind_up_staggered_by_an_overt_cast_is_read_by_the_room(self) -> None:
+        name, read = self._cast_unseen(hidden=False, wind_up=True)
+
+        for tier in ("full", "vague", "effect_only", "caster"):
+            self.assertIn(f"{name}'s strike staggers bandit's wind-up!", read[tier], tier)
 
     @tag("regression")
     def test_an_insight_from_a_hidden_cast_names_nobody_to_those_who_missed_the_caster(
