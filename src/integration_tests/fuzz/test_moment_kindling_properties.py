@@ -20,10 +20,14 @@ under it. With no active scene and no fight, a moment writes nothing.
 Taking a try's moments back (#5618) undoes only what is still the try's own. A later moment
 that changed the kindling (a stronger one, or an equal one from another row) keeps it as that
 moment left it, and a try that took a tie over gives the earlier moment its reason back.
+
+A moment written by an act that was stopped leaves nothing behind (``docs/systems/magic.md``,
+"No stale row"), even when somebody read the character's kindlings before the act stopped.
 """
 
 from __future__ import annotations
 
+from django.db import transaction
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -44,6 +48,7 @@ from world.magic.factories import (
 from world.magic.models import Kindling, KindlingSituation
 from world.magic.services.kindling_moments import kindle_situation, take_back_moments
 from world.scenes.factories import SceneFactory
+from world.scenes.models import Scene
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
 
@@ -63,6 +68,10 @@ moment = st.tuples(
     st.integers(1, 100),
 )
 steps = st.lists(moment, min_size=1, max_size=12)
+
+
+class _StoppedError(Exception):
+    """What stops an act part way."""
 
 
 def _given(situation: str, strength: int, level: int, chance: int) -> int | None:
@@ -93,7 +102,7 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
         sheet = CharacterSheetFactory()
         room = RoomProfileFactory()
         sheet.character.location = room.objectdb
-        SceneFactory(location=room)
+        cls.scene_id = SceneFactory(location=room).pk
         # One character in a room with no scene, and one who is nowhere.
         unstaged = CharacterSheetFactory()
         unstaged.character.location = RoomProfileFactory().objectdb
@@ -131,6 +140,11 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
                 source=KindlingSource.MOMENT,
             ).values_list("strength", "situation_row_id")
         )
+
+    def _shown(self) -> list[tuple[int, int | None]]:
+        """The same rows as the game reads them, from the list the scene keeps."""
+        rows = Scene.objects.get(pk=self.scene_id).cached_kindlings
+        return [(row.strength, row.situation_row_id) for row in rows]
 
     def _happen(self, sheet: CharacterSheet, step: tuple[str, int, int, int]) -> list:
         situation, strength, level, chance = step
@@ -178,6 +192,30 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
 
         expected = before if state == after_try and after_try != before else state
         self.assertEqual(self._moments(self.sheet_id), [expected] if expected else [])
+
+    @settings(max_examples=40, deadline=None)
+    @given(st.lists(moment, max_size=3), moment, st.lists(moment, max_size=4))
+    def test_a_moment_of_a_stopped_act_leaves_nothing_behind(self, prior, stopped, later) -> None:
+        flush_cache()
+        sheet = CharacterSheet.objects.get(pk=self.sheet_id)
+        state: tuple[int, int] | None = None
+        for step in prior:
+            self._happen(sheet, step)
+            state = _after(state, _given(*step), self.row_ids[step[0]])
+
+        with self.assertRaises(_StoppedError), transaction.atomic():
+            self._happen(sheet, stopped)
+            during = _after(state, _given(*stopped), self.row_ids[stopped[0]])
+            self.assertEqual(self._shown(), [during] if during else [])
+            raise _StoppedError
+
+        # Nobody reads the kindlings between the stop and the next moment: a read would load
+        # them fresh and hide a copy the stopped act had left behind.
+        for step in later:
+            self._happen(sheet, step)
+            state = _after(state, _given(*step), self.row_ids[step[0]])
+        self.assertEqual(self._moments(self.sheet_id), [state] if state else [])
+        self.assertEqual(self._shown(), [state] if state else [])
 
     @settings(max_examples=20, deadline=None)
     @given(steps)
