@@ -376,3 +376,49 @@ class ComboJourneyTests(TestCase):
 
         for key, text in sent.items():
             self.assertIn(f"unleash {self.combo.name}", text, key)
+
+    def _break_the_wall(self, *hidden: int) -> tuple[str, str, list[str]]:
+        """Break the boss's wall with the combo, the casts of ``hidden`` contributors concealed.
+
+        Returns the wall-breaking line someone who saw no hidden cast was sent, what their feed
+        then holds, and the contributors' names.
+        """
+        self.opponent.break_bar_threshold = 1
+        self.opponent.break_bar_current = 1
+        self.opponent.save(update_fields=["break_bar_threshold", "break_bar_current"])
+        names = [p.character_sheet.primary_persona.name for p in self.participants]
+
+        sent = self._resolve_combo_with_hidden_casters(*hidden)
+
+        (line,) = [line for line in sent["saw_none"].split("\n") if "wall breaks" in line]
+        return line, self._feed("saw_none"), names
+
+    @tag("regression")
+    def test_the_wall_breaking_line_leaves_out_a_hidden_contributor(self) -> None:
+        """Regression for #5618.
+
+        Everyone sees the wall break, so the room reads the line, without the hidden name.
+        """
+        line, feed, names = self._break_the_wall(0)
+
+        expected = f"{self.opponent.name}'s wall breaks — {names[1]} broke through!"
+        self.assertEqual(line, expected)
+        self.assertIn(expected, feed)
+        self.assertNotIn(names[0], line)
+
+    @tag("regression")
+    def test_the_wall_breaking_line_names_nobody_when_every_contributor_hid(self) -> None:
+        """Regression for #5618. With only hidden contributors the line carries no name."""
+        line, feed, names = self._break_the_wall(0, 1)
+
+        self.assertEqual(line, f"{self.opponent.name}'s wall breaks!")
+        self.assertIn(line, feed)
+        for name in names:
+            self.assertNotIn(name, line)
+
+    def test_the_wall_breaking_line_names_every_open_contributor(self) -> None:
+        line, _feed, names = self._break_the_wall()
+
+        self.assertIn(" broke through!", line)
+        for name in names:
+            self.assertIn(name, line)

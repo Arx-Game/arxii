@@ -85,35 +85,43 @@ def attributed_only(audience: CastAudience | None) -> CastAudience | None:
     return replace(audience, vague=[], effect_only=[])
 
 
+def resolved_action_was_hidden(action: CombatRoundAction | None) -> bool:
+    """Whether a later line naming the caster of ``action`` has to leave anyone out.
+
+    Reads the action's stored ACTION row, so nothing is rolled again. With no stored row (an
+    ephemeral fight) it is whether the cast could have been hidden; an unknown ``action``
+    counts as hidden.
+    """
+    from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
+
+    interaction = action.interaction if action is not None else None
+    if interaction is not None:
+        return interaction.visibility == InteractionVisibility.PERCEIVED_ONLY
+    technique = action.focused_action if action is not None else None
+    if technique is None:
+        return True
+    return _concealment_against(action.participant.character_sheet.character, technique) > 0
+
+
 def audience_of_resolved_action(
     action: CombatRoundAction | None, caster_persona: Persona
 ) -> CastAudience | None:
     """Who may read a later line naming the caster of ``action``; ``None`` is the whole room.
 
-    Reads the action's stored ACTION row, so nothing is rolled again. An ephemeral fight stores
-    no row: a cast that could have been hidden is then read by ``caster_persona`` alone, as is
-    a line whose ``action`` is unknown.
+    A hidden cast's stored ACTION row names its receivers. With no stored row only
+    ``caster_persona`` is known to have seen the caster.
     """
-    from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
 
+    if not resolved_action_was_hidden(action):
+        return None
     interaction = action.interaction if action is not None else None
-    if interaction is not None:
-        if interaction.visibility != InteractionVisibility.PERCEIVED_ONLY:
-            return None
-        seen_by = [receiver.persona_id for receiver in interaction.cached_receivers]
-        return CastAudience(
-            concealed=True,
-            full=list(Persona.objects.filter(pk__in=seen_by)),
-            vague=[],
-            effect_only=[],
-        )
-    technique = action.focused_action if action is not None else None
-    if technique is not None:
-        caster = action.participant.character_sheet.character
-        if _concealment_against(caster, technique) <= 0:
-            return None
-    return CastAudience(concealed=True, full=[caster_persona], vague=[], effect_only=[])
+    if interaction is None:
+        seen_by = [caster_persona]
+    else:
+        seen_ids = [receiver.persona_id for receiver in interaction.cached_receivers]
+        seen_by = list(Persona.objects.filter(pk__in=seen_ids))
+    return CastAudience(concealed=True, full=seen_by, vague=[], effect_only=[])
 
 
 def conceal_action_interaction(action_interaction: Interaction, audience: CastAudience) -> None:

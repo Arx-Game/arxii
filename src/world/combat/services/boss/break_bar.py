@@ -15,6 +15,7 @@ from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
     CombatParticipant,
+    CombatRoundAction,
 )
 from world.combat.services.boss.break_bar_contributions import (
     _boss_new_debuff_events,
@@ -41,7 +42,7 @@ def assess_break_bar(
     The result is divided by ``1 + active_unsuppressed_reinforcers`` (the
     lieutenant gate) — floored at 1 unit whenever any depletion occurred, never
     a hard block. When the bar reaches 0, the vulnerability window opens and a
-    break celebration broadcasts, naming every distinct contributor.
+    break celebration broadcasts, naming the contributors the room could see.
 
     Called from resolve_round's post-pass, AFTER the clash post-pass resolves
     this round's clashes (so the HOLD feed can see a LOCK-clash win that
@@ -232,38 +233,63 @@ def _break_bar_counts(
 
 
 def _broadcast_break_celebration(encounter: CombatEncounter, boss: CombatOpponent) -> None:
-    """Broadcast the break moment naming every distinct contributor this encounter (#2642).
+    """Broadcast the break moment to the room, naming the contributors it could see (#2642).
 
     Mirrors ``render_combo_finisher_narration``'s contributor-naming style.
-    ``broadcast_action_outcome`` reaches both channels, web and telnet (#4640).
+    ``broadcast_action_outcome`` reaches both channels, web and telnet (#4640). Everyone
+    sees the wall break; a contributor who only ever added to it unseen is not named (#5618).
     """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         join_labels,
     )
 
-    contributor_labels = _break_bar_contributor_labels(boss)
-    if not contributor_labels:
+    contributed = list(
+        BreakBarContribution.objects.filter(opponent=boss, participant__isnull=False).values_list(
+            "participant_id", "round_number", "kind"
+        )
+    )
+    if not contributed:
         return
 
-    names = join_labels(contributor_labels)
-    narration = f"{boss.name}'s wall breaks — {names} broke through!"
+    names = join_labels(_break_bar_contributor_labels(contributed))
+    if names:
+        narration = f"{boss.name}'s wall breaks — {names} broke through!"
+    else:
+        narration = f"{boss.name}'s wall breaks!"
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
 
-def _break_bar_contributor_labels(boss: CombatOpponent) -> list[str]:
-    """Distinct PC labels credited on any ``BreakBarContribution`` row for *boss* this encounter."""
+def _break_bar_contributor_labels(contributed: list[tuple[int, int, str]]) -> list[str]:
+    """The names of the contributors with at least one contribution the room could see.
+
+    ``contributed`` is ``(participant_id, round_number, kind)`` for each contribution. A
+    contribution comes from that participant's action in that round; one with no cast is open,
+    as is a HOLD, whose clash contribution the room is shown.
+    """
+    from world.magic.services.cast_observation import resolved_action_was_hidden  # noqa: PLC0415
     from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
-    participant_ids = (
-        BreakBarContribution.objects.filter(opponent=boss, participant__isnull=False)
-        .values_list("participant_id", flat=True)
-        .distinct()
-    )
+    participant_ids = {participant_id for participant_id, _, _ in contributed}
+    actions = {
+        (action.participant_id, action.round_number): action
+        for action in CombatRoundAction.objects.filter(
+            participant_id__in=participant_ids,
+            round_number__in={round_number for _, round_number, _ in contributed},
+        ).select_related("participant__character_sheet__character", "focused_action", "interaction")
+    }
+    seen: set[int] = set()
+    for participant_id, round_number, kind in contributed:
+        action = actions.get((participant_id, round_number))
+        if (
+            kind == BreakContributionKind.HOLD
+            or action is None
+            or action.focused_action is None
+            or not resolved_action_was_hidden(action)
+        ):
+            seen.add(participant_id)
     participants = list(
-        CombatParticipant.objects.filter(pk__in=participant_ids).select_related(
-            "character_sheet__character"
-        )
+        CombatParticipant.objects.filter(pk__in=seen).select_related("character_sheet__character")
     )
     # Persona display name, not str(CombatParticipant) -> str(CharacterSheet)
     # ("Sheet for {key}") -- #4091 fix round 3.
