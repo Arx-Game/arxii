@@ -35,12 +35,14 @@ def make_check_double_recordable(check_result: MagicMock) -> None:
     """Give a hand-built check result the fields a stored roll reads.
 
     A resolved action records every rolled step, so a double needs a real ``CheckType``,
-    no chart (no difficulty word or rank gap, no wheel bands) and no modifier breakdown.
+    no chart (no difficulty word or rank gap, no wheel bands), no standing (no odds) and no
+    modifier breakdown.
     """
     from world.checks.factories import CheckTypeFactory
 
     check_result.check_type = CheckTypeFactory()
     check_result.chart = None
+    check_result.standing = None
     check_result.breakdown = None
 
 

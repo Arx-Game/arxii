@@ -18,10 +18,11 @@ And from the spec's verification table: a cast that is stopped leaves the panel 
 Victory (a goal row) is lit as a try begins, at the row's strength. A success raises it to what
 the result gives, a partial success leaves it, and a failure puts it back as it was before the
 roll. Determination (a tried-again row) is lit by a try that follows a failure of the same goal
-or quirk by the same character in this scene, and stays whatever the result. Joy (a like row) is
-lit only by a success tagged with a like. A moment from another source kindles victory and
-determination too, and no try removes it. A roll that is stopped, or that raises and is rolled
-back, changes nothing, in the database and in the cached rows alike.
+or quirk by the same character in this scene, and stays whatever the result. A success forgets
+an earlier failure of the goal or quirk it was tagged with. Joy (a like row) is lit only by a
+success tagged with a like. A moment from another source kindles victory and determination too,
+and no try removes it. A roll that is stopped, or that raises and is rolled back, changes
+nothing, in the database and in the cached rows alike.
 """
 
 from __future__ import annotations
