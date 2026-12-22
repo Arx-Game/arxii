@@ -308,15 +308,16 @@ def sheets_who_noticed(
     audience: CastAudience,
     room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room is any object holding others
 ) -> list[CharacterSheet]:
-    """Who noticed anything of a cast (#5618): the reach of the spectacle it made.
+    """Who noticed a cast (#5618): the reach of the spectacle it made.
 
-    An overt cast is noticed by everyone in ``room``. A concealed one by everyone in any of
-    the three tiers, who saw the effect whether or not they could say who worked it; the
-    caster is in ``audience.full``.
+    An overt cast is noticed by everyone in ``room``. A concealed one by ``full``, which holds
+    the caster, and ``vague``, who know that a working happened and not whose. ``effect_only``
+    has no sense that anything was worked, so a panel naming a botch or stray magic would tell
+    them the thing they failed to notice.
     """
     if not audience.concealed:
         return sheets_in_room(room)
-    personas = [*audience.full, *audience.vague, *audience.effect_only]
+    personas = [*audience.full, *audience.vague]
     return list({p.character_sheet_id: p.character_sheet for p in personas}.values())
 
 

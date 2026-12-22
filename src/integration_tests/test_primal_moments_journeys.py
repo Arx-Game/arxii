@@ -760,7 +760,7 @@ class SpectacleKindles(PrimalMomentsScenario):
         self.assertKindled(DISPLAY, self.finder, self.watcher, self.second)
         self.assertKindled({}, self.guest, self.away)
 
-    def test_a_display_by_a_hidden_caster_kindles_those_who_noticed_something(self) -> None:
+    def test_a_display_by_a_hidden_caster_kindles_those_who_noticed_the_cast(self) -> None:
         config = SpectacleConfig.load()
         config.critical_technique_min_intensity = 1
         config.critical_technique_min_success_level = 1
@@ -768,8 +768,8 @@ class SpectacleKindles(PrimalMomentsScenario):
         audience = CastAudience(
             concealed=True,
             full=[self.finder.sheet_data.primary_persona],
-            vague=[],
-            effect_only=[self.watcher.sheet_data.primary_persona],
+            vague=[self.watcher.sheet_data.primary_persona],
+            effect_only=[self.second.sheet_data.primary_persona],
         )
 
         with patch(
@@ -783,8 +783,8 @@ class SpectacleKindles(PrimalMomentsScenario):
     # -- a hidden cast goes wrong -------------------------------------------------
 
     def hidden_cast(self, outcome: CheckOutcome, **technique_fields: object) -> None:
-        """Isolde casts on herself; she sees it, Ansel notices only the effect, Brida
-        notices nothing."""
+        """Isolde casts on herself. Ansel notices a working and not whose. Brida sees only what
+        it does, and a panel that named magic would tell her what she failed to notice."""
         sheet = self.finder.sheet_data
         CharacterAnimaFactory(character=sheet, current=50, maximum=50)
         CharacterVitals.objects.create(
@@ -802,8 +802,8 @@ class SpectacleKindles(PrimalMomentsScenario):
         audience = CastAudience(
             concealed=True,
             full=[sheet.primary_persona],
-            vague=[],
-            effect_only=[self.watcher.sheet_data.primary_persona],
+            vague=[self.watcher.sheet_data.primary_persona],
+            effect_only=[self.second.sheet_data.primary_persona],
         )
         self.watch(self.watcher, self.second)
         with (
