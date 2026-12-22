@@ -33,8 +33,9 @@ GROUP_NOTES: dict[str, str] = {
     "Place conditions": "A place charged with the opposite affinity weakens or harms a character.",
     "Audere conditions": "Audere and Audere Majora put off a death until the fight ends.",
     "Penalties on existing conditions": (
-        "Embarrassed, Humiliated, Shamed, Angry, Intoxicated, Dusted, Hazed, Shocked and "
-        "Dismay start to cost the character something."
+        "Embarrassed, Humiliated, Shamed, Angry, Intoxicated, Dusted and Hazed lower some of "
+        "the character's checks. Shocked lowers their Lightning resistance, and Dismay slows "
+        "how fast their mental fatigue recovers."
     ),
     "Soulfray stage pools": "Casting while Soulfray is high can draw a consequence at every stage.",
     "Taunt": (
@@ -47,7 +48,10 @@ GROUP_NOTES: dict[str, str] = {
     "Worship awards": "Rites, sacrifices and interventions pay and cost favor.",
     "Level 2": "Reaching level 2 takes 50 Legend and 50 XP.",
     "Kindled strengths": "Each kindled strength raises pulls, gains and casts.",
-    "Affinity numbers": "Each resonance gain costs 1 fatigue, and Abyssal and Celestial pay apart.",
+    "Affinity numbers": (
+        "Each resonance gain costs 1 fatigue. An Abyssal pull or kindled cast is worth at least "
+        "110 percent. Celestial gains slow down as other affinities fill the character's aura."
+    ),
     "Eternal youth": "Elves and vampires stop aging in appearance.",
     "Academy lessons": "Academy lessons teach with a bonus of 5.",
     "Charge steps": "Each step of charge makes a place harder to resist and more harmful.",
