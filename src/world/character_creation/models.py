@@ -3377,9 +3377,17 @@ class DistinctionOffer(
     def __str__(self) -> str:
         return f"{self.distinction} in {self.get_chapter_display()}"
 
+    @property
+    def shown_name(self) -> str:
+        """The name a player reads on this line: its own, or the card's when it has none.
+
+        Every reader of a line's name calls this. A blank ``name`` is kept blank when the
+        line is saved (#5650), so a renamed card shows its new name at once; until then
+        ``save`` copied the card's name in, and a later rename left the old one behind.
+        """
+        return self.name or self.distinction.name
+
     def save(self, *args: object, **kwargs: object) -> None:
-        if not self.name:
-            self.name = self.distinction.name
         if self.chapter == OfferChapter.GLIMPSE:
             # A Glimpse card comes free with its answer or memory state (#5292); it is
             # never a priced choice, so staff do not pick how it arrives.
