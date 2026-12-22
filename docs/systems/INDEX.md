@@ -9687,6 +9687,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   tier opponents resist a decisive Parley calm by one success-level step
   (`BOSS_PARLEY_RESISTANCE_STEP`, `_resolve_parley`). The break broadcasts a celebration naming
   every distinct contributor recorded on the boss's `BreakBarContribution` rows this encounter
+  whom the room could see (a helper whose every contribution was hidden is left out, #5618)
   (`join_labels`, promoted from `interaction_services._join_labels` to a shared public helper).
 - **Wind-as-mechanic (#1555, ADR-0129):** the combat consumer of the WIND exposure axis
   (`world.locations.services.felt_exposure`, `StatKey.WIND`; provider is #1522).

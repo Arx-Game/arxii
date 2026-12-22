@@ -547,7 +547,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   presence proportionally slows depletion (never a hard block); `minimum_break_bar_threshold()`
   clamps a boss's authored threshold to the Soulfray staging depth so the anima → Soulfray →
   audere arc has room to play out; BOSS-tier opponents resist a decisive Parley calm by one
-  success-level step; the break broadcasts a celebration naming every distinct contributor.
+  success-level step; the break broadcasts a celebration naming every distinct contributor the room could see (#5618).
 - **Wire the bestiary: GM spawn-from-CreatureTemplate (#3424).** The pre-authorable bestiary
   (`CreatureTemplate`/`CreaturePhaseTemplate`/`BreakBarConfig`, #2016) was `[BUILT, NOT
   WIRED]` — Django-admin-only, zero non-test callers of
