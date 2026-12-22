@@ -500,6 +500,17 @@ class AnAuraStaysCurrent(TestCase):
         self.assertEqual(new["Fury"], "Faint: Someone here is in trouble")
 
     @tag("regression")
+    def test_equal_reasons_keep_one_order(self) -> None:
+        """Regression for #5642. Brann and the organization both kindle Banner at one strength,
+        and the first by name is the one read. It was the first thread the database gave, and
+        a thread saved again can move behind the others."""
+        organization = self.membership.organization
+        organization.name = "Ashen Hall"
+        organization.save(update_fields=["name"])
+
+        self.assertEqual(self.aura_twice()["Banner"], "Faint: Ashen Hall is here")
+
+    @tag("regression")
     def test_a_write_that_rolls_back(self) -> None:
         """Regression for #5642. A list read inside a block kept what the block's rollback
         took back, so an act that was stopped would have left its kindling in the aura."""

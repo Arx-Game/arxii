@@ -805,7 +805,8 @@ def _row_contribution(
     scored = [(rank, item) for rank, item in scored if rank in by_rank]
     if not scored:
         return None
-    scored.sort(key=lambda pair: -pair[0])
+    # Equal reasons go by name: the rows behind them come in whatever order the database gives.
+    scored.sort(key=lambda pair: (-pair[0], pair[1].reason))
     reasons = (row.reason_text,) if row.reason_text else tuple(item.reason for _, item in scored)
     return _Contribution(
         rank=scored[0][0],

@@ -3529,7 +3529,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   resonance is evaluated only when she holds it. One `_Evaluation` reads who is present once and each distinct
   (situation, params) pair once, so cost follows the authored rows, not the resonances held. The
   tier adds the strongest of each kind of source (above); each `KindledResonance` carries `tier`,
-  `reasons` (the strongest line of each kind, in player words with no numbers), `situations`,
+  `reasons` (the strongest line of each kind, in player words with no numbers; when a row finds
+  several of equal strength, the first by name), `situations`,
   `unplaced_tier` (`tier` without the place's kind, #3771) and, for an act, `fed_tier` and
   `fed_reasons` (the authored rows that name or cover the resonance, added across their kinds the same
   way: what a recorded act suggests and the strength it reaches; a Rally or GM raises the panel's

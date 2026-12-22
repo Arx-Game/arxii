@@ -445,7 +445,7 @@ def read_kindlings_of(owner: Scene | CombatEncounter) -> list[Kindling]:
     for row in Kindling.get_all_cached_instances():
         if row.__dict__.get(owner_id_field) == owner.pk:
             row.flush_from_cache(force=True)
-    return list(owner.kindlings.select_related("kindled_by", "resonance"))
+    return list(owner.kindlings.select_related("kindled_by", "resonance").order_by("pk"))
 
 
 class MoodDeclaration(SharedMemoryModel):
