@@ -42,13 +42,13 @@ SHIELDED_CONDITION_NAME: str = "Shielded"
 DEFEND_PASSIVE_NAME: str = "Defend"
 
 #: Name of the FlowDefinition that halves incoming damage.
-_SHIELDED_FLOW_NAME: str = "shielded_halve_damage"
+SHIELDED_FLOW_NAME: str = "shielded_halve_damage"
 
 #: Name of the TriggerDefinition that fires on DAMAGE_PRE_APPLY for the bearer.
-_SHIELDED_TRIGGER_NAME: str = "shielded_damage_pre_apply"
+SHIELDED_TRIGGER_NAME: str = "shielded_damage_pre_apply"
 
 #: Filter: trigger fires only when payload.target == trigger.obj (the shielded ally).
-_SELF_TARGET_FILTER: dict[str, object] = {"path": "target", "op": "==", "value": "self"}
+SHIELDED_FILTER: dict[str, object] = {"path": "target", "op": "==", "value": "self"}
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +64,7 @@ def ensure_defend_content() -> None:
     1. A ``FlowDefinition`` (name ``shielded_halve_damage``) with a single
        ``MODIFY_PAYLOAD`` step ``{"field": "amount", "op": "multiply", "value": 0.5}``.
     2. A ``TriggerDefinition`` (name ``shielded_damage_pre_apply``) on
-       ``DAMAGE_PRE_APPLY`` with ``base_filter_condition=_SELF_TARGET_FILTER``
+       ``DAMAGE_PRE_APPLY`` with ``base_filter_condition=SHIELDED_FILTER``
        (``{"path": "target", "op": "==", "value": "self"}``), which restricts
        firing to events where ``payload.target`` is the trigger's bearer (the
        protected ally). Without this filter it would fire for any target
@@ -80,7 +80,7 @@ def ensure_defend_content() -> None:
     ``reactive_triggers`` on the Shielded template, require zero engine changes.
     """
     # 1. Flow: multiply payload.amount by 0.5
-    flow, _created = FlowDefinition.objects.get_or_create(name=_SHIELDED_FLOW_NAME)
+    flow, _created = FlowDefinition.objects.get_or_create(name=SHIELDED_FLOW_NAME)
     FlowStepDefinition.objects.get_or_create(
         flow=flow,
         action=FlowActionChoices.MODIFY_PAYLOAD,
@@ -92,11 +92,11 @@ def ensure_defend_content() -> None:
 
     # 2. Trigger: fires on DAMAGE_PRE_APPLY, but only when payload.target is the bearer.
     trigger_def, _created = TriggerDefinition.objects.get_or_create(
-        name=_SHIELDED_TRIGGER_NAME,
+        name=SHIELDED_TRIGGER_NAME,
         defaults={
             "event_name": EventName.DAMAGE_PRE_APPLY,
             "flow_definition": flow,
-            "base_filter_condition": _SELF_TARGET_FILTER,
+            "base_filter_condition": SHIELDED_FILTER,
             "description": (
                 "Halves incoming damage when the bearer is the damage target "
                 "(installed by the Shielded condition; fired by the DEFEND passive)."

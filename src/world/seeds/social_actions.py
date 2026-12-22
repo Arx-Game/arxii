@@ -90,7 +90,7 @@ _SOCIAL_ACTION_TEMPLATES = [
     ("entrance", "Entrance", "Presence", "area", "sparkles", 0, ""),
 ]
 _ENTRANCE_TEMPLATE_KEY = "entrance"
-_POOL_PREFIX = "Social"
+POOL_PREFIX = "Social"
 
 # The Boon ask and its three flavors share one outcome triple (read-only; only ever
 # iterated when seeding).
@@ -101,7 +101,7 @@ _BOON_CONSEQUENCES: list[tuple[str, str, int]] = [
 ]
 
 # (outcome_tier_name, label, weight) per action — the three standard tiers.
-_POOL_CONSEQUENCES: dict[str, list[tuple[str, str, int]]] = {
+POOL_CONSEQUENCES: dict[str, list[tuple[str, str, int]]] = {
     "Intimidate": [
         ("Failure", "Intimidation falls flat", 1),
         (_OUTCOME_PARTIAL_SUCCESS, "Target rattled but holds firm", 2),
@@ -205,7 +205,7 @@ def _seeded_pool_of(template):
     if template is None or template.consequence_pool_id is None:
         return None
     pool = template.consequence_pool
-    return pool if pool.name.startswith(f"{_POOL_PREFIX}: ") else None
+    return pool if pool.name.startswith(f"{POOL_PREFIX}: ") else None
 
 
 def _success_consequence(action_name: str, *, pool=None):
@@ -220,11 +220,11 @@ def _success_consequence(action_name: str, *, pool=None):
 
     if pool is None:
         pool, _ = ConsequencePool.objects.get_or_create(
-            name=f"{_POOL_PREFIX}: {action_name}",
+            name=f"{POOL_PREFIX}: {action_name}",
             defaults={"description": f"Consequence pool for the {action_name} social action."},
         )
     success = None
-    for outcome_name, label, weight in _POOL_CONSEQUENCES[action_name]:
+    for outcome_name, label, weight in POOL_CONSEQUENCES[action_name]:
         outcome, _ = CheckOutcome.objects.get_or_create(name=outcome_name)
         consequence, _ = Consequence.objects.get_or_create(
             outcome_tier=outcome, label=label, defaults={"weight": weight, "character_loss": False}

@@ -1036,6 +1036,18 @@ class TechniqueAdmin(admin.ModelAdmin):
         TechniqueManifestOptionInline,
     ]
 
+    def get_changeform_initial_data(self, request):
+        """A new technique starts with the shared Technique Cast template, so it can be cast
+        (#5640). A page load makes no row, so nothing is chosen while the template is missing."""
+        from actions.models import ActionTemplate  # noqa: PLC0415
+        from world.magic.seeds_cast import TECHNIQUE_CAST_TEMPLATE_NAME  # noqa: PLC0415
+
+        initial = super().get_changeform_initial_data(request)
+        template = ActionTemplate.objects.filter(name=TECHNIQUE_CAST_TEMPLATE_NAME).first()
+        if template is not None:
+            initial.setdefault("action_template", template.pk)
+        return initial
+
     def get_queryset(self, request):
         """Prefetch every payload table the Gap/Targets columns read (#3682).
 
