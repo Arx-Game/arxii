@@ -154,10 +154,6 @@ class OfferModelTests(TestCase):
         # The same card is still free to be offered in another chapter.
         DistinctionOfferFactory(distinction=indolent, chapter=OfferChapter.APPEARANCE)
 
-    def test_offer_name_defaults_to_distinction_name(self):
-        offer = DistinctionOfferFactory(distinction=DistinctionFactory(name="Impoverished"))
-        assert offer.name == "Impoverished"
-
     def test_route_closes_distinctions(self):
         route = OriginTemplateFactory()
         highborn = DistinctionFactory(name="Highborn")

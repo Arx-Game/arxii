@@ -878,7 +878,8 @@ class LifeBeatAdminTest(TestCase):
         (offer,) = beat.distinction_offers.all()
         self.assertEqual(offer.chapter, OfferChapter.BACKGROUNDS)
         self.assertEqual(offer.arrives_as, OfferArrival.CHOICE)
-        self.assertEqual(offer.name, "Patient")
+        # The name box was left blank: the line reads the card's name (#5650).
+        self.assertEqual((offer.name, offer.shown_name), ("", "Patient"))
         self.assertEqual([e.beginning_id for e in beat.exclusions.all()], [self.beginning.pk])
         self.assertEqual(beat.offered_to, BeatAudience.ONLY_LISTED)
 

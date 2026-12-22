@@ -796,7 +796,12 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     await admin.locator('input[name="action"][value="create"]').click();
     await expect(admin.locator('.errornote')).toHaveCount(0);
     await admin.goto(`/admin/arxii/glimpsetag/${seed.tone_tag_id}/change/`);
-    await expect(admin.locator('#id_distinction_offers-0-name')).toHaveValue('Pasted Card');
+    // The line names its card and holds no name of its own (#5650): a blank name reads the
+    // card's current name wherever the line is shown.
+    await expect(admin.locator('#id_distinction_offers-0-distinction option:checked')).toHaveText(
+      'Pasted Card'
+    );
+    await expect(admin.locator('#id_distinction_offers-0-name')).toHaveValue('');
     await expect(admin.getByText('Bundled free with its opener').first()).toBeVisible();
     const pastedLine = (
       (await (await admin.request.get('/api/character-creation/glimpse-tags/')).json()) as {

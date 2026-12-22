@@ -965,7 +965,7 @@ def _offer_row(
     row = {
         "offer_id": offer.id,
         "distinction_id": offer.distinction_id,
-        "name": offer.name or offer.distinction.name,
+        "name": offer.shown_name,
         "player_line": offer.player_line,
         "cost_per_rank": offer.distinction.cost_per_rank,
         "max_rank": offer.distinction.max_rank,
