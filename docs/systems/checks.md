@@ -1006,7 +1006,9 @@ A roll is recorded with `record_consequence_outcome(..., check_result=result)`, 
 an `on_created` callback handed to `record_interaction`: `roll_recorder`
 (`actions/definitions/scene_checks.py`) links the row through `action_interaction`, and
 `combat_roll_recorder` (`world/combat/interaction_services.py`) links it through
-`combat_interaction`. `ConsequenceOutcome` took two fields (migration `0497`): `rank_gap`, the
+`combat_interaction`. An extreme botch or an unlikely critical success recorded this way also kindles
+those the line reaches (#5618, `magic.md` "Clear moments"). A cast's own roll passes `is_cast=True`.
+Its caller then kindles those who noticed the cast. `ConsequenceOutcome` took two fields (migration `0497`): `rank_gap`, the
 whole rank gap the roll was read on (null for a contest or a roll with no chart), and `outcome`,
 the success level the roll resolved to. `ConsequenceOutcomeModifier.size` holds a modifier's own
 size when it has one. Saving or deleting an outcome drops the linked Interaction's cached list of

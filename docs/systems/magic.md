@@ -3268,7 +3268,7 @@ their resonances are kindled, how strongly in a staff-named word (Faint, Strong 
 start) and what kindled each one; the numbers never leave the server. Kindling works wherever a
 pull, a Dig deep, a Rally, a give-in or an earning can happen: combat, missions and ordinary
 scenes. It is decided by rule, built first for missions with no GM; a GM can also kindle by hand, and
-since #5614 a roll at long odds kindles and so does a mood her player declares with a reason. The word
+a clear moment in play kindles by itself (#5614, #5618), and so does a mood her player declares with a reason. The word
 "stirred" appears nowhere. Why Fury's anchor person became a resonance and the bond is now
 one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindled-resonance.md`.
 
@@ -3299,45 +3299,100 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   `AnimaRitualResonanceAward` (#5181, an `OutcomeTierAward`: `amount` an Anima ritual with a partner earns per
   outcome, split between its two picks by the aura's settled shares, #5280; a tier with no row earns nothing) and
   `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a roll's result kindles at; a
-  Rally reads it for the ally it encourages and a failed Rally has no row and kindles nothing; since #5614
-  a roll at long odds reads it too, and for it a result with no row kindles at the lowest written rank,
-  so a moment works with no rows; the default-rows button makes
+  Rally reads it for the ally it encourages and a failed Rally has no row and kindles nothing; a moment that
+  comes from a character's own roll reads it too (see "Clear moments" below), and a result with no row
+  adds nothing to the moment row's strength; the default-rows button makes
   Partial rank 1, Success rank 2 and Critical Success rank 3). `Resonance.feeling` is a Property FK: the feeling
   that `OWN_FEELING`, `SHARED_FEELING` and `TARGET_IN_STATE_THEY_CAUSED` look for on a condition.
   `missions.MissionTheme` (`themes` M2M on `MissionTemplate` and `MissionOption`) is what
   `MISSION_THEME` reads; a theme is not a mission category.
-- **Stored kindling** (`Kindling`): a Rally, a GM or, since #5614, a roll at long odds is stored
-  (`source` RALLY, GM or MOMENT, `strength` rank, `encounter` XOR `scene`, `kindled_by`). A Rally row
-  ends with the encounter (`_live_kindlings` ignores a completed one), and a GM or moment row with the
-  scene. Every other kindling is read live from the situations, so it can never go stale. Before
-  #5614 only a Rally or a GM was stored. Now a third source is, and ADR-5124 and ADR-3771-C say so.
-- **A roll's moment (#5614, ADR-5614) [BUILT & WIRED].** The owner named the Primal moments (daring,
-  victory, joy, discovery, fury, determination, devotion, spectacle). A roll at long odds writes a
-  `MOMENT` row through `kindle_moments(sheet, strengths)` in `services/kindling.py`, the one writer,
-  which reads the scope and the rows already there
-  once for all the resonances it is given. It finds where the row lives: the active
-  scene of her location (`get_active_scene`), else her open fight; with neither, or with no
-  `KindledStrengthTier` written, it writes nothing. It keeps one row for each character, resonance and
-  scope, makes it at the larger of the lowest written rank and the strength it was given, and only ever
-  raises it. A pose's Reach or Mark does not kindle: it only earns, as it did before.
-  - **A roll at long odds kindles with nothing picked.** `perform_check` calls `_kindle_long_odds` beside
-    `_award_check_development`, inside `if not silent:`, on the rolled and the forced path. It returns at
-    once for a roller with no sheet and for a roll with no result chart (`standing.slid.bands` empty).
-    The chance is `standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100`, the chance of a Success or
-    better. `kindle_long_odds(sheet, chance_percent, outcome)` takes each resonance in `sheet.cached_resonances`
-    and its `Resonance.cached_long_odds_rows` (a `PrunedCachedProperty`: the active `KindlingSituation`
-    rows of situation `ROLL_AT_LONG_ODDS` that name the resonance or cover its affinity, cleared when a
-    row is saved or deleted, so a roll adds no query once it is warm). Rows whose `threshold_percent`
-    is at or above the chance count. The resonance is kindled at the higher of the
-    strongest matching row's `strength` and the Rally table's strength for the result. The kindling
-    lands after the roll and does not help the roll that set it off.
-  - **One source, so the stronger counts.** Every long-odds read of a resonance in a scene is the same
-    `MOMENT` row. Its strength is the strongest any read gave, and it adds to every other kind of
-    source (a situation row, a Rally, a GM).
-  - **The reason line** (`_live_reason`). A moment row reads the `reason_text` of the first cached
-    long-odds row of its resonance that has one, else `LONG_ODDS_REASON` ("A roll at long odds"). It
-    reads the cached list, so it costs no query per row. Nothing new is shown to another player. `gm_list_kindling`
-    filters `source=GM` and shows no moment rows.
+- **Stored kindling** (`Kindling`): a Rally, a GM or a clear moment is stored
+  (`source` RALLY, GM or MOMENT, `strength` rank, `encounter` XOR `scene`, `kindled_by`,
+  `situation_row`). A Rally row ends with the encounter (`_live_kindlings` ignores a completed one), and a
+  GM row with the scene. A moment row ends with its scene, or with its fight when no scene was running.
+  Every other kindling is read live from the situations, so it can never go stale.
+- **Clear moments (#5614, #5618, ADR-5614, ADR-5618) [BUILT & WIRED].** A moment is something that just
+  happened, so it cannot be read back from the scene and the call site says that it happened. It costs no
+  fatigue, adds no picker and writes no line to the room. A pose's Reach or Mark is not a moment.
+  - **One writer** (`services/kindling_moments.py`). `kindle_situation(sheets, situation, outcome=,
+    chance_percent=)` looks at each resonance in a character's aura. It picks the strongest active
+    `KindlingSituation` row of that situation (`Resonance.cached_moment_rows`, a `PrunedCachedProperty`
+    that a row's save or delete pops; a row with a `threshold_percent` counts only for a chance at or
+    under it). `kindle_moments` writes one `MOMENT` kindling for each character, resonance and scope. The
+    scope is the active scene of the character's location, else the open fight. With
+    neither, or with no `KindledStrengthTier` written, nothing is written. With no moment rows authored,
+    nothing kindles.
+  - **Only raised.** The strength is at least the lowest written rank. A later moment never lowers it. An
+    equal moment asked for by a different row takes over the reason.
+  - **Taking back** (`take_back_moments`). Each write returns a `MomentChange`. Undoing one deletes a
+    kindling the moment made, or restores the earlier strength and row, and only while the kindling still
+    has what that change gave it. It cannot restore a moment that changed nothing: a weaker one, or the
+    same row again, that lands between a change and its taking back goes with it.
+  - **Strength.** A find, a spectacle and a completed goal take the row's `strength`, never the roll's, so
+    a find's strength cannot tell its player whether the answer was right. A roll at long odds, a
+    success on a goal or a like, another try and digging deep take the higher of the row's strength and
+    the `RallyKindlingStrength` row for the result.
+  - **The reason line** (`_live_reason`). A moment kindling reads the `reason_text` of the row it names in
+    `Kindling.situation_row`. A blank one reads `Your <resonance> is kindled by <what>`, where <what> comes
+    from `MOMENT_KINDLED_BY` (`covenants/perks/constants.py`). The line names the feeling and not the
+    event. A kindling whose row is empty (staff deleted it, or it is older than the column) reads `Your
+    <resonance> is kindled`. The `Situation` labels in the table below are read by staff only, in the
+    admin. The panel reaches its own player, staff and the scene's GM. `gm_list_kindling` filters
+    `source=GM` and shows no moment rows.
+  - **The default-rows button** (group "Moment kindling", `_MOMENT_ROWS` in `world/seeds/default_rows.py`)
+    writes one row for each of the 19 moments in the table, on Medita (revelation), Vola (spectacle),
+    Civitas (victory), Arderi (joy) and Firma (determination), with a blank reason. It finds a row by its
+    situation alone, so a row that staff moved, retuned or switched off is left as it is. It writes no
+    row for a roll at long odds. The Required content row `primal-moment-rows` lists each of the 19 with no
+    active row.
+
+| Situation (label staff read) | Called from | Reaches |
+|---|---|---|
+| "A roll at long odds" | `perform_check` (`checks/services.py`) | the roller |
+| "An enemy's weakness was found" | `covenants/weakness.py` `_announce_reading` | the fight's room; for a hidden cast only those who saw the caster |
+| "An Insight came in a fight" | `covenants/insight.py` `_announce_insight` | the same |
+| "A foe was sized up by a vow" | `combat/consider.py` `consider_opponent`, only the vow's reading and only when first made | the one who looked |
+| "A group was read in a standoff" | `standoffs/services/verbs.py` `standoff_read`, when something is revealed | every active participant |
+| "A hidden condition was found" | `forms/services/study.py` `study_person`, a successful read of one named condition | the one studying |
+| "A masked face was given a name" | the same file, `_study_identity`, first study, a true or a false name | the one studying |
+| "A clue was found" | `clues/services.py` `search_room` and `_grant_triggered_clues` (walking in, picking up an item) | the finder |
+| "A secret or a codex entry was learned" | `secrets/gossip.py` `seek_gossip`; `mechanics/effect_handlers.py` `_grant_codex`, when the entry becomes known | the learner |
+| "A great display" | `combat/spectacle.py` `apply_spectacle`; `audere.py` `shake_witnesses` outside a fight | those who saw it: the fight, or the room outside one |
+| "An extreme botch" | casts: `pc_broadcast.py`, `scenes/cast_services.py`; other rolls: `record_consequence_outcome` | casts: those who noticed; other rolls: those the roll's line reached |
+| "A critical success against the odds" (`threshold_percent`, 10 by default) | the same places | the same |
+| "Magic got away from its caster" | the two cast places | those who noticed the cast |
+| "Someone was sent flying" | `combat/services/sent_flying/sent_flying.py` | the fight's room |
+| "A vision came" (the line names no deity) | `worship/prayer_services.py` `send_vision` | the recipient |
+| "A roll about a goal" | `quirks/check_context.py` | the roller |
+| "A goal was completed" | `goals/services.py` `complete_goal` | the goal's owner |
+| "Success at something liked" | `quirks/check_context.py`, on a success only | the roller |
+| "Another try after a failure" | `quirks/check_context.py` | the roller |
+| "Digging deep" | `combat/dig_deep.py`, after the roll, so it never helps that roll | the one digging deep |
+
+  - **Who a hidden cast reaches.** A find reaches only those who saw the caster (`CastAudience.full`,
+    `sheets_sent_fight_line`). A spectacle reaches the caster and those who noticed that something was
+    worked (`full` and `vague`, `sheets_who_noticed`), never those who saw only the effect. A shared
+    moment reaches NPC sheets in the room too.
+  - **Other rolls** (`record_consequence_outcome`, unless `is_cast`) reach `roll_onlookers`: the receivers
+    of a receiver-scoped line, else the room. A scene that stores no line kindles the room
+    (`kindle_room_roll`). The record of a challenge attempt carries no line, so it kindles nobody by
+    itself.
+  - **A goal.** `open_check_context` kindles the goal before the tagged roll is made. A cast therefore has the
+    power of it. A success raises it, a partial success leaves it, and a failure takes back what this
+    try lit and nothing earned before.
+  - **A like** kindles on a success only, never on a crash-out.
+  - **Another try** kindles as the context opens when a failed roll about the same goal or quirk is
+    remembered in the room (`failed_try_key` in `LineCooldowns`, in memory), and stays whatever the
+    result. The failure itself kindles nothing. A success at that entry, the end of the scene, a day or a
+    restart forgets the failure.
+  - **A stopped roll** (`release_check_context`) takes back what opening the context lit.
+  - **Roll at long odds.** `perform_check` calls its hook beside `_award_check_development`, inside `if not
+    silent:`, on the rolled and the forced path. A roller with no sheet, and a roll with no result chart,
+    are skipped. The chance is `standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100`. The row for it is
+    authored by staff, with a `threshold_percent`.
+  - **What does not count.** Magic that gets away in a clash, a social action, a standoff or a battle
+    kindles nothing: only the two cast places raise that moment. Spotting someone hidden with Search, and a
+    secret stored without telling its player, kindle nothing. Fury and devotion have no moment of their own.
 - **A declared mood kindles (#5614, ADR-5614) [BUILT & WIRED].** The game cannot read most Primal
   moments (only her player knows whether a drink was joy or grief), so her player says what her character
   feels and why. A mood is a `MoodOption`, the word staff wrote and `feel` already set. Before #5614 it
@@ -3503,11 +3558,13 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   the affinity of the resonance being kindled, reaches a charge step with a `kindled_strength`, and
   that strength is what the row kindles at). A vow perk row carries no affinity, so `PLACE_CHARGED`
   never holds there, and the vow admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`). #5347 adds
-  two more, below. #5614 adds `ROLL_AT_LONG_ODDS` ("A roll at long odds": `threshold_percent` required,
-  `strength` required; kindling only, in `KINDLING_ONLY_SITUATIONS`; its evaluator always returns False
-  because it is read only as a roll lands, by `kindle_long_odds`, and it is in none of the
-  evidence-finder or kind tables). `threshold_percent` is a floor for the aura and health situations and,
-  for a roll at long odds, the chance of success at or under which a roll counts. With no
+  two more, below. The clear moments (`MOMENT_SITUATIONS`: `ROLL_AT_LONG_ODDS` from #5614 and 19 more from
+  #5618, listed under "Clear moments") are kindling only, in `KINDLING_ONLY_SITUATIONS`, and need a
+  `strength`. Their one evaluator always returns False because `kindle_situation` reads them as they
+  happen, and they are in none of the evidence-finder or kind tables. `threshold_percent` is a floor for
+  the aura and health situations. It is required for a roll at long odds (the chance of success at or
+  under which a roll counts) and for a critical success against the odds (the chance of a critical success
+  at or under which one counts). With no
   `SituationContext.act` a situation answers "does this hold now"; with an act it answers "does
   this act feed it" (a thread anchor wants an attack, defense or technique aimed at the anchor;
   trouble wants an aiding act; a mission theme wants the option taken to carry it; a feeling or a
@@ -5368,7 +5425,7 @@ technique is a limited form, a high-tier option on an ultimate is the full arriv
 | `CharacterManifestation` (`models/manifestation.py`) | [BUILT & WIRED] | Per-character choice: `character` (`CharacterSheet`), `technique`, `option`, nullable `companion` (for an archetype option, the character's own `Companion`). Unique per (character, technique). Keyed by (character, technique) rather than hung on `CharacterTechnique` because an ultimate has no `CharacterTechnique` row. Set by the player with the technique picker (#4341, below), or by staff in the admin (`CharacterManifestationAdmin`). |
 | The technique picker (`services/manifestation.py`, #4341) | [BUILT & WIRED] | `manifest_choices_for(sheet)` lists each manifesting technique she knows with every option and her current pick; an option whose bond does not hold is listed unavailable, with the reason. `set_character_manifestation(sheet, technique, option, companion=None)` writes the row (one per character and technique) or raises `ManifestChoiceError`; for an archetype option with no companion named, her first unreleased companion of that archetype goes. Action `manifest_set`; telnet `manifest` (list) and `manifest <technique>=<option>`; `GET /api/magic/manifest-choices/?character_sheet=<id>` (owner or staff); the Spellbook's `ManifestPickerPanel`. A being option holds for any active patronage, so a being pact's patron can be chosen. |
 | The "Your resonances" panel (`views_kindling.py`, `serializers_kindling.py`, #5124) | [BUILT & WIRED] | `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) runs `kindled_resonances(sheet)` once and lists each held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}`: the strength is the tier's own word, the reasons are player words, no numbers. Read by the frontend `KindledResonancesPanel` (scene tools in the scene sidebar; combat rail beside Dig deep) and by telnet `resonance kindled` (`commands/kindled_resonances.py`, the same list as lines). |
-| Dig deep, Rally and the GM name a resonance (`combat/dig_deep.py`, `combat/services/declarations/rally.py`, `services/kindling.py`, `actions/definitions/gm_props.py`, #5124) | [BUILT & WIRED] | `dig_deep(participant, resonance=None)` refuses a resonance she does not hold; a kindled one adds its tier's `dig_deep_scale_percent` to the surge's `intensity_scale` and is named in the surge cause, an unkindled one or none works as before. `declare_rally(participant, ally, resonance=None)` stores `CombatRoundAction.rally_resonance` (the ALLY must hold it; the rallier's picker reads `GET /api/combat/<id>/rally-resonances/?ally=<participant id>`, which runs `rally_resonance_choices` for the one picked ally and returns each `{id, name, kindled}`, never a strength; an active fighter may ask about another active fighter, and a PvP duel returns none; the polled encounter payload carries no kindling evaluation). `_resolve_tuned_rally` reads the ally's kindled tier before writing anything: a kindled resonance adds the same percent to the Rally surge's scale; since #3771 the Rally takes only the rallier's social action (`CombatRoundAction.rally_target`, see "Abyssal places" below); `record_rally_kindling` then writes one `Kindling(source=RALLY, encounter=, kindled_by=rallier)` at the `RallyKindlingStrength` for the roll outcome (no row for that outcome writes nothing; a repeat Rally on the same ally, resonance and fight raises the one row's strength and never lowers it; since #3771 a resonance already kindled by a situation or a GM gets the row too, because a Rally is its own kind of source and the kinds add). The row cascades with its encounter and stops counting when `completed_at` is set. A GM kindles by hand with the `stage_kindle` action (`KindleResonanceAction`, GM/owner/staff of the room's active scene; web Stage tab "Kindle" mode lists via `gm_list_kindling`, which reads only a character in the GM's room; telnet `stage kindle <character>=<resonance>[:<strength name or rank>]`), which writes `kindle_by_gm`'s one `Kindling(source=GM, scene=)` per character, resonance and scene. Web: `combat_dig_deep` / `combat_rally` take `resonance_id` (also on the REST `dig-deep` and `rally` posts); telnet `combat digdeep [<resonance>]`, `combat rally <ally>[=<resonance>]`. |
+| Dig deep, Rally and the GM name a resonance (`combat/dig_deep.py`, `combat/services/declarations/rally.py`, `services/kindling.py`, `actions/definitions/gm_props.py`, #5124) | [BUILT & WIRED] | `dig_deep(participant, resonance=None)` refuses a resonance she does not hold; a kindled one adds its tier's `dig_deep_scale_percent` to the surge's `intensity_scale` and is named in the surge cause, an unkindled one or none works as before. `declare_rally(participant, ally, resonance=None)` stores `CombatRoundAction.rally_resonance` (the ALLY must hold it; the rallier's picker reads `GET /api/combat/<id>/rally-resonances/?ally=<participant id>`, which runs `rally_resonance_choices` for the one picked ally and returns each `{id, name, kindled}`, never a strength; an active fighter may ask about another active fighter, and a PvP duel returns none; the polled encounter payload carries no kindling evaluation). `_resolve_tuned_rally` reads the ally's kindled tier before writing anything: a kindled resonance adds the same percent to the Rally surge's scale; since #3771 the Rally takes only the rallier's social action (`CombatRoundAction.rally_target`, see "Abyssal places" below); `record_rally_kindling` then writes one `Kindling(source=RALLY, encounter=, kindled_by=rallier)` at the `RallyKindlingStrength` for the roll outcome (no row for that outcome writes nothing; a repeat Rally on the same ally, resonance and fight raises the one row's strength and never lowers it; since #3771 a resonance already kindled by a situation or a GM gets the row too, because a Rally is its own kind of source and the kinds add). The row cascades with its encounter and stops counting when `completed_at` is set. A GM kindles by hand with the `stage_kindle` action (`KindleResonanceAction`, GM/owner/staff of the room's active scene; web Stage tab "Kindle" mode lists via `gm_list_kindling`, which reads only a character in the GM's room; telnet `stage kindle <character>=<resonance>[:<strength name or rank>]`), which writes `kindle_by_gm`'s one `Kindling(source=GM, scene=)` per character, resonance and scene. With no target, or the room (#5618; web: the Kindle form with nobody picked, button "Kindle for everyone here"; telnet `stage kindle here=<resonance>[:<strength>]`), it kindles every played character in the GM's room who has the resonance in their aura, hidden ones included and the GM's own left out; that only raises (`raise_only`), and the reply names nobody and gives no count. `gm_list_kindling` then lists the resonances anyone here has. Web: `combat_dig_deep` / `combat_rally` take `resonance_id` (also on the REST `dig-deep` and `rally` posts); telnet `combat digdeep [<resonance>]`, `combat rally <ally>[=<resonance>]`. |
 | An authored choice pays at once and every other act is recorded for a mark (`services/kindling.py` `award_kindled_deeds`, `combat/services/techniques/kindled_deed.py`, #5124, #5327) | [BUILT & WIRED] | `award_kindled_deeds(sheet, *, act, outcome, resolution=None, mission=None)` (every act builder fills `KindlingAct.label` with the act in player words: the mission option's title, the technique's name "on <target>", "Struck <opponent>", the challenge a reaction answered; the grant stores it as `ResonanceGrant.deed_label` and `reflection.deed_what` reads it, falling back to `situation_reason(row)`, the row's `reason_text` or its theme's player text, never the situation's type name) runs `kindled_resonances(include_named_unheld=True)` with the act in context (the sheet's own live fight and mission when neither is given) and, for each resonance a chosen-deed row (`CHOSEN_DEED_SITUATIONS`, today `MISSION_THEME`) reached (`KindledResonance.chosen_tier`), takes `KindledDeedAward(outcome).amount x earn_percent // 100` of that row's strength and pays all of it at once as one `GainSource.KINDLED_DEED` grant through `grant_resonance(kindling_situation=<the chosen row>, ledger_out=)`, whether or not the resonance is in her aura and whatever its affinity, except a Primal one she lacks, which no row ever pays (#5327). One bonus check rolls per affinity paid. Every other situation, Primal included, pays nothing: when no chosen deed paid, the act is written down as a `RecordedAct` with a `RecordedActSuggestion` for each resonance a situation reached (`KindledResonance.fed_tier`), and her stale unmarked acts are pruned (`_record_act`). A missing award row, tier or a 0 share pays and records nothing; only player characters earn or record. The actor alone is told "You earned N <resonance>." (N is what the ledger recorded after the earn rate) after commit (a private `SYSTEM` narrative message). An act with no roll of its own (Cover, a taunt of a player character, using an item, an auto-succeeding mission approach) passes `lowest_success_outcome()`: the `CheckOutcome` with the lowest positive `success_level` (lowest pk on a tie). Wired after a PC's roll in: the scene action-request seam (`_resolve_standard_action` in `world/scenes/action_services.py` calls `_award_kindled_deeds_for_action` after `_resolve_action_against_persona` rolls the primary target, so a multi-target action earns once; `resolve_scene_action` in `actions/services.py` has no production caller), a treatment request (`_resolve_treatment_request`), and a standalone scene technique cast (`_resolve_and_pose_cast` in `world/scenes/cast_services.py`, the cast that resolves in the scene); the scene acts share `kindling.award_scene_act` (TECHNIQUE with a technique, else SOCIAL, and a beneficial technique on someone else aids); combat through `award_rolled` / `award_unrolled` (cast, Strike, Cover, Rally, Taunt, Demoralize, Parley, Joust, flee, use item (only when the item use succeeded), the PC's defense roll, technique Interpose, a lock-clash contribution that frees someone) and the shared reaction spine `mechanics/reactions.dispatch_capability_reaction` (Succor, mundane Interpose, scene Cover, catching a faller, all AID acts on the one answered for, with `aids` false when it is not a character); and a mission option that rolls a check (`missions/services/resolution.resolve_option`, grant and routing in one transaction, group and joint picks earn per roller). A pure outcome (a death, a condition tick) and a no-roll branch option earn nothing. `KINDLED_DEED` is in `DEED_GAIN_SOURCES`, so a main-affinity kindled deed in a live scene opens the chance to atone. A mission option shows what it would pay: `BeatOption.feeds` (`KindledFeed{resonance_name, strength_name, reason}`, the viewer's own check options only, the chosen-deed rows only, for every resonance the option's theme names whether or not it is in her aura, never an amount, read once per beat by `kindled_resonances_for_acts(include_named_unheld=True)`) is rendered by the web `OptionLabel` and the telnet `mission beat` list (PLACEHOLDER: a later task of #5327 words the line as "Pays you <resonance> at once"; today it still reads "Your <resonance> is kindled: <reason>"). |
 | Marking an act (`services/marking.py`, `services/gain_fatigue.py`, `services/undo.py`, `models/recorded_act.py`, #5327, ADR-5327) | [BUILT & WIRED] | `pending_mark_from`, `record_pending_mark`, `mark_base_amount`, `weekly_percent_paid`, `charge_gain_fatigue`, `gain_fatigue_payer`, `undo_resonance_grant`, `may_undo_grant`; `RecordedAct`, `RecordedActSuggestion`, `WeeklyMarkReturn`; `GainSource.MARKED_ACT`; `MarkError`, `ResonanceUndoError`. The "Recorded acts and marks" bullet under "Kindled resonances" carries the rules. Wired on `PoseAction`, the REST pose and the journal (`CreateJournalEntryAction`). Journeys: `src/integration_tests/test_attested_resonance_journeys.py` (PLACEHOLDER: written by a later task of #5327). |
 | The Anima ritual with a partner (`services/anima_ritual_action.py`, `services/ritual_bond.py`, `commands/ritual.py`, #5181) | [BUILT & WIRED] | `start_partner_ritual`, `check_partner_ritual`, `partner_is_run_by_a_gm`, `resolve_ritual_request`, `ritual_succeeded`, `ritual_earning_parts`, `apply_ritual_bond`, `ritual_partner_effect_sentence`, `anima_ritual_open_in_scene`; `GainSource.ANIMA_RITUAL`; `AnimaRitualResonanceAward`; `Affinity.ritual_partner_fatigue`. Never performed alone, two picks, the partner's answer and attunement (#5280): see "The anima ritual is never performed alone". Telnet `ritual anima <partner>`; web persona menu "Anima ritual". |

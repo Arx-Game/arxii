@@ -288,7 +288,9 @@ clears? Like we'll clearly need cooldown mechanics there".
   room. Another kind of line with a cooldown adds a key function there. `free_feeling_key(sheet_pk,
   mood_pk)` (kind `FREE_FEELING`, #5614) is not a wait: it records a feeling a character declared with
   no reason, for `FREE_FEELING_MINUTES`, and `Scene._forget_scene_memory` forgets the kind when the
-  scene finishes. `waiting(kind, now)` lists a kind's live keys and `forget(key)` drops one.
+  scene finishes. `failed_try_key(sheet_pk, kind, entry_pk)` (kind `FAILED_TRY`, #5618) records a failed
+  roll about a goal or a quirk the same way, so the next try there is known to be another try.
+  `waiting(kind, now)` lists a kind's live keys and `forget(key)` drops one.
 - **Before.** An entry line's wait was `AmbientEmoteLine.last_fired_at`, one per row, so an area
   line waited in every room at once. It is gone (migration `0184_scar_entry_lines` drops it; play
   state, so nothing is carried). `AmbientEmit.last_fired_at` (room texture, below) is a separate

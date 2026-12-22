@@ -366,8 +366,8 @@ from world.quirks.check_context import (
 | Function | What it does |
 |---|---|
 | `check_context_from_ids(sheet, *, goal_id, quirk_id, spend_reverie)` | Reads the three request fields every path names the same way (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). None when the request names nothing. Raises `QuirkError` for an entry that is not the roller's own or is not active. |
-| `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` | Checks the entries again, uses the goal's bonus (counted against the day's budget here), reads the tag's difficulty lever and takes the reverie. The caller adds `opened.extra_modifiers` to the roll's modifiers and `opened.difficulty_shift` to its difficulty, and passes `opened.outcome_lift` to `perform_check`. |
-| `settle_check_context(opened, check_result, *, interaction=None, consequence_outcome=None, recorded_act=None, ephemeral=False) -> TaggedCheck \| None` | Writes the `TaggedCheck`, pays a reverie earning, and calls `run_crashout`. |
+| `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` | Checks the entries again, uses the goal's bonus (counted against the day's budget here), reads the tag's difficulty lever and takes the reverie. The caller adds `opened.extra_modifiers` to the roll's modifiers and `opened.difficulty_shift` to its difficulty, and passes `opened.outcome_lift` to `perform_check`. Kindles the moment of a goal, and of another try, before the roll (#5618). |
+| `settle_check_context(opened, check_result, *, interaction=None, consequence_outcome=None, recorded_act=None, ephemeral=False) -> TaggedCheck \| None` | Writes the `TaggedCheck`, pays a reverie earning, calls `run_crashout`, and settles the moments of the tags: a failure takes back what the goal lit, a success raises a goal and kindles a like (#5618, see `magic.md` "Clear moments"). |
 | `run_crashout(sheet, tagged_check, check_result)` | The crashout: fatigue, Dismay, the conditions the roller's cards name, and one line to the player alone (see "The crashout"). `tagged_check` is unsaved (`pk` None) in an ephemeral scene. |
 
 **The goal's bonus** is `get_goal_bonus(goal)`, used when the day's budget allows: one
@@ -555,8 +555,8 @@ quirks. `open_stored_check_context` reads it as the roll happens and deletes it,
 stored action is one tagged check on its first roll, however many targets it has. An entry
 made inactive between the declaration and the roll is dropped without a refusal: the
 target has already answered. `release_check_context` hands the context and the reverie
-back, and gives back the use of the day's goal bonus, when the roll was stopped before it
-was made.
+back, gives back the use of the day's goal bonus and takes back what opening kindled, when the
+roll was stopped before it was made.
 
 ### The five roll paths
 
