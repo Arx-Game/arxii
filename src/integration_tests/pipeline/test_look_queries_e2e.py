@@ -412,26 +412,18 @@ class LookingTwiceScene(_TheLantern):
             self.assert_repeats_are_free(self.wren, "a sense reads an enchantment")
 
     def test_a_viewer_whose_sight_reads_an_aura(self) -> None:
-        """#5642: the picture of an aura is read from cached rows on a repeat look. Only the
-        check for what is kindled still reads the database, as it does for every cast."""
+        """#5642: a repeat look at an aura reads nothing, masked or not, what is kindled in it
+        included. ``test_an_aura_stays_current_e2e`` has every kind of kindling."""
         self.give_an_aura()
         with force_every_check_outcome(self.success):
             for persona in (self.sheet.primary_persona, self.mask):
                 set_active_persona(self.sheet, persona)
-                self.web(self.wren, "look")
-                recorder = _Recorder()
-                with connection.execute_wrapper(recorder):
-                    seen = self.web(self.wren, "look")
+                seen = self.web(self.wren, "look")
                 self.assertEqual(
                     [color["name"] for color in seen["aura"]["picture"]["colors"]],
                     ["<devotion>", "<malice>"],
                 )
-                elsewhere = [
-                    query
-                    for query in recorder.queries
-                    if not any("services/kindling.py" in frame for frame in query[1])
-                ]
-                self.assertEqual(elsewhere, [], recorder.report())
+                self.assert_repeats_are_free(self.wren, f"aura sight reads {persona}")
 
     @tag("regression")
     def test_a_viewer_who_knows_a_sight_technique(self) -> None:

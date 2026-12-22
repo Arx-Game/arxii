@@ -324,7 +324,13 @@ class CovenantRoleManager(NaturalKeyManager):
     """Manager for CovenantRole with natural key support."""
 
 
-class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent, SharedMemoryModel):
+class CovenantRole(
+    PopsParentRowsMixin,
+    NaturalKeyMixin,
+    AbstractSpecializedVariant,
+    CreditedContent,
+    SharedMemoryModel,
+):
     """A role that a character can hold within a covenant.
 
     Lookup table — staff-authored, cached via SharedMemoryModel.
@@ -487,12 +493,12 @@ class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent,
 
     objects = CovenantRoleManager()
 
-    @cached_property
-    def cached_sub_roles(self) -> list:
-        """Sub-roles for this role. Supports Prefetch(to_attr=).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("parent_role", "cached_sub_roles")]
 
-        To invalidate: ``del instance.cached_sub_roles``.
-        """
+    @PrunedCachedProperty
+    def cached_sub_roles(self) -> list:
+        """Sub-roles for this role. Supports Prefetch(to_attr=). Cleared by any save or delete
+        of a sub-role (``PopsParentRowsMixin``)."""
         return list(self.sub_roles.all())
 
     def blend_weight_for(self, axis: str) -> Decimal:

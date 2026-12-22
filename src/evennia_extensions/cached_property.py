@@ -37,6 +37,7 @@ rejects deletion outright instead of falling through to attribute-not-found.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from threading import Lock
 from typing import Any, ClassVar
 
 from django.db import transaction
@@ -51,8 +52,10 @@ from django.utils.functional import cached_property
 _POP_COUNTS: dict[tuple[Any, Any, str], int] = {}
 
 
-#: The pops made in a transaction that has not ended, by the same key, oldest first.
+#: The pops made in a transaction that has not ended, by the same key, oldest first. Web
+#: requests write from several threads, so a list is only ever replaced, under the lock.
 _PENDING_POPS: dict[tuple[Any, Any, str], list[_PendingPop]] = {}
+_PENDING_LOCK = Lock()
 
 
 class _PendingPop:
@@ -68,41 +71,40 @@ class _PendingPop:
         self._key = key
         self._pop_again = pop_again
         self._ran = False
-        self.connection = transaction.get_connection()
+        self._connection = transaction.get_connection()
         transaction.on_commit(self)
         # A rollback cuts hooks off the end of the list, so a hook that is still waiting is
         # still at the place it was added at.
-        self._place = len(self.connection.run_on_commit) - 1
+        self._place = len(self._connection.run_on_commit) - 1
 
     def __call__(self) -> None:
         self._ran = True
-        left = [
-            pop for pop in _PENDING_POPS.get(self._key, []) if pop.connection is not self.connection
-        ]
-        if left:
-            _PENDING_POPS[self._key] = left
-        else:
-            _PENDING_POPS.pop(self._key, None)
+        _drop_pending(self._key, lambda pop: pop is self)
         self._pop_again()
 
     def undone(self) -> bool:
         """Whether the write this pop was for has been rolled back."""
         if self._ran:
             return False
-        hooks = self.connection.run_on_commit
+        hooks = self._connection.run_on_commit
         return self._place >= len(hooks) or hooks[self._place][1] is not self
+
+
+def _drop_pending(key: tuple[Any, Any, str], ended: Callable[[_PendingPop], bool]) -> None:
+    """Forget the pops of ``key`` whose write has ended, one way or the other."""
+    with _PENDING_LOCK:
+        left = [pop for pop in _PENDING_POPS.get(key, ()) if not ended(pop)]
+        if left:
+            _PENDING_POPS[key] = left
+        else:
+            _PENDING_POPS.pop(key, None)
 
 
 def _count_undone_pops(key: tuple[Any, Any, str]) -> None:
     """Count one more pop when a write that popped this list has been rolled back."""
-    pending = _PENDING_POPS.get(key)
-    if not pending or not pending[-1].undone():
+    if not any(pop.undone() for pop in _PENDING_POPS.get(key, ())):
         return
-    left = [pop for pop in pending if not pop.undone()]
-    if left:
-        _PENDING_POPS[key] = left
-    else:
-        _PENDING_POPS.pop(key, None)
+    _drop_pending(key, _PendingPop.undone)
     _POP_COUNTS[key] = _POP_COUNTS.get(key, 0) + 1
 
 
@@ -210,7 +212,8 @@ def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
         key = _list_key(model, pk, name)
         _count_undone_pops(key)
         pop = _PendingPop(key, lambda: _pop_again(model, pk, name))
-        _PENDING_POPS.setdefault(key, []).append(pop)
+        with _PENDING_LOCK:
+            _PENDING_POPS[key] = [*_PENDING_POPS.get(key, ()), pop]
 
 
 def _pop_again(model: type, pk: Any, name: str) -> None:

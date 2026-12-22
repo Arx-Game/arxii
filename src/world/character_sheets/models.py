@@ -1255,7 +1255,6 @@ class CharacterSheet(SharedMemoryModel):
         return list(
             CharacterCovenantRole.objects.filter(character_sheet=self)
             .select_related("covenant_role", "covenant")
-            .prefetch_related("covenant_role__sub_roles")  # noqa: PREFETCH_STRING
             .order_by("joined_at")
         )
 

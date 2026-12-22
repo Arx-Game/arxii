@@ -36,6 +36,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.conditions.models import ConditionInstance
+from world.conditions.services import apply_condition
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -340,9 +341,7 @@ class AnAuraStaysCurrent(TestCase):
 
         def lay(word: str) -> Callable[[], Any]:
             condition, depth = words[word]
-            return lambda: ConditionInstanceFactory(
-                target=self.mira, condition=condition, severity=depth
-            )
+            return lambda: apply_condition(self.mira, condition, severity=depth)
 
         def named() -> set[str]:
             """What her ``feel`` list, her sheet and her conditions panel call her feelings."""
