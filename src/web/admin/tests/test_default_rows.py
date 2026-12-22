@@ -85,8 +85,11 @@ from world.consent.factories import SocialConsentCategoryFactory
 from world.contributors.models import CreditedContent
 from world.covenants.models import CovenantLevelThreshold
 from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
+from world.distinctions.exceptions import DistinctionExclusionError
 from world.distinctions.factories import DistinctionCategoryFactory
 from world.distinctions.models import Distinction, DistinctionTag
+from world.distinctions.services import grant_distinction
+from world.distinctions.types import DistinctionOrigin
 from world.magic.constants import (
     AFFINITY_ABYSSAL,
     AFFINITY_CELESTIAL,
@@ -181,6 +184,7 @@ from world.species.models import Species
 from world.species.moon_provisioning import LEGACY_MOON_CONTROL_CHECK_NAME
 from world.species.moon_sensitivity import is_moon_bound
 from world.species.services import provision_species_gifts
+from world.species.sun_constants import SUN_ALLERGY_SLUG, SUN_BANE_SLUG
 from world.species.sun_sensitivity import SunSensitivity, sun_sensitivity_for
 from world.standoffs.models import StandoffApproach, StandoffConfig, StandoffTerms
 from world.stories.models import RiskCalibration
@@ -217,7 +221,7 @@ PANEL = "admin_ops_required_content"
 #: and affinity numbers it leaves as the game made them.
 ROWS_MADE = 541
 COLUMNS_FILLED = 9
-LINKS_ADDED = 11
+LINKS_ADDED = 10
 VALUES_CHANGED = 9
 #: Some of the groups the scenario leaves waiting, each for a row staff have not written:
 #: conditions, three Gifts, a resonance, four Paths, the Dismay condition, the Magic check
@@ -859,6 +863,19 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
         self.press(follow=True)
 
         self.assertEqual(self.unmet(), set())
+
+    def test_nobody_is_paid_for_both_sunlight_drawbacks(self) -> None:
+        self.press()
+        human = CharacterSheetFactory(species=Species.objects.get(pk=self.human_pk))
+        grant_distinction(
+            human, Distinction.objects.get(slug=SUN_BANE_SLUG), origin=DistinctionOrigin.GAMEPLAY
+        )
+        with self.assertRaises(DistinctionExclusionError):
+            grant_distinction(
+                human,
+                Distinction.objects.get(slug=SUN_ALLERGY_SLUG),
+                origin=DistinctionOrigin.GAMEPLAY,
+            )
 
     def test_new_vampires_dhampirs_and_lycans_carry_what_their_kind_does(self) -> None:
         self.press()
