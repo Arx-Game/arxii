@@ -14,8 +14,9 @@ import {
  *
  * Needs the rows `integration_tests.live_seeds.seed_card_words_spec` writes (its result is
  * the JSON file named by CARD_WORDS_SEED): a player and a staff account, each with a
- * creation draft open on Final Touches, and the personality card Positive Reinforcement,
- * +1 on the lever the code calls `tagged_development` / `like`.
+ * creation draft open on Final Touches, the personality card Positive Reinforcement, +1 on
+ * the lever the code calls `tagged_development` / `like`, and the card Iron Grip, +1 on a
+ * statistic, which owns its own hover text.
  *
  * The staff test rewords the card, so run the seed again before a second run. The texts
  * expected here are the ones the owner read on production on 2026-12-22 and the ones the
@@ -28,6 +29,7 @@ const NEW_WORDS = 'development when a check about a like succeeds';
 const NEW_HOVER = 'Extra development for the skill you rolled, when the roll was about a like.';
 const NEW_NAME = 'Praise Junkie';
 const NEW_DESCRIPTION = 'Nothing teaches you like being told you did well.';
+const ADMIN_WORDS = 'development from doing what you like well';
 
 interface Seed {
   player_username: string;
@@ -40,6 +42,11 @@ interface Seed {
   card_description: string;
   words_in_code: string;
   hover_text: string;
+  stat_card_id: number;
+  stat_card_name: string;
+  stat_target_id: number;
+  stat_name: string;
+  stat_hover_text: string;
 }
 
 function readSeed(): Seed {
@@ -63,12 +70,18 @@ async function shot(testInfo: TestInfo, name: string, target: Page | Locator) {
   await target.screenshot({ path: testInfo.outputPath(name) });
 }
 
-/** The one personality card on Final Touches, once the page has drawn it. */
-async function openCard(page: Page): Promise<Locator> {
+/** A personality card on Final Touches by its name, once the page has drawn it. */
+async function openCard(page: Page, name: string): Promise<Locator> {
   await page.goto('/characters/create');
-  const card = page.locator('.interview .stance').first();
+  const card = cardNamed(page, name);
   await expect(card).toBeVisible({ timeout: 20000 });
   return card;
+}
+
+function cardNamed(page: Page, name: string): Locator {
+  return page.locator('.interview .stance').filter({
+    has: page.getByRole('button', { name, exact: true }),
+  });
 }
 
 async function csrf(page: Page): Promise<string> {
@@ -91,7 +104,7 @@ test.describe("Staff edit a card's words on the character creation page (#5654)"
     test.setTimeout(120_000);
     const seed = readSeed();
     const page = await signedInPage(browser, seed.player_username, seed.player_password);
-    const card = await openCard(page);
+    const card = await openCard(page, seed.card_name);
 
     await expect(card.getByRole('button', { name: seed.card_name, exact: true })).toBeVisible();
     await expect(card).toContainText(seed.card_description);
@@ -121,7 +134,7 @@ test.describe("Staff edit a card's words on the character creation page (#5654)"
     said("player PUT the effect's words", words.status(), await words.json());
     expect(words.status()).toBe(403);
     await page.reload();
-    await expect(page.locator('.interview .stance .effect').first()).toContainText(
+    await expect(cardNamed(page, seed.card_name).locator('.effect')).toContainText(
       seed.words_in_code
     );
     await page.context().close();
@@ -133,7 +146,7 @@ test.describe("Staff edit a card's words on the character creation page (#5654)"
     test.setTimeout(180_000);
     const seed = readSeed();
     const page = await signedInPage(browser, seed.staff_username, seed.staff_password);
-    const card = await openCard(page);
+    const card = await openCard(page, seed.card_name);
 
     // No mark until the switch is on.
     await expect(page.locator('.help-edit-mark')).toHaveCount(0);
@@ -177,8 +190,8 @@ test.describe("Staff edit a card's words on the character creation page (#5654)"
     await expect(ask).toContainText(seed.hover_text);
     await shot(testInfo, '05-asks-before-replacing.png', page);
     await ask.getByRole('button', { name: 'Replace and save' }).click();
-    await expect(page.locator('.interview .stance').first()).toContainText(NEW_NAME);
-    const renamed = page.locator('.interview .stance').first();
+    const renamed = cardNamed(page, NEW_NAME);
+    await expect(renamed).toBeVisible();
     await expect(renamed).toContainText(NEW_DESCRIPTION);
     await expect(renamed).not.toContainText(seed.card_description);
 
@@ -231,7 +244,7 @@ test.describe("Staff edit a card's words on the character creation page (#5654)"
     test.setTimeout(120_000);
     const seed = readSeed();
     const page = await signedInPage(browser, seed.player_username, seed.player_password);
-    const card = await openCard(page);
+    const card = await openCard(page, NEW_NAME);
 
     await expect(card.getByRole('button', { name: NEW_NAME, exact: true })).toBeVisible();
     await expect(card).toContainText(NEW_DESCRIPTION);
@@ -240,6 +253,121 @@ test.describe("Staff edit a card's words on the character creation page (#5654)"
     await expect(page.getByText(NEW_HOVER).first()).toBeVisible();
     await expect(page.locator('.help-edit-mark')).toHaveCount(0);
     await shot(testInfo, '08-player-after.png', page);
+    await page.context().close();
+  });
+
+  test('an effect on a statistic shows the hover text its statistic owns, not editable', async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const seed = readSeed();
+    const page = await signedInPage(browser, seed.staff_username, seed.staff_password);
+    const card = await openCard(page, seed.stat_card_name);
+    await page.getByRole('switch', { name: 'Edit' }).click();
+    await card.getByRole('button', { name: `Edit ${seed.stat_card_name}`, exact: true }).click();
+    const editor = page.locator('aside .help-editor');
+
+    const hover = editor.getByLabel(`Hover text (${seed.stat_name})`, { exact: true });
+    await expect(hover).toHaveValue(seed.stat_hover_text);
+    await expect(hover).toBeDisabled();
+    // Greyed out is a colour the browser computed, not a class name.
+    const colours = await hover.evaluate((box) => {
+      const name = document.getElementById('help-card-description') as HTMLElement;
+      return { disabled: getComputedStyle(box).color, editable: getComputedStyle(name).color };
+    });
+    console.log(`hover text colour -> ${JSON.stringify(colours)}`);
+    expect(colours.disabled).not.toBe(colours.editable);
+    await expect(editor.getByText('Earlier versions')).toHaveCount(0);
+    await shot(testInfo, '09-statistic-hover-text.png', page);
+    await page.context().close();
+  });
+
+  test('markup typed into a box is drawn as the characters typed', async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const seed = readSeed();
+    const page = await signedInPage(browser, seed.staff_username, seed.staff_password);
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    const card = await openCard(page, seed.stat_card_name);
+    await page.getByRole('switch', { name: 'Edit' }).click();
+    await card.getByRole('button', { name: `Edit ${seed.stat_card_name}`, exact: true }).click();
+    const editor = page.locator('aside .help-editor');
+    await expect(editor.getByLabel('Name', { exact: true })).toHaveValue(seed.stat_card_name);
+
+    const markup = '<b>bold</b><img src=x onerror=alert(1)>';
+    await editor.getByLabel('Description', { exact: true }).fill(`Grip ${markup}`);
+    await editor.getByLabel('Words on the card', { exact: true }).fill(`might ${markup}`);
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await editor.getByRole('button', { name: 'Replace and save' }).click();
+    await expect(editor.getByText('Saved.')).toBeVisible();
+
+    // The card shows the characters, and the markup made no element and ran nothing.
+    await expect(card).toContainText(`Grip ${markup}`);
+    await expect(card.locator('.effect')).toContainText(`might ${markup}`);
+    await expect(card.locator('img')).toHaveCount(0);
+    await expect(card.locator('.effect b')).toHaveCount(0);
+    await card.locator('.effect').hover();
+    await expect(page.locator('img[src="x"]')).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+    console.log(`card text -> ${JSON.stringify(await card.innerText())}`);
+    await shot(testInfo, '10-markup-drawn-as-text.png', page);
+    await page.context().close();
+  });
+
+  test('the distinctions list, the builder preview and the admin page read the same words', async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const seed = readSeed();
+    const page = await signedInPage(browser, seed.staff_username, seed.staff_password);
+
+    // The distinctions list, as any signed-in page reads it.
+    const list = await page.request.get('/api/distinctions/distinctions/');
+    const rows = (await list.json()) as {
+      id: number;
+      name: string;
+      effects_summary: { text: string }[];
+    }[];
+    const listed = rows.find((row) => row.id === seed.card_id);
+    said('GET the distinctions list (the reworded card)', list.status(), listed);
+    expect(listed?.name).toBe(NEW_NAME);
+    expect(listed?.effects_summary.map((effect) => effect.text)).toEqual([`+1 ${NEW_WORDS}`]);
+
+    // The Distinction Builder's page for the card.
+    await page.goto(`/admin/_distinction_builder/${seed.card_id}/`);
+    await expect(page.locator('body')).toContainText(NEW_WORDS);
+    await expect(page.locator('body')).not.toContainText(seed.words_in_code);
+    await shot(testInfo, '11-distinction-builder.png', page);
+
+    // The modifier target's admin page has the box, and a save there is kept too.
+    await page.goto(`/admin/arxii/modifiertarget/${seed.target_id}/change/`);
+    const box = page.locator('#id_player_words');
+    await expect(box).toHaveValue(NEW_WORDS);
+    await expect(page.locator('label[for="id_player_words"]')).toHaveText(/Player words/);
+    await shot(testInfo, '12-admin-player-words-box.png', page);
+    await box.fill(ADMIN_WORDS);
+    await page.locator('input[name="_save"]').click();
+    await expect(page.locator('.messagelist')).toContainText('was changed successfully');
+    await shot(testInfo, '13-admin-saved.png', page);
+
+    const versions = await page.request.get(
+      `/api/mechanics/target-words/${seed.target_id}/versions/`
+    );
+    const kept = (await versions.json()) as { field: string; text: string; saved_by: string }[];
+    said("GET the effect's versions after the admin save", versions.status(), kept);
+    expect(kept.filter((row) => row.field === 'player_words').map((row) => row.text)).toEqual([
+      NEW_WORDS,
+    ]);
+
+    // And the card a player reads now carries the words typed on the admin page.
+    const card = await openCard(page, NEW_NAME);
+    await expect(card.locator('.effect')).toContainText(ADMIN_WORDS);
+    await shot(testInfo, '14-card-after-the-admin-save.png', page);
     await page.context().close();
   });
 });

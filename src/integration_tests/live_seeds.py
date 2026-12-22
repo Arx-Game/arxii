@@ -8421,9 +8421,18 @@ class CardWordsSeed:
     card_description: str
     words_in_code: str
     hover_text: str
+    #: A second card, whose one effect is on a statistic: the statistic owns the hover text.
+    stat_card_id: int
+    stat_card_name: str
+    stat_target_id: int
+    stat_name: str
+    stat_hover_text: str
 
 
 CARD_WORDS_CARD = "Positive Reinforcement"
+CARD_WORDS_STAT_CARD = "Iron Grip"
+CARD_WORDS_STAT = "Strength"
+CARD_WORDS_STAT_HOVER = "Raw physical power."
 CARD_WORDS_DESCRIPTION = "You learn fastest from what you enjoy."
 #: What the owner read on production's card on 2026-12-22, after the "+1".
 CARD_WORDS_IN_CODE = "development from a successful check about a like"
@@ -8434,9 +8443,11 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
     """A player and a staff account on Final Touches, and one personality card (#5654).
 
     The card is Positive Reinforcement, +1 on the lever the code calls
-    ``tagged_development`` / ``like``, offered in the personality grid. Every run puts the
-    card's name and description and the target's words and hover text back to this state
-    and forgets the earlier versions, so a second run of the spec starts the same way.
+    ``tagged_development`` / ``like``, offered in the personality grid. A second card, Iron
+    Grip, gives +1 Strength: its effect is on a statistic, which owns the hover text. Every
+    run puts both cards' names and descriptions and both targets' words and hover texts back
+    to this state and forgets the earlier versions, so a second run of the spec starts the
+    same way.
     """
     from world.character_creation.constants import (  # noqa: PLC0415
         OfferArrival,
@@ -8450,10 +8461,13 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
     )
     from world.distinctions.models import Distinction, DistinctionEffect  # noqa: PLC0415
     from world.mechanics.constants import (  # noqa: PLC0415
+        STAT_CATEGORY_NAME,
         TAGGED_DEVELOPMENT_CATEGORY_NAME,
         TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
     )
     from world.mechanics.models import ModifierCategory, ModifierTarget  # noqa: PLC0415
+    from world.traits.factories import StatTraitFactory  # noqa: PLC0415
+    from world.traits.models import Trait  # noqa: PLC0415
 
     _require_throwaway_database()
     player, player_password = _teaching_player_account(username)
@@ -8473,27 +8487,47 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
     target.save()
     target.text_versions.all().delete()
 
-    card = Distinction.objects.filter(slug="spec-positive-reinforcement").first()
-    if card is None:
-        card = DistinctionFactory(
-            name=CARD_WORDS_CARD,
-            slug="spec-positive-reinforcement",
-            category=DistinctionCategoryFactory(name="Personality", slug="personality"),
-            cost_per_rank=5,
-            max_rank=1,
-            description=CARD_WORDS_DESCRIPTION,
-        )
-    card.name = CARD_WORDS_CARD
-    card.description = CARD_WORDS_DESCRIPTION
-    card.save()
-    card.text_versions.all().delete()
-    DistinctionEffect.objects.get_or_create(
-        distinction=card, target=target, defaults={"value_per_rank": 1}
+    strength = Trait.objects.filter(name=CARD_WORDS_STAT).first() or StatTraitFactory(
+        name=CARD_WORDS_STAT
     )
-    DistinctionOffer.objects.get_or_create(
-        distinction=card,
-        chapter=OfferChapter.PERSONALITY,
-        defaults={"arrives_as": OfferArrival.CHOICE, "sort_order": 1},
+    strength.description = CARD_WORDS_STAT_HOVER
+    strength.save()
+    stat_category, _ = ModifierCategory.objects.get_or_create(name=STAT_CATEGORY_NAME)
+    stat_target, _ = ModifierTarget.objects.get_or_create(
+        name="strength", category=stat_category, defaults={"target_trait": strength}
+    )
+    stat_target.player_words = ""
+    stat_target.description = ""
+    stat_target.save()
+    stat_target.text_versions.all().delete()
+
+    category = DistinctionCategoryFactory(name="Personality", slug="personality")
+
+    def card_for(spec: tuple[str, str, str], on: ModifierTarget, value: int, order: int):
+        slug, name, text = spec
+        row = Distinction.objects.filter(slug=slug).first() or DistinctionFactory(
+            name=name, slug=slug, category=category, cost_per_rank=5, max_rank=1, description=text
+        )
+        row.name = name
+        row.description = text
+        row.save()
+        row.text_versions.all().delete()
+        DistinctionEffect.objects.get_or_create(
+            distinction=row, target=on, defaults={"value_per_rank": value}
+        )
+        DistinctionOffer.objects.get_or_create(
+            distinction=row,
+            chapter=OfferChapter.PERSONALITY,
+            defaults={"arrives_as": OfferArrival.CHOICE, "sort_order": order},
+        )
+        return row
+
+    card = card_for(
+        ("spec-positive-reinforcement", CARD_WORDS_CARD, CARD_WORDS_DESCRIPTION), target, 1, 1
+    )
+    # A statistic's value is stored in tenths, so 10 reads as +1.
+    stat_card = card_for(
+        ("spec-iron-grip", CARD_WORDS_STAT_CARD, "Nothing leaves your hand."), stat_target, 10, 2
     )
     return CardWordsSeed(
         player_username=player.username,
@@ -8506,4 +8540,9 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
         card_description=CARD_WORDS_DESCRIPTION,
         words_in_code=CARD_WORDS_IN_CODE,
         hover_text=CARD_WORDS_HOVER,
+        stat_card_id=stat_card.pk,
+        stat_card_name=CARD_WORDS_STAT_CARD,
+        stat_target_id=stat_target.pk,
+        stat_name=CARD_WORDS_STAT,
+        stat_hover_text=CARD_WORDS_STAT_HOVER,
     )
