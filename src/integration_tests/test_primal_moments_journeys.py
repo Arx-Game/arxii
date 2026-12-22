@@ -317,6 +317,12 @@ class PrimalMomentsScenario(JourneyCase):
         for character in (self.finder, self.watcher, self.second, self.guest):
             self.assertEqual(self.kindled(character), {}, character.key)
 
+    def assertNotReadBy(self, onlooker: ObjectDB, *names: str) -> None:  # noqa: N802
+        """No line sent to ``onlooker``, on the web or on telnet, holds one of ``names``."""
+        for name in names:
+            self.assertNotShownRow(onlooker, name)
+            self.assertNotIn(name, self.said(onlooker))
+
     # -- a fight ---------------------------------------------------------------
 
     def fight(self, **fields: object) -> CombatEncounter:
@@ -410,7 +416,7 @@ class RevelationKindles(PrimalMomentsScenario):
         InsightTableEntryFactory(
             target_kind=InsightTargetKind.SELF, prose="{caster} shares a vision with {target}!"
         )
-        self.watch(self.watcher)
+        self.watch(self.watcher, self.second)
         # The double stands in for the dice: who noticed the cast.
         audience = CastAudience(
             concealed=True,
@@ -431,6 +437,8 @@ class RevelationKindles(PrimalMomentsScenario):
 
         self.assertShownRow(self.watcher, "finding cracks")
         self.assertShownRow(self.watcher, "shares a vision with")
+        self.assertShownRow(self.second, "you cannot tell by whom")
+        self.assertNotReadBy(self.second, "Isolde")
         self.assertEqual(self.kindled(self.watcher), WEAKNESS_FOUND)
         self.assertEqual(self.kindled(self.second), {})
 
@@ -951,6 +959,7 @@ class SpectacleKindles(PrimalMomentsScenario):
             vague=[self.watcher.sheet_data.primary_persona],
             effect_only=[self.second.sheet_data.primary_persona],
         )
+        self.watch(self.finder, self.watcher, self.second)
 
         with patch(
             "world.magic.services.cast_observation.resolve_cast_audience",
@@ -961,6 +970,12 @@ class SpectacleKindles(PrimalMomentsScenario):
 
         self.assertKindled(DISPLAY, self.finder, self.watcher)
         self.assertKindled({}, self.second)
+        # The display's own line names the caster and the technique.
+        self.assertShownRow(self.finder, "is shaken by Isolde's Long Look")
+        self.assertShownRow(self.watcher, "you cannot tell by whom")
+        self.assertShownRow(self.second, "Wyrm")
+        for onlooker in (self.watcher, self.second):
+            self.assertNotReadBy(onlooker, "Isolde", "Long Look")
 
     def test_a_hidden_strike_that_botches_in_a_fight_kindles_those_who_noticed(self) -> None:
         """A fight's cast tells its own spectacle: its stored roll must not reach the room
@@ -1067,8 +1082,7 @@ class SpectacleKindles(PrimalMomentsScenario):
         self.assertShownRow(self.watcher, "you cannot tell by whom")
         self.assertShownRow(self.second, "Something takes hold of Corvin.")
         for onlooker in (self.watcher, self.second):
-            self.assertNotShownRow(onlooker, "Isolde")
-            self.assertNotIn("Isolde", self.said(onlooker))
+            self.assertNotReadBy(onlooker, "Isolde")
 
     def test_a_hidden_cast_that_botches_kindles_only_those_who_noticed(self) -> None:
         botch = CheckOutcomeFactory(name="<disaster>", success_level=-2)
