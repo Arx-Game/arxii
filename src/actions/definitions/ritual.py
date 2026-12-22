@@ -342,11 +342,9 @@ _HONORS_NEITHER_GIVEN_MSG = (
 _HONORS_DEED_TITLE_WITHOUT_EVENT_MSG = (
     "name=<text> only makes sense together with event=<event> (establishing)."
 )
-_HONORS_AMPLIFY_USAGE = (
-    "Usage: ritual Rite of Honors honoree=<name> deed=<deed> title=<text> body=<text>"
-)
+_HONORS_AMPLIFY_USAGE = "Usage: ritual {rite} honoree=<name> deed=<deed> title=<text> body=<text>"
 _HONORS_ESTABLISH_USAGE = (
-    "Usage: ritual Rite of Honors honoree=<name> event=<event> name=<text> title=<text> body=<text>"
+    "Usage: ritual {rite} honoree=<name> event=<event> name=<text> title=<text> body=<text>"
 )
 
 
@@ -395,7 +393,7 @@ class PerformNamedRitualAction(PerformRitualAction):
 
         ritual = kwargs["ritual"]
         if ritual.service_function_path == HONORS_SERVICE_PATH:
-            fields = self._honors_fields(kwargs)
+            fields = self._honors_fields(ritual, kwargs)
         else:
             fields = self._service_fields(ritual, kwargs)
         if isinstance(fields, ActionResult):
@@ -412,7 +410,7 @@ class PerformNamedRitualAction(PerformRitualAction):
     # -- the Rite of Honors ----------------------------------------------------------------
 
     @staticmethod
-    def _honors_fields(kwargs: dict[str, Any]) -> dict[str, Any] | ActionResult:
+    def _honors_fields(ritual: Any, kwargs: dict[str, Any]) -> dict[str, Any] | ActionResult:
         """The honors service's fields, refusing every mix of the rite's two forms.
 
         Exactly one of ``deed`` (amplify an existing deed) or ``event`` (establish a new deed)
@@ -433,7 +431,7 @@ class PerformNamedRitualAction(PerformRitualAction):
         body = (kwargs.get("body") or "").strip()
         honoree = kwargs.get("honoree")
         if honoree is None or not title or not body or (establishing and not deed_title):
-            return ActionResult(success=False, message=usage)
+            return ActionResult(success=False, message=usage.format(rite=ritual.name))
         fields: dict[str, Any] = {
             "honoree_persona": honoree,
             "journal_title": title,

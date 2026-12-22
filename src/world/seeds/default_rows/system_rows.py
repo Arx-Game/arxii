@@ -21,7 +21,8 @@ from world.companions.factories_combat import (
 from world.conditions.constants import DurationType
 from world.conditions.models import CapabilityType
 from world.covenants.models import CovenantLevelThreshold
-from world.magic.models import LevelPowerConfig
+from world.magic.constants import ParticipationRule, RitualExecutionKind
+from world.magic.models import LevelPowerConfig, Ritual
 from world.mechanics.constants import CHECK_CATEGORY_NAME, ChallengeType, ResolutionType
 from world.mechanics.models import (
     Application,
@@ -44,6 +45,7 @@ from world.seeds.default_rows.building import (
 from world.seeds.default_rows.condition_building import by_check, by_condition, condition
 from world.seeds.default_rows.named_rows import modifier_target
 from world.seeds.default_rows.specs import PLACEHOLDER, DefaultSpec, Relation, RowSpec
+from world.societies.honors import HONORS_SERVICE_PATH
 from world.societies.models import LegendLevelCalibration
 from world.standoffs.constants import TermsEffect
 from world.standoffs.models import StandoffApproach, StandoffConfig, StandoffTerms
@@ -61,6 +63,8 @@ COVENANT_LEVELS = {
     9: 3600,
     10: 4500,
 }
+#: The rite a player performs to honor a deed.
+RITE_OF_HONORS = f"{PLACEHOLDER} rite of honors"
 #: The highest level a class level can hold.
 _HIGHEST_LEVEL = 30
 
@@ -79,8 +83,30 @@ def _covenant_levels() -> list[DefaultSpec]:
 
 
 def _honored_deeds() -> list[DefaultSpec]:
-    """One row for every level, and one for level 0: a level with no row refuses the honor."""
-    specs: list[DefaultSpec] = []
+    """The rite, and one row for every level from 0: a level with no row refuses the honor.
+
+    The rite is found by the function it runs, as the code finds it, so one staff already
+    made under another name gets no twin.
+    """
+    specs: list[DefaultSpec] = [
+        RowSpec(
+            group="Honored deeds",
+            label=f"{RITE_OF_HONORS} (ritual)",
+            model=Ritual,
+            lookup={"service_function_path": HONORS_SERVICE_PATH},
+            fields={
+                "service_function_path": HONORS_SERVICE_PATH,
+                "name": RITE_OF_HONORS,
+                "description": PLACEHOLDER,
+                "narrative_prose": PLACEHOLDER,
+                "execution_kind": RitualExecutionKind.SERVICE,
+                "participation_rule": ParticipationRule.SINGLE_ACTOR,
+                "client_hosted": True,
+                "hedge_accessible": False,
+                "glimpse_eligible": False,
+            },
+        )
+    ]
     for level in range(_HIGHEST_LEVEL + 1):
         step = max(level, 1)
         added, title = 10 * step, 50 * (step + 1)

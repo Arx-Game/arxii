@@ -89,8 +89,9 @@ the cap in full.
 **`ensure_rite_of_honors_ritual()`**: idempotent `authored_or_sample` lookup/seed of the
 "Rite of Honors" `magic.Ritual` row — `SERVICE` execution kind dispatching to
 `HONORS_SERVICE_PATH`, single-actor, `hedge_accessible=False` (a Gifted rite by ruling: the
-Golden Hare cost doesn't change who may speak it). `RITE_OF_HONORS_NAME` is the natural-key
-constant both this seed and telnet's `ritual.py` lookup share.
+Golden Hare cost doesn't change who may speak it). Staff may name the rite as they like: play
+finds it through `honors.rite_of_honors()`, by `HONORS_SERVICE_PATH`, and never by
+`RITE_OF_HONORS_NAME`, which only the seed uses.
 
 ### `types.py`
 - **`ReputationTier`**: Enum mapping hidden reputation values to named tiers

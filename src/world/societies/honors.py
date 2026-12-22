@@ -56,6 +56,18 @@ if TYPE_CHECKING:
 #: ``_dispatch_service`` (``world/magic/services/ritual_dispatch.py``) resolves
 #: it via ``importlib.import_module`` + ``getattr``; the string IS the binding.
 HONORS_SERVICE_PATH = "world.societies.honors.honor_deed"
+#: What a player reads while staff have not made the rite, or the row for their level.
+HONORS_NOT_CONFIGURED = "The Rite of Honors is not configured for your level yet."
+
+
+def rite_of_honors() -> Ritual | None:
+    """The ritual that honors a deed, or None while staff have not made one.
+
+    Found by the function it runs, so staff may name it as they like (#5662).
+    """
+    from world.magic.models import Ritual  # noqa: PLC0415
+
+    return Ritual.objects.filter(service_function_path=HONORS_SERVICE_PATH).order_by("pk").first()
 
 
 class HonorRefused(Exception):

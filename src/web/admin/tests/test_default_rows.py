@@ -215,7 +215,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 540
+ROWS_MADE = 541
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -771,6 +771,7 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
             "consider-bias-direction-modifier-target",
             "covenant-level-thresholds",
             "legend-level-calibration",
+            "rite-of-honors",
             "level-power-config",
             "moon-control-loss-trigger",
             "npc-resist-checks",
