@@ -234,6 +234,34 @@ Effects use mutually exclusive FKs: `condition` (all stages) OR `stage` (stage-s
 | `ConditionResonanceEffect` | Resonance a condition (or one stage) pushes into its bearer's aura, or corruption it accrues, paid once after the condition has held for a number of rounds, and then the condition ends (#5347) | `resonance`, `action` (`ResonanceEffectAction`: `PUSH_AURA`, `ACCRUE_CORRUPTION`), `amount` (at least 1), `rounds_to_take_hold` (at least 1; it has no `scales_with_severity`); `_apply_resonance_effects` counts `ConditionInstance.rounds_held` at each round end, pays through `grant_resonance(source=CONDITION_EFFECT)` or `accrue_corruption` when the count reaches `rounds_to_take_hold`, then calls `remove_condition`; Break Free before that pays nothing; nothing is paid outside a round |
 | `ConditionDamageOverTime` | Periodic damage from a condition | `damage_type`, `base_damage` (a flat amount a tick turns into the damage level whose range holds it, #5424), `scales_with_severity`, `scales_with_stacks`, `tick_timing` (after combat, a settled ROUNDS row ticks these through the non-lethal clamp, see "Settled round effects") |
 
+#### What a stack does (#5647) [BUILT & WIRED]
+
+The condition's `stack_behavior` says what its stacks do. With `INTENSITY` or `BOTH`, every
+effect row above counts once for each stack: three stacks of a -5 penalty are -15. With
+`DURATION` a stack only adds rounds, and each row counts once however many stacks there are.
+`ConditionTemplate.effect_stacks_at(stacks)` is the one place that decides it, and
+`ConditionInstance.effect_stacks` is the same answer for a live instance.
+
+- **Who reads it:** `scaled_check_modifier`, `scaled_resistance_value`,
+  `scaled_capability_effect_tenths`, `scaled_condition_effect_value` and
+  `scaled_damage_dealt_percent`. The conditions panel (`conditions/views.py`) calls the same
+  functions as the rolls, so it shows the number a roll uses.
+- **Sized buffs:** the value-table number and the caster's vow step both count once for each
+  stack.
+- **Severity and stages:** each stack multiplies the number that severity or the stage already
+  gave. An application keeps the higher severity and never adds to it, so a stack is not
+  counted twice. A declared feeling is the exception: each level raises its severity and its
+  stacks together (`magic.md`, "A declared mood kindles"), so a row on a feeling's condition should
+  not also tick `scales_with_severity`.
+- **Damage each round** has its own `scales_with_stacks` box on the row and does not read
+  `stack_behavior`.
+- **The maximum:** a first application gives the stacks the technique names
+  (`TechniqueAppliedCondition.stack_count`), and every application stops at `max_stacks`.
+- **Botch immunity** (`get_condition_modifier_total(..., unscaled=True)`) ignores stacks,
+  because it is either on or off.
+- **Prices:** `de_valuation.modifier_effect_shift` and `dot_per_round` price the stacks one
+  application gives, up to `max_stacks`.
+
 #### DoT tick timing (`DamageTickTiming`) — #1762
 
 `tick_timing` decides *when in a round* a `ConditionDamageOverTime` fires. **`END_OF_ROUND`

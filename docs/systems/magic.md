@@ -1910,7 +1910,7 @@ row/technique-independent formula core in `de_valuation.py`, #3390, ADR-0239; se
 (a `ModifierTarget` whose `target_trait.trait_type` is `LANGUAGE`) is not that, so it is excluded
 rather than mispriced:
 
-- `de_valuation.modifier_effect_shift(condition, *, severity)` excludes any effect whose
+- `de_valuation.modifier_effect_shift(condition, *, severity, stack_count=1)` excludes any effect whose
   `modifier_target.target_trait.trait_type == TraitType.LANGUAGE`, alongside the pre-existing
   team-damage-percent-lane exclusion.
 - `de_valuation.has_language_modifier_effects(condition, *, language_condition_ids=None)`
@@ -3401,7 +3401,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     carried)`. A level that does not land (prevented, resisted, or not raising the severity) ends the
     run, and only the levels that landed are charged and recorded. `apply_condition` caps the stack
     count and not the severity, which is why `declare_mood` checks the cap itself. The cap is not a new
-    field.
+    field. Each effect row on the condition counts once for each level through its stacks (#5647), so a
+    row that also ticks `scales_with_severity` counts the depth twice.
   - **The cost is one fatigue charge for each level that landed.** `apply_fatigue(sheet,
     mood.fatigue_category, KindlingConfig.mood_fatigue_cost, EffortLevel.MEDIUM)` (medium is the level
     whose multiplier is 1), so any reduction the fatigue pool already gives her applies, and the total is
