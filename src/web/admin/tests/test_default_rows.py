@@ -986,6 +986,27 @@ class TheClearMoments(BeforeAnyPress):
                 self.assertEqual((row.reason_text, row.is_active), ("", True))
                 row.full_clean()
 
+    def test_staff_read_which_moments_are_off_and_a_change_of_theirs_stands(self) -> None:
+        def probe() -> rc.ProbeResult:
+            (dependency,) = [d for d in rc._declarations() if d.key == "primal-moment-rows"]
+            return dependency.probe.resolve(None)
+
+        labels = {Situation(situation).label for situation in MOMENT_ROWS}
+        self.assertEqual(set(probe().missing), labels)
+
+        self.press()
+        self.assertTrue(probe().present)
+        row = moment_rows().get(situation=Situation.CLUE_FOUND)
+        row.is_active = False
+        row.strength = 3
+        row.save()
+        self.press()
+
+        row.refresh_from_db()
+        self.assertEqual((row.is_active, row.strength), (False, 3))
+        self.assertEqual(probe().missing, (Situation.CLUE_FOUND.label,))
+        self.assertContains(self.client.get(reverse(PANEL)), "No active kindling situation for:")
+
     def test_a_moment_staff_moved_and_switched_off_is_left_and_gets_no_second_row(self) -> None:
         theirs = KindlingSituationFactory(
             resonance=Resonance.objects.get(name="Fera"),

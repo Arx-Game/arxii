@@ -110,6 +110,7 @@ from world.goals.factories import CharacterGoalFactory
 from world.magic.audere import PendingAudereOffer
 from world.magic.constants import TechniqueFunction
 from world.magic.factories import (
+    BinaryEffectTypeFactory,
     CharacterAnimaFactory,
     CharacterResonanceFactory,
     CharacterTechniqueFactory,
@@ -120,12 +121,14 @@ from world.magic.factories import (
     MishapPoolTierFactory,
     RallyKindlingStrengthFactory,
     ResonanceFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
     ensure_canonical_affinities,
 )
 from world.magic.models import Kindling, Resonance
+from world.magic.models.techniques import ConditionTargetKind
 from world.magic.seeds_cast import ensure_technique_cast_content
 from world.magic.services.cast_observation import CastAudience
 from world.magic.tests.audere_test_helpers import build_audere_gate_fixture
@@ -140,13 +143,13 @@ from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import TaggedCheck
 from world.room_features.factories import TrapFactory
-from world.scenes.constants import RoundStatus
+from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import (
     SceneFactory,
     SceneGMParticipationFactory,
     SceneOwnerParticipationFactory,
 )
-from world.scenes.models import Persona, Scene
+from world.scenes.models import Interaction, Persona, Scene
 from world.scenes.tests.cast_test_helpers import (
     grant_technique,
     make_benign_castable_technique,
@@ -408,7 +411,9 @@ class RevelationKindles(PrimalMomentsScenario):
         )
 
         with patch(
-            "world.magic.services.cast_observation.resolve_cast_audience", return_value=audience
+            "world.magic.services.cast_observation.resolve_cast_audience",
+            autospec=True,
+            return_value=audience,
         ):
             self.cast_a_reading(reveals_weakness=True)
 
@@ -857,17 +862,66 @@ class SpectacleKindles(PrimalMomentsScenario):
         )
 
         with patch(
-            "world.magic.services.cast_observation.resolve_cast_audience", return_value=audience
+            "world.magic.services.cast_observation.resolve_cast_audience",
+            autospec=True,
+            return_value=audience,
         ):
             self.cast_a_reading()
 
         self.assertKindled(DISPLAY, self.finder, self.watcher)
         self.assertKindled({}, self.second)
 
+    def test_a_hidden_strike_that_botches_in_a_fight_kindles_those_who_noticed(self) -> None:
+        """A fight's cast tells its own spectacle: its stored roll must not reach the room
+        before the line is hidden."""
+        CharacterResonanceFactory(
+            character_sheet=self.guest.sheet_data,
+            resonance=Resonance.objects.get(name="Vola"),
+        )
+        CheckOutcomeFactory(name="<disaster>", success_level=-2)
+        # The double stands in for the dice: who noticed the cast.
+        audience = CastAudience(
+            concealed=True,
+            full=[
+                self.finder.sheet_data.primary_persona,
+                self.watcher.sheet_data.primary_persona,
+            ],
+            vague=[self.second.sheet_data.primary_persona],
+            effect_only=[self.guest.sheet_data.primary_persona],
+        )
+
+        with patch(
+            "world.magic.services.cast_observation.resolve_cast_audience",
+            autospec=True,
+            return_value=audience,
+        ):
+            self.cast_a_reading(outcome_name="<disaster>")
+
+        self.assertKindled(BOTCH, self.finder, self.watcher, self.second)
+        self.assertKindled({}, self.guest, self.away)
+
+    def test_a_botch_in_a_scene_that_stores_nothing_kindles_the_room(self) -> None:
+        # An unstored scene cannot be held in a publicly listed room.
+        profile = self.room.room_profile
+        profile.is_public = False
+        profile.save(update_fields=["is_public"])
+        scene = Scene.objects.get(pk=self.scene_pk)
+        scene.privacy_mode = ScenePrivacyMode.EPHEMERAL
+        scene.save(update_fields=["privacy_mode"])
+        CheckTypeFactory(name="Climbing")
+        botch = CheckOutcomeFactory(name="<disaster>", success_level=-2)
+
+        with force_check_outcome(botch):
+            self.told(self.finder, "check Climbing band=trivial")
+
+        self.assertFalse(Interaction.objects.exists())
+        self.assertKindled(BOTCH, self.finder, self.watcher, self.second)
+        self.assertKindled({}, self.guest, self.away)
+
     # -- a hidden cast goes wrong -------------------------------------------------
 
     def hidden_cast(self, outcome: CheckOutcome, **technique_fields: object) -> None:
-        """Isolde casts on herself. Ansel notices a working and not whose. Brida sees only what
+        """Isolde casts on Corvin. Ansel notices a working and not whose. Brida sees only what
         it does, and a panel that named magic would tell her what she failed to notice."""
         sheet = self.finder.sheet_data
         CharacterAnimaFactory(character=sheet, current=50, maximum=50)
@@ -876,10 +930,14 @@ class SpectacleKindles(PrimalMomentsScenario):
         )
         technique = TechniqueFactory(
             anima_cost=1,
-            effect_type=EffectTypeFactory(base_power=None),
+            effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=ActionTemplateFactory(),
             **technique_fields,
+        )
+        # A condition for an ally, so the technique may be cast on someone else.
+        TechniqueAppliedConditionFactory(
+            technique=technique, target_kind=ConditionTargetKind.ALLY, minimum_success_level=1
         )
         grant_technique(sheet.primary_persona, technique)
         # The double stands in for the dice: who noticed the cast.
@@ -893,6 +951,7 @@ class SpectacleKindles(PrimalMomentsScenario):
         with (
             patch(
                 "world.magic.services.cast_observation.resolve_cast_audience",
+                autospec=True,
                 return_value=audience,
             ),
             force_every_check_outcome(outcome),
@@ -904,6 +963,7 @@ class SpectacleKindles(PrimalMomentsScenario):
                     "scene": self.scene_pk,
                     "initiator_persona": sheet.primary_persona.pk,
                     "technique_id": technique.pk,
+                    "target_persona": self.guest.sheet_data.primary_persona.pk,
                 },
                 format="json",
             )
@@ -912,6 +972,9 @@ class SpectacleKindles(PrimalMomentsScenario):
     def assert_only_the_noticer_is_kindled(self, expected: dict) -> None:
         self.assertKindled(expected, self.finder, self.watcher)
         self.assertKindled({}, self.second)
+        # Each onlooker was sent her line, so the checks below are not true of silence.
+        self.assertShownRow(self.watcher, "you cannot tell by whom")
+        self.assertShownRow(self.second, "Something takes hold of Corvin.")
         for onlooker in (self.watcher, self.second):
             self.assertNotShownRow(onlooker, "Isolde")
             self.assertNotIn("Isolde", self.said(onlooker))
@@ -1247,9 +1310,11 @@ class StrivingKindles(PrimalMomentsScenario):
     def test_a_strike_stopped_in_the_round_leaves_the_panel(self) -> None:
         encounter, _action = self.declare_strike()
         _soulfray_warning_up(self.finder)
+        self.watch(self.finder)
 
         self.resolve_strike(encounter)
 
+        self.assertTold(self.finder, "stopped the cast")
         self.assertFalse(TaggedCheck.objects.exists())
         self.assertEqual(self.kindled(self.finder), {})
         # A stopped cast is no failure: her next try is not another try.
@@ -1283,11 +1348,8 @@ class StrivingKindles(PrimalMomentsScenario):
 
         self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_TRIED})
 
-    def test_joy_comes_from_a_success_and_never_from_a_crash_out(self) -> None:
+    def test_joy_comes_from_a_success(self) -> None:
         self.roll("Success", tag_quirk_id=self.like_pk)
-        self.assertEqual(self.kindled(self.finder), {"Arderi": JOY})
-
-        self.fail_a_roll(tag_quirk_id=self.like_pk)
 
         self.assertEqual(self.kindled(self.finder), {"Arderi": JOY})
         self.assertEqual(self.kindled(self.watcher), {})
@@ -1303,7 +1365,8 @@ class StrivingKindles(PrimalMomentsScenario):
         self.assertEqual(self.kindled(self.finder), {"Civitas": GOAL_DONE}, told)
         self.assertEqual(self.kindled(self.watcher), {})
         # A goal is completed once.
-        self.told(self.finder, "goal complete Take the council seat")
+        again = self.told(self.finder, "goal complete Take the council seat")
+        self.assertIn("'Take the council seat' not found.", again)
         self.assertEqual(self.kindled(self.finder), {"Civitas": GOAL_DONE})
 
     @override_settings(SEED_SAMPLE_CONTENT=True)

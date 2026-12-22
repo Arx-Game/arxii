@@ -583,6 +583,7 @@ class HiddenDisplayDeliveryTests(TestCase):
             patch("world.combat.spectacle.get_character_path_level", return_value=6),
             patch(
                 "world.magic.services.cast_observation.resolve_cast_audience",
+                autospec=True,
                 return_value=audience,
             ) as noticing,
             self.captureOnCommitCallbacks(execute=True),
