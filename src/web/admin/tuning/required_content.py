@@ -5653,7 +5653,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="resonance-colours",
             label="Resonances have a colour picked",
             tier=DependencyTier.TUNING,
-            consumer="frontend/src/magic/components/AuraSwirl.tsx, the Gift stage's strength step",
+            consumer="frontend/src/magic/components/AuraSwirl.tsx: creation, the sheet and a look",
             consequence=(
                 "A resonance still on the default grey is drawn grey in the aura swirl "
                 "and on its creation card, so it cannot be told from another grey one."

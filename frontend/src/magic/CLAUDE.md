@@ -55,33 +55,33 @@ as the puppet.
 **Note:** `previewPull` is NOT a hook — it's a plain `api.previewPull(body)` async function.
 Pull previews are user-driven and ephemeral; components should debounce calls manually.
 
-### `aura.ts`, `auraQueries.ts`, `components/AuraHalo.tsx` (#5123)
+### `aura.ts` and `auraQueries.ts` (#5123)
 
-The aura in words and as a halo. `aura.ts` is the one place an aura's figures become language
+`aura.ts` is the one place an aura's figures become language
 (never a number to a player): `shareInWords(share, total)` (the backend `share_in_words`
 thresholds in `world/magic/services/drift.py`, so every surface reads alike), `auraSentence(shares)`
-("Mostly primal, a third abyssal."), `affinitySlug` and `haloGradient(segments)` (the
-conic gradient over the `--aura-*` tokens in `character_sheets/sheet.css`). `auraQueries.ts` holds
+("Mostly primal, a third abyssal.") and `affinitySlug`. `auraQueries.ts` holds
 `useCharacterAuras(characterId | null, enabled)` (GET `/api/magic/character-auras/[?character=]`,
-the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line`). The aura carries no Mire
-(#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the Soul Tether panel.
-The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a reflection.
-They live apart from `api.ts` and `queries.ts`, so a test that mocks `@/magic/queries` wholesale
-must also mock `@/magic/auraQueries`. `AuraHalo` replaces the old `AuraStrip`: props `shares`,
-optional `settled` (a dashed ring of who they are), `unsettled` and `unsettledLine` (restless halo,
-the Unsettled status and the ruled line in place of the split sentence), `size 'full' | 'mini'`,
-`sentence` and `children`; it imports `sheet.css` itself so the creation page gets the colours,
-and renders nothing without shares.
+the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line` and the live `picture`). It
+reads again whenever the sheet opens and every 30 seconds after, as "Your resonances" does, so the two
+agree. They live apart from `api.ts` and `queries.ts`, so a test that mocks `@/magic/queries` wholesale
+must also mock `@/magic/auraQueries`.
 
-### `components/AffinityExplanation.tsx` (#5293)
+### The picture of an aura (#5231, #5642, ADR-5642)
 
-Wraps the sheet's `AuraHalo` (`SpellbookTab`) in a hover card that names each affinity the
-aura holds, with the description staff wrote on the Affinity row (`useAffinities` from
-`@/character-creation/queries`, `GET /api/magic/affinities/`). The trigger is an unstyled
-button around the halo, named by the halo's own words, so it opens on hover or keyboard
-focus. An affinity with a blank description is left out; with none left the halo is drawn
-bare, with no trigger. A test that mocks `@/character-creation/queries` wholesale and
-renders `SpellbookTab` must give it `useAffinities`.
+- **One drawing.** `auraSwirl.ts` is pure (`auraPaints`, `drawAura`, `colorAt`) and `AuraSwirl` is its only
+  caller. Creation, a look and the sheet all mount it; a new place that shows an aura mounts it too.
+- **A colour is always named.** Mount `AuraPicture`, which names the colour under the pointer, with
+  `AuraColorList` or another list of names beside it. Only creation's strength step mounts `AuraSwirl` bare,
+  because its cards are the names.
+- **What the server does not send stays unknown.** The sheet payload's `picture` is always calm. The live one
+  comes from `useCharacterAuras` and is null for anyone but the character's own player, so never work out a
+  strength or a Soulfray stage on the client.
+- `SheetAura` is the sheet's: the picture, the sentence, the "Unsettled" status and the Soulfray line. It adds
+  the affinity descriptions to the card (`useAffinities`), so a test that mocks
+  `@/character-creation/queries` wholesale and renders `SpellbookTab` must give it `useAffinities`.
+- jsdom has no canvas, so the shared test setup answers `getContext` with null and nothing is drawn. A test
+  that reads pixels stubs its own context (`AuraPicture.test.tsx`).
 
 ### `components/CastResonancePicker.tsx` (#5231)
 

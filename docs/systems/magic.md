@@ -6621,8 +6621,9 @@ readiness (`settling_rite_reading`, `services/settling_preview.py`), `POST /api/
 atone and decline paths (their actions, endpoints and verbs, the scene-page gate and the scene-end
 lapse of the chance) are removed. React: the sheet's aura card (`AuraReflections`) lists the waiting reflections, the
 deeds not yet reflected on and the open chance, with "Settle your aura" only while a reflection waits;
-`SettleAuraDialog` is the rite; the feed's reflection toast offers the same button; `AuraHalo` shows the
-aura in words with the settled line (its Mire band went in #5177). See `frontend/src/magic/CLAUDE.md`.
+`SettleAuraDialog` is the rite; the feed's reflection toast offers the same button; `SheetAura` shows the
+aura as a picture and in words, with the settled line (#5642, "The picture of an aura" below). See
+`frontend/src/magic/CLAUDE.md`.
 
 **Authoring and tuning.** Staff author `DriftCorrectionConfig` (including `disown_deed_percent`), one
 `DriftCorrectionOutcomeShare` per outcome tier, the rite's `RitualComponentRequirement` rows and
@@ -7507,6 +7508,35 @@ content lives in the lore repo, never as arxii seed data:**
 
 ## Key Methods and Properties
 
+### The picture of an aura (#5642, ADR-5642) [BUILT & WIRED]
+
+`aura_picture(sheet, *, live)` (`world/magic/services/aura_picture.py`) works out what an aura looks
+like, and nothing else does. It returns an `AuraPicture` (`types/aura_picture.py`) or None for a
+character with no resonance to draw:
+
+- `colors`, the largest first: each resonance's `name`, `affinity_name`, `color_hex` and `percent`. An
+  affinity's share is split among its resonances by `lifetime_earned`, evenly when none has earned
+  anything. A resonance that covers nothing is left out unless it is kindled.
+- With `live=True`: each colour's kindled `strength` (the tier's rank) and `strength_name`, `strengths`
+  (the highest rank there is), and `soulfray_stage` out of `soulfray_stages` with `soulfray_name`. With
+  `live=False` these are 0 and blank.
+
+**Who gets which.** Live: a look whose roll read the aura (`_aura_reading`,
+`world/forms/services/study.py`), and the character's own player through
+`GET /api/magic/character-auras/`, whose `picture` is null for anyone else, staff included. Calm: the
+sheet payload (`magic.aura.picture`), the same for every reader, and the waiting sheet of a character in
+creation (`picture_from` with the draft's shares and seeds). A mask hides none of it; an aura veil and a
+failed roll hide all of it. The reason a player wrote for a feeling is in none of them.
+
+**Words.** Telnet `look` prints one line for each colour ("Fury (Primal) - Blazing") and "Soulfray:
+Sundering 4/5." (`picture_lines`). `resonance kindled` uses the same line (`resonance_line`).
+
+**Reads.** Shares, resonances and Soulfray come from the character's handlers and cached relations.
+What is kindled comes from `kindled_resonances_now`, which still queries on every call.
+
+**Drawing.** `frontend/src/magic/auraSwirl.ts` draws it and `AuraPicture.tsx` names the colour under the
+pointer; see `frontend/src/magic/CLAUDE.md`.
+
 ### CharacterAura
 
 ```python
@@ -7921,7 +7951,7 @@ client flow writes them directly.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/character-auras/` | GET (POST/PATCH/DELETE staff only) | Character aura data: each share's `percent` and `settled_percent`, and the unsettled reading (`unsettled`, `unsettled_line`, `unsettled_affinity_name`; #5123) |
+| `/character-auras/` | GET (POST/PATCH/DELETE staff only) | Character aura data: each share's `percent` and `settled_percent`, the unsettled reading (`unsettled`, `unsettled_line`, `unsettled_affinity_name`; #5123), and for the character's own player the live `picture` (#5642, null for anyone else) |
 | `/character-auras/{id}/set-glimpse-tags/`, `set-glimpse-prose/`, `link-glimpse-distinction/`, `unlink-glimpse-distinction/` | POST | The player's own Glimpse edits (the web client's aura writers) |
 | `/character-resonances/` | GET (POST/PATCH/DELETE staff only) | Character resonances (balance + lifetime_earned per Spec A §2.2; players change them through service functions, not REST mutations) |
 | `/character-gifts/` | GET (POST/PATCH/DELETE staff only) | Character's acquired gifts. Players gain gifts through `grant_gift_to_character`; a staff DELETE also takes the gift's natural weapon (#4898) |
