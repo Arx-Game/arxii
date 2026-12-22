@@ -71,7 +71,6 @@ from world.conditions.models import ConditionDamageDealtModifier
 from world.conditions.services import (
     advance_condition_severity,
     apply_condition,
-    resolved_damage_type,
     set_stage_from_severity,
 )
 from world.covenants.factories import CovenantRoleFactory
@@ -86,6 +85,7 @@ from world.magic.factories import (
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.vitals.models import CharacterVitals
+from world.vitals.services import get_vitals_consequence_config
 
 BRENNA_THREAT = 20
 TAUNT_AGGRO = 50
@@ -280,10 +280,14 @@ class ConditionsThatReachTheFight(JourneyCase):
     @tag("regression")
     def test_each_stack_of_a_sapped_arm_takes_more_off_the_brutes_blow(self) -> None:
         """Regression for #5647. Three stacks took no more off the blow than one did."""
+        # The brute's swing names no damage type, so it counts as Physical.
+        config = get_vitals_consequence_config()
+        config.physical_damage_type = DamageTypeFactory(name="Physical")
+        config.save(update_fields=["physical_damage_type"])
         sapped = ConditionTemplateFactory(name="Sapped Arm", max_stacks=3)
         ConditionDamageDealtModifier.objects.create(
             condition=sapped,
-            damage_type=resolved_damage_type(self.swing.damage_type),
+            damage_type=config.physical_damage_type,
             modifier_percent=SAPPED_PERCENT,
         )
         blow = self._blow(self.brenna)
