@@ -13,9 +13,9 @@ import { test, expect, type Browser, type Page, type TestInfo } from '@playwrigh
  *
  * Expected, from the approved spec on the issue and never from the code's output:
  *   1. with no teacher, Wren's Magic tab offers "Create anima ritual";
- *   2. staff press the default rows button, and it makes one teacher with one offer under
- *      PLACEHOLDER names and places no NPC, so Wren still has her button;
- *   3. staff rename the rows, press again, and get no second teacher;
+ *   2. staff tick the teacher's group on the default rows page, and it makes one teacher with
+ *      one offer under PLACEHOLDER names and places no NPC, so Wren still has her button;
+ *   3. staff rename the rows, press every other group, and get no second teacher;
  *   4. staff place the NPC in the Practice Hall, and Wren's Magic tab then reads "Ritual Teacher
  *      teaches this in The Practice Hall." with no button;
  *   5. a create sent from the Lantern Hall is refused and makes nothing;
@@ -28,6 +28,7 @@ const VIEWPORT = { width: 1440, height: 1000 };
 const WREN = 'Wren Lanternkeeper';
 const HALL = 'The Practice Hall';
 const TEACHER = 'Ritual Teacher';
+const TEACHER_GROUP = 'Anima ritual teacher';
 const OFFER = 'Learn your anima ritual';
 const SIDE_EFFECT = 'A mark that fades by morning';
 const DESCRIPTION = 'Wren keeps a candle lit through the night and speaks her losses to it.';
@@ -81,13 +82,17 @@ async function renameInAdmin(page: Page, model: string, field: string, from: str
   await expect(page.locator('.messagelist .success')).toBeVisible();
 }
 
-async function pressDefaultRows(page: Page) {
+/** Tick these groups on the default rows page, or every group that is ready, and press once. */
+async function pressDefaultRows(page: Page, ...groups: string[]) {
   await page.goto('/admin/_default_rows/');
-  const press = page.locator('.submit-row input[type="submit"]');
-  if ((await press.count()) > 0) {
-    await press.click();
-    await page.waitForLoadState();
+  const ready = page.locator('input[name=group]:not([disabled])');
+  for (const box of await ready.all()) {
+    if (groups.length === 0 || groups.includes((await box.getAttribute('value')) ?? '')) {
+      await box.check();
+    }
   }
+  await page.locator('.submit-row input[type="submit"]').click();
+  await expect(page.locator('.messagelist')).toBeVisible();
 }
 
 /** The Required content page's row about the lesson, listed only while something is missing. */
@@ -119,12 +124,11 @@ test('staff place the teacher and Wren learns her anima ritual from them', async
   await shot(testInfo, '1-no-teacher-the-sheet-has-the-button.png', wren);
 
   // 2. One press makes the teacher's rows and places nobody.
-  await staff.goto('/admin/_default_rows/');
-  await expect(staff.getByText('NPC role with its offer, outcome pool and outcomes')).toBeVisible();
-  await pressDefaultRows(staff);
-  await expect(staff.getByText('NPC role with its offer, outcome pool and outcomes')).toHaveCount(
-    0
-  );
+  const teacherGroup = staff.locator(`input[name=group][value="${TEACHER_GROUP}"]`);
+  await pressDefaultRows(staff, 'Check outcomes');
+  await expect(teacherGroup).toBeEnabled();
+  await pressDefaultRows(staff, TEACHER_GROUP);
+  await expect(teacherGroup).toHaveCount(0);
   await shot(testInfo, '2-default-rows-pressed.png', staff);
   expect(await lessonOffers(staff)).toBe(1);
   await shot(testInfo, '2b-the-placeholder-offer.png', staff);

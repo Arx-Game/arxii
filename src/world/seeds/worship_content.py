@@ -18,6 +18,7 @@ from world.worship.constants import (
     GODS_FAVORITE_PRINCE,
     GODS_FAVORITE_PRINCESS,
     ConsecrationScope,
+    FavorAwardKind,
 )
 
 RITES_SKILL_NAME = "Rites"
@@ -335,6 +336,19 @@ _INTERVENTION_WAIT_HOURS = {
     "Critical Failure": 168,
 }
 
+#: What each result of each kind of favor roll pays or costs. The default rows button writes
+#: the same values (#5640).
+FAVOR_AWARD_DEFAULTS = {
+    FavorAwardKind.INVOCATION: _INVOCATION_BONUSES,
+    FavorAwardKind.CLOSING: _CLOSING_AWARDS,
+    FavorAwardKind.SACRIFICE: _SACRIFICE_AWARDS,
+    FavorAwardKind.OFFICIANT: _OFFICIANT_AWARDS,
+    FavorAwardKind.CHOSEN_ANIMA: _CHOSEN_ANIMA_AWARDS,
+    FavorAwardKind.INTERVENTION_SPEND: _INTERVENTION_SPEND,
+    FavorAwardKind.INTERVENTION_DEBT: _INTERVENTION_DEBT,
+    FavorAwardKind.INTERVENTION_WAIT_HOURS: _INTERVENTION_WAIT_HOURS,
+}
+
 
 def ensure_favor_terms(check_type) -> None:
     """Seed the favor terms every character shares (#4333) and every being's targets.
@@ -348,7 +362,6 @@ def ensure_favor_terms(check_type) -> None:
     """
     from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
     from world.traits.models import CheckOutcome  # noqa: PLC0415
-    from world.worship.constants import FavorAwardKind  # noqa: PLC0415
     from world.worship.favor_services import ensure_being_modifier_targets  # noqa: PLC0415
     from world.worship.invocation_services import get_devotion_config  # noqa: PLC0415
     from world.worship.models import FavorOutcomeAward, WorshippedBeing  # noqa: PLC0415
@@ -358,16 +371,7 @@ def ensure_favor_terms(check_type) -> None:
         config.invocation_check_type = check_type
         config.save(update_fields=["invocation_check_type"])
     seed_check_resolution_tables()
-    for kind, amounts in (
-        (FavorAwardKind.INVOCATION, _INVOCATION_BONUSES),
-        (FavorAwardKind.CLOSING, _CLOSING_AWARDS),
-        (FavorAwardKind.SACRIFICE, _SACRIFICE_AWARDS),
-        (FavorAwardKind.OFFICIANT, _OFFICIANT_AWARDS),
-        (FavorAwardKind.CHOSEN_ANIMA, _CHOSEN_ANIMA_AWARDS),
-        (FavorAwardKind.INTERVENTION_SPEND, _INTERVENTION_SPEND),
-        (FavorAwardKind.INTERVENTION_DEBT, _INTERVENTION_DEBT),
-        (FavorAwardKind.INTERVENTION_WAIT_HOURS, _INTERVENTION_WAIT_HOURS),
-    ):
+    for kind, amounts in FAVOR_AWARD_DEFAULTS.items():
         for outcome_name, amount in amounts.items():
             outcome = CheckOutcome.objects.filter(name=outcome_name).first()
             if outcome is None:

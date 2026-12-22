@@ -1,1 +1,1 @@
-0220_anima_ritual_offer_details
+0221_anima_ritual_offer_details

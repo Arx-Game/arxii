@@ -19,6 +19,7 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
+from actions.models import ActionTemplate
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect, ConditionTemplate
 from world.magic.admin import wire_technique_cast_templates
@@ -28,6 +29,7 @@ from world.magic.models.techniques import (
     TechniqueAppliedCondition,
     TechniqueDamageProfile,
 )
+from world.magic.seeds_cast import TECHNIQUE_CAST_TEMPLATE_NAME, get_standalone_cast_template
 
 
 def _inline_models(model) -> set[type]:
@@ -147,6 +149,30 @@ class TechniqueCastTemplateActionTests(TestCase):
         technique.refresh_from_db()
         self.assertEqual(technique.action_template.name, "Technique Cast")
         invalidate.assert_called_once()
+
+
+class NewTechniqueStartsCastableTests(TestCase):
+    """#5640: "A new technique starts with the Technique Cast action template chosen on the
+    admin add form. Existing techniques are not changed"."""
+
+    def test_the_add_form_chooses_the_cast_template_once_it_exists(self):
+        warden = AccountDB.objects.create_superuser("cast_warden", "c@example.com", "pw")
+        self.client.force_login(warden)
+        waiting = TechniqueFactory(action_template=None)
+        page = reverse("admin:arxii_technique_add")
+
+        bare = self.client.get(page)
+        self.assertIsNone(bare.context["adminform"].form["action_template"].value())
+        self.assertFalse(ActionTemplate.objects.filter(name=TECHNIQUE_CAST_TEMPLATE_NAME))
+
+        template = get_standalone_cast_template()
+        page_now = self.client.get(page)
+
+        self.assertContains(
+            page_now, f'<option value="{template.pk}" selected>{template}</option>', html=True
+        )
+        saved = self.client.get(reverse("admin:arxii_technique_change", args=[waiting.pk]))
+        self.assertIsNone(saved.context["adminform"].form["action_template"].value())
 
 
 class SubstancePropertyIsCarriedTests(TestCase):

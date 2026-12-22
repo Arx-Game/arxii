@@ -2221,47 +2221,57 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
   links to the page.
 - **Tests** - `tests/test_lever_rows.py`.
 
-## Default rows page (#5607, #5609)
+## Default rows page (#5607, #5609, #5640)
 
-**Purpose:** staff no longer type the rows the code finds by name, key or tier (check outcomes,
-opponent tier templates, capability types, modifier tapers, award tables, kindling situations,
-risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`), and no longer do the
-by-name wiring the authoring guide asks for: the feelings and their conditions, the three magic
-skills, substances and their gifts, resonance feelings, Abyssal kindling, Path arenas and stats,
-Fury tiers, the Fury config row (made naming Berserk when absent, only filled when it exists),
-the Berserk and Dismay conditions, three damage types, six mission themes, and the NPC role that
-teaches the first anima ritual with its offer, outcome pool and outcomes (#5603).
+**Purpose:** staff write lore, names and descriptions and adjust numbers. They no longer type the
+rows the code finds by a name, a key or a tier, the settings the authoring guide gives in full, or
+the values a new row was left with by the code that made it. The list is the package
+`world.seeds.default_rows`; `docs/systems/INDEX.md` says what each of its files holds.
 
 - **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
   (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,
-  which links `forms.css` itself). A GET lists each pending write under its group with a
-  "Change" column (`Create`, `Fill blank` or `Add link`) and writes nothing. A POST does them
-  through `world.seeds.default_rows.create_missing_default_rows`. A non-superuser gets 403.
-- **Three kinds of write, one spec each** - `RowSpec` creates a missing row, `FillSpec` fills one
-  column of a row that exists while it is null or blank, and `LinkSpec` adds one many-to-many link
-  the row lacks. A Path takes a stat link only while it holds fewer stats than its stage number,
-  as the Path admin form allows, and a link drops the caches the row keeps (`on_link`).
-- **Rule** - a row is found by its natural key, with the case of its text ignored ("Spectacular
-  success" is the tier the code reads). The press never changes a value that is filled in, never
-  removes a link and never deletes. A row staff deleted on purpose comes back, and so does a link.
-  The one write beside a created row is `is_styleable` on the bonus row a new skill makes
-  (`ensure_skill_target`), and only on a row the press itself created. A Gift is found by the
-  substance it holds, never by name, so a gift the owner renamed does not bring its old name back.
-  The anima ritual teacher is found by the kind of its offer, for the same reason; no NPC is placed.
-  Required text is `PLACEHOLDER`, text that may be blank stays blank, and no prose is written.
-- **Blocked** - a write whose row or target is missing is listed with what it waits on and
-  skipped (a feeling's link to a condition not written yet, a Dismay fill with no Dismay). It is
-  not an error: the next press does it. A row the model's own validation refuses is reported and
-  skipped; a fill that is refused leaves the row as it was.
-- **After a press** - the page says how many rows it created, fields it filled and links it
-  added, by group. Each created row is a `LogEntry` addition; each filled column and added link
-  is a `LogEntry` change on the row. Created rows are credited to the operator where the model
-  carries a credit; a filled row keeps its own credit.
-- **Required content** - the `default-rows` row (tuning tier) lists the missing rows and links
-  to the page. A fill or link waiting on content staff have not written is left off it.
-- **Tests** - `tests/test_default_rows.py`: one scenario of what staff authored before the press,
-  one after a press; its safety test edits every created row, deletes some and checks that a
-  press changes nothing but a column that was blank.
+  which links `forms.css` itself). A GET lists each pending write under its group and writes
+  nothing. Each group has a tick box, and all start unticked. A POST does the writes of the ticked
+  groups through `create_missing_default_rows`; with no box ticked it does nothing and says so. A
+  non-superuser gets 403.
+- **Beside a group** - one sentence when its rows change play as soon as they exist
+  (`notes.GROUP_NOTES`), and the names of the other groups whose rows it needs.
+- **Four kinds of write, one spec each** - `RowSpec` creates a missing row. `FillSpec` fills one
+  column of a row that exists while it is null or blank. `LinkSpec` adds one many-to-many link the
+  row lacks. `ChangeSpec` changes a listed value, and the page shows the old and the new one before
+  the press. It writes only while the row still holds the listed old value.
+- **Each write is done once** - `DefaultRowRecord` holds the list's key for a write and the id of the
+  row it was done to. A row staff renamed is still the listed one. A row they deleted stays deleted,
+  and so does a link they removed, a field they blanked or a value they set back. The first press
+  records every listed row it finds, in every group, and reads the admin log for the rows that
+  presses before #5640 made and staff have renamed since. A row deleted by mistake is typed again in
+  admin; the page does not offer it.
+- **Never** - the press deletes nothing and removes no link. Staff delete junk rows in admin (owner
+  ruling, 2026-12-21). The one write beside a created row is `is_styleable` on the bonus row a new
+  skill makes (`ensure_skill_target`), and only on a row the press itself created.
+- **Text** - required text is `PLACEHOLDER`, text that may be blank stays blank, and no prose is
+  written. A row that needs a name takes `PLACEHOLDER` and a few words saying what it does.
+- **Blocked** - a write whose row or target is missing is listed with what it waits on and skipped (a
+  feeling's link to a condition not written yet, say). The next press after the row exists does it. A
+  row the model's own validation refuses is reported and skipped; a fill or a change that is refused
+  leaves the row as it was.
+- **After a press** - the page says how many rows it created, fields it filled, links it added and
+  values it changed, by group. Each created row is a `LogEntry` addition, and each of the others is a
+  `LogEntry` change on the row (a changed value with its before and after, `change_values.py`).
+  Created rows are credited to the operator where the model carries a credit; a row that existed
+  keeps its own.
+- **The anima ritual teacher** (#5603) - an NPC role with its offer, outcome pool and outcomes. The
+  group is not listed once any role offers the lesson, so staff who wrote their own teacher get no
+  second one. No NPC is placed, so players see nothing until staff place one.
+- **Required content** - the `default-rows` row (tuning tier) names each group with how many writes
+  it lacks and links to the page. A write waiting on content staff have not written is left off it.
+- **Adding a row** - put a spec in the file for its kind of row, after the specs whose rows it needs,
+  since a press makes them in the order listed. The lookup must be the key the code finds the row by,
+  and a name read from the database goes in as the id. If the row changes play by itself, give its
+  group a sentence in `notes.py`.
+- **Tests** - `tests/test_default_rows.py`: one scenario of what staff authored before the press, one
+  after a press; its safety test edits every created row, deletes some and checks that a press
+  changes nothing but a column that was blank.
 
 ## Game Tuning & Game Ops Dashboards (#1221)
 
