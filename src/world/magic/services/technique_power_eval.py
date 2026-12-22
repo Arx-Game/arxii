@@ -281,7 +281,9 @@ def _team_lane_valuation(
     ENEMY: the same bounded lane debuffing the target's own output, priced against
     ``reference.incoming_dpr`` (damage the caster prevents by landing it).
     """
-    percent = _team_lane_percent(power, context)
+    stacks = row.condition.effect_stacks_at(min(row.stack_count, row.condition.max_stacks))
+    # #5647: every stack adds its percent, and the lane's cap holds the total as it does in play.
+    percent = min(TEAM_BUFF_LANE_CAP_PERCENT, _team_lane_percent(power, context) * stacks)
     is_enemy = row.target_kind == ConditionTargetKind.ENEMY
     dpr = reference.incoming_dpr if is_enemy else reference.outgoing_dpr
     value = (percent / 100.0) * dpr * duration
@@ -335,7 +337,9 @@ def _generic_modifier_valuation(  # noqa: PLR0913 - cohesive per-row valuation p
         severity = _bonused_row_severity(
             row, power=power, success_level=band.success_level, severity_bonus=severity_bonus
         )
-        shift = de_valuation.modifier_effect_shift(row.condition, severity=severity)
+        shift = de_valuation.modifier_effect_shift(
+            row.condition, severity=severity, stack_count=row.stack_count
+        )
         expected_shift += band.probability * (shift or 0.0)
 
     shifted_roll_modifier = context.roll_modifier + round(expected_shift)

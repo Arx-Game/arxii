@@ -1109,7 +1109,7 @@ class CastEndpointTestCase(APITestCase):
         assert encounter_data["status"] == RoundStatus.DECLARING
 
     def test_cast_technique_without_action_template_returns_400(self) -> None:
-        """Casting a known technique that has no action_template → 400 (not castable standalone)."""
+        """Casting a known technique that has no action_template → 400 with the shared line."""
         technique = TechniqueFactory(
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
@@ -1123,6 +1123,7 @@ class CastEndpointTestCase(APITestCase):
         }
         response = self.client.post(self._cast_url(), data, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "That cannot be done now."
 
     # ------------------------------------------------------------------
     # Pull-declaration tests (#854)

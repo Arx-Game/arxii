@@ -113,6 +113,17 @@ class CastTechniqueActionTests(TestCase):
             "anima.current must decrease after a resolved cast",
         )
 
+    @tag("regression")
+    def test_a_technique_with_no_cast_template_is_refused(self) -> None:
+        """Regression for #5647. The cast raised a ValidationError the command never caught."""
+        self.technique.action_template = None
+        self.technique.save()
+
+        result = CastTechniqueAction().run(actor=self.character, technique_id=self.technique.pk)
+
+        self.assertFalse(result.success)
+        self.assertEqual(result.message, "That cannot be done now.")
+
     def test_no_active_scene_returns_failure(self) -> None:
         """Returns success=False when there is no active scene at the character's location."""
         empty_room = create_object("typeclasses.rooms.Room", key="EmptyRoom", nohome=True)

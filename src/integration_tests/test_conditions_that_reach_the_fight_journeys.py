@@ -22,6 +22,8 @@ back from the code under test:
   range. A mook brute's toughness is its own level 1, a gap of 0, which mitigates 40 percent
   (the seeded placeholder row). So 6 less 40 percent is 3.6, 4 rounded up, and the brute goes
   from 50 health to 46 when the round ends.
+- "Sapped Arm" (20 percent less damage dealt, stacks to 3) on the brute takes 20 percent off its
+  blow for each stack (#5647), so with three stacks Brenna loses 40 percent of the blow.
 - "Mounting Strain" is counted in points (#5566). Its stages are "Worn" at 5 points and "Frayed"
   at 10, and each stage row also carries a round timer of 1. A stage with a severity threshold
   is entered when severity reaches it (the field's help text), so Brenna at 5 points is Worn
@@ -65,6 +67,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
     DamageTypeFactory,
 )
+from world.conditions.models import ConditionDamageDealtModifier
 from world.conditions.services import (
     advance_condition_severity,
     apply_condition,
@@ -82,6 +85,7 @@ from world.magic.factories import (
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.vitals.models import CharacterVitals
+from world.vitals.services import get_vitals_consequence_config
 
 BRENNA_THREAT = 20
 TAUNT_AGGRO = 50
@@ -89,6 +93,7 @@ BRUTE_HEALTH = 50
 BLEED_DAMAGE = 6
 BLEED_LOST = 4  # 6 less the 40 percent a gap of 0 mitigates, rounded half up
 PC_HEALTH = 100
+SAPPED_PERCENT = -20
 STRAIN_WORN = 5
 STRAIN_FRAYED = 10
 
@@ -271,6 +276,29 @@ class ConditionsThatReachTheFight(JourneyCase):
 
         self.brute.refresh_from_db()
         self.assertEqual(self.brute.health, BRUTE_HEALTH)
+
+    @tag("regression")
+    def test_each_stack_of_a_sapped_arm_takes_more_off_the_brutes_blow(self) -> None:
+        """Regression for #5647. Three stacks took no more off the blow than one did."""
+        # The brute's swing names no damage type, so it counts as Physical.
+        config = get_vitals_consequence_config()
+        config.physical_damage_type = DamageTypeFactory(name="Physical")
+        config.save(update_fields=["physical_damage_type"])
+        sapped = ConditionTemplateFactory(name="Sapped Arm", max_stacks=3)
+        ConditionDamageDealtModifier.objects.create(
+            condition=sapped,
+            damage_type=config.physical_damage_type,
+            modifier_percent=SAPPED_PERCENT,
+        )
+        blow = self._blow(self.brenna)
+        for _ in range(3):
+            apply_condition(self.brute.objectdb, sapped)
+        self._brenna_declares()
+
+        self._round()
+
+        # Three times 20 percent off leaves 40 percent of the blow, rounded down.
+        self.assertEqual(self._health(self.brenna), PC_HEALTH - blow * 40 // 100)
 
     # -- a condition counted in points keeps the stage its points have reached --
 
