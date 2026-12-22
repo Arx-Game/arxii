@@ -16,7 +16,7 @@ mocks ``award_xp``/``increment_stat``; the four refusal tests need no such
 mocking.
 """
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from django.test import TestCase
 from rest_framework import status
@@ -34,6 +34,12 @@ from world.character_sheets.types import LifecycleState
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.activity import set_lifecycle_state
+from world.scenes.services import active_persona_for_sheet
+
+
+def _persona_of(character):
+    """What ``acting_persona`` answers for a character: the face it presents now."""
+    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class JournalCreateOffscreenGateTests(TestCase):
@@ -64,8 +70,9 @@ class JournalCreateOffscreenGateTests(TestCase):
             "is_public": False,
         }
         with patch(
-            "world.journals.views.JournalEntryViewSet._get_character",
-            return_value=self.character,
+            "world.journals.views.JournalEntryViewSet.acting_persona",
+            new_callable=PropertyMock,
+            return_value=_persona_of(self.character),
         ):
             return self.client.post("/api/journals/entries/", data, format="json")
 

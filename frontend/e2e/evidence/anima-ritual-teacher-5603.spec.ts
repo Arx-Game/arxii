@@ -176,22 +176,24 @@ test('staff place the teacher and Wren learns her anima ritual from them', async
   // 5. A create from the wrong room is refused.
   const csrf = (await wren.context().cookies()).find((cookie) => cookie.name === 'csrftoken');
   const options = await wren.request.get(
-    `/api/magic/anima-ritual/resonances/?character_sheet_id=${seed.character_id}`
+    `/api/magic/anima-ritual/resonances/?character_sheet=${seed.character_id}`
   );
   expect(((await options.json()) as { teacher: unknown }).teacher).toEqual({
     name: TEACHER,
     room: HALL,
   });
-  const refused = await wren.request.post('/api/magic/anima-ritual/define/', {
-    headers: { 'X-CSRFToken': csrf?.value ?? '', Referer: wren.url() },
-    data: {
-      character_sheet_id: seed.character_id,
-      name: 'The Lantern Vigil',
-      description: DESCRIPTION,
-      stat_id: seed.stat_id,
-      skill_id: seed.skill_id,
-    },
-  });
+  const refused = await wren.request.post(
+    `/api/magic/anima-ritual/define/?character_sheet=${seed.character_id}`,
+    {
+      headers: { 'X-CSRFToken': csrf?.value ?? '', Referer: wren.url() },
+      data: {
+        name: 'The Lantern Vigil',
+        description: DESCRIPTION,
+        stat_id: seed.stat_id,
+        skill_id: seed.skill_id,
+      },
+    }
+  );
   expect(refused.status()).toBe(400);
   expect(await refused.text()).toContain(
     `That cannot be done now. No ${TEACHER} functionary is here.`

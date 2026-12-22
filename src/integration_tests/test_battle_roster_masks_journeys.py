@@ -26,6 +26,7 @@ from world.battles.services import enlist_participant
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
 from world.roster.factories import MediaFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
 
@@ -138,8 +139,8 @@ class AnAccountWithTwoFightersInOneBattle(JourneyCase):
     """One account plays Hobb and his cousin Hal, and both fight on the same side.
 
     The battle page asks as the character the tab is playing (the `X-Character-ID` header),
-    so exactly that character's row is the viewer's own. With no header, or a character the
-    account does not play, no row is.
+    so exactly that character's row is the viewer's own. A tab with no header plays the saved
+    selection, and a character the account does not play is refused (#5593).
     """
 
     def setUp(self) -> None:
@@ -179,7 +180,15 @@ class AnAccountWithTwoFightersInOneBattle(JourneyCase):
         self.assertEqual(self.mine_as(self.hobb, self.hal.pk), [self.rows["Hal"].pk])
 
     @tag("regression")
-    def test_regression_no_header_or_an_unowned_character_marks_no_row(self) -> None:
+    def test_regression_without_a_played_character_no_row_is_mine(self) -> None:
         """Regression for #5290. Without a played character there is no row of the viewer's own."""
+        self.assertEqual(self.mine_as(self.hobb, None), [self.rows["Hobb"].pk])
+        set_selected_entry(self.account_of(self.hobb).player_data, None)
         self.assertEqual(self.mine_as(self.hobb, None), [])
-        self.assertEqual(self.mine_as(self.hobb, self.ada.pk), [])
+
+    def test_a_character_the_account_does_not_play_is_refused(self) -> None:
+        refused = self.api(self.account_of(self.hobb)).get(
+            f"/api/battles/{self.battle.pk}/", HTTP_X_CHARACTER_ID=str(self.ada.pk)
+        )
+        self.assertEqual(refused.status_code, 403, refused.content)
+        self.assertEqual(refused.json()["detail"], "That isn't one of your characters.")

@@ -14,13 +14,11 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import BooleanField, ExpressionWrapper, QuerySet, Value
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import mixins, serializers
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -28,6 +26,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.messengers.display import display_map_for
 from world.messengers.filters import VIEWER_SENT, MissiveAddresseeFilterSet, MissiveFilterSet
 from world.messengers.models import Missive, MissiveAttachment
@@ -42,14 +41,6 @@ from world.messengers.services import (
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
-_ENTRY_ID = OpenApiParameter(
-    "entry_id",
-    int,
-    required=False,
-    description="The roster entry this tab acts as (#3479).",
-)
-
-
 ADDRESSEE_MAX_RESULTS = 10
 
 
@@ -57,34 +48,6 @@ class MissivePagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = "page_size"
     max_page_size = 50
-
-
-def _entry_id_param(request: Request) -> int | None:
-    """The tab's ``entry_id`` query parameter (#3479), or None when absent.
-
-    The identity parameter every per-tab read takes; not a filter, so it is read here
-    rather than through the FilterSet (``world/worship/views.py``).
-    """
-    raw = request.query_params.get("entry_id")
-    if raw in (None, ""):
-        return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValidationError({"entry_id": "A valid integer is required."}) from exc
-
-
-def _viewer_sheet(request: Request) -> CharacterSheet | None:
-    """The sheet of the character this request acts as, or None when it plays nobody."""
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-    character = character_for_request(request, entry_id=_entry_id_param(request))
-    if character is None:
-        return None
-    try:
-        return character.character_sheet
-    except ObjectDoesNotExist:
-        return None
 
 
 def _attachments_by_missive(missives: Sequence[Missive]) -> dict[int, list[MissiveAttachment]]:
@@ -104,8 +67,9 @@ def _attachments_by_missive(missives: Sequence[Missive]) -> dict[int, list[Missi
     return grouped
 
 
-@extend_schema(parameters=[_ENTRY_ID])
-class MissiveViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericViewSet):
+class MissiveViewSet(
+    ActingPersonaMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericViewSet
+):
     """The acting character's missives, newest first.
 
     Filters: ``direction`` (``received`` | ``sent``) and ``unread`` (received and not yet
@@ -121,7 +85,12 @@ class MissiveViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericVi
     def get_queryset(self) -> QuerySet[Missive]:
         # For the generic machinery (schema generation); list and retrieve resolve the
         # viewer once and call _missives_for themselves.
-        return self._missives_for(_viewer_sheet(self.request))
+        return self._missives_for(self._viewer_sheet())
+
+    def _viewer_sheet(self) -> CharacterSheet | None:
+        """The sheet of the character this request acts as, or None when it plays nobody."""
+        persona = self.acting_persona
+        return persona.character_sheet if persona is not None else None
 
     @staticmethod
     def _missives_for(sheet: CharacterSheet | None) -> QuerySet[Missive]:
@@ -147,7 +116,7 @@ class MissiveViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericVi
         return MissiveSerializer(instance, many=many, context=context).data
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        sheet = _viewer_sheet(request)
+        sheet = self._viewer_sheet()
         queryset = self.filter_queryset(self._missives_for(sheet))
         page = self.paginate_queryset(queryset)
         missives = list(page) if page is not None else list(queryset)
@@ -157,7 +126,7 @@ class MissiveViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericVi
         return Response(data)
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        sheet = _viewer_sheet(request)
+        sheet = self._viewer_sheet()
         missive = get_object_or_404(self._missives_for(sheet), pk=kwargs["pk"])
         self.check_object_permissions(request, missive)
         return Response(self._serialize([missive], sheet, many=False))
@@ -170,7 +139,7 @@ class MissiveViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericVi
     @action(detail=False, methods=["get"], url_path="unread-count")
     def unread_count(self, request: Request) -> Response:
         """How many arrived missives to the acting character it has not read yet."""
-        sheet = _viewer_sheet(request)
+        sheet = self._viewer_sheet()
         count = unread_count_for(sheet) if sheet is not None else 0
         return Response({"count": count})
 

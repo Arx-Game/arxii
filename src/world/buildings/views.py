@@ -13,12 +13,9 @@ uses). The for-room resolver leaks only ids and permission booleans.
 
 from __future__ import annotations
 
-from typing import cast
-
 from django.db.models import Prefetch, Q
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
-from evennia.accounts.models import AccountDB
+from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
@@ -28,6 +25,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
+from web.api.mixins import ActingPersonaMixin
 from world.buildings.models import (
     ArchitecturalStyle,
     Building,
@@ -43,46 +41,17 @@ from world.buildings.serializers import (
     ArchitecturalStyleSerializer,
     BuildingKindSerializer,
     BuildingManagerSerializer,
-    CharacterContextRequestSerializer,
     DecorationTemplateSerializer,
     ForRoomResultSerializer,
     RoomComfortBreakdownSerializer,
     RoomSizeTierSerializer,
 )
-from world.character_sheets.models import CharacterSheet
 from world.locations.constants import LOCATION_ROLE_RANK, LocationRole
 from world.locations.models import LocationTenancy
 from world.locations.services import is_owner, tenancies_for
 from world.projects.constants import ProjectKind
-from world.roster.models import RosterEntry
-from world.scenes.models import Persona
-from world.scenes.services import active_persona_for_sheet
-
-_CHARACTER_ID_PARAM = OpenApiParameter(
-    name="character_id",
-    type=int,
-    required=True,
-    description="ObjectDB id of the viewing character (must be your own).",
-)
 
 _CHARACTER_NOT_FOUND = "Character not found."
-
-
-def _viewer_persona(request: Request) -> Persona | None:
-    """The active persona of the ``?character_id=`` character, if the account plays it."""
-    params = CharacterContextRequestSerializer(data=request.query_params)
-    params.is_valid(raise_exception=True)
-    character_id = params.validated_data["character_id"]
-    user = cast(AccountDB, request.user)
-    # character_id == character_sheet_id by construction (CharacterSheet.character is a
-    # primary-key OneToOne to ObjectDB), so the tenure check doubles as the ownership gate.
-    owned = RosterEntry.objects.for_account(user).filter(character_sheet_id=character_id)
-    if not owned.exists():
-        return None
-    sheet = CharacterSheet.objects.filter(pk=character_id).first()
-    if sheet is None:
-        return None
-    return active_persona_for_sheet(sheet)
 
 
 def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTenancy]]:
@@ -104,7 +73,7 @@ def _active_tenancies_by_room(building: Building) -> dict[int, list[LocationTena
 
 
 @extend_schema(tags=["buildings"])
-class BuildingManagerViewSet(viewsets.ViewSet):
+class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Owner-facing building manager reads (#670): layout, budget, tenancies."""
 
     # Default read shape for spectacular introspection; each method also
@@ -112,13 +81,10 @@ class BuildingManagerViewSet(viewsets.ViewSet):
     serializer_class = BuildingManagerSerializer
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(
-        parameters=[_CHARACTER_ID_PARAM],
-        responses={200: BuildingManagerSerializer},
-    )
+    @extend_schema(responses={200: BuildingManagerSerializer})
     def retrieve(self, request: Request, pk: str | None = None) -> Response:
         """GET /api/buildings/manager/<building_id>/ — the full manager payload."""
-        persona = _viewer_persona(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _CHARACTER_NOT_FOUND}, status=status.HTTP_404_NOT_FOUND)
         building = (
@@ -200,14 +166,11 @@ class BuildingManagerViewSet(viewsets.ViewSet):
         }
         return Response(BuildingManagerSerializer(payload).data)
 
-    @extend_schema(
-        parameters=[_CHARACTER_ID_PARAM],
-        responses={200: ForRoomResultSerializer},
-    )
+    @extend_schema(responses={200: ForRoomResultSerializer})
     @action(detail=False, methods=["get"], url_path=r"for-room/(?P<room_id>\d+)")
     def for_room(self, request: Request, room_id: str | None = None) -> Response:
         """GET /api/buildings/manager/for-room/<room_id>/ — ids + permission flags only."""
-        persona = _viewer_persona(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _CHARACTER_NOT_FOUND}, status=status.HTTP_404_NOT_FOUND)
         profile = RoomProfile.objects.filter(objectdb_id=room_id).select_related("objectdb").first()
@@ -232,10 +195,7 @@ class BuildingManagerViewSet(viewsets.ViewSet):
         }
         return Response(ForRoomResultSerializer(payload).data)
 
-    @extend_schema(
-        parameters=[_CHARACTER_ID_PARAM],
-        responses={200: RoomComfortBreakdownSerializer},
-    )
+    @extend_schema(responses={200: RoomComfortBreakdownSerializer})
     @action(detail=False, methods=["get"], url_path=r"room/(?P<room_id>\d+)/comfort")
     def room_comfort(self, request: Request, room_id: str | None = None) -> Response:
         """GET /api/buildings/manager/room/<room_id>/comfort/ — the owner build-HUD (#1514).
@@ -245,7 +205,7 @@ class BuildingManagerViewSet(viewsets.ViewSet):
         residual; add insulation." Owner-gated: interior comfort tuning is the
         builder's view.
         """
-        persona = _viewer_persona(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _CHARACTER_NOT_FOUND}, status=status.HTTP_404_NOT_FOUND)
         profile = RoomProfile.objects.filter(objectdb_id=room_id).select_related("objectdb").first()
@@ -366,8 +326,8 @@ class BuildingKindViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["name", "description"]
 
 
-@extend_schema(tags=["buildings"], parameters=[_CHARACTER_ID_PARAM])
-class ArchitecturalStyleViewSet(viewsets.ReadOnlyModelViewSet):
+@extend_schema(tags=["buildings"])
+class ArchitecturalStyleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """The ArchitecturalStyle catalog for the builder picker, per-viewer filtered (#1882).
 
     ``set_building_style`` is knowledge-gated (``can_build_style``): default
@@ -388,7 +348,7 @@ class ArchitecturalStyleViewSet(viewsets.ReadOnlyModelViewSet):
         from world.codex.constants import CodexKnowledgeStatus  # noqa: PLC0415
         from world.codex.models import CharacterCodexKnowledge  # noqa: PLC0415
 
-        persona = _viewer_persona(self.request)
+        persona = self.acting_persona
         if persona is None:
             return ArchitecturalStyle.objects.none()
         # Replicate can_build_style at the queryset level so SearchFilter +

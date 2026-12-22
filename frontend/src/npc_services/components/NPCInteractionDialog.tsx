@@ -52,9 +52,8 @@ export function NPCInteractionDialog({
   const [state, setState] = useState<InteractionState | null>(null);
   const [busy, setBusy] = useState(false);
   const [writingRitual, setWritingRitual] = useState(false);
-  // The tab's browsing identity (#3479) names the acting character on every
-  // start/resolve/end call; null omits it (durable-selection fallback).
-  const { entryId, entry } = useBrowsingIdentity();
+  // The ritual form is for the character this tab plays, the one the NPC is talking to.
+  const { entry } = useBrowsingIdentity();
 
   useEffect(() => {
     if (!open) {
@@ -64,7 +63,7 @@ export function NPCInteractionDialog({
     }
     let cancelled = false;
     setBusy(true);
-    startInteraction(roleId, entryId)
+    startInteraction(roleId)
       .then((fresh) => {
         if (!cancelled) setState(fresh);
       })
@@ -83,14 +82,14 @@ export function NPCInteractionDialog({
 
   const close = (dialogOpen: boolean) => {
     if (!dialogOpen && state && !state.closed) {
-      void endInteraction(entryId).catch(() => undefined);
+      void endInteraction().catch(() => undefined);
     }
     onOpenChange(dialogOpen);
   };
 
   const pick = (offer: InteractionOffer) => {
     setBusy(true);
-    resolveOffer(offer.id, entryId)
+    resolveOffer(offer.id)
       .then((fresh) => {
         setState(fresh);
         if (offer.kind === ANIMA_RITUAL_OFFER) {

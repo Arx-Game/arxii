@@ -16,6 +16,7 @@ from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomPr
 from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import PlaceFactory
 from world.scenes.place_models import PlacePresence
 from world.tavern_games.constants import GameSessionState
@@ -35,6 +36,7 @@ class TavernGamesViewSetTestCase(APITestCase):
             player_data=cls.player_data,
             roster_entry=cls.roster_entry,
         )
+        set_selected_entry(cls.player_data, cls.roster_entry)
         cls.persona = cls.identity.primary_persona
         cls.room_obj = ObjectDBFactory(db_key="Tavern", db_typeclass_path="typeclasses.rooms.Room")
         cls.room_profile = RoomProfileFactory(objectdb=cls.room_obj, is_social_hub=True)

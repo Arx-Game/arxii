@@ -53,13 +53,13 @@ describe('GossipPanel', () => {
     mockRows([{ id: 7, content: 'A juicy rumor.', heat: 3 }]);
     render(<GossipPanel viewerId={42} />);
     fireEvent.click(screen.getByRole('button', { name: 'Spread' }));
-    expect(mutate).toHaveBeenCalledWith({ action: 'plant', viewer: 42, secret: 7 });
+    expect(mutate).toHaveBeenCalledWith({ action: 'plant', secret: 7 });
   });
 
   it('dispatches a seek when Listen is clicked', () => {
     mockRows([]);
     render(<GossipPanel viewerId={42} />);
     fireEvent.click(screen.getByRole('button', { name: /listen for gossip/i }));
-    expect(mutate).toHaveBeenCalledWith({ action: 'seek', viewer: 42 });
+    expect(mutate).toHaveBeenCalledWith({ action: 'seek' });
   });
 });

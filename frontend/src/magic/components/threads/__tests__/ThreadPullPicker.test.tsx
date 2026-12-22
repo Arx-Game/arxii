@@ -116,7 +116,6 @@ function makePreviewResponse(overrides: Partial<PullPreviewResponse> = {}): Pull
 }
 
 const DEFAULT_ACTION_CONTEXT: ApplicablePullsRequest = {
-  character_sheet_id: 100,
   technique_id: 42,
 };
 
@@ -558,7 +557,7 @@ describe('ThreadPullPicker — auto-revert', () => {
       >
         <ThreadPullPicker
           characterSheetId={100}
-          actionContext={{ character_sheet_id: 100, technique_id: 99 }}
+          actionContext={{ technique_id: 99 }}
           selectedPulls={{ 9: 2 }}
           onPullsChange={onPullsChange}
           showInapplicable={false}
@@ -599,7 +598,7 @@ describe('ThreadPullPicker — auto-revert', () => {
       >
         <ThreadPullPicker
           characterSheetId={100}
-          actionContext={{ character_sheet_id: 100, technique_id: 99 }}
+          actionContext={{ technique_id: 99 }}
           selectedPulls={{ 10: 0 }}
           onPullsChange={onPullsChange}
           showInapplicable={false}

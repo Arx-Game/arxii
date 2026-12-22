@@ -1,7 +1,6 @@
 """The nominations API (#3738): the nominator's own side, nothing else."""
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -13,6 +12,7 @@ from world.progression.models import Nomination
 from world.progression.services.nominations import nominate
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.models import RosterEntry
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import InteractionFactory, PersonaFactory
 
 
@@ -23,6 +23,7 @@ def _played_persona(account):
     persona = PersonaFactory()
     entry = RosterEntryFactory(character_sheet=persona.character_sheet)
     RosterTenureFactory(roster_entry=entry, player_data=player_data)
+    set_selected_entry(player_data, entry)
     return persona
 
 
@@ -30,9 +31,7 @@ class NominationViewTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         get_current_game_week()  # the week must exist before the prose it will contain
-        cls.nominator = AccountDB.objects.create_user(
-            username="nominator", email="nominator@test.com", password="testpass123"
-        )
+        cls.nominator = AccountFactory(username="nominator")
         _played_persona(cls.nominator)
         cls.writer_account = AccountFactory()
         cls.writer_persona = _played_persona(cls.writer_account)

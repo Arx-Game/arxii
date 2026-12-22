@@ -9,11 +9,11 @@ read-only dashboard endpoint.
 """
 
 from http import HTTPMethod
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from drf_spectacular.utils import extend_schema
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from evennia.accounts.models import AccountDB
-from evennia.objects.models import ObjectDB
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import BaseFilterBackend
@@ -37,7 +37,8 @@ from actions.definitions.progression_rewards import (
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import PlaysCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.classes.serializers import PathListSerializer
 from world.game_clock.week_services import get_current_game_week
@@ -75,10 +76,12 @@ from world.progression.serializers.unlocks import (
 )
 from world.progression.services.nominations import nominations_by_account
 from world.progression.services.spends import get_available_unlocks_for_character
-from world.roster.models import RosterEntry
 from world.skills.services import skills_at_boundary
 from world.species.language_progression import languages_at_lock
 from world.stories.pagination import StandardResultsSetPagination
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
 
 # Default and maximum transaction limit for pagination
 DEFAULT_TRANSACTION_LIMIT = 50
@@ -135,17 +138,6 @@ def _build_progression_response(request: Request) -> Response:
     return Response(serializer.data)
 
 
-def _actor_for_account(account: AccountDB) -> ObjectDB | None:
-    """Resolve a representative actor character for an account-level reward action.
-
-    The action resolves the account straight back via get_account_for_character,
-    so any of the account's active characters yields the same account. Returns
-    None when the account has no active character.
-    """
-    entry = RosterEntry.objects.for_account(account).first()
-    return entry.character_sheet.character if entry else None
-
-
 class AccountProgressionView(APIView):
     """
     Get the current user's progression data (XP and Kudos).
@@ -166,7 +158,7 @@ class AccountProgressionView(APIView):
         return _build_progression_response(request)
 
 
-class ClaimKudosView(APIView):
+class ClaimKudosView(ActingPersonaMixin, APIView):
     """
     Claim kudos and convert to XP.
 
@@ -206,13 +198,13 @@ class ClaimKudosView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        account = cast(AccountDB, request.user)
-        actor = _actor_for_account(account)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        actor = persona.character_sheet.character
         result = ClaimKudosAction().run(
             actor=actor, claim_category_id=claim_category.pk, amount=amount
         )
@@ -225,6 +217,7 @@ class ClaimKudosView(APIView):
 
 
 class NominationViewSet(
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
@@ -254,14 +247,13 @@ class NominationViewSet(
         serializer.is_valid(raise_exception=True)
         target_type = serializer.validated_data["target_type"]
         target_id = serializer.validated_data["target_id"]
-        nominator = cast(AccountDB, request.user)
-
-        actor = _actor_for_account(nominator)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        actor = persona.character_sheet.character
 
         result = NominateAction().run(actor=actor, target_type=target_type, target_id=target_id)
         if not result.success:
@@ -276,13 +268,13 @@ class NominationViewSet(
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Withdraw one of the requesting account's own nominations."""
         instance = self.get_object()
-        nominator = cast(AccountDB, request.user)
-        actor = _actor_for_account(nominator)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        actor = persona.character_sheet.character
         result = WithdrawNominationAction().run(
             actor=actor,
             target_type=instance.target_type,
@@ -293,7 +285,7 @@ class NominationViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class RandomSceneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class RandomSceneViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     """ViewSet for listing, claiming, and rerolling weekly random scene targets.
 
     GET /random-scenes/ — List current week's targets for the requesting user
@@ -322,13 +314,13 @@ class RandomSceneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=[HTTPMethod.POST])
     def claim(self, request: Request, pk: Any = None) -> Response:
         """Claim a random scene target, awarding XP."""
-        account = cast(AccountDB, request.user)
-        actor = _actor_for_account(account)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        actor = persona.character_sheet.character
         result = ClaimRandomSceneAction().run(actor=actor, target_id=pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -355,12 +347,13 @@ class RandomSceneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        actor = _actor_for_account(account)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        actor = persona.character_sheet.character
 
         result = RerollRandomSceneAction().run(actor=actor, target_id=pk)
         if not result.success:
@@ -374,22 +367,24 @@ class RandomSceneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 # --- PathOptions view ---
 
 
-class PathOptionsView(CharacterContextMixin, APIView):
+class PathOptionsView(ActingPersonaMixin, APIView):
     """GET /path-options/ — the calling character's current path + selectable next paths.
 
     Transition-generic (not Audere-specific): the same options drive the level-3
-    pick and future path switches. Character resolved via the X-Character-ID header.
+    pick and future path switches. The character is the one this tab plays
+    (``ActingPersonaMixin.acting_persona``).
     """
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses=PathOptionsSerializer)
     def get(self, request: Request) -> Response:
-        character = self._get_character(request)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
             )
+        character = persona.character_sheet.character
         payload = {
             "current_path": current_path_for_character(character),
             "options": next_path_options(character),
@@ -400,34 +395,24 @@ class PathOptionsView(CharacterContextMixin, APIView):
 # --- PathIntent view ---
 
 
-class PathIntentViewSet(CharacterContextMixin, viewsets.ViewSet):
+@extend_schema(parameters=[OpenApiParameter("character_sheet", int, required=True)])
+class PathIntentViewSet(viewsets.ViewSet):
     """Single-resource endpoint for a character's declared path intent.
 
     GET  path-intent/ — current intent or {"intent": null}
     PUT  path-intent/ — declare/replace intent; body: {"path_id": <int>}
     DELETE path-intent/ — clear intent (idempotent, 204)
 
-    Ownership enforced via CharacterContextMixin: the X-Character-ID header
-    must refer to a character in the requesting account's available roster.
+    Every request names the character in the ``character_sheet`` query parameter, because the
+    character sheet page can show any of the player's characters while the tab plays another.
+    ``PlaysCatalogSheet`` checks the requester plays it (staff get no pass).
     """
 
-    permission_classes = [IsAuthenticated]
-
-    def _get_sheet(self, request: Request) -> CharacterSheet | None:
-        """Resolve the CharacterSheet for the requesting character, or None."""
-        character = self._get_character(request)
-        if character is None:
-            return None
-        # Reverse OneToOne may be absent for sheet-less characters.
-        return character.character_sheet
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def list(self, request: Request) -> Response:
         """GET — return current intent or {"intent": null}."""
-        sheet = self._get_sheet(request)
-        if sheet is None:
-            return Response(
-                {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
-            )
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
 
         try:
             intent = PathIntent.objects.select_related("intended_path").get(character_sheet=sheet)
@@ -438,11 +423,8 @@ class PathIntentViewSet(CharacterContextMixin, viewsets.ViewSet):
 
     def update(self, request: Request, pk: Any = None) -> Response:
         """PUT — declare or replace the intent for this character."""
-        character = self._get_character(request)
-        if character is None:
-            return Response(
-                {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
-            )
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
+        character = sheet.character
 
         serializer = PathIntentDeclareSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -452,17 +434,13 @@ class PathIntentViewSet(CharacterContextMixin, viewsets.ViewSet):
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         PathIntent.flush_instance_cache()
-        sheet = character.sheet_data
         intent = PathIntent.objects.select_related("intended_path").get(character_sheet=sheet)
         return Response({"intent": PathIntentSerializer(intent).data})
 
     def destroy(self, request: Request, pk: Any = None) -> Response:
         """DELETE — clear the intent (idempotent)."""
-        character = self._get_character(request)
-        if character is None:
-            return Response(
-                {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
-            )
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
+        character = sheet.character
 
         result = ClearPathIntentAction().run(actor=character)
         if not result.success:
@@ -474,7 +452,7 @@ class PathIntentViewSet(CharacterContextMixin, viewsets.ViewSet):
 # --- SelectPath (late-selection recovery) view (#2121) ---------------------
 
 
-class SelectPathViewSet(CharacterContextMixin, viewsets.ViewSet):
+class SelectPathViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Late-selection Path recovery for CG-bypassing characters (#2121).
 
     For characters created via GM-finalize quickstart or NPCAsset -> PC
@@ -489,8 +467,7 @@ class SelectPathViewSet(CharacterContextMixin, viewsets.ViewSet):
         general path-change tool — ``PathIntentViewSet``/path advancement
         cover the "already on a path" case).
 
-    Ownership enforced via CharacterContextMixin: the X-Character-ID header
-    must refer to a character in the requesting account's available roster.
+    The character is the one this tab plays (``ActingPersonaMixin.acting_persona``).
     """
 
     permission_classes = [IsAuthenticated]
@@ -499,11 +476,12 @@ class SelectPathViewSet(CharacterContextMixin, viewsets.ViewSet):
         """GET — current path (usually null) + selectable PROSPECT paths."""
         from world.classes.models import Path, PathStage  # noqa: PLC0415
 
-        character = self._get_character(request)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
             )
+        character = persona.character_sheet.character
         payload = {
             "current_path": current_path_for_character(character),
             "options": Path.objects.filter(stage=PathStage.PROSPECT, is_active=True),
@@ -512,11 +490,12 @@ class SelectPathViewSet(CharacterContextMixin, viewsets.ViewSet):
 
     def create(self, request: Request) -> Response:
         """POST — select a starting path; only succeeds with no path on record."""
-        character = self._get_character(request)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_CHARACTER_FOUND_MESSAGE}, status=status.HTTP_404_NOT_FOUND
             )
+        character = persona.character_sheet.character
 
         serializer = SelectPathSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -533,16 +512,12 @@ class SelectPathViewSet(CharacterContextMixin, viewsets.ViewSet):
 # --- Unlock shop views ---
 
 
-def _resolve_puppet_sheet(request: Request) -> tuple[Any, CharacterSheet]:
-    """Return the selected character and its sheet, or raise ValidationError."""
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-    puppet = character_for_request(request, entry_id=None)
-    sheet = puppet.character_sheet if puppet is not None else None
-    if puppet is None or sheet is None:
+def _resolve_puppet_sheet(persona: "Persona | None") -> tuple[Any, CharacterSheet]:
+    """Return the acting character and its sheet, or raise ValidationError."""
+    if persona is None:
         msg = "You must be playing a character to view or purchase unlocks."
         raise serializers.ValidationError(msg)
-    return puppet, sheet
+    return persona.character_sheet.character, persona.character_sheet
 
 
 class UnlockTypeFilterBackend(BaseFilterBackend):
@@ -560,7 +535,7 @@ class UnlockTypeFilterBackend(BaseFilterBackend):
         return [item for item in queryset if item.get("unlock_type") == unlock_type]
 
 
-class ProgressionUnlockViewSet(viewsets.GenericViewSet):
+class ProgressionUnlockViewSet(ActingPersonaMixin, viewsets.GenericViewSet):
     """Unlock shop: list available unlocks and purchase them with XP.
 
     GET /api/progression/unlocks/ — list class-level, thread XP-lock, skill-breakthrough,
@@ -579,7 +554,7 @@ class ProgressionUnlockViewSet(viewsets.GenericViewSet):
     )
     def list(self, request: Request) -> Response:
         """Return a paginated list of purchasable progression unlocks."""
-        puppet, sheet = _resolve_puppet_sheet(request)
+        puppet, sheet = _resolve_puppet_sheet(self.acting_persona)
         character = puppet
 
         available_unlocks = get_available_unlocks_for_character(character)
@@ -703,7 +678,7 @@ class ProgressionUnlockViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=[HTTPMethod.POST])
     def purchase(self, request: Request) -> Response:
         """Purchase an unlock by dispatching PurchaseUnlockAction."""
-        puppet, _sheet = _resolve_puppet_sheet(request)
+        puppet, _sheet = _resolve_puppet_sheet(self.acting_persona)
 
         input_serializer = PurchaseUnlockSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
@@ -729,7 +704,7 @@ class ProgressionUnlockViewSet(viewsets.GenericViewSet):
         return Response(detail.data)
 
 
-class DuranceStatusView(APIView):
+class DuranceStatusView(ActingPersonaMixin, APIView):
     """GET /api/progression/durance/status/ — the Durance readiness hub (#3045).
 
     The web face of telnet ``durance status`` (``CmdDurance._status``) — reuses the
@@ -756,7 +731,7 @@ class DuranceStatusView(APIView):
             check_requirements_for_unlock,
         )
 
-        puppet, sheet = _resolve_puppet_sheet(request)
+        puppet, sheet = _resolve_puppet_sheet(self.acting_persona)
         level = sheet.current_level
         target = level + 1
         is_tier_boundary = AudereMajoraThreshold.objects.filter(boundary_level=level).exists()
@@ -844,7 +819,7 @@ class DuranceStatusView(APIView):
         return Response(serializer.data)
 
 
-class DuranceConveneView(APIView):
+class DuranceConveneView(ActingPersonaMixin, APIView):
     """POST /api/progression/durance/convene/ — open a site-convened Durance session (#3045).
 
     The web face of telnet ``durance convene``. ``convene_durance_at_site`` is a plain
@@ -860,7 +835,7 @@ class DuranceConveneView(APIView):
         from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
         from world.progression.services.advancement import convene_durance_at_site  # noqa: PLC0415
 
-        puppet, sheet = _resolve_puppet_sheet(request)
+        puppet, sheet = _resolve_puppet_sheet(self.acting_persona)
         if puppet.location is None:
             return Response(
                 {"detail": NOT_IN_ROOM_MESSAGE},

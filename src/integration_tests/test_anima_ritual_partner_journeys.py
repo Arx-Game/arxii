@@ -432,9 +432,8 @@ class AskingWithARitualMadeOnTheSheet(AskingThroughTheWeb):
         super().setUp()
         self.ritual.delete()
         made = self.api(self.account_of(self.mara)).post(
-            "/api/magic/anima-ritual/define/",
+            f"/api/magic/anima-ritual/define/?character_sheet={self.mara.sheet_data.pk}",
             {
-                "character_sheet_id": self.mara.sheet_data.pk,
                 "name": "The Lantern Vigil",
                 "description": "Mara speaks her losses to a candle and a friend.",
                 "stat_id": StatTraitFactory(name="willpower").pk,
@@ -468,9 +467,8 @@ class AStoryNpcWithARitualMadeOnItsSheet(_RitualWithAPartner):
 
         with force_check_outcome(self.success) as capture:
             made = self.api(self.account_of(self.mara)).post(
-                "/api/magic/anima-ritual/define/",
+                f"/api/magic/anima-ritual/define/?character_sheet={self.mara.sheet_data.pk}",
                 {
-                    "character_sheet_id": self.mara.sheet_data.pk,
                     "name": "The Drowned Choir",
                     "description": "Mara hums until someone hums back.",
                     "stat_id": StatTraitFactory(name="willpower").pk,

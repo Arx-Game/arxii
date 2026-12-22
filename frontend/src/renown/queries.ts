@@ -48,12 +48,9 @@ export function usePersonaRenownQuery(personaId: number | null) {
   });
 }
 
-async function fetchPersonaRenownCard(
-  targetPersonaId: number,
-  viewerPersonaId: number | null
-): Promise<RenownCardPayload> {
-  const q = viewerPersonaId !== null ? `?viewer_persona=${viewerPersonaId}` : '';
-  const res = await apiFetch(`/api/personas/${targetPersonaId}/renown-card/${q}`);
+async function fetchPersonaRenownCard(targetPersonaId: number): Promise<RenownCardPayload> {
+  // The server reads the viewer from the tab's X-Character-ID header, which apiFetch sends.
+  const res = await apiFetch(`/api/personas/${targetPersonaId}/renown-card/`);
   if (!res.ok) {
     throw new Error('Failed to load renown card.');
   }
@@ -61,9 +58,10 @@ async function fetchPersonaRenownCard(
 }
 
 /**
- * Renown card for a foreign character. ``viewerPersonaId`` may be null
- * when the viewer has no character/persona — the backend returns the
- * anonymous-viewer subset (tier label only, no visible deeds/reputation).
+ * Renown card for a foreign character. The backend reads the viewer from the tab's
+ * character header and returns the anonymous-viewer subset (tier label only, no visible
+ * deeds/reputation) when the viewer has no character. ``viewerPersonaId`` only keys the
+ * cache, so a tab that changes its worn face reads a fresh card.
  */
 export function usePersonaRenownCardQuery(
   targetPersonaId: number | null,
@@ -71,7 +69,7 @@ export function usePersonaRenownCardQuery(
 ) {
   return useQuery({
     queryKey: ['renown-card', targetPersonaId, viewerPersonaId],
-    queryFn: () => fetchPersonaRenownCard(targetPersonaId as number, viewerPersonaId),
+    queryFn: () => fetchPersonaRenownCard(targetPersonaId as number),
     enabled: targetPersonaId !== null,
   });
 }

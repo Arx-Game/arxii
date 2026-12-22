@@ -58,13 +58,11 @@ class DriftCorrectionViewTestBase(DriftRiteTestBase):
         self.other_item.save(update_fields=["holder_character_sheet"])
 
     def settle(self, sheet=None, **overrides):
-        body = {
-            "character_sheet_id": (sheet or self.sheet).pk,
-            "component_ids": [self.component_pk],
-        }
+        body = {"component_ids": [self.component_pk]}
         body.update(overrides)
+        url = f"{_RITE_URL}?character_sheet={(sheet or self.sheet).pk}"
         with force_check_outcome(self.outcomes["Success"]):
-            return self.client.post(_RITE_URL, body, format="json")
+            return self.client.post(url, body, format="json")
 
 
 class PendingOfferTests(DriftCorrectionViewTestBase):
@@ -149,12 +147,11 @@ class TwoCharacterAccountTests(DriftCorrectionViewTestBase):
 
     def test_component_order_is_preserved_in_the_resolved_list(self) -> None:
         extra = ItemInstanceFactory(holder_character_sheet=self.sheet)
-        request = type("R", (), {"user": self.account})()
+        request = type(
+            "R", (), {"user": self.account, "query_params": {"character_sheet": str(self.sheet.pk)}}
+        )()
         serializer = SettlingRitePerformSerializer(
-            data={
-                "character_sheet_id": self.sheet.pk,
-                "component_ids": [extra.pk, self.component_pk],
-            },
+            data={"component_ids": [extra.pk, self.component_pk]},
             context={"request": request},
         )
         self.assertTrue(serializer.is_valid(), serializer.errors)
@@ -170,7 +167,9 @@ class SettlingRiteTests(DriftCorrectionViewTestBase):
         self.reflect_disown_dread()
 
     def test_a_malformed_request_is_one_plain_detail_with_no_field_names(self) -> None:
-        response = self.client.post(_RITE_URL, {"component_ids": "no"}, format="json")
+        response = self.client.post(
+            f"{_RITE_URL}?character_sheet={self.sheet.pk}", {"component_ids": "no"}, format="json"
+        )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(list(response.data), ["detail"])
 

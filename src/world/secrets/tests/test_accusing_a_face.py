@@ -90,8 +90,8 @@ class AccusingTheGreyFoxTests(APITestCase):
         sheet.save(update_fields=["active_persona"])
 
     def _known(self, **params) -> list[dict]:
-        params["viewer"] = self.bob_entry.pk
-        return self.client.get(KNOWN_URL, params).data["results"]
+        header = {"HTTP_X_CHARACTER_ID": str(self.bob_entry.character_sheet_id)}
+        return self.client.get(KNOWN_URL, params, **header).data["results"]
 
     def _accuse(self, persona):
         return get_action("accuse_of_crime").run(

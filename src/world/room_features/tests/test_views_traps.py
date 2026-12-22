@@ -38,23 +38,23 @@ class RoomTrapViewSetTest(APITestCase):
         RosterTenureFactory(roster_entry=entry, player_data=self.player_data)
 
     def test_requires_authentication(self) -> None:
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL)
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
-    def test_missing_character_id_is_400(self) -> None:
+    def test_no_acting_character_is_404(self) -> None:
         self.client.force_authenticate(user=self.user)
         response = self.client.get(ROOM_TRAPS_URL)
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_unowned_character_is_404(self) -> None:
+    def test_unowned_character_is_403(self) -> None:
         other_sheet = CharacterSheetFactory()
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": other_sheet.pk})
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(other_sheet.pk))
+        assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_empty_room_returns_empty_list(self) -> None:
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
         assert response.status_code == status.HTTP_200_OK
         assert response.data == []
 
@@ -64,7 +64,7 @@ class RoomTrapViewSetTest(APITestCase):
         self._wire_account_to_character(homeless_sheet)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": homeless_sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(homeless_sheet.pk))
         assert response.status_code == status.HTTP_200_OK
         assert response.data == []
 
@@ -72,7 +72,7 @@ class RoomTrapViewSetTest(APITestCase):
         trap = TrapFactory(room_profile=self.room_profile, is_hidden=False, name="Obvious Snare")
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert [row["id"] for row in response.data] == [trap.pk]
@@ -86,7 +86,7 @@ class RoomTrapViewSetTest(APITestCase):
         TrapFactory(room_profile=self.room_profile, is_hidden=True)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == []
@@ -96,7 +96,7 @@ class RoomTrapViewSetTest(APITestCase):
         trap.detected_by.add(self.sheet)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert [row["id"] for row in response.data] == [trap.pk]
@@ -106,7 +106,7 @@ class RoomTrapViewSetTest(APITestCase):
         trap.detected_by.add(self.sheet)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == []
@@ -121,7 +121,7 @@ class RoomTrapViewSetTest(APITestCase):
         trap.detected_by.add(detector_sheet)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == []
@@ -130,7 +130,7 @@ class RoomTrapViewSetTest(APITestCase):
         trap = TrapFactory(room_profile=self.room_profile, is_hidden=False)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(ROOM_TRAPS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(ROOM_TRAPS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         row = response.data[0]

@@ -963,11 +963,11 @@ DRF views in `world/magic/views.py` and `world/magic/views_sineating.py`, routed
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `rituals/sessions/`, `.../{id}/accept/`, `.../{id}/fire/` | POST | Formation, the only way (#5479): one player invites, the partner accepts, the first fires. `accept_soul_tether_via_session` calls `accept_soul_tether`; a refused gate answers `fire` with 400 and its sentence. |
-| `soul-tether/dissolve/` | POST | Stub dissolution. Calls `dissolve_soul_tether`. |
+| `soul-tether/dissolve/` | POST | Stub dissolution (`{relationship_id}`). Calls `dissolve_soul_tether`. Only the tether's own two characters may end it; anyone else gets a 400, as if there were no such tether. |
 | `soul-tether/rescue/` | POST | Sineater performs rescue. Calls `perform_soul_tether_rescue`. |
 | `soul-tether/{relationship_id}/` | GET | Tether state: Hollow current/max, Thread levels, lifetime stats, and, to the Sineater only, the Mire they carry for the Sinner (`mire`). Only the two parties of the bond (an NPC a GM runs counts as played) and staff read it; anyone else gets a 404. |
 | `sineating-options/?character_sheet=<id>` | GET | What the character can attach to a pose now: a plea to make to each Sineater bonded to them who is here, and a plea to answer for each one waiting. Only a character the requester plays. |
-| `soul-tether/sineating/decline/` | POST | The Sineater turns a waiting plea down (`{actor_sheet_id, sinner_sheet_id}`); runs `DeclineSineatingAction`. |
+| `soul-tether/sineating/decline/` | POST | The Sineater turns a waiting plea down (`{sinner_sheet_id}`; the Sineater is the character the request acts as); runs `DeclineSineatingAction`. |
 | `soul-tether/sineating/pending/` and `.../{id}/` | GET | The pleas waiting for the requester's characters. |
 | `soul-tether/stage-advance/pending/`, `.../{id}/` and `stage-advance/respond/` | GET / POST | The stage-advance bonus offer and its answer. |
 

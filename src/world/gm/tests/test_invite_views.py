@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -13,7 +13,8 @@ from world.gm.factories import (
     GMRosterInviteFactory,
     GMTableFactory,
 )
-from world.roster.factories import RosterEntryFactory
+from world.roster.factories import PlayerDataFactory, RosterEntryFactory
+from world.roster.models import RosterApplication
 from world.stories.factories import StoryFactory
 from world.stories.models import StoryParticipation
 
@@ -160,6 +161,24 @@ class GMInviteClaimTest(TestCase):
         resp = self.client.post(url, {"code": self.invite.code}, format="json")
         assert resp.status_code == 201
         assert "application_id" in resp.data
+
+    @tag("regression")
+    def test_an_account_with_player_data_claims_an_invite(self) -> None:
+        """Regression for #5593. Every registered account has a ``PlayerData`` row, and the
+        claim looked up the account's earlier application with the character's game object
+        where the application's sheet belongs, so the claim was refused with a query error.
+        """
+        PlayerDataFactory(account=self.account)
+        self.client.force_authenticate(user=self.account)
+
+        resp = self.client.post(
+            reverse("gm:gm-invite-claim"), {"code": self.invite.code}, format="json"
+        )
+
+        assert resp.status_code == 201, resp.data
+        application = RosterApplication.objects.get(pk=resp.data["application_id"])
+        assert application.character == self.invite.roster_entry.character_sheet
+        assert application.player_data.account == self.account
 
     def test_missing_code_returns_400(self) -> None:
         self.client.force_authenticate(user=self.account)

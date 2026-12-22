@@ -90,15 +90,10 @@ export async function fetchOwedFavor(sheetId: number): Promise<OwedFavor[]> {
  * character this tab acts as: each being they hold a standing with, whether it can be invoked
  * now (and why not), uses left this week, the difficulty with each ease, and the bonus by result.
  */
-export async function fetchInvocationOptions(entryId?: number | null): Promise<InvocationOptions> {
-  const query = entryId != null ? `?entry_id=${entryId}` : '';
-  const res = await apiFetch(`/api/worship/beings/invocation-options/${query}`);
+export async function fetchInvocationOptions(): Promise<InvocationOptions> {
+  const res = await apiFetch('/api/worship/beings/invocation-options/');
   if (!res.ok) await throwApiError(res, 'Failed to load the beings you can call on.');
   return (await res.json()) as InvocationOptions;
-}
-
-function entryQuery(entryId?: number | null): string {
-  return entryId != null ? `?entry_id=${entryId}` : '';
 }
 
 /** GET /api/worship/pledges/?being={id} (#4333): the pledge types a being offers. */
@@ -111,21 +106,21 @@ export async function fetchPledges(beingId: number): Promise<Pledge[]> {
 /**
  * GET /api/worship/beings/{id}/service-terms/ (#4333): what earns favor with the being for a
  * character, and their earning rate. System-generated. `sheetId` names a sheet the requester
- * plays (the sheet page); otherwise the character this tab acts as (`entryId`) answers.
+ * plays (the sheet page); otherwise the character this tab acts as answers.
  */
 export async function fetchServiceTerms(
   beingId: number,
-  { sheetId, entryId }: { sheetId?: number | null; entryId?: number | null } = {}
+  { sheetId }: { sheetId?: number | null } = {}
 ): Promise<ServiceTerms> {
-  const query = sheetId != null ? `?character_sheet=${sheetId}` : entryQuery(entryId);
+  const query = sheetId != null ? `?character_sheet=${sheetId}` : '';
   const res = await apiFetch(`/api/worship/beings/${beingId}/service-terms/${query}`);
   if (!res.ok) await throwApiError(res, 'Failed to load what earns favor.');
   return (await res.json()) as ServiceTerms;
 }
 
 /** GET /api/worship/beings/holy-site/ (#4333): the beings holy where the character stands. */
-export async function fetchHolySites(entryId?: number | null): Promise<HolySite[]> {
-  const res = await apiFetch(`/api/worship/beings/holy-site/${entryQuery(entryId)}`);
+export async function fetchHolySites(): Promise<HolySite[]> {
+  const res = await apiFetch('/api/worship/beings/holy-site/');
   if (!res.ok) await throwApiError(res, 'Failed to load the holy site here.');
   return (await res.json()) as HolySite[];
 }

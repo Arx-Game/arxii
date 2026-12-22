@@ -49,23 +49,23 @@ class PortalDestinationsApiTest(APITestCase):
         )
 
     def test_requires_authentication(self) -> None:
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(PORTAL_DESTINATIONS_URL)
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
-    def test_missing_character_id_is_400(self) -> None:
+    def test_no_acting_character_is_404(self) -> None:
         self.client.force_authenticate(user=self.user)
         response = self.client.get(PORTAL_DESTINATIONS_URL)
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_unowned_character_is_404(self) -> None:
+    def test_unowned_character_is_403(self) -> None:
         other_sheet = CharacterSheetFactory()
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": other_sheet.pk})
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        response = self.client.get(PORTAL_DESTINATIONS_URL, HTTP_X_CHARACTER_ID=str(other_sheet.pk))
+        assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_no_travel_technique_returns_empty(self) -> None:
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(PORTAL_DESTINATIONS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
         assert response.status_code == status.HTTP_200_OK
         assert response.data["results"] == []
 
@@ -77,7 +77,7 @@ class PortalDestinationsApiTest(APITestCase):
         anchor = PortalAnchorFactory(room_profile=dest_rp, kind=kind, name="a tall mirror")
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(PORTAL_DESTINATIONS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["results"] == [
@@ -97,7 +97,7 @@ class PortalDestinationsApiTest(APITestCase):
         PortalAnchorFactory(room_profile=self.origin_rp, kind=kind)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(PORTAL_DESTINATIONS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["results"] == []
@@ -110,7 +110,7 @@ class PortalDestinationsApiTest(APITestCase):
         PortalAnchorFactory(room_profile=dest_rp, kind=kind, is_network_open=False)
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(PORTAL_DESTINATIONS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["results"] == []
@@ -126,7 +126,7 @@ class PortalDestinationsApiTest(APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(PORTAL_DESTINATIONS_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(PORTAL_DESTINATIONS_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
         assert response.status_code == status.HTTP_200_OK
         assert [row["anchor_id"] for row in response.data["results"]] == [anchor.pk]

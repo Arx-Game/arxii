@@ -140,6 +140,28 @@ function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[
   });
 }
 
+type TraitOptions = { trait: FormTrait; options: FormTraitOption[] };
+
+function ordinaryOptionIds(
+  traits: TraitOptions[],
+  strayInherited: TraitOptions[],
+  inheritedOptionsFor: (traitId: number) => FormTraitOption[]
+) {
+  const ordinaryIdsByTrait = new Map<string, Set<number>>();
+  for (const t of traits) {
+    ordinaryIdsByTrait.set(
+      t.trait.name,
+      new Set([...t.options, ...inheritedOptionsFor(t.trait.id)].map((o) => o.id))
+    );
+  }
+  for (const group of strayInherited) {
+    if (!ordinaryIdsByTrait.has(group.trait.name)) {
+      ordinaryIdsByTrait.set(group.trait.name, new Set(group.options.map((o) => o.id)));
+    }
+  }
+  return ordinaryIdsByTrait;
+}
+
 export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
@@ -386,18 +408,11 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
     ...own,
     ...inheritedOptionsFor(traitId),
   ];
-  const ordinaryIdsByTrait = new Map<string, Set<number>>();
-  for (const t of formOptions?.traits ?? []) {
-    ordinaryIdsByTrait.set(
-      t.trait.name,
-      new Set(ordinaryOptions(t.trait.id, t.options).map((o) => o.id))
-    );
-  }
-  for (const group of strayInherited) {
-    if (!ordinaryIdsByTrait.has(group.trait.name)) {
-      ordinaryIdsByTrait.set(group.trait.name, new Set(group.options.map((o) => o.id)));
-    }
-  }
+  const ordinaryIdsByTrait = ordinaryOptionIds(
+    formOptions?.traits ?? [],
+    strayInherited,
+    inheritedOptionsFor
+  );
 
   // The last striking feature came off a trait. A color only a trait with one may
   // hold is let go here; left in place, the stage would report it as not available to

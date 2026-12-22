@@ -378,12 +378,10 @@ export function useFleeMutation(encounterId: number) {
 /**
  * Player self-joins an Open Encounter.
  * POST /api/combat/{encounterId}/join/
- * Arg: characterSheetId (number). Invalidates encounter key on success.
+ * Joins as the character this tab plays; no argument. Invalidates encounter key on success.
  */
 export function useJoinMutation(encounterId: number) {
-  return useEncounterMutation(encounterId, (characterSheetId: number) =>
-    api.postJoin(encounterId, characterSheetId)
-  );
+  return useEncounterMutation(encounterId, () => api.postJoin(encounterId));
 }
 
 /**

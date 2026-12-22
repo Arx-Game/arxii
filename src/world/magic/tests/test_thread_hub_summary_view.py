@@ -4,7 +4,7 @@ Covers:
 - Empty character (no threads, no balances) returns the empty shape.
 - Character with ready/near-xp-lock/blocked threads and a TRAIT weaving unlock.
 - Auth required (unauthenticated → 401/403).
-- Alt-guard: account with multiple active tenures and ?character_sheet_id= resolves
+- Alt-guard: account with multiple active tenures and ?character_sheet= resolves
   correctly; without it returns 400.
 """
 
@@ -64,7 +64,7 @@ class ThreadHubSummaryEmptyCharacterTests(APITestCase):
 
     def test_empty_character_returns_expected_shape(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
@@ -151,7 +151,7 @@ class ThreadHubSummaryPopulatedTests(APITestCase):
 
     def test_balances_present(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
         balances = response.data["balances"]
@@ -164,14 +164,14 @@ class ThreadHubSummaryPopulatedTests(APITestCase):
 
     def test_ready_thread_id_present(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
         self.assertIn(self.ready_thread.pk, response.data["ready_thread_ids"])
 
     def test_near_xp_lock_entry_present(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
         near = response.data["near_xp_lock_thread_ids"]
@@ -185,14 +185,14 @@ class ThreadHubSummaryPopulatedTests(APITestCase):
 
     def test_blocked_thread_id_present(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
         self.assertIn(self.blocked_thread.pk, response.data["blocked_thread_ids"])
 
     def test_trait_weaving_eligibility_true(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
         eligibility = response.data["weaving_eligibility"]
@@ -200,7 +200,7 @@ class ThreadHubSummaryPopulatedTests(APITestCase):
 
     def test_all_target_kinds_present_in_eligibility(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
         eligibility = response.data["weaving_eligibility"]
@@ -220,7 +220,7 @@ class ThreadHubSummaryAuthTests(APITestCase):
 
 
 class ThreadHubSummaryAltGuardTests(APITestCase):
-    """Alt-guard: multiple active tenures require explicit character_sheet_id."""
+    """Alt-guard: a request names its character with ?character_sheet=."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -236,14 +236,14 @@ class ThreadHubSummaryAltGuardTests(APITestCase):
         cls.sheet2 = CharacterSheetFactory(character=cls.character2)
         _link_account_to_sheet(cls.account, cls.character2, cls.sheet2)
 
-    def test_multiple_tenures_without_sheet_id_returns_400(self) -> None:
+    def test_no_character_named_returns_400(self) -> None:
         self.client.force_authenticate(user=self.account)
         response = self.client.get(_URL)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_multiple_tenures_with_explicit_sheet_id_returns_200(self) -> None:
+    def test_named_character_returns_200(self) -> None:
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_URL, {"character_sheet_id": self.sheet1.pk})
+        response = self.client.get(_URL, {"character_sheet": self.sheet1.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
 
@@ -304,7 +304,7 @@ class ThreadHubSummaryPickerDataTests(APITestCase):
             self.character.__dict__.pop(handler_attr, None)
 
     def test_weavable_trait_with_value_appears(self) -> None:
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, 200, response.data)
         traits = response.data["weavable_traits"]
         self.assertEqual(len(traits), 1)
@@ -324,13 +324,13 @@ class ThreadHubSummaryPickerDataTests(APITestCase):
         CharacterThreadWeavingUnlockFactory(character=self.sheet, unlock=zero_unlock)
         # No CharacterTraitValue row → handler returns DefaultTraitValue with value=0
 
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, 200)
         trait_ids = [t["trait_id"] for t in response.data["weavable_traits"]]
         self.assertNotIn(zero_trait.pk, trait_ids)
 
     def test_weavable_technique_appears(self) -> None:
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, 200)
         techniques = response.data["weavable_techniques"]
         self.assertEqual(len(techniques), 1)
@@ -340,7 +340,7 @@ class ThreadHubSummaryPickerDataTests(APITestCase):
         self.assertEqual(techniques[0]["gift_name"], "TestGift")
 
     def test_relationship_type_id_appears(self) -> None:
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, 200)
         self.assertIn(self.relationship_type.pk, response.data["weavable_relationship_type_ids"])
 
@@ -352,7 +352,7 @@ class ThreadHubSummaryPickerDataTests(APITestCase):
         _link_account_to_sheet(empty_account, empty_char, empty_sheet)
 
         self.client.force_authenticate(user=empty_account)
-        response = self.client.get(_URL)
+        response = self.client.get(_URL, {"character_sheet": empty_sheet.pk})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["weavable_traits"], [])
         self.assertEqual(response.data["weavable_techniques"], [])

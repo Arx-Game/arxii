@@ -1,6 +1,6 @@
 """API views for the goals system."""
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -10,7 +10,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.mixins import CharacterContextMixin
+from web.api.permissions import PlaysCatalogSheet, named_sheet
+from world.character_sheets.models import CharacterSheet
 from world.goals.constants import GoalStatus
 from world.goals.filters import GoalJournalFilterSet, PublicGoalJournalFilterSet
 from world.goals.models import CharacterGoal, GoalJournal
@@ -24,11 +25,8 @@ from world.goals.serializers import (
 from world.goals.services import get_goal_point_rules
 from world.secrets.entry_visibility import rumor_levels
 
-if TYPE_CHECKING:
-    from world.character_sheets.models import CharacterSheet
 
-
-def goals_payload(sheet: "CharacterSheet") -> dict[str, Any]:
+def goals_payload(sheet: CharacterSheet) -> dict[str, Any]:
     """A character's goals with the numbers the page counts them against (#5381).
 
     Every goal is listed with its status, the records (completed, inactive) included.
@@ -57,7 +55,7 @@ class JournalPagination(PageNumberPagination):
     max_page_size = 100
 
 
-class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
+class CharacterGoalViewSet(viewsets.ViewSet):
     """
     ViewSet for managing a character's goals.
 
@@ -66,10 +64,12 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
     - update_all: Set the active goals at once
     - complete: Mark one goal completed
 
-    Requires X-Character-ID header to identify which character to operate on.
+    Every action names the character in the ``character_sheet`` query parameter, one the
+    requester may play (``PlaysCatalogSheet``), because the sheet page can show any of
+    them.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def list(self, request: Request) -> Response:
         """
@@ -78,10 +78,7 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         Returns every goal with its status, the points active goals use, the
         character's total and the limit for one goal.
         """
-        character = self._get_character(request)
-        if not character:
-            return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(goals_payload(character.sheet_data))
+        return Response(goals_payload(named_sheet(request)))
 
     @action(detail=False, methods=["post"])
     def update_all(self, request: Request) -> Response:
@@ -106,9 +103,8 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         rumor, ``secret_level`` (1 to 4). A row that sends none of the four keeps the
         visibility its goal has.
         """
-        character = self._get_character(request)
-        if not character:
-            return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        sheet = named_sheet(request)
+        character = sheet.character
 
         serializer = CharacterGoalUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -119,7 +115,7 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response(goals_payload(character.sheet_data))
+        return Response(goals_payload(sheet))
 
     @action(detail=True, methods=["post"])
     def complete(self, request: Request, pk: int | None = None) -> Response:
@@ -129,21 +125,20 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         The month's first completion pays XP; ``detail`` carries the line the
         player reads and ``xp_awarded`` the amount (0 after the month's first).
         """
-        character = self._get_character(request)
-        if not character:
-            return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        sheet = named_sheet(request)
+        character = sheet.character
 
         result = get_action("complete_goal").run(actor=character, goal_id=pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
 
-        payload = goals_payload(character.sheet_data)
+        payload = goals_payload(sheet)
         payload["detail"] = result.message
         payload["xp_awarded"] = result.data["xp_awarded"]
         return Response(payload)
 
 
-class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
+class GoalJournalViewSet(viewsets.ViewSet):
     """
     ViewSet for managing goal journal entries.
 
@@ -152,21 +147,20 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
     - create: Create a new journal entry (awards XP)
     - public: Get public journal entries (for roster viewing)
 
-    Requires X-Character-ID header to identify which character to operate on.
+    ``list`` and ``create`` name the character in the ``character_sheet`` query parameter,
+    one the requester may play (``PlaysCatalogSheet``); ``public`` names none.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     pagination_class = JournalPagination
 
     def list(self, request: Request) -> Response:
         """Get character's journal entries, newest first. ``?goal=`` gives the entries
         written about one goal."""
-        character = self._get_character(request)
-        if not character:
-            return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        sheet = named_sheet(request)
 
         journals = (
-            GoalJournal.objects.filter(character=character.sheet_data)
+            GoalJournal.objects.filter(character=sheet)
             .select_related("goal")
             .order_by("-created_at")
         )
@@ -187,13 +181,12 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
                 "is_public": false
             }
         """
-        character = self._get_character(request)
-        if not character:
-            return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
+        sheet = named_sheet(request)
+        character = sheet.character
 
         serializer = GoalJournalCreateSerializer(
             data=request.data,
-            context={"goal_queryset": CharacterGoal.objects.filter(character=character.sheet_data)},
+            context={"goal_queryset": CharacterGoal.objects.filter(character=sheet)},
         )
         serializer.is_valid(raise_exception=True)
 
@@ -210,7 +203,7 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
         journal = GoalJournal.objects.get(pk=result.data["journal_id"])
         return Response(GoalJournalSerializer(journal).data, status=status.HTTP_201_CREATED)
 
-    @action(detail=False, methods=["get"])
+    @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
     def public(self, request: Request) -> Response:
         """
         Get public journal entries.

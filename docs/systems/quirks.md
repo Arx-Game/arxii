@@ -166,7 +166,7 @@ it, in which case it stays as a secret about the character with no entry attache
 | Anyone else whose own character holds `SecretKnowledge` of the rumor's secret | That active rumor as well. |
 | Anyone else, of a private entry | Nothing, shareable or not. |
 
-The viewer's character is the one the viewer is on (`resolve_viewer_sheet`), since
+The viewer's character is the one the viewer is on (the request's acting persona), since
 knowledge is the character's and not the account's. An inactive or hidden entry keeps its
 visibility columns and is shown to nobody else while it is not active.
 

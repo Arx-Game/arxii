@@ -760,14 +760,15 @@ setup is the only way to set empty picks) and when nothing changes, spends actio
 check, never refuses for lack of anima (a shortfall becomes Soulfray, as every other spend of anima
 does), and a failed roll spends the costs and keeps the old picks. A refusal spends nothing, and a
 failure after the first spend rolls back the database and puts the cached rows back.
-`GET /api/magic/anima-ritual/resonances/?character_sheet_id=` lists the choices and the costs (with
-empty picks before a ritual exists), `POST /api/magic/anima-ritual/set-up/` is the free setup, and
+`GET /api/magic/anima-ritual/resonances/` lists the choices and the costs (with empty picks before a
+ritual exists), `POST /api/magic/anima-ritual/set-up/` is the free setup, and
 `POST /api/magic/anima-ritual/define/` creates a first ritual (#5210): name, description, stat, skill
 and optional picks, through `define_anima_ritual`, which refuses a second ritual with "This character
 already has an anima ritual. Edit it from the Rituals page." (`AnimaRitualDefineError`), a Magic skill or a
 non-statistic (`AnimaCheckChangeError`) and an unheld or wrong-affinity pick (`AnimaRitualPickError`),
-and replies 201 `{id, name, message}`; a character the requester does not play is a 404. All three live on
-`AnimaRitualSetupViewSet`, a ViewSet of its own so a player can write nothing else. The sheet's
+and replies 201 `{id, name, message}`. All four live on `AnimaRitualSetupViewSet`, a ViewSet of its own so a
+player can write nothing else, and each names whose ritual it is with `?character_sheet=<id>` (#5593): a
+character the requester does not play is a 404, and staff may name any. The sheet's
 Magic tab shows "Create anima ritual" to the owner of a character with no ritual, which opens
 `AnimaRitualEditDialog` with `ritual={null}`, unless an NPC teaches her (`FirstAnimaRitual`). Journey:
 `src/integration_tests/test_creating_the_anima_ritual_journeys.py`; property `OneFirstRitual`. Web: the Rituals page's `AnimaRitualEditDialog`,
@@ -2002,8 +2003,8 @@ motif_style.py`, REGISTRY, `category="magic"`): `BindMotifStyleAction` /
 (`commands/motif.py`, key `"motif"`, `motif bindstyle <style>=<resonance>` /
 `motif unbindstyle <style>` / bare `motif`). Web: `MotifStyleViewSet`
 (`views_motif_style.py`, `/api/magic/motif-styles/`), scoped to a specific owned
-character via an optional `X-Character-ID` header (`CharacterContextMixin`); falls
-back to the caller's active puppet when absent. The Style catalog itself is a
+character by `?character_sheet=<id>` (`PlaysCatalogSheet`; required, 400 when missing,
+404 when the requester may not play it). The Style catalog itself is a
 separate read-only endpoint, `StyleViewSet` at `/api/items/styles/`
 (`world/items/views.py`). This binding is what the coherence walker
 (`passive_motif_style_bonuses` in `world/mechanics/services.py`, wired into
@@ -2031,7 +2032,7 @@ Actions (`actions/definitions/motif_facet.py`, REGISTRY): `BindMotifFacetAction`
 `ListMotifStylesAction` now lists styles and facets (`data.facet_bindings`). Telnet:
 `motif bindfacet <facet>=<resonance>` / `motif unbindfacet <facet>=<resonance>`, the facet
 resolved by `find_facet` (aliases and plurals count). Web: `MotifStyleViewSet`
-`POST bind-facet/` / `unbind-facet/` (`{facet_id, resonance_id}`, same `X-Character-ID`
+`POST bind-facet/` / `unbind-facet/` (`{facet_id, resonance_id}`, same `?character_sheet=`
 scoping); the Spellbook's `MotifFacetPanel`. Admin: `MotifResonanceAssociationInline` on
 `MotifResonanceAdmin` (`MotifFacetFormSet` refuses more than five rows in one save).
 **Creation picks no facets (#5204).** The owner ruled on 2026-11-18 that the motif leaves
@@ -2213,13 +2214,12 @@ holding is the actor's own. A buy that names a perk the thread is not offered is
 that does not fit, so a hidden perk's existence is never confirmed.
 
 **API** (`ThreadPerkViewSet`, `views.py`, router basename `thread-perk`, `IsAuthenticated`,
-not paginated; the acting character is the `X-Character-ID` header's character, else the
-account's puppet; a refusal is a 400 carrying the error's own line as `detail`):
+not paginated; the character is named by `?character_sheet=<id>` (`PlaysCatalogSheet`, required); a refusal is a 400 carrying the error's own line as `detail`):
 
 | Route | Does and returns |
 |-------|------------------|
 | `GET /api/magic/thread-perks/?thread=<id>` | One of her own live threads' perk screen (`ThreadPerkListSerializer`). `thread` is required; a missing one is a 400 and a thread that is not hers or is retired is a 404. Returns `points` (`earned`, `spent`, `free`), `refund_ap_cost` (action points one refund costs), `owned` and `available`. Each `owned` row has `holding_id`, `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `custom_name`, `custom_description`, `display_name` and `display_description` (her own text, else the text she wrote for the perk it upgrades, else staff's), `resonance` and `affinity` (`{id, name}` or null), `effects` (the perk's effect lines in plain words), `points_spent`, `active`, `inactive_reason` (empty while active) and `requires_name`. Each `available` row has `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `resonance`, `affinity`, `cost`, `can_buy`, `blocked_reason`, `effects`, `points_short`, `resonance_points_needed`, `resonance_points_have`, `requires_name`, `requires_held`, and `refunded_custom_name` and `refunded_custom_description` (what she wrote the last time this thread held the perk, so buying it again can bring the text back). Since #5403 both row shapes also carry the staff look and sight texts, the player's own (or, on an `available` row, refunded) look and sight texts and the texts inherited from the perk this one upgrades, and an `owned` row carries `shown_persona_ids`. Only what `perks_open_to` lists appears. |
-| `GET /api/magic/thread-perks/held/?character_sheet=<id>` | Every held perk across one character's live threads, for the sheet (`HeldThreadPerksSerializer`): a list of `{thread_id, thread_name, target_kind, owned}` where `owned` has the same row shape as above. For an account that may play the sheet (`MayPlayCatalogSheet`: its player, the borrower of a loan, or staff; a missing or malformed id is a 400, a sheet she may not play is a 404). A thread that holds nothing is left out. Six queries however many threads. |
+| `GET /api/magic/thread-perks/held/?character_sheet=<id>` | Every held perk across one character's live threads, for the sheet (`HeldThreadPerksSerializer`): a list of `{thread_id, thread_name, target_kind, owned}` where `owned` has the same row shape as above. For an account that can act as the sheet's character, or staff (`IsAdminUser | PlaysCatalogSheet`: its player, the borrower of a loan, or staff; a missing or malformed id is a 400, a sheet she may not play is a 404). A thread that holds nothing is left out. Six queries however many threads. |
 | `POST /api/magic/thread-perks/buy/` | Body `{thread, perk, custom_name?, custom_description?, custom_look_text?, custom_sight_text?}` (ids; the name is at most 80 characters, each other text at most 2000). Runs `BuyThreadPerkAction`. 201 with `{detail, holding_id, perk_id, thread_id, points_spent}`. |
 | `POST /api/magic/thread-perks/<holding id>/refund/` | No body. Runs `RefundThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id, points_returned}`. |
 | `POST /api/magic/thread-perks/<holding id>/rename/` | Body `{custom_name?, custom_description?, custom_look_text?, custom_sight_text?}`. Runs `RenameThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id}`. |
@@ -4399,7 +4399,7 @@ one telnet namespace + matching web endpoints, both thin `Action`s over the exis
 | `AcceptTechniqueOfferAction` (key `accept_technique_offer`) | Acquisition step — accept a `TechniqueTeachingOffer` | Wraps `accept_technique_offer`. Implicitly acquires the gift on the first technique learned from it (requires the `CharacterGiftUnlock` receipt above). Kwarg `offer_id`. |
 | `AcceptThreadWeavingOfferAction` (key `accept_thread_weaving_offer`) | Telnet parity for thread-weaving teaching offers | Wraps `accept_thread_weaving_unlock` (`services/threads.py`). The web `ThreadWeavingTeachingOfferViewSet.accept` (`AcceptTeachingOfferSerializer.create()`) now dispatches through this same Action — one seam, not three shapes. Kwarg `offer_id`. Rolls the lesson check for bonus development points (#4456); the message and `data["bonus_development_points"]` carry the result. |
 | `CmdLearn` (`commands/gift_learning.py`, key `learn`) | Telnet namespace | Bare `learn`/`learn status` — hub listing open `GiftUnlock` rows (XP cost + purchased/missing) and open teaching offers (pitch/cost/teacher) for both techniques and thread-weaving. `learn gift <id>` / `learn technique <id>` / `learn thread <id>` dispatch the three Actions above via `dispatch_player_action`. |
-| Web endpoints | `POST /api/magic/gift-unlocks/purchase/`, `POST /api/magic/technique-offers/accept/` | New; both `APIView`s resolving the acting `CharacterSheet` via the alt-guard helper (`_resolve_actor_sheet`) then dispatching the matching Action. `POST /api/magic/teaching-offers/{id}/accept/` (thread-weaving) is pre-existing, now re-pointed through `AcceptThreadWeavingOfferAction`. |
+| Web endpoints | `POST /api/magic/gift-unlocks/purchase/`, `POST /api/magic/technique-offers/accept/` | New; both `APIView`s taking the acting `CharacterSheet` from the view's `acting_persona` (`acting_sheet` in `services/auth.py`) then dispatching the matching Action. `POST /api/magic/teaching-offers/{id}/accept/` (thread-weaving) is pre-existing, now re-pointed through `AcceptThreadWeavingOfferAction`. |
 
 Both `GiftUnlock`/`TechniqueTeachingOffer` rows are broadcast/open (no `learner` FK) — anyone can
 purchase/accept; teaching offers are not consumed on acceptance (multiple learners may accept the
@@ -4673,8 +4673,8 @@ on the web endpoint below. No player-facing string carries an em-dash.
   action's own kwarg), not the `TechniqueProgress` row's pk, so a technique with
   no meter surfaces the action's own "you aren't training that" failure as a clean
   400 rather than a router-level 404. Character scoping mirrors
-  `MotifStyleViewSet` (#2030): an `X-Character-ID` header, validated as owned, takes
-  precedence over the caller's active puppet.
+  `MotifStyleViewSet` (#2030): `?character_sheet=<id>` names the
+  character (`PlaysCatalogSheet`).
 - **Frontend** — `TechniqueProgressPanel` (`frontend/src/magic/components/`),
   mounted in `SpellbookTab` below `MotifStylePanel`, own-view only. One card per
   meter: a progress bar/fraction, a "Taught by `<name>`"/"Self-study" badge, weekly
@@ -5366,9 +5366,9 @@ surge, with no reveal). A second probe flags any `AudereThreshold` copy field
 carrying its seeded PLACEHOLDER text.
 
 **REST (`world/magic/views.py`, `serializers.py`):** `GET
-/api/magic/audere/ultimates/?character_sheet_id=<id>` and `POST
-/api/magic/audere/ultimates/choose/`, both owner-scoped (staff bypass; a foreign or
-missing sheet both 404 identically - no existence leak).
+/api/magic/audere/ultimates/` and `POST
+/api/magic/audere/ultimates/choose/`, both for the acting character (`acting_sheet`; no
+acting character is a 403).
 `PendingAudereOfferSerializer.reveal_framing_text` surfaces the authored framing line,
 blank unless `has_reveal_cards` is true. The character sheet's magic section gains a
 plain `ultimates: KnownUltimateEntry[]` list (name, description, authored category
@@ -5784,7 +5784,7 @@ that owns location-scoped, character-personal read APIs):
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/locations/portal-destinations/?character_id=<id>` | GET | `PortalDestinationsViewSet` (list-only, paginated, `IsAuthenticated`) — every anchor `character_id` (must be an owned character) could portal-travel to right now. Rides `portal_destinations()` unmodified — no extra filtering at the API layer. Fields: `anchor_id`, `room_id`, `room_name`, `kind_name`, `anchor_name`. |
+| `/api/locations/portal-destinations/` | GET | `PortalDestinationsViewSet` (list-only, paginated, `IsAuthenticated`) — every anchor the acting character (`X-Character-ID`) could portal-travel to right now. Rides `portal_destinations()` unmodified — no extra filtering at the API layer. Fields: `anchor_id`, `room_id`, `room_name`, `kind_name`, `anchor_name`. |
 
 Discovery only — travel itself still dispatches the existing `travel_to` action.
 
@@ -6666,8 +6666,8 @@ Ruin: 5 Ruin became 2 Dawnlight."). Telnet `aura` shows the aura in words, the w
 the carried offerings that count, the deeds not yet reflected on and the open chance to atone;
 `aura settle <offering>` names the one carried item to spend. REST: `GET
 /api/magic/settling-rite/?character_sheet=<id>` reads the waiting reflections, the offerings and
-readiness (`settling_rite_reading`, `services/settling_preview.py`), `POST /api/magic/settling-rite/
-{character_sheet_id, component_ids}` performs it, and `GET /api/magic/drift-correction/pending/` (+
+readiness (`settling_rite_reading`, `services/settling_preview.py`), `POST /api/magic/settling-rite/?character_sheet=<id>
+{component_ids}` performs it, and `GET /api/magic/drift-correction/pending/` (+
 `{id}/`) lists the open chance; all are scoped to the caller's own characters. The click-to-settle,
 atone and decline paths (their actions, endpoints and verbs, the scene-page gate and the scene-end
 lapse of the chance) are removed. React: the sheet's aura card (`AuraReflections`) lists the waiting reflections, the
@@ -7985,7 +7985,7 @@ client flow writes them directly.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/technique-progress/` | GET | The acting character's own `TechniqueProgress` meters (`X-Character-ID` header, mirrors `MotifStyleViewSet`'s scoping) — bare array, not paginated |
+| `/technique-progress/` | GET | The acting character's own `TechniqueProgress` meters (`?character_sheet=<id>`, mirrors `MotifStyleViewSet`'s scoping) — bare array, not paginated |
 | `/technique-progress/{technique_id}/train/` | POST | Runs one training session via `TrainTechniqueAction`; body `{ap_to_invest?}`. `{technique_id}` is the `Technique` pk, not the meter's own pk — a technique with no meter fails 400 with the action's own message, never a 404 |
 
 Telnet parity: `train technique <technique> [=<ap>]` / bare `train technique` for the meter list (`CmdTrain`).
@@ -8006,17 +8006,18 @@ Telnet parity: `train technique <technique> [=<ap>]` / bare `train technique` fo
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/threads/` | GET | List threads owned by requesting account (staff see all); excludes retired. Each row's `display_name` is the thread's own name, else its anchor's (`thread_display_name`, `crossing/handlers.py`; a Gift thread is minted unnamed, so it reads as its Gift; #5123) |
-| `/threads/` | POST | Weave a new thread. Body must include `character_sheet_id`; serializer delegates to `weave_thread`. For `target_kind=RELATIONSHIP_TRACK`, `target_id` is the `RelationshipType` **catalog** id (not a relationship row pk) and `target_persona_id` (required, that kind only) names the partner — see the RELATIONSHIP_TRACK contract note below (#2159, #3957) |
+| `/threads/` | POST | Weave a new thread. The weaver is the acting character (no character in the body); serializer delegates to `weave_thread`. For `target_kind=RELATIONSHIP_TRACK`, `target_id` is the `RelationshipType` **catalog** id (not a relationship row pk) and `target_persona_id` (required, that kind only) names the partner — see the RELATIONSHIP_TRACK contract note below (#2159, #3957) |
 | `/threads/{id}/` | GET | Thread detail with anchor + the leading `resonance` and `resonances[]` (every `ThreadResonance` row: `resonance_id`, `resonance_name`, `amount`, `leads`; #5123) |
 | `/threads/{id}/resonance-options/` | GET | The retune rite's targets for a thread (`?from_resonance=&amount=`; see "Thread retune") |
 | `/threads/{id}/` | DELETE | Soft-retire (stamps `retired_at`; row remains for historical references) |
-| `/thread-pull-preview/` | POST | Read-only preview; body `{character_sheet_id, tier, thread_ids[] (any resonances), payers? ({thread_id: resonance_id}), burn_parts? ([{resonance_id, points}]), action_context?, technique_id?, target_id?, wound_id?}`; returns resonance/anima cost + `affordable` + `resolved_effects[]` + `per_thread[]` (every held resonance as a payer option with its cost, balance, effects and `level_read`) |
-| `/rituals/perform/` | POST | Dispatch a Ritual via `PerformRitualAction.run()` (`actions/definitions/ritual.py`, key `perform_ritual`; shared with telnet `CmdRitual`, #1331). Body `{character_sheet_id, ritual_id, kwargs, components[]}`; Imbuing takes `{thread_id, resonance_id}` in kwargs (the view resolves the thread; `resonance_id` must be a resonance the character holds, #5123) |
+| `/thread-pull-preview/?character_sheet=<id>` | POST | Read-only preview; body `{tier, thread_ids[] (any resonances), payers? ({thread_id: resonance_id}), burn_parts? ([{resonance_id, points}]), action_context?, technique_id?, target_id?, wound_id?}`; returns resonance/anima cost + `affordable` + `resolved_effects[]` + `per_thread[]` (every held resonance as a payer option with its cost, balance, effects and `level_read`) |
+| `/rituals/perform/?character_sheet=<id>` | POST | Dispatch a Ritual via `PerformRitualAction.run()` (`actions/definitions/ritual.py`, key `perform_ritual`; shared with telnet `CmdRitual`, #1331). Body `{ritual_id, kwargs, components[]}`; Imbuing takes `{thread_id, resonance_id}` in kwargs (the view resolves the thread; `resonance_id` must be a resonance the character holds, #5123) |
 | `/teaching-offers/` | GET | Read-only list of `ThreadWeavingTeachingOffer` records |
 
 **API conventions.**
-- All mutations that need a character context require an explicit
-  `character_sheet_id` — no implicit first-sheet selection.
+- A mutation acts as the tab's character (`X-Character-ID`, read as `acting_persona`), or,
+  where a page can be about another of the player's characters, names it with
+  `?character_sheet=<id>` — no implicit first-sheet selection.
 - Service functions raise typed exceptions with `user_message` properties
   (`AnchorCapExceeded`, `InvalidImbueAmount`, `ResonanceInsufficient`,
   `WeavingUnlockMissing`, `RelationshipBondNotOwned`, `XPInsufficient`,

@@ -783,11 +783,11 @@ class TheSameRiteOnTheWeb(DriftJourneyCase):
         (cap,) = offer["caps"]
         self.assertEqual((cap["target_resonance"]["name"], cap["cap_remaining"]), ("Dawnlight", 10))
 
-        body = {"character_sheet_id": sheet_id}
+        performing = f"{RITE}?character_sheet={sheet_id}"
         # An item she does not hold, or one that does not exist, is refused before anything.
         with force_check_outcome(self.outcomes["Success"]):
-            foreign = ysmay_api.post(RITE, {**body, "component_ids": [hobbs]}, format="json")
-            missing = ysmay_api.post(RITE, {**body, "component_ids": [mine + 9999]}, format="json")
+            foreign = ysmay_api.post(performing, {"component_ids": [hobbs]}, format="json")
+            missing = ysmay_api.post(performing, {"component_ids": [mine + 9999]}, format="json")
         for refused in (foreign, missing):
             self.assertEqual(refused.status_code, 400)
             self.assertEqual(
@@ -797,12 +797,12 @@ class TheSameRiteOnTheWeb(DriftJourneyCase):
         self.assertFalse(consumed(hobbs))
         # No offering at all is the service's own refusal.
         with force_check_outcome(self.outcomes["Success"]):
-            bare = ysmay_api.post(RITE, body, format="json")
+            bare = ysmay_api.post(performing, {}, format="json")
         self.assertEqual(bare.status_code, 400)
         self.assertEqual(self.waiting(self.ysmay), 1)
 
         with force_check_outcome(self.outcomes["Success"]):
-            done = ysmay_api.post(RITE, {**body, "component_ids": [mine]}, format="json")
+            done = ysmay_api.post(performing, {"component_ids": [mine]}, format="json")
         self.assertEqual(done.status_code, 200)
         self.assertEqual(done.data["outcome_name"], "Success")
         self.assertEqual(done.data["lines"], ["You disown your Ruin: 10 Ruin became 5 Dawnlight."])
@@ -823,7 +823,7 @@ class TheSameRiteOnTheWeb(DriftJourneyCase):
         self.assertEqual(hobb_api.get(RITE, {"character_sheet": sheet_id}).status_code, 404)
         with force_check_outcome(self.outcomes["Success"]):
             stolen = hobb_api.post(
-                RITE, {"character_sheet_id": sheet_id, "component_ids": [mine]}, format="json"
+                f"{RITE}?character_sheet={sheet_id}", {"component_ids": [mine]}, format="json"
             )
         self.assertEqual(stolen.status_code, 404)
         self.assertEqual(hobb_api.get(PENDING).data["results"], [])
@@ -858,7 +858,7 @@ class EmbracingAFallOnTheWeb(DriftJourneyCase):
 
         with force_check_outcome(self.outcomes["Success"]):
             done = ysmay_api.post(
-                RITE, {"character_sheet_id": sheet_id, "component_ids": [ring]}, format="json"
+                f"{RITE}?character_sheet={sheet_id}", {"component_ids": [ring]}, format="json"
             )
 
         self.assertEqual(done.status_code, 200, done.content)

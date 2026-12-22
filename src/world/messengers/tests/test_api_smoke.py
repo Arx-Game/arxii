@@ -2,7 +2,7 @@
 
 The journeys in ``integration_tests/test_missives_journeys.py`` drive the same endpoint on
 the Postgres tier; this drives ``GET /api/missives/`` through the real URL with a signed-in
-account whose durable selection is a played character, so ``character_for_request``
+account whose durable selection is a played character, so ``ActingPersonaMixin``
 resolves exactly as it does for a browser.
 """
 

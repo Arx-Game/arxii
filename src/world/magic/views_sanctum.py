@@ -9,8 +9,6 @@ Install / Dissolve / Absorb.  All write endpoints converge on
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
@@ -28,6 +26,7 @@ from actions.definitions.sanctum import (
     SanctumSeverAction,
     SanctumWeaveAction,
 )
+from web.api.mixins import ActingPersonaMixin
 from world.magic.constants import TargetKind
 from world.magic.models import Resonance, SanctumDetails, Thread
 from world.magic.serializers_sanctum import (
@@ -38,37 +37,12 @@ from world.magic.serializers_sanctum import (
     SanctumThreadSerializer,
     WeaveActionSerializer,
 )
-from world.magic.views_actor import PuppetActorMixin
-
-if TYPE_CHECKING:
-    from world.scenes.models import Persona
 
 #: Error detail returned when the request has no active character to act as.
 NO_ACTIVE_CHARACTER_DETAIL = "No active character."
 
 
-def _active_persona_for_request(request) -> Persona:
-    """Resolve the request user's ACTIVE persona — the face they're on (#981).
-
-    Sanctum actions are persona-scoped per `feedback_account_fk_wrong_for_ic_items`
-    — alt personas are separate IC identities, and ownership / membership checks
-    must run against the persona the player is acting as right now. Lookup:
-    the account's selected character → its CharacterSheet → `active_persona_for_sheet`
-    (the durable worn face, defaulting to PRIMARY). So a player acting as an
-    ESTABLISHED alt operates on *that* identity's sanctums and their other faces
-    never leak, and a second character never gets the first one's (#5288).
-    """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    character = selected_character(request.user)
-    if character is None:
-        msg = "You must have an active roster entry to act on Sanctums."
-        raise DRFValidationError(msg)
-    return active_persona_for_sheet(character.sheet_data)
-
-
-class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
+class SanctumViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read + action endpoints for the player's Sanctum surface.
 
     `list` returns Sanctums the user has standing in (owns or has woven
@@ -95,14 +69,15 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         ctx = super().get_serializer_context()
         request = self.request
         if request is not None and request.user.is_authenticated:
-            from world.roster.services.selection import selected_character  # noqa: PLC0415
-
-            character = selected_character(request.user)
-            ctx["viewer_character_sheet"] = character.sheet_data if character else None
+            persona = self.acting_persona
+            ctx["viewer_character_sheet"] = persona.character_sheet if persona else None
         return ctx
 
     def get_queryset(self):
-        persona = _active_persona_for_request(self.request)
+        persona = self.acting_persona
+        if persona is None:
+            msg = "You must have an active roster entry to act on Sanctums."
+            raise DRFValidationError(msg)
         woven_sanctum_ids = Thread.objects.filter(
             owner=persona.character_sheet,
             target_kind=TargetKind.SANCTUM,
@@ -132,19 +107,19 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     # ------------------------------------------------------------------
     # Write endpoints — converge on action.run()
     # ------------------------------------------------------------------
-    # Actor resolution (``_resolve_actor``) is inherited from ``PuppetActorMixin``
-    # (extracted to ``views_actor.py`` in #1728 so other viewsets can share it).
+    # The acting character is ``self.acting_persona`` (``ActingPersonaMixin``).
 
     @action(detail=True, methods=["post"], url_path="homecoming")
     def homecoming(self, request, feature_instance_id=None):
         sanctum = self.get_object()
         serializer = HomecomingActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = SanctumHomecomingAction().run(
             actor=actor,
             sanctum=sanctum,
@@ -160,11 +135,12 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         sanctum = self.get_object()
         serializer = PurgingActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         new_resonance = get_object_or_404(
             Resonance, pk=serializer.validated_data["new_resonance_id"]
         )
@@ -183,11 +159,12 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         sanctum = self.get_object()
         serializer = WeaveActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = SanctumWeaveAction().run(
             actor=actor,
             sanctum=sanctum,
@@ -219,11 +196,12 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
 
         serializer = SanctifyActionSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         components: list = serializer.validated_data.get("components", [])
         if components:
             not_owned = [
@@ -254,7 +232,7 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         sanctum = SanctumDetails.objects.get(pk=result.data["sanctum_id"])
         return Response(
             {
-                **SanctumDetailsSerializer(sanctum, context={"request": request}).data,
+                **SanctumDetailsSerializer(sanctum, context=self.get_serializer_context()).data,
                 "fizzled": False,
                 "success_level": result.data["success_level"],
                 "tier": result.data["tier"],
@@ -271,11 +249,12 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         recovery fraction. Returns the dissolution outcome.
         """
         sanctum = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = SanctumDissolveAction().run(actor=actor, sanctum=sanctum)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -284,11 +263,12 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"], url_path="absorb")
     def absorb(self, request, feature_instance_id=None):
         sanctum = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = SanctumAbsorbAction().run(actor=actor, sanctum=sanctum)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -297,11 +277,12 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"], url_path="sever/(?P<thread_id>[0-9]+)")
     def sever(self, request, feature_instance_id=None, thread_id=None):
         sanctum = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         thread = get_object_or_404(
             Thread,
             pk=thread_id,

@@ -108,15 +108,17 @@ class QuirkJournalEndpoints(TestCase):
         play_as(self.account, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
-        self.headers = {"X-Character-ID": str(self.sheet.character.pk)}
+        self.query = f"?character_sheet={self.sheet.pk}"
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE, name="Being admired")
         self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE, name="Flattery")
 
     def _post(self, **data: object):
-        return self.client.post(URL, data, format="json", headers=self.headers)
+        return self.client.post(f"{URL}{self.query}", data, format="json")
 
     def _list(self, query: str = ""):
-        return self.client.get(f"{URL}{query}", headers=self.headers)
+        # ``query`` is a filter such as ``?quirk=3``; the sheet joins it.
+        joined = f"{self.query}&{query.removeprefix('?')}" if query else self.query
+        return self.client.get(f"{URL}{joined}")
 
     def test_an_entry_is_written_and_read_back_under_its_quirk(self) -> None:
         created = self._post(
@@ -164,7 +166,7 @@ class QuirkJournalEndpoints(TestCase):
         second = CharacterGoalFactory(character=self.sheet)
         log_goal_progress(character=self.sheet, goal=first, title="On the first", content="x")
         log_goal_progress(character=self.sheet, goal=second, title="On the second", content="x")
-        response = self.client.get(f"/api/goals/journals/?goal={second.pk}", headers=self.headers)
+        response = self.client.get(f"/api/goals/journals/{self.query}&goal={second.pk}")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual([row["title"] for row in response.data], ["On the second"])
 
@@ -191,17 +193,16 @@ class QuirkJournalEndpoints(TestCase):
         client.force_authenticate(user=stranger)
 
         # Naming a character the account does not play reads nothing and writes nothing.
-        listed = client.get(URL, headers=self.headers)
-        self.assertEqual(listed.data["count"], 0)
+        listed = client.get(f"{URL}{self.query}")
+        self.assertEqual(listed.status_code, status.HTTP_404_NOT_FOUND)
         written = client.post(
-            URL,
+            f"{URL}{self.query}",
             {"quirk": self.like.pk, "title": "Theirs", "content": "x"},
             format="json",
-            headers=self.headers,
         )
         self.assertEqual(written.status_code, status.HTTP_404_NOT_FOUND)
         # As their own character they read their own entries, of which there are none.
-        own = client.get(URL, headers={"X-Character-ID": str(other_sheet.character.pk)})
+        own = client.get(URL, {"character_sheet": other_sheet.pk})
         self.assertEqual(own.data["count"], 0)
         self.assertEqual(GoalJournal.objects.count(), 1)
 

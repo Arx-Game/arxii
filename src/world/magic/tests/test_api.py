@@ -146,13 +146,13 @@ class ThreadViewSetTests(APITestCase):
             "resonance": self.resonance.pk,
             "target_kind": TargetKind.TRAIT,
             "target_id": trait.pk,
-            "character_sheet_id": self.sheet.pk,
             "name": "Bound to Steel",
         }
         response = self.client.post(
             reverse("magic:thread-list"),
             payload,
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -172,14 +172,14 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.TRAIT,
                 "target_id": trait.pk,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_create_rejects_foreign_character_sheet_id(self) -> None:
-        """An account cannot weave threads for another account's sheet."""
+    def test_create_rejects_foreign_character_header(self) -> None:
+        """A tab naming another account's character is refused, not acted for."""
         trait = TraitFactory()
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
@@ -188,14 +188,14 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.TRAIT,
                 "target_id": trait.pk,
-                "character_sheet_id": self.other_sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.other_sheet.pk),
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_create_requires_character_sheet_id(self) -> None:
-        """Accounts with zero owned sheets get a clean 400, not a 500."""
+    def test_create_requires_an_acting_character(self) -> None:
+        """An account that plays no character gets a clean 403, not a 500."""
         empty_account = AccountFactory(username="thread_empty")
         self.client.force_authenticate(user=empty_account)
         response = self.client.post(
@@ -204,11 +204,10 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.TRAIT,
                 "target_id": TraitFactory().pk,
-                # No character_sheet_id — required field, expect 400.
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_destroy_soft_retires(self) -> None:
         self.client.force_authenticate(user=self.account)
@@ -242,10 +241,10 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.FACET,
                 "target_id": facet.pk,
-                "character_sheet_id": self.sheet.pk,
                 "name": "Silk Thread",
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -271,9 +270,9 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.FACET,
                 "target_id": 999999,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("FACET", str(response.data))
@@ -319,10 +318,10 @@ class ThreadViewSetTests(APITestCase):
                 "target_kind": TargetKind.RELATIONSHIP_TRACK,
                 "target_id": rel_type.pk,
                 "target_persona_id": partner_sheet.primary_persona.pk,
-                "character_sheet_id": self.sheet.pk,
                 "name": "Bound to Marcus",
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -368,10 +367,10 @@ class ThreadViewSetTests(APITestCase):
                 "target_kind": TargetKind.RELATIONSHIP_TRACK,
                 "target_id": rel_type.pk,
                 "target_persona_id": partner_b_sheet.primary_persona.pk,
-                "character_sheet_id": self.sheet.pk,
                 "name": "Bound to Partner B",
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -397,9 +396,9 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.RELATIONSHIP_TRACK,
                 "target_id": rel_type.pk,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.assertIn("target_persona_id is required", str(response.data))
@@ -435,9 +434,9 @@ class ThreadViewSetTests(APITestCase):
                 "target_kind": TargetKind.RELATIONSHIP_TRACK,
                 "target_id": rel_type.pk,
                 "target_persona_id": partner_sheet.primary_persona.pk,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
         self.assertIn("No relationship of that type toward that character", str(response.data))
@@ -478,10 +477,10 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.RELATIONSHIP_CAPSTONE,
                 "target_id": capstone.pk,
-                "character_sheet_id": self.sheet.pk,
                 "name": "Sworn Bond",
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(Thread.objects.filter(owner=self.sheet, target_capstone=capstone).exists())
@@ -513,10 +512,10 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.COVENANT_ROLE,
                 "target_id": role.pk,
-                "character_sheet_id": sheet.pk,
                 "name": "Vanguard Thread",
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -542,9 +541,9 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.COVENANT_ROLE,
                 "target_id": role.pk,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn(CovenantRoleNeverHeldError.user_message, str(response.data))
@@ -558,9 +557,9 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.COVENANT_ROLE,
                 "target_id": 999999,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("COVENANT_ROLE", str(response.data))
@@ -583,9 +582,9 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.MANTLE,
                 "target_id": mantle.pk,
-                "character_sheet_id": self.sheet.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn(MantleNotClearedError.user_message, str(response.data))
@@ -615,10 +614,10 @@ class ThreadViewSetTests(APITestCase):
                 "resonance": self.resonance.pk,
                 "target_kind": TargetKind.MANTLE,
                 "target_id": mantle.pk,
-                "character_sheet_id": sheet.pk,
                 "name": "Banner Thread",
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(sheet.pk),
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -737,9 +736,8 @@ class ThreadPullPreviewTests(APITestCase):
     def test_preview_returns_costs_and_effects(self) -> None:
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
@@ -762,9 +760,8 @@ class ThreadPullPreviewTests(APITestCase):
         )
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [foreign.pk],
@@ -776,9 +773,8 @@ class ThreadPullPreviewTests(APITestCase):
     def test_preview_of_a_tier_with_no_cost_row_is_a_refusal_not_a_server_error(self) -> None:
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "tier": 2,  # only tier 1 has an authored cost row
                 "thread_ids": [self.thread.pk],
             },
@@ -790,9 +786,8 @@ class ThreadPullPreviewTests(APITestCase):
     def test_preview_rejects_bad_tier(self) -> None:
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 9,  # > max_value=3
                 "thread_ids": [self.thread.pk],
@@ -817,9 +812,8 @@ class ThreadPullPreviewTests(APITestCase):
         )
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
@@ -833,9 +827,8 @@ class ThreadPullPreviewTests(APITestCase):
         before_balance = self.char_resonance.balance
         self.client.force_authenticate(user=self.account)
         self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
@@ -868,9 +861,8 @@ class ThreadPullPreviewTests(APITestCase):
         )
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
@@ -887,7 +879,7 @@ class ThreadPullPreviewTests(APITestCase):
         self.assertEqual(vital_rows[0]["scaled_value"], 0)
         self.assertTrue(vital_rows[0]["inactive_reason"])
 
-    def test_preview_rejects_foreign_character_sheet_id(self) -> None:
+    def test_preview_rejects_foreign_character_sheet(self) -> None:
         """An account cannot preview pulls for another account's sheet."""
         foreign_account = AccountFactory(username="preview_foreign")
         foreign_character = CharacterFactory(db_key="PreviewForeign")
@@ -895,25 +887,24 @@ class ThreadPullPreviewTests(APITestCase):
         _link_account_to_sheet(foreign_account, foreign_character, foreign_sheet)
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={foreign_sheet.pk}",
             {
-                "character_sheet_id": foreign_sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_preview_requires_character_sheet_id(self) -> None:
-        """Accounts with zero owned sheets get a clean 400, not a 500."""
+        """A request that names no character gets a clean 400, not a 500."""
         empty_account = AccountFactory(username="preview_empty")
         self.client.force_authenticate(user=empty_account)
         response = self.client.post(
             reverse("magic:thread-pull-preview"),
             {
-                # No character_sheet_id — required field, expect 400.
+                # No ?character_sheet= — required, expect 400.
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [self.thread.pk],
@@ -977,9 +968,8 @@ class ThreadPullPreviewTests(APITestCase):
 
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [rt_thread.pk],
@@ -1013,9 +1003,8 @@ class ThreadPullPreviewTests(APITestCase):
 
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [rt_thread.pk],
@@ -1056,9 +1045,8 @@ class ThreadPullPreviewTests(APITestCase):
 
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "tier": 1,
                 "thread_ids": [rt_thread.pk],
@@ -1124,9 +1112,8 @@ class RitualPerformViewTests(APITestCase):
         self.client.force_authenticate(user=self.account)
         starting_level = self.thread.level
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": self.thread.pk, "amount": 10},
                 "components": [],
@@ -1163,10 +1150,10 @@ class RitualPerformViewTests(APITestCase):
         self.client.force_authenticate(user=self.account)
         url = reverse("magic:ritual-perform")
 
+        url = f"{url}?character_sheet={self.sheet.pk}"
         refused = self.client.post(
             url,
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": thread.pk, "amount": 500},
             },
@@ -1180,7 +1167,6 @@ class RitualPerformViewTests(APITestCase):
         valid = self.client.post(
             url,
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": thread.pk, "amount": 5},
             },
@@ -1192,9 +1178,8 @@ class RitualPerformViewTests(APITestCase):
         """A bare imbuing perform 400s — the web has no finisher to consume it."""
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {},
                 "components": [],
@@ -1209,9 +1194,8 @@ class RitualPerformViewTests(APITestCase):
         PendingRitualEffect.objects.create(character=self.sheet, ritual=self.ritual)
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": self.thread.pk, "amount": 5},
             },
@@ -1233,9 +1217,8 @@ class RitualPerformViewTests(APITestCase):
         )
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {},
             },
@@ -1247,9 +1230,8 @@ class RitualPerformViewTests(APITestCase):
     def test_kwargs_rejects_non_primitive_values(self) -> None:
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": self.thread.pk, "extra": [1, 2, 3]},
             },
@@ -1257,7 +1239,7 @@ class RitualPerformViewTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_ritual_rejects_foreign_character_sheet_id(self) -> None:
+    def test_ritual_rejects_foreign_character_sheet(self) -> None:
         """An account cannot dispatch rituals using another account's sheet."""
         foreign_account = AccountFactory(username="ritual_foreign")
         foreign_character = CharacterFactory(db_key="RitualForeign")
@@ -1265,24 +1247,23 @@ class RitualPerformViewTests(APITestCase):
         _link_account_to_sheet(foreign_account, foreign_character, foreign_sheet)
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={foreign_sheet.pk}",
             {
-                "character_sheet_id": foreign_sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": self.thread.pk, "amount": 5},
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_ritual_requires_character_sheet_id(self) -> None:
-        """Accounts with zero owned sheets get a clean 400, not a 500."""
+        """A request that names no character gets a clean 400, not a 500."""
         empty_account = AccountFactory(username="ritual_empty")
         self.client.force_authenticate(user=empty_account)
         response = self.client.post(
             reverse("magic:ritual-perform"),
             {
-                # No character_sheet_id — required field, expect 400.
+                # No ?character_sheet= — required, expect 400.
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": self.thread.pk, "amount": 5},
             },
@@ -1310,9 +1291,8 @@ class RitualPerformViewTests(APITestCase):
 
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {},
                 "components": [foreign_item.pk],
@@ -1328,9 +1308,8 @@ class RitualPerformViewTests(APITestCase):
 
         self.client.force_authenticate(user=self.account)
         response = self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"thread_id": self.thread.pk, "amount": 5},
                 "components": [own_item.pk],

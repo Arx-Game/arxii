@@ -42,8 +42,8 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
-from web.api.mixins import CharacterContextMixin
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
+from web.api.mixins import ActingPersonaMixin, acting_sheet
+from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
@@ -132,7 +132,7 @@ from world.magic.permissions import (
     IsStaffOrReadOnly,
     IsThreadOwner,
     PlaysTheRitualPartner,
-    known_ritual_ids_for_request,
+    known_ritual_ids_for_persona,
 )
 from world.magic.serializers import (
     AcceptTeachingOfferResponseSerializer,
@@ -144,7 +144,6 @@ from world.magic.serializers import (
     AnimaRitualAnswerSerializer,
     AnimaRitualAttunedSerializer,
     AnimaRitualAttuneSerializer,
-    AnimaRitualChoicesQuerySerializer,
     AnimaRitualChoicesSerializer,
     AnimaRitualDefinedSerializer,
     AnimaRitualDefineSerializer,
@@ -155,7 +154,6 @@ from world.magic.serializers import (
     AudereMajoraRespondSerializer,
     AudereOfferResultSerializer,
     AudereRespondSerializer,
-    AudereUltimateQuerySerializer,
     AudereUltimateStateSerializer,
     ChangePoseEndorsementSerializer,
     CharacterAnimaSerializer,
@@ -207,7 +205,6 @@ from world.magic.serializers import (
     SceneEntryEndorsementSerializer,
     SettlingRitePerformSerializer,
     SettlingRiteReadingSerializer,
-    SettlingRiteReadQuerySerializer,
     SettlingRiteResultSerializer,
     SoulTetherDetailSerializer,
     SoulTetherRescueSerializer,
@@ -240,7 +237,6 @@ from world.magic.services import (
     preview_resonance_pull,
 )
 from world.magic.services.alterations import editable_scars, scar_looks_for
-from world.magic.services.auth import _resolve_actor_sheet, _resolve_endorser_sheet
 from world.magic.services.gain import (
     accept_pose_proposal,
     change_pose_endorsement,
@@ -264,7 +260,6 @@ from world.magic.services.technique_builder import (
 )
 from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
 from world.magic.types.burn import BurnPartRequest
-from world.magic.views_actor import PuppetActorMixin
 from world.roster.models import RosterEntry
 from world.roster.selectors import played_by
 from world.scenes.models import Interaction, Scene, SceneParticipation
@@ -626,6 +621,9 @@ class TechniqueViewSet(viewsets.ModelViewSet):
         through the budget-enforced ``author`` action."""
         if self.action in {"create", "update", "partial_update", "destroy"}:
             return [IsAuthenticated(), IsAdminUser()]
+        if self.action in {"price", "author"} and not self.request.user.is_staff:
+            # A player names the character authoring: the page is about that character.
+            return [IsAuthenticated(), PlaysCatalogSheet()]
         return [IsAuthenticated()]
 
     def _resolve_policy_and_character(self, request):
@@ -635,21 +633,11 @@ class TechniqueViewSet(viewsets.ModelViewSet):
         return PlayerPolicy(), sheet
 
     def _resolve_owned_character(self, request):
-        """Resolve the player's acting CharacterSheet via the canonical
-        RosterEntry.for_account() path. Prefers an explicit owned id when
-        provided; raises PermissionDenied when no match is found."""
-        character_id = request.data.get("character_id")
-        character_ids = RosterEntry.objects.for_account(
-            cast(AccountDB, request.user)
-        ).character_ids()
-        qs = CharacterSheet.objects.filter(pk__in=character_ids)
-        if character_id is not None:
-            qs = qs.filter(pk=character_id)
-        sheet = qs.first()
-        if sheet is None:
-            _no_character = "No acting character for this account."
-            raise PermissionDenied(_no_character)
-        return sheet
+        """The CharacterSheet ``?character_sheet=`` names, a character the requester plays.
+
+        ``PlaysCatalogSheet`` has already refused a missing, malformed or unplayed id.
+        """
+        return named_sheet(request)
 
     @action(detail=False, methods=["post"])
     def price(self, request):
@@ -1203,14 +1191,13 @@ class MageScarViewSet(ListModelMixin, GenericViewSet):
 # =============================================================================
 
 
-class ThreadViewSet(viewsets.ModelViewSet):
+class ThreadViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for Thread records (Spec A §4.5).
 
     list / retrieve: returns threads the requesting account owns (staff can
     see all), excluding soft-retired rows.
-    create: delegates to the serializer, which calls ``weave_thread``. The
-    caller MUST supply ``character_sheet_id`` identifying which owned sheet
-    to weave the thread for — no implicit first-sheet selection.
+    create: delegates to the serializer, which calls ``weave_thread`` for the
+    character the request acts as (``acting_persona``).
     destroy: soft-retire — sets ``retired_at`` rather than deleting the row,
     so historical references remain.
     """
@@ -1451,7 +1438,8 @@ class ThreadPullPreviewView(APIView):
 
     POST /api/magic/thread-pull-preview/
 
-    Request body: ``{tier, thread_ids[], payers?, burn_parts?, action_context?, technique_id?,
+    ``?character_sheet=<id>`` names the character the pull is for. Request body: ``{tier,
+    thread_ids[], payers?, burn_parts?, action_context?, technique_id?,
     target_id?, wound_id?}`` (``payers`` maps a thread id to the resonance id paying for it,
     else its leading resonance, #5123; ``burn_parts`` is ``[{resonance_id, points}]``, #5347;
     ``target_id`` is the object the cast is aimed at and ``wound_id`` the wound a heal mends).
@@ -1461,9 +1449,10 @@ class ThreadPullPreviewView(APIView):
     Never mutates state.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
 
     @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
         request=ThreadPullPreviewRequestSerializer,
         responses={200: ThreadPullPreviewResponseSerializer},
     )
@@ -1475,7 +1464,7 @@ class ThreadPullPreviewView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        sheet: CharacterSheet = data["character_sheet_id"]
+        sheet = named_sheet(request)
 
         burn_asked: list[dict] = data["burn_parts"]
         burn_resonances = Resonance.objects.in_bulk([part["resonance_id"] for part in burn_asked])
@@ -1557,7 +1546,7 @@ class ThreadPullPreviewView(APIView):
         return Response(response_serializer.data)
 
 
-class RitualViewSet(viewsets.ModelViewSet):
+class RitualViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet exposing authored Rituals with author-restricted PATCH.
 
     Used by the frontend to discover available rituals and their `input_schema`
@@ -1588,7 +1577,9 @@ class RitualViewSet(viewsets.ModelViewSet):
     def get_serializer_context(self) -> dict:
         """Add the ritual ids the character the requester acts as knows, once for the page."""
         context = super().get_serializer_context()
-        context["known_ritual_ids"] = known_ritual_ids_for_request(self.request)
+        context["known_ritual_ids"] = known_ritual_ids_for_persona(
+            self.request.user, self.acting_persona
+        )
         return context
 
     def get_queryset(self):
@@ -1603,19 +1594,18 @@ class RitualViewSet(viewsets.ModelViewSet):
         sees only the one the character she is browsing as knows. Staff see them all.
         """
         from world.magic.services.resonance_environment import magical_profile  # noqa: PLC0415
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
 
         queryset = super().get_queryset()
         user = self.request.user
         if user.is_staff:
             return queryset
+        persona = self.acting_persona
         queryset = queryset.filter(
             ~Q(execution_kind=RitualExecutionKind.SCENE_ACTION)
-            | Q(pk__in=known_ritual_ids_for_request(self.request))
+            | Q(pk__in=known_ritual_ids_for_persona(user, persona))
         )
-        puppet = character_for_request(self.request, entry_id=None)
         # Accounts without a selected character browse the unfiltered catalog.
-        sheet = puppet.sheet_data if puppet is not None else None
+        sheet = persona.character_sheet if persona is not None else None
         if sheet is None or magical_profile(sheet) is not None:
             return queryset
         return queryset.filter(hedge_accessible=True)
@@ -1678,9 +1668,10 @@ def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
 class RitualPerformView(APIView):
     """Dispatch a Ritual via ``PerformRitualAction.run()`` (Spec A §4.5, #1331).
 
-    POST /api/magic/rituals/perform/
+    POST /api/magic/rituals/perform/?character_sheet=<id>
 
-    Accepts ``{ritual_id, kwargs, components[]}``; ``kwargs`` values are
+    Accepts ``{ritual_id, kwargs, components[]}`` for the character ``character_sheet`` names
+    (a thread's owner on its page, else the character the tab plays); ``kwargs`` values are
     restricted to primitives by the serializer. For SERVICE rituals that
     take model instances (Imbuing takes a Thread), the view resolves the
     primitive key (``thread_id``) into the live model instance before
@@ -1691,7 +1682,7 @@ class RitualPerformView(APIView):
     HTTP 400.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
 
     @staticmethod
     def _resolve_imbuing_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:
@@ -1890,6 +1881,7 @@ class RitualPerformView(APIView):
             status=status.HTTP_200_OK,
         )
 
+    @extend_schema(parameters=[OpenApiParameter("character_sheet", int, required=True)])
     def post(self, request: Request) -> Response:
         """Validate, resolve, and dispatch the ritual; return a result payload."""
         serializer = RitualPerformRequestSerializer(
@@ -1898,7 +1890,7 @@ class RitualPerformView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        sheet: CharacterSheet = data["character_sheet_id"]
+        sheet = named_sheet(request)
 
         ritual = data["ritual_id"]
         kwargs: dict = dict(data.get("kwargs") or {})
@@ -1959,7 +1951,7 @@ class RitualPerformView(APIView):
         return Response(payload, status=status.HTTP_200_OK)
 
 
-class ThreadWeavingTeachingOfferViewSet(viewsets.ReadOnlyModelViewSet):
+class ThreadWeavingTeachingOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet for ThreadWeavingTeachingOffer records (Spec A §4.5)."""
 
     queryset = ThreadWeavingTeachingOffer.objects.select_related(
@@ -1988,14 +1980,12 @@ class ThreadWeavingTeachingOfferViewSet(viewsets.ReadOnlyModelViewSet):
 
         POST /api/magic/teaching-offers/{id}/accept/
 
-        The requesting account must have at least one active tenure.  If the
-        account has multiple active tenures the body must include
-        ``learner_sheet_id`` to identify which character is learning.
+        The learner is the character the request acts as.
         """
         offer = self.get_object()
         serializer = AcceptTeachingOfferSerializer(
             data=request.data,
-            context={"request": request, "offer": offer},
+            context={"request": request, "view": self, "offer": offer},
         )
         serializer.is_valid(raise_exception=True)
         accepted = serializer.save()
@@ -2018,11 +2008,9 @@ class ThreadWeavingTeachingOfferViewSet(viewsets.ReadOnlyModelViewSet):
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
 
-# _resolve_actor_sheet and _resolve_endorser_sheet are imported at the top of this module
-# from world.magic.services.auth — see import section above.
-
 
 class PoseEndorsementViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.DestroyModelMixin,
     GenericViewSet,
@@ -2086,8 +2074,8 @@ class PoseEndorsementViewSet(
         ).distinct()
 
     def perform_create(self, serializer: PoseEndorsementSerializer) -> None:
-        """Resolve the endorser sheet from the requesting account and save."""
-        serializer.save(endorser_sheet=_resolve_endorser_sheet(self.request))
+        """The endorser is the character the request acts as."""
+        serializer.save(endorser_sheet=acting_sheet(self))
 
     def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Delete an unsettled endorsement of one's own.
@@ -2143,6 +2131,7 @@ class PoseEndorsementViewSet(
 
 
 class SceneEntryEndorsementViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
     GenericViewSet,
@@ -2170,8 +2159,8 @@ class SceneEntryEndorsementViewSet(
     permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer: SceneEntryEndorsementSerializer) -> None:
-        """Resolve the endorser sheet from the requesting account and save."""
-        serializer.save(endorser_sheet=_resolve_endorser_sheet(self.request))
+        """The endorser is the character the request acts as."""
+        serializer.save(endorser_sheet=acting_sheet(self))
 
 
 # =============================================================================
@@ -2180,6 +2169,7 @@ class SceneEntryEndorsementViewSet(
 
 
 class StylePresentationEndorsementViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
     GenericViewSet,
@@ -2206,8 +2196,8 @@ class StylePresentationEndorsementViewSet(
     permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer: StylePresentationEndorsementSerializer) -> None:
-        """Resolve the endorser sheet from the requesting account and save."""
-        serializer.save(endorser_sheet=_resolve_endorser_sheet(self.request))
+        """The endorser is the character the request acts as."""
+        serializer.save(endorser_sheet=acting_sheet(self))
 
 
 # =============================================================================
@@ -2340,12 +2330,13 @@ class SoulTetherDetailView(APIView):
         return Response(serializer.data)
 
 
-class SoulTetherRescueView(APIView):
+class SoulTetherRescueView(ActingPersonaMixin, APIView):
     """Sineater performs stage-3+ rescue ritual (Spec B §9).
 
     POST /api/magic/soul-tether/rescue/
 
-    Accepts ``{actor_sheet_id, sinner_sheet_id, resonance_id, scene_id}``.
+    Accepts ``{sinner_sheet_id, resonance_id, scene_id}``; the Sineater is the character the
+    request acts as.
     Calls ``perform_soul_tether_rescue``; returns the RescueOutcome payload.
     """
 
@@ -2359,7 +2350,7 @@ class SoulTetherRescueView(APIView):
         """Validate and dispatch perform_soul_tether_rescue; return outcome payload."""
         serializer = SoulTetherRescueSerializer(
             data=request.data,
-            context={"request": request},
+            context={"request": request, "view": self},
         )
         serializer.is_valid(raise_exception=True)
         outcome = serializer.save()
@@ -2369,12 +2360,13 @@ class SoulTetherRescueView(APIView):
         )
 
 
-class SoulTetherDissolveView(APIView):
+class SoulTetherDissolveView(ActingPersonaMixin, APIView):
     """Dissolve a Soul Tether bond (Spec B §13).
 
     POST /api/magic/soul-tether/dissolve/
 
-    Accepts ``{actor_sheet_id, relationship_id}``. Either party may dissolve.
+    Accepts ``{relationship_id}``. Either party may dissolve, as the character the request
+    acts as.
     Calls ``dissolve_soul_tether``; returns HTTP 204 on success.
     """
 
@@ -2385,7 +2377,7 @@ class SoulTetherDissolveView(APIView):
         """Validate and dispatch dissolve_soul_tether; return 204 on success."""
         serializer = DissolveSerializer(
             data=request.data,
-            context={"request": request},
+            context={"request": request, "view": self},
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -2454,7 +2446,7 @@ class PendingStageAdvanceOfferViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
-class StageAdvanceRespondView(APIView):
+class StageAdvanceRespondView(ActingPersonaMixin, APIView):
     """Sineater accepts or declines a stage-advance bonus offer (Spec B §8.1).
 
     POST /api/magic/soul-tether/stage-advance/respond/
@@ -2473,7 +2465,7 @@ class StageAdvanceRespondView(APIView):
         """Validate offer + dispatch resolve; return result payload."""
         serializer = StageAdvanceRespondSerializer(
             data=request.data,
-            context={"request": request},
+            context={"request": request, "view": self},
         )
         serializer.is_valid(raise_exception=True)
         result = serializer.save()
@@ -2503,13 +2495,15 @@ def _account_scoped_offer_queryset(model, user, *select_related: str):
     )
 
 
-def _dispatch_respond(request: Request, serializer_cls, result_serializer_cls) -> Response:
+def _dispatch_respond(
+    request: Request, serializer_cls, result_serializer_cls, *, view: ActingPersonaMixin
+) -> Response:
     """Validate ownership via ``serializer_cls``, dispatch the service, and return the result.
 
     Shared by ``AudereRespondView`` and ``AudereMajoraRespondView``; both follow the
     same validate → save → serialize pattern with different serializer pairs.
     """
-    serializer = serializer_cls(data=request.data, context={"request": request})
+    serializer = serializer_cls(data=request.data, context={"request": request, "view": view})
     serializer.is_valid(raise_exception=True)
     result = serializer.save()
     return Response(result_serializer_cls(result).data, status=status.HTTP_200_OK)
@@ -2540,7 +2534,7 @@ class PendingAudereOfferViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
-class AudereRespondView(APIView):
+class AudereRespondView(ActingPersonaMixin, APIView):
     """Accept or decline a pending Audere offer (#873).
 
     POST /api/magic/audere/respond/  {offer_id, accept}
@@ -2554,40 +2548,37 @@ class AudereRespondView(APIView):
     )
     def post(self, request: Request) -> Response:
         """Validate ownership + dispatch resolve_audere_offer; return the result."""
-        return _dispatch_respond(request, AudereRespondSerializer, AudereOfferResultSerializer)
+        return _dispatch_respond(
+            request, AudereRespondSerializer, AudereOfferResultSerializer, view=self
+        )
 
 
-class AudereUltimatesView(APIView):
+class AudereUltimatesView(ActingPersonaMixin, APIView):
     """The owner's Audere state: open reveal, readied pick, deferred-death line (#4098).
 
-    GET /api/magic/audere/ultimates/?character_sheet_id=<id>
+    GET /api/magic/audere/ultimates/ reads the character the request acts as.
     """
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(
-        parameters=[OpenApiParameter("character_sheet_id", int, required=True)],
-        responses={200: AudereUltimateStateSerializer},
-    )
+    @extend_schema(responses={200: AudereUltimateStateSerializer})
     def get(self, request: Request) -> Response:
         from world.magic.services.ultimates import audere_ultimate_state  # noqa: PLC0415
 
-        query = AudereUltimateQuerySerializer(
-            data=request.query_params, context={"request": request}
-        )
-        query.is_valid(raise_exception=True)
-        state = audere_ultimate_state(query.validated_data["character_sheet_id"])
+        state = audere_ultimate_state(acting_sheet(self))
         return Response(AudereUltimateStateSerializer(state).data, status=status.HTTP_200_OK)
 
 
-class ChooseUltimateView(APIView):
-    """POST /api/magic/audere/ultimates/choose/  {character_sheet_id, choice_key}"""
+class ChooseUltimateView(ActingPersonaMixin, APIView):
+    """POST /api/magic/audere/ultimates/choose/  {choice_key}, as the acting character."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(request=ChooseUltimateSerializer, responses={200: ReadiedUltimateSerializer})
     def post(self, request: Request) -> Response:
-        return _dispatch_respond(request, ChooseUltimateSerializer, ReadiedUltimateSerializer)
+        return _dispatch_respond(
+            request, ChooseUltimateSerializer, ReadiedUltimateSerializer, view=self
+        )
 
 
 # =============================================================================
@@ -2620,7 +2611,7 @@ class PendingAudereMajoraOfferViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
-class AudereMajoraRespondView(APIView):
+class AudereMajoraRespondView(ActingPersonaMixin, APIView):
     """Accept or decline a pending Audere Majora (Crossing) offer (#543).
 
     POST /api/magic/audere-majora/respond/  {offer_id, accept, path_id, declaration_text}
@@ -2635,7 +2626,10 @@ class AudereMajoraRespondView(APIView):
     def post(self, request: Request) -> Response:
         """Validate ownership + dispatch resolve_audere_majora_offer; return the result."""
         return _dispatch_respond(
-            request, AudereMajoraRespondSerializer, AudereMajoraCrossingResultSerializer
+            request,
+            AudereMajoraRespondSerializer,
+            AudereMajoraCrossingResultSerializer,
+            view=self,
         )
 
 
@@ -2750,33 +2744,31 @@ class AnimaRitualSetupViewSet(GenericViewSet):
     (#5280).
 
     A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
-    ``create`` would let any player write a ritual. Here a player can only name her own
-    character, and the one write goes through ``set_up_anima_ritual_resonances``.
+    ``create`` would let any player write a ritual. Every route names the character the ritual
+    belongs to with ``?character_sheet=<id>`` (#5593), because the sheet page that creates one
+    may be about another of the player's characters than the one the tab plays.
+    ``PlaysCatalogSheet`` refuses one the requester may not play (404); staff may name any.
 
-    GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
+    GET  /api/magic/anima-ritual/resonances/
         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
         are empty, so the create dialog can offer what she holds (#5210). ``teacher`` names the
         NPC and room she must go to for her first ritual, or is null (#5603).
-    POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
-        skill_id, primal_resonance_id?, outward_resonance_id?}
+    POST /api/magic/anima-ritual/define/  {name, description, stat_id, skill_id,
+        primal_resonance_id?, outward_resonance_id?}
         Creates her first anima ritual for free, through ``create_first_ritual`` (#5210,
         #5603). When an NPC teaches it she must stand in the NPC's room, and a roll follows.
-        Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``, and a character
-        she does not play is a 404.
-    POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
-        outward_resonance_id}
+        Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``.
+    POST /api/magic/anima-ritual/set-up/  {primal_resonance_id, outward_resonance_id}
         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
-    POST /api/magic/anima-ritual/attune/  {character_sheet_id, primal_resonance_id,
-        outward_resonance_id}
+    POST /api/magic/anima-ritual/attune/  {primal_resonance_id, outward_resonance_id}
         Pays to change the picks after the first setup, through ``AttuneAnimaRitualAction``.
         Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
 
-    The query serializers are the filter (they require and resolve the one character), and the
-    ``GET`` returns one object, so ``pagination_class`` is ``None``.
+    The ``GET`` returns one object, so ``pagination_class`` is ``None``.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser | PlaysCatalogSheet]
     pagination_class = None
     filter_backends: list = []
     serializer_class = AnimaRitualChoicesSerializer
@@ -2792,7 +2784,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
             raise NotFound(msg)
 
     @extend_schema(
-        parameters=[OpenApiParameter("character_sheet_id", int, required=True)],
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
         responses={200: AnimaRitualChoicesSerializer},
     )
     @action(detail=False, methods=["get"], url_path="resonances")
@@ -2800,21 +2792,16 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         from world.magic.services.anima_ritual_picks import anima_ritual_choices  # noqa: PLC0415
         from world.npc_services.anima_ritual_teaching import teacher_for  # noqa: PLC0415
 
-        serializer = AnimaRitualChoicesQuerySerializer(
-            data=request.query_params, context={"request": request}
-        )
-        if not serializer.is_valid():
-            return Response(
-                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
-            )
-        sheet: CharacterSheet = serializer.validated_data["character_sheet_id"]
+        sheet = named_sheet(request)
         choices = dataclasses.replace(
             anima_ritual_choices(sheet), teacher=teacher_for(sheet, request.user)
         )
         return Response(AnimaRitualChoicesSerializer(choices).data)
 
     @extend_schema(
-        request=AnimaRitualDefineSerializer, responses={201: AnimaRitualDefinedSerializer}
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=AnimaRitualDefineSerializer,
+        responses={201: AnimaRitualDefinedSerializer},
     )
     @action(detail=False, methods=["post"], url_path="define")
     def define(self, request: Request) -> Response:
@@ -2831,7 +2818,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         data = serializer.validated_data
         try:
             first = create_first_ritual(
-                data["character_sheet_id"],
+                named_sheet(request),
                 request.user,
                 name=data["name"].strip(),
                 description=data["description"].strip(),
@@ -2857,7 +2844,9 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         )
 
     @extend_schema(
-        request=AnimaRitualSetUpSerializer, responses={200: AnimaRitualChoicesSerializer}
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=AnimaRitualSetUpSerializer,
+        responses={200: AnimaRitualChoicesSerializer},
     )
     @action(detail=False, methods=["post"], url_path="set-up")
     def set_up(self, request: Request) -> Response:
@@ -2872,7 +2861,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
                 {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
             )
         data = serializer.validated_data
-        sheet: CharacterSheet = data["character_sheet_id"]
+        sheet = named_sheet(request)
         self._require_ritual(sheet)
         try:
             set_up_anima_ritual_resonances(
@@ -2885,6 +2874,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
         return Response(AnimaRitualChoicesSerializer(anima_ritual_choices(sheet)).data)
 
     @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
         request=AnimaRitualAttuneSerializer,
         responses={200: AnimaRitualAttunedSerializer},
     )
@@ -2905,7 +2895,7 @@ class AnimaRitualSetupViewSet(GenericViewSet):
                 {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
             )
         data = serializer.validated_data
-        sheet: CharacterSheet = data["character_sheet_id"]
+        sheet = named_sheet(request)
         self._require_ritual(sheet)
         primal, outward = data["primal_resonance_id"], data["outward_resonance_id"]
         result = AttuneAnimaRitualAction().run(
@@ -2999,12 +2989,12 @@ class SettlingRiteView(APIView):
     GET  /api/magic/settling-rite/?character_sheet=<id>
         The character's waiting reflections, the carried items that count as the offering,
         and whether the rite is set up. Only the character's own player may read it.
-    POST /api/magic/settling-rite/  {character_sheet_id, component_ids}
+    POST /api/magic/settling-rite/?character_sheet=<id>  {component_ids}
         Dispatches ``PerformSettlingRiteAction`` for that character: one offering, one roll,
         every waiting reflection. A refusal is a 400 ``{detail}``.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     @extend_schema(
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
@@ -3013,18 +3003,16 @@ class SettlingRiteView(APIView):
     def get(self, request: Request) -> Response:
         from world.magic.services.settling_preview import settling_rite_reading  # noqa: PLC0415
 
-        serializer = SettlingRiteReadQuerySerializer(
-            data=request.query_params, context={"request": request}
-        )
-        serializer.is_valid(raise_exception=True)
-        sheet = serializer.validated_data["sheet"]
+        sheet = named_sheet(request)
         items = ItemInstance.objects.filter(holder_character_sheet_id=sheet.pk).select_related(
             "template"
         )
         return Response(SettlingRiteReadingSerializer(settling_rite_reading(sheet, items)).data)
 
     @extend_schema(
-        request=SettlingRitePerformSerializer, responses={200: SettlingRiteResultSerializer}
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=SettlingRitePerformSerializer,
+        responses={200: SettlingRiteResultSerializer},
     )
     def post(self, request: Request) -> Response:
         """Dispatch the rite through its action (telnet + web converge)."""
@@ -3054,11 +3042,11 @@ class SettlingRiteView(APIView):
 # =============================================================================
 
 
-class PurchaseGiftUnlockView(APIView):
+class PurchaseGiftUnlockView(ActingPersonaMixin, APIView):
     """Spend XP to purchase a GiftUnlock — the web face of `purchase_gift_unlock` (#2116).
 
     POST /api/magic/gift-unlocks/purchase/
-    Body: {gift_unlock_id, teacher_tenure_id?, learner_sheet_id?}
+    Body: {gift_unlock_id, teacher_tenure_id?}; the learner is the acting character.
     """
 
     permission_classes = [IsAuthenticated]
@@ -3083,7 +3071,7 @@ class PurchaseGiftUnlockView(APIView):
 
         serializer = PurchaseGiftUnlockRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        sheet = _resolve_actor_sheet(request, body_key="learner_sheet_id")
+        sheet = acting_sheet(self)
 
         result = PurchaseGiftUnlockAction().run(
             actor=sheet.character,
@@ -3095,11 +3083,11 @@ class PurchaseGiftUnlockView(APIView):
         return Response({**result.data, "message": result.message}, status=status.HTTP_201_CREATED)
 
 
-class AcceptTechniqueOfferView(APIView):
+class AcceptTechniqueOfferView(ActingPersonaMixin, APIView):
     """Accept a TechniqueTeachingOffer — the web face of `accept_technique_offer` (#2116).
 
     POST /api/magic/technique-offers/accept/
-    Body: {offer_id, learner_sheet_id?}
+    Body: {offer_id}; the learner is the acting character.
     """
 
     permission_classes = [IsAuthenticated]
@@ -3123,7 +3111,7 @@ class AcceptTechniqueOfferView(APIView):
 
         serializer = AcceptTechniqueOfferRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        sheet = _resolve_actor_sheet(request, body_key="learner_sheet_id")
+        sheet = acting_sheet(self)
 
         result = AcceptTechniqueOfferAction().run(
             actor=sheet.character,
@@ -3139,7 +3127,7 @@ class AcceptTechniqueOfferView(APIView):
 # =============================================================================
 
 
-class MagicProgressionView(APIView):
+class MagicProgressionView(ActingPersonaMixin, APIView):
     """Progression dashboard payload for a character's magic journey.
 
     Returns all six stage views with per-stage milestone lists and
@@ -3155,7 +3143,7 @@ class MagicProgressionView(APIView):
             build_progression_dashboard,
         )
 
-        sheet = _resolve_actor_sheet(request, body_key="character_sheet_id", from_query=True)
+        sheet = acting_sheet(self)
         stages = build_progression_dashboard(sheet)
         return Response({"stages": ProgressionStageSerializer(stages, many=True).data})
 
@@ -3172,13 +3160,14 @@ class ThreadHubSummaryView(APIView):
     and per-TargetKind weaving eligibility flags in one round-trip.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
         responses={200: ThreadHubSummarySerializer},
     )
     def get(self, request: Request) -> Response:
-        """Return the Thread Hub summary for the acting character."""
+        """Return the Thread Hub summary for the character ``?character_sheet=`` names."""
         from world.magic.constants import TargetKind  # noqa: PLC0415
         from world.magic.models.weaving import CharacterThreadWeavingUnlock  # noqa: PLC0415
         from world.magic.services.threads import (  # noqa: PLC0415
@@ -3189,7 +3178,7 @@ class ThreadHubSummaryView(APIView):
         )
         from world.traits.models import CharacterTraitValue  # noqa: PLC0415
 
-        sheet = _resolve_actor_sheet(request, body_key="character_sheet_id", from_query=True)
+        sheet = named_sheet(request)
         balances = [
             {
                 "resonance_id": cr.resonance_id,
@@ -3274,7 +3263,7 @@ class ThreadHubSummaryView(APIView):
         return Response(ThreadHubSummarySerializer(payload).data)
 
 
-class RitualSessionViewSet(viewsets.ModelViewSet):
+class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """Multi-participant ritual session endpoints (Covenants Slice B §4.12).
 
     Scoping (non-staff): sessions where the user is initiator OR invited participant.
@@ -3416,7 +3405,9 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         except CovenantError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        out = RitualSessionDetailSerializer(serializer.instance, context={"request": request})
+        out = RitualSessionDetailSerializer(
+            serializer.instance, context={"request": request, "view": self}
+        )
         return Response(out.data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -3484,7 +3475,7 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
                 )
 
         session.refresh_from_db()
-        out = RitualSessionDetailSerializer(session, context={"request": request})
+        out = RitualSessionDetailSerializer(session, context={"request": request, "view": self})
         return Response(out.data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"])
@@ -3517,7 +3508,7 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         if not RitualSession.objects.filter(pk=session_pk).exists():
             return Response(status=status.HTTP_204_NO_CONTENT)
         session.refresh_from_db()
-        out = RitualSessionDetailSerializer(session, context={"request": request})
+        out = RitualSessionDetailSerializer(session, context={"request": request, "view": self})
         return Response(out.data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"])
@@ -3589,7 +3580,7 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         except RitualPoolError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         session.refresh_from_db()
-        out = RitualSessionDetailSerializer(session, context={"request": request})
+        out = RitualSessionDetailSerializer(session, context={"request": request, "view": self})
         return Response(out.data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"])
@@ -3627,14 +3618,12 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         )
 
 
-class ApplicablePullsView(APIView):
+class ApplicablePullsView(ActingPersonaMixin, APIView):
     """POST /api/magic/applicable-pulls/ → per-thread applicability rows.
 
-    Returns one row per active (non-retired) thread owned by the requested
-    character sheet. Each row carries ``{thread_id, applicable, inapplicable_reason}``.
+    Returns one row per active (non-retired) thread owned by the character the request
+    acts as. Each row carries ``{thread_id, applicable, inapplicable_reason}``.
     ``inapplicable_reason`` is null when ``applicable`` is true.
-
-    Permission: requester must own the character sheet (staff bypass).
     """
 
     permission_classes = [IsAuthenticated]
@@ -3651,9 +3640,7 @@ class ApplicablePullsView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-
-        # character_sheet_id was resolved + ownership-checked by the serializer.
-        sheet: CharacterSheet = data["character_sheet_id"]
+        sheet = acting_sheet(self)
 
         technique = None
         technique_id = data.get("technique_id")
@@ -3851,61 +3838,40 @@ class PreparedSurgeTextViewSet(_BatchedCharacterNameListMixin, viewsets.ModelVie
 # =============================================================================
 
 
-#: The refusal when a request names no character the account plays and the account has no puppet.
-NO_ACTING_CHARACTER = "No active character."
-
-
-class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet):
+class ThreadPerkViewSet(GenericViewSet):
     """A thread's perk screen and what a player does on it (#4458, #5403).
 
-    ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-    character's own thread). ``held`` reads every held perk across one character's live threads
-    (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+    Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+    thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+    play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+    the character's own thread). ``held`` reads every held perk across that character's live
+    threads. ``buy``, ``refund`` and ``rename`` dispatch the
     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
     look on the persona worn now.
 
     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-    the whole sheet at once in a constant number of queries. The acting character is the
-    ``X-Character-ID`` header's character, else the account's puppet.
+    the whole sheet at once in a constant number of queries.
     """
 
-    permission_classes = [IsAuthenticated]
+    # The schema generator reads the model here; ``get_queryset`` needs a named character.
+    queryset = Thread.objects.none()
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
     pagination_class = None
     filter_backends = [DjangoFilterBackend]
     filterset_class = ThreadPerkFilter
     serializer_class = ThreadPerkListSerializer
 
-    def get_permissions(self):
-        if self.action == "held":
-            return [IsAuthenticated(), MayPlayCatalogSheet()]
-        return super().get_permissions()
-
     def get_queryset(self):
-        """The live threads of the acting character; none when no character is acting."""
-        actor = self._acting_character(self.request)
-        if actor is None:
-            return Thread.objects.none()
-        return Thread.objects.filter(owner_id=actor.pk, retired_at__isnull=True).select_related(
-            "owner__character", *THREAD_LABEL_RELATED
-        )
+        """The live threads of the character ``?character_sheet=`` names."""
+        return Thread.objects.filter(
+            owner_id=query_character_sheet_id(self.request), retired_at__isnull=True
+        ).select_related("owner__character", *THREAD_LABEL_RELATED)
 
-    def _acting_character(self, request: Request):
-        """The header's character when it names one the account plays, else the puppet."""
-        if request.headers.get("X-Character-ID"):
-            return self._get_character(request)
-        return self._resolve_actor(request)
-
-    def _actor_or_refusal(self, request: Request):
-        """``(actor, None)``, or ``(None, response)`` when no character can act."""
-        actor = self._acting_character(request)
-        if actor is None:
-            return None, Response(
-                {"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST
-            )
-        return actor, None
-
-    @extend_schema(responses=forced_singular_serializer(ThreadPerkListSerializer))
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        responses=forced_singular_serializer(ThreadPerkListSerializer),
+    )
     def list(self, request: Request) -> Response:
         thread = self.filter_queryset(self.get_queryset()).first()
         if thread is None:
@@ -3917,13 +3883,23 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
         parameters=[OpenApiParameter("character_sheet", int, required=True)],
         responses=HeldThreadPerksSerializer(many=True),
     )
-    @action(detail=False, methods=["get"], url_path="held", filter_backends=[])
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="held",
+        filter_backends=[],
+        # Staff read any character's held perks (#4929); every other route is her player's.
+        permission_classes=[IsAuthenticated, IsAdminUser | PlaysCatalogSheet],
+    )
     def held(self, request: Request) -> Response:
-        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
-        groups = held_perks_for_sheet(sheet)
+        groups = held_perks_for_sheet(named_sheet(request))
         return Response(HeldThreadPerksSerializer(groups, many=True).data)
 
-    @extend_schema(request=ThreadPerkPreviewSerializer, responses={200: PerkPreviewSerializer})
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=ThreadPerkPreviewSerializer,
+        responses={200: PerkPreviewSerializer},
+    )
     @action(detail=False, methods=["post"], url_path="preview", filter_backends=[])
     def preview(self, request: Request) -> Response:
         """How typed texts would read on the persona worn now. Writes nothing."""
@@ -3944,7 +3920,11 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(PerkPreviewSerializer(preview).data)
 
-    @extend_schema(request=ThreadPerkShowSerializer, responses={200: dict})
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=ThreadPerkShowSerializer,
+        responses={200: dict},
+    )
     @action(detail=True, methods=["post"], url_path="show", filter_backends=[])
     def show(self, request: Request, pk: str) -> Response:
         body = ThreadPerkShowSerializer(data=request.data)
@@ -3959,15 +3939,16 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
         )
 
     def _dispatch(self, request: Request, action_class, success_status: int, **kwargs) -> Response:
-        actor, refusal = self._actor_or_refusal(request)
-        if refusal is not None:
-            return refusal
-        result = action_class().run(actor=actor, **kwargs)
+        result = action_class().run(actor=named_sheet(request).character, **kwargs)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"detail": result.message, **result.data}, status=success_status)
 
-    @extend_schema(request=ThreadPerkBuySerializer, responses={201: dict})
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=ThreadPerkBuySerializer,
+        responses={201: dict},
+    )
     @action(detail=False, methods=["post"], url_path="buy", filter_backends=[])
     def buy(self, request: Request) -> Response:
         body = ThreadPerkBuySerializer(data=request.data)
@@ -3982,14 +3963,22 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             **_sent_perk_text(request, data),
         )
 
-    @extend_schema(request=None, responses={200: dict})
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=None,
+        responses={200: dict},
+    )
     @action(detail=True, methods=["post"], url_path="refund", filter_backends=[])
     def refund(self, request: Request, pk: str) -> Response:
         return self._dispatch(
             request, RefundThreadPerkAction, status.HTTP_200_OK, holding_id=_holding_id(pk)
         )
 
-    @extend_schema(request=ThreadPerkRenameSerializer, responses={200: dict})
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        request=ThreadPerkRenameSerializer,
+        responses={200: dict},
+    )
     @action(detail=True, methods=["post"], url_path="rename", filter_backends=[])
     def rename(self, request: Request, pk: str) -> Response:
         body = ThreadPerkRenameSerializer(data=request.data)

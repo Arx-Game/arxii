@@ -6,7 +6,7 @@ telnet ``durance selectpath`` subverb, and the REST ``SelectPathViewSet``.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.test import TestCase
 from rest_framework import status
@@ -23,8 +23,14 @@ from world.progression.exceptions import PathAlreadySelectedError
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.selectors import current_path_for_character
 from world.progression.services.advancement import primary_class_level, select_initial_path
+from world.scenes.services import active_persona_for_sheet
 
 URL = "/api/progression/select-path/"
+
+
+def _persona_of(character):
+    """What ``acting_persona`` answers for a character: the face it presents now."""
+    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 def _run(cmd_cls, caller, args=""):
@@ -175,18 +181,18 @@ class SelectPathAPIBaseTests(TestCase):
 
 
 class SelectPathGetTests(SelectPathAPIBaseTests):
-    @patch("world.progression.views.SelectPathViewSet._get_character")
-    def test_get_lists_prospect_options(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.progression.views.SelectPathViewSet.acting_persona", new_callable=PropertyMock)
+    def test_get_lists_prospect_options(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["current_path"] is None
         option_names = {o["name"] for o in response.data["options"]}
         assert self.path.name in option_names
 
-    @patch("world.progression.views.SelectPathViewSet._get_character")
-    def test_get_no_character_returns_404(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = None
+    @patch("world.progression.views.SelectPathViewSet.acting_persona", new_callable=PropertyMock)
+    def test_get_no_character_returns_404(self, mock_persona: object) -> None:
+        mock_persona.return_value = None
         response = self.client.get(URL)
         assert response.status_code == status.HTTP_404_NOT_FOUND
 
@@ -197,31 +203,31 @@ class SelectPathGetTests(SelectPathAPIBaseTests):
 
 
 class SelectPathPostTests(SelectPathAPIBaseTests):
-    @patch("world.progression.views.SelectPathViewSet._get_character")
-    def test_post_selects_path(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.progression.views.SelectPathViewSet.acting_persona", new_callable=PropertyMock)
+    def test_post_selects_path(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.post(URL, {"path_id": self.path.pk}, format="json")
         assert response.status_code == status.HTTP_201_CREATED
         assert current_path_for_character(self.character) == self.path
 
-    @patch("world.progression.views.SelectPathViewSet._get_character")
-    def test_post_rejects_non_prospect_path(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.progression.views.SelectPathViewSet.acting_persona", new_callable=PropertyMock)
+    def test_post_rejects_non_prospect_path(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         advanced_path = PathFactory(stage=PathStage.POTENTIAL)
         response = self.client.post(URL, {"path_id": advanced_path.pk}, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.progression.views.SelectPathViewSet._get_character")
-    def test_post_fails_when_already_selected(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = self.character
+    @patch("world.progression.views.SelectPathViewSet.acting_persona", new_callable=PropertyMock)
+    def test_post_fails_when_already_selected(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         CharacterPathHistoryFactory(character=self.sheet, path=self.path)
         other_path = PathFactory(stage=PathStage.PROSPECT)
         response = self.client.post(URL, {"path_id": other_path.pk}, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.progression.views.SelectPathViewSet._get_character")
-    def test_post_no_character_returns_404(self, mock_get_char: object) -> None:
-        mock_get_char.return_value = None
+    @patch("world.progression.views.SelectPathViewSet.acting_persona", new_callable=PropertyMock)
+    def test_post_no_character_returns_404(self, mock_persona: object) -> None:
+        mock_persona.return_value = None
         response = self.client.post(URL, {"path_id": self.path.pk}, format="json")
         assert response.status_code == status.HTTP_404_NOT_FOUND
 

@@ -20,7 +20,7 @@ from actions.definitions.motif_style import (
     ListMotifStylesAction,
     UnbindMotifStyleAction,
 )
-from web.api.mixins import CharacterContextMixin
+from web.api.permissions import PlaysCatalogSheet, named_sheet
 from world.items.models import Style
 from world.magic.models import Facet, Resonance
 from world.magic.serializers_motif_style import (
@@ -28,14 +28,7 @@ from world.magic.serializers_motif_style import (
     MotifStyleBindSerializer,
     MotifStyleUnbindSerializer,
 )
-from world.magic.views_actor import PuppetActorMixin
 
-#: Error detail returned when the request has no active character to act as.
-NO_ACTIVE_CHARACTER_DETAIL = "No active character."
-#: Error detail when an explicit X-Character-ID header doesn't resolve to one
-#: of the requesting account's own characters (mirrors CharacterContextMixin
-#: consumers such as PathIntentViewSet / CharacterGoalViewSet).
-CHARACTER_NOT_FOUND_DETAIL = "No character found."
 #: Error detail when the given style_id doesn't resolve to a catalog row.
 STYLE_NOT_FOUND_DETAIL = "No such style."
 #: Error detail when the given resonance_id doesn't resolve to a catalog row.
@@ -44,8 +37,8 @@ RESONANCE_NOT_FOUND_DETAIL = "No such resonance."
 FACET_NOT_FOUND_DETAIL = "No such facet."
 
 
-class MotifStyleViewSet(CharacterContextMixin, PuppetActorMixin, viewsets.ViewSet):
-    """List, bind, and unbind the acting character's Motif style bindings and facets.
+class MotifStyleViewSet(viewsets.ViewSet):
+    """List, bind, and unbind a character's Motif style bindings and facets.
 
     ``list`` runs :class:`ListMotifStylesAction` (styles and facets, #5021).
     ``bind-facet``/``unbind-facet`` resolve the ``Facet`` and ``Resonance`` rows and
@@ -54,40 +47,18 @@ class MotifStyleViewSet(CharacterContextMixin, PuppetActorMixin, viewsets.ViewSe
     the ``Style`` (and, for ``bind``, the ``Resonance``) catalog rows, then
     dispatch :class:`BindMotifStyleAction` / :class:`UnbindMotifStyleAction`.
 
-    Character scoping (#2030 review fix): a request carrying an
-    ``X-Character-ID`` header is scoped to *that* character — validated as
-    owned by the requesting account via ``CharacterContextMixin`` (the same
-    header/ownership contract ``PathIntentViewSet``/``CharacterGoalViewSet``
-    use) — so viewing a non-puppeted alt's sheet reads/writes that alt's
-    bindings instead of silently acting as the currently puppeted character.
-    A header naming a character the account doesn't own is rejected outright
-    (404) rather than falling back to the puppet. No header at all preserves
-    the original behavior: resolve the caller's active puppet.
+    Character scoping (#2030 review fix, #5593): the spellbook shows on the character sheet
+    page, which can be about another of the player's characters than the one the tab plays,
+    so every route names the character with ``?character_sheet=<id>`` and
+    ``PlaysCatalogSheet`` refuses one the requester may not play (404) or a malformed id
+    (400).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
 
     def _resolve_scoped_actor(self, request: Any) -> tuple[Any, Response | None]:
-        """Resolve the acting character for this request.
-
-        Returns ``(actor, None)`` on success or ``(None, error_response)`` on
-        failure. An explicit ``X-Character-ID`` header takes precedence (and
-        must name an owned character, else 404); otherwise falls back to the
-        caller's active puppet (400 if none).
-        """
-        if request.headers.get("X-Character-ID"):
-            character = self._get_character(request)
-            if character is None:
-                return None, Response(
-                    {"detail": CHARACTER_NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND
-                )
-            return character, None
-        actor = self._resolve_actor(request)
-        if actor is None:
-            return None, Response(
-                {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
-            )
-        return actor, None
+        """The character ``?character_sheet=`` names, as ``(actor, None)``."""
+        return named_sheet(request).character, None
 
     def list(self, request: Any) -> Response:
         actor, error = self._resolve_scoped_actor(request)

@@ -27,22 +27,20 @@ dicts instead. `GET /api/items/styles/` IS a generated `ReadOnlyModelViewSet`
 (`items` app), so `PaginatedStyleList`/`StyleCatalogEntry` are re-exported cleanly.
 
 **Cross-character scoping (#2030 review fix):** all three functions take a
-`characterId` and send it as the `X-Character-ID` header — same mechanism as
+`characterId` and send it as `?character_sheet=<id>` — same mechanism as
 `getPathIntent`/`putPathIntent` below. The backend (`MotifStyleViewSet`) resolves
-that header (validated as owned via `CharacterContextMixin`) ahead of the caller's
-active puppet, so viewing a non-puppeted alt's sheet reads/writes THAT alt's
-bindings, not the puppet's. Falls back to the active puppet when the header is
-omitted; a header naming an unowned character 404s rather than silently acting
-as the puppet.
+that query (a character the requester may play, `PlaysCatalogSheet`), never the tab's
+own, so viewing a non-puppeted alt's sheet reads/writes THAT alt's bindings. A missing
+`character_sheet` is a 400 and an unplayable one a 404.
 
 - `getMotifStyleBindings(characterId)` — GET `/api/magic/motif-styles/`
-  (`X-Character-ID` header) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
+  (`?character_sheet=<id>`) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
 - `bindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/bind/`
-  (`X-Character-ID` header), body `{ style_id, resonance_id }`. 400s (audacity cap
+  (`?character_sheet=<id>`), body `{ style_id, resonance_id }`. 400s (audacity cap
   exceeded, unclaimed resonance, unknown style) carry a `{detail}` string via
   `readErrorDetail`.
 - `unbindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/unbind/`
-  (`X-Character-ID` header), body `{ style_id }`. 400 (style not bound) carries a
+  (`?character_sheet=<id>`), body `{ style_id }`. 400 (style not bound) carries a
   `{detail}` string.
 - `getStyleCatalog()` — GET `/api/items/styles/` → `PaginatedStyleList`. Paginated
   (page_size=50, `ItemTemplatePagination`); the bind form only fetches the first
@@ -183,7 +181,7 @@ The `SoulTetherRole` TextChoices (`ABYSSAL` / `CELESTIAL`) are not exposed in th
 schema. Use string comparison rather than importing a local enum.
 
 **Dissolve returns `void`.**
-`POST /api/magic/soul-tether/dissolve/` returns HTTP 200 with no body. The `api.dissolveSoulTether`
+`POST /api/magic/soul-tether/dissolve/` returns HTTP 204 with no body. The `api.dissolveSoulTether`
 function returns `Promise<void>`. The mutation hook `useDissolveSoulTether` has no `data`.
 
 **`units_committed=0` is a decline.**

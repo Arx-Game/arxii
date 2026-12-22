@@ -98,7 +98,6 @@ class ChoosingAPullForACast(JourneyCase):
         response = self.api(self.account_of(self.ysmay)).post(
             APPLICABLE_URL,
             {
-                "character_sheet_id": self.ysmay.sheet_data.pk,
                 "technique_id": self.technique.pk,
                 "scene_id": self.scene.pk,
             },
@@ -284,7 +283,7 @@ class ChoosingAPullForASocialAction(JourneyCase):
     def picker_row(self, **extra) -> dict:
         response = self.api(self.account_of(self.ysmay)).post(
             APPLICABLE_URL,
-            {"character_sheet_id": self.ysmay.sheet_data.pk, **extra},
+            dict(extra),
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.content)

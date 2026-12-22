@@ -11,12 +11,9 @@ import type {
   SecretCategoryOption,
 } from './types';
 
-/** Secrets the active viewing character (`viewerId`, a RosterEntry pk) knows about `subjectId`. */
-export async function listKnownSecrets(
-  subjectId: number,
-  viewerId: number
-): Promise<PaginatedKnownSecretList> {
-  const res = await apiFetch(`/api/secrets/known/?subject=${subjectId}&viewer=${viewerId}`);
+/** Secrets the acting character (the tab's `X-Character-ID`) knows about `subjectId`. */
+export async function listKnownSecrets(subjectId: number): Promise<PaginatedKnownSecretList> {
+  const res = await apiFetch(`/api/secrets/known/?subject=${subjectId}`);
   if (!res.ok) {
     throw new Error('Failed to load secrets');
   }
@@ -34,7 +31,6 @@ export async function listGrievanceOptions(): Promise<GrievanceOption[]> {
 
 export interface SubmitGrievancePayload {
   secret: number;
-  viewer: number;
   option?: number;
   customPoints?: number;
 }
@@ -45,7 +41,6 @@ export async function submitGrievance(payload: SubmitGrievancePayload): Promise<
     method: 'POST',
     body: JSON.stringify({
       secret: payload.secret,
-      viewer: payload.viewer,
       option: payload.option ?? null,
       custom_points: payload.customPoints ?? null,
     }),
@@ -57,8 +52,8 @@ export async function submitGrievance(payload: SubmitGrievancePayload): Promise<
 }
 
 /** The Level-1 secrets the active character could spread, with heat in their current region (#1572). */
-export async function listGossip(viewerId: number): Promise<GossipSecret[]> {
-  const res = await apiFetch(`/api/secrets/gossip/?viewer=${viewerId}`);
+export async function listGossip(): Promise<GossipSecret[]> {
+  const res = await apiFetch('/api/secrets/gossip/');
   if (!res.ok) {
     throw new Error('Failed to load gossip');
   }
@@ -67,7 +62,6 @@ export async function listGossip(viewerId: number): Promise<GossipSecret[]> {
 
 export interface GossipActionPayload {
   action: 'plant' | 'seek' | 'suppress';
-  viewer: number;
   secret?: number;
 }
 
@@ -77,7 +71,6 @@ export async function gossipAction(payload: GossipActionPayload): Promise<Gossip
     method: 'POST',
     body: JSON.stringify({
       action: payload.action,
-      viewer: payload.viewer,
       secret: payload.secret ?? null,
     }),
   });

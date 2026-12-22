@@ -713,8 +713,8 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         )
         self.assertEqual(response.status_code, http_status.HTTP_200_OK)
 
-    def test_join_requires_character_sheet_id(self) -> None:
-        """POST /join without character_sheet_id returns 400."""
+    def test_join_requires_an_acting_character(self) -> None:
+        """POST /join as an account with no acting character returns 403."""
         # Use a fresh account with no existing participation
         joiner_account = AccountFactory(username="joiner_no_id")
         joiner_character = CharacterFactory(db_key="joiner_no_id_char")
@@ -730,17 +730,16 @@ class PlayerActionTest(CombatEncounterViewSetTestBase):
         client = APIClient()
         client.force_authenticate(user=staff)
         response = client.post(f"/api/combat/{self.encounter.pk}/join/")
-        self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, http_status.HTTP_403_FORBIDDEN)
 
     def test_join_rejects_other_users_character(self) -> None:
         """POST /join with a character the user does not play returns 403."""
         client = APIClient()
         client.force_authenticate(user=self.player_account)
-        # Pass the GM's sheet pk — the player doesn't play it.
+        # Name the GM's sheet pk as the tab's character — the player doesn't play it.
         response = client.post(
             f"/api/combat/{self.encounter.pk}/join/",
-            {"character_sheet_id": self.gm_sheet.pk},
-            format="json",
+            HTTP_X_CHARACTER_ID=str(self.gm_sheet.pk),
         )
         self.assertEqual(response.status_code, http_status.HTTP_403_FORBIDDEN)
 

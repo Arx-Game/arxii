@@ -254,11 +254,19 @@ def preview(spec, event, value, *, facts=None, role="", start=False, fired=()): 
         if before < high and after == high
         else ""
     )
-    if endpoint:
-        edge = select(spec, endpoint, context, role)
-        if edge and not (edge[1].once and edge[0] in fired):
-            matches.append(edge)
+    edge = select(spec, endpoint, context, role) if endpoint else None
+    if edge and not (edge[1].once and edge[0] in fired):
+        matches.append(edge)
     return _finish(matches, context, spec, role, fired)
+
+
+def _carry_reset(after, context, spec, role, fired):
+    destination = after + context["raw"] - context["value"]
+    if not context["low"] < destination < context["high"]:
+        msg = "Carry cannot reach a second endpoint."
+        raise ValidationError(msg)
+    crossing = {**context, "before": after, "value": destination}
+    return destination, milestones(spec, crossing, role, fired)
 
 
 def _finish(matches, context, spec, role, fired):
@@ -272,15 +280,10 @@ def _finish(matches, context, spec, role, fired):
         if rule.reset is not None:
             after = number(rule.reset, context)
             if rule.carry:
-                destination = after + context["raw"] - context["value"]
-                if not context["low"] < destination < context["high"]:
-                    msg = "Carry cannot reach a second endpoint."
-                    raise ValidationError(msg)
-                crossing = {**context, "before": after, "value": destination}
-                for hit, milestone in milestones(spec, crossing, role, (*fired, *matched)):
+                after, crossed = _carry_reset(after, context, spec, role, (*fired, *matched))
+                for hit, milestone in crossed:
                     matched.append(hit)
                     effects.extend(milestone.effects)
-                after = destination
             if not context["low"] <= after <= context["high"]:
                 msg = "Reset exceeds meter bounds."
                 raise ValidationError(msg)

@@ -1,8 +1,6 @@
 /**
- * #3479 Task 5: NPCInteractionDialog acts as the tab's browsing identity:
- * `useBrowsingIdentity().entryId` is threaded into startInteraction /
- * resolveOffer / endInteraction (null passes through as null, which the
- * client omits from the body).
+ * #5593: NPCInteractionDialog names no character in its calls to startInteraction /
+ * resolveOffer / endInteraction: `apiFetch` sends the tab's character as `X-Character-ID`.
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,9 +15,9 @@ vi.mock('../interaction', () => ({
   endInteraction: (...args: unknown[]) => endInteraction(...args),
 }));
 
-const useBrowsingIdentity = vi.fn();
+// The dialog reads the tab's character only to open the ritual form for her (#5603).
 vi.mock('@/roster/useBrowsingIdentity', () => ({
-  useBrowsingIdentity: () => useBrowsingIdentity(),
+  useBrowsingIdentity: () => ({ entryId: 5, name: 'Wren', entry: { character_id: 77 } }),
 }));
 
 import { NPCInteractionDialog } from './NPCInteractionDialog';
@@ -32,26 +30,25 @@ const OPEN_STATE = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useBrowsingIdentity.mockReturnValue({ entryId: 5, name: 'Aria', entry: null });
   startInteraction.mockResolvedValue(OPEN_STATE);
   resolveOffer.mockResolvedValue({ ...OPEN_STATE, closed: true, available_offers: [] });
   endInteraction.mockResolvedValue({ ...OPEN_STATE, closed: true });
 });
 
-describe('NPCInteractionDialog browsing identity (#3479)', () => {
-  it('starts the interaction as the browsing entry and resolves offers with it', async () => {
+describe('NPCInteractionDialog acts as the tab character (#5593)', () => {
+  it('starts the interaction and resolves offers with the bare ids', async () => {
     const user = userEvent.setup();
     render(
       <NPCInteractionDialog roleId={12} title="Old Marta" open onOpenChange={() => undefined} />
     );
 
-    await waitFor(() => expect(startInteraction).toHaveBeenCalledWith(12, 5));
+    await waitFor(() => expect(startInteraction).toHaveBeenCalledWith(12));
 
     await user.click(await screen.findByRole('button', { name: /ask for work/i }));
-    await waitFor(() => expect(resolveOffer).toHaveBeenCalledWith(44, 5));
+    await waitFor(() => expect(resolveOffer).toHaveBeenCalledWith(44));
   });
 
-  it('ends an abandoned interaction as the same entry', async () => {
+  it('ends an abandoned interaction with no arguments', async () => {
     const onOpenChange = vi.fn();
     const { rerender } = render(
       <NPCInteractionDialog roleId={12} title="Old Marta" open onOpenChange={onOpenChange} />
@@ -62,7 +59,7 @@ describe('NPCInteractionDialog browsing identity (#3479)', () => {
     // it directly via the Escape key on the open dialog.
     const user = userEvent.setup();
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(endInteraction).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(endInteraction).toHaveBeenCalledWith());
     rerender(
       <NPCInteractionDialog
         roleId={12}
@@ -71,13 +68,5 @@ describe('NPCInteractionDialog browsing identity (#3479)', () => {
         onOpenChange={onOpenChange}
       />
     );
-  });
-
-  it('passes a null identity through (client omits the field)', async () => {
-    useBrowsingIdentity.mockReturnValue({ entryId: null, name: null, entry: null });
-    render(
-      <NPCInteractionDialog roleId={12} title="Old Marta" open onOpenChange={() => undefined} />
-    );
-    await waitFor(() => expect(startInteraction).toHaveBeenCalledWith(12, null));
   });
 });

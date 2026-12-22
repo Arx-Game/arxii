@@ -34,6 +34,7 @@ from world.scenes.models import Interaction, InteractionTargetPersona, Persona, 
 from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
 
 if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
     from world.traits.models import CheckOutcome
@@ -230,22 +231,15 @@ class CheckCallPreviewQuerySerializer(serializers.Serializer):
 
 
 class CheckCardQuerySerializer(serializers.Serializer):
-    """The query of a check card: a catalog check at a GM word for one of the requester's own
-    characters, optionally in a scene the requester takes part in.
+    """The query of a check card: a catalog check at a GM word for the character this tab
+    plays (``view.acting_persona``), optionally in a scene the requester takes part in.
 
     ``validated_data`` holds the resolved ``check_type``, ``sheet`` and ``scene``.
     """
 
     check_type = serializers.IntegerField()
     difficulty = serializers.ChoiceField(choices=DifficultyChoice.choices)
-    character_id = serializers.IntegerField()
     scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all(), required=False)
-
-    def validate_character_id(self, character_id: int) -> int:
-        if character_id not in self.context["request"].user.played_character_sheet_ids:
-            msg = "That is not one of your characters."
-            raise serializers.ValidationError(msg)
-        return character_id
 
     def validate_scene(self, scene: Scene) -> Scene:
         user = self.context["request"].user
@@ -255,10 +249,11 @@ class CheckCardQuerySerializer(serializers.Serializer):
         return scene
 
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-        # The character is read off the relation, never joined (#3771).
-        sheet = CharacterSheet.objects.get(pk=attrs["character_id"])
+        persona = cast("ActingPersonaMixin", self.context["view"]).acting_persona
+        if persona is None:
+            msg = "No active character."
+            raise serializers.ValidationError(msg)
+        sheet = persona.character_sheet
         check_type = catalog_queryset(owner_sheet=sheet).filter(pk=attrs["check_type"]).first()
         if check_type is None:
             raise serializers.ValidationError({"check_type": "No such check."})

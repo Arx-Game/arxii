@@ -87,7 +87,7 @@ Rules for code in this area:
   `CharacterRitualKnowledge` row for (`provision_player_anima_ritual` writes it beside the ritual), never one her player's
   account authored, so two characters one player plays each have their own, and a character nobody
   is logged in as still has hers (#5280). The telnet name lookup, the sheet's magic section and the
-  edit permission (`IsRitualAuthorOrStaff`: a player acting as the character who knows it, `known_ritual_ids_for_request`; the Rituals list
+  edit permission (`IsRitualAuthorOrStaff`: a player acting as the character who knows it, `known_ritual_ids_for_persona`; the Rituals list
   shows the selected character's anima ritual only) read the same row. `author_account` only records who created it (the content export skips such rows).
 
 **Anima/severity budget per outcome tier (#1207):** `anima._budget_for_outcome` reads

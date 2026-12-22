@@ -233,7 +233,13 @@ class Account(DefaultAccount):
         """
         from world.roster.models import RosterEntry
 
-        return list(RosterEntry.objects.playable_by(self))
+        # ``roster`` and the sheet's vitals ride along: "can this account act as her"
+        # (``get_available_roster_entries``) reads both for every entry.
+        return list(
+            RosterEntry.objects.playable_by(self).select_related(
+                "roster", "character_sheet__vitals"
+            )
+        )
 
     @cached_property
     def cached_selected_entry(self):
@@ -241,10 +247,10 @@ class Account(DefaultAccount):
         taken up, with its sheet and character loaded, or None.
 
         One query per account per process, like ``cached_roster_entries``; every web read
-        that asks "who am I acting as" (``selected_character``, so ``character_for_request``
-        and ``resolve_viewer_sheet``, the persona reveal rule's viewer since #4413) reads
-        this. Cleared by any ``PlayerData`` save (``PlayerData.related_cache_fields``), which
-        is how ``set_selected_entry`` invalidates it, and by tenure saves.
+        that asks "who am I acting as" with no tab header (``selected_character``, which
+        ``ActingPersonaMixin.acting_persona`` falls back to) reads this. Cleared by any
+        ``PlayerData`` save (``PlayerData.related_cache_fields``), which is how
+        ``set_selected_entry`` invalidates it, and by tenure saves.
         """
         from evennia_extensions.models import PlayerData
 
@@ -304,28 +310,6 @@ class Account(DefaultAccount):
                 learning_progress=row.learning_progress,
             )
         return knowledge
-
-    @cached_property
-    def cached_covenant_memberships(self) -> dict:
-        """``covenant_id -> the acting character's active CharacterCovenantRole`` (#3597).
-
-        Only the character this account has selected (``cached_selected_entry``) counts,
-        and only while the account still plays her: covenant capabilities and kick and
-        rank authority belong to the acting character, never to whichever of the
-        account's characters has them (#5288). A second character in the same covenant
-        is not read. Cleared by tenure saves, by a ``PlayerData`` save (which is how a
-        selection change lands) and by ``CharacterCovenantRole`` save/delete
-        (``CharacterCovenantRole.related_cache_fields``).
-        """
-        from world.covenants.models import CharacterCovenantRole
-
-        entry = self.cached_selected_entry
-        if entry is None or not any(owned.pk == entry.pk for owned in self.cached_roster_entries):
-            return {}
-        rows = CharacterCovenantRole.objects.filter(
-            character_sheet_id=entry.character_sheet_id, left_at__isnull=True
-        ).select_related("rank")
-        return {row.covenant_id: row for row in rows}
 
     def clear_cached_properties(self) -> None:
         """Drop every ``@cached_property`` entry from the instance ``__dict__``.

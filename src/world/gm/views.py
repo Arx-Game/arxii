@@ -29,6 +29,7 @@ from actions.definitions.gm_standoff import (
     GMStandoffOverrideAction,
 )
 from actions.types import ActionResult
+from web.api.mixins import ActingPersonaMixin
 from web.api.permissions import account_may_play
 from world.distinctions.models import CharacterDistinction, Distinction
 from world.gm.constants import (
@@ -122,7 +123,6 @@ from world.gm.services import (
 )
 from world.player_submissions.constants import SubmissionStatus
 from world.roster.models.applications import RosterApplication
-from world.roster.services.selection import character_for_request
 from world.scenes.models import Scene
 from world.secrets.constants import SecretProvenance
 from world.stories.pagination import StandardResultsSetPagination
@@ -512,7 +512,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
 
-class GMTableMembershipViewSet(viewsets.ModelViewSet):
+class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """GM table membership management.
 
     Staff sees all memberships. GMs (table owners) see all memberships at their
@@ -1107,7 +1107,7 @@ class _GMPromptSceneQuerySerializer(serializers.Serializer):
     scene = serializers.IntegerField()
 
 
-class GMPromptViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class GMPromptViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     """The one GM prompt queue (#4101; was the #2183 suggestion inbox).
 
     List is scoped to a single ``?scene=`` (a scene-less narration prompt, e.g.
@@ -1206,9 +1206,10 @@ class GMPromptViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=["post"])
     def narrate(self, request: Request, pk: str | None = None) -> Response:
         prompt = self._own_prompt(pk)
-        actor = character_for_request(request, entry_id=None)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "Play a character to narrate."}, status=400)
+        actor = persona.character_sheet.character
         # The receiver-presence check (audience="chosen") needs a room to test
         # against -- ``narration_location_for`` (#4101 fix round 1) is the one
         # place this resolves, shared with telnet's `gm prompt send`. May

@@ -159,7 +159,7 @@ describe('MotifStylePanel', () => {
 
     // The cross-character-scoping fix (#2030 review): the bindings query and
     // both mutation hooks must be given THIS character's id (which backs the
-    // X-Character-ID header server-side) rather than defaulting to whatever
+    // `?character_sheet=` server-side) rather than defaulting to whatever
     // character the account currently puppets.
     expect(magicQueries.useMotifStyleBindings).toHaveBeenCalledWith(10);
     expect(magicQueries.useBindMotifStyle).toHaveBeenCalledWith(10);

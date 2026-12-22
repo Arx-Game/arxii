@@ -20,8 +20,8 @@ from actions.definitions.room_features import (
     FundRoomWardAction,
     StartDefenseInstallationAction,
 )
+from web.api.mixins import ActingPersonaMixin, acting_sheet
 from world.items.views import ItemTemplatePagination
-from world.magic.services.auth import _resolve_actor_sheet
 from world.room_features.filters import ExitBarsFilter, RoomAlarmFilter, RoomWardFilter
 from world.room_features.models import ExitBarsDetails, RoomAlarmDetails, RoomWardDetails
 from world.room_features.serializers_defense import (
@@ -81,19 +81,15 @@ class RoomAlarmViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_class = RoomAlarmFilter
 
 
-class DefenseInstallViewSet(viewsets.ViewSet):
+class DefenseInstallViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Write-only install/upgrade/fund routes spanning all three defense kinds."""
 
     permission_classes = [IsAuthenticated]
 
-    def _resolve_actor(self, request: Request):
-        sheet = _resolve_actor_sheet(request, body_key="actor_sheet_id")
-        return sheet.character
-
     def _dispatch_install_or_upgrade(self, request: Request) -> Response:
         serializer = DefenseInstallSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
+        actor = acting_sheet(self).character
         # The action reads the defense as ``kind`` (bars, ward or alarm), the level as ``level``,
         # the reaction condition as ``condition`` and its damage as ``damage``.
         kwargs = {
@@ -132,7 +128,7 @@ class DefenseInstallViewSet(viewsets.ViewSet):
     def fund_ward(self, request: Request) -> Response:
         serializer = FundWardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
+        actor = acting_sheet(self).character
         result = FundRoomWardAction().run(actor=actor, amount=serializer.validated_data["amount"])
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)

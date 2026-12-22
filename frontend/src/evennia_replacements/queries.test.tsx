@@ -355,7 +355,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
   it('clears and reseeds when the stored id is no longer owned', async () => {
     // Simulates a tab that already had an identity for a character the
     // account no longer owns (e.g. retired) -- not among available_characters.
-    writeTabIdentity(99);
+    writeTabIdentity({ id: 99, character_id: 990 });
     vi.mocked(fetchAccount).mockResolvedValue({
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(3, 'Nyx')],
@@ -383,7 +383,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
   // and never dispatches into Redux first, to reproduce that exact cold-
   // Redux/warm-storage state.
   it('resolves this tab identity from sessionStorage after a cold Redux reload', async () => {
-    writeTabIdentity(5);
+    writeTabIdentity({ id: 5, character_id: 50 });
     vi.mocked(fetchAccount).mockResolvedValue({
       ...BASE_ACCOUNT,
       available_characters: [availableCharacter(5, 'Aria'), availableCharacter(8, 'Zara')],

@@ -27,7 +27,10 @@ const define = vi.fn();
 const idle = { reset: vi.fn(), isPending: false, isError: false, error: null };
 vi.mock('@/rituals/queries', () => ({
   useAnimaRitualChoices: () => ({ data: { primal: [], outward: [], locked: false } }),
-  useDefineAnimaRitual: () => ({ ...idle, mutate: define }),
+  useDefineAnimaRitual: (sheetId: number) => ({
+    ...idle,
+    mutate: (...args: unknown[]) => define(sheetId, ...args),
+  }),
   usePatchRitual: () => ({ ...idle, mutate: vi.fn() }),
   useSetUpAnimaRitual: () => ({ ...idle, mutate: vi.fn() }),
 }));
@@ -75,8 +78,9 @@ describe('NPCInteractionDialog anima ritual offer (#5603)', () => {
     await user.selectOptions(screen.getByTestId('field-skill'), '10');
     await user.click(screen.getByTestId('anima-ritual-save-button'));
 
-    const [body, handlers] = define.mock.calls[0];
-    expect(body).toMatchObject({ character_sheet_id: 77, name: 'Vigil' });
+    const [sheetId, body, handlers] = define.mock.calls[0];
+    expect(sheetId).toBe(77);
+    expect(body).toMatchObject({ name: 'Vigil' });
 
     act(() => handlers.onSuccess({ id: 1, name: 'Vigil', message: 'Wren: Failure.' }));
     expect(toast).toHaveBeenCalledWith('Wren: Failure.');

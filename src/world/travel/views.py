@@ -5,7 +5,7 @@ from __future__ import annotations
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
-from world.roster.services.selection import selected_character
+from web.api.mixins import ActingPersonaMixin
 from world.travel.models import TravelHub, TravelMethod, Voyage, VoyageInvite
 from world.travel.serializers import (
     TravelHubSerializer,
@@ -35,7 +35,7 @@ class TravelMethodViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = TravelMethod.objects.all()
 
 
-class VoyageViewSet(viewsets.ReadOnlyModelViewSet):
+class VoyageViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List voyages the selected character's personas participate in."""
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -46,10 +46,10 @@ class VoyageViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         from world.travel.models import VoyageParticipant  # noqa: PLC0415
 
-        character = selected_character(self.request.user)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return Voyage.objects.none()
-        sheet = character.sheet_data
+        sheet = persona.character_sheet
         persona_ids = VoyageParticipant.objects.filter(persona__character_sheet=sheet).values_list(
             "voyage_id", flat=True
         )
@@ -60,7 +60,7 @@ class VoyageViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
-class VoyageInviteViewSet(viewsets.ReadOnlyModelViewSet):
+class VoyageInviteViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List PENDING voyage invites targeting the selected character's personas."""
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -69,10 +69,10 @@ class VoyageInviteViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        character = selected_character(self.request.user)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return VoyageInvite.objects.none()
-        sheet = character.sheet_data
+        sheet = persona.character_sheet
         return VoyageInvite.objects.filter(
             target_persona__character_sheet=sheet,
             response=VoyageInvite.Response.PENDING,

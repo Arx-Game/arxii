@@ -1,7 +1,10 @@
 # Browsing identity is per tab; the account column is the default
 
 **Status:** Accepted (2026-09, #3479). Amends ADR-0241 (the mirror is seeded, not
-rehydrated); reconciled with ADR-0294 (puppeting records the selection).
+rehydrated); reconciled with ADR-0294 (puppeting records the selection). Amended by
+ADR-5593: the tab's identity now reaches the server as the `X-Character-ID` header that
+`apiFetch` sets, read by `ActingPersonaMixin.acting_persona`; the `entry_id` parameter and
+`selection.character_for_request` described below are gone.
 
 **Context.** ADR-0241 made "who am I browsing as" a durable server-side fact,
 `PlayerData.selected_entry`, and had the client's `gameSlice` mirror it on every

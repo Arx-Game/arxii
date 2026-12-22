@@ -167,9 +167,12 @@ class _TheTeacherIsPlaced(JourneyCase):
         """A second newcomer, in the hall unless told otherwise."""
         return self.newcomer(name, room=room or self.hall, holds=(self.hollow, self.ruin))
 
+    def about(self, who, url: str) -> str:
+        """The page names the character it is about, whoever the tab plays (#5593)."""
+        return f"{url}?character_sheet={who.sheet_data.pk}"
+
     def body(self, who) -> dict:
         return {
-            "character_sheet_id": who.sheet_data.pk,
             "name": f"The Vigil of {who.key}",
             "description": "She keeps a candle lit and speaks her losses to it.",
             "stat_id": self.willpower.pk,
@@ -180,13 +183,11 @@ class _TheTeacherIsPlaced(JourneyCase):
 
     def create(self, who, *, account=None):
         client = self.api(account or self.account_of(who))
-        return client.post(DEFINE, self.body(who), format="json")
+        return client.post(self.about(who, DEFINE), self.body(who), format="json")
 
     def teacher_shown(self, who, *, account=None) -> dict | None:
         """Who the sheet says teaches the ritual, or None when it shows the create button."""
-        answer = self.api(account or self.account_of(who)).get(
-            RESONANCES, {"character_sheet_id": who.sheet_data.pk}
-        )
+        answer = self.api(account or self.account_of(who)).get(self.about(who, RESONANCES))
         self.assertEqual(answer.status_code, status.HTTP_200_OK, answer.data)
         return answer.data["teacher"]
 

@@ -7,23 +7,21 @@ own vote; the last closed bid shows its tally.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.areas.models import Area
 from world.societies.constants import CrownBidStatus
 from world.societies.crown import current_crown, may_call_vote, vote_weight
 from world.societies.models import CrownBid, CrownVote, OrganizationMembership
 
 if TYPE_CHECKING:
-    from evennia.accounts.models import AccountDB
     from rest_framework.request import Request
-
-    from world.character_sheets.models import CharacterSheet
 
 
 class CrownSerializer(serializers.Serializer):
@@ -62,14 +60,6 @@ class CrownPageSerializer(serializers.Serializer):
     may_call = serializers.BooleanField()
 
 
-def _viewer_sheet(request: Request) -> CharacterSheet | None:
-    """The viewer's selected character, the durable selection the website shows."""
-    account = cast("AccountDB", request.user)
-    player_data = account.player_data
-    entry = player_data.selected_entry if player_data is not None else None
-    return entry.character_sheet if entry is not None else None
-
-
 def _bid_payload(bid: CrownBid, *, with_tally: bool) -> dict:
     payload = {
         "id": bid.pk,
@@ -85,7 +75,7 @@ def _bid_payload(bid: CrownBid, *, with_tally: bool) -> dict:
     return payload
 
 
-class CrownView(APIView):
+class CrownView(ActingPersonaMixin, APIView):
     """GET ``/api/societies/crown/<city_id>/``."""
 
     permission_classes = [IsAuthenticated]
@@ -107,7 +97,8 @@ class CrownView(APIView):
             .select_related("bidder")
             .first()
         )
-        sheet = _viewer_sheet(request)
+        persona = self.acting_persona
+        sheet = persona.character_sheet if persona is not None else None
         own_vote = None
         weight = 0
         may_call = False

@@ -286,8 +286,9 @@ class ApplicablePullsViewTests(APITestCase):
         self.client.force_authenticate(user=self.account)
         resp = self.client.post(
             _APPLICABLE_PULLS_URL,
-            {"character_sheet_id": self.sheet.pk},
+            {},
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
         rows = resp.data
@@ -301,7 +302,7 @@ class ApplicablePullsViewTests(APITestCase):
         self.assertTrue(row["applicable"])
         self.assertIsNone(row["inapplicable_reason"])
 
-    def test_post_rejects_unowned_sheet(self) -> None:
+    def test_post_rejects_a_character_the_account_does_not_play(self) -> None:
         other_account = AccountFactory(username="applicable_pulls_other")
         other_char = CharacterFactory(db_key="ApplicablePullsOther")
         other_sheet = CharacterSheetFactory(character=other_char)
@@ -310,16 +311,18 @@ class ApplicablePullsViewTests(APITestCase):
         self.client.force_authenticate(user=self.account)
         resp = self.client.post(
             _APPLICABLE_PULLS_URL,
-            {"character_sheet_id": other_sheet.pk},
+            {},
             format="json",
+            HTTP_X_CHARACTER_ID=str(other_sheet.pk),
         )
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_post_rejects_unauthenticated(self) -> None:
         resp = self.client.post(
             _APPLICABLE_PULLS_URL,
-            {"character_sheet_id": self.sheet.pk},
+            {},
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         # Project returns 403 for unauthenticated requests (Evennia session auth).
         self.assertIn(resp.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
@@ -330,8 +333,9 @@ class ApplicablePullsViewTests(APITestCase):
         ThreadFactory(owner=self.sheet, retired_at=timezone.now())
         resp = self.client.post(
             _APPLICABLE_PULLS_URL,
-            {"character_sheet_id": self.sheet.pk},
+            {},
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
         # Only the non-retired thread from setUpTestData.
@@ -350,8 +354,9 @@ class ApplicablePullsViewTests(APITestCase):
         self.client.force_authenticate(user=self.account)
         resp = self.client.post(
             _APPLICABLE_PULLS_URL,
-            {"character_sheet_id": self.sheet.pk, "technique_id": technique.pk},
+            {"technique_id": technique.pk},
             format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
         rows = {r["thread_id"]: r for r in resp.data}

@@ -33,7 +33,6 @@ from django.db import IntegrityError
 from django.db.models import Exists, OuterRef, ProtectedError, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (
-    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     inline_serializer,
@@ -47,6 +46,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from web.api.mixins import ActingPersonaMixin
 from world.combat.models import EncounterOutcomeMapping
 from world.missions.filters import (
     MissionGiverFilterSet,
@@ -684,52 +684,22 @@ def _journal_paginated_response() -> serializers.Serializer:
     )
 
 
-# Shared query parameter for every acting-character endpoint below (#3479):
-# the class-level ``extend_schema`` on the two player-facing viewsets
-# advertises it on each of their operations.
-_ENTRY_ID_PARAM = OpenApiParameter(
-    name="entry_id",
-    type=int,
-    required=False,
-    description="RosterEntry id of one of the caller's own characters to act as, instead "
-    "of the account's durable selection (per-tab browsing identity, #3479). 403 for an "
-    "id that is not the caller's own.",
-)
+def _acting_character(view: ActingPersonaMixin) -> "ObjectDB":
+    """Return the character the view's caller is acting as, or 400.
 
-
-def _entry_id_param(request: Request) -> int | None:
-    """The optional ``entry_id`` query parameter (#3479), or 400 on a non-integer."""
-    from rest_framework.exceptions import ValidationError  # noqa: PLC0415
-
-    raw = request.query_params.get("entry_id")
-    if raw is None:
-        return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValidationError({"entry_id": "A valid integer is required."}) from exc
-
-
-def _acting_character(request: Request) -> "ObjectDB":
-    """Return the character the caller is acting as, or 400.
-
-    An explicit ``entry_id`` query parameter names the tab's browsing
-    identity (#3479); otherwise the account's durable selection
-    (``PlayerData.selected_entry``, #3412) answers. Never
-    ``request.user.puppet``: under ``MULTISESSION_MODE = 2`` that property
-    is a list (empty with no session, never ``None``) and it does not exist
-    on the base ``AccountDB`` at all, which is how the journal 500'd in
-    production (Sentry ARX2-7).
+    The acting persona names the tab's character (``X-Character-ID``, else the
+    account's durable selection, #3412). Never ``request.user.puppet``: under
+    ``MULTISESSION_MODE = 2`` that property is a list (empty with no session,
+    never ``None``) and it does not exist on the base ``AccountDB`` at all,
+    which is how the journal 500'd in production (Sentry ARX2-7).
     """
     from rest_framework.exceptions import ValidationError  # noqa: PLC0415
 
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-    character = character_for_request(request, entry_id=_entry_id_param(request))
-    if character is None:
+    persona = view.acting_persona
+    if persona is None:
         msg = "Select a character before using the journal."
         raise ValidationError(msg)
-    return character
+    return persona.character_sheet.character
 
 
 def _resolve_character_sheet(character_id: int) -> "CharacterSheet | None":
@@ -742,8 +712,7 @@ def _resolve_character_sheet(character_id: int) -> "CharacterSheet | None":
     return CharacterSheet.objects.filter(pk=character_id).first()
 
 
-@extend_schema(parameters=[_ENTRY_ID_PARAM])
-class MissionJournalViewSet(viewsets.ViewSet):
+class MissionJournalViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """#885 — the player's mission journal + beat play loop.
 
     list: every mission the puppeted character participates in (compass +
@@ -767,7 +736,7 @@ class MissionJournalViewSet(viewsets.ViewSet):
             participant_for,
         )
 
-        character = _acting_character(request)
+        character = _acting_character(self)
         instance = MissionInstance.objects.filter(pk=pk).first()
         if instance is None:
             raise NotFound(_MSG_NO_SUCH_MISSION)
@@ -781,7 +750,7 @@ class MissionJournalViewSet(viewsets.ViewSet):
     def list(self, request: Request) -> Response:
         from world.missions.services.journal import journal_for  # noqa: PLC0415
 
-        character = _acting_character(request)
+        character = _acting_character(self)
         entries = journal_for(character)
         paginator = MissionStudioPagination()
         # DRF pagination accepts any sized iterable at runtime; the stub
@@ -804,7 +773,7 @@ class MissionJournalViewSet(viewsets.ViewSet):
             pending_invites_for_character,
         )
 
-        character = _acting_character(request)
+        character = _acting_character(self)
         invites = pending_invites_for_character(character)
         return Response(PendingMissionInviteSerializer(invites, many=True).data)
 
@@ -1164,7 +1133,7 @@ class MissionJournalViewSet(viewsets.ViewSet):
         body = MissionInviteRespondSerializer(data=request.data)
         body.is_valid(raise_exception=True)
 
-        character = _acting_character(request)
+        character = _acting_character(self)
         invite = MissionInvite.objects.filter(
             pk=body.validated_data["invite_id"],
             target_persona__character_sheet=character.sheet_data,
@@ -1202,14 +1171,13 @@ class MissionJournalViewSet(viewsets.ViewSet):
             opportunities_for_character,
         )
 
-        character = _acting_character(request)
+        character = _acting_character(self)
         result = opportunities_for_character(character)
         serializer = OpportunitiesSerializer(result)
         return Response(serializer.data)
 
 
-@extend_schema(parameters=[_ENTRY_ID_PARAM])
-class MissionBoardViewSet(viewsets.ViewSet):
+class MissionBoardViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Player-scoped board surface (#2044).
 
     postings: the viewer's eligible postings on a board (preview-only).
@@ -1251,7 +1219,7 @@ class MissionBoardViewSet(viewsets.ViewSet):
 
         from world.missions.services.boards import postings_for_giver  # noqa: PLC0415
 
-        character = _acting_character(request)
+        character = _acting_character(self)
         giver = self._giver_for(pk)
         if giver is None:
             raise NotFound(self._MSG_NO_BOARD)
@@ -1284,7 +1252,7 @@ class MissionBoardViewSet(viewsets.ViewSet):
 
         body = BoardTakeRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        character = _acting_character(request)
+        character = _acting_character(self)
         giver = self._giver_for(pk)
         if giver is None:
             raise NotFound(self._MSG_NO_BOARD)

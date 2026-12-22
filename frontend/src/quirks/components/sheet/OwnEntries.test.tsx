@@ -161,8 +161,11 @@ function answer(url: string, init?: RequestInit): Response {
   const [path, query = ''] = url.split('?');
   const params = new URLSearchParams(query);
   const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
-  const headers = (init?.headers ?? {}) as Record<string, string>;
-  sent.push({ method, url, character: headers['X-Character-ID'], body });
+  // The character comes in `?character_sheet=`; record it apart from the rest of the url.
+  const character = params.get('character_sheet') ?? undefined;
+  params.delete('character_sheet');
+  const search = params.toString();
+  sent.push({ method, url: search ? `${path}?${search}` : path, character, body });
 
   const refusal = server.refusals[`${method} ${path}`];
   if (refusal) return json({ detail: refusal }, 400);

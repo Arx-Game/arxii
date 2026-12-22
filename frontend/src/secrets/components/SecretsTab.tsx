@@ -46,9 +46,7 @@ function SecretEntry({ secret, viewerId }: { secret: ShownSecret; viewerId: numb
       tags={<Tag>{secret.level}</Tag>}
     >
       <Glance rows={rows} />
-      {secret.can_grieve && viewerId !== null && (
-        <GrievancePrompt secretId={secret.id} viewerId={viewerId} />
-      )}
+      {secret.can_grieve && viewerId !== null && <GrievancePrompt secretId={secret.id} />}
     </Entry>
   );
 }

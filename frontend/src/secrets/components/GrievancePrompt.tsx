@@ -9,7 +9,7 @@ import { useGrievanceOptionsQuery, useSubmitGrievanceMutation } from '../queries
  * as a one-sided relationship capstone. Mirrors the telnet `+grievance` command. (A custom-value
  * field is a later follow-up; the API + telnet already accept one.)
  */
-export function GrievancePrompt({ secretId, viewerId }: { secretId: number; viewerId: number }) {
+export function GrievancePrompt({ secretId }: { secretId: number }) {
   const [open, setOpen] = useState(false);
   const { data: options } = useGrievanceOptionsQuery();
   const submit = useSubmitGrievanceMutation();
@@ -40,7 +40,7 @@ export function GrievancePrompt({ secretId, viewerId }: { secretId: number; view
             type="button"
             disabled={submit.isPending}
             className="rounded border px-2 py-1 text-sm hover:bg-accent disabled:opacity-50"
-            onClick={() => submit.mutate({ secret: secretId, viewer: viewerId, option: option.id })}
+            onClick={() => submit.mutate({ secret: secretId, option: option.id })}
           >
             {option.label}
           </button>

@@ -10,8 +10,6 @@ board exists, never its names). Raw numbers never leave the server.
 
 from __future__ import annotations
 
-import logging
-
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, viewsets
 from rest_framework.exceptions import NotFound
@@ -19,6 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.societies.models import RankingDisplay
 from world.societies.ranking_services import (
     get_academy_legend_top_n,
@@ -26,8 +25,6 @@ from world.societies.ranking_services import (
     get_society_prestige_top_n,
     viewer_is_member_of_society,
 )
-
-logger = logging.getLogger(__name__)
 
 _MSG_NO_DISPLAY = "No ranking display there."
 
@@ -49,7 +46,7 @@ class RankingBoardSerializer(serializers.Serializer):
     rows = RankingRowSerializer(many=True)
 
 
-class RankingDisplayViewSet(viewsets.ViewSet):
+class RankingDisplayViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Retrieve-only player surface for one diegetic ranking display.
 
     Keyed by the display OBJECT's id (RankingDisplay is OneToOne with the
@@ -69,33 +66,8 @@ class RankingDisplayViewSet(viewsets.ViewSet):
         display = RankingDisplay.objects.filter(pk=pk).select_related("scope_society").first()
         if display is None:
             raise NotFound(_MSG_NO_DISPLAY)
-        payload = _board_payload(display, _viewer_persona(request))
+        payload = _board_payload(display, self.acting_persona)
         return Response(RankingBoardSerializer(payload).data)
-
-
-def _viewer_persona(request: Request):
-    """The viewer's ACTIVE persona (the face they're on), or None (#981).
-
-    Gates the board on whichever persona the player's character is currently
-    presenting as, so an ESTABLISHED alt's standing shows while that face is
-    worn and other faces never leak. None viewers see public boards and the
-    cloaked state on gated ones — same posture as a telnet examine with no
-    persona context. Fail-closed on any resolution fault.
-    """
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    puppet = character_for_request(request, entry_id=None)
-    if puppet is None:
-        return None
-    sheet = puppet.character_sheet
-    if sheet is None:
-        return None
-    try:
-        return active_persona_for_sheet(sheet)
-    except Exception:
-        logger.exception("Persona resolution failed for sheet %s; denying", sheet.pk)
-        return None
 
 
 def _board_payload(display: RankingDisplay, viewer_persona) -> dict:

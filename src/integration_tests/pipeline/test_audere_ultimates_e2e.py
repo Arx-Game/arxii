@@ -217,6 +217,8 @@ class _AudereCombatFixture(APITestCase):
 
         self.encounter, self.opponent = self._new_encounter()
         self.client.force_authenticate(user=self.account)
+        # The tab plays this character; the endpoints read it from the header.
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
     # -- helpers --------------------------------------------------------------
 
@@ -258,7 +260,7 @@ class _AudereCombatFixture(APITestCase):
         self.assertTrue(response.data["accepted"])
 
     def _state(self) -> dict:
-        response = self.client.get(_ULTIMATES_URL, {"character_sheet_id": self.sheet.pk})
+        response = self.client.get(_ULTIMATES_URL)
         self.assertEqual(response.status_code, 200, response.content)
         return response.data
 
@@ -332,7 +334,7 @@ class AudereUltimateJourneyTests(_AudereCombatFixture):
         # 4. Choose the card: revealed, readied, recorded.
         response = self.client.post(
             _CHOOSE_URL,
-            {"character_sheet_id": self.sheet.pk, "choice_key": card["choice_key"]},
+            {"choice_key": card["choice_key"]},
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.content)
@@ -606,7 +608,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(
                 _CHOOSE_URL,
-                {"character_sheet_id": self.sheet.pk, "choice_key": cards[0]["choice_key"]},
+                {"choice_key": cards[0]["choice_key"]},
                 format="json",
             )
         self.assertEqual(response.status_code, 200, response.content)
