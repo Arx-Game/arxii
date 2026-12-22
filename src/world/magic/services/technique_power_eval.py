@@ -335,7 +335,9 @@ def _generic_modifier_valuation(  # noqa: PLR0913 - cohesive per-row valuation p
         severity = _bonused_row_severity(
             row, power=power, success_level=band.success_level, severity_bonus=severity_bonus
         )
-        shift = de_valuation.modifier_effect_shift(row.condition, severity=severity)
+        shift = de_valuation.modifier_effect_shift(
+            row.condition, severity=severity, stack_count=row.stack_count
+        )
         expected_shift += band.probability * (shift or 0.0)
 
     shifted_roll_modifier = context.roll_modifier + round(expected_shift)

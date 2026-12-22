@@ -862,6 +862,14 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         """
         return cls.objects.get_by_natural_key(name)
 
+    def effect_stacks_at(self, stacks: int) -> int:
+        """How many times over each effect counts on someone who carries ``stacks`` (#5647).
+
+        Once for each stack, or once in all when a stack only adds rounds
+        (``StackBehavior.DURATION``).
+        """
+        return 1 if self.stack_behavior == StackBehavior.DURATION else stacks
+
     @PrunedCachedProperty
     def cached_properties(self) -> list[Property]:
         """The properties this condition lists, loaded once (#5350).
@@ -2496,6 +2504,11 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         if self.current_stage:
             return int(self.severity * self.current_stage.severity_multiplier)
         return self.severity
+
+    @property
+    def effect_stacks(self) -> int:
+        """How many times over each of this instance's effects counts (#5647)."""
+        return self.condition.effect_stacks_at(self.stacks)
 
 
 class ConditionInstanceDetection(PopsParentRowsMixin, SharedMemoryModel):

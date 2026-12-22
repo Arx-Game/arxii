@@ -55,11 +55,14 @@ from world.conditions.serializers import (
 from world.conditions.services import (
     can_perceive,
     capability_value_at_level,
+    check_value_table,
+    condition_penalty_percent,
     get_active_conditions,
     get_aggro_priority,
     get_treatment_candidates,
     get_turn_order_modifier,
     scaled_capability_effect_tenths,
+    scaled_check_modifier,
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
@@ -295,6 +298,7 @@ def _aggregate_capability_effects(lookups: EffectLookups) -> CapabilitySummary:
 def _aggregate_check_modifiers(lookups: EffectLookups) -> dict[str, int]:
     """Batch query check modifiers and aggregate by check type name."""
     result: dict[str, int] = {}
+    value_table = check_value_table(lookups.instance_by_condition.values())
     for mod in (
         ConditionCheckModifier.objects.filter(lookups.effect_filter)
         .filter(Q(check_type__isnull=False) | Q(check_category__isnull=False))
@@ -303,13 +307,10 @@ def _aggregate_check_modifiers(lookups: EffectLookups) -> dict[str, int]:
         inst = _resolve_instance(mod, lookups)
         if not inst:
             continue
-        modifier_value = mod.modifier_value
-        # effective_severity already folds in the stage multiplier: if/elif, as in
-        # _check_modifier_for_target, never both.
-        if mod.scales_with_severity:
-            modifier_value = modifier_value * inst.effective_severity
-        elif inst.current_stage:
-            modifier_value = int(modifier_value * inst.current_stage.severity_multiplier)
+        # The same rule a roll reads (#5647).
+        modifier_value, _vow_part = scaled_check_modifier(
+            inst, mod, value_table, condition_penalty_percent(inst.target, inst.condition)
+        )
         check_name = (
             f"{mod.check_category.name} (category)"
             if mod.check_category_id
