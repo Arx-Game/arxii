@@ -280,7 +280,8 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   // Who the character is and whether they are unsettled are the owner's to see; the
   // sheet payload carries the shares only.
   const { data: ownAuras } = useCharacterAuras(characterId, isMyCharacter);
-  const ownAura = ownAuras?.find((row) => row.character === characterId) ?? null;
+  // A query that is switched off still hands back what it fetched before.
+  const ownAura = (isMyCharacter && ownAuras?.find((row) => row.character === characterId)) || null;
   const staffEditing = useStaffEditing();
   const staffRow = useStaffRowMutation(characterId);
 

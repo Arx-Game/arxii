@@ -759,12 +759,12 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
 
     def get_serializer(self, *args, **kwargs):
         """Hand the serializer every aura's drift reading, each read once (ADR-0260), and the
-        live picture of each aura the caller plays (#5642)."""
+        live picture of each aura the caller may play now, so not one lent away (#5642)."""
         instance = args[0] if args else kwargs.get("instance")
         if instance is not None:
             auras = list(instance) if kwargs.get("many") else [instance]
             played = set(
-                RosterEntry.objects.for_account(cast(AccountDB, self.request.user)).character_ids()
+                RosterEntry.objects.playable_by(cast(AccountDB, self.request.user)).character_ids()
             )
             kwargs["context"] = {
                 **self.get_serializer_context(),

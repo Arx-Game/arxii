@@ -7523,7 +7523,10 @@ character with no resonance to draw:
 
 **Who gets which.** Live: a look whose roll read the aura (`_aura_reading`,
 `world/forms/services/study.py`), and the character's own player through
-`GET /api/magic/character-auras/`, whose `picture` is null for anyone else, staff included. Calm: the
+`GET /api/magic/character-auras/`, whose `picture` is null for anyone else, staff included, and for the
+player of an NPC while that NPC is lent to somebody (`playable_by`). A look by a character a staff account
+plays reads everything with no roll (`_everything_read`), so it shows the live picture when aura sight is
+up. Calm: the
 sheet payload (`magic.aura.picture`), the same for every reader, and the waiting sheet of a character in
 creation (`picture_from` with the draft's shares and seeds). A mask hides none of it; an aura veil and a
 failed roll hide all of it. The reason a player wrote for a feeling is in none of them.
