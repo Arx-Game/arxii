@@ -11,6 +11,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
+from flows.constants import EventName
+from flows.consts import FlowActionChoices
+from flows.models.flows import FlowDefinition, FlowStepDefinition
+from flows.models.triggers import TriggerDefinition
 from world.checks.models import Consequence
 from world.combat.constants import SurgeTriggerKind
 from world.combat.models import SurgeDegreeBand, SurgeTuning
@@ -159,7 +163,44 @@ def _surges() -> list[DefaultSpec]:
             )
             for tier, (intensity, control) in surge.results.items()
         ]
-    return specs
+    return [*specs, *_hurt_ally_trigger(group)]
+
+
+def _hurt_ally_trigger(group: str) -> list[DefaultSpec]:
+    """What fires the hurt-ally surge. An escalating fight installs this trigger in its room by
+    name, and without it no wound ever reaches the surge's roll."""
+    flow = "escalation_ally_hurt_spike"
+    trigger = "escalation_spike_on_damage"
+    handler = "world.combat.escalation.ally_hurt_spike_handler"
+    return [
+        RowSpec(
+            group=group,
+            label=f"{flow} (flow)",
+            model=FlowDefinition,
+            lookup={"name": flow},
+            fields={"name": flow},
+        ),
+        RowSpec(
+            group=group,
+            label=f"{flow}: rolls the hurt-ally surge",
+            model=FlowStepDefinition,
+            lookup={"flow__name": flow, "variable_name": handler},
+            fields={
+                "action": FlowActionChoices.CALL_SERVICE_FUNCTION,
+                "variable_name": handler,
+                "parameters": {"payload": "@payload"},
+            },
+            relations=(Relation("flow", FlowDefinition, {"name": flow}),),
+        ),
+        RowSpec(
+            group=group,
+            label=f"{trigger} (trigger)",
+            model=TriggerDefinition,
+            lookup={"name": trigger},
+            fields={"name": trigger, "event_name": EventName.DAMAGE_APPLIED, "priority": 50},
+            relations=(Relation("flow_definition", FlowDefinition, {"name": flow}),),
+        ),
+    ]
 
 
 def _berserk() -> list[DefaultSpec]:

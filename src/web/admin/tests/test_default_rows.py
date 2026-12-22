@@ -47,6 +47,7 @@ from evennia.utils.idmapper.models import flush_cache
 
 from actions.models import ActionEnhancement, ConsequencePool
 from evennia_extensions.factories import RoomProfileFactory
+from flows.models.triggers import TriggerDefinition
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.character_sheets.factories import CharacterSheetFactory
@@ -189,7 +190,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 471
+ROWS_MADE = 474
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -626,7 +627,7 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
 
         pressed = self.press(follow=True)
 
-        self.assertContains(pressed, "Surges 24, Berserk 13, Unsettled auras 3")
+        self.assertContains(pressed, "Surges 27, Berserk 13, Unsettled auras 3")
         surges = {
             tuning.trigger_kind: (
                 tuning.check_type.name,
@@ -646,6 +647,11 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
                 "ally_hurt": ("Willpower", 18, [(1, -3), (1, -2), (2, -1), (4, 0), (6, 0)]),
                 "dug_deep": ("Willpower", 18, [(0, -2), (0, -1), (2, 0), (4, 0), (6, 0)]),
             },
+        )
+        wound = TriggerDefinition.objects.get(name="escalation_spike_on_damage")
+        self.assertEqual(
+            (wound.event_name, wound.flow_definition.steps.get().variable_name),
+            ("damage_applied", "world.combat.escalation.ally_hurt_spike_handler"),
         )
         berserk = ConditionTemplate.objects.get(name="Berserk")
         self.assertEqual(berserk.category.name, "Madness")

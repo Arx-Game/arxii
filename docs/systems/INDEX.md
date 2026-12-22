@@ -9930,10 +9930,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   off until a `SurgeTuning` row per kind with bands exists** (the default-rows button makes
   all four, #5660; the Required content `surge-tuning` probe, `_probe_surge_tuning`, names each kind
   with no row and every stored band set that breaks the monotonic rule). The hurt-ally surge
-  also needs the staff-authored `escalation_ally_hurt_spike` flow and
-  `escalation_spike_on_damage` trigger definition rows (`wire_escalation_content` looks them
-  up and invents them only under `SEED_SAMPLE_CONTENT`; owner call 2026-10-27: staff author
-  them, no data migration).
+  also needs the `escalation_ally_hurt_spike` flow and the `escalation_spike_on_damage` trigger
+  definition. The button makes both. `wire_escalation_content` looks them up and invents them only
+  under `SEED_SAMPLE_CONTENT` (owner call 2026-10-27: no data migration).
   Staff author one `SurgeTuning` per kind (`check_type`, `potency_base`, `potency_per_depth`,
   the potency pair only meaningful on `ALLY_HURT`; `DUG_DEEP` reads `potency_base` only and the
   probe reports a Dug deep tuning with no difficulty) with `SurgeDegreeBand` rows per

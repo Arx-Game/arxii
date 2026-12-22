@@ -56,8 +56,7 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Berserk": (
         "A Berserk character is driven to attack and rolls to do anything else in a fight. "
-        "Fleeing and parleying are harder. Outside a fight, a moon-bound character who is Berserk "
-        "attacks an NPC in the scene."
+        "Fleeing and parleying are harder."
     ),
     "Unsettled auras": (
         "A character whose aura has grown past who they are rolls to keep focus on each cast. A "
