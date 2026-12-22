@@ -342,7 +342,7 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """#3069 — drop pre-scene-captured poses before the given one ("start from here").
 
         Coarse-gated by ``IsSceneOwnerOrStaff``; authoritative permission check lives
-        in ``TruncatePrecaptureAction`` (``actor_can_administer_scene``). Passes an
+        in ``TruncatePrecaptureAction`` (``actor_owns_scene``). Passes an
         explicit ``scene_id`` — unlike ``set_round_mode``, the starter is not assumed to
         still be standing in the scene's room (see the action's docstring).
         """

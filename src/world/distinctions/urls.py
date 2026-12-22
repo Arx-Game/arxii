@@ -5,6 +5,7 @@ URL configuration for the distinctions API.
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from world.distinctions.card_words_views import CardWordsViewSet
 from world.distinctions.views import (
     DistinctionCategoryViewSet,
     DistinctionViewSet,
@@ -16,6 +17,8 @@ app_name = "distinctions"
 router = DefaultRouter()
 router.register(r"categories", DistinctionCategoryViewSet, basename="distinction-category")
 router.register(r"distinctions", DistinctionViewSet, basename="distinction")
+# Staff only (#5654): a card's name and description, from its editor on the web.
+router.register(r"card-words", CardWordsViewSet, basename="card-words")
 
 urlpatterns = [
     # Router-based URLs

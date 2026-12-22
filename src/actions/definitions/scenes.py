@@ -370,8 +370,8 @@ class MarkDecisiveCheckAction(Action):
 class TruncatePrecaptureAction(Action):
     """List or drop leading pre-scene-captured poses (#3069 sub-item 4).
 
-    Gated: the actor must administer the scene (``actor_can_administer_scene`` —
-    owner, staff, or story-runner; matches the ruling's "starter/owner (or staff)").
+    Gated by ``actor_owns_scene`` — owner, staff, or story-runner, and not a GM who does
+    not own the scene; matches the ruling's "starter/owner (or staff)".
     Called with no cutoff kwarg, lists the captured poses (oldest first, 1-indexed) so
     the caller can pick a cutoff; called with ``interaction_id`` or ``position``, drops
     everything captured before that pose. Shared by telnet ``scene capture [<n>]`` and
@@ -401,14 +401,14 @@ class TruncatePrecaptureAction(Action):
             list_precaptured,
             truncate_precaptured,
         )
-        from world.scenes.scene_admin_services import actor_can_administer_scene  # noqa: PLC0415
+        from world.scenes.scene_admin_services import actor_owns_scene  # noqa: PLC0415
 
         resolved = self._resolve_scene(actor, kwargs)
         if isinstance(resolved, ActionResult):
             return resolved
         scene = resolved
 
-        if not actor_can_administer_scene(actor, scene):
+        if not actor_owns_scene(actor, scene):
             return ActionResult(
                 success=False,
                 message="Only the scene's owner or staff can truncate its captured poses.",

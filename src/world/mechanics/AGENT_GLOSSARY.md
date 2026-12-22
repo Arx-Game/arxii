@@ -200,8 +200,16 @@ totalled via `mechanics.services.get_modifier_total(sheet, target)`. Canonical r
   reveal. _Avoid_: true sight (a magic term), a second reader.
 - **lever reading** (#5337): what a lever or botch immunity target reads as to a player,
   its words and whether its number is a `percent`, a `number` or `yes_or_no` (`ReadsAs`),
-  from `world.mechanics.levers.lever_reading`. Lives beside the readers, never on
-  `ModifierTarget`. _Avoid_: a display-name column on the target.
+  from `world.mechanics.levers.lever_reading`. The unit lives beside the readers, never on
+  `ModifierTarget`. The words are staff's own when the row has any (**player words**, below)
+  and the code's otherwise.
+- **player words** (#5654, ADR-5654): staff's own words for a modifier target
+  (`ModifierTarget.player_words`), read by every card line, the sheet's Bonuses band and the
+  distinctions list through `world.mechanics.levers.target_words`. Blank reads as a lever's
+  words from code, or as the target's name. Written from a card's editor on the web or on the
+  admin page; each replaced text is kept (`ModifierTargetTextVersion`). _Avoid_: display name,
+  label (the frontend's word for the resolved text), renaming the target (code finds it by
+  `name`).
 Bare/unknown `ModifierSource` rows contribute NOTHING to totals (#909) — grants must
 ride a recognized source (distinction effect, achievement reward, comfort, equipment).
 _Avoid_: inventing an "Allure" Trait/skill row; it is a modifier target.

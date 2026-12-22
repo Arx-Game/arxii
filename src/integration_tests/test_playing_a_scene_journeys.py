@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from django.test import tag
+
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.battles.staging import stage_battle
@@ -36,6 +38,8 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.stories.constants import BeatPredicateType
+from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
@@ -123,6 +127,42 @@ class RunningAScene(JourneyCase):
         self.assertIn("That account is not an approved GM.", told)
         told = self.telnet(self.bram, "scene gm Hobb")
         self.assertIn("Only the scene's GM or an owner can grant GM status.", told)
+
+    @tag("regression")
+    def test_a_gm_who_came_late_runs_the_scene_she_was_given(self) -> None:
+        """Regression for #5652. A scene's GM who does not own it was refused on telnet."""
+        self.telnet(self.ysmay, "scene start")
+        scene = active_scene(self.lantern)
+        self.bram_walks_in()
+        GMProfileFactory(account=self.bram.db_account)
+        self.telnet(self.ysmay, "scene gm Bram")
+        self.assertTrue(scene.is_gm(self.bram.db_account))
+        self.assertFalse(is_owner(scene, self.bram))
+
+        # The poses caught before the scene opened stay with its owners (#3069).
+        self.assertIn(
+            "Only the scene's owner or staff can truncate its captured poses.",
+            self.telnet(self.bram, "scene capture"),
+        )
+        self.web(self.hobb, "start_round")
+        self.assertIn("Round mode set to strict.", self.telnet(self.bram, "scene round strict"))
+        set_on_the_web = self.api(self.account_of(self.bram)).post(
+            f"/api/scenes/{scene.pk}/set-round-mode/", {"mode": "open"}, format="json"
+        )
+        self.assertEqual(set_on_the_web.status_code, 200, set_on_the_web.content)
+        self.assertIn("Round 1 (open).", self.telnet(self.bram, "scene"))
+
+        GMProfileFactory(account=self.hobb.db_account)
+        told = self.telnet(self.bram, "scene gm Hobb")
+        self.assertIn("Hobb is now a GM of this scene.", told)
+
+        beat = BeatFactory(predicate_type=BeatPredicateType.OUTCOME_TIER)
+        EpisodeSceneFactory(episode=beat.episode, scene=scene)
+        told = self.telnet(self.bram, f"scene decisive {beat.pk}")
+        self.assertIn("Decisive check marked", told)
+
+        self.assertIn("The scene comes to a close.", self.telnet(self.bram, "scene finish"))
+        self.assertIsNone(active_scene(self.lantern))
 
     def test_a_staged_battle_does_not_block_a_scene_and_staff_may_run_any(self) -> None:
         # A staged battle has a backing scene of its own; the room's RP scene is a new one.

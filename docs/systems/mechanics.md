@@ -397,14 +397,20 @@ never scaled. An unauthored target reads as 0 and the seam is byte for byte what
 | Disguise sight (#4396, #5337) | `disguise_sight` / `mundane`, `magical` | `forms.services.identification.disguise_sight_ease`, inside `identification_difficulty` (the `identify` check) | the viewer's total on the target named for the presented disguise's kind (the worn overlay's `overlay_kind`, or MUNDANE for a bare false name) is eased off the identification difficulty, added to the familiarity eases and reported as `IdentificationOdds.sight_ease`. A bonus on the check, never a reveal: owner ruling 2026-11-29, "what the distinction buys you is a bonus to that check" (ADR-5337). A strong enough disguise still beats her, and only the check or a discovery shows a face's real name |
 | Teaching herself magic (#5326) | `self_teaching` / `self_teaching` (`SELF_TEACHING_CATEGORY_NAME`, `SELF_TEACHING_TARGET_NAME`) | `world.mechanics.levers.self_teaching_granted`, read by `world.magic.services.tradition_teaching.build_teaching_context` for a character with a no-mentor weekly allocation on a Magic skill (`create_training_allocation`, `update_training_allocation`, the weekly run) | a positive total lets the character allocate weekly training on a Magic skill with no mentor. Yes or no: staff give the effect the value 1, and a larger value, a higher rank or a second source adds nothing. Staff put it on a prodigy distinction and on the `unbound` distinction. See `magic.md` "Which Traditions teach which skills" |
 
-**What a lever reads as to a player (#5337, ADR-5337).** The code finds these targets by
-their code names, so a name such as `self_teaching` or `reputation_gain_society` is never
-shown. `world/mechanics/levers.py` holds the wording beside the readers (owner ruling
-2026-11-28: a `ModifierTarget` is a key-value store, and meaning the code gives a target lives
-where the code uses it): `lever_reading(target)` returns a `LeverReading` (`types.py`: the
+**What a target reads as to a player (#5337, #5654; ADR-5337, ADR-5654).** The code finds
+lever targets by their code names, so a name such as `self_teaching` or
+`reputation_gain_society` is never shown. Staff's own words for a target are on the row
+(`ModifierTarget.player_words`, #5654), written from a card's editor on the web or on the
+admin page; a blank box reads as the words `world/mechanics/levers.py` holds for a lever, and
+as the target's name for any other target. `target_words(target, plain)` is the one answer:
+staff's words, else the lever's words from code, else `plain`, the caller's own spelling of
+the name. `default_words(target, plain)` is what a blank box reads as, which the card editor
+shows in the box. `lever_words(category, name)` answers the same for a line written with no
+row in hand (a gear percent's share), at the cost of one query. `lever_reading(target)`
+returns a `LeverReading` (`types.py`: the
 words, and a `ReadsAs` value, `constants.py`: `number`, `percent` or `yes_or_no`) for every
 lever target and every `botch_immunity` target ("Cannot botch <check type or category> checks"),
-or None for any other target. `lever_line(reading, values)` builds the line ("+10% income",
+with staff's words in place of the code's when the row has any, or None for any other target. `lever_line(reading, values)` builds the line ("+10% income",
 "Can train magic skills without a mentor"). `reads_as_for(target)` is the one answer to how any
 target's number reads: the lever's own unit, else `percent` for a category in
 `PERCENT_CATEGORY_NAMES` (`constants.py`; also read by the distinction list), else `number`;
@@ -413,9 +419,25 @@ the module refuses to load if a `LEVER_TARGETS` pair has no wording. Select
 distinction list's effect text (`distinctions.serializers._generate_effect_text`), the
 character creation card and its compact line (`character_creation.offers.effect_terms`,
 `_effect_word`, `terms_for`; `OfferEffectTerm.reads_as`), the Distinction Builder preview
-(`web.admin.distinction_builder.live.effect_reads`) and the sheet's Bonuses band
+(`web.admin.distinction_builder.live.effect_reads`), the sheet's Bonuses band
 (`bonuses._bonus_row`; `BonusRow.reads_as`, which the band reads to show a percent sign or no
-number). Botch immunity and self-teaching stay yes or no (botch immunity by Apostate's explicit
+number). A perk's effect line (`magic.services.perk_effects._modifier_lines`) reads staff's
+words when the row has any, and the target's name as before when it has none.
+
+**Rewording a target from the web (#5654).** `world/mechanics/target_words.py` holds
+`save_target_words(target, *, player_words, description, account, contributor)` and
+`restore_target_text(version, ...)`. They write those two texts and nothing else, keep each
+text a save replaces as a `ModifierTargetTextVersion` (field `player_words` or `description`,
+`TargetTextField` in `constants.py`) with the account that saved, and credit the row to the
+staff member's contributor. `ModifierTarget.save` keeps a replaced text too
+(`core.kept_text.keep_replaced_texts`), so an edit on the admin page is kept with no account
+beside it. `TargetWordsViewSet` (`target_words_views.py`, `/api/mechanics/target-words/<id>/`)
+is staff only for every method: `GET` reads one target's words (`TargetWordsSerializer`:
+`player_words`, `default_words`, `description`, and `hover_owner`, `hover_owner_name` and
+`hover_text`, which say whose description a player sees on hover), `PUT` saves,
+a `PUT` that leaves `description` out leaves it as it is (the editor does so for an effect
+whose hover text another row owns), `GET .../versions/` lists the kept texts and `POST .../restore/` puts one back. It has no
+create, list or destroy. The shared parts are `web.api.kept_text_views.KeptTextViewSet`. Botch immunity and self-teaching stay yes or no (botch immunity by Apostate's explicit
 ruling, recorded 2026-12-01).
 
 The rows are content (#2698): staff author the categories and targets (`world/seeds/levers.py`

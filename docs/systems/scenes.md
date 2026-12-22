@@ -1460,6 +1460,12 @@ Authorization tiers (first match wins):
 2. The actor's controlling account is a staff user (`account.is_staff`).
 3. The actor's controlling account has `is_owner=True` on a `SceneParticipation` row for
    this scene.
+4. The actor's controlling account has `is_gm=True` on one. The web's finish endpoint
+   admits the same accounts through `IsSceneGMOrOwnerOrStaff`. Its round-mode endpoint runs
+   `SetRoundModeAction`, which calls this helper.
+
+`actor_owns_scene(actor, scene)` is the first three tiers alone. Truncating the poses
+captured before a scene uses it.
 
 ```python
 from world.scenes.scene_admin_services import resolve_actor_account
@@ -1678,7 +1684,7 @@ joins the actor as a participant (201, same scene id) rather than erroring, matc
 **`FinishSceneAction`** (`key="finish_scene"`, `src/actions/definitions/scenes.py`)
 
 Finishes the active scene in the actor's room. Gated by `actor_can_administer_scene` — only
-a GM character, staff account, or scene co-owner succeeds. Delegates to `finish_scene_full`
+a GM character, staff account, scene co-owner, or the scene's GM succeeds. Delegates to `finish_scene_full`
 for full orchestration.
 
 ### Pre-scene RP capture (#3069 sub-item 4)
@@ -1733,7 +1739,7 @@ not persona-targeted).
 accept (`scene` stays `None` until then); the consent preview shows only the requester's own
 candidate interactions; declining reveals nothing to the scene or its participants.
 
-**Truncation** — the starter (or staff)'s cutoff control, gated by `actor_can_administer_scene`
+**Truncation** — the starter (or staff)'s cutoff control, gated by `actor_owns_scene`
 via the new `TruncatePrecaptureAction` (`key="truncate_precapture"`). "Pre-scene-captured" needs
 no separate flag: `list_precaptured(scene)` is simply `scene.interactions.filter(timestamp__lt=
 scene.date_started)` — a live in-scene pose is always recorded with `scene` already set at write

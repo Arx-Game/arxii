@@ -5,7 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0221_anima_ritual_offer_details")]
+    dependencies = [("arxii", "0222_target_player_words_and_kept_card_texts")]
 
     operations = [
         migrations.AddField(
